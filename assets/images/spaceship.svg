@@ -1,0 +1,304 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 15.1.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">
+<svg version="1.0"
+	 id="svg2" sodipodi:docname="spaceship.svg" inkscape:export-xdpi="157.60582" inkscape:export-filename="/home/bonsaiheld/Vektor-Grafiken/spaceship.png" inkscape:version="0.48.3.1 r9886" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:svg="http://www.w3.org/2000/svg" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:osb="http://www.openswatchbook.org/uri/2009/osb" inkscape:export-ydpi="157.60582"
+	 xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="589.107px"
+	 height="365.102px" viewBox="-108.59 109.932 589.107 365.102" enable-background="new -108.59 109.932 589.107 365.102"
+	 xml:space="preserve">
+<filter  height="1.0836842" width="1.212" y="-0.041842107" x="-0.106" inkscape:collect="always" color-interpolation-filters="sRGB" id="filter3965">
+	<feGaussianBlur  inkscape:collect="always" id="feGaussianBlur3967" stdDeviation="3.3125"></feGaussianBlur>
+</filter>
+<filter  height="1.0836842" width="1.212" y="-0.041842107" x="-0.106" inkscape:collect="always" color-interpolation-filters="sRGB" id="filter3961">
+	<feGaussianBlur  inkscape:collect="always" id="feGaussianBlur3963" stdDeviation="3.3125"></feGaussianBlur>
+</filter>
+<filter  height="1.0736364" width="1.324" y="-0.03681818" x="-0.162" inkscape:collect="always" color-interpolation-filters="sRGB" id="filter3957">
+	<feGaussianBlur  inkscape:collect="always" id="feGaussianBlur3959" stdDeviation="3.375"></feGaussianBlur>
+</filter>
+<filter  height="1.0736364" width="1.324" y="-0.03681818" x="-0.162" inkscape:collect="always" color-interpolation-filters="sRGB" id="filter3953">
+	<feGaussianBlur  inkscape:collect="always" id="feGaussianBlur3955" stdDeviation="3.375"></feGaussianBlur>
+</filter>
+<sodipodi:namedview  fit-margin-left="0" fit-margin-right="0" showborder="true" borderlayer="false" bordercolor="#666666" pagecolor="#ffffff" inkscape:pageopacity="0.0" inkscape:pageshadow="2" inkscape:zoom="1.4199759" inkscape:cx="109.78622" inkscape:cy="175.989" inkscape:current-layer="layer4" showgrid="true" inkscape:snap-global="true" inkscape:window-width="1838" inkscape:window-height="1017" inkscape:window-x="82" inkscape:window-y="38" inkscape:window-maximized="1" showguides="true" fit-margin-top="0" fit-margin-bottom="0" inkscape:showpageshadow="true" borderopacity="1.0" inkscape:document-units="px" id="base">
+	
+		<inkscape:grid  type="xygrid" originx="-131.9px" empspacing="5" enabled="true" snapvisiblegridlinesonly="true" originy="-317.49999px" visible="true" id="grid6427">
+		</inkscape:grid>
+</sodipodi:namedview>
+<g id="layer1" transform="translate(-131.9,-152.52825)" inkscape:label="Base" inkscape:groupmode="layer">
+	
+		<path id="path3007-7" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccccccccccccccccccccccccccc" inkscape:export-xdpi="90" inkscape:export-filename="/home/bonsaiheld/spaceship.png" inkscape:export-ydpi="90" fill="#333333" stroke="#000000" stroke-width="5" d="
+		M52.583,474.945v-60l20-10l-40-60l160-60l75,20h65l40-38l180,18l-40,100h-120l-40-20h-185l5,20l110,20l10,10v60l-10,10l-110,20
+		l-5,20h185l40-20h120l40,100l-180,20l-40-40h-65l-75,20l-160-60l40-60L52.583,474.945z"/>
+	
+		<path id="path6481" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" fill="none" d="
+		M45.907,380.789l9.704-11.083l14.724-54.901l12.797-48.205l57.03-0.009l57.031-0.009l15.99,9.286l15.991,9.286l174.121,0.005
+		l174.121,0.005l17.144,9.804l17.143,9.804l0.347,31.262l0.348,31.262l-18.259,10.357l-18.259,10.357h-61.557h-61.556
+		l-24.778-14.286l-24.777-14.286h-102.54h-102.54l0.035,10.357l0.036,10.357l19.964,11.378l19.965,11.379l-0.047,32.193
+		l-0.046,32.193l-19.954,11.307l-19.954,11.307v10.479v10.479h102.23h102.229l24.687-14.286l24.688-14.285h62.449h62.451
+		l17.775,10.329l17.776,10.329v30.77v30.77l-16.544,9.615l-16.543,9.616H405.049h-174.28l-17.122,10l-17.121,10l-56.697-0.012
+		l-56.696-0.011l-12.769-48.204l-24.499-66.255l-7.732-4.363v-49.851v-49.852L45.907,380.789L45.907,380.789z"/>
+	<path id="path6483" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccccc" fill="none" d="M302.06,361.214
+		l102.501,0.348l-101.913,0.376l-101.912,0.376l0.484,8.564l-0.588,8.562l-1.072-9.288v-9.286L302.06,361.214z"/>
+	
+		<path id="path6485" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" fill="none" d="
+		M45.907,380.789l9.704-11.083l14.724-54.901l12.797-48.205l57.03-0.009l57.031-0.009l15.99,9.286l15.991,9.286l174.121,0.005
+		l174.121,0.005l17.144,9.804l17.143,9.804l0.347,31.262l0.348,31.262l-18.259,10.357l-18.259,10.357h-61.557h-61.556
+		l-24.778-14.286l-24.777-14.286h-102.54h-102.54l0.035,10.357l0.036,10.357l19.964,11.378l19.965,11.379l-0.047,32.193
+		l-0.046,32.193l-19.954,11.307l-19.954,11.307v10.479v10.479h102.23h102.229l24.687-14.286l24.688-14.285h62.449h62.451
+		l17.775,10.329l17.776,10.329v30.77v30.77l-16.544,9.615l-16.543,9.616H405.049h-174.28l-17.122,10l-17.121,10l-56.697-0.012
+		l-56.696-0.011l-12.769-48.204l-24.499-66.255l-7.732-4.363v-49.851v-49.852L45.907,380.789L45.907,380.789z"/>
+</g>
+<g id="layer4" transform="translate(-131.9,-152.52825)" inkscape:label="Details" inkscape:groupmode="layer">
+	
+		<linearGradient id="path6385_1_" gradientUnits="userSpaceOnUse" x1="580.2501" y1="-46.4053" x2="620.1286" y2="-143.8166" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#080808"/>
+		<stop  offset="0.5" style="stop-color:#1F1F1F"/>
+		<stop  offset="1" style="stop-color:#080808"/>
+	</linearGradient>
+	
+		<path id="path6385" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path6385_1_)" stroke="#000000" stroke-width="4" d="
+		M172.583,384.945l-5-20l-103,20l7,20L172.583,384.945z"/>
+	
+		<linearGradient id="path6411_1_" gradientUnits="userSpaceOnUse" x1="580.2999" y1="58.6161" x2="560.2999" y2="58.6161" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#000000"/>
+		<stop  offset="1" style="stop-color:#282828"/>
+	</linearGradient>
+	
+		<path id="path6411" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path6411_1_)" stroke="#000000" stroke-width="4" d="
+		M242.583,344.945l-50,20h160l-40-20H242.583z"/>
+	
+		<linearGradient id="path6411-5_1_" gradientUnits="userSpaceOnUse" x1="738.2999" y1="58.6152" x2="762.2999" y2="58.6152" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#000000"/>
+		<stop  offset="1" style="stop-color:#282828"/>
+	</linearGradient>
+	
+		<path id="path6411-5" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path6411-5_1_)" stroke="#000000" stroke-width="4" d="
+		M242.583,544.945l-50-20h160l-40,20H242.583z"/>
+	
+		<linearGradient id="path6385-4_1_" gradientUnits="userSpaceOnUse" x1="740.8361" y1="-46.6109" x2="700.8364" y2="-141.61" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#080808"/>
+		<stop  offset="0.5" style="stop-color:#1F1F1F"/>
+		<stop  offset="1" style="stop-color:#080808"/>
+	</linearGradient>
+	
+		<path id="path6385-4" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path6385-4_1_)" stroke="#000000" stroke-width="4" d="
+		M172.583,504.945l-5,20l-103-20l7-20L172.583,504.945z"/>
+	
+		<linearGradient id="path6513_1_" gradientUnits="userSpaceOnUse" x1="600.2999" y1="268.6161" x2="575.2999" y2="268.6161" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#000000"/>
+		<stop  offset="1" style="stop-color:#282828"/>
+	</linearGradient>
+	
+		<path id="path6513" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path6513_1_)" stroke="#000000" stroke-width="4" d="
+		M572.583,384.945l-50-25h-110l-20,25H572.583z"/>
+	
+		<linearGradient id="path6513-8_1_" gradientUnits="userSpaceOnUse" x1="718.2999" y1="268.6152" x2="747.2999" y2="268.6152" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#000000"/>
+		<stop  offset="1" style="stop-color:#282828"/>
+	</linearGradient>
+	
+		<path id="path6513-8" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path6513-8_1_)" stroke="#000000" stroke-width="4" d="
+		M572.583,504.945l-50,25h-110l-20-25H572.583z"/>
+	
+		<linearGradient id="path3875_1_" gradientUnits="userSpaceOnUse" x1="510.2999" y1="83.6152" x2="600.2999" y2="83.6152" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#0D0D0D"/>
+		<stop  offset="1" style="stop-color:#404040"/>
+	</linearGradient>
+	<path id="path3875" inkscape:connector-curvature="0" fill="url(#path3875_1_)" stroke="#000000" stroke-width="5" d="
+		M542.583,309.945l-20,50h-110l-20,25l-80-40h-70l-50,20h-25l-103,20l-12-35l180-55l35,10h65l30,10l20-20L542.583,309.945z"/>
+	
+		<linearGradient id="path3952_1_" gradientUnits="userSpaceOnUse" x1="487.7999" y1="-76.3843" x2="567.7999" y2="-76.3843" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#FF7F7F"/>
+		<stop  offset="0.5" style="stop-color:#BE0000"/>
+		<stop  offset="1" style="stop-color:#3E0000"/>
+	</linearGradient>
+	
+		<path id="path3952" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path3952_1_)" stroke="#400000" stroke-width="5" d="
+		M172.583,274.945l-130,50l10,25l180-55L172.583,274.945z"/>
+	
+		<linearGradient id="path3870-2-4_1_" gradientUnits="userSpaceOnUse" x1="477.7999" y1="228.6152" x2="532.7999" y2="228.6152" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#FF7F7F"/>
+		<stop  offset="0.5" style="stop-color:#BE0000"/>
+		<stop  offset="1" style="stop-color:#3E0000"/>
+	</linearGradient>
+	
+		<path id="path3870-2-4" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccc" fill="url(#path3870-2-4_1_)" stroke="#400000" stroke-width="5" d="
+		M372.583,264.945l180,20l-10,25l-160-15l-20,20l-30-10L372.583,264.945"/>
+	
+		<linearGradient id="path3875-4_1_" gradientUnits="userSpaceOnUse" x1="810.299" y1="83.6161" x2="720.299" y2="83.6161" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#0D0D0D"/>
+		<stop  offset="1" style="stop-color:#404040"/>
+	</linearGradient>
+	<path id="path3875-4" inkscape:connector-curvature="0" fill="url(#path3875-4_1_)" stroke="#000000" stroke-width="5" d="
+		M542.583,579.945l-20-50h-110l-20-25l-80,40h-70l-50-20h-25l-103-20l-12,35l180,55l35-10h65l30-10l20,20L542.583,579.945z"/>
+	
+		<linearGradient id="path3870-2_1_" gradientUnits="userSpaceOnUse" x1="840.299" y1="228.6161" x2="790.299" y2="228.6161" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#FF7F7F"/>
+		<stop  offset="0.5" style="stop-color:#BE0000"/>
+		<stop  offset="1" style="stop-color:#3E0000"/>
+	</linearGradient>
+	
+		<path id="path3870-2" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccc" fill="url(#path3870-2_1_)" stroke="#400000" stroke-width="5" d="
+		M372.583,624.945l180-20l-10-25l-160,15l-20-20l-30,10L372.583,624.945"/>
+	
+		<linearGradient id="path3952-2-9_1_" gradientUnits="userSpaceOnUse" x1="830.299" y1="-76.3843" x2="755.299" y2="-76.3843" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#FF7F7F"/>
+		<stop  offset="0.5" style="stop-color:#BE0000"/>
+		<stop  offset="1" style="stop-color:#3E0000"/>
+	</linearGradient>
+	
+		<path id="path3952-2-9" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path3952-2-9_1_)" stroke="#400000" stroke-width="5" d="
+		M172.583,614.945l-130-50l10-25l180,55L172.583,614.945z"/>
+	
+		<linearGradient id="path6656_1_" gradientUnits="userSpaceOnUse" x1="625.2999" y1="-181.3843" x2="705.2999" y2="-181.3843" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 243.9679 -220.3542)">
+		<stop  offset="0" style="stop-color:#1F1F1F"/>
+		<stop  offset="0.5" style="stop-color:#7F7F7F"/>
+		<stop  offset="1" style="stop-color:#1F1F1F"/>
+	</linearGradient>
+	<path id="path6656" inkscape:connector-curvature="0" fill="url(#path6656_1_)" d="M72.583,404.945v80l-20-10v-60L72.583,404.945z"
+		/>
+	<g id="g6625" opacity="0.5">
+		
+			<path id="path6551" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="none" stroke="#000000" stroke-width="5" d="
+			M72.583,404.945v80l-20-10v-60L72.583,404.945z"/>
+		<path id="path6577" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" fill="none" stroke="#000000" stroke-width="5" d="
+			M72.583,439.945l-20,1"/>
+		
+			<path id="path6577-0" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" fill="none" stroke="#000000" stroke-width="5" d="
+			M72.583,449.945l-20-1"/>
+		
+			<path id="path6577-8" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" fill="none" stroke="#000000" stroke-width="5" d="
+			M72.583,459.945l-20-3"/>
+		
+			<path id="path6577-2" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" fill="none" stroke="#000000" stroke-width="5" d="
+			M72.583,469.945l-20-5"/>
+		
+			<path id="path6577-9" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" fill="none" stroke="#000000" stroke-width="5" d="
+			M72.583,429.945l-20,3"/>
+		
+			<path id="path6577-22" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" fill="none" stroke="#000000" stroke-width="5" d="
+			M72.583,419.945l-20,5"/>
+	</g>
+</g>
+<g id="layer3" transform="translate(-131.9,-152.52825)" inkscape:label="Lights" inkscape:groupmode="layer">
+	
+		<g id="path3952-2" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" opacity="0.75" filter="url(#filter3961)" enable-background="new    ">
+		
+			<linearGradient id="SVGID_1_" gradientUnits="userSpaceOnUse" x1="830.299" y1="-76.3843" x2="755.299" y2="-76.3843" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+			<stop  offset="0" style="stop-color:#FF7F7F"/>
+			<stop  offset="0.5" style="stop-color:#BE0000"/>
+			<stop  offset="1" style="stop-color:#3E0000"/>
+		</linearGradient>
+		<polygon fill="url(#SVGID_1_)" points="172.583,614.945 42.583,564.945 52.583,539.945 232.583,594.945 		"/>
+	</g>
+	
+		<g id="path3952-9" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" opacity="0.75" filter="url(#filter3965)" enable-background="new    ">
+		
+			<linearGradient id="SVGID_2_" gradientUnits="userSpaceOnUse" x1="487.7999" y1="-76.3843" x2="567.7999" y2="-76.3843" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+			<stop  offset="0" style="stop-color:#FF7F7F"/>
+			<stop  offset="0.5" style="stop-color:#BE0000"/>
+			<stop  offset="1" style="stop-color:#3E0000"/>
+		</linearGradient>
+		<polygon fill="url(#SVGID_2_)" points="172.583,274.945 42.583,324.945 52.583,349.945 232.583,294.945 		"/>
+	</g>
+	
+		<g id="path3870-2-42" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccc" opacity="0.75" filter="url(#filter3953)" enable-background="new    ">
+		
+			<linearGradient id="SVGID_3_" gradientUnits="userSpaceOnUse" x1="840.299" y1="228.6161" x2="790.299" y2="228.6161" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+			<stop  offset="0" style="stop-color:#FF7F7F"/>
+			<stop  offset="0.5" style="stop-color:#BE0000"/>
+			<stop  offset="1" style="stop-color:#3E0000"/>
+		</linearGradient>
+		<polyline fill="url(#SVGID_3_)" points="372.583,624.945 552.583,604.945 542.583,579.945 382.583,594.945 362.583,574.945 
+			332.583,584.945 372.583,624.945 		"/>
+	</g>
+	
+		<g id="path3870-2-4-0" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccc" opacity="0.75" filter="url(#filter3957)" enable-background="new    ">
+		
+			<linearGradient id="SVGID_4_" gradientUnits="userSpaceOnUse" x1="477.7999" y1="228.6152" x2="532.7999" y2="228.6152" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 213.9679 -215.3542)">
+			<stop  offset="0" style="stop-color:#FF7F7F"/>
+			<stop  offset="0.5" style="stop-color:#BE0000"/>
+			<stop  offset="1" style="stop-color:#3E0000"/>
+		</linearGradient>
+		<polyline fill="url(#SVGID_4_)" points="372.583,264.945 552.583,284.945 542.583,309.945 382.583,294.945 362.583,314.945 
+			332.583,304.945 372.583,264.945 		"/>
+	</g>
+	
+		<radialGradient id="path4003_1_" cx="660.2999" cy="-28.5709" r="60.5" gradientTransform="matrix(-4.371139e-08 1 1.8264 7.983650e-08 234.766 -215.3552)" gradientUnits="userSpaceOnUse">
+		<stop  offset="0" style="stop-color:#808080"/>
+		<stop  offset="1" style="stop-color:#404040;stop-opacity:0"/>
+	</radialGradient>
+	<path id="path4003" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccccccc" fill="url(#path4003_1_)" d="
+		M282.583,404.945l10,10v60l-10,10l-110,20l-100-20v-80l100-20L282.583,404.945z"/>
+</g>
+<g id="layer5" transform="translate(-131.9,-152.52825)" inkscape:label="Details over Lights" inkscape:groupmode="layer">
+	
+		<path id="path4322" inkscape:connector-curvature="0" sodipodi:nodetypes="cccc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+		M182.583,394.945l-5,30 M177.583,464.945l5,30"/>
+	
+		<path id="path4322-0" inkscape:connector-curvature="0" sodipodi:nodetypes="cccc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+		M172.583,394.945l-5,30 M167.583,464.945l5,30"/>
+	
+		<path id="path4322-0-1" inkscape:connector-curvature="0" sodipodi:nodetypes="cccc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+		M162.583,394.945l-5,30 M157.583,464.945l5,30"/>
+</g>
+<g id="layer2" transform="translate(-131.9,-152.52825)" inkscape:label="Cockpit" inkscape:groupmode="layer">
+	
+		<linearGradient id="path6768_1_" gradientUnits="userSpaceOnUse" x1="660.2999" y1="58.6152" x2="660.2999" y2="-31.3848" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 225.9679 -215.3542)">
+		<stop  offset="0" style="stop-color:#000000"/>
+		<stop  offset="1" style="stop-color:#282828"/>
+	</linearGradient>
+	
+		<path id="path6768" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" fill="url(#path6768_1_)" stroke="#000000" stroke-width="4" d="
+		M282.583,434.945l-90-5v30l90-5V434.945z"/>
+	
+		<linearGradient id="path3824-3_1_" gradientUnits="userSpaceOnUse" x1="622.7999" y1="56.6147" x2="622.7999" y2="-33.3853" gradientTransform="matrix(-4.371139e-08 1 1 4.371139e-08 225.9679 -210.3542)">
+		<stop  offset="0" style="stop-color:#000000"/>
+		<stop  offset="1" style="stop-color:#282828"/>
+	</linearGradient>
+	
+		<path id="path3824-3" inkscape:connector-curvature="0" sodipodi:nodetypes="cccccc" fill="url(#path3824-3_1_)" stroke="#000000" stroke-width="4" d="
+		M282.583,424.945v-5l-5-5l-80-15l-5,20L282.583,424.945z"/>
+	
+		<linearGradient id="path3824-3-9_1_" gradientUnits="userSpaceOnUse" x1="157.1998" y1="56.6157" x2="157.1998" y2="-33.3843" gradientTransform="matrix(4.371139e-08 -1 1 4.371139e-08 225.9669 634.645)">
+		<stop  offset="0" style="stop-color:#000000"/>
+		<stop  offset="1" style="stop-color:#282828"/>
+	</linearGradient>
+	
+		<path id="path3824-3-9" inkscape:connector-curvature="0" sodipodi:nodetypes="cccccc" fill="url(#path3824-3-9_1_)" stroke="#000000" stroke-width="4" d="
+		M282.583,464.945v5l-5,5l-80,15l-5-20L282.583,464.945z"/>
+</g>
+<path id="path4548" inkscape:connector-curvature="0" fill="none" stroke="#000000" stroke-width="3" stroke-opacity="0" d="
+	M-59.317,362.417l-5,20"/>
+<path id="path4550" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+	M-59.317,362.417l-7,20"/>
+<path id="path4550-1" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+	M-50.317,365.417l-7,20"/>
+<path id="path4550-9" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+	M-41.317,368.417l-7,20"/>
+<path id="path4550-0" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+	M-59.317,222.417l-7-20"/>
+<path id="path4550-0-9" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+	M-51.317,219.417l-7-20"/>
+<path id="path4550-0-2" inkscape:connector-curvature="0" sodipodi:nodetypes="cc" opacity="0.75" fill="none" stroke="#000000" stroke-width="2" enable-background="new    " d="
+	M-42.317,216.417l-7-20"/>
+<path id="path4015" inkscape:connector-curvature="0" sodipodi:nodetypes="cccc" fill="#333333" stroke="#000000" stroke-width="5" d="
+	M-59.317,252.417l-45-35l15-10L-59.317,252.417z"/>
+<path id="path4015-7" inkscape:connector-curvature="0" sodipodi:nodetypes="cccc" fill="#333333" stroke="#000000" stroke-width="5" d="
+	M-59.317,332.417l-45,35l15,10L-59.317,332.417z"/>
+<path id="path4035" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M-27.317,257.417v70l-20-5v-60L-27.317,257.417z"/>
+<path id="path4035-3" inkscape:connector-curvature="0" sodipodi:nodetypes="ccccc" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M2.683,252.417v80l-20-5v-70L2.683,252.417z"/>
+<path id="path4098" inkscape:connector-curvature="0" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M280.683,207.417l-20-10l-20,25"/>
+<path id="path4098-1" inkscape:connector-curvature="0" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M260.683,197.417l-20-10l-20,25"/>
+<path id="path4098-8" inkscape:connector-curvature="0" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M240.683,187.417l-20-10l-20,25"/>
+<path id="path4098-9" inkscape:connector-curvature="0" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M279.667,378.589l-20,10l-20-25"/>
+<path id="path4098-1-4" inkscape:connector-curvature="0" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M259.667,388.589l-20,10l-20-25"/>
+<path id="path4098-8-3" inkscape:connector-curvature="0" opacity="0.75" fill="none" stroke="#000000" stroke-width="3" enable-background="new    " d="
+	M239.667,398.589l-20,10l-20-25"/>
+</svg>

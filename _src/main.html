@@ -1,0 +1,96 @@
+--- 
+layout: default 
+title: 'MoOO: Main Screen' 
+navtitle: main 
+navorder: 02 
+uid: main 
+---
+
+<div class="row">
+	<div class="col-md-9">
+		<svg width="40px" viewBox="0 0 50 125" class="zoom-control">
+			<g id="zoom-in" class="zoom">
+				<circle cx="25" cy="25" r="25" />
+				<line x1="10" y1="25" x2="40" y2="25" />
+				<line x1="25" y1="10" x2="25" y2="40" />
+			</g>
+			<g id="zoom-out" class="zoom">
+				<circle cx="25" cy="100" r="25" />
+				<line x1="10" y1="100" x2="40" y2="100" />
+			</g>
+		</svg>
+		<div id="map-container" style="overflow: scroll; height: 90vh;">
+			<svg id="galaxy-map" x="0px" y="0px" width="2500" viewBox="0 0 2500 1954" xml:space="preserve"">
+				<defs>
+				 	<g id="star">
+				 		<circle cx="9.6504431" cy="10" r="12" fill="black" style="fill-opacity: 0.4;" />
+						<path
+					d="m 10.388637,0.49419855 0.995082,2.43709125 c 0.166165,0.4010885 0.651292,0.559614 1.021821,0.3323305 L 14.643997,1.8769994 C 15.24754,1.50265 16.003879,2.0508045 15.833893,2.7422051 l -0.626462,2.5574176 c -0.103136,0.4220981 0.198634,0.8365563 0.632192,0.8690254 l 2.624266,0.1948145 c 0.7105,0.053479 0.996992,0.9396934 0.454568,1.3999903 l -2.009264,1.7017619 c -0.332331,0.2807621 -0.332331,0.7926272 0,1.0733902 l 2.009264,1.701761 c 0.542424,0.458387 0.255932,1.346512 -0.454568,1.398081 l -2.624266,0.194814 c -0.435468,0.03438 -0.735329,0.445018 -0.632192,0.869026 l 0.626462,2.557417 c 0.169986,0.691401 -0.586353,1.237645 -1.189896,0.865206 L 12.40554,16.738289 c -0.370529,-0.229193 -0.855656,-0.07067 -1.021821,0.332331 l -0.995082,2.435181 c -0.269302,0.658932 -1.2013557,0.658932 -1.4725681,0 L 7.9209872,17.07062 C 7.7567318,16.667621 7.2696955,16.509096 6.899166,16.738289 L 4.6607093,18.12491 C 4.0552565,18.497349 3.3008278,17.951105 3.4689031,17.259704 L 4.0953653,14.702287 C 4.1985024,14.278279 3.8967308,13.86573 3.4631732,13.833261 L 0.83699753,13.638447 C 0.12649762,13.586878 -0.15999428,12.698753 0.38243039,12.240366 L 2.3916935,10.538605 c 0.3323305,-0.280763 0.3323305,-0.7926281 0,-1.0733902 L 0.38243039,7.7634529 C -0.15999428,7.303156 0.12840756,6.4169411 0.83699753,6.3634626 L 3.4631732,6.1686481 C 3.8967308,6.1361791 4.1965925,5.7236307 4.0953653,5.2996227 L 3.4689031,2.7422051 C 3.3008278,2.0508046 4.0552565,1.50265 4.6607093,1.8769994 L 6.899166,3.2636203 C 7.2677856,3.4928139 7.7548217,3.3342883 7.9209872,2.9312898 L 8.9160689,0.49419855 c 0.2693025,-0.6589314 1.2013561,-0.6589314 1.4725681,0 l 0,0 z m 4.576231,9.50580125 c 0,-2.9298571 -2.383613,-5.3115597 -5.3134699,-5.3115597 -2.9298571,0 -5.3115597,2.3836125 -5.3115597,5.3115597 0,2.9279472 2.3836125,5.3115602 5.3115597,5.3115602 2.9279469,0 5.3134699,-2.383613 5.3134699,-5.3115602 z" />
+						<circle cx="9.6504431" cy="10" r="4.0624552" fill="currentColor" />
+			 		</g>
+				    <filter x="0" y="0" width="1" height="1" id="text-bg">
+				      <feFlood flood-color="black" flood-opacity="0.4" />
+				      <feComposite in="SourceGraphic" />
+				    </filter>
+			    <filter id="blurFilter4" x="-20" y="-20" width="110" height="110">
+			        <feGaussianBlur in="SourceGraphic" stdDeviation="2" />
+			    </filter>
+				</defs>
+				<image id="mapBG" x="00" y="00" width="2500" height="1954"
+					xlink:href="{{ site.baseurl }}/assets/images/M101/m101_md.jpg" />
+			</svg>
+		</div>
+	</div>
+	<div class="col-md-3 d-none d-md-block">
+		<div id="planet-controls" class="card bg-secondary">
+			<div class="card-body pb-0 pt-3">
+				<h5 class="card-title p-0">Star system name</h5>
+			</div>
+			<img class="img-fluid" src="{{ site.baseurl }}/assets/images/terran.jpg" alt="Terran planet">
+			<div class="card-body">
+				<h5 class="card-title">Planet name</h5>
+				<div class="row">
+					<div class="col text-success" data-toggle="tooltip" title="current population">
+						<i class="fa fa-users"></i> <span id="currentPopulation">10</span>
+					</div>
+					<div class="col text-warning" data-toggle="tooltip" title="current production">
+						<i class="fa fa-industry"></i> <span id="currentProduction">100</span>
+					</div>
+					<div class="col text-info" data-toggle="tooltip" title="current research output">
+						<i class="fa fa-vials"></i> <span id="currentResearch">20</span>
+					</div>
+				</div>
+				<h6 class="card-title">Producing:</h6>
+				<img class="rounded" height="50rem" src="{{ site.baseurl }}/assets/images/spaceship.svg" alt="spaceship">
+				<h6 class="card-title">Resource allocation:</h6>
+				<form>
+					<input type="hidden" id="planetID"> <input type="hidden" id="cleanEco">
+					<div class="form-group">
+						<label id="ship-label" class="slider-label" for="shipResources"><i class="fa fa-space-shuttle"></i> Ship
+							production</label> <input type="range" class="form-control-range" id="shipResources">
+					</div>
+					<div class="form-group">
+						<label id="defense-label" class="slider-label" for="defenseResources"><i class="fa fa-shield-alt"></i>
+							Defense (+ <span id="industryGrowth"> 0/turn</span>)</label> <input type="range" class="form-control-range"
+							id="defenseResources">
+					</div>
+					<div class="form-group">
+						<label id="industry-label" class="slider-label" for="industryResources"><i class="fa fa-industry"></i>
+							Industry (+ <span id="industryGrowth"> 0/turn</span>)</label> <input type="range" class="form-control-range"
+							id="industryResources">
+					</div>
+					<div class="form-group">
+						<label id="eco-label" class="slider-label" for="ecoResources"><i class="fa fa-seedling"></i> Ecology (<i
+							class="fa fa-user-plus"></i> <span id="populationGrowth"> 0/turn</span>)</label> <input type="range"
+							class="form-control-range" id="ecoResources">
+					</div>
+					<div class="form-group">
+						<label id="research-label" class="slider-label" for="researchResources"><i class="fa fa-vial"></i>
+							Research (~<span id="researchNextTurn">20 rp</span>)</label> <input type="range" class="form-control-range"
+							id="researchResources">
+					</div>
+				</form>
+			</div>
+		</div>
+	</div>
+</div>

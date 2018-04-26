@@ -1,0 +1,42 @@
+# Site settings
+title: Master of Orion Online
+email: webmaster@korten.at
+description: > # this means to ignore newlines until "baseurl:"
+  Write an awesome description for your new site here. You can edit this
+  line in _config.yml. It will appear in your document head meta (for
+  Google search results) and in your feed.xml site description.
+baseurl: "" # the subpath of your site, e.g. /blog/
+url: "https://thawn.noip.me" # the base hostname & protocol for your site
+destination: "_site"
+include: [".htaccess"]
+#twitter_username: jekyllrb
+#github_username:  jekyll
+
+# Build settings
+markdown: redcarpet
+
+plugins:
+  - jekyll-picture-tag
+
+# Plugin: jekyll-picture-tag
+picture:
+  source: "_assets/images/_fullsize"
+  output: "assets/images/generated"
+  markup: "picture"
+  presets:
+    default: #use a third of the screen (1 out of 3 columns) for sm and up use full screen width for xs and lower
+      #ppi: [1, 1.5]
+      attr:
+        class: "gallery-pict img-responsive"
+        itemprop: "image"
+      source_lg:
+        media: "(min-width: 992px)"
+        width: "293"
+      source_sm:
+        media: "(min-width: 768px)"
+        width: "220"
+      source_xs:
+        media: "(min-width: 480px)"
+        width: "720"
+      source_default:
+        width: "450"

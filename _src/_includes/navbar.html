@@ -1,0 +1,20 @@
+
+<nav class="navbar navbar-expand-md navbar-dark bg-secondary mb-1">
+	<a class="navbar-brand" href="#">MoOO</a>
+	<button class="navbar-toggler" type="button" data-toggle="collapse"
+		data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
+		aria-expanded="false" aria-label="Toggle navigation">
+		<span class="navbar-toggler-icon"></span>
+	</button>
+	<div class="collapse navbar-collapse" id="navbarSupportedContent">
+		<ul class="navbar-nav">{% assign pages = site.html_pages | sort:"navorder" %}{% for htmlpage in pages %}{% if htmlpage.lang == page.lang %}{% unless htmlpage.navtitle == nil %}{% unless htmlpage.navorder > 89 %}
+			<li class="nav-item{% if htmlpage.title == page.title %} active{% endif %}"><a class="nav-link" href="{{ site.baseurl }}{{ htmlpage.url }}">{{htmlpage.navtitle}}</a></li>{% endunless %}{% endunless %}{% endif %}{% endfor %}{% for cat in site.categories %}{% unless cat[0] == "jekyll" or cat[0] == "update" or site.languages contains cat[0] %}{% assign numel = cat[1] | size %}{% if numel > 1 %}
+			<li class="nav-item dropdown{% for pagecat in page.categories %}{% if pagecat contains cat[0] %} active{% endif %}{% endfor %}">{% assign posts = cat[1] | sort:"navorder" %}
+        <a href="#" class="nav-link dropdown-toggle" data-toggle="dropdown">{{ cat[0] }}</a>
+        <div class="dropdown-menu bg-secondary">{% endif %}{% for post in posts %}{% if post.lang == page.lang %}
+          <a class="dropdown-item{% if post.title == page.title %} active{% endif %}" href="{{ site.baseurl }}{{ post.url }}">{{post.navtitle}}</a>{% endif %}{% endfor %}{% if numel > 1 %}
+        </div></li>{% endif %}{% endunless %}{% endfor %}{% for htmlpage in pages %}{% if htmlpage.lang == page.lang %}{% unless htmlpage.navtitle == nil %}{% unless htmlpage.navorder < 90 %}
+      <li{% if htmlpage.title == page.title %} class="active"{% endif %}><a class="nav-link" href="{{ site.baseurl }}{{ htmlpage.url }}">{{htmlpage.navtitle}}</a></li>{% endunless %}{% endunless %}{% endif %}{% endfor %}
+		</ul>
+	</div>
+</nav>
