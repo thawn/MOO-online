@@ -4,7 +4,7 @@ module.exports = function(grunt) {
 
 	return {
 		build : {
-			cmd : 'cd build && jekyll build'
+			cmd : 'cd build && jekyll build --watch'
 		},
 		serve : {
 			cmd : 'cd build && jekyll serve --livereload'

@@ -1,7 +1,6 @@
 /**
  * main.html -> galaxy map
  */
-var zoomScale = 1;
 var addStar = function(x,y,type,id,label) {
 	/*
      * adds a start to the galaxy map
@@ -24,6 +23,26 @@ var addStar = function(x,y,type,id,label) {
 		assembledLabel = '<text class="map-label" y="38" filter="url(#text-bg)"><tspan x="9.6504431">' + label.join('<tspan x="9.6504431" dy="15">') + '</tspan></text>';
 	}
 	$('#galaxy-map').append('<g id="' + id + '" class="star-container" transform="translate(' + width * x +' ' + height * y +')"><use class="star star-' + type + '" xlink:href="#star" />' + assembledLabel + '</g>');
+}
+var redrawStars = function(data) {
+    $('.star-container').remove();
+    data.forEach(function(e) {
+        addStar(e.x,e.y,e.type,e.id,[e.name])});
+    refresh();
+}
+
+var getStars = function() {
+    $.get('http://'+ document.domain + '/play.php')
+    .done(function(data,textStatus,jqXHR) {
+        redrawStars(data);
+    });    
+}
+
+var newGalaxy = function(numStars) {
+    $.get('http://'+ document.domain + '/play.php', 'galaxy=' + numStars)
+    .done(function(data,textStatus,jqXHR) {
+        redrawStars(data);
+    });
 }
 
 var getSliderValues = function() {
@@ -55,17 +74,16 @@ var setSliderValues = function(sliderData) {
      */
     
 }
+var refresh = function() {
+    $("#map-container").html($("#map-container").html());
+    $('.star').click(function() {
+        $('.star.active').removeClass('active');
+        $(this).addClass('active');
+    });
+}
 
 $(function (){
-	addStar(0.5, 0.5, "red", ["alpha"]);
-	addStar(0.4, 0.4, "white", ["beta", "gamma"]);
-	addStar(0.25,0.25, "blackhole",["hole1"]);
-	addStar(0.1, 0.2, "blue",["the blue one"]);
-	$("#map-container").html($("#map-container").html());
-	$('.star').click(function() {
-		$('.star.active').removeClass('active');
-		$(this).addClass('active');
-	});
+    getStars();
 	$('.slider-label').click(function() {
 		$('.slider-label.focus').removeClass('focus');
 		$(this).addClass('focus');
@@ -94,5 +112,6 @@ $(function (){
 			scrollTop: posY
 		}, 300);
 	});
+    $('#newGalaxy').click(function() {newGalaxy(200)});
 	$('[data-toggle="tooltip"]').tooltip()
 });
