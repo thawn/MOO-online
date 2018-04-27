@@ -112,6 +112,6 @@ $(function (){
 			scrollTop: posY
 		}, 300);
 	});
-    $('#newGalaxy').click(function() {newGalaxy(200)});
+    $('#newGalaxy').click(function() {newGalaxy(100)});
 	$('[data-toggle="tooltip"]').tooltip()
 });
