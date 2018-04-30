@@ -103,6 +103,25 @@ var setSliderValues = function(planet) {
     $('.slider-label.focus').removeClass('focus');
     $('#'+planet.focus+'-label').addClass('focus');
 }
+
+var adjustSliderValues = function(active) {
+    var values = 0;
+    $('#planetInfo').find('input[type="range"]').each(function(ind,el){
+        values += Number(el.value);
+    });
+    var focusSlider = $('.focus').siblings('input[type=range]');
+    var focusVal = Number(focusSlider.val());
+    var newVal = focusVal + 100 - values;
+    var activeVal = Number(active.val());
+    if (newVal < 0) {
+        activeVal += newVal
+        focusSlider.val(0);
+        active.val(activeVal)
+    } else {
+        focusSlider.val(newVal);
+    }
+}
+
 var refresh = function() {
     $("#map-container").html($("#map-container").html());
     $('.star').click(function() {
@@ -162,6 +181,9 @@ $(function (){
 	$('.slider-label').click(function() {
 		$('.slider-label.focus').removeClass('focus');
 		$(this).addClass('focus');
+	});
+	$('#planetInfo').find('input[type="range"]').change(function(){
+	    adjustSliderValues($(this));
 	});
 	$('#zoom-in').click(function(){
 		var width = Number($('#galaxy-map').attr('width')) * 1.25;
