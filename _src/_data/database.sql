@@ -2,6 +2,86 @@ CREATE DATABASE IF NOT EXISTS mooo;
 CREATE USER IF NOT EXISTS 'mooo'@'localhost' IDENTIFIED BY 'mooo';
 GRANT ALL ON mooo.* to 'mooo'@'localhost';
 USE mooo;
+CREATE TABLE IF NOT EXISTS planets
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		star_id INT NOT NULL,
+		name varchar(255) CHARACTER SET utf8,
+		environment varchar(30) CHARACTER SET utf8 DEFAULT 'barren',
+		size varchar(30) CHARACTER SET utf8 DEFAULT 'medium',
+		special TEXT CHARACTER SET utf8 DEFAULT 'none',
+		max_pop INT NOT NULL DEFAULT 0,
+		industry INT DEFAULT 0,
+		population INT DEFAULT 0,
+		pop_growth INT DEFAULT 0,
+		research INT DEFAULT 0,
+		defense INT DEFAULT 0,
+		focus varchar(30) CHARACTER SET utf8 DEFAULT 'industryResources',
+        shipResources INT DEFAULT 0,
+        defenseResources INT DEFAULT 0,
+        industryResources INT DEFAULT 100,
+        ecoResources INT DEFAULT 0,
+        researchResources INT DEFAULT 0,
+ 		PRIMARY KEY (id)
+	);
+
+CREATE TABLE IF NOT EXISTS planet_sizes
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		size varchar(255) CHARACTER SET utf8 UNIQUE NOT NULL,
+		population INT(3) NOT NULL,
+ 		PRIMARY KEY (id)
+	);
+INSERT INTO planet_sizes (size,population) VALUES
+	('tiny',60),
+	('small',70),
+	('medium',80),
+	('large',90),
+	('huge',100);
+
+CREATE TABLE IF NOT EXISTS planet_environments
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		environment varchar(255) CHARACTER SET utf8 UNIQUE NOT NULL,
+		population_factor FLOAT NOT NULL,
+ 		PRIMARY KEY (id)
+	);
+INSERT INTO planet_environments (environment,population_factor) VALUES
+	('radiated',0.1),
+	('toxic',0.2),
+	('inferno',0.3),
+	('dead',0.4),
+	('tundra',0.5),
+	('barren',0.6),
+	('minimal',0.7),
+	('desert',0.8),
+	('steppe',0.9),
+	('arid',1),
+	('ocean',1.1),
+	('terran',1.2),
+	('gaia',1.5);
+
+	
+CREATE TABLE IF NOT EXISTS planet_specials
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		special varchar(255) CHARACTER SET utf8 UNIQUE NOT NULL,
+		bonus_factor FLOAT NOT NULL,
+		applied_to varchar(255) CHARACTER SET utf8 NOT NULL,
+		prob_cutoff INT(3) NOT NULL,
+ 		PRIMARY KEY (id)
+	);
+INSERT INTO planet_specials (special,bonus_factor,applied_to,prob_cutoff) VALUES
+	('none', 1, 'industry', 100),
+	('ultra-poor', 0.33, 'industry', 3),
+	('poor', 0.66, 'industry', 6),
+	('rich', 2, 'industry', 93),
+	('ultra-rich', 3, 'industry', 96),
+	('artifacts', 2, 'research', 97),
+	('orion', 4, 'research', 100),
+	('fertile', 1.5, 'pop_growth',97),
+	('gaia', 2, 'pop_growth',100);
+
 CREATE TABLE IF NOT EXISTS stars
 	(
 		id INT(11) NOT NULL AUTO_INCREMENT,
@@ -10,25 +90,6 @@ CREATE TABLE IF NOT EXISTS stars
 		x FLOAT NOT NULL,
 		y FLOAT NOT NULL,
 		PRIMARY KEY (id)
-	);
-
-CREATE TABLE IF NOT EXISTS planets
-	(
-		id INT(11) NOT NULL AUTO_INCREMENT,
-		star_id INT NOT NULL,
-		name varchar(255) CHARACTER SET utf8,
-		environment varchar(30) CHARACTER SET utf8 DEFAULT 'barren',
-		size varchar(30) CHARACTER SET utf8 DEFAULT 'medium',
-		special TEXT CHARACTER SET utf8,
-		industry INT DEFAULT 0,
-		population INT DEFAULT 0,
-		focus varchar(30) CHARACTER SET utf8 DEFAULT 'industryResources',
-        shipResources INT DEFAULT 0,
-        defenseResources INT DEFAULT 0,
-        industryResources INT DEFAULT 100,
-        ecoResources INT DEFAULT 0,
-        researchResources INT DEFAULT 0,
- 		PRIMARY KEY (id)
 	);
 
 CREATE TABLE IF NOT EXISTS star_names
@@ -42,21 +103,26 @@ CREATE TABLE IF NOT EXISTS star_types
 	(
 		id INT(11) NOT NULL AUTO_INCREMENT,
 		type varchar(255) CHARACTER SET utf8 UNIQUE NOT NULL,
-		prob INT(2) NOT NULL,
-		prob_old INT(2) NOT NULL,
-		prob_young INT(2) NOT NULL,
+		prob INT(3) NOT NULL,
+		prob_old INT(3) NOT NULL,
+		prob_young INT(3) NOT NULL,
+		industry_bonus INT(3) NOT NULL,
+		pop_growth_bonus INT(3) NOT NULL,
+		research_bonus INT(3) NOT NULL,
+		environment_bonus INT(3) NOT NULL,
+		size_bonus INT(3) NOT NULL,
  		PRIMARY KEY (id)
 	);
 
-INSERT INTO star_types (type, prob, prob_old, prob_young) VALUES
-('red-dwarf', 20, 25, 15),
-('red', 25, 30, 20),
-('orange', 20, 22, 18),
-('yellow', 15, 15, 20),
-('white', 15, 10, 20),
-('blue', 10, 5, 15),
-('neutron', 3, 5, 2),
-('blackhole',2, 4, 1);
+INSERT INTO star_types (type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus ) VALUES
+('red-dwarf', 	28, 30, 15, -2, 2, 0, -1, -2),
+('red', 		25, 27, 20, -1, 1, 0, 0, -1),
+('orange', 		20, 22, 18, 0, 1, 0, 2, 0),
+('yellow', 		17, 17, 15, 0, 0, 0, 3, 1),
+('white', 		15, 10, 20, 2, -1, 0, 0, 2),
+('blue', 		10, 5, 15,  4, -2, 0, -2, 3),
+('neutron', 	3, 5, 2,    8, -100, 0, -8, -2),
+('blackhole',	2, 4, 1,    16, -100, 0, -12, -5);
 
 INSERT INTO star_names (name) VALUES
 ('Acamar'),

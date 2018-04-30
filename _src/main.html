@@ -5,10 +5,12 @@ navtitle: main
 navorder: 02 
 uid: main 
 ---
-
-<button class="btn btn-default" id="newGalaxy">New Galaxy</button>
+<form class="form-inline">
+	<input id="numStars" type="number" class="form-control" value=50>
+	<button class="btn btn-default" id="newGalaxy">New Galaxy</button>
+</form>
 <div class="row">
-	<div class="col-md-9">
+	<div id="mapColumn" class="col col-md-9">
 		<svg width="40px" viewBox="0 0 50 125" class="zoom-control">
 			<g id="zoom-in" class="zoom">
 				<circle cx="25" cy="25" r="25" />
@@ -42,23 +44,24 @@ uid: main
 			</svg>
 		</div>
 	</div>
-	<div class="col-md-3 d-none d-md-block">
-		<div id="planet-controls" class="card bg-secondary">
+	<div id="controlColumn" class="col-md-3 d-none d-md-block">
+		<div id="starControls" class="card bg-secondary">
 			<div class="card-body pb-0 pt-3">
-				<h5 class="card-title p-0">Star system name</h5>
+				<h5 id="starName" class="card-title p-0">Star system name</h5>
 			</div>
 			<img class="img-fluid" src="{{ site.baseurl }}/assets/images/terran.jpg" alt="Terran planet">
-			<div class="card-body">
-				<h5 class="card-title">Planet name</h5>
+			<div id="planetInfo" class="card-body">
+				<ul id="selectPlanet" class="nav nav-tabs nav-justified">
+				</ul>
 				<div class="row">
 					<div class="col text-success" data-toggle="tooltip" title="current population">
-						<i class="fa fa-users"></i> <span id="currentPopulation">10</span>
+						<i class="fa fa-users"></i> <span id="currentPopulation">10/100</span>
 					</div>
-					<div class="col text-warning" data-toggle="tooltip" title="current production">
-						<i class="fa fa-industry"></i> <span id="currentProduction">100</span>
+					<div class="col text-warning" data-toggle="tooltip" title="current industry">
+						<i class="fa fa-industry"></i> <span id="currentIndustry">100</span>
 					</div>
-					<div class="col text-info" data-toggle="tooltip" title="current research output">
-						<i class="fa fa-vials"></i> <span id="currentResearch">20</span>
+					<div class="col text-info" data-toggle="tooltip" title="number of defense bases">
+						<i class="fa fa-shield-alt"></i> <span id="currentDefense">20</span>
 					</div>
 				</div>
 				<h6 class="card-title">Producing:</h6>
@@ -67,27 +70,28 @@ uid: main
 				<form>
 					<input type="hidden" id="planetID"> <input type="hidden" id="cleanEco">
 					<div class="form-group">
-						<label id="ship-label" class="slider-label" for="shipResources"><i class="fa fa-space-shuttle"></i> Ship
-							production</label> <input type="range" class="form-control-range" id="shipResources">
+						<label id="shipResources-label" class="slider-label" for="shipResources"><i class="fa fa-space-shuttle"></i> Ship
+							production (<span id="shipProduction">0 ip/turn</span>)</label> <input type="range" class="form-control-range"
+							id="shipResources">
 					</div>
 					<div class="form-group">
-						<label id="defense-label" class="slider-label" for="defenseResources"><i class="fa fa-shield-alt"></i>
+						<label id="defenseResources-label" class="slider-label" for="defenseResources"><i class="fa fa-shield-alt"></i>
 							Defense (+ <span id="industryGrowth"> 0/turn</span>)</label> <input type="range" class="form-control-range"
 							id="defenseResources">
 					</div>
 					<div class="form-group">
-						<label id="industry-label" class="slider-label" for="industryResources"><i class="fa fa-industry"></i>
+						<label id="industryResources-label" class="slider-label" for="industryResources"><i class="fa fa-industry"></i>
 							Industry (+ <span id="industryGrowth"> 0/turn</span>)</label> <input type="range" class="form-control-range"
 							id="industryResources">
 					</div>
 					<div class="form-group">
-						<label id="eco-label" class="slider-label" for="ecoResources"><i class="fa fa-seedling"></i> Ecology (<i
+						<label id="ecoResources-label" class="slider-label" for="ecoResources"><i class="fa fa-seedling"></i> Ecology (<i
 							class="fa fa-user-plus"></i> <span id="populationGrowth"> 0/turn</span>)</label> <input type="range"
 							class="form-control-range" id="ecoResources">
 					</div>
 					<div class="form-group">
-						<label id="research-label" class="slider-label" for="researchResources"><i class="fa fa-vial"></i>
-							Research (~<span id="researchNextTurn">20 rp</span>)</label> <input type="range" class="form-control-range"
+						<label id="researchResources-label" class="slider-label" for="researchResources"><i class="fa fa-vial"></i>
+							Research (~<span id="researchNextTurn">20 rp/turn</span>)</label> <input type="range" class="form-control-range"
 							id="researchResources">
 					</div>
 				</form>

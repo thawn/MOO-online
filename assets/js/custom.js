@@ -1,7 +1,7 @@
 /**
  * main.html -> galaxy map
  */
-var addStar = function(x,y,type,id,label) {
+var addStar = function(x,y,type,id,name,label) {
 	/*
      * adds a start to the galaxy map
      * 
@@ -22,26 +22,46 @@ var addStar = function(x,y,type,id,label) {
 	if (Array.isArray(label) && label.length) {
 		assembledLabel = '<text class="map-label" y="38" filter="url(#text-bg)"><tspan x="9.6504431">' + label.join('<tspan x="9.6504431" dy="15">') + '</tspan></text>';
 	}
-	$('#galaxy-map').append('<g id="' + id + '" class="star-container" transform="translate(' + width * x +' ' + height * y +')"><use class="star star-' + type + '" xlink:href="#star" />' + assembledLabel + '</g>');
+	$('#galaxy-map').append('<g id="star' + id + '" class="star-container" data-star-name="'+name+'" transform="translate(' + width * x +' ' + height * y +')"><use class="star star-' + type + '" xlink:href="#star" />' + assembledLabel + '</g>');
 }
 var redrawStars = function(data) {
-    $('.star-container').remove();
-    data.forEach(function(e) {
-        addStar(e.x,e.y,e.type,e.id,[e.name])});
-    refresh();
+    if (data instanceof Array) {
+        $('.star-container').remove();
+        data.forEach(function(e) {
+            addStar(e.x,e.y,e.type,e.id,e.name,[e.name])});
+        refresh();
+    }
 }
 
-var getStars = function() {
-    $.get('http://'+ document.domain + '/play.php')
+var getStars = function(uids) {
+    $.get('http://'+ document.domain + '/play.php?action=get_stars', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         redrawStars(data);
+        getPlanets(uids);
+    });    
+}
+
+var getPlanets = function(uids) {
+    $.get('http://'+ document.domain + '/play.php?action=get_planets', { 'data': {'uids': uids}})
+    .done(function(data,textStatus,jqXHR) {
+        if (data instanceof Array) {
+            data.forEach(function(planet) {
+                var planets = new Object;
+                if ($('#star'+planet.star_id).data('planets')) {
+                    planets = $('#star'+planet.star_id).data('planets');
+                }
+                planets[planet.id] = planet;
+                $('#star'+planet.star_id).data('planets', planets);
+            });
+        }
     });    
 }
 
 var newGalaxy = function(numStars) {
-    $.get('http://'+ document.domain + '/play.php', 'galaxy=' + numStars)
+    $.post('http://'+ document.domain + '/play.php?action=new_galaxy', { 'data': { 'num_stars': numStars}})
     .done(function(data,textStatus,jqXHR) {
         redrawStars(data);
+        getPlanets();
     });
 }
 
@@ -60,7 +80,7 @@ var getSliderValues = function() {
     return sliderData;
 }
 
-var setSliderValues = function(sliderData) {
+var setSliderValues = function(planet) {
 	/*
      * set the values of the planet control sliders
      * 
@@ -72,17 +92,72 @@ var setSliderValues = function(sliderData) {
      * industryResources: number (0-100), ecoResources: number (0-100),
      * researchResources: number (0-100), };
      */
-    
+    var sliders = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
+    $('#planetId').val(planet.id);
+    $('#currentPopulation').html(planet.population + '/' + planet.max_pop);
+    $('#currentIndustry').html('' + planet.industry);
+    $('#currentDefense').html('' + planet.defense);
+    sliders.forEach(function(slider) {
+        $('#'+slider).val(planet[slider]);
+    });
+    $('.slider-label.focus').removeClass('focus');
+    $('#'+planet.focus+'-label').addClass('focus');
 }
 var refresh = function() {
     $("#map-container").html($("#map-container").html());
     $('.star').click(function() {
         $('.star.active').removeClass('active');
         $(this).addClass('active');
+        $('#starName').html($(this).parent().attr('data-star-name'));
+        showStarControls();
+        var planets = $(this).parent().data('planets');
+        if (planets) {
+            $('#planetInfo').show();
+            var html = '';
+            for (var id in planets) {
+                html += '<li class="nav-item"><a id="planetTab' + id + '" class="nav-link p-1 planet-tab" role="tab">'+planets[id].name+'</a></li>';
+            };
+            $('#selectPlanet').html(html);
+            for (var id in planets) {
+                $('#planetTab' + id).data('planet', planets[id]);
+            }
+            $('#selectPlanet>li>a').click(function(){
+                $('.planet-tab').removeClass('active');
+                $(this).addClass('active');
+                var planet = $(this).data('planet');
+                setSliderValues(planet);
+            });
+            $('#selectPlanet').children(":first").children(":first").click();
+        } else {
+            $('#planetInfo').hide();
+        }
+    });
+    $('#mapBG').click(function(e) {
+        hideStarControls();
+        var mapW = $('#map-container').width(), mapH = $('#map-container').height();
+        var posX = e.pageX - $(this).offset().left - mapW / 2, posY = e.pageY - $(this).offset().top - mapH / 2;
+        $('#map-container').animate({
+            scrollLeft: posX,
+            scrollTop: posY
+        }, 300);
     });
 }
+var hideStarControls = function(){
+    $('#starControls').hide();
+    $('#controlColumn').removeClass('d-md-block');
+    $('#mapColumn').removeClass('col-md-9');
+}
+var showStarControls = function(){
+    $('#starControls').show();
+    $('#controlColumn').addClass('d-md-block');
+    $('#mapColumn').addClass('col-md-9');
+}
+
+var zoomLevel=1;
+var submitTimeout = 5;
 
 $(function (){
+    hideStarControls();
     getStars();
 	$('.slider-label').click(function() {
 		$('.slider-label.focus').removeClass('focus');
@@ -91,7 +166,8 @@ $(function (){
 	$('#zoom-in').click(function(){
 		var width = Number($('#galaxy-map').attr('width')) * 1.25;
 		$('#galaxy-map').attr('width',"" + width);
-		if (width > $("#map-container").width() * 1.4) {
+		zoomLevel *= 1.25;
+		if (zoomLevel > 0.7) {
 			$('.map-label').show();
 			$('.star').attr("transform","scale(1)")
 		}
@@ -99,19 +175,12 @@ $(function (){
 	$('#zoom-out').click(function(){
 		var width = Number($('#galaxy-map').attr('width')) * 0.8;
 		$('#galaxy-map').attr('width',"" + width);
-		if (width <= $("#map-container").width() * 1.4) {
+		zoomLevel *= 0.8;
+		if (zoomLevel < 0.8) {
 			$('.map-label').hide();
 			$('.star').attr("transform","scale(2)")
 		}
 	});
-	$('#mapBG').click(function(e) {
-		var mapW = $('#map-container').width(), mapH = $('#map-container').height();
-		var posX = e.pageX - $(this).offset().left - mapW / 2, posY = e.pageY - $(this).offset().top - mapH / 2;
-		$('#map-container').animate({
-			scrollLeft: posX,
-			scrollTop: posY
-		}, 300);
-	});
-    $('#newGalaxy').click(function() {newGalaxy(100)});
-	$('[data-toggle="tooltip"]').tooltip()
+    $('#newGalaxy').click(function() {newGalaxy($('#numStars').val())});
+	$('[data-toggle="tooltip"]').tooltip();
 });

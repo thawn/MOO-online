@@ -2,6 +2,235 @@
 /*
  * function declarations:
  */
+function where_from_uids($data){
+	$where = '';
+	if ($data['uids']) {
+		if (is_array( $data['uids'] )) {
+			$uid_str = implode( ',', $data['uids'] );
+		} else {
+			$uid_str = $data['uids'];
+		}
+		$where = ' WHERE id IN (' . $uid_str . ')';
+	}
+	return $where;
+}
+function rand_range_bonus($min, $max, $bonuses) {
+	/*
+	 * generate a random number, apply a bonus and make sure the number stays within the limits
+	 *
+	 * $min: int lower limit
+	 *
+	 * $max: int upper limit
+	 *
+	 * $bonuses: int bonus added to random number (can also be negative)
+	 */
+	$input = mt_rand( $min, $max ) + $bonuses;
+	if ($input < $min) {
+		$input = $min;
+	} elseif ($input > $max) {
+		$input = $max;
+	}
+	return $input;
+}
+function assemble_sql_insert($dbh, $table, $rows) {
+	/*
+	 * assemble an array of the form:
+	 * [0] => array ( "column_name" => value, "column2" => value2, ...)
+	 * [1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...)
+	 * into a sql INSERT statement of the form ('value', 'value',...),('othervalue','othervalue2',...)
+	 */
+	$sql = 'INSERT INTO ' . $table . ' (`' . implode( "`, `", array_keys( $rows[0] ) ) . '`) VALUES ';
+	$values = array ();
+	foreach ( $rows as $row ) {
+		$values[] = "(" . implode( ", ", array_map( array (
+				$dbh,
+				'quote' 
+		), $row ) ) . ")";
+	}
+	$sql .= implode( ", ", $values );
+	return $sql;
+}
+function get_db_data($dbh, $debug = false, $table = 'stars', $where = '') {
+	/*
+	 * fetch a table from the database and return the contents as an array of the form:
+	 * [0] => array ( "column_name" => value, "column2" => value2, ...)
+	 * [1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...)
+	 */
+	$result = array ();
+	foreach ( $dbh->query( 'SELECT * FROM ' . $table . $where ) as $row ) { // Fetch the data
+		if ($debug > 2) {
+			echo '<pre> row:';
+			print_r( $row );
+			echo '</pre>';
+		}
+		foreach ( $row as $key => $value ) {
+			if (is_int( $key )) {
+				unset( $row[$key] );
+			}
+		}
+		$result[] = $row;
+	}
+	return $result;
+}
+function get_db_data_by_columns($dbh, $debug = false, $table = 'star_types', $where = '') {
+	/*
+	 * fetch a table from the database and return the contents as an array of the form:
+	 * ['column_name'] => array ( "0" => value, "1" => value2, ...)
+	 * ['column2'] => array ( "0" => othervalue, "1" => othervalue2, ...)
+	 */
+	$result = get_db_data( $dbh, $debug, $table, $where );
+	$result_by_column = array ();
+	foreach ( $result as $row ) {
+		foreach ( $row as $key => $val ) {
+			$result_by_column[$key][] = $val;
+		}
+	}
+	return $result_by_column;
+}
+function get_star_types($dbh, $debug, $galaxy_age = 'average') {
+	/*
+	 * get the star types table from the sql database. Star types are rearranged from the default returned
+	 * by get_db_data because this makes it easier to reassign and sum up the probability column.
+	 *
+	 * $dbh: object database handler
+	 *
+	 * $debug: string debug level
+	 *
+	 * $galaxy_age: string: one of 'old', 'new', 'default';
+	 * determines which probability map to use for star type appearance (old => more red stars, young => more blue stars)
+	 *
+	 */
+	switch ($galaxy_age) {
+		case 'old' :
+			$prob_type = 'prob_old';
+			break;
+		case 'young' :
+			$prob_type = 'prob_old';
+			break;
+		default :
+			$prob_type = 'prob';
+	}
+	if ($debug) {
+		echo '<pre> $prob_type:';
+		print_r( $prob_type );
+		echo '</pre>';
+	}
+	$star_types = get_db_data_by_columns( $dbh, $debug, 'star_types' );
+	$star_types['prob'] = $star_types[$prob_type];
+	if ($debug) {
+		echo '<pre> star types:';
+		print_r( $star_types );
+		echo '</pre>';
+	}
+	return $star_types;
+}
+function assign_specials($dbh, $debug, $star_type, $star_types, $planet_specials) {
+	/*
+	 * assign specials to planets depending on star type and boni
+	 *
+	 * $dbh: object: PDO database handler
+	 *
+	 * $debug: int debugging level
+	 *
+	 * $star_type: string star type
+	 *
+	 * $planet_specials: array content of db table planet_specials
+	 */
+	$type_key = array_search( $star_type, $star_types['type'] );
+	$special = array ();
+	foreach ( array_unique( $planet_specials['applied_to'] ) as $bonus_target ) {
+		$dice_roll = rand_range_bonus( 0, 100, $star_types[$bonus_target . '_bonus'][$type_key] );
+		$candidates = array_keys( $planet_specials['applied_to'], $bonus_target );
+		$current_special = '';
+		foreach ( $candidates as $key ) {
+			if ($planet_specials['prob_cutoff'][$key] < 50) {
+				if ($dice_roll < $planet_specials['prob_cutoff'][$key]) {
+					$current_special = $planet_specials['special'][$key];
+					break;
+				}
+			} elseif ($planet_specials['prob_cutoff'][$key] > 50) {
+				if ($dice_roll > $planet_specials['prob_cutoff'][$key]) {
+					$current_special = $planet_specials['special'][$key];
+				}
+			}
+		}
+		if ($current_special) {
+			$special[] = $current_special;
+		}
+	}
+	if (empty( $special )) {
+		return 'none';
+	} else {
+		return implode( ',', $special );
+	}
+}
+function create_planets($dbh, $debug) {
+	/*
+	 * create planets for each star in the database
+	 * planets are affected by the star type columns: mineral_bonus, eco_bonus, environment_bonus, size_bonus
+	 */
+	$stars = get_db_data( $dbh, $debug, 'stars' );
+	$star_types = get_star_types( $dbh, $debug );
+	$planet_environments = get_db_data( $dbh, $debug, 'planet_environments' );
+	$planet_specials = get_db_data_by_columns( $dbh, $debug, 'planet_specials' );
+	$num_environments = count( $planet_environments );
+	$planet_sizes = get_db_data( $dbh, $debug, 'planet_sizes' );
+	$num_sizes = count( $planet_sizes );
+	$planets = array ();
+	foreach ( $stars as $star ) {
+		$letters = range( 'b', 'z' );
+		$num_planets = floor( sqrt( mt_rand( 0, 16 ) ) );
+		for($i = 0; $i < $num_planets; $i ++) {
+			$type_key = array_search( $star['type'], $star_types['type'] );
+			$env = rand_range_bonus( 0, $num_environments - 1, ($i == 3) + $star_types['environment_bonus'][$type_key] );
+			$size = rand_range_bonus( 0, $num_sizes - 1, $star_types['size_bonus'][$type_key] );
+			$planets[] = array (
+					'star_id' => $star['id'],
+					'name' => $star['name'] . ' ' . $letters[$i],
+					'environment' => $planet_environments[$env]['environment'],
+					'size' => $planet_sizes[$size]['size'],
+					'special' => assign_specials( $dbh, $debug, $star['type'], $star_types, $planet_specials ),
+					'max_pop' => round($planet_sizes[$size]['population'] * $planet_environments[$env]['population_factor'])
+			);
+		}
+	}
+	if ($debug > 1) {
+		echo '<pre> planets:';
+		print_r( $planets );
+		echo '</pre>';
+	}
+	$sql = 'DROP TABLE IF EXISTS planets; CREATE TABLE IF NOT EXISTS planets
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		star_id INT NOT NULL,
+		name varchar(255) CHARACTER SET utf8,
+		environment varchar(30) CHARACTER SET utf8 DEFAULT "barren",
+		size varchar(30) CHARACTER SET utf8 DEFAULT "medium",
+		special TEXT CHARACTER SET utf8 DEFAULT "none",
+		max_pop INT NOT NULL DEFAULT 0,
+		industry INT DEFAULT 0,
+		population INT DEFAULT 0,
+		pop_growth INT DEFAULT 0,
+		research INT DEFAULT 0,
+		defense INT DEFAULT 0,
+		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
+        shipResources INT DEFAULT 0,
+        defenseResources INT DEFAULT 0,
+        industryResources INT DEFAULT 100,
+        ecoResources INT DEFAULT 0,
+        researchResources INT DEFAULT 0,
+ 		PRIMARY KEY (id)
+	);';
+	
+	$sql .= assemble_sql_insert( $dbh, 'planets', $planets );
+	if ($debug) {
+		echo '<pre> sql:';
+		print_r( $sql );
+		echo '</pre>';
+	}
+	
+	$dbh->exec( $sql );
+}
 function weigh_probabilities($rgb, $type, $prob, $sum_prob) {
 	/*
 	 * modify the probability of a star appearing depending on the color of the galaxy map at the position
@@ -61,35 +290,14 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 		$grey = imagecolorallocate( $probability_map, 128, 128, 128 );
 		imagefill( $probability_map, 0, 0, $grey );
 	}
+	$star_margin = 3;
 	$black = imagecolorallocate( $probability_map, 0, 0, 0 );
-	$xmax = imagesx( $probability_map ) - 2;
-	$ymax = imagesy( $probability_map ) - 2;
+	$xmax = imagesx( $probability_map ) - $star_margin;
+	$ymax = imagesy( $probability_map ) - $star_margin;
 	$star_count = 0;
-	switch ($age) {
-		case 'old' :
-			$prob_type = 'prob_old';
-			break;
-		case 'young' :
-			$prob_type = 'prob_old';
-			break;
-		default :
-			$prob_type = 'prob';
-	}
-	if ($debug) {
-		echo '<pre> $prob_type:';
-		print_r( $prob_type );
-		echo '</pre>';
-	}
-	foreach ( $dbh->query( 'SELECT type,' . $prob_type . ' FROM star_types' ) as $row ) {
-		$star_types['type'][] = $row['type'];
-		$star_types['prob'][] = $row[$prob_type];
-	}
-	if ($debug) {
-		echo '<pre> star types:';
-		print_r( $star_types );
-		echo '</pre>';
-	}
+	$star_types = get_star_types( $dbh, $debug, $age );
 	$star_names = $dbh->query( 'SELECT name FROM star_names' )->fetchAll( PDO::FETCH_COLUMN, 0 );
+	$used_star_names = array_fill( 0, count( $star_names ), 0 );
 	if ($debug > 1) {
 		echo '<pre> star names:';
 		print_r( $star_names );
@@ -98,33 +306,35 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 	$threshold = 0.01;
 	$safe_counter = 0;
 	$stars = array ();
+	$sum_prob = array_sum( $star_types['prob'] );
 	while ( $star_count < $num_stars && $safe_counter < 1000000 ) {
 		$safe_counter ++;
-		$x = mt_rand( 2, $xmax );
-		$y = mt_rand( 2, $ymax );
+		$x = mt_rand( $star_margin, $xmax );
+		$y = mt_rand( $star_margin, $ymax );
 		$rgb = imagecolorat( $probability_map, $x, $y );
 		$type_k = array_rand( $star_types['type'] );
 		$type = $star_types['type'][$type_k];
 		$prob = $star_types['prob'][$type_k] * (mt_rand( 0, 100 ) / 100);
-		$sum_prob = array_sum( $star_types['prob'] );
 		if (weigh_probabilities( $rgb, $type, $prob, $sum_prob ) > $threshold) {
 			$name_k = array_rand( $star_names );
+			$name = ($used_star_names[$name_k]) ? $star_names[$name_k] . ' ' . $used_star_names[$name_k] : $star_names[$name_k];
 			$stars[] = array (
-					'x' => $x / ($xmax + 2),
-					'y' => $y / ($ymax + 2),
-					'name' => $star_names[$name_k],
+					'x' => $x / ($xmax + $star_margin),
+					'y' => $y / ($ymax + $star_margin),
+					'name' => $name,
 					'type' => $type 
 			);
+			$used_star_names[$name_k] += 1;
 			imagesetpixel( $probability_map, $x, $y, $black );
 			$star_count ++;
 		}
 	}
-	if ($debug) {
+	if ($debug > 2) {
 		echo '<pre> stars:';
 		print_r( $stars );
 		echo '</pre>';
 	}
-	$dbh->exec( 'DROP TABLE IF EXISTS stars; CREATE TABLE IF NOT EXISTS stars
+	$sql = 'DROP TABLE IF EXISTS stars; CREATE TABLE IF NOT EXISTS stars
 	(
 		id INT(11) NOT NULL AUTO_INCREMENT,
 		type varchar(30) CHARACTER SET utf8 DEFAULT "red",
@@ -132,13 +342,9 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 		x FLOAT NOT NULL,
 		y FLOAT NOT NULL,
 		PRIMARY KEY (id)
-	)' );
-	$sql = 'INSERT INTO stars (`' . implode( "`, `", array_keys( $stars[0] ) ) . '`) VALUES ';
-	$values = array ();
-	foreach ( $stars as $star ) {
-		$values[] = "('" . implode( "', '", $star ) . "')";
-	}
-	$sql .= implode( ", ", $values );
+	);';
+	
+	$sql .= assemble_sql_insert( $dbh, 'stars', $stars );
 	if ($debug) {
 		echo '<pre> sql:';
 		print_r( $sql );
@@ -146,6 +352,7 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 	}
 	
 	$dbh->exec( $sql );
+	create_planets( $dbh, $debug );
 }
 
 /*
@@ -159,8 +366,9 @@ $db = "mooo";
 $table = "stars";
 $user = "mooo";
 $pw = "mooo";
-$uids = [ ];
-$num_stars = 50;
+/*
+ * for debugging purposes: disable later:
+ */
 if ($_GET) {
 	if (isset( $_GET["debug"] )) {
 		echo '<pre> GET:';
@@ -186,7 +394,6 @@ if ($_GET) {
 		}
 	}
 }
-
 $dbh = 0;
 
 try {
@@ -198,42 +405,43 @@ try {
 	die();
 }
 
+$action = 'get_stars';
+$result = [ ];
+
 if ($_GET) {
-	if (isset( $_GET["galaxy"] )) {
-		if (is_numeric( $_GET["galaxy"] )) {
-			$num_stars = $_GET["galaxy"];
-		}
-		create_galaxy( $dbh, $debug, $num_stars );
+	if (isset( $_GET["action"] )) {
+		$action = $_GET["action"];
 	}
 }
-
-/*
- * calculate running sum from mysql:
- * set @csum := 0;
- * select id, count, (@csum := @csum + count) as cumulative_sum
- * from YourTable
- * order by id;
- */
-
-$where = '';
-if (! empty( $uids )) {
-	$where = ' WHERE id IN (' . implode( ',', $uids ) . ')';
-}
-
-$result = array ();
-foreach ( $dbh->query( 'SELECT * FROM ' . $table . $where ) as $row ) { // Fetch the data
+$data = [ ];
+if ($_POST) {
 	if ($debug) {
-		echo '<pre> row:';
-		print_r( $row );
+		echo '<pre> POST:';
+		print_r( $_POST );
 		echo '</pre>';
 	}
-	foreach ( $row as $key => $value ) {
-		if (is_int( $key )) {
-			unset( $row[$key] );
-		}
+	if (isset( $_POST['data'] )) {
+		$data = $_POST['data'];
 	}
-	$result[] = $row;
 }
+
+switch ($action) {
+	case 'new_galaxy' :
+		$num_stars = 50;
+		if ($data['num_stars']) {
+			$num_stars = $data['num_stars'];
+		}
+		create_galaxy( $dbh, $debug, $num_stars );
+	case 'get_stars' :
+		$where = where_from_uids($data);
+		$result = get_db_data( $dbh, $debug, 'stars', $where );
+		break;
+	case 'get_planets' :
+		$where = where_from_uids($data);
+		$result = get_db_data($dbh, $debug, 'planets', $where);
+		break;
+}
+
 echo json_encode( $result );
 // Close the connection
 $dbh = null;

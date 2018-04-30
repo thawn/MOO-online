@@ -1,5 +1,11 @@
 @CHARSET "UTF-8";
 /*
+* general customizations
+*/
+ul.nav a:hover {
+	color:black !important;
+}
+/*
 * main.html -> galaxy map
 */
 .zoom-control {
