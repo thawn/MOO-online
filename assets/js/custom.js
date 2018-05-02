@@ -4,6 +4,7 @@
 var zoomLevel=1;
 var submitTimeout = 5;
 var storedData = ['planets', 'stars'];
+var sliderIDs = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
 
 var addStar = function(x,y,type,id,name,label) {
 	/*
@@ -115,20 +116,10 @@ var storeSliderValues = function() {
      * store slider values from the form for submission
      */
     var planets = getPlanetsForStar($('#parentStarID').val());
-    if (typeof planets == 'undefined') {
-        planets = {};
-    }
-    var focusStr = $('.focus').attr('id').split('-');
-    planets[$('#planetID').val()] = {
-            id: $('#planetID').val(),
-            star_id: $('#parentStarID').val(),
-            focus: focusStr[0],
-            shipResources: $('#shipResources').val(),
-            defenseResources: $('#defenseResources').val(),
-            industryResources: $('#industryResources').val(),
-            ecoResources: $('#ecoResources').val(),
-            researchResources: $('#researchResources').val()
-    };
+    var planetID = $('#planetID').val();
+    sliderIDs.forEach(function(slider) {
+        planets[planetID][slider] = $('#'+slider).val();
+    });
     var data = { 'planets': planets };
     storeData(data);
     addPlanetToStar(planets[$('#planetID').val()]);
@@ -209,13 +200,12 @@ var resetSliderValues = function(planet) {
      * industryResources: number (0-100), ecoResources: number (0-100),
      * researchResources: number (0-100), };
      */
-    var sliders = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
     $('#planetID').val(planet.id);
     $('#parentStarID').val(planet.star_id);
     $('#currentPopulation').html(planet.population + '/' + planet.max_pop);
     $('#currentIndustry').html('' + planet.industry);
     $('#currentDefense').html('' + planet.defense);
-    sliders.forEach(function(slider) {
+    sliderIDs.forEach(function(slider) {
         $('#'+slider).val(planet[slider]);
     });
     $('.slider-label.focus').removeClass('focus');
