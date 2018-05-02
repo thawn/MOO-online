@@ -2,6 +2,22 @@ CREATE DATABASE IF NOT EXISTS mooo;
 CREATE USER IF NOT EXISTS 'mooo'@'localhost' IDENTIFIED BY 'mooo';
 GRANT ALL ON mooo.* to 'mooo'@'localhost';
 USE mooo;
+CREATE TABLE IF NOT EXISTS user_columns
+	(
+		planets varchar(255) CHARACTER SET utf8,
+		stars varchar(255) CHARACTER SET utf8,
+	);
+INSERT INTO user_columns (planets) VALUES
+('name'),
+('focus'),
+('shipResources'),
+('defenseResources'),
+('industryResources'),
+('ecoResources'),
+('researchResources');
+INSERT INTO user_columns (stars) VALUES
+('name');
+
 CREATE TABLE IF NOT EXISTS planets
 	(
 		id INT(11) NOT NULL AUTO_INCREMENT,

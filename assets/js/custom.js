@@ -1,6 +1,10 @@
 /**
  * main.html -> galaxy map
  */
+var zoomLevel=1;
+var submitTimeout = 5;
+var storedData = ['planets', 'stars'];
+
 var addStar = function(x,y,type,id,name,label) {
 	/*
      * adds a start to the galaxy map
@@ -47,11 +51,24 @@ var getStars = function(uids) {
      * uids: array of star uids to fetch. If this is empty, all stars are
      * fetched.
      */
-    $.get('http://'+ document.domain + '/play.php?action=get_stars', { 'data': {'uids': uids}})
+    $.post('http://'+ document.domain + '/play.php?action=get_stars', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         redrawStars(data);
         getPlanets(uids);
     });    
+}
+
+var addPlanetToStar = function(planet) {
+    var planets = getPlanetsForStar(planet.star_id);
+    if (typeof planets == 'undefined') {
+        planets = {};
+    }
+    planets[planet.id] = planet;
+    $('#star'+planet.star_id).data('planets', planets);
+}
+
+var getPlanetsForStar = function(starID) {
+    return $('#star'+starID).data('planets');
 }
 
 var getPlanets = function(uids) {
@@ -61,17 +78,20 @@ var getPlanets = function(uids) {
      * uids: array of planet uids to fetch. If this is empty, all planets are
      * fetched.
      */
-    $.get('http://'+ document.domain + '/play.php?action=get_planets', { 'data': {'uids': uids}})
+    $.post('http://'+ document.domain + '/play.php?action=get_planets', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         if (data instanceof Array) {
             data.forEach(function(planet) {
-                var planets = new Object;
-                if ($('#star'+planet.star_id).data('planets')) {
-                    planets = $('#star'+planet.star_id).data('planets');
-                }
-                planets[planet.id] = planet;
-                $('#star'+planet.star_id).data('planets', planets);
+                addPlanetToStar(planet);
             });
+        }
+    })
+    .always(function() {
+        var data = loadStoredData('planets');
+        if (data) {
+            for (var id in data) {
+                addPlanetToStar(data[id]);
+            }
         }
     });    
 }
@@ -90,22 +110,94 @@ var newGalaxy = function(numStars) {
     });
 }
 
-var getSliderValues = function() {
+var storeSliderValues = function() {
     /*
-     * get the slider values from the form
+     * store slider values from the form for submission
      */
-    var sliderData = {
-            planetID: Number($('planetID').value()),
-            shipResources: $('shipResources').value(),
-            defenseResources: $('defenseResources').value(),
-            industryResources: $('industryResources').value(),
-            ecoResources: $('ecoResources').value(),
-            researchResources: $('researchResources').value()
+    var planets = getPlanetsForStar($('#parentStarID').val());
+    if (typeof planets == 'undefined') {
+        planets = {};
+    }
+    var focusStr = $('.focus').attr('id').split('-');
+    planets[$('#planetID').val()] = {
+            id: $('#planetID').val(),
+            star_id: $('#parentStarID').val(),
+            focus: focusStr[0],
+            shipResources: $('#shipResources').val(),
+            defenseResources: $('#defenseResources').val(),
+            industryResources: $('#industryResources').val(),
+            ecoResources: $('#ecoResources').val(),
+            researchResources: $('#researchResources').val()
     };
-    return sliderData;
+    var data = { 'planets': planets };
+    storeData(data);
+    addPlanetToStar(planets[$('#planetID').val()]);
 }
 
-var setSliderValues = function(planet) {
+var startSubmitCountdown = function() {
+    /*
+     * delay the automatic data submission that is triggered by all user input
+     * by 5 seconds
+     */
+    submitTimer = 5;
+    submitAfterCountdown();
+}
+
+var submitAfterCountdown = function(){
+    if (submitTimer < 1) {
+        submitStoredData();
+    } else {
+        setTimeout(function() {
+            submitTimer -= 1;
+            submitAfterCountdown();
+        }, 1000);
+    }
+}
+
+var loadStoredData = function(field) {
+    if (localStorage.getItem(field) !== null) {
+        return JSON.parse(localStorage.getItem(field));
+    } else {
+        return false;
+    }
+}
+
+var storeData = function(data) {
+    for (i=0; i < storedData.length; i++) {
+        if (data[storedData[i]]) {
+            if (localStorage.getItem(storedData[i]) !== null) {
+                var existingData = loadStoredData(storedData[i]);
+                for (var uid in existingData) {
+                    if (!data[storedData[i]][uid]) {
+                        data[storedData[i]][uid] = existingData[uid];
+                    }
+                }
+            }
+            localStorage.setItem(storedData[i], JSON.stringify(data[storedData[i]]));
+        }
+    }
+}
+
+var submitStoredData = function() {
+    var data = {};
+    for (i=0; i < storedData.length; i++) {
+        if (localStorage.getItem(storedData[i]) !== null) {
+            data[storedData[i]] = JSON.parse(localStorage.getItem(storedData[i]));
+        }
+    }
+    $.post('http://'+ document.domain + '/play.php?action=store_userdata', data)
+    .done(function(data,textStatus,jqXHR) {
+        deleteStoredData();
+    });
+}
+
+var deleteStoredData = function() {
+    for (i=0; i < storedData.length; i++) {
+        localStorage.removeItem(storedData[i]);
+    }
+}
+
+var resetSliderValues = function(planet) {
 	/*
      * set the values of the planet control sliders
      * 
@@ -118,7 +210,8 @@ var setSliderValues = function(planet) {
      * researchResources: number (0-100), };
      */
     var sliders = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
-    $('#planetId').val(planet.id);
+    $('#planetID').val(planet.id);
+    $('#parentStarID').val(planet.star_id);
     $('#currentPopulation').html(planet.population + '/' + planet.max_pop);
     $('#currentIndustry').html('' + planet.industry);
     $('#currentDefense').html('' + planet.defense);
@@ -252,7 +345,7 @@ var refresh = function() {
                 $('.planet-tab').removeClass('active');
                 $(this).addClass('active');
                 var planet = $(this).data('planet');
-                setSliderValues(planet);
+                resetSliderValues(planet);
             });
             $('#selectPlanet').children(":first").children(":first").click();
         } else {
@@ -279,10 +372,6 @@ var showStarControls = function(){
     $('#controlColumn').addClass('d-md-block');
     $('#mapColumn').addClass('col-md-9');
 }
-
-var zoomLevel=1;
-var submitTimeout = 5;
-
 $(function (){
     hideStarControls();
     getStars();
@@ -292,6 +381,7 @@ $(function (){
 	});
 	$('#planetInfo').find('input[type="range"]').change(function(){
 	    adjustPlanetSliderValues($(this));
+	    storeSliderValues();
 	});
 	$('#zoom-in').click(function(){
 		var width = Number($('#galaxy-map').attr('width')) * 1.25;
