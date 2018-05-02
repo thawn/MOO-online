@@ -24,7 +24,14 @@ var addStar = function(x,y,type,id,name,label) {
 	}
 	$('#galaxy-map').append('<g id="star' + id + '" class="star-container" data-star-name="'+name+'" transform="translate(' + width * x +' ' + height * y +')"><use class="star star-' + type + '" xlink:href="#star" />' + assembledLabel + '</g>');
 }
+
 var redrawStars = function(data) {
+    /*
+     * re-draw all stars on the galaxy map.
+     * 
+     * data: object of the form { 0: {'x':0.56, 'y':0.78,'type':'red', 'id': 0,
+     * 'name': 'Altair'}, 1: {...}, ...}
+     */
     if (data instanceof Array) {
         $('.star-container').remove();
         data.forEach(function(e) {
@@ -34,6 +41,12 @@ var redrawStars = function(data) {
 }
 
 var getStars = function(uids) {
+    /*
+     * fetch the planets from the server
+     * 
+     * uids: array of star uids to fetch. If this is empty, all stars are
+     * fetched.
+     */
     $.get('http://'+ document.domain + '/play.php?action=get_stars', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         redrawStars(data);
@@ -42,6 +55,12 @@ var getStars = function(uids) {
 }
 
 var getPlanets = function(uids) {
+    /*
+     * fetch the planets from the server
+     * 
+     * uids: array of planet uids to fetch. If this is empty, all planets are
+     * fetched.
+     */
     $.get('http://'+ document.domain + '/play.php?action=get_planets', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         if (data instanceof Array) {
@@ -58,6 +77,12 @@ var getPlanets = function(uids) {
 }
 
 var newGalaxy = function(numStars) {
+    /*
+     * create a new galaxy with a given number of stars
+     * 
+     * numStars: int; number of stars that the new galaxy should contain. The
+     * actual work is done by the server php script.
+     */
     $.post('http://'+ document.domain + '/play.php?action=new_galaxy', { 'data': { 'num_stars': numStars}})
     .done(function(data,textStatus,jqXHR) {
         redrawStars(data);
@@ -104,25 +129,108 @@ var setSliderValues = function(planet) {
     $('#'+planet.focus+'-label').addClass('focus');
 }
 
-var adjustSliderValues = function(active) {
-    var values = 0;
-    $('#planetInfo').find('input[type="range"]').each(function(ind,el){
-        values += Number(el.value);
-    });
-    var focusSlider = $('.focus').siblings('input[type=range]');
-    var focusVal = Number(focusSlider.val());
-    var newVal = focusVal + 100 - values;
-    var activeVal = Number(active.val());
-    if (newVal < 0) {
-        activeVal += newVal
-        focusSlider.val(0);
-        active.val(activeVal)
-    } else {
-        focusSlider.val(newVal);
+var adjustSliders = function(sliders, sliderIDs, sum) {
+    /*
+     * adjust sliders one-by-one in the order given in sliderIDs to make sure
+     * that the total sum is exactly 100
+     * 
+     * sliders: object of the form {'range-element-id':
+     * range-element-jquery-object}
+     * 
+     * sliderIDs: array of range-element-id strings
+     * 
+     * sum: int; current total sum of all sliders
+     */
+    var adjust = 100 - sum;
+    for (i = 0; i < sliderIDs.length; i++) {
+        adjust += Number(sliders[sliderIDs[i]].val());
+        if (adjust > 0) {
+            sliders[sliderIDs[i]].val(adjust);
+            break;
+        } else {
+            sliders[sliderIDs[i]].val(0);
+        }
     }
 }
 
+var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum, sliderIDs) {
+    /*
+     * make sure that the total slider sum is exactly 100. Use two different
+     * methods depending on whether the current active slider is also the focus
+     * slider
+     * 
+     * activeSlider: jquery object of the active slider range element
+     * 
+     * focusSlider: jquery object of the focus slider range element
+     * 
+     * sliders: object of the form {'range-element-id':
+     * range-element-jquery-object}
+     * 
+     * sliderIDs: array of range-element-id strings
+     * 
+     * sum: int; current total sum of all sliders
+     */
+    var activeVal = Number(activeSlider.val());
+    delete sliders[activeSlider.attr('id')];
+    sliderIDs.splice(sliderIDs.indexOf(activeSlider.attr('id')), 1);
+    if (activeSlider.attr('id') == focusSlider.attr('id')) { 
+        // proportionally adjust other sliders
+        if (sum == activeVal) {
+            var distribute = Math.round((100 - activeVal) / sliderIDs.length);
+            var newSum = activeVal;
+            for (var k in sliders) {
+                sliders[k].val(distribute);
+                newSum += distribute;
+            }
+        } else {
+            var factor = (100 - activeVal) / (sum - activeVal);
+            var newSum = activeVal;
+            for (var k in sliders) {
+                var curVal = Number(sliders[k].val());
+                var newVal = Math.round(curVal * factor);
+                sliders[k].val(newVal);
+                newSum += newVal;
+            }
+        }
+        // compensate rounding errors
+        if (newSum != 100) {
+            adjustSliders(sliders, sliderIDs, newSum);
+        }
+    } else { // first adjust focus slider to compensate, then adjust other
+                // sliders one by one
+        var focusID = focusSlider.attr('id');
+        // re-arrange ID array to make sure the focus slider is adjusted first
+        if (sliderIDs.indexOf(focusID) > 0) {
+            sliderIDs.splice(sliderIDs.indexOf(focusID), 1);
+            sliderIDs.unshift(focusID);    
+        }
+        adjustSliders(sliders, sliderIDs, sum);
+    }
+}
+
+var adjustPlanetSliderValues = function(activeSlider) {
+    /*
+     * callback for the planet slider range elements
+     * 
+     * activeSlider: jquery object of the active slider range element
+     */
+    var sliders = {};
+    var sliderIDs = [];
+    var sum = 0;
+    $('#planetInfo').find('input[type="range"]').each(function(){
+        var sliderID = $( this ).attr('id');
+        sliders[sliderID] = $( this );
+        sliderIDs.push(sliderID);
+        sum += Number($( this ).val());
+    });
+    var focusSlider = $('#planetInfo').find('.focus').siblings('input[type=range]');
+    ensureSliderSum(activeSlider, focusSlider, sliders, sum, sliderIDs)
+}
+
 var refresh = function() {
+    /*
+     * refresh the galaxy map
+     */
     $("#map-container").html($("#map-container").html());
     $('.star').click(function() {
         $('.star.active').removeClass('active');
@@ -183,7 +291,7 @@ $(function (){
 		$(this).addClass('focus');
 	});
 	$('#planetInfo').find('input[type="range"]').change(function(){
-	    adjustSliderValues($(this));
+	    adjustPlanetSliderValues($(this));
 	});
 	$('#zoom-in').click(function(){
 		var width = Number($('#galaxy-map').attr('width')) * 1.25;
