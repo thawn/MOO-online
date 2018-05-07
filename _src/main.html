@@ -8,9 +8,10 @@ uid: main
 <form class="form-inline">
 	<input id="numStars" type="number" class="form-control" value=50>
 	<button class="btn btn-default" id="newGalaxy">New Galaxy</button>
+	<button class="btn btn-primary" id="endTurn">End Turn</button>
 </form>
 <div class="row">
-	<div id="mapColumn" class="col col-md-9">
+	<div id="mapColumn" class="col">
 		<svg width="40px" viewBox="0 0 50 125" class="zoom-control">
 			<g id="zoom-in" class="zoom">
 				<circle cx="25" cy="25" r="25" />
@@ -44,8 +45,8 @@ uid: main
 			</svg>
 		</div>
 	</div>
-	<div id="controlColumn" class="col-md-3 d-none d-md-block">
-		<div id="starControls" class="card bg-secondary">
+	<div id="controlColumn" class="col-md-3 d-none">
+		<div id="starControls" class="card bg-secondary d-none">
 			<div class="card-body pb-0 pt-3">
 				<h5 id="starName" class="card-title p-0">Star system name</h5>
 			</div>
