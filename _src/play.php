@@ -2,9 +2,9 @@
 /*
  * function declarations:
  */
-function where_from_uids($data){
+function where_from_uids($data) {
 	$where = '';
-	if ($data['uids']) {
+	if (array_key_exists('uids', $data) && $data['uids']) {
 		if (is_array( $data['uids'] )) {
 			$uid_str = implode( ',', $data['uids'] );
 		} else {
@@ -82,7 +82,9 @@ function get_db_data_by_columns($dbh, $debug = false, $table = 'star_types', $wh
 	$result_by_column = array ();
 	foreach ( $result as $row ) {
 		foreach ( $row as $key => $val ) {
-			$result_by_column[$key][] = $val;
+			if ($val !== NULL) {
+				$result_by_column[$key][] = $val;
+			}
 		}
 	}
 	return $result_by_column;
@@ -110,14 +112,14 @@ function get_star_types($dbh, $debug, $galaxy_age = 'average') {
 		default :
 			$prob_type = 'prob';
 	}
-	if ($debug) {
+	if ($debug > 1) {
 		echo '<pre> $prob_type:';
 		print_r( $prob_type );
 		echo '</pre>';
 	}
 	$star_types = get_db_data_by_columns( $dbh, $debug, 'star_types' );
 	$star_types['prob'] = $star_types[$prob_type];
-	if ($debug) {
+	if ($debug > 1) {
 		echo '<pre> star types:';
 		print_r( $star_types );
 		echo '</pre>';
@@ -190,7 +192,7 @@ function create_planets($dbh, $debug) {
 					'environment' => $planet_environments[$env]['environment'],
 					'size' => $planet_sizes[$size]['size'],
 					'special' => assign_specials( $dbh, $debug, $star['type'], $star_types, $planet_specials ),
-					'max_pop' => round($planet_sizes[$size]['population'] * $planet_environments[$env]['population_factor'])
+					'max_pop' => round( $planet_sizes[$size]['population'] * $planet_environments[$env]['population_factor'] ) 
 			);
 		}
 	}
@@ -354,13 +356,50 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 	$dbh->exec( $sql );
 	create_planets( $dbh, $debug );
 }
+function store_user_input($dbh, $debug, $data) {
+	/*
+	 * stores user input in the database
+	 *
+	 * $dbh: object: PDO database handler
+	 *
+	 * $debug: int debugging level
+	 *
+	 * $data: array of the form:
+	 * [table_name => [ 
+	 * 		id1 => [column_name1 => value1, column_name2 => value2 ...], 
+	 * 		id2 => [column_name1 => value3, column_name2 => value4 ...]
+	 * 		],
+	 * table_name2 => [...]
+	 * ]
+	 */
+	$storable = get_db_data_by_columns( $dbh, $debug, 'user_writable_columns' );
+	$sql = '';
+	$result = [];
+	foreach ( $storable as $table => $columns ) {
+		if (array_key_exists($table, $data) && is_array($data[$table])) {
+			reset( $data[$table] );
+			$first_key = key( $data[$table] );
+			$col_names = array_flip( array_values($columns) );
+			$existing_cols = array_intersect_key( $col_names, $data[$table][$first_key] );
+			$set = [];
+			foreach ( array_keys( $existing_cols ) as $column ) {
+				$set[] = $column . '=:' . $column;
+			}
+			$set = implode(',', $set);
+			$sth = $dbh->prepare( 'UPDATE ' . $table . ' SET ' . $set . ' WHERE id LIKE :id' );
+			foreach ( $data[$table] as $id => $row ) {
+				$valid_row = array_intersect_key( $row, $col_names );
+				$valid_row['id'] = $id;
+				$result[] = $sth->execute( $valid_row );
+			}
+		}
+	}
+	return $result;
+}
 
 /*
  * actual code below
  */
-
-header( 'content-type: application/json; charset=utf-8' );
-header( "Access-Control-Allow-Origin: *" );
 $debug = false;
 $db = "mooo";
 $table = "stars";
@@ -428,21 +467,42 @@ if ($_POST) {
 switch ($action) {
 	case 'new_galaxy' :
 		$num_stars = 50;
-		if ($data['num_stars']) {
+		if (array_key_exists('num_stars', $data) && $data['num_stars']) {
 			$num_stars = $data['num_stars'];
 		}
 		create_galaxy( $dbh, $debug, $num_stars );
 	case 'get_stars' :
-		$where = where_from_uids($data);
+		$where = where_from_uids( $data );
 		$result = get_db_data( $dbh, $debug, 'stars', $where );
 		break;
 	case 'get_planets' :
-		$where = where_from_uids($data);
-		$result = get_db_data($dbh, $debug, 'planets', $where);
+		$where = where_from_uids( $data );
+		$result = get_db_data( $dbh, $debug, 'planets', $where );
 		break;
+	case 'store_user_input' :
+		$result = array( 'message' => 'Error: could not store user input.');
+		try {
+			$updates = store_user_input($dbh, $debug, $data);
+			$result['data'] = array_sum($updates);
+			$result['details'] = $updates;
+			$result['message'] = 'Updated ' . $result['data'] . ' rows.' ;
+		} catch (Exception $e) {
+			$result['message'] = $e->getMessage();
+		}
 }
-
+if ($debug) {
+	header( 'content-type: text/html; charset=utf-8' );
+} else {
+	header( 'content-type: application/json; charset=utf-8' );
+}
+header( "Access-Control-Allow-Origin: *" );
+if ($debug) {
+	echo '<pre>';
+}
 echo json_encode( $result );
+if ($debug) {
+	echo '</pre>';
+}
 // Close the connection
 $dbh = null;
 ?>
