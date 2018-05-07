@@ -5,7 +5,9 @@ navtitle: debug
 navorder: 03 
 uid: debug 
 ---
-<button class="btn btn-default" id="run-All_Tests">Run all tests</button>
+<div class="row pb-3"><div class="col-12">
+	<button class="btn btn-default" id="run-All_Tests">Run all tests</button>
+</div></div>
 
 <?php
 $actions = array('new_galaxy', 'get_stars', 'get_planets', 'store_user_input');
@@ -16,43 +18,53 @@ $actionData = array(
 		'store_user_input' => '{"data":{"planets":{"1":{"id":"1","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"industryResources","shipResources":"29","defenseResources":"0","industryResources":"71","ecoResources":"0","researchResources":"0"},"3":{"id":"3","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"shipResources","shipResources":"79","defenseResources":"0","industryResources":"20","ecoResources":"1","researchResources":"0"}}}}'
 );
 foreach ($actions as $action) {
-	echo '<div class="row"><div class="col-12">
-	<button id="test-' . $action . '" class="btn btn-default">Test "' . $action . '"</button>
+	echo '<div class="row pb-3"><div class="col-12">
+	<button id="test-' . $action . '" class="btn btn-default test-btn">Test "' . $action . '"</button>
 	<input type="text" id="custom-' . $action .'" class="form-control">
-	<button id="toggle-' . $action . '" class="btn btn-default d-none">Show results</button><div id="' . $action . '-result-container" class="card d-none"><div id="' . $action . '-result" class="card-body"></div></div>
+	<button id="toggle-' . $action . '" class="btn btn-default d-none">Show/hide results</button><div id="' . $action . '-result-container" class="card d-none"><div id="' . $action . '-result" class="card-body"></div></div>
 </div></div>
 ';
 }
-echo '<script type="text/javascript">$(function (){
-	$("#run-All_Tests").click(function(){
-		$("#run-All_Tests").toggleClass("btn-success");
-	});
-';
-foreach ($actions as $action) {
-	echo '$("#test-' . $action . '").click(function(){
-	if ($("#custom-' . $action . '").val()) {
-		var data = { "data": JSON.parse($("#custom-' . $action . '").val()) };
-	} else {
-		var data = ' . $actionData[$action] . ';
-	}
-	$.post("http://"+ document.domain + "/play.php?action=' . $action . '", data)
+echo '<script type="text/javascript">
+var testCommand = function(command, data) {
+	console.log(command);
+	$.post("http://"+ document.domain + "/play.php?action=" + command + "&debug=1", data)
 	.done(function(data,textStatus,jqXHR) {
-		$("#test-' . $action . '").removeClass("btn-default").addClass("btn-success");
-		$("#toggle-' . $action . '").removeClass("d-none");
-		$("#' . $action . '-result").html("<pre>" + String(data) + "</pre>");
-		$("#toggle-' . $action . '").click(function(){
-			$("#' . $action . '-result-container").toggleClass("d-none");
+		$("#test-" + command).removeClass("btn-default").addClass("btn-success");
+		$("#toggle-" + command).removeClass("d-none");
+		$("#" + command + "-result").html("<pre>" + String(data) + "</pre>");
+		$("#toggle-" + command).click(function(){
+			$("#" + command + "-result-container").toggleClass("d-none");
 		});
 	})
 	.fail( function(jqXHR) {
-		$("#test-' . $action . '").removeClass("btn-default").addClass("btn-danger");
-		$("#toggle-' . $action . '").removeClass("d-none");
-		$("#' . $action . '-result").html(jqXHR.responseText);
-		$("#toggle-' . $action . '").click(function(){
-			$("#' . $action . '-result-dontainer").toggleClass("d-none");
+		$("#test-" + command).removeClass("btn-default").addClass("btn-danger");
+		$("#toggle-" + command).removeClass("d-none");
+		$("#" + command + "-result").html(jqXHR.responseText);
+		$("#toggle-" + command).click(function(){
+			$("#" + command + "-result-dontainer").toggleClass("d-none");
 		});
 	});
-});';
 }
-echo '});</script>';
+
+$(function (){
+	$("#run-All_Tests").click(function(){
+		$(".test-btn").click();
+	});
+';
+foreach ($actions as $action) {
+	echo '	$("#test-' . $action . '").click(function(){
+		if ($("#custom-' . $action . '").val()) {
+			var data = { "data": JSON.parse($("#custom-' . $action . '").val()) };
+		} else {
+			var data = ' . $actionData[$action] . ';
+		}
+		testCommand("' . $action . '", data);
+	});
+';
+}
+echo '});
+</script>
+
+';
 ?>
