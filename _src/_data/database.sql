@@ -18,6 +18,37 @@ INSERT INTO user_writable_columns (planets) VALUES
 INSERT INTO user_writable_columns (stars) VALUES
 ('name');
 
+CREATE TABLE IF NOT EXISTS players
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		name varchar(255) CHARACTER SET utf8 NOT NULL,
+		description TEXT CHARACTER SET utf8 DEFAULT 'none',
+		colonizable_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT 'desert',
+		research FLOAT NOT NULL DEFAULT 1,
+		industry FLOAT NOT NULL DEFAULT 1,
+		/* population growth exponent is calculated race_bonus + planet_bonus/100 */
+		population_growth FLOAT NOT NULL DEFAULT 1.05, 
+		factory_cost INT NOT NULL DEFAULT 10,
+		waste FLOAT NOT NULL DEFAULT 1,
+		waste_cost FLOAT NOT NULL DEFAULT 0.5,
+ 		PRIMARY KEY (id)
+	);
+
+CREATE TABLE IF NOT EXISTS tech
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		name varchar(255) CHARACTER SET utf8 NOT NULL,
+		description TEXT CHARACTER SET utf8 DEFAULT 'none',
+		category varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT 'computing',
+		level INT NOT NULL DEFAULT 0,
+		affects_table varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT 'planets',
+		affects_column varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT 'industry',
+		factor FLOAT,
+		effect varchar(255) CHARACTER SET utf8,
+		cost int NOT NULL DEFAULT 10,
+ 		PRIMARY KEY (id)
+	);
+
 CREATE TABLE IF NOT EXISTS planets
 	(
 		id INT(11) NOT NULL AUTO_INCREMENT,
@@ -28,8 +59,8 @@ CREATE TABLE IF NOT EXISTS planets
 		special TEXT CHARACTER SET utf8 DEFAULT 'none',
 		max_pop INT NOT NULL DEFAULT 0,
 		industry INT DEFAULT 0,
-		population INT DEFAULT 0,
-		pop_growth INT DEFAULT 0,
+		population FLOAT DEFAULT 0,
+		pop_growth FLOAT DEFAULT 0,
 		research INT DEFAULT 0,
 		defense INT DEFAULT 0,
 		focus varchar(30) CHARACTER SET utf8 DEFAULT 'industryResources',
@@ -95,6 +126,7 @@ INSERT INTO planet_specials (special,bonus_factor,applied_to,prob_cutoff) VALUES
 	('ultra-rich', 3, 'industry', 96),
 	('artifacts', 2, 'research', 97),
 	('orion', 4, 'research', 100),
+	('hostile', 0.5, 'pop_growth',6),
 	('fertile', 1.5, 'pop_growth',97),
 	('gaia', 2, 'pop_growth',100);
 
