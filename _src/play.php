@@ -1,10 +1,18 @@
 <?php
-/*
- * function declarations:
+/**
+ * Database related functions:
+ */
+
+/**
+ * Assemble a where clause from uids.
+ *
+ * @param array $data
+ *        	array of the form: ( 'uids' => array of numbers or string containing comma separated numbers ).
+ * @return string contains a where clause that filters for the given uids.
  */
 function where_from_uids($data) {
 	$where = '';
-	if (array_key_exists('uids', $data) && $data['uids']) {
+	if (array_key_exists( 'uids', $data ) && $data['uids']) {
 		if (is_array( $data['uids'] )) {
 			$uid_str = implode( ',', $data['uids'] );
 		} else {
@@ -14,31 +22,23 @@ function where_from_uids($data) {
 	}
 	return $where;
 }
-function rand_range_bonus($min, $max, $bonuses) {
-	/*
-	 * generate a random number, apply a bonus and make sure the number stays within the limits
-	 *
-	 * $min: int lower limit
-	 *
-	 * $max: int upper limit
-	 *
-	 * $bonuses: int bonus added to random number (can also be negative)
-	 */
-	$input = mt_rand( $min, $max ) + $bonuses;
-	if ($input < $min) {
-		$input = $min;
-	} elseif ($input > $max) {
-		$input = $max;
-	}
-	return $input;
-}
+
+/**
+ * assemble a sql insert statement.
+ *
+ * Takes data stored in an array and converts it into a string that can be used to store the data in a mysql database.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param string $table
+ *        	name of the database table.
+ * @param array $rows
+ *        	Data that should be stored in the table. An array of the form:
+ *        	[0] => array ( "column_name" => value, "column2" => value2, ...)
+ *        	[1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...).
+ * @return string Returns the sql statement that inserts the data into the database table.
+ */
 function assemble_sql_insert($dbh, $table, $rows) {
-	/*
-	 * assemble an array of the form:
-	 * [0] => array ( "column_name" => value, "column2" => value2, ...)
-	 * [1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...)
-	 * into a sql INSERT statement of the form ('value', 'value',...),('othervalue','othervalue2',...)
-	 */
 	$sql = 'INSERT INTO ' . $table . ' (`' . implode( "`, `", array_keys( $rows[0] ) ) . '`) VALUES ';
 	$values = array ();
 	foreach ( $rows as $row ) {
@@ -50,12 +50,24 @@ function assemble_sql_insert($dbh, $table, $rows) {
 	$sql .= implode( ", ", $values );
 	return $sql;
 }
+
+/**
+ * Fetch a table from the database.
+ * Group results by row.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @param string $table
+ *        	name of the database table.
+ * @param string $where
+ *        	where clause that specifies which rows should be fetched. By default the where clause is empty and all rows are fetched.
+ * @return array Returns the database table as an array of the form:
+ *         [0] => array ( "column_name" => value, "column2" => value2, ...)
+ *         [1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...).
+ */
 function get_db_data($dbh, $debug = false, $table = 'stars', $where = '') {
-	/*
-	 * fetch a table from the database and return the contents as an array of the form:
-	 * [0] => array ( "column_name" => value, "column2" => value2, ...)
-	 * [1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...)
-	 */
 	$result = array ();
 	foreach ( $dbh->query( 'SELECT * FROM ' . $table . $where ) as $row ) { // Fetch the data
 		if ($debug > 2) {
@@ -72,12 +84,20 @@ function get_db_data($dbh, $debug = false, $table = 'stars', $where = '') {
 	}
 	return $result;
 }
+
+/**
+ * Fetch a table from the database.
+ * Group results by column.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @return array Returns the contents as an array of the form:
+ *         ['column_name'] => array ( "0" => value, "1" => value2, ...)
+ *         ['column2'] => array ( "0" => othervalue, "1" => othervalue2, ...).
+ */
 function get_db_data_by_columns($dbh, $debug = false, $table = 'star_types', $where = '') {
-	/*
-	 * fetch a table from the database and return the contents as an array of the form:
-	 * ['column_name'] => array ( "0" => value, "1" => value2, ...)
-	 * ['column2'] => array ( "0" => othervalue, "1" => othervalue2, ...)
-	 */
 	$result = get_db_data( $dbh, $debug, $table, $where );
 	$result_by_column = array ();
 	foreach ( $result as $row ) {
@@ -89,19 +109,23 @@ function get_db_data_by_columns($dbh, $debug = false, $table = 'star_types', $wh
 	}
 	return $result_by_column;
 }
+
+/**
+ * get the star types table from the sql database.
+ *
+ * Star types are rearranged from the default returned by get_db_data because this makes 
+ * it easier to reassign and sum up the probability column.
+ *
+ * @param object $dbh
+ *        	PDO database handler
+ * @param int $debug
+ *        	debugging level
+ * @param string $galaxy_age
+ *        	age of the galaxy. Must be either of 'old', 'new' or 'default';
+ *        	determines which probability map to use for star type appearance (old => more red stars, young => more blue stars).
+ * @return array
+ */
 function get_star_types($dbh, $debug, $galaxy_age = 'average') {
-	/*
-	 * get the star types table from the sql database. Star types are rearranged from the default returned
-	 * by get_db_data because this makes it easier to reassign and sum up the probability column.
-	 *
-	 * $dbh: object database handler
-	 *
-	 * $debug: string debug level
-	 *
-	 * $galaxy_age: string: one of 'old', 'new', 'default';
-	 * determines which probability map to use for star type appearance (old => more red stars, young => more blue stars)
-	 *
-	 */
 	switch ($galaxy_age) {
 		case 'old' :
 			$prob_type = 'prob_old';
@@ -126,18 +150,90 @@ function get_star_types($dbh, $debug, $galaxy_age = 'average') {
 	}
 	return $star_types;
 }
+
+/**
+ * stores user input in the database
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @param array $data
+ *        	array of the form:
+ *        	[table_name => [
+ *        	id1 => [column_name1 => value1, column_name2 => value2 ...],
+ *        	id2 => [column_name1 => value3, column_name2 => value4 ...]
+ *        	],
+ *        	table_name2 => [...]
+ *        	].
+ * @return array
+ */
+function store_user_input($dbh, $debug, $data) {
+	$storable = get_db_data_by_columns( $dbh, $debug, 'user_writable_columns' );
+	$sql = '';
+	$result = [ ];
+	foreach ( $storable as $table => $columns ) {
+		if (array_key_exists( $table, $data ) && is_array( $data[$table] )) {
+			reset( $data[$table] );
+			$first_key = key( $data[$table] );
+			$col_names = array_flip( array_values( $columns ) );
+			$existing_cols = array_intersect_key( $col_names, $data[$table][$first_key] );
+			$set = [ ];
+			foreach ( array_keys( $existing_cols ) as $column ) {
+				$set[] = $column . '=:' . $column;
+			}
+			$set = implode( ',', $set );
+			$sth = $dbh->prepare( 'UPDATE ' . $table . ' SET ' . $set . ' WHERE id LIKE :id' );
+			foreach ( $data[$table] as $id => $row ) {
+				$valid_row = array_intersect_key( $row, $col_names );
+				$valid_row['id'] = $id;
+				$result[] = $sth->execute( $valid_row );
+			}
+		}
+	}
+	return $result;
+}
+/**
+ * planet creation functions:
+ */
+
+/**
+ * generate a random number, apply a bonus and make sure the number stays within the limits.
+ *
+ * @param int $min
+ *        	lower limit.
+ * @param int $max
+ *        	upper limit.
+ * @param int $bonuses
+ *        	bonus added to random number (can also be negative).
+ * @return int
+ */
+function rand_range_bonus($min, $max, $bonuses) {
+	$input = mt_rand( $min, $max ) + $bonuses;
+	if ($input < $min) {
+		$input = $min;
+	} elseif ($input > $max) {
+		$input = $max;
+	}
+	return $input;
+}
+
+/**
+ * assign specials to planets depending on star type and boni
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @param string $star_type
+ *        	star type.
+ * @param array $star_types
+ *        	array of available star types and associated boni.
+ * @param array $planet_specials
+ *        	array of available planet specials and associated boni/mali.
+ * @return string comma separated list of specials.
+ */
 function assign_specials($dbh, $debug, $star_type, $star_types, $planet_specials) {
-	/*
-	 * assign specials to planets depending on star type and boni
-	 *
-	 * $dbh: object: PDO database handler
-	 *
-	 * $debug: int debugging level
-	 *
-	 * $star_type: string star type
-	 *
-	 * $planet_specials: array content of db table planet_specials
-	 */
 	$type_key = array_search( $star_type, $star_types['type'] );
 	$special = array ();
 	foreach ( array_unique( $planet_specials['applied_to'] ) as $bonus_target ) {
@@ -166,11 +262,19 @@ function assign_specials($dbh, $debug, $star_type, $star_types, $planet_specials
 		return implode( ',', $special );
 	}
 }
+
+/**
+ * create planets for each star in the database
+ *
+ * planets are affected by the star type columns: mineral_bonus, eco_bonus, environment_bonus, size_bonus
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @return void
+ */
 function create_planets($dbh, $debug) {
-	/*
-	 * create planets for each star in the database
-	 * planets are affected by the star type columns: mineral_bonus, eco_bonus, environment_bonus, size_bonus
-	 */
 	$stars = get_db_data( $dbh, $debug, 'stars' );
 	$star_types = get_star_types( $dbh, $debug );
 	$planet_environments = get_db_data( $dbh, $debug, 'planet_environments' );
@@ -233,18 +337,25 @@ function create_planets($dbh, $debug) {
 	
 	$dbh->exec( $sql );
 }
+
+/**
+ * galaxy creation functions:
+ */
+
+/**
+ * modify the probability of a star appearing depending on the color of the galaxy map at the position
+ *
+ * @param int $rgb
+ *        	color index as returned by imagecolorat.
+ * @param string $type
+ *        	star type (e.g. red-dwarf).
+ * @param int $prob
+ *        	probability of said star type to appear.
+ * @param int $sum_prob
+ *        	sum of all probabilities. The actual probability is calculated as $prob/$sum_prob.
+ * @return float weighted probability of a certain star type to appear at this position of the star map.
+ */
 function weigh_probabilities($rgb, $type, $prob, $sum_prob) {
-	/*
-	 * modify the probability of a star appearing depending on the color of the galaxy map at the position
-	 *
-	 * $rgb: color index as returned by imagecolorat
-	 *
-	 * $type: start type (e.g. red-dwarf)
-	 *
-	 * $prob: probability of said star type to appear
-	 *
-	 * $sum_prob:
-	 */
 	if ($rgb === 0) {
 		return 0;
 	}
@@ -273,18 +384,27 @@ function weigh_probabilities($rgb, $type, $prob, $sum_prob) {
 		return $prob / $sum_prob;
 	}
 }
+
+/**
+ * creates a new galaxy.
+ * Overwrites any existing galaxy.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @param string $filename
+ *        	Path to an image file to be used to calculate probability of a certain colored star to
+ *        	appear. The more reddish the image, the higher the probability of a red star, the more bluish, the higher
+ *        	the probability of a blue star.
+ * @param int $num_stars
+ *        	Total number of stars in the galaxy.
+ * @param string $age
+ *        	Age of the galaxy one of: default, old, young. The age of the galaxy affects the frequency of star types.
+ *        	Old galaxies have fewer blue stars and more red stars.
+ * @return void
+ */
 function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images/M101/m101_probability_map.png', $age = "") {
-	/*
-	 * creates a fresh galaxy.
-	 *
-	 * $filename: String. Path to an image file to be used to calculate probability of a certain colored star to appear.
-	 * the more reddish the image, the higher the probability of a red star, the more bluish, the higher
-	 * the probability of a blue star.
-	 *
-	 * $num_stars: Integer, total number of stars in the galaxy.
-	 *
-	 * $age: string: default, old, young. The age of the galaxy affects the frequency of star types. Old galaxies have fewer blue stars and more red stars.
-	 */
 	if (file_exists( $filename )) {
 		$probability_map = imagecreatefrompng( $filename );
 	} else {
@@ -356,86 +476,45 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 	$dbh->exec( $sql );
 	create_planets( $dbh, $debug );
 }
-function store_user_input($dbh, $debug, $data) {
-	/*
-	 * stores user input in the database
-	 *
-	 * $dbh: object: PDO database handler
-	 *
-	 * $debug: int debugging level
-	 *
-	 * $data: array of the form:
-	 * [table_name => [ 
-	 * 		id1 => [column_name1 => value1, column_name2 => value2 ...], 
-	 * 		id2 => [column_name1 => value3, column_name2 => value4 ...]
-	 * 		],
-	 * table_name2 => [...]
-	 * ]
-	 */
-	$storable = get_db_data_by_columns( $dbh, $debug, 'user_writable_columns' );
-	$sql = '';
-	$result = [];
-	foreach ( $storable as $table => $columns ) {
-		if (array_key_exists($table, $data) && is_array($data[$table])) {
-			reset( $data[$table] );
-			$first_key = key( $data[$table] );
-			$col_names = array_flip( array_values($columns) );
-			$existing_cols = array_intersect_key( $col_names, $data[$table][$first_key] );
-			$set = [];
-			foreach ( array_keys( $existing_cols ) as $column ) {
-				$set[] = $column . '=:' . $column;
-			}
-			$set = implode(',', $set);
-			$sth = $dbh->prepare( 'UPDATE ' . $table . ' SET ' . $set . ' WHERE id LIKE :id' );
-			foreach ( $data[$table] as $id => $row ) {
-				$valid_row = array_intersect_key( $row, $col_names );
-				$valid_row['id'] = $id;
-				$result[] = $sth->execute( $valid_row );
-			}
-		}
-	}
-	return $result;
-}
 
 /*
  * actual code below
  */
-$debug = false;
-$db = "mooo";
-$table = "stars";
-$user = "mooo";
-$pw = "mooo";
-/*
- * for debugging purposes: disable later:
+/**
+ *
+ * @var int $debug debug level. 0 means no debugging.
  */
-if ($_GET) {
-	if (isset( $_GET["debug"] )) {
-		echo '<pre> GET:';
-		print_r( $_GET );
-		echo '</pre>';
-		$debug = $_GET["debug"];
-	}
-	if (isset( $_GET["db"] )) {
-		$db = $_GET["db"];
-	}
-	if (isset( $_GET["table"] )) {
-		$table = $_GET["table"];
-	}
-	if (isset( $_GET["uids"] )) {
-		if ($_GET["uids"]) {
-			$uids = $_GET["uids"];
-			// make sure uids is an array
-			if (is_string( $uids )) {
-				$uids = explode( ',', $uids );
-			} elseif (is_numeric( $uids )) {
-				$uids[0] = $uids;
-			}
-		}
-	}
-}
-$dbh = 0;
+$debug = 0;
+
+/**
+ *
+ * @var string $db Name of the database. Hardcoded for now.
+ */
+$db = "mooo";
+
+/**
+ *
+ * @var string $table Name of the database table. Hardcoded for now.
+ */
+$table = "stars";
+
+/**
+ *
+ * @var string $user Name of the database user. Hardcoded for now.
+ */
+$user = "mooo";
+
+/**
+ *
+ * @var string $pw Password for the database user. Hardcoded for now.
+ */
+$pw = "mooo";
 
 try {
+	/**
+	 *
+	 * @var PDO $dbh Database handler object.
+	 */
 	$dbh = new PDO( 'mysql:host=localhost;dbname=' . $db, $user, $pw, array (
 			PDO::ATTR_PERSISTENT => true 
 	) );
@@ -467,7 +546,7 @@ if ($_POST) {
 switch ($action) {
 	case 'new_galaxy' :
 		$num_stars = 50;
-		if (array_key_exists('num_stars', $data) && $data['num_stars']) {
+		if (array_key_exists( 'num_stars', $data ) && $data['num_stars']) {
 			$num_stars = $data['num_stars'];
 		}
 		create_galaxy( $dbh, $debug, $num_stars );
@@ -480,13 +559,15 @@ switch ($action) {
 		$result = get_db_data( $dbh, $debug, 'planets', $where );
 		break;
 	case 'store_user_input' :
-		$result = array( 'message' => 'Error: could not store user input.');
+		$result = array (
+				'message' => 'Error: could not store user input.' 
+		);
 		try {
-			$updates = store_user_input($dbh, $debug, $data);
-			$result['data'] = array_sum($updates);
+			$updates = store_user_input( $dbh, $debug, $data );
+			$result['data'] = array_sum( $updates );
 			$result['details'] = $updates;
-			$result['message'] = 'Updated ' . $result['data'] . ' rows.' ;
-		} catch (Exception $e) {
+			$result['message'] = 'Updated ' . $result['data'] . ' rows.';
+		} catch ( Exception $e ) {
 			$result['message'] = $e->getMessage();
 		}
 }
