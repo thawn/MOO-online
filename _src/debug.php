@@ -25,7 +25,8 @@ foreach ($actions as $action) {
 </div></div>
 ';
 }
-echo '<script type="text/javascript">
+?>
+<script type="text/javascript">
 var testCommand = function(command, data) {
 	console.log(command);
 	$.post("http://"+ document.domain + "/play.php?action=" + command + "&debug=1", data)
@@ -46,8 +47,8 @@ var testCommand = function(command, data) {
 		});
 	});
 }
-
-$(function (){
+<?php
+echo '$(function (){
 	$("#run-All_Tests").click(function(){
 		$(".test-btn").click();
 	});
@@ -64,7 +65,7 @@ foreach ($actions as $action) {
 ';
 }
 echo '});
-</script>
-
 ';
 ?>
+</script>
+
