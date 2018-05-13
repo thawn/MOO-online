@@ -7,18 +7,23 @@ var storedData = ['planets', 'stars'];
 var sliderIDs = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
 var debugString = '&XDEBUG_SESSION_START=ECLIPSE_DBGP';
 
+/**
+ * Draws a star on the galaxy map
+ * 
+ * @param {number}
+ *            x Number between 0 and 1, normalized x coordinate where the star
+ *            should appear on the galaxy map.
+ * @param {number}
+ *            y Number between 0 and 1, normalized y coordinate where the star
+ *            should appear on the galaxy map.
+ * @param {string}
+ *            type Type of the star. One of: red-dwarf, red, orange, yellow,
+ *            white, blue, neutron, blackhole.
+ * @param {Array}
+ *            label Array of strings.
+ * @return void
+ */
 var addStar = function(x,y,type,id,name,label) {
-	/*
-     * adds a start to the galaxy map
-     * 
-     * x,y: number between 0 and 1, normalized coordinates where the star should
-     * appear on the galaxy map
-     * 
-     * type: string, type of the star. One of: red-dwarf, red, orange, yellow,
-     * white, blue, neutron, blackhole.
-     * 
-     * label: array of strings.
-     */
 	if (x < 0 || x > 1 || y < 0 || y > 1) {
 		throw "Coordinates must be given as normalized values between 0 and 1. For example, a star in the center of the map would have the coordinates 0.5 0.5";
 	}
@@ -31,13 +36,15 @@ var addStar = function(x,y,type,id,name,label) {
 	$('#galaxy-map').append('<g id="star' + id + '" class="star-container" data-star-name="'+name+'" transform="translate(' + width * x +' ' + height * y +')"><use class="star star-' + type + '" xlink:href="#star" />' + assembledLabel + '</g>');
 }
 
+/**
+ * re-draw all stars on the galaxy map.
+ * 
+ * @param {Object}
+ *            data Object of the form { 0: {'x':0.56, 'y':0.78,'type':'red',
+ *            'id': 0, 'name': 'Altair'}, 1: {...}, ...}.
+ * @return void
+ */
 var redrawStars = function(data) {
-    /*
-     * re-draw all stars on the galaxy map.
-     * 
-     * data: object of the form { 0: {'x':0.56, 'y':0.78,'type':'red', 'id': 0,
-     * 'name': 'Altair'}, 1: {...}, ...}
-     */
     if (data instanceof Array) {
         $('.star-container').remove();
         data.forEach(function(e) {
@@ -46,13 +53,14 @@ var redrawStars = function(data) {
     }
 }
 
+/**
+ * fetch the planets from the server
+ * 
+ * @param {Array}
+ *            uids Array of star uids to fetch. If this is empty, all stars are
+ *            fetched.
+ */
 var getStars = function(uids) {
-    /*
-     * fetch the planets from the server
-     * 
-     * uids: array of star uids to fetch. If this is empty, all stars are
-     * fetched.
-     */
     $.post('http://'+ document.domain + '/play.php?action=get_stars', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         redrawStars(data);
@@ -60,6 +68,19 @@ var getStars = function(uids) {
     });    
 }
 
+/**
+ * Add a planet to its parent star.
+ * 
+ * @param {Object}
+ *            planet Object of the form {"id":5, "star_id": 15, "Name":
+ *            "Altair", "environment": "barren", "size": "medium", "special":
+ *            "none", "max_pop": 100, "owner_id": null, "industry": 0,
+ *            "population": 0, "pop_growth": 0, "research": 0, "defense": 0,
+ *            "gdp": 0, "focus": "industryResources", "shipResources": 0,
+ *            "defenseResources": 0, "industryResources": 100, "ecoResources":
+ *            0, "researchResources": 0}
+ * @return void
+ */
 var addPlanetToStar = function(planet) {
     var planets = getPlanetsForStar(planet.star_id);
     if (typeof planets == 'undefined') {
@@ -69,17 +90,36 @@ var addPlanetToStar = function(planet) {
     $('#star'+planet.star_id).data('planets', planets);
 }
 
+/**
+ * Get the planet data for a star.
+ * 
+ * The planet data is stored within the star's svg element.
+ * 
+ * @param {number}
+ *            starID ID of the star.
+ * @return {Object} of the form: { 5: {"id":5, "star_id": 15, "Name": "Altair",
+ *         "environment": "barren", "size": "medium", "special": "none",
+ *         "max_pop": 100, "owner_id": null, "industry": 0, "population": 0,
+ *         "pop_growth": 0, "research": 0, "defense": 0, "gdp": 0, "focus":
+ *         "industryResources", "shipResources": 0, "defenseResources": 0,
+ *         "industryResources": 100, "ecoResources": 0, "researchResources": 0},
+ *         6: {...} }.
+ */
 var getPlanetsForStar = function(starID) {
     return $('#star'+starID).data('planets');
 }
 
+/**
+ * Fetch the planets from the server.
+ * 
+ * Adds each planet to its respective star's svg element.
+ * 
+ * @param {Array}
+ *            uids array of planet uids to fetch. If this is empty, all planets
+ *            are fetched.
+ * @return void
+ */
 var getPlanets = function(uids) {
-    /*
-     * fetch the planets from the server
-     * 
-     * uids: array of planet uids to fetch. If this is empty, all planets are
-     * fetched.
-     */
     $.post('http://'+ document.domain + '/play.php?action=get_planets', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         if (data instanceof Array) {
@@ -98,13 +138,15 @@ var getPlanets = function(uids) {
     });    
 }
 
+/**
+ * Create a new galaxy with a given number of stars.
+ * 
+ * @param {number}
+ *            numStars number of stars that the new galaxy should contain. The
+ *            actual work is done by the server php script.
+ * @return void
+ */
 var newGalaxy = function(numStars) {
-    /*
-     * create a new galaxy with a given number of stars
-     * 
-     * numStars: int; number of stars that the new galaxy should contain. The
-     * actual work is done by the server php script.
-     */
     $.post('http://'+ document.domain + '/play.php?action=new_galaxy', { 'data': { 'num_stars': numStars}})
     .done(function(data,textStatus,jqXHR) {
         deleteStoredData();
@@ -113,10 +155,10 @@ var newGalaxy = function(numStars) {
     });
 }
 
+/**
+ * Store slider values from the planet control form for submission.
+ */
 var storeSliderValues = function() {
-    /*
-     * store slider values from the form for submission
-     */
     var planets = getPlanetsForStar($('#parentStarID').val());
     var planetID = $('#planetID').val();
     sliderIDs.forEach(function(slider) {
@@ -128,15 +170,18 @@ var storeSliderValues = function() {
     addPlanetToStar(planets[$('#planetID').val()]);
 }
 
+/**
+ * delay the automatic data submission that is triggered by all user input (in
+ * realtime mode) by 5 seconds.
+ */
 var startSubmitCountdown = function() {
-    /*
-     * delay the automatic data submission that is triggered by all user input
-     * (in realtime mode) by 5 seconds
-     */
     submitTimer = 5;
     submitAfterCountdown();
 }
 
+/**
+ * Automatically submit data after 5 seconds. (Only used in realtime mode).
+ */
 var submitAfterCountdown = function(){
     if (submitTimer < 1) {
         submitStoredData();
@@ -148,6 +193,12 @@ var submitAfterCountdown = function(){
     }
 }
 
+/**
+ * Load data from localStorage.
+ * 
+ * @param {string}
+ *            field Name of field that should be loaded.
+ */
 var loadStoredData = function(field) {
     if (localStorage.getItem(field) !== null) {
         return JSON.parse(localStorage.getItem(field));
@@ -156,6 +207,15 @@ var loadStoredData = function(field) {
     }
 }
 
+/**
+ * Store data in localStorage.
+ * 
+ * Only fields defined in the storedData array are stored.
+ * 
+ * @param {Object}
+ *            data Data to be stored. Objec of the form {"fieldName": {data to
+ *            be stored}, "otherFieldName": {more data to be stored}}.
+ */
 var storeData = function(data) {
     for (i=0; i < storedData.length; i++) {
         if (data[storedData[i]]) {
@@ -172,6 +232,9 @@ var storeData = function(data) {
     }
 }
 
+/**
+ * Submit stored data to the server and delete the local copy on success.
+ */
 var submitStoredData = function() {
     var data = {};
     data.data = {};
@@ -190,6 +253,9 @@ var submitStoredData = function() {
     });
 }
 
+/**
+ * Delete data stored in localStorage.
+ */
 var deleteStoredData = function() {
     for (i=0; i < storedData.length; i++) {
         localStorage.length;
@@ -197,18 +263,20 @@ var deleteStoredData = function() {
     }
 }
 
+/**
+ * set the values of the planet control sliders
+ * 
+ * @param {Object}
+ *            planet object of the form: { 5: {"id":5, "star_id": 15, "Name":
+ *            "Altair", "environment": "barren", "size": "medium", "special":
+ *            "none", "max_pop": 100, "owner_id": null, "industry": 0,
+ *            "population": 0, "pop_growth": 0, "research": 0, "defense": 0,
+ *            "gdp": 0, "focus": "industryResources", "shipResources": 0,
+ *            "defenseResources": 0, "industryResources": 100, "ecoResources":
+ *            0, "researchResources": 0}, 6: {...} }.
+ * @return void
+ */
 var resetSliderValues = function(planet) {
-	/*
-     * set the values of the planet control sliders
-     * 
-     * sliderData: object. Example:
-     * 
-     * sliderData = { planetID: number, focus: string (one of: shipResources,
-     * defenseResources, industryResources, ecoResources, researchResources)
-     * shipResources: number (0-100), defenseResources: number (0-100),
-     * industryResources: number (0-100), ecoResources: number (0-100),
-     * researchResources: number (0-100), };
-     */
     $('#planetID').val(planet.id);
     $('#parentStarID').val(planet.star_id);
     $('#currentPopulation').html(planet.population + '/' + planet.max_pop);
@@ -221,18 +289,19 @@ var resetSliderValues = function(planet) {
     $('#'+planet.focus+'-label').addClass('focus');
 }
 
+/**
+ * adjust sliders one-by-one in the order given in sliderIDs to make sure that
+ * the total sum is exactly 100
+ * 
+ * @param {Object}
+ *            sliders object of the form {'range-element-id':
+ *            range-element-jquery-object}.
+ * @param {Array}
+ *            sliderIDs array of range-element-id strings.
+ * @param {number}
+ *            sum current total sum of all sliders.
+ */
 var adjustSliders = function(sliders, sliderIDs, sum) {
-    /*
-     * adjust sliders one-by-one in the order given in sliderIDs to make sure
-     * that the total sum is exactly 100
-     * 
-     * sliders: object of the form {'range-element-id':
-     * range-element-jquery-object}
-     * 
-     * sliderIDs: array of range-element-id strings
-     * 
-     * sum: int; current total sum of all sliders
-     */
     var adjust = 100 - sum;
     for (i = 0; i < sliderIDs.length; i++) {
         adjust += Number(sliders[sliderIDs[i]].val());
@@ -245,23 +314,26 @@ var adjustSliders = function(sliders, sliderIDs, sum) {
     }
 }
 
+/**
+ * Make sure that the total slider sum is exactly 100.
+ * 
+ * Uses two different methods depending on whether the current active slider is
+ * also the focus slider.
+ * 
+ * @param {jQuery}
+ *            activeSlider jquery object of the active slider range element.
+ * @param {jQuery}
+ *            focusSlider jquery object of the focus slider range element
+ * @param {Object}
+ *            sliders object of the form {'range-element-id':
+ *            range-element-jquery-object, 'range-element-2-id: second jQuery
+ *            object, ...}.
+ * @param {Array}
+ *            sliderIDs array of range-element-id strings
+ * @param {number}
+ *            sum current total sum of all sliders.
+ */
 var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum, sliderIDs) {
-    /*
-     * make sure that the total slider sum is exactly 100. Use two different
-     * methods depending on whether the current active slider is also the focus
-     * slider
-     * 
-     * activeSlider: jquery object of the active slider range element
-     * 
-     * focusSlider: jquery object of the focus slider range element
-     * 
-     * sliders: object of the form {'range-element-id':
-     * range-element-jquery-object}
-     * 
-     * sliderIDs: array of range-element-id strings
-     * 
-     * sum: int; current total sum of all sliders
-     */
     var activeVal = Number(activeSlider.val());
     delete sliders[activeSlider.attr('id')];
     sliderIDs.splice(sliderIDs.indexOf(activeSlider.attr('id')), 1);
@@ -300,12 +372,13 @@ var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum, sliderID
     }
 }
 
+/**
+ * callback for the planet slider range elements
+ * 
+ * @param {jQuery}
+ *            activeSlider jquery object of the active slider range element.
+ */
 var adjustPlanetSliderValues = function(activeSlider) {
-    /*
-     * callback for the planet slider range elements
-     * 
-     * activeSlider: jquery object of the active slider range element
-     */
     var sliders = {};
     var sliderIDs = [];
     var sum = 0;
@@ -323,10 +396,10 @@ var nextTurn = function() {
     getPlanets();
 }
 
+/**
+ * Refresh the galaxy map.
+ */
 var refresh = function() {
-    /*
-     * refresh the galaxy map
-     */
     $("#map-container").html($("#map-container").html());
     $('.star').click(function() {
         $('.star.active').removeClass('active');
@@ -365,16 +438,28 @@ var refresh = function() {
         }, 300);
     });
 }
+
+/**
+ * Hide star controls.
+ */
 var hideStarControls = function(){
     $('#starControls').addClass('d-none');
     $('#controlColumn').removeClass('d-md-block');
     $('#mapColumn').removeClass('col-md-9');
 }
+
+/**
+ * Show star controls.
+ */
 var showStarControls = function(){
     $('#starControls').removeClass('d-none');
     $('#controlColumn').addClass('d-md-block');
     $('#mapColumn').addClass('col-md-9');
 }
+
+/**
+ * Code to be executed on page load.
+ */
 $(function (){
     hideStarControls();
     getStars();
