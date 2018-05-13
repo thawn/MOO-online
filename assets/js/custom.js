@@ -120,15 +120,21 @@ var addStarLabels = function() {
                 var label = star.name.match(re);
                 var i;
                 for (i = 0; i < numOwners; i++) {
-                    assembledLabel += '<tspan fill="' + players[owners[i]]['color'] + '">' + label[i] + '</tspan>';
+                    assembledLabel += '<tspan fill="' + players[owners[i] - 1]['color'] + '">' + label[i] + '</tspan>';
                 }
-                while (i < label.length) {
-                    assembledLabel += label[i];
+                if (i < label.length) {
+                    assembledLabel = assembledLabel.substring(0, assembledLabel.length - 8);
+                    while (i < label.length) {
+                        assembledLabel += label[i];
+                        i++;
+                    }
+                    assembledLabel += '</tspan>';
                 }
+
             } else {
                 assembledLabel += star.name;
             }
-            assembledLabel += '</tspan>'
+            assembledLabel += '</tspan>';
             assembledLabel += '<tspan class="environments d-none" x="9.6504431" dy="15">';
             for (var i = 0; i < environments.length; i++) {
                 assembledLabel += '<tspan class="' + environments[i] + '">' + environments[i] + ' </tspan>';
