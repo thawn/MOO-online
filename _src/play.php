@@ -111,9 +111,39 @@ function get_db_data_by_columns($dbh, $debug = false, $table = 'star_types', $wh
 }
 
 /**
+ * Store data in the database.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @param string $table
+ *        	name of the database table.
+ * @param array $data
+ *        	The data to be stored as array of the form:
+ *        	[0] => array ( "column_name" => value, "column2" => value2, ...)
+ *        	[1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...).
+ * @return array boolean return values of the execute function of the database statement handler.
+ */
+function store_data($dbh, $debug, $table, $data) {
+	$set = [ ];
+	foreach ( array_keys( reset( $data ) ) as $column ) {
+		if ($column !== 'id') {
+			$set[] = $column . '=:' . $column;
+		}
+	}
+	$set = implode( ',', $set );
+	$sth = $dbh->prepare( 'UPDATE ' . $table . ' SET ' . $set . ' WHERE id LIKE :id' );
+	foreach ( $data as $row ) {
+		$result[] = $sth->execute( $row );
+	}
+	return $result;
+}
+
+/**
  * get the star types table from the sql database.
  *
- * Star types are rearranged from the default returned by get_db_data because this makes 
+ * Star types are rearranged from the default returned by get_db_data because this makes
  * it easier to reassign and sum up the probability column.
  *
  * @param object $dbh
@@ -174,21 +204,13 @@ function store_user_input($dbh, $debug, $data) {
 	$result = [ ];
 	foreach ( $storable as $table => $columns ) {
 		if (array_key_exists( $table, $data ) && is_array( $data[$table] )) {
-			reset( $data[$table] );
-			$first_key = key( $data[$table] );
 			$col_names = array_flip( array_values( $columns ) );
-			$existing_cols = array_intersect_key( $col_names, $data[$table][$first_key] );
-			$set = [ ];
-			foreach ( array_keys( $existing_cols ) as $column ) {
-				$set[] = $column . '=:' . $column;
-			}
-			$set = implode( ',', $set );
-			$sth = $dbh->prepare( 'UPDATE ' . $table . ' SET ' . $set . ' WHERE id LIKE :id' );
+			$new_data = [ ];
 			foreach ( $data[$table] as $id => $row ) {
-				$valid_row = array_intersect_key( $row, $col_names );
-				$valid_row['id'] = $id;
-				$result[] = $sth->execute( $valid_row );
+				$new_data[$id] = array_intersect_key( $row, $col_names );
+				$new_data[$id]['id'] = $id;
 			}
+			$result = array_merge( $result, store_data( $dbh, $debug, $table, $new_data ) );
 		}
 	}
 	return $result;
@@ -314,11 +336,13 @@ function create_planets($dbh, $debug) {
 		size varchar(30) CHARACTER SET utf8 DEFAULT "medium",
 		special TEXT CHARACTER SET utf8 DEFAULT "none",
 		max_pop INT NOT NULL DEFAULT 0,
-		industry INT DEFAULT 0,
-		population INT DEFAULT 0,
-		pop_growth INT DEFAULT 0,
-		research INT DEFAULT 0,
+		owner_id INT,
+		industry FLOAT DEFAULT 0,
+		population FLOAT DEFAULT 0,
+		pop_growth FLOAT DEFAULT 0,
+		research FLOAT DEFAULT 0,
 		defense INT DEFAULT 0,
+		gdp FLOAT DEFAULT 0,
 		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
         shipResources INT DEFAULT 0,
         defenseResources INT DEFAULT 0,
@@ -404,19 +428,21 @@ function weigh_probabilities($rgb, $type, $prob, $sum_prob) {
  *        	Old galaxies have fewer blue stars and more red stars.
  * @return void
  */
-function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images/M101/m101_probability_map.png', $age = "") {
+function create_galaxy($dbh, $debug, $num_stars = 50, $num_players = 2, $filename = 'assets/images/M101/m101_probability_map.png', $age = "") {
+	if ($num_stars < $num_players) {
+		throw new Exception( 'Number of players must be less than number of stars.' );
+	}
 	if (file_exists( $filename )) {
 		$probability_map = imagecreatefrompng( $filename );
 	} else {
 		$probability_map = imagecreate( 100, 100 );
-		$grey = imagecolorallocate( $probability_map, 128, 128, 128 );
 		imagefill( $probability_map, 0, 0, $grey );
 	}
+	$grey = imagecolorallocate( $probability_map, 128, 128, 128 );
 	$star_margin = 3;
 	$black = imagecolorallocate( $probability_map, 0, 0, 0 );
 	$xmax = imagesx( $probability_map ) - $star_margin;
 	$ymax = imagesy( $probability_map ) - $star_margin;
-	$star_count = 0;
 	$star_types = get_star_types( $dbh, $debug, $age );
 	$star_names = $dbh->query( 'SELECT name FROM star_names' )->fetchAll( PDO::FETCH_COLUMN, 0 );
 	$used_star_names = array_fill( 0, count( $star_names ), 0 );
@@ -425,18 +451,41 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 		print_r( $star_names );
 		echo '</pre>';
 	}
+	$player_domain_cols_rows = ceil( sqrt( $num_players ) );
+	$player_domain_size = 1 / $player_domain_cols_rows;
+	$num_domains = $player_domain_cols_rows ** 2;
+	$player_domains = [ ];
+	for($i = 0; $i < $num_domains; $i ++) {
+		$r = floor( $i / $player_domain_cols_rows );
+		$c = $i % $player_domain_cols_rows;
+		$player_domains[$i]['x1'] = round( ($c * $player_domain_size + 0.2 * $player_domain_size) * $xmax );
+		$player_domains[$i]['x2'] = round( (($c + 1) * $player_domain_size - 0.2 * $player_domain_size) * $xmax );
+		$player_domains[$i]['y1'] = round( ($r * $player_domain_size + 0.2 * $player_domain_size) * $ymax );
+		$player_domains[$i]['y2'] = round( (($r + 1) * $player_domain_size - 0.2 * $player_domain_size) * $ymax );
+	}
 	$threshold = 0.01;
 	$safe_counter = 0;
 	$stars = array ();
 	$sum_prob = array_sum( $star_types['prob'] );
+	$star_count = 0;
 	while ( $star_count < $num_stars && $safe_counter < 1000000 ) {
 		$safe_counter ++;
-		$x = mt_rand( $star_margin, $xmax );
-		$y = mt_rand( $star_margin, $ymax );
-		$rgb = imagecolorat( $probability_map, $x, $y );
-		$type_k = array_rand( $star_types['type'] );
-		$type = $star_types['type'][$type_k];
-		$prob = $star_types['prob'][$type_k] * (mt_rand( 0, 100 ) / 100);
+		if ($star_count < $num_players) {
+			$domain = array_rand( $player_domains );
+			$x = mt_rand( $player_domains[$domain]['x1'], $player_domains[$domain]['x2'] );
+			$y = mt_rand( $player_domains[$domain]['y1'], $player_domains[$domain]['y2'] );
+			unset( $player_domains[$domain] );
+			$type = 'yellow';
+			$prob = $sum_prob;
+			$rgb = $grey;
+		} else {
+			$x = mt_rand( $star_margin, $xmax );
+			$y = mt_rand( $star_margin, $ymax );
+			$rgb = imagecolorat( $probability_map, $x, $y );
+			$type_k = array_rand( $star_types['type'] );
+			$type = $star_types['type'][$type_k];
+			$prob = $star_types['prob'][$type_k] * (mt_rand( 0, 100 ) / 100);
+		}
 		if (weigh_probabilities( $rgb, $type, $prob, $sum_prob ) > $threshold) {
 			$name_k = array_rand( $star_names );
 			$name = ($used_star_names[$name_k]) ? $star_names[$name_k] . ' ' . $used_star_names[$name_k] : $star_names[$name_k];
@@ -472,14 +521,208 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $filename = 'assets/images
 		print_r( $sql );
 		echo '</pre>';
 	}
-	
 	$dbh->exec( $sql );
 	create_planets( $dbh, $debug );
+	create_players( $dbh, $debug, false, $num_players );
+	create_homeworlds( $dbh, $debug );
+}
+
+/**
+ * create a random color for a user.
+ *
+ * @param string $username
+ *        	Name of the user.
+ * @return string
+ */
+function usercolor($username) {
+	$colorStep = 24;
+	$range = 8 * $colorStep;
+	$factor = $range / 256;
+	$offset = 255 - $range;
+	
+	$base_hash = substr( md5( $username ), 0, 6 );
+	$colors = [ ];
+	for($i = 0; $i < 3; $i ++) {
+		$colors[$i] = hexdec( substr( $base_hash, $i * 2, 2 ) );
+		$colors[$i] = floor( (floor( $colors[$i] * $factor ) + $offset) / $colorStep ) * $colorStep;
+	}
+	return sprintf( '#%02x%02x%02x', $colors[0], $colors[1], $colors[2] );
+}
+
+/**
+ * create players.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @param array $players
+ *        	Players name and species. Array of the form:
+ *        	0 => [ 'name' => 'Player 1', 'species' => 'Human']
+ * @return array
+ */
+function create_players($dbh, $debug, $players, $num_players = 2) {
+	if (! $players) {
+		$players = [ ];
+		for($i = 0; $i < $num_players; $i ++) {
+			$players[$i] = array (
+					'name' => 'Player ' . ($i + 1),
+					'species' => 'Human',
+					'color' => usercolor( 'Player ' . ($i + 1) ) 
+			);
+		}
+	}
+	$dbh->exec( 'DROP TABLE IF EXISTS players; CREATE TABLE IF NOT EXISTS players
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		name varchar(255) CHARACTER SET utf8 NOT NULL,
+		color varchar(255) CHARACTER SET utf8 NOT NULL,
+		species varchar(255) CHARACTER SET utf8 DEFAULT "Human",
+		description TEXT CHARACTER SET utf8 DEFAULT "none",
+		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
+		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
+		research FLOAT NOT NULL DEFAULT 1,
+		industry FLOAT NOT NULL DEFAULT 1,
+		population_growth FLOAT NOT NULL DEFAULT 1.05, 
+		factory_cost INT NOT NULL DEFAULT 10,
+		waste FLOAT NOT NULL DEFAULT 1,
+		waste_cost FLOAT NOT NULL DEFAULT 0.5,
+ 		PRIMARY KEY (id)
+	)' );
+	$sth = $dbh->prepare( 'INSERT INTO players (
+name,
+color,
+species,
+description,
+homeworld_name,
+optimal_env, 
+research,
+industry,
+population_growth,
+factory_cost,
+waste,
+waste_cost
+) SELECT 
+:name,
+:color,
+name,
+description,
+homeworld_name,
+optimal_env,
+research,
+industry,
+population_growth,
+factory_cost,
+waste,
+waste_cost
+FROM species WHERE name LIKE :species' );
+	foreach ( $players as $player ) {
+		$sth->execute( $player );
+	}
+	return get_db_data( $dbh, $debug, 'players' );
+}
+
+/**
+ * create a homeworld for each player.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @return void
+ */
+function create_homeworlds($dbh, $debug) {
+	$players = get_db_data( $dbh, $debug, 'players' );
+	
+	$sql = 'planets (
+star_id,
+name, 
+environment, 
+size, 
+special, 
+max_pop, 
+population
+) SELECT :star_id, :name, species.optimal_env, species.planet_size, species.planet_special, planet_sizes.population * planet_environments.population_factor, species.planet_start_pop 
+FROM species, planet_sizes, planet_environments
+WHERE species.name LIKE :species AND planet_sizes.size LIKE species.planet_size AND planet_environments.id=12';
+	$insert_planet = $dbh->prepare( 'INSERT INTO ' . $sql );
+	$update_planet = $dbh->prepare( 'UPDATE ' . $sql . ' AND planets.id=:id' );
+	foreach ( $players as $player ) {
+		$planets = get_db_data( $dbh, $debug, 'planets', ' WHERE star_id=' . $player['id'] );
+		$num_planets = count( $planets );
+		if ($num_planets) {
+			$planet = mt_rand( 0, $num_planets );
+			$update_planet->execute( array (
+					':id' => $planet['id'],
+					':star_id' => $planet['star_id'],
+					':species' => $player['species'],
+					':name' => $player['homeworld_name'] 
+			) );
+		} else {
+			$insert_planet->execute( array (
+					':star_id' => $player['id'],
+					':species' => $player['species'],
+					':name' => $player['homeworld_name'] 
+			) );
+		}
+	}
+}
+
+/**
+ * functions to process next turn:
+ */
+
+/**
+ * Calculate population growth.
+ *
+ * Population grows exponentially until about 90 % of the planets maximum.
+ * At that point the growth slows down until the maximum population is reached.
+ * If the population is greater than the maximum population (because the planet became less hospitable),
+ * the population declines exponentially until it reaches the new maximum.
+ *
+ * @param float $pop
+ *        	Current population.
+ * @param float $growth
+ *        	Exponent of population growth. Default: 1.05.
+ * @param int $max_pop
+ *        	Population maximum for planet.
+ * @return float New population after next turn.
+ */
+function calculate_population_growth($pop, $growth = 1.05, $max_pop) {
+	if ($pop < $max_pop) {
+		$new_pop = $pop ^ $growth;
+		if ($new_pop < 0.9 * $max_pop) {
+			$pop = $new_pop;
+		} else {
+			$pop += ($max_pop - $pop) * 10 * ($growth - 1) + ($growth - 1);
+		}
+		if ($pop > $max_pop) {
+			$pop = $max_pop;
+		}
+	} elseif ($pop > $max_pop) {
+		$pop -= 0.5 + ($max_pop - $pop) / 2;
+		if ($pop < $max_pop) {
+			$pop = $max_pop;
+		}
+	}
+	return $pop;
+}
+function next_turn($dbh, $debug) {
+	$players = get_db_data( $dbh, $debug, 'players' );
+	$data = [ ];
+	foreach ( $players as $player ) {
+		$planets = get_db_data( $dbh, $debug, 'planets', 'WHERE owner_id=' . $player['id'] );
+		foreach ( $planets as $id => $planet ) {
+			$planets[$id]['population'] = calculate_population_growth( $planet['population'], $player['population_growth'], $planet['max_pop'] );
+			$planets[$id]['industry'] = $planets[$id]['population'] * 1;
+		}
+	}
 }
 
 /*
  * actual code below
  */
+
 /**
  *
  * @var int $debug debug level. 0 means no debugging.
@@ -546,10 +789,14 @@ if ($_POST) {
 switch ($action) {
 	case 'new_galaxy' :
 		$num_stars = 50;
+		$num_players = 2;
 		if (array_key_exists( 'num_stars', $data ) && $data['num_stars']) {
 			$num_stars = $data['num_stars'];
 		}
-		create_galaxy( $dbh, $debug, $num_stars );
+		if (array_key_exists( 'num_players', $data ) && $data['num_players']) {
+			$num_players = intval( $data['num_players'] );
+		}
+		create_galaxy( $dbh, $debug, $num_stars, $num_players );
 	case 'get_stars' :
 		$where = where_from_uids( $data );
 		$result = get_db_data( $dbh, $debug, 'stars', $where );

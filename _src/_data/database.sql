@@ -1,3 +1,4 @@
+DROP DATABASE IF EXISTS mooo;
 CREATE DATABASE IF NOT EXISTS mooo;
 CREATE USER IF NOT EXISTS 'mooo'@'localhost' IDENTIFIED BY 'mooo';
 GRANT ALL ON mooo.* to 'mooo'@'localhost';
@@ -18,15 +19,53 @@ INSERT INTO user_writable_columns (planets) VALUES
 INSERT INTO user_writable_columns (stars) VALUES
 ('name');
 
+CREATE TABLE IF NOT EXISTS species
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		name varchar(255) CHARACTER SET utf8 NOT NULL,
+		description TEXT CHARACTER SET utf8 DEFAULT "none",
+		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
+		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
+		research FLOAT NOT NULL DEFAULT 1,
+		industry FLOAT NOT NULL DEFAULT 1,
+		population_growth FLOAT NOT NULL DEFAULT 1.05, 
+		factory_cost INT NOT NULL DEFAULT 10,
+		waste FLOAT NOT NULL DEFAULT 1,
+		waste_cost FLOAT NOT NULL DEFAULT 0.5,
+		planet_size varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "medium",
+		planet_special TEXT CHARACTER SET utf8 DEFAULT "none",
+		planet_start_pop INT NOT NULL DEFAULT 20,
+ 		PRIMARY KEY (id)
+	);
+INSERT INTO species ( 
+name,
+description,
+homeworld_name,
+optimal_env,
+research,
+industry,
+population_growth,
+factory_cost,
+waste,
+waste_cost,
+planet_size,
+planet_special,
+planet_start_pop
+) VALUES (
+'Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 1.05, 10, 1, 0.5, 'medium', 'none', 20
+);
+
 CREATE TABLE IF NOT EXISTS players
 	(
 		id INT(11) NOT NULL AUTO_INCREMENT,
 		name varchar(255) CHARACTER SET utf8 NOT NULL,
-		description TEXT CHARACTER SET utf8 DEFAULT 'none',
-		colonizable_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT 'desert',
+		color varchar(255) CHARACTER SET utf8 NOT NULL,
+		species varchar(255) CHARACTER SET utf8 DEFAULT "Human",
+		description TEXT CHARACTER SET utf8 DEFAULT "none",
+		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
+		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
 		research FLOAT NOT NULL DEFAULT 1,
 		industry FLOAT NOT NULL DEFAULT 1,
-		/* population growth exponent is calculated race_bonus + planet_bonus/100 */
 		population_growth FLOAT NOT NULL DEFAULT 1.05, 
 		factory_cost INT NOT NULL DEFAULT 10,
 		waste FLOAT NOT NULL DEFAULT 1,
@@ -54,16 +93,18 @@ CREATE TABLE IF NOT EXISTS planets
 		id INT(11) NOT NULL AUTO_INCREMENT,
 		star_id INT NOT NULL,
 		name varchar(255) CHARACTER SET utf8,
-		environment varchar(30) CHARACTER SET utf8 DEFAULT 'barren',
-		size varchar(30) CHARACTER SET utf8 DEFAULT 'medium',
-		special TEXT CHARACTER SET utf8 DEFAULT 'none',
+		environment varchar(30) CHARACTER SET utf8 DEFAULT "barren",
+		size varchar(30) CHARACTER SET utf8 DEFAULT "medium",
+		special TEXT CHARACTER SET utf8 DEFAULT "none",
 		max_pop INT NOT NULL DEFAULT 0,
-		industry INT DEFAULT 0,
+		owner_id INT,
+		industry FLOAT DEFAULT 0,
 		population FLOAT DEFAULT 0,
 		pop_growth FLOAT DEFAULT 0,
-		research INT DEFAULT 0,
+		research FLOAT DEFAULT 0,
 		defense INT DEFAULT 0,
-		focus varchar(30) CHARACTER SET utf8 DEFAULT 'industryResources',
+		gdp FLOAT DEFAULT 0,
+		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
         shipResources INT DEFAULT 0,
         defenseResources INT DEFAULT 0,
         industryResources INT DEFAULT 100,
