@@ -107,6 +107,7 @@ var newGalaxy = function(numStars) {
      */
     $.post('http://'+ document.domain + '/play.php?action=new_galaxy', { 'data': { 'num_stars': numStars}})
     .done(function(data,textStatus,jqXHR) {
+        deleteStoredData();
         redrawStars(data);
         getPlanets();
     });
