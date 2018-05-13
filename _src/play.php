@@ -578,7 +578,6 @@ function create_players($dbh, $debug, $players, $num_players = 2) {
 		name varchar(255) CHARACTER SET utf8 NOT NULL,
 		color varchar(255) CHARACTER SET utf8 NOT NULL,
 		species varchar(255) CHARACTER SET utf8 DEFAULT "Human",
-		description TEXT CHARACTER SET utf8 DEFAULT "none",
 		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
 		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
 		research FLOAT NOT NULL DEFAULT 1,
@@ -593,7 +592,6 @@ function create_players($dbh, $debug, $players, $num_players = 2) {
 name,
 color,
 species,
-description,
 homeworld_name,
 optimal_env, 
 research,
@@ -602,11 +600,10 @@ population_growth,
 factory_cost,
 waste,
 waste_cost
-) SELECT 
+) SELECT
 :name,
 :color,
 name,
-description,
 homeworld_name,
 optimal_env,
 research,
@@ -634,34 +631,61 @@ FROM species WHERE name LIKE :species' );
 function create_homeworlds($dbh, $debug) {
 	$players = get_db_data( $dbh, $debug, 'players' );
 	
-	$sql = 'planets (
+	$sql = '';
+	$insert_planet = $dbh->prepare( 'INSERT INTO planets (
 star_id,
-name, 
-environment, 
-size, 
-special, 
-max_pop, 
+name,
+environment,
+size,
+special,
+max_pop,
+owner_id,
 population
-) SELECT :star_id, :name, species.optimal_env, species.planet_size, species.planet_special, planet_sizes.population * planet_environments.population_factor, species.planet_start_pop 
+) SELECT
+:star_id,
+:name,
+species.optimal_env,
+species.planet_size,
+species.planet_special,
+planet_sizes.population * planet_environments.population_factor,
+:owner,
+species.planet_start_pop
 FROM species, planet_sizes, planet_environments
-WHERE species.name LIKE :species AND planet_sizes.size LIKE species.planet_size AND planet_environments.id=12';
-	$insert_planet = $dbh->prepare( 'INSERT INTO ' . $sql );
-	$update_planet = $dbh->prepare( 'UPDATE ' . $sql . ' AND planets.id=:id' );
+WHERE species.name LIKE :species
+AND planet_sizes.size LIKE species.planet_size
+AND planet_environments.id=12');
+	$update_planet = $dbh->prepare( 'UPDATE planets
+JOIN (species, planet_sizes, planet_environments) ON (species.name LIKE :species
+AND planet_sizes.size LIKE species.planet_size
+AND planet_environments.id=12)
+SET
+planets.star_id = :star_id,
+planets.name = :name,
+planets.environment = species.optimal_env,
+planets.size = species.planet_size,
+planets.special = species.planet_special,
+planets.max_pop = planet_sizes.population * planet_environments.population_factor,
+planets.owner_id = :owner,
+planets.population = species.planet_start_pop
+WHERE planets.id LIKE :id
+' );
 	foreach ( $players as $player ) {
 		$planets = get_db_data( $dbh, $debug, 'planets', ' WHERE star_id=' . $player['id'] );
 		$num_planets = count( $planets );
 		if ($num_planets) {
 			$planet = mt_rand( 0, $num_planets );
 			$update_planet->execute( array (
-					':id' => $planet['id'],
-					':star_id' => $planet['star_id'],
+					':id' => $planets[$planet]['id'],
+					':star_id' => $planets[$planet]['star_id'],
 					':species' => $player['species'],
+					':owner' => $player['id'],
 					':name' => $player['homeworld_name'] 
 			) );
 		} else {
 			$insert_planet->execute( array (
 					':star_id' => $player['id'],
 					':species' => $player['species'],
+					':owner' => $player['id'],
 					':name' => $player['homeworld_name'] 
 			) );
 		}
@@ -787,6 +811,9 @@ if ($_POST) {
 }
 
 switch ($action) {
+	case 'get_players' :
+		$result = get_db_data( $dbh, $debug, 'players' );
+		break;
 	case 'new_galaxy' :
 		$num_stars = 50;
 		$num_players = 2;
