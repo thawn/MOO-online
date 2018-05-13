@@ -3,37 +3,40 @@
  */
 var zoomLevel=1;
 var submitTimeout = 5;
-var storedData = ['planets', 'stars'];
+var storedData = ['players', 'planets', 'stars'];
 var sliderIDs = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
 var debugString = '&XDEBUG_SESSION_START=ECLIPSE_DBGP';
 
 /**
+ * Get player info from server and store in localStorage.
+ */
+var getPlayers = function() {
+    $.post('http://'+ document.domain + '/play.php?action=get_players')
+    .done(function(data,textStatus,jqXHR) {
+        storeData({'players': data});
+    });    
+}
+
+/**
  * Draws a star on the galaxy map
  * 
- * @param {number}
- *            x Number between 0 and 1, normalized x coordinate where the star
- *            should appear on the galaxy map.
- * @param {number}
- *            y Number between 0 and 1, normalized y coordinate where the star
- *            should appear on the galaxy map.
- * @param {string}
- *            type Type of the star. One of: red-dwarf, red, orange, yellow,
- *            white, blue, neutron, blackhole.
- * @param {Array}
- *            label Array of strings.
+ * @param {Object}
+ *            star object of the form { "id": Numeric id of the star. "x":
+ *            Number between 0 and 1, normalized x coordinate where the star
+ *            should appear on the galaxy map. "y": Number between 0 and 1,
+ *            normalized y coordinate where the star should appear on the galaxy
+ *            map. "type:" Type of the star. One of: red-dwarf, red, orange,
+ *            yellow, white, blue, neutron, blackhole. "name": string name of
+ *            the star.
  * @return void
  */
-var addStar = function(x,y,type,id,name,label) {
-	if (x < 0 || x > 1 || y < 0 || y > 1) {
+var addStar = function(star) {
+	if (star.x < 0 || star.x > 1 || star.y < 0 || star.y > 1) {
 		throw "Coordinates must be given as normalized values between 0 and 1. For example, a star in the center of the map would have the coordinates 0.5 0.5";
 	}
 	var viewBox = $('#galaxy-map').attr('viewBox').split(' ');
 	var width = Number(viewBox[2]), height = Number(viewBox[3]);
-	var assembledLabel = "";
-	if (Array.isArray(label) && label.length) {
-		assembledLabel = '<text class="map-label" y="38" filter="url(#text-bg)"><tspan x="9.6504431">' + label.join('<tspan x="9.6504431" dy="15">') + '</tspan></text>';
-	}
-	$('#galaxy-map').append('<g id="star' + id + '" class="star-container" data-star-name="'+name+'" transform="translate(' + width * x +' ' + height * y +')"><use class="star star-' + type + '" xlink:href="#star" />' + assembledLabel + '</g>');
+	$('#galaxy-map').append('<g id="star' + star.id + '" class="star-container" data-star-name="'+star.name+'" data-star-id="'+star.id+'" transform="translate(' + width * star.x +' ' + height * star.y +')"><use class="star star-' + star.type + '" xlink:href="#star" /></g>');
 }
 
 /**
@@ -48,9 +51,9 @@ var redrawStars = function(data) {
     if (data instanceof Array) {
         $('.star-container').remove();
         data.forEach(function(e) {
-            addStar(e.x,e.y,e.type,e.id,e.name,[e.name])});
-        refresh();
+            addStar(e)});
     }
+    getPlanets();
 }
 
 /**
@@ -64,7 +67,6 @@ var getStars = function(uids) {
     $.post('http://'+ document.domain + '/play.php?action=get_stars', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         redrawStars(data);
-        getPlanets(uids);
     });    
 }
 
@@ -88,6 +90,63 @@ var addPlanetToStar = function(planet) {
     }
     planets[planet.id] = planet;
     $('#star'+planet.star_id).data('planets', planets);
+}
+
+/**
+ * Add labels to stars.
+ */
+var addStarLabels = function() {
+    $('.star-container').each(function() {
+        var star = { 'id': $(this).attr('data-star-id'), 'name': $(this).attr('data-star-name') };
+        var planets = getPlanetsForStar(star.id);
+        var assembledLabel = '<text class="map-label" y="38" filter="url(#text-bg)">';
+        if (planets) {
+            var owners = [];
+            var environments = [];
+            var specials = [];
+            for (var id in planets) {
+                if (planets[id]['owner_id']) {
+                    owners.push(planets[id]['owner_id']);
+                }
+                environments.push( planets[id]['environment'] );
+                specials = specials.concat(planets[id]['special'].split(',').filter(function(item) { return (item!='none' && specials.indexOf(item) < 0); }));            
+            }
+            var numOwners = owners.length;
+            assembledLabel += '<tspan class="star-name" x="9.6504431">';
+            if (numOwners) {
+                var players = loadStoredData('players');
+                var numChars = Math.floor(star.name.length / numOwners);
+                var re = new RegExp('.{1,' + numChars + '}', 'g');
+                var label = star.name.match(re);
+                var i;
+                for (i = 0; i < numOwners; i++) {
+                    assembledLabel += '<tspan fill="' + players[owners[i]]['color'] + '">' + label[i] + '</tspan>';
+                }
+                while (i < label.length) {
+                    assembledLabel += label[i];
+                }
+            } else {
+                assembledLabel += star.name;
+            }
+            assembledLabel += '</tspan>'
+            assembledLabel += '<tspan class="environments d-none" x="9.6504431" dy="15">';
+            for (var i = 0; i < environments.length; i++) {
+                assembledLabel += '<tspan class="' + environments[i] + '">' + environments[i] + ' </tspan>';
+            }
+            assembledLabel += '</tspan>';
+            if (specials) {
+                assembledLabel += '<tspan class="specials d-none" x="9.6504431" dy="15">';
+                for (var i = 0; i < specials.length; i++) {
+                    assembledLabel += '<tspan class="' + specials[i] + '">' + specials[i] + ' </tspan>';
+                }
+                assembledLabel += '</tspan>'
+            }
+        } else {
+            assembledLabel += '<tspan class="star-name" x="9.6504431">' + star.name + '</tspan>';
+        }
+        assembledLabel += '</text>';
+        $(this).append(assembledLabel);
+    });
 }
 
 /**
@@ -135,6 +194,8 @@ var getPlanets = function(uids) {
                 addPlanetToStar(data[id]);
             }
         }
+        addStarLabels();
+        refresh();
     });    
 }
 
@@ -150,8 +211,8 @@ var newGalaxy = function(numStars) {
     $.post('http://'+ document.domain + '/play.php?action=new_galaxy', { 'data': { 'num_stars': numStars}})
     .done(function(data,textStatus,jqXHR) {
         deleteStoredData();
+        getPlayers();
         redrawStars(data);
-        getPlanets();
     });
 }
 
@@ -393,6 +454,7 @@ var adjustPlanetSliderValues = function(activeSlider) {
 }
 
 var nextTurn = function() {
+    getPlayers();
     getPlanets();
 }
 
@@ -400,7 +462,14 @@ var nextTurn = function() {
  * Refresh the galaxy map.
  */
 var refresh = function() {
+    var planetData = {};
+    $('.star-container').each(function(){
+        planetData[$(this).data('starId')] = $(this).data('planets');
+    });
     $("#map-container").html($("#map-container").html());
+    for (var starId in planetData) {
+        $('#star' + starId).data('planets', planetData[starId]);
+    }
     $('.star').click(function() {
         $('.star.active').removeClass('active');
         $(this).addClass('active');
@@ -461,7 +530,7 @@ var showStarControls = function(){
  * Code to be executed on page load.
  */
 $(function (){
-    hideStarControls();
+    getPlayers();
     getStars();
 	$('.slider-label').click(function() {
 		$('.slider-label.focus').removeClass('focus');

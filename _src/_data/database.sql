@@ -61,7 +61,6 @@ CREATE TABLE IF NOT EXISTS players
 		name varchar(255) CHARACTER SET utf8 NOT NULL,
 		color varchar(255) CHARACTER SET utf8 NOT NULL,
 		species varchar(255) CHARACTER SET utf8 DEFAULT "Human",
-		description TEXT CHARACTER SET utf8 DEFAULT "none",
 		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
 		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
 		research FLOAT NOT NULL DEFAULT 1,
