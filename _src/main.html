@@ -24,7 +24,7 @@ uid: main
 			</g>
 		</svg>
 		<div id="map-container" style="overflow: scroll; height: 90vh;">
-			<svg id="galaxy-map" x="0px" y="0px" width="2500" viewBox="0 0 2500 1954" xml:space="preserve"">
+			<svg id="galaxy-map" x="0px" y="0px" width="2500" viewBox="0 0 2500 1954" xml:space="preserve">
 				<defs>
 				 	<g id="star">
 				 		<circle cx="9.6504431" cy="10" r="12" fill="black" style="fill-opacity: 0.4;" />
@@ -41,7 +41,7 @@ uid: main
 			    </filter>
 				</defs>
 				<image id="mapBG" x="00" y="00" width="2500" height="1954"
-					xlink:href="{{ site.baseurl }}/assets/images/M101/m101_md.jpg" />
+					xlink:href="{{ site.baseurl }}/assets/images/galaxy_maps/m101_md.jpg" />
 			</svg>
 		</div>
 	</div>
@@ -50,7 +50,13 @@ uid: main
 			<div class="card-body pb-0 pt-3">
 				<h5 id="starName" class="card-title p-0">Star system name</h5>
 			</div>
-			<img class="img-fluid" src="{{ site.baseurl }}/assets/images/terran.jpg" alt="Terran planet">
+			<div id="solarSystemContainer">
+				<svg id="solarSystem" width="100%" viewBox="0 0 300 100"style="background-color: black;">
+					<image x="00" y="00" width="50" height="100" xlink:href="{{ site.baseurl }}/assets/images/stars/blackhole.jpg" />
+					<image x="70" y="25" width="50" height="50" xlink:href="{{ site.baseurl }}/assets/images/planets/inferno.jpg" />
+					<image x="180" y="15" width="70" height="70" xlink:href="{{ site.baseurl }}/assets/images/planets/radiated.jpg" />
+				</svg>
+			</div>
 			<div id="planetInfo" class="card-body">
 				<ul id="selectPlanet" class="nav nav-tabs nav-justified">
 				</ul>

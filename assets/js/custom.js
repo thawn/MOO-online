@@ -36,7 +36,8 @@ var addStar = function(star) {
 	}
 	var viewBox = $('#galaxy-map').attr('viewBox').split(' ');
 	var width = Number(viewBox[2]), height = Number(viewBox[3]);
-	$('#galaxy-map').append('<g id="star' + star.id + '" class="star-container" data-star-name="'+star.name+'" data-star-id="'+star.id+'" transform="translate(' + width * star.x +' ' + height * star.y +')"><use class="star star-' + star.type + '" xlink:href="#star" /></g>');
+	$('#galaxy-map').append('<g id="star' + star.id + '" class="star-container" data-star-name="' + 
+	        star.name+'" data-star-id="'+star.id+'" data-star-type="' + star.type + '" transform="translate(' + width * star.x +' ' + height * star.y +')"><use class="star star-' + star.type + '" xlink:href="#star" /></g>');
 }
 
 /**
@@ -97,17 +98,37 @@ var addPlanetToStar = function(planet) {
  */
 var addStarLabels = function() {
     $('.star-container').each(function() {
-        var star = { 'id': $(this).attr('data-star-id'), 'name': $(this).attr('data-star-name') };
+        var star = { 'id': $(this).attr('data-star-id'), 'name': $(this).attr('data-star-name'), 'type': $(this).attr('data-star-type') };
         var planets = getPlanetsForStar(star.id);
+        var systemSVGWidth = 500
+        var systemSVG = ['<svg id="solarSystem" width="100%" viewBox="0 0 ', systemSVGWidth, ' 100"style="background-color: black;">'];
+        systemSVG.push('<image x="00" y="00" width="50" height="100" xlink:href="http://' + document.domain + '/assets/images/stars/' + star.type + '.jpg" />');
+        var svgX = 70;
+        var planetSizes = {
+                'tiny': 30,
+                'small': 50,
+                'medium': 65,
+                'large': 80,
+                'huge': 100};
         var assembledLabel = '<text class="map-label" y="38" filter="url(#text-bg)">';
         if (planets) {
+            var numPlanets = Object.keys(planets).length;
+            systemSVGWidth = (numPlanets + 0.7) * 120;
+            if (systemSVGWidth < 500) {systemSVGWidth = 500;}
+            systemSVG[1] = systemSVGWidth;
             var owners = [];
             var environments = [];
             var specials = [];
+            var size = 80;
+            var y = Math.floor((100 - size) / 2);
             for (var id in planets) {
                 if (planets[id]['owner_id']) {
                     owners.push(planets[id]['owner_id']);
                 }
+                size = planetSizes[planets[id]['size']];
+                y =  y = Math.floor((100 - size) / 2);
+                systemSVG.push('<image x="' + svgX + '" y="' + y + '" width="' + size + '" height="' + size + '" xlink:href="http://' + document.domain + '/assets/images/planets/' + planets[id]['environment'] + '.jpg" />');
+                svgX += 110;
                 environments.push( planets[id]['environment'] );
                 specials = specials.concat(planets[id]['special'].split(',').filter(function(item) { return (item!='none' && specials.indexOf(item) < 0); }));            
             }
@@ -151,6 +172,8 @@ var addStarLabels = function() {
             assembledLabel += '<tspan class="star-name" x="9.6504431">' + star.name + '</tspan>';
         }
         assembledLabel += '</text>';
+        systemSVG.push('</svg>');
+        $(this).find('.star').attr('data-system-svg', systemSVG.join());
         $(this).append(assembledLabel);
     });
 }
@@ -480,6 +503,7 @@ var refresh = function() {
         $('.star.active').removeClass('active');
         $(this).addClass('active');
         $('#starName').html($(this).parent().attr('data-star-name'));
+        $('#solarSystemContainer').html($(this).attr('data-system-svg'));
         showStarControls();
         var planets = $(this).parent().data('planets');
         if (planets) {

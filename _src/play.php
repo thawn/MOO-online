@@ -305,9 +305,9 @@ function create_planets($dbh, $debug) {
 	$planet_sizes = get_db_data( $dbh, $debug, 'planet_sizes' );
 	$num_sizes = count( $planet_sizes );
 	$planets = array ();
+	$letters = range( 'b', 'z' );
 	foreach ( $stars as $star ) {
-		$letters = range( 'b', 'z' );
-		$num_planets = floor( sqrt( mt_rand( 0, 16 ) ) );
+		$num_planets = floor( (mt_rand( 0, 6 ) + mt_rand( 0, 6 )) / 2);
 		for($i = 0; $i < $num_planets; $i ++) {
 			$type_key = array_search( $star['type'], $star_types['type'] );
 			$env = rand_range_bonus( 0, $num_environments - 1, ($i == 3) + $star_types['environment_bonus'][$type_key] );
@@ -428,7 +428,7 @@ function weigh_probabilities($rgb, $type, $prob, $sum_prob) {
  *        	Old galaxies have fewer blue stars and more red stars.
  * @return void
  */
-function create_galaxy($dbh, $debug, $num_stars = 50, $num_players = 2, $filename = 'assets/images/M101/m101_probability_map.png', $age = "") {
+function create_galaxy($dbh, $debug, $num_stars = 50, $num_players = 2, $filename = 'assets/images/galaxy_maps/m101_probability_map.png', $age = "") {
 	if ($num_stars < $num_players) {
 		throw new Exception( 'Number of players must be less than number of stars.' );
 	}
@@ -844,6 +844,9 @@ switch ($action) {
 		} catch ( Exception $e ) {
 			$result['message'] = $e->getMessage();
 		}
+		break;
+	case 'end_turn' :
+		break;
 }
 if ($debug) {
 	header( 'content-type: text/html; charset=utf-8' );
