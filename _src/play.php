@@ -2,143 +2,7 @@
 /**
  * Database related functions:
  */
-
-/**
- * Assemble a where clause from uids.
- *
- * @param array $data
- *        	array of the form: ( 'uids' => array of numbers or string containing comma separated numbers ).
- * @return string contains a where clause that filters for the given uids.
- */
-function where_from_uids($data) {
-	$where = '';
-	if (array_key_exists( 'uids', $data ) && $data['uids']) {
-		if (is_array( $data['uids'] )) {
-			$uid_str = implode( ',', $data['uids'] );
-		} else {
-			$uid_str = $data['uids'];
-		}
-		$where = ' WHERE id IN (' . $uid_str . ')';
-	}
-	return $where;
-}
-
-/**
- * assemble a sql insert statement.
- *
- * Takes data stored in an array and converts it into a string that can be used to store the data in a mysql database.
- *
- * @param object $dbh
- *        	PDO database handler.
- * @param string $table
- *        	name of the database table.
- * @param array $rows
- *        	Data that should be stored in the table. An array of the form:
- *        	[0] => array ( "column_name" => value, "column2" => value2, ...)
- *        	[1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...).
- * @return string Returns the sql statement that inserts the data into the database table.
- */
-function assemble_sql_insert($dbh, $table, $rows) {
-	$sql = 'INSERT INTO ' . $table . ' (`' . implode( "`, `", array_keys( $rows[0] ) ) . '`) VALUES ';
-	$values = array ();
-	foreach ( $rows as $row ) {
-		$values[] = "(" . implode( ", ", array_map( array (
-				$dbh,
-				'quote' 
-		), $row ) ) . ")";
-	}
-	$sql .= implode( ", ", $values );
-	return $sql;
-}
-
-/**
- * Fetch a table from the database.
- * Group results by row.
- *
- * @param object $dbh
- *        	PDO database handler.
- * @param int $debug
- *        	debugging level.
- * @param string $table
- *        	name of the database table.
- * @param string $where
- *        	where clause that specifies which rows should be fetched. By default the where clause is empty and all rows are fetched.
- * @return array Returns the database table as an array of the form:
- *         [0] => array ( "column_name" => value, "column2" => value2, ...)
- *         [1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...).
- */
-function get_db_data($dbh, $debug = false, $table = 'stars', $where = '') {
-	$result = array ();
-	foreach ( $dbh->query( 'SELECT * FROM ' . $table . $where ) as $row ) { // Fetch the data
-		if ($debug > 2) {
-			echo '<pre> row:';
-			print_r( $row );
-			echo '</pre>';
-		}
-		foreach ( $row as $key => $value ) {
-			if (is_int( $key )) {
-				unset( $row[$key] );
-			}
-		}
-		$result[] = $row;
-	}
-	return $result;
-}
-
-/**
- * Fetch a table from the database.
- * Group results by column.
- *
- * @param object $dbh
- *        	PDO database handler.
- * @param int $debug
- *        	debugging level.
- * @return array Returns the contents as an array of the form:
- *         ['column_name'] => array ( "0" => value, "1" => value2, ...)
- *         ['column2'] => array ( "0" => othervalue, "1" => othervalue2, ...).
- */
-function get_db_data_by_columns($dbh, $debug = false, $table = 'star_types', $where = '') {
-	$result = get_db_data( $dbh, $debug, $table, $where );
-	$result_by_column = array ();
-	foreach ( $result as $row ) {
-		foreach ( $row as $key => $val ) {
-			if ($val !== NULL) {
-				$result_by_column[$key][] = $val;
-			}
-		}
-	}
-	return $result_by_column;
-}
-
-/**
- * Store data in the database.
- *
- * @param object $dbh
- *        	PDO database handler.
- * @param int $debug
- *        	debugging level.
- * @param string $table
- *        	name of the database table.
- * @param array $data
- *        	The data to be stored as array of the form:
- *        	[0] => array ( "column_name" => value, "column2" => value2, ...)
- *        	[1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...).
- * @return array boolean return values of the execute function of the database statement handler.
- */
-function store_data($dbh, $debug, $table, $data) {
-	$set = [ ];
-	foreach ( array_keys( reset( $data ) ) as $column ) {
-		if ($column !== 'id') {
-			$set[] = $column . '=:' . $column;
-		}
-	}
-	$set = implode( ',', $set );
-	$sth = $dbh->prepare( 'UPDATE ' . $table . ' SET ' . $set . ' WHERE id LIKE :id' );
-	foreach ( $data as $row ) {
-		$result[] = $sth->execute( $row );
-	}
-	return $result;
-}
+require 'db_tables.php';
 
 /**
  * get the star types table from the sql database.
@@ -179,41 +43,6 @@ function get_star_types($dbh, $debug, $galaxy_age = 'average') {
 		echo '</pre>';
 	}
 	return $star_types;
-}
-
-/**
- * stores user input in the database
- *
- * @param object $dbh
- *        	PDO database handler.
- * @param int $debug
- *        	debugging level.
- * @param array $data
- *        	array of the form:
- *        	[table_name => [
- *        	id1 => [column_name1 => value1, column_name2 => value2 ...],
- *        	id2 => [column_name1 => value3, column_name2 => value4 ...]
- *        	],
- *        	table_name2 => [...]
- *        	].
- * @return array
- */
-function store_user_input($dbh, $debug, $data) {
-	$storable = get_db_data_by_columns( $dbh, $debug, 'user_writable_columns' );
-	$sql = '';
-	$result = [ ];
-	foreach ( $storable as $table => $columns ) {
-		if (array_key_exists( $table, $data ) && is_array( $data[$table] )) {
-			$col_names = array_flip( array_values( $columns ) );
-			$new_data = [ ];
-			foreach ( $data[$table] as $id => $row ) {
-				$new_data[$id] = array_intersect_key( $row, $col_names );
-				$new_data[$id]['id'] = $id;
-			}
-			$result = array_merge( $result, store_data( $dbh, $debug, $table, $new_data ) );
-		}
-	}
-	return $result;
 }
 /**
  * planet creation functions:
@@ -307,7 +136,7 @@ function create_planets($dbh, $debug) {
 	$planets = array ();
 	$letters = range( 'b', 'z' );
 	foreach ( $stars as $star ) {
-		$num_planets = floor( (mt_rand( 0, 6 ) + mt_rand( 0, 6 )) / 2);
+		$num_planets = floor( (mt_rand( 0, 6 ) + mt_rand( 0, 6 )) / 2 );
 		for($i = 0; $i < $num_planets; $i ++) {
 			$type_key = array_search( $star['type'], $star_types['type'] );
 			$env = rand_range_bonus( 0, $num_environments - 1, ($i == 3) + $star_types['environment_bonus'][$type_key] );
@@ -322,44 +151,8 @@ function create_planets($dbh, $debug) {
 			);
 		}
 	}
-	if ($debug > 1) {
-		echo '<pre> planets:';
-		print_r( $planets );
-		echo '</pre>';
-	}
-	$sql = 'DROP TABLE IF EXISTS planets; CREATE TABLE IF NOT EXISTS planets
-	(
-		id INT(11) NOT NULL AUTO_INCREMENT,
-		star_id INT NOT NULL,
-		name varchar(255) CHARACTER SET utf8,
-		environment varchar(30) CHARACTER SET utf8 DEFAULT "barren",
-		size varchar(30) CHARACTER SET utf8 DEFAULT "medium",
-		special TEXT CHARACTER SET utf8 DEFAULT "none",
-		max_pop INT NOT NULL DEFAULT 0,
-		owner_id INT,
-		industry FLOAT DEFAULT 0,
-		population FLOAT DEFAULT 0,
-		pop_growth FLOAT DEFAULT 0,
-		research FLOAT DEFAULT 0,
-		defense INT DEFAULT 0,
-		gdp FLOAT DEFAULT 0,
-		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
-        shipResources INT DEFAULT 0,
-        defenseResources INT DEFAULT 0,
-        industryResources INT DEFAULT 100,
-        ecoResources INT DEFAULT 0,
-        researchResources INT DEFAULT 0,
- 		PRIMARY KEY (id)
-	);';
-	
-	$sql .= assemble_sql_insert( $dbh, 'planets', $planets );
-	if ($debug) {
-		echo '<pre> sql:';
-		print_r( $sql );
-		echo '</pre>';
-	}
-	
-	$dbh->exec( $sql );
+	reset_planets($dbh,$debug);
+	add_planets($dbh,$planets);
 }
 
 /**
@@ -505,27 +298,16 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $num_players = 2, $filenam
 		print_r( $stars );
 		echo '</pre>';
 	}
-	$sql = 'DROP TABLE IF EXISTS stars; CREATE TABLE IF NOT EXISTS stars
-	(
-		id INT(11) NOT NULL AUTO_INCREMENT,
-		type varchar(30) CHARACTER SET utf8 DEFAULT "red",
-		name varchar(255) CHARACTER SET utf8,
-		x FLOAT NOT NULL,
-		y FLOAT NOT NULL,
-		PRIMARY KEY (id)
-	);';
-	
-	$sql .= assemble_sql_insert( $dbh, 'stars', $stars );
-	if ($debug) {
-		echo '<pre> sql:';
-		print_r( $sql );
-		echo '</pre>';
-	}
-	$dbh->exec( $sql );
+	reset_stars($dbh,$debug);
+	add_stars($dbh,$stars);
 	create_planets( $dbh, $debug );
 	create_players( $dbh, $debug, false, $num_players );
 	create_homeworlds( $dbh, $debug );
 }
+
+/**
+ * Player creation functions:
+ */
 
 /**
  * create a random color for a user.
@@ -572,50 +354,8 @@ function create_players($dbh, $debug, $players, $num_players = 2) {
 			);
 		}
 	}
-	$dbh->exec( 'DROP TABLE IF EXISTS players; CREATE TABLE IF NOT EXISTS players
-	(
-		id INT(11) NOT NULL AUTO_INCREMENT,
-		name varchar(255) CHARACTER SET utf8 NOT NULL,
-		color varchar(255) CHARACTER SET utf8 NOT NULL,
-		species varchar(255) CHARACTER SET utf8 DEFAULT "Human",
-		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
-		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
-		research FLOAT NOT NULL DEFAULT 1,
-		industry FLOAT NOT NULL DEFAULT 1,
-		population_growth FLOAT NOT NULL DEFAULT 1.05, 
-		factory_cost INT NOT NULL DEFAULT 10,
-		waste FLOAT NOT NULL DEFAULT 1,
-		waste_cost FLOAT NOT NULL DEFAULT 0.5,
- 		PRIMARY KEY (id)
-	)' );
-	$sth = $dbh->prepare( 'INSERT INTO players (
-name,
-color,
-species,
-homeworld_name,
-optimal_env, 
-research,
-industry,
-population_growth,
-factory_cost,
-waste,
-waste_cost
-) SELECT
-:name,
-:color,
-name,
-homeworld_name,
-optimal_env,
-research,
-industry,
-population_growth,
-factory_cost,
-waste,
-waste_cost
-FROM species WHERE name LIKE :species' );
-	foreach ( $players as $player ) {
-		$sth->execute( $player );
-	}
+	reset_players($dbh);
+	add_players($dbh,$players);
 	return get_db_data( $dbh, $debug, 'players' );
 }
 
@@ -630,64 +370,15 @@ FROM species WHERE name LIKE :species' );
  */
 function create_homeworlds($dbh, $debug) {
 	$players = get_db_data( $dbh, $debug, 'players' );
-	
-	$sql = '';
-	$insert_planet = $dbh->prepare( 'INSERT INTO planets (
-star_id,
-name,
-environment,
-size,
-special,
-max_pop,
-owner_id,
-population
-) SELECT
-:star_id,
-:name,
-species.optimal_env,
-species.planet_size,
-species.planet_special,
-planet_sizes.population * planet_environments.population_factor,
-:owner,
-species.planet_start_pop
-FROM species, planet_sizes, planet_environments
-WHERE species.name LIKE :species
-AND planet_sizes.size LIKE species.planet_size
-AND planet_environments.id=12');
-	$update_planet = $dbh->prepare( 'UPDATE planets
-JOIN (species, planet_sizes, planet_environments) ON (species.name LIKE :species
-AND planet_sizes.size LIKE species.planet_size
-AND planet_environments.id=12)
-SET
-planets.star_id = :star_id,
-planets.name = :name,
-planets.environment = species.optimal_env,
-planets.size = species.planet_size,
-planets.special = species.planet_special,
-planets.max_pop = planet_sizes.population * planet_environments.population_factor,
-planets.owner_id = :owner,
-planets.population = species.planet_start_pop
-WHERE planets.id LIKE :id
-' );
 	foreach ( $players as $player ) {
-		$planets = get_db_data( $dbh, $debug, 'planets', ' WHERE star_id=' . $player['id'] );
+		$planets = get_db_data( $dbh, $debug, 'planets', 'WHERE star_id=' . $player['id'] );
 		$num_planets = count( $planets );
+		/** @todo: make sure the planets in the start solar system have approximately the same value for all players */
 		if ($num_planets) {
-			$planet = mt_rand( 0, $num_planets );
-			$update_planet->execute( array (
-					':id' => $planets[$planet]['id'],
-					':star_id' => $planets[$planet]['star_id'],
-					':species' => $player['species'],
-					':owner' => $player['id'],
-					':name' => $player['homeworld_name'] 
-			) );
+			$planet = mt_rand( 0, $num_planets - 1 );
+			update_homeworld($dbh,$planets[$planet],$player);
 		} else {
-			$insert_planet->execute( array (
-					':star_id' => $player['id'],
-					':species' => $player['species'],
-					':owner' => $player['id'],
-					':name' => $player['homeworld_name'] 
-			) );
+			add_homeworld($dbh,$player);
 		}
 	}
 }
@@ -712,34 +403,120 @@ WHERE planets.id LIKE :id
  *        	Population maximum for planet.
  * @return float New population after next turn.
  */
-function calculate_population_growth($pop, $growth = 1.05, $max_pop) {
+function calculate_population_growth($pop, $growth = 0.07, $max_pop) {
 	if ($pop < $max_pop) {
-		$new_pop = $pop ^ $growth;
-		if ($new_pop < 0.9 * $max_pop) {
+		$new_pop = $pop + $pop * $growth;
+		if ($new_pop < 0.8 * $max_pop) {
 			$pop = $new_pop;
 		} else {
-			$pop += ($max_pop - $pop) * 10 * ($growth - 1) + ($growth - 1);
+			$pop += ($max_pop - $pop) * $growth * 3 + $growth * $max_pop / 10;
 		}
 		if ($pop > $max_pop) {
 			$pop = $max_pop;
 		}
 	} elseif ($pop > $max_pop) {
-		$pop -= 0.5 + ($max_pop - $pop) / 2;
+		$pop -= 0.05 + ($pop - $max_pop) / 2;
 		if ($pop < $max_pop) {
 			$pop = $max_pop;
 		}
 	}
+	if ($pop < 0.1) {
+		$pop = 0.1;
+	}
 	return $pop;
 }
+
+/**
+ * Update planets according to the game rules.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ * @param array $player
+ *        	array containing the player data.
+ */
+function update_planets($dbh, $debug, $player) {
+	$planets = get_db_data( $dbh, $debug, 'planets', 'WHERE owner_id=' . $player['id'] );
+	$planet_specials = get_db_data_by_columns( $dbh, $debug, 'planet_specials' );
+	$research_output = 0;
+	foreach ( $planets as $id => $planet ) {
+		/** @todo ensure resources sliders are ok i.e. the total sum is 100 if not, adjust accordingly */
+		$useable_industry = $planets[$id]['industry'] < $player['industry_per_capita'] * $planets[$id]['population'] ? $planets[$id]['industry'] : $player['industry_per_capita'] * $planets[$id]['population'];
+		$max_industry = $planets[$id]['max_pop'] * $player['industry_per_capita'];
+		$current_gdp = ($planets[$id]['population'] * 10 + $useable_industry);
+		$bonus['none'] = 0;
+		$bonus['industry'] = $player['gdp'];
+		$bonus['research'] = $player['research'];
+		$bonus['pop_growth'] = $player['pop_growth'];
+		$specials = explode( ',', $planets[$id]['special'] );
+		foreach ( $specials as $special ) {
+			$key = array_search( $special, $planet_specials['special'] );
+			if ($key !== FALSE) {
+				$bonus[$special] *= $planet_specials['bonus_factor'][$key];
+			}
+		}
+		/**
+		 * @todo produce ships
+		 * $ship_production = $planets[$id]['shipResources'] / 100 * $current_gdp * $bonus['industry'];
+		 */
+		$planets[$id]['defense'] += $planets[$id]['defenseResources'] / 100 * $current_gdp * $bonus['industry'] / $player['defense_cost'];
+		$planets[$id]['clean_eco'] = $useable_industry * $player['waste'] * $player['waste_cost'];
+		$surplus_eco = $planets[$id]['ecoResources'] / 100 * $current_gdp - $planets[$id]['clean_eco'];
+		if ($surplus_eco > 0) {
+			/** @todo: terraforming */
+			$popgrowth_eco = $surplus_eco;
+			if ($planets[$id]['pollution'] > 0) {
+				$popgrowth_eco -= $planets[$id]['pollution'];
+				if ($popgrowth_eco < 0) {
+					$popgrowth_eco = 0;
+				}
+				$planets[$id]['pollution'] -= $surplus_eco;
+				if ($planets[$id]['pollution'] < 0) {
+					$planets[$id]['pollution'] = 0;
+				}
+			}
+			$planets[$id]['population'] += $popgrowth_eco/ $player['additional_pop_cost'];
+		} else {
+			$planets[$id]['pollution'] += abs($surplus_eco);
+		}
+		$effective_max_pop = $planets[$id]['max_pop'] - $planets[$id]['pollution'] / 10;
+		if ( $effective_max_pop < 0.1 ) {
+			$effective_max_pop = 0.1;
+			$planets[$id]['shipResources'] = 0;
+			$planets[$id]['defenseResources'] = 0;
+			$planets[$id]['industryResources'] = 0;
+			$planets[$id]['ecoResources'] = 100;
+			$planets[$id]['researchResources'] = 0;
+		}
+		$planets[$id]['population'] = calculate_population_growth( $planet['population'], $bonus['pop_growth'], $effective_max_pop );
+		$planets[$id]['industry'] += $planets[$id]['industryResources'] / 100 * $current_gdp * $bonus['industry'] / $player['industry_cost'];
+		if ($planets[$id]['industry'] > $max_industry) {
+			$planets[$id]['industry'] = $max_industry;
+		}
+		$research_output += $planets[$id]['researchResources'] / 100 * $current_gdp * $bonus['research'];
+	}
+	store_data($dbh, $debug, 'planets', $planets);
+	return $research_output;
+}
+
+/**
+ * Advance the game by one turn.
+ *
+ * Update planets according to the game rules.
+ * @todo: Ship production and movement.
+ * @todo: Perform research and update players accordingly.
+ *
+ * @param object $dbh
+ *        	PDO database handler.
+ * @param int $debug
+ *        	debugging level.
+ */
 function next_turn($dbh, $debug) {
 	$players = get_db_data( $dbh, $debug, 'players' );
 	$data = [ ];
 	foreach ( $players as $player ) {
-		$planets = get_db_data( $dbh, $debug, 'planets', 'WHERE owner_id=' . $player['id'] );
-		foreach ( $planets as $id => $planet ) {
-			$planets[$id]['population'] = calculate_population_growth( $planet['population'], $player['population_growth'], $planet['max_pop'] );
-			$planets[$id]['industry'] = $planets[$id]['population'] * 1;
-		}
+		$research_output = update_planets( $dbh, $debug, $player );
 	}
 }
 
@@ -752,43 +529,6 @@ function next_turn($dbh, $debug) {
  * @var int $debug debug level. 0 means no debugging.
  */
 $debug = 0;
-
-/**
- *
- * @var string $db Name of the database. Hardcoded for now.
- */
-$db = "mooo";
-
-/**
- *
- * @var string $table Name of the database table. Hardcoded for now.
- */
-$table = "stars";
-
-/**
- *
- * @var string $user Name of the database user. Hardcoded for now.
- */
-$user = "mooo";
-
-/**
- *
- * @var string $pw Password for the database user. Hardcoded for now.
- */
-$pw = "mooo";
-
-try {
-	/**
-	 *
-	 * @var PDO $dbh Database handler object.
-	 */
-	$dbh = new PDO( 'mysql:host=localhost;dbname=' . $db, $user, $pw, array (
-			PDO::ATTR_PERSISTENT => true 
-	) );
-} catch ( PDOException $e ) {
-	print "Error!: " . $e->getMessage() . "<br/>";
-	die();
-}
 
 $action = 'get_stars';
 $result = [ ];
@@ -845,7 +585,8 @@ switch ($action) {
 			$result['message'] = $e->getMessage();
 		}
 		break;
-	case 'end_turn' :
+	case 'next_turn' :
+		next_turn($dbh, $debug);
 		break;
 }
 if ($debug) {

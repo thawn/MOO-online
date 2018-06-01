@@ -10,12 +10,13 @@ uid: debug
 </div></div>
 
 <?php
-$actions = array('new_galaxy', 'get_stars', 'get_planets', 'store_user_input');
+$actions = array('new_galaxy', 'get_stars', 'get_planets', 'store_user_input', 'next_turn');
 $actionData = array(
 		'new_galaxy' => '{ "data": { "num_stars": 10}}',
 		'get_stars' => '{ "data": { "uids": [1,2,4]}}',
 		'get_planets' => '{ "data": { "uids": [1,2,4]}}',
-		'store_user_input' => '{"data":{"planets":{"1":{"id":"1","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"industryResources","shipResources":"29","defenseResources":"0","industryResources":"71","ecoResources":"0","researchResources":"0"},"3":{"id":"3","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"shipResources","shipResources":"79","defenseResources":"0","industryResources":"20","ecoResources":"1","researchResources":"0"}}}}'
+		'store_user_input' => '{"data":{"planets":{"1":{"id":"1","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"industryResources","shipResources":"29","defenseResources":"0","industryResources":"71","ecoResources":"0","researchResources":"0"},"3":{"id":"3","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"shipResources","shipResources":"79","defenseResources":"0","industryResources":"20","ecoResources":"1","researchResources":"0"}}}}',
+		'next_turn' => '{}'
 );
 foreach ($actions as $action) {
 	echo '<div class="row pb-3"><div class="col-12">

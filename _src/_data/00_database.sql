@@ -26,15 +26,19 @@ CREATE TABLE IF NOT EXISTS species
 		description TEXT CHARACTER SET utf8 DEFAULT "none",
 		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
 		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
+		gdp FLOAT NOT NULL DEFAULT 1,
 		research FLOAT NOT NULL DEFAULT 1,
-		industry FLOAT NOT NULL DEFAULT 1,
-		population_growth FLOAT NOT NULL DEFAULT 1.05, 
-		factory_cost INT NOT NULL DEFAULT 10,
+		industry_per_capita FLOAT NOT NULL DEFAULT 10,
+		pop_growth FLOAT NOT NULL DEFAULT 0.07, 
 		waste FLOAT NOT NULL DEFAULT 1,
+		industry_cost FLOAT NOT NULL DEFAULT 10,
+		additional_pop_cost FLOAT NOT NULL DEFAULT 200,
 		waste_cost FLOAT NOT NULL DEFAULT 0.5,
+		defense_cost FLOAT NOT NULL DEFAULT 1000,
 		planet_size varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "medium",
 		planet_special TEXT CHARACTER SET utf8 DEFAULT "none",
-		planet_start_pop INT NOT NULL DEFAULT 20,
+		planet_start_pop FLOAT NOT NULL DEFAULT 2,
+		planet_start_industry FLOAT NOT NULL DEFAULT 20,
  		PRIMARY KEY (id)
 	);
 INSERT INTO species ( 
@@ -42,17 +46,21 @@ name,
 description,
 homeworld_name,
 optimal_env,
+gdp,
 research,
-industry,
-population_growth,
-factory_cost,
+industry_per_capita,
+pop_growth,
 waste,
+industry_cost,
+additional_pop_cost,
 waste_cost,
+defense_cost,
 planet_size,
 planet_special,
-planet_start_pop
+planet_start_pop,
+planet_start_industry
 ) VALUES (
-'Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 1.05, 10, 1, 0.5, 'medium', 'none', 20
+'Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20
 );
 
 CREATE TABLE IF NOT EXISTS players
@@ -63,12 +71,15 @@ CREATE TABLE IF NOT EXISTS players
 		species varchar(255) CHARACTER SET utf8 DEFAULT "Human",
 		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
 		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
+		gdp FLOAT NOT NULL DEFAULT 1,
 		research FLOAT NOT NULL DEFAULT 1,
-		industry FLOAT NOT NULL DEFAULT 1,
-		population_growth FLOAT NOT NULL DEFAULT 1.05, 
-		factory_cost INT NOT NULL DEFAULT 10,
+		industry_per_capita FLOAT NOT NULL DEFAULT 10,
+		pop_growth FLOAT NOT NULL DEFAULT 0.07,
 		waste FLOAT NOT NULL DEFAULT 1,
+		additional_pop_cost FLOAT NOT NULL DEFAULT 200,
+		industry_cost FLOAT NOT NULL DEFAULT 10,
 		waste_cost FLOAT NOT NULL DEFAULT 0.5,
+		defense_cost FLOAT NOT NULL DEFAULT 1000,
  		PRIMARY KEY (id)
 	);
 
@@ -95,14 +106,13 @@ CREATE TABLE IF NOT EXISTS planets
 		environment varchar(30) CHARACTER SET utf8 DEFAULT "barren",
 		size varchar(30) CHARACTER SET utf8 DEFAULT "medium",
 		special TEXT CHARACTER SET utf8 DEFAULT "none",
-		max_pop INT NOT NULL DEFAULT 0,
+		max_pop FLOAT NOT NULL DEFAULT 0,
 		owner_id INT,
 		industry FLOAT DEFAULT 0,
 		population FLOAT DEFAULT 0,
-		pop_growth FLOAT DEFAULT 0,
-		research FLOAT DEFAULT 0,
-		defense INT DEFAULT 0,
-		gdp FLOAT DEFAULT 0,
+		defense FLOAT DEFAULT 0,
+		clean_eco FLOAT DEFAULT 0,
+		pollution FLOAT DEFAULT 0,
 		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
         shipResources INT DEFAULT 0,
         defenseResources INT DEFAULT 0,
@@ -120,11 +130,11 @@ CREATE TABLE IF NOT EXISTS planet_sizes
  		PRIMARY KEY (id)
 	);
 INSERT INTO planet_sizes (size,population) VALUES
-	('tiny',60),
-	('small',70),
-	('medium',80),
-	('large',90),
-	('huge',100);
+	('tiny',6),
+	('small',7),
+	('medium',8),
+	('large',9),
+	('huge',10);
 
 CREATE TABLE IF NOT EXISTS planet_environments
 	(

@@ -64,6 +64,21 @@ uid: main
 					<div class="col text-warning" data-toggle="tooltip" title="current industry">
 						<i class="fa fa-industry"></i> <span id="currentIndustry">100</span>
 					</div>
+					<div class="col text-danger" data-toggle="tooltip" title="pollution (decreases effective population maximum)">
+						<svg height="1.2em" viewBox="0 0 22.6 22" style="padding-top:0.2em">
+							<defs>
+								<path id="wing" inkscape:connector-curvature="0" d="M9.563,12.671l-3.94,6.827c3.587,2.071,7.67,2.071,11.257,0
+									l-3.941-6.827C12.029,13.327,10.48,13.293,9.563,12.671C9.563,12.671,9.589,12.689,9.563,12.671z"/>
+							</defs>
+							<g class="pollution">
+								<use xlink:href="#wing" x="0" y="0" />
+								<use xlink:href="#wing" x="0" y="0" transform="rotate(120, 11.247, 9.75)"/>
+								<use xlink:href="#wing" x="0" y="0" transform="rotate(240, 11.247, 9.75)"/>
+								<circle cx="11.247" cy="9.75" r="2.248"/>
+							</g>
+						</svg>
+						<span id="currentPollution">0</span>
+					</div>
 					<div class="col text-info" data-toggle="tooltip" title="number of defense bases">
 						<i class="fa fa-shield-alt"></i> <span id="currentDefense">20</span>
 					</div>
