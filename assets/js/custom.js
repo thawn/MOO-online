@@ -246,6 +246,7 @@ var newGalaxy = function(numStars) {
     $.post('http://'+ document.domain + '/play.php?action=new_galaxy', { 'data': { 'num_stars': numStars}})
     .done(function(data,textStatus,jqXHR) {
         deleteStoredData();
+        localStorage.removeItem('selected_planets');
         getPlayers();
         redrawStars(data);
     });
@@ -263,7 +264,7 @@ var storeSliderValues = function() {
     planets[planetID]['focus'] = $('.focus').attr('for');
     var data = { 'planets': planets };
     storeData(data);
-    addPlanetToStar(planets[$('#planetID').val()]);
+    addPlanetToStar(planets[planetID]);
 }
 
 /**
@@ -432,11 +433,11 @@ var adjustSliders = function(sliders, sliderIDs, sum) {
 var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum) {
     var activeVal = sliders[activeSlider];
     delete sliders[activeSlider];
-    var sliderIDs = Object.keys(sliders);
+    var sIDs = Object.keys(sliders);
     if (activeSlider == focusSlider) { 
         // proportionally adjust other sliders
         if (sum == activeVal) {
-            var distribute = Math.round((100 - activeVal) / sliderIDs.length);
+            var distribute = Math.round((100 - activeVal) / sIDs.length);
             var newSum = activeVal;
             for (var k in sliders) {
                 sliders[k] = distribute;
@@ -454,16 +455,16 @@ var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum) {
         }
         // compensate rounding errors
         if (newSum != 100) {
-            sliders = adjustSliders(sliders, sliderIDs, newSum);
+            sliders = adjustSliders(sliders, sIDs, newSum);
         }
     } else { // first adjust focus slider to compensate, then adjust other
              // sliders one by one
         // re-arrange ID array to make sure the focus slider is adjusted first
-        if (sliderIDs.indexOf(focusSlider) > 0) {
-            sliderIDs.splice(sliderIDs.indexOf(focusSlider), 1);
-            sliderIDs.unshift(focusSlider);    
+        if (sIDs.indexOf(focusSlider) > 0) {
+            sIDs.splice(sIDs.indexOf(focusSlider), 1);
+            sIDs.unshift(focusSlider);    
         }
-        sliders = adjustSliders(sliders, sliderIDs, sum);
+        sliders = adjustSliders(sliders, sIDs, sum);
     }
     return sliders;
 }
@@ -489,6 +490,9 @@ var adjustPlanetSliderValues = function(activeSlider) {
     }
 }
 
+/**
+ * proceed to the next turn.
+ */
 var nextTurn = function() {
     $.post('http://'+ document.domain + '/play.php?action=next_turn', {})
     .done(function(data,textStatus,jqXHR) {
@@ -500,6 +504,39 @@ var nextTurn = function() {
     .fail(function(jqXHR) {
         alert(jqXHR.responseText);
     });
+}
+
+/**
+ * stores a list of selected planets in localStorage
+ * 
+ * @param {int} starID the id of the parent star for the selected planet.
+ * @param {int} planetID the id of the selected planet.
+ */
+var rememberSelectedPlanet = function(starID, planetID) {
+    var selectedPlanets = {};
+    if (localStorage.getItem('selected_planets') !== null) {
+        selectedPlanets = JSON.parse(localStorage.getItem('selected_planets'));
+    }
+    selectedPlanets[starID] = planetID;
+    localStorage.setItem('selected_planets', JSON.stringify(selectedPlanets));
+}
+
+/**
+ * get the selected planet for a star from the list of selected planets stored in localstorage.
+ * 
+ * @param {int} starID the id of the selected star
+ * @return {int,null} returns the id of the selected planet if it is found in localstorage. Returns null if the star has not been visited before.
+ */
+var getSelectedPlanet = function(starID) {
+    var selectedPlanets = {};
+    if (localStorage.getItem('selected_planets') !== null) {
+        selectedPlanets = JSON.parse(localStorage.getItem('selected_planets'));
+    }
+    if (selectedPlanets[starID]) {
+        return selectedPlanets[starID];
+    } else {
+        return null;
+    }
 }
 
 /**
@@ -519,6 +556,7 @@ var refresh = function() {
         $(this).addClass('active');
         $('#starName').html($(this).parent().attr('data-star-name'));
         $('#solarSystemContainer').html($(this).attr('data-system-svg'));
+        var starID = $(this).parent().attr('data-star-id');
         showStarControls();
         var planets = $(this).parent().data('planets');
         if (planets) {
@@ -536,8 +574,14 @@ var refresh = function() {
                 $(this).addClass('active');
                 var planet = $(this).data('planet');
                 resetSliderValues(planet);
+                rememberSelectedPlanet(planet.star_id, planet.id);
             });
-            $('#selectPlanet').children(":first").children(":first").click();
+            var selectedPlanet = getSelectedPlanet(starID);
+            if (selectedPlanet) {
+                $('#planetTab' + selectedPlanet).click();
+            } else {
+                $('#selectPlanet').children(":first").children(":first").click();
+            }
         } else {
             $('#planetInfo').hide();
         }
