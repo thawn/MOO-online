@@ -10,10 +10,13 @@ var debugString = '&XDEBUG_SESSION_START=ECLIPSE_DBGP';
 /**
  * Get player info from server and store in localStorage.
  */
-var getPlayers = function() {
+var getPlayers = function(callback) {
     $.post('http://'+ document.domain + '/play.php?action=get_players')
     .done(function(data,textStatus,jqXHR) {
         storeData({'players': data});
+        if (typeof callback === "function") {
+            callback();
+        }
     });    
 }
 
@@ -207,7 +210,7 @@ var getPlanetsForStar = function(starID) {
  *            are fetched.
  * @return void
  */
-var getPlanets = function(uids) {
+var getPlanets = function(uids, callback) {
     $.post('http://'+ document.domain + '/play.php?action=get_planets', { 'data': {'uids': uids}})
     .done(function(data,textStatus,jqXHR) {
         if (data instanceof Array) {
@@ -225,6 +228,9 @@ var getPlanets = function(uids) {
         }
         addStarLabels();
         refresh();
+        if (typeof callback === "function") {
+            callback();
+        }
     });    
 }
 
@@ -336,7 +342,6 @@ var submitStoredData = function() {
     $.post('http://'+ document.domain + '/play.php?action=store_user_input', data)
     .done(function(data,textStatus,jqXHR) {
         deleteStoredData();
-        nextTurn();
     })
     .fail(function(jqXHR) {
         alert(jqXHR.responseText);
@@ -369,9 +374,10 @@ var deleteStoredData = function() {
 var resetSliderValues = function(planet) {
     $('#planetID').val(planet.id);
     $('#parentStarID').val(planet.star_id);
-    $('#currentPopulation').html(planet.population + '/' + planet.max_pop);
-    $('#currentIndustry').html('' + planet.industry);
-    $('#currentDefense').html('' + planet.defense);
+    $('#currentPopulation').html(Math.round(planet.population * 100) / 100 + '/' + planet.max_pop);
+    $('#currentIndustry').html('' + Math.round(planet.industry * 100) / 100);
+    $('#currentPollution').html('' + Math.round(planet.pollution * 100) / 100);
+    $('#currentDefense').html('' + Math.round(planet.defense * 100) / 100);
     sliderIDs.forEach(function(slider) {
         $('#'+slider).val(planet[slider]);
     });
@@ -384,24 +390,26 @@ var resetSliderValues = function(planet) {
  * the total sum is exactly 100
  * 
  * @param {Object}
- *            sliders object of the form {'range-element-id':
- *            range-element-jquery-object}.
+ *            sliders object of the form {'range-element-id': int1,
+ *            'range-element-2-id: int2, ...}.
  * @param {Array}
- *            sliderIDs array of range-element-id strings.
+ *            sliderIDs array of slider id strings.
  * @param {number}
  *            sum current total sum of all sliders.
+ * @return {Array} sliders Array of slider value integers.
  */
 var adjustSliders = function(sliders, sliderIDs, sum) {
     var adjust = 100 - sum;
-    for (i = 0; i < sliderIDs.length; i++) {
-        adjust += Number(sliders[sliderIDs[i]].val());
+    for (var i = 0; i < sliderIDs.length; i++) {
+        adjust += sliders[sliderIDs[i]];
         if (adjust > 0) {
-            sliders[sliderIDs[i]].val(adjust);
+            sliders[sliderIDs[i]] = adjust;
             break;
         } else {
-            sliders[sliderIDs[i]].val(0);
+            sliders[sliderIDs[i]] = 0;
         }
     }
+    return sliders;
 }
 
 /**
@@ -410,56 +418,54 @@ var adjustSliders = function(sliders, sliderIDs, sum) {
  * Uses two different methods depending on whether the current active slider is
  * also the focus slider.
  * 
- * @param {jQuery}
- *            activeSlider jquery object of the active slider range element.
- * @param {jQuery}
- *            focusSlider jquery object of the focus slider range element
+ * @param {string}
+ *            activeSlider id string of active slider range element.
+ * @param {string}
+ *            focusSlider id string of focus slider range element.
  * @param {Object}
- *            sliders object of the form {'range-element-id':
- *            range-element-jquery-object, 'range-element-2-id: second jQuery
- *            object, ...}.
- * @param {Array}
- *            sliderIDs array of range-element-id strings
+ *            sliders object of the form {'range-element-id': int1,
+ *            'range-element-2-id: int2, ...}.
  * @param {number}
  *            sum current total sum of all sliders.
+ * @return {Array} sliders Array of slider value integers.
  */
-var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum, sliderIDs) {
-    var activeVal = Number(activeSlider.val());
-    delete sliders[activeSlider.attr('id')];
-    sliderIDs.splice(sliderIDs.indexOf(activeSlider.attr('id')), 1);
-    if (activeSlider.attr('id') == focusSlider.attr('id')) { 
+var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum) {
+    var activeVal = sliders[activeSlider];
+    delete sliders[activeSlider];
+    var sliderIDs = Object.keys(sliders);
+    if (activeSlider == focusSlider) { 
         // proportionally adjust other sliders
         if (sum == activeVal) {
             var distribute = Math.round((100 - activeVal) / sliderIDs.length);
             var newSum = activeVal;
             for (var k in sliders) {
-                sliders[k].val(distribute);
+                sliders[k] = distribute;
                 newSum += distribute;
             }
         } else {
             var factor = (100 - activeVal) / (sum - activeVal);
             var newSum = activeVal;
             for (var k in sliders) {
-                var curVal = Number(sliders[k].val());
+                var curVal = sliders[k];
                 var newVal = Math.round(curVal * factor);
-                sliders[k].val(newVal);
+                sliders[k] = newVal;
                 newSum += newVal;
             }
         }
         // compensate rounding errors
         if (newSum != 100) {
-            adjustSliders(sliders, sliderIDs, newSum);
+            sliders = adjustSliders(sliders, sliderIDs, newSum);
         }
     } else { // first adjust focus slider to compensate, then adjust other
-                // sliders one by one
-        var focusID = focusSlider.attr('id');
+             // sliders one by one
         // re-arrange ID array to make sure the focus slider is adjusted first
-        if (sliderIDs.indexOf(focusID) > 0) {
-            sliderIDs.splice(sliderIDs.indexOf(focusID), 1);
-            sliderIDs.unshift(focusID);    
+        if (sliderIDs.indexOf(focusSlider) > 0) {
+            sliderIDs.splice(sliderIDs.indexOf(focusSlider), 1);
+            sliderIDs.unshift(focusSlider);    
         }
-        adjustSliders(sliders, sliderIDs, sum);
+        sliders = adjustSliders(sliders, sliderIDs, sum);
     }
+    return sliders;
 }
 
 /**
@@ -470,21 +476,30 @@ var ensureSliderSum = function(activeSlider, focusSlider, sliders, sum, sliderID
  */
 var adjustPlanetSliderValues = function(activeSlider) {
     var sliders = {};
-    var sliderIDs = [];
     var sum = 0;
     $('#planetInfo').find('input[type="range"]').each(function(){
         var sliderID = $( this ).attr('id');
-        sliders[sliderID] = $( this );
-        sliderIDs.push(sliderID);
-        sum += Number($( this ).val());
+        sliders[sliderID] = Number($( this ).val());
+        sum += sliders[sliderID];
     });
-    var focusSlider = $('#planetInfo').find('.focus').siblings('input[type=range]');
-    ensureSliderSum(activeSlider, focusSlider, sliders, sum, sliderIDs)
+    var focusSlider = $('#planetInfo').find('.focus').siblings('input[type=range]').attr('id');
+    sliders = ensureSliderSum(activeSlider.attr('id'), focusSlider, sliders, sum);
+    for (var k in sliders) {
+        $('#' + k).val(sliders[k]);
+    }
 }
 
 var nextTurn = function() {
-    getPlayers();
-    getPlanets();
+    $.post('http://'+ document.domain + '/play.php?action=next_turn', {})
+    .done(function(data,textStatus,jqXHR) {
+        getPlayers();
+        getPlanets('', function() {
+            $('.planet-tab, .active').click();
+        });
+    })
+    .fail(function(jqXHR) {
+        alert(jqXHR.responseText);
+    });
 }
 
 /**
@@ -595,6 +610,7 @@ $(function (){
     });
 	$('#endTurn').click(function(e) {
 	    submitStoredData();
+        nextTurn();
 	    e.preventDefault();
 	});
     $('[data-toggle="tooltip"]').tooltip();
