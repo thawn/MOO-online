@@ -30,7 +30,6 @@ function reset_planets($dbh) {
 		industry FLOAT DEFAULT 0,
 		population FLOAT DEFAULT 0,
 		defense FLOAT DEFAULT 0,
-		clean_eco FLOAT DEFAULT 0,
 		pollution FLOAT DEFAULT 0,
 		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
         shipResources INT DEFAULT 0,
@@ -38,6 +37,7 @@ function reset_planets($dbh) {
         industryResources INT DEFAULT 100,
         ecoResources INT DEFAULT 0,
         researchResources INT DEFAULT 0,
+        stats TEXT DEFAULT "{}",
  		PRIMARY KEY (id)
 	)');
 }

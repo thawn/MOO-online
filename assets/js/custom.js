@@ -3,17 +3,19 @@
  */
 var zoomLevel=1;
 var submitTimeout = 5;
-var storedData = ['players', 'planets', 'stars'];
+var storedData = ['players', 'planets', 'stars']
+var storedDataReadOnly = ['planet_specials'];
 var sliderIDs = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
 var debugString = '&XDEBUG_SESSION_START=ECLIPSE_DBGP';
+var currentPlayer = 1;
 
 /**
  * Get player info from server and store in localStorage.
  */
-var getPlayers = function(callback) {
-    $.post('http://'+ document.domain + '/play.php?action=get_players')
+var getGameData = function(callback) {
+    $.post('http://'+ document.domain + '/play.php?action=get_game_data')
     .done(function(data,textStatus,jqXHR) {
-        storeData({'players': data});
+        storeData(data);
         if (typeof callback === "function") {
             callback();
         }
@@ -247,7 +249,7 @@ var newGalaxy = function(numStars) {
     .done(function(data,textStatus,jqXHR) {
         deleteStoredData();
         localStorage.removeItem('selected_planets');
-        getPlayers();
+        getGameData();
         redrawStars(data);
     });
 }
@@ -264,6 +266,7 @@ var storeSliderValues = function() {
     planets[planetID]['focus'] = $('.focus').attr('for');
     var data = { 'planets': planets };
     storeData(data);
+    projectGrowth(planets[planetID]);
     addPlanetToStar(planets[planetID]);
 }
 
@@ -314,17 +317,18 @@ var loadStoredData = function(field) {
  *            be stored}, "otherFieldName": {more data to be stored}}.
  */
 var storeData = function(data) {
-    for (i=0; i < storedData.length; i++) {
-        if (data[storedData[i]]) {
-            if (localStorage.getItem(storedData[i]) !== null) {
-                var existingData = loadStoredData(storedData[i]);
+    var store = storedData.concat(storedDataReadOnly);
+    for (i=0; i < store.length; i++) {
+        if (data[store[i]]) {
+            if (localStorage.getItem(store[i]) !== null) {
+                var existingData = loadStoredData(store[i]);
                 for (var uid in existingData) {
-                    if (!data[storedData[i]][uid]) {
-                        data[storedData[i]][uid] = existingData[uid];
+                    if (!data[store[i]][uid]) {
+                        data[store[i]][uid] = existingData[uid];
                     }
                 }
             }
-            localStorage.setItem(storedData[i], JSON.stringify(data[storedData[i]]));
+            localStorage.setItem(store[i], JSON.stringify(data[store[i]]));
         }
     }
 }
@@ -354,7 +358,6 @@ var submitStoredData = function() {
  */
 var deleteStoredData = function() {
     for (i=0; i < storedData.length; i++) {
-        localStorage.length;
         localStorage.removeItem(storedData[i]);
     }
 }
@@ -490,13 +493,105 @@ var adjustPlanetSliderValues = function(activeSlider) {
     }
 }
 
+var calculatePopulationGrowth = function(pop, growth, maxPop){
+    if (pop < maxPop) {
+        newPop = pop + pop * growth;
+        if (newPop < 0.8 * maxPop) {
+            pop = newPop;
+        } else {
+            pop += (maxPop - pop) * growth * 3 + growth * maxPop / 10;
+        }
+        if (pop > maxPop) {
+            pop = maxPop;
+        }
+    } else if (pop > maxPop) {
+        pop -= 0.05 + (pop - maxPop) / 2;
+        if (pop < maxPop) {
+            pop = maxPop;
+        }
+    }
+    if (pop < 0.1) {
+        pop = 0.1;
+    }
+    return pop;
+}
+
+/**
+ * project growth for next turn.
+ * 
+ * @param {Object}
+ *            planet object of the form: { 5: {"id":5, "star_id": 15, "Name":
+ *            "Altair", "environment": "barren", "size": "medium", "special":
+ *            "none", "max_pop": 100, "owner_id": null, "industry": 0,
+ *            "population": 0, "pop_growth": 0, "research": 0, "defense": 0,
+ *            "gdp": 0, "focus": "industryResources", "shipResources": 0,
+ *            "defenseResources": 0, "industryResources": 100, "ecoResources":
+ *            0, "researchResources": 0}, 6: {...} }.
+ */
+var projectGrowth = function(planet) {
+    var players = loadStoredData('players');
+    var player = players[currentPlayer];
+    var stats = JSON.parse(planet.stats);
+    if (!jQuery.isEmptyObject(stats)) {
+        var shipProduction = planet['shipResources'] / 100 * stats['current_gdp'] * stats['bonus']['industry'];
+        $('#shipProduction').html(Math.round(shipProduction * 100) / 100 + ' bc/turn');
+        var defenseGrowth = planet['defenseResources'] / 100 * stats['current_gdp'] * stats['bonus']['industry'] / player['defense_cost'];
+        $('#defenseGrowth').html('+' + Math.round(defenseGrowth * 100) / 100 + '/turn');
+        var industryGrowth = planet['industryResources'] / 100 * stats['current_gdp'] * stats['bonus']['industry'] / player['industry_cost'];
+        $('#industryGrowth').html('+' + Math.round(industryGrowth * 100) / 100 + '/turn');
+        var pollution = Number(planet['pollution']);
+        var remainingEco = planet['ecoResources'] / 100 * stats['current_gdp'] - stats['clean_eco_cost'];
+        var projectedPop = Number(planet['population']);
+        if (remainingEco > 0) {
+            /** @todo: terraforming */
+            var popgrowthEco = remainingEco;
+            if (pollution > 0) {
+                popgrowthEco -= pollution;
+                if (popgrowthEco < 0) {
+                    popgrowthEco = 0;
+                }
+                pollution -= remainingEco;
+                if (pollution < 0) {
+                    pollution = 0;
+                }
+            }
+            projectedPop += popgrowthEco / player['additional_pop_cost'];
+        } else {
+            pollution += Math.abs(remainingEco);
+        }
+        var effectiveMaxPop = planet['max_pop'] - pollution / 10;
+        if ( effectiveMaxPop < 0.1 ) {
+            effectiveMaxPop = 0.1;
+        }
+        projectedPop = calculatePopulationGrowth( projectedPop, Number(stats['bonus']['pop_growth']), effectiveMaxPop );
+        var pollutionGrowth = pollution - planet['pollution'];
+        var popGrowth = projectedPop - planet['population'];
+        var popClass = "";
+        if (popGrowth > 0) {
+            popClass = "text-success";
+        } else {
+            popClass = "text-danger";
+        }
+        var polClass = "";
+        if (pollutionGrowth > 0) {
+            polClass = "text-danger"
+        } else {
+            polClass = "text-success";
+        }
+        $('#populationGrowth').html('<span class="' + popClass + '">' + Math.round(popGrowth * 100) / 100 + '/turn</span> <span id="projectedPollution" class="' + polClass + '">' + ' ' + Math.round(pollutionGrowth * 100) / 100 + '/turn</span>');
+        $('#projectedPollution').prepend($('#pollutionIcon').clone());
+        var researchNextTurn = planet['researchResources'] / 100 * stats['current_gdp'] * stats['bonus']['research'];
+        $('#researchNextTurn').html(Math.round(researchNextTurn * 100) / 100 + ' bc/turn');
+    }
+}
+
 /**
  * proceed to the next turn.
  */
 var nextTurn = function() {
     $.post('http://'+ document.domain + '/play.php?action=next_turn', {})
     .done(function(data,textStatus,jqXHR) {
-        getPlayers();
+        getGameData();
         getPlanets('', function() {
             $('.planet-tab, .active').click();
         });
@@ -575,6 +670,7 @@ var refresh = function() {
                 var planet = $(this).data('planet');
                 resetSliderValues(planet);
                 rememberSelectedPlanet(planet.star_id, planet.id);
+                projectGrowth(planet);
             });
             var selectedPlanet = getSelectedPlanet(starID);
             if (selectedPlanet) {
@@ -619,7 +715,7 @@ var showStarControls = function(){
  * Code to be executed on page load.
  */
 $(function (){
-    getPlayers();
+    getGameData();
     getStars();
 	$('.slider-label').click(function() {
 		$('.slider-label.focus').removeClass('focus');

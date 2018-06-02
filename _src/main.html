@@ -65,7 +65,7 @@ uid: main
 						<i class="fa fa-industry"></i> <span id="currentIndustry">100</span>
 					</div>
 					<div class="col text-danger" data-toggle="tooltip" title="pollution (decreases effective population maximum)">
-						<svg height="1.2em" viewBox="0 0 22.6 22" style="padding-top:0.2em">
+						<svg id="pollutionIcon" height="1.2em" viewBox="0 0 22.6 22" style="padding-top:0.2em">
 							<defs>
 								<path id="wing" inkscape:connector-curvature="0" d="M9.563,12.671l-3.94,6.827c3.587,2.071,7.67,2.071,11.257,0
 									l-3.941-6.827C12.029,13.327,10.48,13.293,9.563,12.671C9.563,12.671,9.589,12.689,9.563,12.671z"/>
@@ -91,27 +91,27 @@ uid: main
 					<input type="hidden" id="parentStarID"> <input type="hidden" id="cleanEco">
 					<div class="form-group">
 						<label id="shipResources-label" class="slider-label" for="shipResources"><i class="fa fa-space-shuttle"></i> Ship
-							production (<span id="shipProduction">0 ip/turn</span>)</label> <input type="range" class="form-control-range"
+							production (<span id="shipProduction">+0 bc/turn</span>)</label> <input type="range" class="form-control-range"
 							id="shipResources">
 					</div>
 					<div class="form-group">
 						<label id="defenseResources-label" class="slider-label" for="defenseResources"><i class="fa fa-shield-alt"></i>
-							Defense (+ <span id="industryGrowth"> 0/turn</span>)</label> <input type="range" class="form-control-range"
+							Defense (<span id="defenseGrowth">+0/turn</span>)</label> <input type="range" class="form-control-range"
 							id="defenseResources">
 					</div>
 					<div class="form-group">
 						<label id="industryResources-label" class="slider-label focus" for="industryResources"><i class="fa fa-industry"></i>
-							Industry (+ <span id="industryGrowth"> 0/turn</span>)</label> <input type="range" class="form-control-range"
+							Industry (<span id="industryGrowth">+0/turn</span>)</label> <input type="range" class="form-control-range"
 							id="industryResources">
 					</div>
 					<div class="form-group">
 						<label id="ecoResources-label" class="slider-label" for="ecoResources"><i class="fa fa-seedling"></i> Ecology (<i
-							class="fa fa-user-plus"></i> <span id="populationGrowth"> 0/turn</span>)</label> <input type="range"
+							class="fa fa-user-plus"></i> <span id="populationGrowth">0/turn</span>)</label> <input type="range"
 							class="form-control-range" id="ecoResources">
 					</div>
 					<div class="form-group">
 						<label id="researchResources-label" class="slider-label" for="researchResources"><i class="fa fa-vial"></i>
-							Research (~<span id="researchNextTurn">20 rp/turn</span>)</label> <input type="range" class="form-control-range"
+							Research (<span id="researchNextTurn">0 bc/turn</span>)</label> <input type="range" class="form-control-range"
 							id="researchResources">
 					</div>
 				</form>
