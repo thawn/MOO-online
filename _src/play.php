@@ -139,7 +139,7 @@ function create_planets($dbh, $debug) {
 		$num_planets = floor( (mt_rand( 0, 6 ) + mt_rand( 0, 6 )) / 2 );
 		for($i = 0; $i < $num_planets; $i ++) {
 			$type_key = array_search( $star['type'], $star_types['type'] );
-			$env = rand_range_bonus( 0, $num_environments - 1, ($i == 3) + $star_types['environment_bonus'][$type_key] );
+			$env = rand_range_bonus( 0, $num_environments - 2, ($i == 3) + $star_types['environment_bonus'][$type_key] );
 			$size = rand_range_bonus( 0, $num_sizes - 1, $star_types['size_bonus'][$type_key] );
 			$planets[] = array (
 					'star_id' => $star['id'],
@@ -151,8 +151,8 @@ function create_planets($dbh, $debug) {
 			);
 		}
 	}
-	reset_planets($dbh,$debug);
-	add_planets($dbh,$planets);
+	reset_planets( $dbh, $debug );
+	add_planets( $dbh, $planets );
 }
 
 /**
@@ -289,7 +289,11 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $num_players = 2, $filenam
 					'type' => $type 
 			);
 			$used_star_names[$name_k] += 1;
-			imagesetpixel( $probability_map, $x, $y, $black );
+			for ( $xc = $x - 1; $xc < $x + 2; $xc++) {
+				for ( $yc = $y - 1; $yc < $y + 2; $yc++) {
+					imagesetpixel( $probability_map, $xc, $yc, $black );
+				}
+			}
 			$star_count ++;
 		}
 	}
@@ -298,8 +302,8 @@ function create_galaxy($dbh, $debug, $num_stars = 50, $num_players = 2, $filenam
 		print_r( $stars );
 		echo '</pre>';
 	}
-	reset_stars($dbh,$debug);
-	add_stars($dbh,$stars);
+	reset_stars( $dbh, $debug );
+	add_stars( $dbh, $stars );
 	create_planets( $dbh, $debug );
 	create_players( $dbh, $debug, false, $num_players );
 	create_homeworlds( $dbh, $debug );
@@ -354,8 +358,8 @@ function create_players($dbh, $debug, $players, $num_players = 2) {
 			);
 		}
 	}
-	reset_players($dbh);
-	add_players($dbh,$players);
+	reset_players( $dbh );
+	add_players( $dbh, $players );
 	return get_db_data( $dbh, $debug, 'players' );
 }
 
@@ -370,16 +374,23 @@ function create_players($dbh, $debug, $players, $num_players = 2) {
  */
 function create_homeworlds($dbh, $debug) {
 	$players = get_db_data( $dbh, $debug, 'players' );
+	$planet_specials = get_db_data_by_columns( $dbh, $debug, 'planet_specials' );
 	foreach ( $players as $player ) {
 		$planets = get_db_data( $dbh, $debug, 'planets', 'WHERE star_id=' . $player['id'] );
 		$num_planets = count( $planets );
-		/** @todo: make sure the planets in the start solar system have approximately the same value for all players */
+		/**
+		 *
+		 * @todo : make sure the planets in the start solar system have approximately the same value for all players
+		 */
 		if ($num_planets) {
 			$planet = mt_rand( 0, $num_planets - 1 );
-			update_homeworld($dbh,$planets[$planet],$player);
+			update_homeworld( $dbh, $planets[$planet], $player );
 		} else {
-			add_homeworld($dbh,$player);
+			add_homeworld( $dbh, $player );
 		}
+		$homeworlds = get_db_data( $dbh, $debug, 'planets', 'WHERE owner_id=' . $player['id'] );
+		$homeworlds[0]['stats'] = json_encode(calculate_planet_stats( $homeworlds[0], $player, $planet_specials ));
+		store_data($dbh, $debug, 'planets', $homeworlds);
 	}
 }
 
@@ -427,6 +438,56 @@ function calculate_population_growth($pop, $growth = 0.07, $max_pop) {
 }
 
 /**
+ * Calculate the current stats for a planet.
+ *
+ * @param array $planet
+ *        	array containing the planet data.
+ * @param array $player
+ *        	array containing the player data.
+ * @param unknown $planet_specials        	
+ * @return array
+ */
+function calculate_planet_stats($planet, $player, $planet_specials) {
+	$stats = [ ];
+	$stats['useable_industry'] = $planet['industry'] < $player['industry_per_capita'] * $planet['population'] ? $planet['industry'] : $player['industry_per_capita'] * $planet['population'];
+	$stats['max_industry'] = $planet['max_pop'] * $player['industry_per_capita'];
+	$stats['current_gdp'] = $planet['population'] * 10 + $stats['useable_industry'];
+	$stats['clean_eco_cost'] = $stats['useable_industry'] * $player['waste'] * $player['waste_cost'];
+	$bonus['industry'] = $player['gdp'];
+	$bonus['research'] = $player['research'];
+	$bonus['pop_growth'] = $player['pop_growth'];
+	$specials = explode( ',', $planet['special'] );
+	foreach ( $specials as $special ) {
+		$key = array_search( $special, $planet_specials['special'] );
+		if ($key !== FALSE) {
+			$bonus[$planet_specials['applied_to'][$key]] *= $planet_specials['bonus_factor'][$key];
+		}
+	}
+	$stats['bonus'] = $bonus;
+	return $stats;
+}
+
+/**
+ * make sure that the total sum of all resource allocation sliders is 100.
+ *
+ * @param array $planet
+ *        	array containing the planet data.
+ * @throws Exception if the total sum of all resource allocation sliders is not 100
+ * @return array containing the planet data.
+ */
+function ensure_slider_sum($planet) {
+	$sliderSum = $planet['shipResources'];
+	$sliderSum += $planet['defenseResources'];
+	$sliderSum += $planet['industryResources'];
+	$sliderSum += $planet['ecoResources'];
+	$sliderSum += $planet['researchResources'];
+	if ($sliderSum != 100) {
+		throw new Exception( 'The total sum of all resource allocation sliders must be 100.' );
+	}
+	return $planet;
+}
+
+/**
  * Update planets according to the game rules.
  *
  * @param object $dbh
@@ -441,30 +502,21 @@ function update_planets($dbh, $debug, $player) {
 	$planet_specials = get_db_data_by_columns( $dbh, $debug, 'planet_specials' );
 	$research_output = 0;
 	foreach ( $planets as $id => $planet ) {
-		/** @todo ensure resources sliders are ok i.e. the total sum is 100 if not, adjust accordingly */
-		$useable_industry = $planets[$id]['industry'] < $player['industry_per_capita'] * $planets[$id]['population'] ? $planets[$id]['industry'] : $player['industry_per_capita'] * $planets[$id]['population'];
-		$max_industry = $planets[$id]['max_pop'] * $player['industry_per_capita'];
-		$current_gdp = ($planets[$id]['population'] * 10 + $useable_industry);
-		$bonus['none'] = 0;
-		$bonus['industry'] = $player['gdp'];
-		$bonus['research'] = $player['research'];
-		$bonus['pop_growth'] = $player['pop_growth'];
-		$specials = explode( ',', $planets[$id]['special'] );
-		foreach ( $specials as $special ) {
-			$key = array_search( $special, $planet_specials['special'] );
-			if ($key !== FALSE) {
-				$bonus[$special] *= $planet_specials['bonus_factor'][$key];
-			}
-		}
+		$planets[$id] = ensure_slider_sum($planets[$id]);
+		$stats = calculate_planet_stats( $planets[$id], $player, $planet_specials );
+		$planets[$id]['stats'] = json_encode($stats);
 		/**
+		 *
 		 * @todo produce ships
-		 * $ship_production = $planets[$id]['shipResources'] / 100 * $current_gdp * $bonus['industry'];
+		 *       $ship_production = $planets[$id]['shipResources'] / 100 * $stats['current_gdp'] * $bonus['industry'];
 		 */
-		$planets[$id]['defense'] += $planets[$id]['defenseResources'] / 100 * $current_gdp * $bonus['industry'] / $player['defense_cost'];
-		$planets[$id]['clean_eco'] = $useable_industry * $player['waste'] * $player['waste_cost'];
-		$surplus_eco = $planets[$id]['ecoResources'] / 100 * $current_gdp - $planets[$id]['clean_eco'];
+		$planets[$id]['defense'] += $planets[$id]['defenseResources'] / 100 * $stats['current_gdp'] * $stats['bonus']['industry'] / $player['defense_cost'];
+		$surplus_eco = $planets[$id]['ecoResources'] / 100 * $stats['current_gdp'] - $stats['clean_eco_cost'];
 		if ($surplus_eco > 0) {
-			/** @todo: terraforming */
+			/**
+			 *
+			 * @todo : terraforming
+			 */
 			$popgrowth_eco = $surplus_eco;
 			if ($planets[$id]['pollution'] > 0) {
 				$popgrowth_eco -= $planets[$id]['pollution'];
@@ -476,12 +528,12 @@ function update_planets($dbh, $debug, $player) {
 					$planets[$id]['pollution'] = 0;
 				}
 			}
-			$planets[$id]['population'] += $popgrowth_eco/ $player['additional_pop_cost'];
+			$planets[$id]['population'] += $popgrowth_eco / $player['additional_pop_cost'];
 		} else {
-			$planets[$id]['pollution'] += abs($surplus_eco);
+			$planets[$id]['pollution'] += abs( $surplus_eco );
 		}
 		$effective_max_pop = $planets[$id]['max_pop'] - $planets[$id]['pollution'] / 10;
-		if ( $effective_max_pop < 0.1 ) {
+		if ($effective_max_pop < 0.1) {
 			$effective_max_pop = 0.1;
 			$planets[$id]['shipResources'] = 0;
 			$planets[$id]['defenseResources'] = 0;
@@ -489,14 +541,14 @@ function update_planets($dbh, $debug, $player) {
 			$planets[$id]['ecoResources'] = 100;
 			$planets[$id]['researchResources'] = 0;
 		}
-		$planets[$id]['population'] = calculate_population_growth( $planet['population'], $bonus['pop_growth'], $effective_max_pop );
-		$planets[$id]['industry'] += $planets[$id]['industryResources'] / 100 * $current_gdp * $bonus['industry'] / $player['industry_cost'];
-		if ($planets[$id]['industry'] > $max_industry) {
-			$planets[$id]['industry'] = $max_industry;
+		$planets[$id]['population'] = calculate_population_growth( $planets[$id]['population'], $stats['bonus']['pop_growth'], $effective_max_pop );
+		$planets[$id]['industry'] += $planets[$id]['industryResources'] / 100 * $stats['current_gdp'] * $stats['bonus']['industry'] / $player['industry_cost'];
+		if ($planets[$id]['industry'] > $stats['max_industry']) {
+			$planets[$id]['industry'] = $stats['max_industry'];
 		}
-		$research_output += $planets[$id]['researchResources'] / 100 * $current_gdp * $bonus['research'];
+		$research_output += $planets[$id]['researchResources'] / 100 * $stats['current_gdp'] * $stats['bonus']['research'];
 	}
-	store_data($dbh, $debug, 'planets', $planets);
+	store_data( $dbh, $debug, 'planets', $planets );
 	return $research_output;
 }
 
@@ -504,9 +556,10 @@ function update_planets($dbh, $debug, $player) {
  * Advance the game by one turn.
  *
  * Update planets according to the game rules.
- * @todo: Ship production and movement.
- * @todo: Perform research and update players accordingly.
  *
+ * @todo : Ship production and movement.
+ * @todo : Perform research and update players accordingly.
+ *      
  * @param object $dbh
  *        	PDO database handler.
  * @param int $debug
@@ -551,8 +604,9 @@ if ($_POST) {
 }
 
 switch ($action) {
-	case 'get_players' :
-		$result = get_db_data( $dbh, $debug, 'players' );
+	case 'get_game_data' :
+		$result['players'] = get_db_data( $dbh, $debug, 'players' );
+		$result['planet_specials'] = get_db_data_by_columns( $dbh, $debug, 'planet_specials' );
 		break;
 	case 'new_galaxy' :
 		$num_stars = 50;
@@ -586,7 +640,7 @@ switch ($action) {
 		}
 		break;
 	case 'next_turn' :
-		next_turn($dbh, $debug);
+		next_turn( $dbh, $debug );
 		break;
 }
 if ($debug) {
