@@ -10,18 +10,24 @@ uid: debug
 </div></div>
 
 <?php
-$actions = array('new_galaxy', 'get_stars', 'get_planets', 'store_user_input', 'next_turn');
-$actionData = array(
+$actions = array (
+		'new_galaxy',
+		'get_stars',
+		'get_planets',
+		'store_user_input',
+		'next_turn' 
+);
+$actionData = array (
 		'new_galaxy' => '{ "data": { "num_stars": 10}}',
 		'get_stars' => '{ "data": { "uids": [1,2,4]}}',
 		'get_planets' => '{ "data": { "uids": [1,2,4]}}',
 		'store_user_input' => '{"data":{"planets":{"1":{"id":"1","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"industryResources","shipResources":"29","defenseResources":"0","industryResources":"71","ecoResources":"0","researchResources":"0"},"3":{"id":"3","environment":"ocean","size":"medium","special":"none","max_pop":"88","industry":"0","population":"0","pop_growth":"0","research":"0","defense":"0","focus":"shipResources","shipResources":"79","defenseResources":"0","industryResources":"20","ecoResources":"1","researchResources":"0"}}}}',
-		'next_turn' => '{}'
+		'next_turn' => '{}' 
 );
-foreach ($actions as $action) {
+foreach ( $actions as $action ) {
 	echo '<div class="row pb-3"><div class="col-12">
 	<button id="test-' . $action . '" class="btn btn-default test-btn">Test "' . $action . '"</button>
-	<input type="text" id="custom-' . $action .'" class="form-control">
+	<input type="text" id="custom-' . $action . '" class="form-control">
 	<button id="toggle-' . $action . '" class="btn btn-default d-none">Show/hide results</button><div id="' . $action . '-result-container" class="card d-none"><div id="' . $action . '-result" class="card-body"></div></div>
 </div></div>
 ';
@@ -54,7 +60,7 @@ echo '$(function (){
 		$(".test-btn").click();
 	});
 ';
-foreach ($actions as $action) {
+foreach ( $actions as $action ) {
 	echo '	$("#test-' . $action . '").click(function(){
 		if ($("#custom-' . $action . '").val()) {
 			var data = { "data": JSON.parse($("#custom-' . $action . '").val()) };
