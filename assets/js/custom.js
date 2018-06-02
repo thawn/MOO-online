@@ -532,13 +532,11 @@ var projectGrowth = function(planet) {
     var players = loadStoredData('players');
     var player = players[currentPlayer];
     var stats = JSON.parse(planet.stats);
+    var shipProduction = 0, defenseGrowth = 0, industryGrowth = 0, popGrowth = 0, pollutionGrowth = 0, researchNextTurn = 0;
     if (!jQuery.isEmptyObject(stats)) {
         var shipProduction = planet['shipResources'] / 100 * stats['current_gdp'] * stats['bonus']['industry'];
-        $('#shipProduction').html(Math.round(shipProduction * 100) / 100 + ' bc/turn');
         var defenseGrowth = planet['defenseResources'] / 100 * stats['current_gdp'] * stats['bonus']['industry'] / player['defense_cost'];
-        $('#defenseGrowth').html('+' + Math.round(defenseGrowth * 100) / 100 + '/turn');
         var industryGrowth = planet['industryResources'] / 100 * stats['current_gdp'] * stats['bonus']['industry'] / player['industry_cost'];
-        $('#industryGrowth').html('+' + Math.round(industryGrowth * 100) / 100 + '/turn');
         var pollution = Number(planet['pollution']);
         var remainingEco = planet['ecoResources'] / 100 * stats['current_gdp'] - stats['clean_eco_cost'];
         var projectedPop = Number(planet['population']);
@@ -566,23 +564,27 @@ var projectGrowth = function(planet) {
         projectedPop = calculatePopulationGrowth( projectedPop, Number(stats['bonus']['pop_growth']), effectiveMaxPop );
         var pollutionGrowth = pollution - planet['pollution'];
         var popGrowth = projectedPop - planet['population'];
-        var popClass = "";
         if (popGrowth > 0) {
-            popClass = "text-success";
+            var popClass = "text-success";
         } else {
-            popClass = "text-danger";
+            var popClass = "text-danger";
         }
-        var polClass = "";
         if (pollutionGrowth > 0) {
-            polClass = "text-danger"
+            var polClass = "text-danger"
         } else {
-            polClass = "text-success";
+            var polClass = "text-success";
         }
-        $('#populationGrowth').html('<span class="' + popClass + '">' + Math.round(popGrowth * 100) / 100 + '/turn</span> <span id="projectedPollution" class="' + polClass + '">' + ' ' + Math.round(pollutionGrowth * 100) / 100 + '/turn</span>');
-        $('#projectedPollution').prepend($('#pollutionIcon').clone());
         var researchNextTurn = planet['researchResources'] / 100 * stats['current_gdp'] * stats['bonus']['research'];
-        $('#researchNextTurn').html(Math.round(researchNextTurn * 100) / 100 + ' bc/turn');
-    }
+    } 
+    $('#defenseGrowth').html('+' + Math.round(defenseGrowth * 100) / 100 + '/turn');
+    $('#industryGrowth').html('+' + Math.round(industryGrowth * 100) / 100 + '/turn');
+    $('#populationGrowth').html('<i class="fa fa-user-plus"></i>' + Math.round(popGrowth * 100) / 100 + '/turn');
+    $('#populationGrowth').removeClass().addClass(popClass);
+    $('#pollutionGrowth').html(Math.round(pollutionGrowth * 100) / 100 + '/turn');
+    $('#pollutionGrowth').prepend($('#pollutionIcon').clone());
+    $('#populationGrowth').removeClass().addClass(polClass);
+    $('#shipProduction').html(Math.round(shipProduction * 100) / 100 + ' bc/turn');
+    $('#researchNextTurn').html(Math.round(researchNextTurn * 100) / 100 + ' bc/turn');
 }
 
 /**
