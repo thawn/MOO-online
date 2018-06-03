@@ -286,13 +286,14 @@ class Database_Table extends Database_Connector {
 	}
 	
 	/**
-	 * {@inheritDoc}
+	 *
+	 * {@inheritdoc}
 	 *
 	 * @see Database_Connector::check_rows()
 	 */
 	protected function check_rows(array $rows) {
 		$allowed_fields = array_keys( $this->col_desc );
-		$column_names = array_keys( reset( $rows ) ); //the parent update and insert methods will verify that all rows have identical fields so no need to check that here.
+		$column_names = array_keys( reset( $rows ) ); // the parent update and insert methods will verify that all rows have identical fields so no need to check that here.
 		$columns_not_in_table = array_diff( array_keys( $row ), $allowed_fields );
 		if (! empty( $columns_not_in_table )) {
 			throw new Database_TableException( 'The field(s): ' . implode( ',', $columns_not_in_table ) . ' found in the data are not valid columns of thable: ' . $this->name . '.' );
@@ -301,6 +302,7 @@ class Database_Table extends Database_Connector {
 	}
 	
 	/**
+	 *
 	 * {@inheritdoc}
 	 * @param string $_
 	 *        	dummy kept for compatibility with parent class.
@@ -310,9 +312,9 @@ class Database_Table extends Database_Connector {
 	 * @see Database_Connector::store_data()
 	 */
 	public function update(array $rows, string $_ = null, string $__ = null) {
-		$this->check_rows($rows);
-		if (!$this->primary) {
-			throw new Database_TableException('Cannot update a table without a primary key.');
+		$this->check_rows( $rows );
+		if (! $this->primary) {
+			throw new Database_TableException( 'Cannot update a table without a primary key.' );
 		}
 		$result = parent::update( $rows, $this->name, $this->primary );
 		if ($this->rows) {
@@ -322,20 +324,21 @@ class Database_Table extends Database_Connector {
 	}
 	
 	/**
-	 * {@inheritDoc}
+	 *
+	 * {@inheritdoc}
 	 * @param string $_
 	 *        	dummy kept for compatibility with parent class.
 	 * @see Database_Connector::insert()
 	 */
 	public function insert(array $rows, string $_ = null) {
-		$this->check_rows($rows);
+		$this->check_rows( $rows );
 		$result = parent::insert( $rows, $this->name );
 		if ($this->rows) {
 			$this->refresh_row_data();
 		}
 		return $result;
 	}
-
+	
 	/**
 	 * Deletes all data in the database by dropping and recreating the table.
 	 */
