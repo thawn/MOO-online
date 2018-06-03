@@ -84,7 +84,7 @@ function rand_range_bonus($min, $max, $bonuses) {
  *        	array of available planet specials and associated boni/mali.
  * @return string comma separated list of specials.
  */
-function assign_specials($dbh, $debug, $star_type, $star_types, $planet_specials) {
+function assign_specials($star_type, $star_types, $planet_specials) {
 	$type_key = array_search( $star_type, $star_types['type'] );
 	$special = array ();
 	foreach ( array_unique( $planet_specials['applied_to'] ) as $bonus_target ) {
@@ -146,7 +146,7 @@ function create_planets($dbh, $debug) {
 					'name' => $star['name'] . ' ' . $letters[$i],
 					'environment' => $planet_environments[$env]['environment'],
 					'size' => $planet_sizes[$size]['size'],
-					'special' => assign_specials( $dbh, $debug, $star['type'], $star_types, $planet_specials ),
+					'special' => assign_specials( $star['type'], $star_types, $planet_specials ),
 					'max_pop' => round( $planet_sizes[$size]['population'] * $planet_environments[$env]['population_factor'] ) 
 			);
 		}
@@ -444,7 +444,7 @@ function calculate_population_growth($pop, $growth = 0.07, $max_pop) {
  *        	array containing the planet data.
  * @param array $player
  *        	array containing the player data.
- * @param unknown $planet_specials        	
+ * @param array $planet_specials        	
  * @return array
  */
 function calculate_planet_stats($planet, $player, $planet_specials) {
