@@ -2,7 +2,7 @@
 layout: debug 
 title: 'MoOO: Debugging' 
 navtitle: debug 
-navorder: 03 
+navorder: 30 
 uid: debug 
 ---
 <div class="row pb-3"><div class="col-12">
@@ -54,8 +54,9 @@ var testCommand = function(command, data) {
 		});
 	});
 }
+$(function (){
 <?php
-echo '$(function (){
+echo '
 	$("#run-All_Tests").click(function(){
 		$(".test-btn").click();
 	});
@@ -71,8 +72,95 @@ foreach ( $actions as $action ) {
 	});
 ';
 }
-echo '});
-';
 ?>
+
+});
 </script>
+<div class="row pb-3"><div class="col-12">
+	<div class="card bg-secondary"> 
+	<div class="card-body">
+    <h3 class="card-title">Database_Connector unit tests:</h3>
+    <div class="card-text">
+<?php
+echo "<p> requiring lib/Database_Connector.php...\n";
+try {
+	require 'lib/Database_Connector.php';
+	echo "o.k.</p>";
+} catch (Exception $e) {
+	echo $e->getMessage() . '</p>';
+	return;
+}
+echo "<p> creating instance of Database_Connector...\n";
+try {
+	$dbc = new Database_Connector();
+	echo "o.k.</p>";
+} catch (Exception $e) {
+	echo $e->getMessage() . '</p>';
+	return;
+}
+echo "<p> requiring lib/Database_Table.php...\n";
+try {
+	require 'lib/Database_Table.php';
+	echo "o.k.</p>";
+} catch (Exception $e) {
+	echo $e->getMessage() . '</p>';
+	return;
+}
+echo "<p> creating instance of Database_Table without table name...\n";
+try {
+	$planets = new Database_Table($dbc->get_dbh(), '');
+} catch (Database_TableException $e) {
+	echo 'This error is supposed to happen:<br>'. $e->getMessage() . '</p>';
+}
+echo "<p> creating instance of Database_Table with wrong type of database handler...\n";
+try {
+	$planets = new Database_Table(null, 'planets');
+} catch (TypeError $e) {
+	$expected = 'Argument 1 passed to Database_Table::__construct() must be an instance of PDO';
+	$message = $e->getMessage();
+	if (substr($message, 0, strlen($expected)) === $expected) {
+		echo 'o.k. This error is supposed to happen:<br>'. $message . '</p>';
+	} else {
+		echo 'Got an unexpected error message:<br>' . $message . '</p>';
+	}
+}
+echo "<p> creating instance of Database_Table with a table name that does not exist in the database...\n";
+try {
+	$planets = new Database_Table($dbc->get_dbh(), 'not_there');
+} catch (Database_TableException $e) {
+	$expected = 'Cannot find table';
+	$message = $e->getMessage();
+	if (substr($message, 0, strlen($expected)) === $expected) {
+		echo 'o.k. This error is supposed to happen:<br>'. $message . '</p>';
+	} else {
+		echo 'Got an unexpected error message:<br>' . $message . '</p>';
+	}
+}
+echo "<p> creating instance of Database_Table `planets`...\n";
+try {
+	$planets = new Database_Table($dbc->get_dbh(), 'planets');
+	echo "o.k.</p>";
+} catch (Exception $e) {
+	echo $e->getMessage() . '</p>';
+	return;
+}
+echo "<p>fetching planet data from the database...\n";
+try {
+	$planets->get_row_data();
+	echo "o.k.</p>";
+} catch (Exception $e) {
+	echo $e->getMessage() . '</p>';
+	return;
+}
+
+echo '<div class="card text-dark"><div class="card-body">
+<h5 class="card-title">Database_Table object $planets:</h5>
+<div class="card-text">';
+var_dump($planets);
+echo '</div></div></div>';
+?>
+    </div>
+	</div>
+</div></div>
+
 

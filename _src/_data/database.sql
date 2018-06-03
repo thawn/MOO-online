@@ -63,6 +63,26 @@ planet_start_industry
 'Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20
 );
 
+CREATE TABLE IF NOT EXISTS players
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		name varchar(255) CHARACTER SET utf8 NOT NULL,
+		color varchar(255) CHARACTER SET utf8 NOT NULL,
+		species varchar(255) CHARACTER SET utf8 DEFAULT "Human",
+		homeworld_name varchar(255) CHARACTER SET utf8 DEFAULT "Earth",
+		optimal_env varchar(255) CHARACTER SET utf8 NOT NULL DEFAULT "terran",
+		gdp FLOAT NOT NULL DEFAULT 1,
+		research FLOAT NOT NULL DEFAULT 1,
+		industry_per_capita FLOAT NOT NULL DEFAULT 10,
+		pop_growth FLOAT NOT NULL DEFAULT 0.07,
+		waste FLOAT NOT NULL DEFAULT 1,
+		additional_pop_cost FLOAT NOT NULL DEFAULT 200,
+		industry_cost FLOAT NOT NULL DEFAULT 10,
+		waste_cost FLOAT NOT NULL DEFAULT 0.5,
+		defense_cost FLOAT NOT NULL DEFAULT 1000,
+ 		PRIMARY KEY (id)
+	);
+	
 CREATE TABLE IF NOT EXISTS tech
 	(
 		id INT(11) NOT NULL AUTO_INCREMENT,
@@ -75,6 +95,30 @@ CREATE TABLE IF NOT EXISTS tech
 		factor FLOAT,
 		effect varchar(255) CHARACTER SET utf8,
 		cost int NOT NULL DEFAULT 10,
+ 		PRIMARY KEY (id)
+	);
+
+CREATE TABLE IF NOT EXISTS planets
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		star_id INT NOT NULL,
+		name varchar(255) CHARACTER SET utf8,
+		environment varchar(30) CHARACTER SET utf8 DEFAULT "barren",
+		size varchar(30) CHARACTER SET utf8 DEFAULT "medium",
+		special TEXT CHARACTER SET utf8 DEFAULT "none",
+		max_pop FLOAT NOT NULL DEFAULT 0,
+		owner_id INT,
+		industry FLOAT DEFAULT 0,
+		population FLOAT DEFAULT 0,
+		defense FLOAT DEFAULT 0,
+		pollution FLOAT DEFAULT 0,
+		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
+        shipResources INT DEFAULT 0,
+        defenseResources INT DEFAULT 0,
+        industryResources INT DEFAULT 100,
+        ecoResources INT DEFAULT 0,
+        researchResources INT DEFAULT 0,
+        stats TEXT DEFAULT "{}",
  		PRIMARY KEY (id)
 	);
 
@@ -135,6 +179,16 @@ INSERT INTO planet_specials (special,bonus_factor,applied_to,prob_cutoff) VALUES
 	('hostile', 0.5, 'pop_growth',6),
 	('fertile', 1.5, 'pop_growth',97),
 	('gaia', 2, 'pop_growth',100);
+
+CREATE TABLE IF NOT EXISTS stars
+	(
+		id INT(11) NOT NULL AUTO_INCREMENT,
+		type varchar(30) CHARACTER SET utf8 DEFAULT "red",
+		name varchar(255) CHARACTER SET utf8,
+		x FLOAT NOT NULL,
+		y FLOAT NOT NULL,
+		PRIMARY KEY (id)
+	):
 
 CREATE TABLE IF NOT EXISTS star_names
 	(
