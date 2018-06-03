@@ -301,17 +301,10 @@ class Database_Table extends Database_Connector {
 	}
 	
 	/**
-	 * Update data in the table.
-	 *
 	 * {@inheritdoc}
-	 * @param array $rows
-	 *        	The data to be stored as array of the form:
-	 *        	[0 => ["column_name" => value, "column2" => value2, ...],
-	 *        	1 => ["column_name" => othervalue, "column2" => othervalue2, ...],
-	 *        	...]
-	 * @param null $_
+	 * @param string $_
 	 *        	dummy kept for compatibility with parent class.
-	 * @param null $_
+	 * @param string $__
 	 *        	dummy kept for compatibility with parent class.
 	 * @throws Database_TableException if the table does not have a primary key.
 	 * @see Database_Connector::store_data()
@@ -328,7 +321,13 @@ class Database_Table extends Database_Connector {
 		return $result;
 	}
 	
-	public function insert(array $rows, string $_ = null, string $__ = null) {
+	/**
+	 * {@inheritDoc}
+	 * @param string $_
+	 *        	dummy kept for compatibility with parent class.
+	 * @see Database_Connector::insert()
+	 */
+	public function insert(array $rows, string $_ = null) {
 		$this->check_rows($rows);
 		$result = parent::insert( $rows, $this->name );
 		if ($this->rows) {
