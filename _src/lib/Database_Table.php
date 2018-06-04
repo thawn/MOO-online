@@ -45,20 +45,6 @@ class Database_Table extends Database_Connector {
 	protected $primary_index;
 	
 	/**
-	 * data from last database query or data to be written to database.
-	 * If the data contains the primary index column defined in $ind_desc,
-	 * it will be written to the database using UPDATE statements.
-	 * Otherwise it will be written using INSERT statements.
-	 * Array of the form:
-	 * [0 => [ 'col1' => val1, 'col2' => val2, ...],
-	 * 1 => [...],
-	 * ...]
-	 *
-	 * @var array
-	 */
-	protected $rows;
-	
-	/**
 	 * table name spelled exactly as it appears in the database.
 	 *
 	 * @var string
@@ -74,6 +60,13 @@ class Database_Table extends Database_Connector {
 	protected $create_table;
 	
 	/**
+	 * Cache for local storage of row data.
+	 *
+	 * @var array
+	 */
+	protected $cache;
+	
+	/**
 	 * the constructor establishes the database connection
 	 *
 	 * @param PDO $dbh
@@ -85,6 +78,10 @@ class Database_Table extends Database_Connector {
 			if (empty( $name )) {
 				throw new Database_TableException( 'The table name cannot be empty' );
 			}
+			/**
+			 *
+			 * @todo make sure that $name is a valid sql table name
+			 */
 			$test_db = $dbh->query( 'SELECT * FROM `' . $name . '` LIMIT 1' );
 			if (! $test_db) {
 				throw new Database_TableException( 'Cannot find table `' . $name . '` in database.' );
@@ -218,46 +215,21 @@ class Database_Table extends Database_Connector {
 	}
 	
 	/**
-	 * Fetch a table from the database.
-	 * Group results by row.
-	 * Store results in the $rows property.
+	 * Get a specific row identified by a primary key value.
 	 *
-	 * @param string $where
-	 *        	WHERE clause to use for SELECT statement.
+	 * @param mixed $primary_value
+	 *        	value of the primary key for the desired row.
 	 * @return array
 	 */
-	public function refresh_row_data(string $where = '') {
-		$this->rows = $this->get_db_data( $where );
-		return $this->rows;
-	}
-	
-	/**
-	 * Get local copy of the data stored in the rows property.
-	 * If row data is still empty, this loads all data from the database and stores and returns it.
-	 *
-	 * @return array
-	 */
-	public function get_row_data() {
-		if (! $this->rows) {
-			return $this->refresh_row_data();
-		} else {
-			return $this->rows;
+	public function get_row($primary_value) {
+		if (! $this->primary) {
+			throw new Database_TableException( 'Cannot identify a unique row because the table: ' . $this->name . ' does not have a primary key. Try get_db_data() with a custom WHERE clause.' );
 		}
+		return $this->get_db_data( 'WHERE ' . $this->primary . ' LIKE "' . $primary_value . '"' );
 	}
 	
 	/**
-	 * Get a specific row.
-	 *
-	 * @param int $row
-	 * @return array
-	 */
-	public function get_row(int $row) {
-		return $this->get_row_data()[$row];
-	}
-	
-	/**
-	 * Get local copy of data stored in the rows property grouped by column.
-	 * Uses data stored locally in $rows property unless a where clause is provided.
+	 * Get data from the database grouped by column.
 	 *
 	 * @param string $where
 	 *        	where clause that specifies which rows should be fetched. By default the where clause is empty and all rows are fetched.
@@ -265,11 +237,7 @@ class Database_Table extends Database_Connector {
 	 *        	unused (kept for compatibility reasons with superclass)
 	 */
 	public function get_db_data_by_columns(string $where = '', string $_ = '', array $__ = []) {
-		if (empty( $where )) {
-			return parent::get_db_data_by_columns( '', '', $this->get_row_data() );
-		} else {
-			return parent::get_db_data_by_columns( $this->name, $where );
-		}
+		return parent::get_db_data_by_columns( $this->name, $where );
 	}
 	
 	/**
@@ -294,7 +262,7 @@ class Database_Table extends Database_Connector {
 	protected function check_rows(array $rows) {
 		$allowed_fields = array_keys( $this->col_desc );
 		$column_names = array_keys( reset( $rows ) ); // the parent update and insert methods will verify that all rows have identical fields so no need to check that here.
-		$columns_not_in_table = array_diff( array_keys( $row ), $allowed_fields );
+		$columns_not_in_table = array_diff( $column_names, $allowed_fields );
 		if (! empty( $columns_not_in_table )) {
 			throw new Database_TableException( 'The field(s): ' . implode( ',', $columns_not_in_table ) . ' found in the data are not valid columns of thable: ' . $this->name . '.' );
 		}
@@ -317,8 +285,8 @@ class Database_Table extends Database_Connector {
 			throw new Database_TableException( 'Cannot update a table without a primary key.' );
 		}
 		$result = parent::update( $rows, $this->name, $this->primary );
-		if ($this->rows) {
-			$this->refresh_row_data();
+		if ($this->cache) {
+			$this->refresh_cache();
 		}
 		return $result;
 	}
@@ -333,18 +301,60 @@ class Database_Table extends Database_Connector {
 	public function insert(array $rows, string $_ = null) {
 		$this->check_rows( $rows );
 		$result = parent::insert( $rows, $this->name );
-		if ($this->rows) {
-			$this->refresh_row_data();
+		if ($this->cache) {
+			$this->refresh_cache();
 		}
 		return $result;
 	}
 	
 	/**
+	 *
+	 * {@inheritdoc}
+	 * @param string $_
+	 *        	dummy kept for compatibility with parent class.
+	 * @see Database_Connector::delete()
+	 */
+	public function delete(array $row_ids, string $column = '', string $_ = '') {
+		if (empty( $column )) {
+			$column = $this->primary;
+		}
+		parent::delete( $row_ids, $column, $this->name );
+	}
+	
+	/**
 	 * Deletes all data in the database by dropping and recreating the table.
 	 */
-	public function delete_all_data() {
-		$column_info = $this->get_column_info();
-		$dbh->exec( 'DROP TABLE IF EXISTS `' . $this->name . '`;' . $column_info['Create Table'] );
+	public function delete_all_data_from_db() {
+		$create_table = $this->show_create_table();
+		$this->dbh->exec( 'DROP TABLE IF EXISTS `' . $this->name . '`;' . $create_table['Create Table'] . '; ALTER TABLE `' . $this->name . '` AUTO_INCREMENT = 0');
+		$this->cache = null;
+	}
+	
+	/**
+	 * Reloads data from the database and stores it in the $cache property.
+	 *
+	 * @throws Database_TableException
+	 * @return array
+	 */
+	protected function refresh_cache() {
+		if (! $this->primary) {
+			throw new Database_TableException( 'Cannot cache table: ' . $this->name . ' because it does not have a primary key. Caching is only supported for tables with primary keys.' );
+		}
+		$this->cache = $this->get_db_data();
+		return $this->cache;
+	}
+	
+	/**
+	 * Get the data stored in the cache property.
+	 *
+	 * @return array
+	 */
+	public function get_cached_data() {
+		if (! $this->cache) {
+			return $this->refresh_cache();
+		} else {
+			return $this->cache;
+		}
 	}
 }
 

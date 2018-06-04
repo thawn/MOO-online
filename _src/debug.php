@@ -1,15 +1,24 @@
---- 
-layout: debug 
-title: 'MoOO: Debugging' 
-navtitle: debug 
-navorder: 30 
-uid: debug 
 ---
-<div class="row pb-3"><div class="col-12">
-	<button class="btn btn-default" id="run-All_Tests">Run all tests</button>
-</div></div>
+layout: debug
+title: 'MoOO: Debugging'
+navtitle: debug
+navorder: 30
+uid: debug
+---
+<div class="row pb-3">
+	<div class="col-12">
+		<button class="btn btn-default" id="run-All_Tests">Run all tests</button>
+	</div>
+</div>
 
 <?php
+function var_dump_in_card($var, string $title, $var_dump_options = null) {
+	echo '<div class="card text-dark"><div class="card-body">
+<h5 class="card-title">' . $title . '</h5>
+<div class="card-text">';
+	var_dump( $var, $var_dump_options );
+	echo '</div></div></div>';
+}
 $actions = array (
 		'new_galaxy',
 		'get_stars',
@@ -38,7 +47,7 @@ var testCommand = function(command, data) {
 	console.log(command);
 	$.post("http://"+ document.domain + "/play.php?action=" + command + "&debug=1", data)
 	.done(function(data,textStatus,jqXHR) {
-		$("#test-" + command).removeClass("btn-default").addClass("btn-success");
+		$("#test-" + command).removeClass("btn-default btn-success btn-danger").addClass("btn-success");
 		$("#toggle-" + command).removeClass("d-none");
 		$("#" + command + "-result").html("<pre>" + String(data) + "</pre>");
 		$("#toggle-" + command).click(function(){
@@ -46,7 +55,7 @@ var testCommand = function(command, data) {
 		});
 	})
 	.fail( function(jqXHR) {
-		$("#test-" + command).removeClass("btn-default").addClass("btn-danger");
+		$("#test-" + command).removeClass("btn-default btn-success btn-danger").addClass("btn-danger");
 		$("#toggle-" + command).removeClass("d-none");
 		$("#" + command + "-result").html(jqXHR.responseText);
 		$("#toggle-" + command).click(function(){
@@ -76,17 +85,19 @@ foreach ( $actions as $action ) {
 
 });
 </script>
-<div class="row pb-3"><div class="col-12">
-	<div class="card bg-secondary"> 
-	<div class="card-body">
-    <h3 class="card-title">Database_Connector unit tests:</h3>
-    <div class="card-text">
+<div class="row pb-3">
+	<div class="col-12">
+		<div class="card bg-secondary">
+			<div class="card-body">
+				<h3 class="card-title">Database_Connector unit tests:</h3>
+				<div class="card-text">
 <?php
-echo "<p> requiring lib/Database_Connector.php...\n";
+echo "<p> requiring 'lib/Database_Table.php' and 'lib/Database_Connector.php'...\n";
 try {
 	require 'lib/Database_Connector.php';
+	require 'lib/Database_Table.php';
 	echo "o.k.</p>";
-} catch (Exception $e) {
+} catch ( Exception $e ) {
 	echo $e->getMessage() . '</p>';
 	return;
 }
@@ -94,73 +105,58 @@ echo "<p> creating instance of Database_Connector...\n";
 try {
 	$dbc = new Database_Connector();
 	echo "o.k.</p>";
-} catch (Exception $e) {
-	echo $e->getMessage() . '</p>';
-	return;
-}
-echo "<p> requiring lib/Database_Table.php...\n";
-try {
-	require 'lib/Database_Table.php';
-	echo "o.k.</p>";
-} catch (Exception $e) {
+} catch ( Exception $e ) {
 	echo $e->getMessage() . '</p>';
 	return;
 }
 echo "<p> creating instance of Database_Table without table name...\n";
 try {
-	$planets = new Database_Table($dbc->get_dbh(), '');
-} catch (Database_TableException $e) {
-	echo 'This error is supposed to happen:<br>'. $e->getMessage() . '</p>';
+	$planets = new Database_Table( $dbc->get_dbh(), '' );
+} catch ( Database_TableException $e ) {
+	echo 'This error is supposed to happen:<br>' . $e->getMessage() . '</p>';
 }
 echo "<p> creating instance of Database_Table with wrong type of database handler...\n";
 try {
-	$planets = new Database_Table(null, 'planets');
-} catch (TypeError $e) {
+	$planets = new Database_Table( null, 'planets' );
+} catch ( TypeError $e ) {
 	$expected = 'Argument 1 passed to Database_Table::__construct() must be an instance of PDO';
 	$message = $e->getMessage();
-	if (substr($message, 0, strlen($expected)) === $expected) {
-		echo 'o.k. This error is supposed to happen:<br>'. $message . '</p>';
+	if (substr( $message, 0, strlen( $expected ) ) === $expected) {
+		echo 'o.k. This error is supposed to happen:<br>' . $message . '</p>';
 	} else {
 		echo 'Got an unexpected error message:<br>' . $message . '</p>';
 	}
 }
 echo "<p> creating instance of Database_Table with a table name that does not exist in the database...\n";
 try {
-	$planets = new Database_Table($dbc->get_dbh(), 'not_there');
-} catch (Database_TableException $e) {
+	$planets = new Database_Table( $dbc->get_dbh(), 'not_there' );
+} catch ( Database_TableException $e ) {
 	$expected = 'Cannot find table';
 	$message = $e->getMessage();
-	if (substr($message, 0, strlen($expected)) === $expected) {
-		echo 'o.k. This error is supposed to happen:<br>'. $message . '</p>';
+	if (substr( $message, 0, strlen( $expected ) ) === $expected) {
+		echo 'o.k. This error is supposed to happen:<br>' . $message . '</p>';
 	} else {
 		echo 'Got an unexpected error message:<br>' . $message . '</p>';
 	}
 }
 echo "<p> creating instance of Database_Table `planets`...\n";
 try {
-	$planets = new Database_Table($dbc->get_dbh(), 'planets');
+	$planets = new Database_Table( $dbc->get_dbh(), 'planets' );
 	echo "o.k.</p>";
-} catch (Exception $e) {
+} catch ( Exception $e ) {
 	echo $e->getMessage() . '</p>';
 	return;
 }
-echo "<p>fetching planet data from the database...\n";
 try {
-	$planets->get_row_data();
-	echo "o.k.</p>";
-} catch (Exception $e) {
-	echo $e->getMessage() . '</p>';
+	var_dump_in_card( $planets->get_db_data('LIMIT 2'), 'fetching first two rows of planet data from the database...' );
+} catch ( Exception $e ) {
+	echo '<p>' . $e->getMessage() . '</p>';
 	return;
 }
-
-echo '<div class="card text-dark"><div class="card-body">
-<h5 class="card-title">Database_Table object $planets:</h5>
-<div class="card-text">';
-var_dump($planets);
-echo '</div></div></div>';
+/** @todo unit test every method of Database_Table */
+var_dump_in_card( $planets, 'Database_Table object $planets:' );
 ?>
     </div>
+			</div>
+		</div>
 	</div>
-</div></div>
-
-

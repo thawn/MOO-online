@@ -55,7 +55,17 @@ class Database_Connector {
 	 *         [1] => array ( "column_name" => othervalue, "column2" => othervalue2, ...).
 	 */
 	public function get_db_data(string $table = 'stars', string $where = '') {
-		$stmt = $this->dbh->query( 'SELECT * FROM ' . $table . ' ' . $where );
+		return $this->get_db_table( $table, $where );
+	}
+	
+	/**
+	 * Alias for get_db_data that should not be overridden by subclasses.
+	 * Allows fetching other tables from database in subclasses.
+	 *
+	 * @see Database_Connector::get_db_data()
+	 */
+	protected function get_db_table(string $table = 'stars', string $where = '') {
+		$stmt = $this->dbh->query( 'SELECT * FROM `' . $table . '` ' . $where );
 		return $stmt->fetchAll( PDO::FETCH_ASSOC );
 	}
 	
@@ -73,10 +83,11 @@ class Database_Connector {
 	 *         ['column_name'] => array ( "0" => value, "1" => value2, ...)
 	 *         ['column2'] => array ( "0" => othervalue, "1" => othervalue2, ...).
 	 */
-	public function get_db_data_by_columns(string $table = 'star_types', string $where = '', array $rows = []) {
-		if (empty( $rows )) {
-			$rows = $this->get_db_data( $table, $where );
-		}
+	public function get_db_data_by_columns(string $table = 'star_types', string $where = '') {
+		return $this->convert_rows_to_columns($this->get_db_data( $table, $where ));
+	}
+	
+	public static function convert_rows_to_columns($rows) {
 		$result_by_column = array ();
 		foreach ( $rows as $row ) {
 			foreach ( $row as $key => $val ) {
@@ -90,19 +101,19 @@ class Database_Connector {
 	
 	/**
 	 * Validate if $rows has the correct format.
-	 * 
+	 *
 	 * @param array $rows
 	 * @throws Database_ConnectorException
 	 * @return array
 	 */
 	protected function check_rows(array $rows) {
 		$column_names = array_keys( reset( $rows ) );
-		if (!$column_names) {
-			throw new Database_ConnectorException('Row data was not well formed. $row should be of the form: [0 => ["column_name" => value, "column2" => value2, ...], ...].');
+		if (! $column_names) {
+			throw new Database_ConnectorException( 'Row data was not well formed. $row should be of the form: [0 => ["column_name" => value, "column2" => value2, ...], ...].' );
 		}
-		foreach ($rows as $row) {
-			if (array_keys($row) != $column_names) {
-				throw new Database_ConnectorException('All rows in the data must have the same fields. $row should be of the form: [0 => ["column_name" => value, "column2" => value2, ...], ...].');
+		foreach ( $rows as $row ) {
+			if (array_keys( $row ) != $column_names) {
+				throw new Database_ConnectorException( 'All rows in the data must have the same fields. $row should be of the form: [0 => ["column_name" => value, "column2" => value2, ...], ...].' );
 			}
 		}
 		return $column_names;
@@ -124,6 +135,7 @@ class Database_Connector {
 			foreach ( $rows as $row ) {
 				$result[] = $sth->execute( $row );
 			}
+			$this->dbh->commit();
 		} catch ( Exception $e ) {
 			$this->dbh->rollBack();
 			throw $e;
@@ -146,15 +158,15 @@ class Database_Connector {
 	 * @return array return values of the execute function of the database statement handler.
 	 */
 	public function update(array $rows, string $table, string $primary_key = 'id') {
-		$column_names = $this->check_rows($rows);
+		$column_names = $this->check_rows( $rows );
 		foreach ( $column_names as $column ) {
 			if ($column !== $primary_key) {
-				$set[] = $column . '=:' . $column;
+				$set[] = '`' . $column . '`=:' . $column;
 			}
 		}
 		$set = implode( ',', $set );
-		$sql = 'UPDATE ' . $table . ' SET ' . $set . ' WHERE ' . $primary_key . ' LIKE :' . $primary_key;
-		return $this->store_rows($rows, $sql);
+		$sql = 'UPDATE `' . $table . '` SET ' . $set . ' WHERE `' . $primary_key . '` LIKE :' . $primary_key;
+		return $this->store_rows( $rows, $sql );
 	}
 	
 	/**
@@ -171,12 +183,12 @@ class Database_Connector {
 	 */
 	public function insert(array $rows, string $table) {
 		$column_names = array_keys( reset( $rows ) );
-		if (!$column_names) {
-			throw new Database_ConnectorException('Row data to be inserted into ' . $table . ' was not well formed. $row should be of the form: [0 => ["column_name" => value, "column2" => value2, ...], ...].');
+		if (! $column_names) {
+			throw new Database_ConnectorException( 'Row data to be inserted into ' . $table . ' was not well formed. $row should be of the form: [0 => ["column_name" => value, "column2" => value2, ...], ...].' );
 		}
-		$sql = 'INSERT INTO ' . $table . ' (`' . implode( "`, `", $column_names ) . '`) VALUES ';
+		$sql = 'INSERT INTO `' . $table . '` (`' . implode( "`, `", $column_names ) . '`) VALUES ';
 		$sql .= '(:' . implode( ', :', $column_names ) . ')';
-		return $this->store_rows($rows, $sql);
+		return $this->store_rows( $rows, $sql );
 	}
 	
 	/**
@@ -209,6 +221,18 @@ class Database_Connector {
 			}
 		}
 		return $result;
+	}
+	
+	/**
+	 * Delete rows matching values in $row_ids in $column from $table.
+	 *
+	 * @param array $row_ids
+	 * @param string $column
+	 * @param string $table
+	 */
+	public function delete(array $row_ids, string $column, string $table) {
+		$sql = 'DELETE FROM `' . $table . '` WHERE `' . $column . '` IN ("' . implode( '", "', $row_ids ) . '")';
+		$this->dbh->exec( $sql );
 	}
 }
 ?>

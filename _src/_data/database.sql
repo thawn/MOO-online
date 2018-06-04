@@ -213,14 +213,14 @@ CREATE TABLE IF NOT EXISTS star_types
 	);
 
 INSERT INTO star_types (type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus ) VALUES
-('red-dwarf', 	28, 30, 15, -2, 2, 0, -1, -2),
-('red', 		25, 27, 20, -1, 1, 0, 0, -1),
-('orange', 		20, 22, 18, 0, 1, 0, 2, 0),
-('yellow', 		17, 17, 15, 0, 0, 0, 3, 1),
-('white', 		15, 10, 20, 2, -1, 0, 0, 2),
-('blue', 		10, 5, 15,  4, -2, 0, -2, 3),
-('neutron', 	3, 5, 2,    8, -100, 0, -8, -2),
-('blackhole',	2, 4, 1,    16, -100, 0, -12, -5);
+('red-dwarf', 	28, 30, 15, -10, 5, 0, -5, -10),
+('red', 		25, 27, 20, -5, 5, 0, 0, -5),
+('orange', 		20, 22, 18, -2, 7, 0, 10, 0),
+('yellow', 		17, 17, 15, 0, 10, 5, 15, 5),
+('white', 		15, 10, 20, 5, 0, 0, 5, 10),
+('blue', 		10, 5, 15,  10, -10, 0, -10, 15),
+('neutron', 	3, 5, 2,    30, -100, -50, -40, -25),
+('blackhole',	2, 4, 1,    50, -100, -80, -80, -50);
 
 INSERT INTO star_names (name) VALUES
 ('Acamar'),
