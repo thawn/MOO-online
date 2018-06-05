@@ -9,6 +9,8 @@ var sliderIDs = ['shipResources', 'defenseResources', 'industryResources', 'ecoR
 var debugString = '&XDEBUG_SESSION_START=ECLIPSE_DBGP';
 var currentPlayer = 1;
 
+/**@todo fix bug that causes only one homeworld to remember slider settings for next turn */
+
 /**
  * Get player info from server and store in localStorage.
  */
