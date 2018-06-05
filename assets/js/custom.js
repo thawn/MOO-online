@@ -338,7 +338,7 @@ var storeData = function(data) {
 /**
  * Submit stored data to the server and delete the local copy on success.
  */
-var submitStoredData = function() {
+var submitStoredData = function(callback) {
     var data = {};
     data.data = {};
     for (i=0; i < storedData.length; i++) {
@@ -349,6 +349,9 @@ var submitStoredData = function() {
     $.post('http://'+ document.domain + '/play.php?action=store_user_input', data)
     .done(function(data,textStatus,jqXHR) {
         deleteStoredData();
+        if (typeof callback === "function") {
+            callback();
+        }
     })
     .fail(function(jqXHR) {
         alert(jqXHR.responseText);
@@ -753,8 +756,9 @@ $(function (){
         e.preventDefault();
     });
 	$('#endTurn').click(function(e) {
-	    submitStoredData();
-        nextTurn();
+	    submitStoredData(function() {
+	        nextTurn();
+	    });
 	    e.preventDefault();
 	});
     $('[data-toggle="tooltip"]').tooltip();
