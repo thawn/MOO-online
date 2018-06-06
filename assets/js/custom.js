@@ -569,13 +569,13 @@ var projectGrowth = function(planet) {
         projectedPop = calculatePopulationGrowth( projectedPop, Number(stats['bonus']['pop_growth']), effectiveMaxPop );
         var pollutionGrowth = pollution - planet['pollution'];
         var popGrowth = projectedPop - planet['population'];
-        if (popGrowth > 0) {
+        if (popGrowth >= 0) {
             var popClass = "text-success";
         } else {
             var popClass = "text-danger";
         }
         if (pollutionGrowth > 0) {
-            var polClass = "text-danger"
+            var polClass = "text-danger";
         } else {
             var polClass = "text-success";
         }
@@ -587,7 +587,7 @@ var projectGrowth = function(planet) {
     $('#populationGrowth').removeClass().addClass(popClass);
     $('#pollutionGrowth').html(Math.round(pollutionGrowth * 100) / 100 + '/turn');
     $('#pollutionGrowth').prepend($('#pollutionIcon').clone());
-    $('#populationGrowth').removeClass().addClass(polClass);
+    $('#pollutionGrowth').removeClass().addClass(polClass);
     $('#shipProduction').html(Math.round(shipProduction * 100) / 100 + ' bc/turn');
     $('#researchNextTurn').html(Math.round(researchNextTurn * 100) / 100 + ' bc/turn');
 }
