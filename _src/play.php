@@ -145,6 +145,4 @@ echo json_encode( $result );
 if ($debug) {
 	echo '</pre>';
 }
-// Close the connection
-$dbh = null;
 ?>
