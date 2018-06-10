@@ -69,6 +69,28 @@ class Planets extends Database_Table {
 	}
 	
 	/**
+	 * Get data that player_id knows about the planets of the galaxy.
+	 *
+	 * @param int $player_id
+	 */
+	public function get_known_data_for($player_id) {
+		$data = [ ];
+		$owned = $this->get_db_data( 'WHERE owner_id="' . $player_id . '"' );
+		foreach ($owned as $planet) {
+			$data['owned'][$planet[$this->primary]] = $planet;
+		}
+		/**
+		 *
+		 * @todo implement planet exploration properly
+		 */
+		$explored = $this->get_db_data( 'WHERE owner_id!="' . $player_id . '" OR owner_id IS NULL' );
+		foreach ($explored as $planet) {
+			$data['explored'][$planet[$this->primary]] = $planet;
+		}
+		return $data;
+	}
+	
+	/**
 	 * Add a new homeworld planet to a star system for a given player.
 	 *
 	 * @param array $player
@@ -401,14 +423,14 @@ WHERE planets.id LIKE :id
 					if ($popgrowth_eco < 0) {
 						$popgrowth_eco = 0;
 					}
-					$planets[$id]['pollution'] -= $surplus_eco;
+					$planets[$id]['pollution'] -= $surplus_eco / $player['waste_cost'];
 					if ($planets[$id]['pollution'] < 0) {
 						$planets[$id]['pollution'] = 0;
 					}
 				}
 				$planets[$id]['population'] += $popgrowth_eco / $player['additional_pop_cost'];
 			} else {
-				$planets[$id]['pollution'] += abs( $surplus_eco );
+				$planets[$id]['pollution'] += abs( $surplus_eco ) * $player['waste'];
 			}
 			$effective_max_pop = $planets[$id]['max_pop'] - $planets[$id]['pollution'] / 10;
 			if ($effective_max_pop < 0.1) {

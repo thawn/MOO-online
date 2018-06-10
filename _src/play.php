@@ -1,4 +1,7 @@
 <?php
+
+/** @todo add i18n */
+
 /**
  * Database related functions:
  */
@@ -85,10 +88,6 @@ $planets = new Planets( $dbc->get_dbh() );
 $players = new Players( $dbc->get_dbh() );
 
 switch ($action) {
-	case 'get_game_data' :
-		$result['players'] = $players->get_db_data();
-		$result['planet_specials'] = $planets->get_planet_specials();
-		break;
 	case 'new_galaxy' :
 		/**
 		 * create a new galaxy
@@ -105,13 +104,14 @@ switch ($action) {
 		$planets->create_planets( $stars->get_db_data(), $star_types );
 		$players->create_players( $num_players );
 		$planets->create_homeworlds( $players->get_db_data() );
-	case 'get_stars' :
-		$where = where_from_uids( $data );
-		$result = $stars->get_db_data($where);
-		break;
-	case 'get_planets' :
-		$where = where_from_uids( $data );
-		$result = $planets->get_db_data( $where );
+	case 'get_player_game_data' :
+		$result['message'] = 'error, could not fetch player game data';
+		if (array_key_exists( 'currentPlayer', $data ) && $data['currentPlayer']) {
+			$result['planets'] = $planets->get_known_data_for($data['currentPlayer']);
+			$result['players'] = $players->get_known_data_for($data['currentPlayer']);
+			$result['stars'] = $stars->get_db_data();
+			$result['message'] = 'success';
+		}
 		break;
 	case 'store_user_input' :
 		$result = array (
@@ -127,8 +127,15 @@ switch ($action) {
 		}
 		break;
 	case 'next_turn' :
+		$result['message'] = 'error, could not proceed to next turn';
 		foreach ( $players->get_db_data() as $player ) {
 			$production = $planets->next_turn( $player );
+		}
+		if (array_key_exists( 'currentPlayer', $data ) && $data['currentPlayer']) {
+			$result['planets'] = $planets->get_known_data_for($data['currentPlayer']);
+			$result['players'] = $players->get_known_data_for($data['currentPlayer']);
+			$result['stars'] = $stars->get_db_data();
+			$result['message'] = 'success';
 		}
 		break;
 }

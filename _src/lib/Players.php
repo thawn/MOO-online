@@ -102,5 +102,35 @@ FROM species WHERE name LIKE :species' );
 		$this->add_players( $players );
 		return $this->get_db_data();
 	}
+	
+	/**
+	 * Get data that player_id knows about the players of the galaxy.
+	 *
+	 * @param int $player_id
+	 */
+	public function get_known_data_for($player_id) {
+		$data = [ ];
+		$player = $this->get_db_data( 'WHERE id="' . $player_id . '"' );
+		$data['player'] = array (
+				$player_id => reset( $player ) 
+		);
+		/**
+		 *
+		 * @todo implement known players
+		 */
+		$known_players = $this->get_db_data( 'WHERE id!="' . $player_id . '"' );
+		$public_properties = [ 
+				'id',
+				'name',
+				'color',
+				'species' 
+		];
+		foreach ( $known_players as $player ) {
+			foreach ( $public_properties as $prop ) {
+				$data['opponents'][$player['id']][$prop] = $player[$prop];
+			}
+		}
+		return $data;
+	}
 }
 

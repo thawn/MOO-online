@@ -19,23 +19,17 @@ function var_dump_in_card($var, string $title, $var_dump_options = null) {
 	var_dump( $var, $var_dump_options );
 	echo '</div></div></div>';
 }
-$actions = array (
-		'new_galaxy',
-		'get_stars',
-		'get_planets',
-		'store_user_input',
-		'next_turn' 
-);
 $actionData = array (
 		'new_galaxy' => '{ "data": { "num_stars": 10}}',
 		'get_stars' => '{ "data": { "uids": [1,2,4]}}',
 		'get_planets' => '{ "data": { "uids": [1,2,4]}}',
 		'store_user_input' => '{"data":{"planets":{"1":{"id":"1","star_id":"1","name":"Regulus b","environment":"tundra","size":"tiny","special":"none","max_pop":"3","owner_id":null,"industry":"0","population":"0","defense":"0","pollution":"0","focus":"industryResources","shipResources":"0","defenseResources":"0","industryResources":"100","ecoResources":"0","researchResources":"0","stats":"{}"},"2":{"id":"2","star_id":"1","name":"Regulus c","environment":"ocean","size":"huge","special":"none","max_pop":"11","owner_id":null,"industry":"0","population":"0","defense":"0","pollution":"0","focus":"industryResources","shipResources":"0","defenseResources":"0","industryResources":"100","ecoResources":"0","researchResources":"0","stats":"{}"},"3":{"id":"3","star_id":"1","name":"Regulus d","environment":"arid","size":"huge","special":"none","max_pop":"10","owner_id":null,"industry":"0","population":"0","defense":"0","pollution":"0","focus":"industryResources","shipResources":"0","defenseResources":"0","industryResources":"100","ecoResources":"0","researchResources":"0","stats":"{}"},"4":{"id":"4","star_id":"1","name":"Earth","environment":"terran","size":"medium","special":"none","max_pop":"9.6","owner_id":"1","industry":"57.3997","population":"3.18257","defense":"0","pollution":"0","focus":"industryResources","shipResources":"0","defenseResources":"0","industryResources":"40","ecoResources":"60","researchResources":"0","stats":"{\"useable_industry\":27.668499999999998,\"max_industry\":96,\"current_gdp\":55.336999999999996,\"clean_eco_cost\":13.834249999999999,\"bonus\":{\"industry\":1,\"research\":\"1\",\"pop_growth\":\"0.07\"}}"},"5":{"id":"5","star_id":"1","name":"Regulus f","environment":"steppe","size":"tiny","special":"fertile","max_pop":"5","owner_id":null,"industry":"0","population":"0","defense":"0","pollution":"0","focus":"industryResources","shipResources":"0","defenseResources":"0","industryResources":"100","ecoResources":"0","researchResources":"0","stats":"{}"}}}}',
+		'get_player_game_data' => '{ "data": { "currentPlayer": 1}}',
 		'next_turn' => '{}' 
 		
 		
 );
-foreach ( $actions as $action ) {
+foreach ( $actionData as $action => $_ ) {
 	echo '<div class="row pb-3"><div class="col-12">
 	<button id="test-' . $action . '" class="btn btn-default test-btn">Test "' . $action . '"</button>
 	<input type="text" id="custom-' . $action . '" class="form-control">
@@ -72,7 +66,7 @@ echo '
 		$(".test-btn").click();
 	});
 ';
-foreach ( $actions as $action ) {
+foreach ( $actionData as $action => $_ ) {
 	echo '	$("#test-' . $action . '").click(function(){
 		if ($("#custom-' . $action . '").val()) {
 			var data = { "data": JSON.parse($("#custom-' . $action . '").val()) };
