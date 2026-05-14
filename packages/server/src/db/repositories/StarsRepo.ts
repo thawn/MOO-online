@@ -1,0 +1,40 @@
+import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import { pool } from '../connection.js';
+import type { Star } from '@mooo/shared';
+
+export const StarsRepo = {
+  async getAll(): Promise<Star[]> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT id, type, name, x, y FROM stars',
+    );
+    return rows as Star[];
+  },
+
+  async deleteAll(): Promise<void> {
+    await pool.execute('DELETE FROM stars');
+  },
+
+  async insertMany(
+    stars: Omit<Star, 'id'>[],
+  ): Promise<Star[]> {
+    if (stars.length === 0) return [];
+    const inserted: Star[] = [];
+    // Insert one by one to get IDs back (could be batched with a single INSERT + last_insert_id trick)
+    for (const star of stars) {
+      const [result] = await pool.execute<ResultSetHeader>(
+        'INSERT INTO stars (type, name, x, y) VALUES (?, ?, ?, ?)',
+        [star.type, star.name, star.x, star.y],
+      );
+      inserted.push({ id: result.insertId, ...star });
+    }
+    return inserted;
+  },
+
+  async updateColumn(id: number, col: string, value: string): Promise<number> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE stars SET \`${col}\` = ? WHERE id = ?`,
+      [value, id],
+    );
+    return result.affectedRows;
+  },
+};

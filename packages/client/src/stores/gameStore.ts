@@ -1,0 +1,139 @@
+import { writable, derived, get } from 'svelte/store';
+import type { GameStateResponse, StoreUserInputRequest, PlanetWithStats } from '@mooo/shared';
+import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
+import { api } from '../api/client.js';
+
+// ---- Constants ----
+const STORAGE_KEY = 'mooo_pending_input';
+const SELECTED_PLANETS_KEY = 'mooo_selected_planets';
+
+// ---- Core game state store ----
+
+function createGameStore() {
+  const { subscribe, set, update } = writable<GameStateResponse | null>(null);
+
+  return {
+    subscribe,
+
+    async load(currentPlayer: number) {
+      const data = await api.getPlayerGameData(currentPlayer);
+      set(data);
+    },
+
+    async newGalaxy(numStars: number, numPlayers: number, currentPlayer: number) {
+      clearPendingInput();
+      clearSelectedPlanets();
+      const data = await api.newGalaxy(numStars, numPlayers, currentPlayer);
+      set(data);
+    },
+
+    async endTurn(currentPlayer: number) {
+      // Submit any pending local changes first, then advance the turn
+      const pending = getPendingInput();
+      if (Object.keys(pending).length > 0) {
+        await api.storeUserInput(pending);
+        clearPendingInput();
+      }
+      const data = await api.nextTurn(currentPlayer);
+      set(data);
+    },
+  };
+}
+
+export const gameStore = createGameStore();
+
+// ---- Derived stores ----
+
+export const stars = derived(gameStore, ($g) => $g?.stars ?? []);
+export const ownedPlanets = derived(gameStore, ($g) =>
+  Object.values($g?.planets.owned ?? {}),
+);
+export const exploredPlanets = derived(gameStore, ($g) =>
+  Object.values($g?.planets.explored ?? {}),
+);
+export const currentPlayerData = derived(gameStore, ($g) => {
+  if (!$g) return null;
+  const entries = Object.values($g.players.player);
+  return entries[0] ?? null;
+});
+export const opponents = derived(gameStore, ($g) =>
+  Object.values($g?.players.opponents ?? {}),
+);
+
+// ---- Current player ID store ----
+export const currentPlayerId = writable<number>(1);
+
+// ---- Pending input (localStorage) ----
+
+function getPendingInput(): StoreUserInputRequest {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePendingInput(data: StoreUserInputRequest) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function clearPendingInput() {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+/**
+ * Queue a writable column update for a planet.
+ * Only columns in USER_WRITABLE_COLUMNS.planets are accepted.
+ */
+export function queuePlanetUpdate(
+  planetId: number,
+  col: (typeof USER_WRITABLE_COLUMNS.planets)[number],
+  value: string | number,
+) {
+  const pending = getPendingInput();
+  pending.planets ??= {};
+  pending.planets[planetId] ??= {};
+  pending.planets[planetId][col] = value;
+  savePendingInput(pending);
+}
+
+/**
+ * Queue a writable column update for a star.
+ */
+export function queueStarUpdate(
+  starId: number,
+  col: (typeof USER_WRITABLE_COLUMNS.stars)[number],
+  value: string,
+) {
+  const pending = getPendingInput();
+  pending.stars ??= {};
+  pending.stars[starId] ??= {};
+  pending.stars[starId][col] = value;
+  savePendingInput(pending);
+}
+
+// ---- Selected planet per star (persisted across reloads) ----
+
+function getSelectedPlanets(): Record<number, number> {
+  try {
+    const raw = localStorage.getItem(SELECTED_PLANETS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function clearSelectedPlanets() {
+  localStorage.removeItem(SELECTED_PLANETS_KEY);
+}
+
+export function selectPlanet(starId: number, planetId: number) {
+  const map = getSelectedPlanets();
+  map[starId] = planetId;
+  localStorage.setItem(SELECTED_PLANETS_KEY, JSON.stringify(map));
+}
+
+export function getSelectedPlanetForStar(starId: number): number | null {
+  return getSelectedPlanets()[starId] ?? null;
+}

@@ -1,0 +1,295 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import {
+    gameStore,
+    stars,
+    ownedPlanets,
+    exploredPlanets,
+    currentPlayerData,
+    opponents,
+    currentPlayerId,
+    selectPlanet,
+    getSelectedPlanetForStar,
+  } from './stores/gameStore.js';
+  import GameMap from './lib/GameMap.svelte';
+  import PlanetPanel from './lib/PlanetPanel.svelte';
+  import PlayerInfo from './lib/PlayerInfo.svelte';
+  import type { PlanetWithStats } from '@mooo/shared';
+
+  let loading = false;
+  let error = '';
+  let selectedStar: number | null = null;
+  let selectedPlanet: PlanetWithStats | null = null;
+
+  onMount(async () => {
+    loading = true;
+    try {
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  });
+
+  function handleSelectStar(event: CustomEvent<{ starId: number }>) {
+    selectedStar = event.detail.starId;
+    // Restore previously selected planet for this star, or default to first owned
+    const remembered = getSelectedPlanetForStar(selectedStar);
+    const allForStar = [...$ownedPlanets, ...$exploredPlanets].filter(
+      (p) => p.star_id === selectedStar,
+    );
+    selectedPlanet =
+      allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
+  }
+
+  function handleSelectPlanet(planet: PlanetWithStats) {
+    selectedPlanet = planet;
+    if (selectedStar !== null) {
+      selectPlanet(selectedStar, planet.id);
+    }
+  }
+
+  async function handleNewGalaxy() {
+    loading = true;
+    error = '';
+    try {
+      await gameStore.newGalaxy(50, 2, $currentPlayerId);
+      selectedStar = null;
+      selectedPlanet = null;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleEndTurn() {
+    loading = true;
+    error = '';
+    try {
+      await gameStore.endTurn($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  // Planets in the currently selected star system
+  $: starPlanets = selectedStar !== null
+    ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
+    : [];
+</script>
+
+<main>
+  <header>
+    <h1>Master of Orion Online</h1>
+    <div class="header-controls">
+      <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
+      <div class="buttons">
+        <button on:click={handleNewGalaxy} disabled={loading}>New Galaxy</button>
+        <button class="primary" on:click={handleEndTurn} disabled={loading}>
+          End Turn
+        </button>
+      </div>
+    </div>
+  </header>
+
+  {#if error}
+    <div class="error-banner">{error}</div>
+  {/if}
+
+  {#if loading}
+    <div class="loading">Loading...</div>
+  {:else}
+    <div class="layout">
+      <section class="map-section">
+        <GameMap
+          stars={$stars}
+          ownedPlanets={$ownedPlanets}
+          exploredPlanets={$exploredPlanets}
+          on:selectStar={handleSelectStar}
+        />
+      </section>
+
+      <aside class="sidebar">
+        {#if selectedStar !== null && starPlanets.length > 0}
+          <!-- Planet tabs -->
+          <div class="planet-tabs">
+            {#each starPlanets as p (p.id)}
+              <button
+                class="planet-tab"
+                class:active={selectedPlanet?.id === p.id}
+                on:click={() => handleSelectPlanet(p)}
+              >
+                {p.name}
+              </button>
+            {/each}
+          </div>
+
+          {#if selectedPlanet && $currentPlayerData && selectedPlanet.owner_id === $currentPlayerId}
+            <PlanetPanel planet={selectedPlanet} player={$currentPlayerData} />
+          {:else if selectedPlanet}
+            <div class="unowned-planet">
+              <strong>{selectedPlanet.name}</strong>
+              <p>{selectedPlanet.size} · {selectedPlanet.environment}</p>
+              <p class="unowned-label">Uncolonized</p>
+            </div>
+          {/if}
+        {:else if selectedStar !== null}
+          <p class="no-planets">No planets in this system.</p>
+        {:else}
+          <p class="hint">Click a star to view its planets.</p>
+        {/if}
+      </aside>
+    </div>
+  {/if}
+</main>
+
+<style>
+  :global(body) {
+    margin: 0;
+    background: #010409;
+    color: #c9d1d9;
+    font-family: monospace;
+  }
+
+  main {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 1rem;
+    background: #0d1117;
+    border-bottom: 1px solid #30363d;
+    gap: 1rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: #e6edf3;
+    white-space: nowrap;
+  }
+
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .buttons {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  button {
+    padding: 0.35rem 0.8rem;
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.85rem;
+  }
+
+  button:hover:not(:disabled) {
+    background: #30363d;
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  button.primary {
+    background: #1f6feb;
+    border-color: #1f6feb;
+    color: #fff;
+  }
+
+  button.primary:hover:not(:disabled) {
+    background: #388bfd;
+  }
+
+  .error-banner {
+    background: #3d1c1c;
+    border-bottom: 1px solid #f85149;
+    color: #f85149;
+    padding: 0.4rem 1rem;
+    font-size: 0.85rem;
+  }
+
+  .loading {
+    padding: 2rem;
+    text-align: center;
+    color: #8b949e;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .map-section {
+    overflow: hidden;
+    padding: 0.5rem;
+  }
+
+  .sidebar {
+    overflow-y: auto;
+    padding: 0.75rem;
+    border-left: 1px solid #30363d;
+    background: #0d1117;
+  }
+
+  .planet-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .planet-tab {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.5rem;
+  }
+
+  .planet-tab.active {
+    background: #1f6feb;
+    border-color: #1f6feb;
+    color: #fff;
+  }
+
+  .hint,
+  .no-planets {
+    color: #8b949e;
+    font-size: 0.85rem;
+    text-align: center;
+    margin-top: 2rem;
+  }
+
+  .unowned-planet {
+    padding: 0.75rem;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+  }
+
+  .unowned-label {
+    color: #8b949e;
+    font-size: 0.8rem;
+  }
+</style>

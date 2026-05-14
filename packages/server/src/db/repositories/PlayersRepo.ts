@@ -1,0 +1,98 @@
+import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import crypto from 'node:crypto';
+import { pool } from '../connection.js';
+import type { Player, PlayerPublic } from '@mooo/shared';
+
+/**
+ * Generate a deterministic pastel-ish color from a username.
+ * Ported from PHP Players::usercolor().
+ */
+function userColor(username: string): string {
+  const colorStep = 24;
+  const range = 8 * colorStep;
+  const factor = range / 256;
+  const offset = 255 - range;
+
+  const hash = crypto.createHash('md5').update(username).digest('hex').slice(0, 6);
+  const colors: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    let c = parseInt(hash.slice(i * 2, i * 2 + 2), 16);
+    c = Math.floor((Math.floor(c * factor) + offset) / colorStep) * colorStep;
+    colors.push(c);
+  }
+  return `#${colors.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+export const PlayersRepo = {
+  async getAll(): Promise<Player[]> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT id, name, color, species, homeworld_name, optimal_env,
+              gdp, research, industry_per_capita, pop_growth, waste,
+              additional_pop_cost, industry_cost, waste_cost, defense_cost
+       FROM players`,
+    );
+    return rows as Player[];
+  },
+
+  async getById(id: number): Promise<Player | null> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT id, name, color, species, homeworld_name, optimal_env,
+              gdp, research, industry_per_capita, pop_growth, waste,
+              additional_pop_cost, industry_cost, waste_cost, defense_cost
+       FROM players WHERE id = ?`,
+      [id],
+    );
+    return (rows[0] as Player) ?? null;
+  },
+
+  async getOpponents(playerId: number): Promise<PlayerPublic[]> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT id, name, color, species FROM players WHERE id != ?',
+      [playerId],
+    );
+    return rows as PlayerPublic[];
+  },
+
+  async deleteAll(): Promise<void> {
+    await pool.execute('DELETE FROM players');
+  },
+
+  async createPlayers(numPlayers: number): Promise<Player[]> {
+    await PlayersRepo.deleteAll();
+
+    for (let i = 0; i < numPlayers; i++) {
+      const name = `Player ${i + 1}`;
+      const color = userColor(name);
+      await pool.execute<ResultSetHeader>(
+        `INSERT INTO players (
+           name, color, species, homeworld_name, optimal_env,
+           gdp, research, industry_per_capita, pop_growth, waste,
+           additional_pop_cost, industry_cost, waste_cost, defense_cost
+         )
+         SELECT ?, ?, name, homeworld_name, optimal_env,
+           gdp, research, industry_per_capita, pop_growth, waste,
+           additional_pop_cost, industry_cost, waste_cost, defense_cost
+         FROM species WHERE name LIKE 'Human'`,
+        [name, color],
+      );
+    }
+
+    return PlayersRepo.getAll();
+  },
+
+  /** Returns player data shaped for the API: own full record + opponents public info */
+  async getKnownDataFor(playerId: number): Promise<{
+    player: Record<string, Player>;
+    opponents: Record<string, PlayerPublic>;
+  }> {
+    const player = await PlayersRepo.getById(playerId);
+    if (!player) throw new Error(`Player ${playerId} not found`);
+
+    const opponents = await PlayersRepo.getOpponents(playerId);
+
+    return {
+      player: { [playerId]: player },
+      opponents: Object.fromEntries(opponents.map((o) => [o.id, o])),
+    };
+  },
+};

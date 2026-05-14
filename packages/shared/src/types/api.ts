@@ -1,0 +1,45 @@
+import type { PlanetWithStats } from './planet.js';
+import type { Star } from './star.js';
+import type { Player, PlayerPublic } from './player.js';
+
+// ---- Request types ----
+
+export interface NewGalaxyRequest {
+  num_stars?: number;
+  num_players?: number;
+  currentPlayer: number;
+}
+
+export interface GetPlayerGameDataRequest {
+  currentPlayer: number;
+}
+
+export interface StoreUserInputRequest {
+  planets?: Record<string, Record<string, string | number>>;
+  stars?: Record<string, Record<string, string | number>>;
+}
+
+export interface NextTurnRequest {
+  currentPlayer: number;
+}
+
+// ---- Response types ----
+
+export interface GameStateResponse {
+  message: string;
+  stars: Star[];
+  planets: {
+    owned: Record<string, PlanetWithStats>;
+    explored: Record<string, PlanetWithStats>;
+  };
+  players: {
+    player: Record<string, Player>;
+    opponents: Record<string, PlayerPublic>;
+  };
+}
+
+export interface StoreUserInputResponse {
+  message: string;
+  data?: number;
+  details?: Record<string, number>;
+}

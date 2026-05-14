@@ -3,21 +3,7 @@ CREATE DATABASE IF NOT EXISTS mooo;
 CREATE USER IF NOT EXISTS 'mooo'@'localhost' IDENTIFIED BY 'mooo';
 GRANT ALL ON mooo.* to 'mooo'@'localhost';
 USE mooo;
-CREATE TABLE IF NOT EXISTS user_writable_columns
-	(
-		planets varchar(255) CHARACTER SET utf8,
-		stars varchar(255) CHARACTER SET utf8
-	);
-INSERT INTO user_writable_columns (planets) VALUES
-('name'),
-('focus'),
-('shipResources'),
-('defenseResources'),
-('industryResources'),
-('ecoResources'),
-('researchResources');
-INSERT INTO user_writable_columns (stars) VALUES
-('name');
+-- user_writable_columns table removed: column whitelist is now a typed const in packages/shared/src/config/userWritableColumns.ts
 
 CREATE TABLE IF NOT EXISTS species
 	(
@@ -118,7 +104,7 @@ CREATE TABLE IF NOT EXISTS planets
         industryResources INT DEFAULT 100,
         ecoResources INT DEFAULT 0,
         researchResources INT DEFAULT 0,
-        stats TEXT DEFAULT "{}",
+        -- stats column removed: planet stats are computed on the fly in packages/shared/src/game/planetStats.ts
  		PRIMARY KEY (id)
 	);
 

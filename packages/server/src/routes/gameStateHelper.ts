@@ -1,0 +1,51 @@
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { calculatePlanetStats } from '@mooo/shared';
+import type { GameStateResponse, Planet, Player, PlanetWithStats } from '@mooo/shared';
+
+/**
+ * Build the full game state response for a given player.
+ * Computes planet stats on the fly — never reads/writes a stats column.
+ */
+export async function buildGameStateResponse(currentPlayerId: number): Promise<GameStateResponse> {
+  const [stars, playerData, ownedPlanets, exploredPlanets] = await Promise.all([
+    StarsRepo.getAll(),
+    PlayersRepo.getKnownDataFor(currentPlayerId),
+    PlanetsRepo.getByOwner(currentPlayerId),
+    PlanetsRepo.getNotOwnedBy(currentPlayerId),
+  ]);
+
+  // We need the current player's data to compute stats
+  const currentPlayer = playerData.player[currentPlayerId];
+
+  // Get all players for stats computation of explored planets (we show basic info only,
+  // but stats aren't included for explored planets)
+  const ownedWithStats: Record<string, PlanetWithStats> = {};
+  for (const planet of ownedPlanets) {
+    ownedWithStats[planet.id] = {
+      ...planet,
+      stats: calculatePlanetStats(planet, currentPlayer),
+    };
+  }
+
+  const exploredWithStats: Record<string, PlanetWithStats> = {};
+  for (const planet of exploredPlanets) {
+    // For explored (unowned) planets we still compute stats using current player
+    // as a rough approximation; full per-owner stats require exploration mechanics
+    exploredWithStats[planet.id] = {
+      ...planet,
+      stats: calculatePlanetStats(planet, currentPlayer),
+    };
+  }
+
+  return {
+    message: 'success',
+    stars,
+    planets: {
+      owned: ownedWithStats,
+      explored: exploredWithStats,
+    },
+    players: playerData,
+  };
+}
