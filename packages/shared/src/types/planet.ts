@@ -13,6 +13,8 @@ export interface Planet {
   defense: number;
   pollution: number;
   focus: string;
+  /** Comma-separated locked slider keys, e.g. "shipResources,ecoResources" or "" */
+  lockedSliders: string;
   shipResources: number;
   defenseResources: number;
   industryResources: number;

@@ -95,11 +95,12 @@ CREATE TABLE IF NOT EXISTS planets (
   defense          REAL    DEFAULT 0,
   pollution        REAL    DEFAULT 0,
   focus            TEXT    DEFAULT 'industryResources',
-  shipResources    INTEGER DEFAULT 0,
-  defenseResources INTEGER DEFAULT 0,
-  industryResources INTEGER DEFAULT 100,
-  ecoResources     INTEGER DEFAULT 0,
-  researchResources INTEGER DEFAULT 0
+  lockedSliders    TEXT    DEFAULT '',
+  shipResources    REAL    DEFAULT 0,
+  defenseResources REAL    DEFAULT 0,
+  industryResources REAL   DEFAULT 100,
+  ecoResources     REAL    DEFAULT 0,
+  researchResources REAL   DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS planet_sizes (

@@ -51,3 +51,12 @@ export function calculatePlanetStats(planet: Planet, player: Player): PlanetStat
 
   return { useable_industry, max_industry, current_gdp, clean_eco_cost, bonus };
 }
+
+/**
+ * Returns the minimum eco slider percentage (0–100) required to avoid
+ * accumulating pollution this turn.  Returns 0 when current_gdp is 0.
+ */
+export function computeMinEcoPct(stats: PlanetStats): number {
+  if (stats.current_gdp <= 0) return 0;
+  return (stats.clean_eco_cost / stats.current_gdp) * 100;
+}

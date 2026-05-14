@@ -2,14 +2,14 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
 import type { Planet } from '@mooo/shared';
 
-type PlanetInsert = Omit<Planet, 'id' | 'defense' | 'pollution' | 'focus' |
+type PlanetInsert = Omit<Planet, 'id' | 'defense' | 'pollution' | 'focus' | 'lockedSliders' |
   'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources'>;
 
 export const PlanetsRepo = {
   async getAll(): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus,
+              industry, population, defense, pollution, focus, lockedSliders,
               shipResources, defenseResources, industryResources, ecoResources, researchResources
        FROM planets`,
     );
@@ -19,7 +19,7 @@ export const PlanetsRepo = {
   async getByOwner(owner_id: number): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus,
+              industry, population, defense, pollution, focus, lockedSliders,
               shipResources, defenseResources, industryResources, ecoResources, researchResources
        FROM planets WHERE owner_id = ?`,
       [owner_id],
@@ -30,7 +30,7 @@ export const PlanetsRepo = {
   async getNotOwnedBy(owner_id: number): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus,
+              industry, population, defense, pollution, focus, lockedSliders,
               shipResources, defenseResources, industryResources, ecoResources, researchResources
        FROM planets WHERE owner_id != ? OR owner_id IS NULL`,
       [owner_id],
@@ -41,7 +41,7 @@ export const PlanetsRepo = {
   async getByStarId(star_id: number): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus,
+              industry, population, defense, pollution, focus, lockedSliders,
               shipResources, defenseResources, industryResources, ecoResources, researchResources
        FROM planets WHERE star_id = ?`,
       [star_id],
@@ -70,13 +70,13 @@ export const PlanetsRepo = {
       `UPDATE planets SET
         name=?, environment=?, size=?, special=?, max_pop=?,
         owner_id=?, industry=?, population=?, defense=?, pollution=?,
-        focus=?, shipResources=?, defenseResources=?, industryResources=?,
+        focus=?, lockedSliders=?, shipResources=?, defenseResources=?, industryResources=?,
         ecoResources=?, researchResources=?
        WHERE id=?`,
       [
         planet.name, planet.environment, planet.size, planet.special, planet.max_pop,
         planet.owner_id, planet.industry, planet.population, planet.defense, planet.pollution,
-        planet.focus, planet.shipResources, planet.defenseResources, planet.industryResources,
+        planet.focus, planet.lockedSliders, planet.shipResources, planet.defenseResources, planet.industryResources,
         planet.ecoResources, planet.researchResources,
         planet.id,
       ],
@@ -93,13 +93,13 @@ export const PlanetsRepo = {
           `UPDATE planets SET
             name=?, environment=?, size=?, special=?, max_pop=?,
             owner_id=?, industry=?, population=?, defense=?, pollution=?,
-            focus=?, shipResources=?, defenseResources=?, industryResources=?,
+            focus=?, lockedSliders=?, shipResources=?, defenseResources=?, industryResources=?,
             ecoResources=?, researchResources=?
            WHERE id=?`,
           [
             p.name, p.environment, p.size, p.special, p.max_pop,
             p.owner_id, p.industry, p.population, p.defense, p.pollution,
-            p.focus, p.shipResources, p.defenseResources, p.industryResources,
+            p.focus, p.lockedSliders, p.shipResources, p.defenseResources, p.industryResources,
             p.ecoResources, p.researchResources,
             p.id,
           ],

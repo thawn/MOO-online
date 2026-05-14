@@ -23,15 +23,16 @@ export function ensureSliderSum(planet: {
   }
 }
 
-type Sliders = {
-  shipResources: number;
-  defenseResources: number;
-  industryResources: number;
-  ecoResources: number;
-  researchResources: number;
-};
+export type SliderKey =
+  | 'shipResources'
+  | 'defenseResources'
+  | 'industryResources'
+  | 'ecoResources'
+  | 'researchResources';
 
-const SLIDER_KEYS: (keyof Sliders)[] = [
+type Sliders = Record<SliderKey, number>;
+
+export const SLIDER_KEYS: SliderKey[] = [
   'shipResources',
   'defenseResources',
   'industryResources',
@@ -39,22 +40,40 @@ const SLIDER_KEYS: (keyof Sliders)[] = [
   'researchResources',
 ];
 
+/** Parse a comma-separated lockedSliders string into a Set of valid SliderKeys. */
+export function parseLockedSliders(raw: string): Set<SliderKey> {
+  if (!raw) return new Set();
+  const validKeys = new Set<string>(SLIDER_KEYS);
+  const result = new Set<SliderKey>();
+  for (const token of raw.split(',')) {
+    const key = token.trim();
+    if (validKeys.has(key)) result.add(key as SliderKey);
+  }
+  return result;
+}
+
+/** Serialize a Set of SliderKeys to a comma-separated string for storage. */
+export function serializeLockedSliders(locked: ReadonlySet<SliderKey>): string {
+  return [...locked].join(',');
+}
+
 /**
  * Apply a user-initiated slider change, keeping the sum exactly 100.
  *
  * - changedKey !== focusKey: the focus slider absorbs the entire difference;
- *   all other sliders are untouched.
- * - changedKey === focusKey: the delta (remainder - currentOthersSum) is
- *   distributed equally among the other sliders. If any slider would go below
+ *   all other sliders (including locked ones) are untouched.
+ * - changedKey === focusKey: the delta is distributed equally among unlocked,
+ *   non-focus sliders. Locked sliders are frozen. If any slider would go below
  *   0 it is clamped to 0 and the deficit is returned to focus.
  *
  * Slider values are floating-point; no rounding is applied.
  */
 export function applySliderChange(
   sliders: Sliders,
-  changedKey: keyof Sliders,
+  changedKey: SliderKey,
   newValue: number,
-  focusKey: keyof Sliders,
+  focusKey: SliderKey,
+  lockedKeys: ReadonlySet<SliderKey> = new Set(),
 ): Sliders {
   const result = { ...sliders };
 
@@ -70,15 +89,19 @@ export function applySliderChange(
     return result;
   }
 
-  // Focus slider moved — apply equal delta to all others, clamping to 0.
+  // Focus slider moved — apply equal delta to unlocked others, clamping to 0.
   // Any deficit from clamping is returned to focus.
-  const clamped = Math.min(Math.max(0, newValue), 100);
+  const others = SLIDER_KEYS.filter((k) => k !== focusKey && !lockedKeys.has(k));
+  const lockedSum = SLIDER_KEYS
+    .filter((k) => k !== focusKey && lockedKeys.has(k))
+    .reduce((acc, k) => acc + result[k], 0);
+  const maxFocus = 100 - lockedSum;
+  const clamped = Math.min(Math.max(0, newValue), maxFocus);
   result[focusKey] = clamped;
-  const remainder = 100 - clamped;
-  const others = SLIDER_KEYS.filter((k) => k !== focusKey);
+  const remainder = maxFocus - clamped;
   const currentOthersSum = others.reduce((acc, k) => acc + result[k], 0);
   const diff = remainder - currentOthersSum;
-  const delta = diff / others.length;
+  const delta = others.length > 0 ? diff / others.length : 0;
 
   let deficit = 0;
   for (const k of others) {

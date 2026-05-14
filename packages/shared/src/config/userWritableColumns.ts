@@ -6,6 +6,7 @@ export const USER_WRITABLE_COLUMNS = {
   planets: [
     'name',
     'focus',
+    'lockedSliders',
     'shipResources',
     'defenseResources',
     'industryResources',

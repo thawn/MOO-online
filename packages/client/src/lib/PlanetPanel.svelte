@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { PlanetWithStats, Player } from '@mooo/shared';
-  import { calculatePlanetStats, applySliderChange } from '@mooo/shared';
+  import { calculatePlanetStats, applySliderChange, parseLockedSliders, serializeLockedSliders, computeMinEcoPct } from '@mooo/shared';
+  import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
 
   export let planet: PlanetWithStats;
   export let player: Player;
-
-  type SliderKey = 'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources';
 
   const SLIDER_KEYS: SliderKey[] = [
     'shipResources',
@@ -36,10 +35,13 @@
     researchResources: planet.researchResources,
   };
   // Focus key: the slider that absorbs the remainder when another slider is moved.
-  // Initialized from the server-persisted planet.focus field.
   let focus: SliderKey = (SLIDER_KEYS.includes(planet.focus as SliderKey)
     ? planet.focus as SliderKey
     : 'industryResources');
+
+  // Locked keys: persisted server-side, stored as comma-separated string.
+  let locked: Set<SliderKey> = parseLockedSliders(planet.lockedSliders);
+
   let _lastPlanet = planet;
   $: if (planet !== _lastPlanet) {
     _lastPlanet = planet;
@@ -53,6 +55,7 @@
     focus = (SLIDER_KEYS.includes(planet.focus as SliderKey)
       ? planet.focus as SliderKey
       : 'industryResources');
+    locked = parseLockedSliders(planet.lockedSliders);
   }
 
   // Projected stats using the shared pure function — same logic as the server
@@ -63,8 +66,11 @@
 
   $: effectiveMaxPop = planet.max_pop - planet.pollution / 10;
 
+  // Minimum eco % needed to avoid accumulating pollution this turn.
+  $: minEcoPct = computeMinEcoPct(projectedStats);
+
   function handleSliderChange(key: SliderKey, rawValue: number) {
-    sliders = applySliderChange(sliders, key, rawValue, focus);
+    sliders = applySliderChange(sliders, key, rawValue, focus, locked);
 
     // Queue all slider values — normalization may have changed any of them
     for (const k of SLIDER_KEYS) {
@@ -74,8 +80,26 @@
   }
 
   function handleFocusClick(key: SliderKey) {
+    // If the new focus key was locked, clear the lock (focus can't be locked)
+    if (locked.has(key)) {
+      locked = new Set(locked);
+      locked.delete(key);
+      queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
+    }
     focus = key;
     queuePlanetUpdate(planet.id, 'focus', key);
+  }
+
+  function handleLockClick(key: SliderKey) {
+    // Focus slider must not be lockable
+    if (key === focus) return;
+    locked = new Set(locked);
+    if (locked.has(key)) {
+      locked.delete(key);
+    } else {
+      locked.add(key);
+    }
+    queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
   }
 
 </script>
@@ -118,7 +142,7 @@
 
   <div class="sliders">
     {#each SLIDER_KEYS as key}
-      <div class="slider-row">
+      <div class="slider-row" class:is-locked={locked.has(key)}>
         <button
           class="focus-label"
           class:is-focus={focus === key}
@@ -133,11 +157,30 @@
           step="1"
           bind:value={sliders[key]}
           on:input={() => handleSliderChange(key, sliders[key])}
+          class:locked-track={locked.has(key)}
         />
-        <span class="slider-value">{sliders[key]}%</span>
+        <span class="slider-value">{sliders[key].toFixed(1)}%</span>
+        <button
+          class="lock-btn"
+          class:is-locked={locked.has(key)}
+          class:hidden={focus === key}
+          on:click={() => handleLockClick(key)}
+          title={locked.has(key) ? 'Unlock slider' : 'Lock slider'}
+          aria-label={locked.has(key) ? `Unlock ${SLIDER_LABELS[key]}` : `Lock ${SLIDER_LABELS[key]}`}
+          aria-pressed={locked.has(key)}
+        >{locked.has(key) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
       </div>
     {/each}
   </div>
+
+  {#if sliders.ecoResources < minEcoPct}
+    <p class="pollution-warning">
+      Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
+      <button class="fix-eco-btn" on:click={() => handleSliderChange('ecoResources', minEcoPct)}>
+        Fix
+      </button>
+    </p>
+  {/if}
 
 </div>
 
@@ -211,7 +254,7 @@
 
   .slider-row {
     display: grid;
-    grid-template-columns: 80px 1fr 40px;
+    grid-template-columns: 80px 1fr 44px 20px;
     align-items: center;
     gap: 0.5rem;
     font-size: 0.8rem;
@@ -244,5 +287,55 @@
   input[type='range'] {
     width: 100%;
     accent-color: #58a6ff;
+  }
+
+  input[type='range'].locked-track {
+    accent-color: #8b949e;
+  }
+
+  .lock-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.75rem;
+    padding: 0;
+    line-height: 1;
+    opacity: 0.4;
+  }
+
+  .lock-btn:hover {
+    opacity: 0.8;
+  }
+
+  .lock-btn.is-locked {
+    opacity: 1;
+  }
+
+  .lock-btn.hidden {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .pollution-warning {
+    margin: 0.5rem 0 0;
+    font-size: 0.75rem;
+    color: #f85149;
+  }
+
+  .fix-eco-btn {
+    background: none;
+    border: 1px solid #f85149;
+    border-radius: 3px;
+    color: #f85149;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.75rem;
+    padding: 0.1rem 0.4rem;
+    margin-left: 0.4rem;
+    vertical-align: middle;
+  }
+
+  .fix-eco-btn:hover {
+    background: #f8514920;
   }
 </style>

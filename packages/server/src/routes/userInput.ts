@@ -1,8 +1,26 @@
 import type { FastifyInstance } from 'fastify';
-import { USER_WRITABLE_COLUMNS, isWritableColumn } from '@mooo/shared';
+import { USER_WRITABLE_COLUMNS, isWritableColumn, SLIDER_KEYS } from '@mooo/shared';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import type { StoreUserInputRequest, StoreUserInputResponse, UserWritableTable } from '@mooo/shared';
+
+const VALID_SLIDER_KEYS = new Set<string>(SLIDER_KEYS);
+
+/**
+ * Validate the value of the lockedSliders column.
+ * Returns an error message if invalid, or null if valid.
+ */
+function validateLockedSliders(value: unknown): string | null {
+  if (typeof value !== 'string') return 'lockedSliders must be a string';
+  if (value === '') return null;
+  for (const token of value.split(',')) {
+    const key = token.trim();
+    if (!VALID_SLIDER_KEYS.has(key)) {
+      return `lockedSliders contains invalid key: "${key}"`;
+    }
+  }
+  return null;
+}
 
 export async function userInputRoute(app: FastifyInstance) {
   app.post<{ Body: StoreUserInputRequest }>('/api/store_user_input', async (request, reply) => {
@@ -25,6 +43,11 @@ export async function userInputRoute(app: FastifyInstance) {
 
           for (const [col, value] of Object.entries(updates)) {
             if (!isWritableColumn(table, col)) continue;
+
+            if (col === 'lockedSliders') {
+              const err = validateLockedSliders(value);
+              if (err) return reply.status(400).send({ message: err });
+            }
 
             let affected = 0;
             if (table === 'planets') {

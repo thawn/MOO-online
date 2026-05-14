@@ -64,6 +64,7 @@ function makePlanet(id: number, population: number, extra: Partial<PlanetWithSta
     defense: 0,
     pollution: 0,
     focus: 'industryResources',
+    lockedSliders: '',
     shipResources: 0,
     defenseResources: 0,
     industryResources: 100,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePlanetStats } from '../planetStats.js';
+import { calculatePlanetStats, computeMinEcoPct } from '../planetStats.js';
 import { BASE_PLANET, BASE_PLAYER, planet, player } from './fixtures.js';
 
 describe('calculatePlanetStats', () => {
@@ -134,5 +134,54 @@ describe('calculatePlanetStats', () => {
       expect(stats.bonus.industry).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
     });
+  });
+});
+
+// ── computeMinEcoPct ─────────────────────────────────────────────────────────
+
+describe('computeMinEcoPct', () => {
+  it('returns the eco % at which the pollution warning should appear', () => {
+    // BASE_PLANET: useable_industry=50, waste=1, waste_cost=0.5 → clean_eco_cost=25
+    // current_gdp = pop(5)*10 + industry(50) = 100
+    // minEcoPct = 25/100*100 = 25
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER);
+    expect(computeMinEcoPct(stats)).toBe(25);
+  });
+
+  it('warning is shown when ecoResources < minEcoPct', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER);
+    const minEcoPct = computeMinEcoPct(stats);
+    expect(24).toBeLessThan(minEcoPct);  // 24% → warning shown
+    expect(25).not.toBeLessThan(minEcoPct); // 25% → no warning (exactly at threshold)
+    expect(26).not.toBeLessThan(minEcoPct); // 26% → no warning
+  });
+
+  it('returns 0 when current_gdp is 0 (no population, no industry)', () => {
+    const stats = calculatePlanetStats(
+      planet({ population: 0, industry: 0 }),
+      BASE_PLAYER,
+    );
+    expect(computeMinEcoPct(stats)).toBe(0);
+  });
+
+  it('scales with waste factor — higher waste raises the threshold', () => {
+    const highWastePlayer = player({ waste: 2 });
+    const stats = calculatePlanetStats(BASE_PLANET, highWastePlayer);
+    // clean_eco_cost = 50 * 2 * 0.5 = 50; current_gdp = 100 → minEcoPct = 50
+    expect(computeMinEcoPct(stats)).toBe(50);
+  });
+
+  it('scales with industry — more industry raises the threshold', () => {
+    // planet with industry=100, pop=5: useable_industry=min(100,50)=50 (capped by pop)
+    // same result as base
+    const p = planet({ industry: 100 });
+    const stats = calculatePlanetStats(p, BASE_PLAYER);
+    expect(computeMinEcoPct(stats)).toBe(25);
+  });
+
+  it('returns 0 when there is no useable industry (clean planet)', () => {
+    // industry=0 → clean_eco_cost=0 → minEcoPct=0
+    const stats = calculatePlanetStats(planet({ industry: 0 }), BASE_PLAYER);
+    expect(computeMinEcoPct(stats)).toBe(0);
   });
 });
