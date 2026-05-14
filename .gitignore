@@ -26,3 +26,7 @@ Temporary Items
 
 node_modules/
 dist/
+
+# Sphinx build output and TypeDoc-generated Markdown
+docs/_build/
+docs/_api/

@@ -1,0 +1,334 @@
+/**
+ * Integration tests for Fastify API routes.
+ *
+ * The mysql2 pool is replaced with an in-memory SQLite shim.
+ * The generateGalaxy call inside newGalaxyRoute is also mocked so it only
+ * performs DB operations via the repos (avoiding sharp / PNG file access).
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import Fastify from 'fastify';
+import { createTestDb } from './testDb.js';
+
+// ----------------------------------------------------------------
+// Shared mutable pool — reassigned in beforeEach
+// ----------------------------------------------------------------
+let currentPool: ReturnType<typeof createTestDb>;
+
+vi.mock('../db/connection.js', () => ({
+  get pool() { return currentPool; },
+}));
+
+// Mock generateGalaxy so it doesn't call sharp or need a PNG file.
+// Instead it seeds the DB through the repos directly.
+vi.mock('../galaxy/generator.js', () => ({
+  generateGalaxy: vi.fn(),
+}));
+
+// Import after mocks are hoisted
+const { generateGalaxy } = await import('../galaxy/generator.js');
+const { StarsRepo }   = await import('../db/repositories/StarsRepo.js');
+const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
+const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
+
+// Route factories (imported after mock)
+const { newGalaxyRoute }  = await import('../routes/newGalaxy.js');
+const { gameDataRoute }   = await import('../routes/gameData.js');
+const { userInputRoute }  = await import('../routes/userInput.js');
+const { nextTurnRoute }   = await import('../routes/nextTurn.js');
+
+// ----------------------------------------------------------------
+// Helper: build a fresh Fastify app with all routes
+// ----------------------------------------------------------------
+async function buildApp() {
+  const app = Fastify({ logger: false });
+  await app.register(newGalaxyRoute);
+  await app.register(gameDataRoute);
+  await app.register(userInputRoute);
+  await app.register(nextTurnRoute);
+  app.get('/api/health', async () => ({ status: 'ok' }));
+  await app.ready();
+  return app;
+}
+
+// ----------------------------------------------------------------
+// Helper: seed a minimal game state (1 player, 1 star, 1 planet)
+// ----------------------------------------------------------------
+async function seedMinimalGame() {
+  await PlayersRepo.createPlayers(1);
+  const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
+  await PlanetsRepo.insertMany([{
+    star_id: star.id,
+    name: 'Earth',
+    environment: 'terran',
+    size: 'medium',
+    special: 'none',
+    max_pop: 9.6,
+    owner_id: 1,
+    population: 2,
+    industry: 20,
+  }]);
+  return { star };
+}
+
+// ================================================================
+// Health check
+// ================================================================
+
+describe('GET /api/health', () => {
+  it('returns { status: ok }', async () => {
+    currentPool = createTestDb();
+    const app = await buildApp();
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok' });
+    await app.close();
+  });
+});
+
+// ================================================================
+// POST /api/get_player_game_data
+// ================================================================
+
+describe('POST /api/get_player_game_data', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  it('returns 400 when currentPlayer is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: {},
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/currentPlayer/i);
+  });
+
+  it('returns game state for player 1', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.message).toBe('success');
+    expect(body.stars).toHaveLength(1);
+    expect(Object.values(body.planets.owned)).toHaveLength(1);
+    expect(Object.values(body.planets.explored)).toHaveLength(0);
+    // Owned planet should include computed stats
+    const planet = Object.values(body.planets.owned)[0] as Record<string, unknown>;
+    expect(planet).toHaveProperty('stats');
+    expect((planet.stats as Record<string, unknown>).current_gdp).toBeGreaterThan(0);
+  });
+
+  it('planets.owned and planets.explored are keyed by planet id', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    const body = res.json();
+    const ownedKeys = Object.keys(body.planets.owned);
+    expect(ownedKeys.every((k) => Number.isInteger(Number(k)))).toBe(true);
+  });
+});
+
+// ================================================================
+// POST /api/store_user_input
+// ================================================================
+
+describe('POST /api/store_user_input', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+    const [p] = await PlanetsRepo.getAll();
+    planetId = p.id;
+  });
+
+  it('updates a writable planet column and returns affected count', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        planets: {
+          [planetId]: { researchResources: 30, industryResources: 70 },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.data).toBe(2); // 2 columns updated
+    expect(body.message).toMatch(/2/);
+
+    // Verify the DB was actually updated
+    const [updated] = await PlanetsRepo.getAll();
+    expect(updated.researchResources).toBe(30);
+    expect(updated.industryResources).toBe(70);
+  });
+
+  it('silently ignores non-writable columns', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        planets: {
+          [planetId]: { max_pop: 999, researchResources: 10 },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    // max_pop is not in USER_WRITABLE_COLUMNS — only researchResources counted
+    expect(res.json().data).toBe(1);
+    const [p] = await PlanetsRepo.getAll();
+    expect(p.max_pop).toBeCloseTo(9.6); // unchanged
+  });
+
+  it('returns 0 updated rows when payload has no known tables', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: { unknownTable: { 1: { foo: 'bar' } } },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toBe(0);
+  });
+
+  it('updates a writable star column', async () => {
+    const [star] = await StarsRepo.getAll();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        stars: { [star.id]: { name: 'Renamed' } },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toBe(1);
+    const stars = await StarsRepo.getAll();
+    expect(stars[0].name).toBe('Renamed');
+  });
+});
+
+// ================================================================
+// POST /api/next_turn
+// ================================================================
+
+describe('POST /api/next_turn', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  it('returns 400 when currentPlayer is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: {},
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('advances the turn and returns updated game state', async () => {
+    const [before] = await PlanetsRepo.getAll();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.message).toBe('success');
+
+    // Planet values should have changed after a turn
+    const [after] = await PlanetsRepo.getAll();
+    // Population or industry should differ — at least one changes each turn
+    const changed =
+      after.population !== before.population ||
+      after.industry !== before.industry ||
+      after.pollution !== before.pollution;
+    expect(changed).toBe(true);
+  });
+
+  it('response includes planets with stats after turn', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    const body = res.json();
+    const planet = Object.values(body.planets.owned)[0] as Record<string, unknown>;
+    expect(planet).toHaveProperty('stats');
+  });
+});
+
+// ================================================================
+// POST /api/new_galaxy  (generateGalaxy mocked)
+// ================================================================
+
+describe('POST /api/new_galaxy', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+
+    // Configure mock: when generateGalaxy is called, seed the DB
+    vi.mocked(generateGalaxy).mockImplementation(async () => {
+      await PlayersRepo.createPlayers(2);
+      const [s1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
+      const [s2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7 }]);
+      await PlanetsRepo.insertMany([
+        { star_id: s1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20 },
+        { star_id: s2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 20 },
+      ]);
+    });
+  });
+
+  it('returns 400 when currentPlayer is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: {},
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('calls generateGalaxy and returns initial game state for player 1', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(generateGalaxy).toHaveBeenCalledWith(10, 2);
+    const body = res.json();
+    expect(body.message).toBe('success');
+    expect(body.stars).toHaveLength(2);
+  });
+
+  it('returns player 1 owned planet in response', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: { currentPlayer: 1 },
+    });
+    const body = res.json();
+    const owned = Object.values(body.planets.owned) as Record<string, unknown>[];
+    expect(owned).toHaveLength(1);
+    expect(owned[0].name).toBe('Earth');
+  });
+});

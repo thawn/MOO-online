@@ -1,0 +1,56 @@
+/**
+ * Shared test fixtures for game logic tests.
+ */
+import type { Planet } from '../../types/planet.js';
+import type { Player } from '../../types/player.js';
+
+/** A baseline Human player matching the species row in database.sql */
+export const BASE_PLAYER: Player = {
+  id: 1,
+  name: 'Player 1',
+  color: '#d8e8f8',
+  species: 'Human',
+  homeworld_name: 'Earth',
+  optimal_env: 'terran',
+  gdp: 1,
+  research: 1,
+  industry_per_capita: 10,
+  pop_growth: 0.07,
+  waste: 1,
+  additional_pop_cost: 200,
+  industry_cost: 10,
+  waste_cost: 0.5,
+  defense_cost: 1000,
+};
+
+/** A medium terran planet with no special, no pollution, balanced sliders */
+export const BASE_PLANET: Planet = {
+  id: 1,
+  star_id: 1,
+  name: 'Earth',
+  environment: 'terran',
+  size: 'medium',
+  special: 'none',
+  max_pop: 9.6,   // medium(8) * terran(1.2)
+  owner_id: 1,
+  industry: 50,
+  population: 5,
+  defense: 0,
+  pollution: 0,
+  focus: 'industryResources',
+  shipResources: 0,
+  defenseResources: 0,
+  industryResources: 100,
+  ecoResources: 0,
+  researchResources: 0,
+};
+
+/** Helper: override any subset of BASE_PLANET fields */
+export function planet(overrides: Partial<Planet> = {}): Planet {
+  return { ...BASE_PLANET, ...overrides };
+}
+
+/** Helper: override any subset of BASE_PLAYER fields */
+export function player(overrides: Partial<Player> = {}): Player {
+  return { ...BASE_PLAYER, ...overrides };
+}

@@ -1,0 +1,283 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  getProbKey,
+  randRangeBonus,
+  getWeightedProbability,
+  getRandomPlanetProps,
+  assignRandomSpecials,
+  buildDomains,
+  STAR_TYPES,
+  PLANET_ENVIRONMENTS,
+  PLANET_SIZES,
+  PLANET_SPECIALS,
+} from '../galaxyHelpers.js';
+
+// ---- getProbKey ----
+
+describe('getProbKey', () => {
+  it('returns prob_old for "old"', () => {
+    expect(getProbKey('old')).toBe('prob_old');
+  });
+  it('returns prob_young for "young"', () => {
+    expect(getProbKey('young')).toBe('prob_young');
+  });
+  it('returns prob for any other age', () => {
+    expect(getProbKey('average')).toBe('prob');
+    expect(getProbKey('')).toBe('prob');
+    expect(getProbKey('ancient')).toBe('prob');
+  });
+});
+
+// ---- randRangeBonus ----
+
+describe('randRangeBonus', () => {
+  it('always returns a value within [min, max]', () => {
+    for (let i = 0; i < 200; i++) {
+      const result = randRangeBonus(0, 10, 0);
+      expect(result).toBeGreaterThanOrEqual(0);
+      expect(result).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('clamps output to min when large negative bonus pushes below min', () => {
+    // bonus = -10000 → input always ≤ min
+    for (let i = 0; i < 50; i++) {
+      expect(randRangeBonus(2, 10, -10000)).toBe(2);
+    }
+  });
+
+  it('clamps output to max when large positive bonus pushes above max', () => {
+    // bonus = +10000 → input always ≥ max
+    for (let i = 0; i < 50; i++) {
+      expect(randRangeBonus(0, 5, 10000)).toBe(5);
+    }
+  });
+
+  it('returns min when min === max', () => {
+    expect(randRangeBonus(3, 3, 0)).toBe(3);
+    expect(randRangeBonus(3, 3, 50)).toBe(3);
+  });
+});
+
+// ---- getWeightedProbability ----
+
+describe('getWeightedProbability', () => {
+  it('returns 0 for an unknown star type', () => {
+    expect(getWeightedProbability('unknown', 128, 128, 128, 'average')).toBe(0);
+  });
+
+  it('returns 0 for a blue star when blue channel is 0', () => {
+    // blue prob = prob * (b/128); b=0 → 0
+    expect(getWeightedProbability('blue', 0, 0, 0, 'average')).toBe(0);
+  });
+
+  it('returns >= 0 for all known star types with non-zero pixel', () => {
+    for (const type of Object.keys(STAR_TYPES)) {
+      const p = getWeightedProbability(type, 128, 128, 128, 'average');
+      expect(p).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('blue star probability scales with blue channel', () => {
+    // Mock Math.random to be deterministic for this comparison
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const pHigh = getWeightedProbability('blue', 0, 0, 200, 'average');
+    const pLow  = getWeightedProbability('blue', 0, 0, 50,  'average');
+    expect(pHigh).toBeGreaterThan(pLow);
+    spy.mockRestore();
+  });
+
+  it('red-dwarf probability scales with red channel', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const pHigh = getWeightedProbability('red-dwarf', 200, 0, 0, 'average');
+    const pLow  = getWeightedProbability('red-dwarf', 50,  0, 0, 'average');
+    expect(pHigh).toBeGreaterThan(pLow);
+    spy.mockRestore();
+  });
+
+  it('uses prob_old when age is "old"', () => {
+    // blackhole has prob_old=0, so probability must be 0
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const p = getWeightedProbability('blackhole', 128, 0, 0, 'old');
+    expect(p).toBe(0);
+    spy.mockRestore();
+  });
+});
+
+// ---- getRandomPlanetProps ----
+
+describe('getRandomPlanetProps', () => {
+  it('returns a valid environment string', () => {
+    const validEnvs = PLANET_ENVIRONMENTS.map((e) => e.environment);
+    for (let i = 0; i < 50; i++) {
+      const { environment } = getRandomPlanetProps('yellow', 0);
+      expect(validEnvs).toContain(environment);
+    }
+  });
+
+  it('returns a valid size string', () => {
+    const validSizes = PLANET_SIZES.map((s) => s.size);
+    for (let i = 0; i < 50; i++) {
+      const { size } = getRandomPlanetProps('yellow', 0);
+      expect(validSizes).toContain(size);
+    }
+  });
+
+  it('max_pop is always a positive integer', () => {
+    for (let i = 0; i < 50; i++) {
+      const { max_pop } = getRandomPlanetProps('yellow', 0);
+      expect(max_pop).toBeGreaterThan(0);
+      expect(Number.isInteger(max_pop)).toBe(true);
+    }
+  });
+
+  it('max_pop is consistent with the returned environment and size', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { environment, size, max_pop } = getRandomPlanetProps('yellow', 0);
+    const envEntry = PLANET_ENVIRONMENTS.find((e) => e.environment === environment)!;
+    const sizeEntry = PLANET_SIZES.find((s) => s.size === size)!;
+    expect(max_pop).toBe(Math.round(sizeEntry.population * envEntry.population_factor));
+    spy.mockRestore();
+  });
+
+  it('planet slot 3 (4th planet) receives a positive environment bonus', () => {
+    // With a fixed random, slot 3 should bias toward better environments than slot 0
+    // We run many trials and check the average envIdx is higher for slot 3
+    const envNames = PLANET_ENVIRONMENTS.map((e) => e.environment);
+    let sumSlot0 = 0, sumSlot3 = 0;
+    const N = 200;
+    for (let i = 0; i < N; i++) {
+      const p0 = getRandomPlanetProps('orange', 0); // orange has 0 env bonus
+      const p3 = getRandomPlanetProps('orange', 3); // slot 3 gets +10 env bonus
+      sumSlot0 += envNames.indexOf(p0.environment);
+      sumSlot3 += envNames.indexOf(p3.environment);
+    }
+    // On average, slot 3 should yield higher-index (better) environments
+    expect(sumSlot3 / N).toBeGreaterThan(sumSlot0 / N);
+  });
+
+  it('works for all known star types without throwing', () => {
+    for (const type of Object.keys(STAR_TYPES)) {
+      expect(() => getRandomPlanetProps(type, 0)).not.toThrow();
+    }
+  });
+
+  it('works for unknown star type (graceful fallback)', () => {
+    expect(() => getRandomPlanetProps('unknown', 0)).not.toThrow();
+    const { environment, size } = getRandomPlanetProps('unknown', 0);
+    const validEnvs = PLANET_ENVIRONMENTS.map((e) => e.environment);
+    const validSizes = PLANET_SIZES.map((s) => s.size);
+    expect(validEnvs).toContain(environment);
+    expect(validSizes).toContain(size);
+  });
+});
+
+// ---- assignRandomSpecials ----
+
+describe('assignRandomSpecials', () => {
+  it('returns "none" or a comma-separated string of valid specials', () => {
+    const validSpecials = PLANET_SPECIALS.map((s) => s.special);
+    for (let i = 0; i < 100; i++) {
+      const result = assignRandomSpecials('yellow');
+      if (result === 'none') continue;
+      for (const part of result.split(',')) {
+        expect(validSpecials).toContain(part);
+      }
+    }
+  });
+
+  it('never returns an empty string', () => {
+    for (let i = 0; i < 100; i++) {
+      expect(assignRandomSpecials('yellow').length).toBeGreaterThan(0);
+    }
+  });
+
+  it('specials are unique per bonus_target (at most one per category)', () => {
+    const bonusTargets = [...new Set(PLANET_SPECIALS.map((s) => s.applied_to))];
+    for (let i = 0; i < 100; i++) {
+      const result = assignRandomSpecials('orange');
+      if (result === 'none') continue;
+      const parts = result.split(',');
+      const seenTargets = new Set<string>();
+      for (const part of parts) {
+        const def = PLANET_SPECIALS.find((s) => s.special === part);
+        if (def) {
+          expect(seenTargets.has(def.applied_to)).toBe(false);
+          seenTargets.add(def.applied_to);
+        }
+      }
+    }
+  });
+
+  it('works for unknown star type without throwing', () => {
+    expect(() => assignRandomSpecials('unknown')).not.toThrow();
+  });
+
+  it('high industry bonus skews toward rich/ultra-rich specials', () => {
+    // neutron: industry_bonus=30; red-dwarf: industry_bonus=-20
+    // Run many trials and count industry specials
+    const industrySpecials = PLANET_SPECIALS
+      .filter((s) => s.applied_to === 'industry' && s.bonus_factor > 1)
+      .map((s) => s.special);
+
+    let richNeutron = 0, richRedDwarf = 0;
+    const N = 500;
+    for (let i = 0; i < N; i++) {
+      const r1 = assignRandomSpecials('neutron');
+      const r2 = assignRandomSpecials('red-dwarf');
+      if (r1.split(',').some((s) => industrySpecials.includes(s))) richNeutron++;
+      if (r2.split(',').some((s) => industrySpecials.includes(s))) richRedDwarf++;
+    }
+    expect(richNeutron).toBeGreaterThan(richRedDwarf);
+  });
+});
+
+// ---- buildDomains ----
+
+describe('buildDomains', () => {
+  it('returns ceil(sqrt(numPlayers))^2 domains', () => {
+    expect(buildDomains(2, 100, 100)).toHaveLength(4);   // ceil(sqrt(2))=2 → 4
+    expect(buildDomains(4, 100, 100)).toHaveLength(4);   // ceil(sqrt(4))=2 → 4
+    expect(buildDomains(5, 100, 100)).toHaveLength(9);   // ceil(sqrt(5))=3 → 9
+  });
+
+  it('all domain coordinates are within [0, xmax] and [0, ymax]', () => {
+    const domains = buildDomains(4, 200, 150);
+    for (const d of domains) {
+      expect(d.x1).toBeGreaterThanOrEqual(0);
+      expect(d.x2).toBeLessThanOrEqual(200);
+      expect(d.y1).toBeGreaterThanOrEqual(0);
+      expect(d.y2).toBeLessThanOrEqual(150);
+    }
+  });
+
+  it('x1 < x2 and y1 < y2 for each domain', () => {
+    for (const numPlayers of [1, 2, 4, 9]) {
+      const domains = buildDomains(numPlayers, 500, 500);
+      for (const d of domains) {
+        expect(d.x1).toBeLessThan(d.x2);
+        expect(d.y1).toBeLessThan(d.y2);
+      }
+    }
+  });
+
+  it('domains cover distinct non-overlapping areas in the grid', () => {
+    // Centres of each domain should differ between grid cells
+    const domains = buildDomains(4, 100, 100);
+    const centres = domains.map((d) => ({
+      cx: (d.x1 + d.x2) / 2,
+      cy: (d.y1 + d.y2) / 2,
+    }));
+    // All centres should be unique
+    const unique = new Set(centres.map((c) => `${c.cx},${c.cy}`));
+    expect(unique.size).toBe(domains.length);
+  });
+
+  it('single player produces one domain covering most of the map', () => {
+    const domains = buildDomains(1, 100, 100);
+    expect(domains).toHaveLength(1);
+    const d = domains[0];
+    expect(d.x2 - d.x1).toBeGreaterThan(0);
+    expect(d.y2 - d.y1).toBeGreaterThan(0);
+  });
+});
