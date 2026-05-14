@@ -35,7 +35,7 @@ suppress_warnings = ["myst.xref_missing"]
 # -- HTML output -------------------------------------------------------------
 
 html_theme = "furo"
-html_static_path = ["_static"]
+html_static_path = []
 html_title = "Master of Orion Online"
 html_short_title = "MOO-online"
 
