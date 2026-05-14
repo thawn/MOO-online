@@ -17,6 +17,11 @@ Icon
 .Trashes
 .VolumeIcon.icns
 
+# SQLite database files
+*.db
+*.db-shm
+*.db-wal
+
 # Directories potentially created on remote AFP share
 .AppleDB
 .AppleDesktop
