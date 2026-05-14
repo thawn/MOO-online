@@ -3,7 +3,25 @@ name: Docs
 on:
   push:
     branches: [main, master]
+    paths:
+      - 'docs/**'
+      - 'packages/shared/src/**'
+      - 'packages/server/src/**'
+      - 'packages/shared/typedoc.json'
+      - 'packages/server/typedoc.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/docs.yml'
   pull_request:
+    paths:
+      - 'docs/**'
+      - 'packages/shared/src/**'
+      - 'packages/server/src/**'
+      - 'packages/shared/typedoc.json'
+      - 'packages/server/typedoc.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/docs.yml'
 
 jobs:
   docs:
