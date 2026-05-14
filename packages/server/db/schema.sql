@@ -99,11 +99,11 @@ CREATE TABLE IF NOT EXISTS planets
 		defense FLOAT DEFAULT 0,
 		pollution FLOAT DEFAULT 0,
 		focus varchar(30) CHARACTER SET utf8 DEFAULT "industryResources",
-        shipResources INT DEFAULT 0,
-        defenseResources INT DEFAULT 0,
-        industryResources INT DEFAULT 100,
-        ecoResources INT DEFAULT 0,
-        researchResources INT DEFAULT 0,
+        shipResources FLOAT DEFAULT 0,
+        defenseResources FLOAT DEFAULT 0,
+        industryResources FLOAT DEFAULT 100,
+        ecoResources FLOAT DEFAULT 0,
+        researchResources FLOAT DEFAULT 0,
         -- stats column removed: planet stats are computed on the fly in packages/shared/src/game/planetStats.ts
  		PRIMARY KEY (id)
 	);

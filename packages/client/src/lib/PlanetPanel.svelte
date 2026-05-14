@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PlanetWithStats, Player } from '@mooo/shared';
-  import { calculatePlanetStats, adjustSliders, applySliderChange } from '@mooo/shared';
+  import { calculatePlanetStats, applySliderChange } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
 
   export let planet: PlanetWithStats;
@@ -64,16 +64,7 @@
   $: effectiveMaxPop = planet.max_pop - planet.pollution / 10;
 
   function handleSliderChange(key: SliderKey, rawValue: number) {
-    sliders = applySliderChange(
-      sliders,
-      key,
-      rawValue,
-      focus,
-      planet.industry,
-      projectedStats.max_industry,
-      projectedStats.clean_eco_cost,
-      projectedStats.current_gdp,
-    );
+    sliders = applySliderChange(sliders, key, rawValue, focus);
 
     // Queue all slider values — normalization may have changed any of them
     for (const k of SLIDER_KEYS) {
@@ -87,23 +78,6 @@
     queuePlanetUpdate(planet.id, 'focus', key);
   }
 
-  function handleAutoAdjust() {
-    // Auto-adjust: pass a no-op change (set any key to its current value) so
-    // only the industry-cap and eco-minimum rules are applied.
-    sliders = adjustSliders(
-      sliders,
-      'industryResources',
-      sliders.industryResources,
-      planet.industry,
-      projectedStats.max_industry,
-      projectedStats.clean_eco_cost,
-      projectedStats.current_gdp,
-    );
-    for (const key of SLIDER_KEYS) {
-      queuePlanetUpdate(planet.id, key, sliders[key]);
-    }
-    queuePlanetUpdate(planet.id, 'focus', 'ecoResources');
-  }
 </script>
 
 <div class="planet-panel">
@@ -165,19 +139,6 @@
     {/each}
   </div>
 
-  <div class="eco-warning">
-    {#if projectedStats.clean_eco_cost > 0}
-      {@const minEcoPct = Math.ceil((projectedStats.clean_eco_cost / projectedStats.current_gdp) * 100)}
-      {#if sliders.ecoResources < minEcoPct}
-        <p class="warn-text">
-          Ecology below {minEcoPct}% — planet will accumulate pollution this turn.
-        </p>
-        <button class="auto-adjust-btn" on:click={handleAutoAdjust}>
-          Auto-adjust sliders
-        </button>
-      {/if}
-    {/if}
-  </div>
 </div>
 
 <style>
@@ -283,32 +244,5 @@
   input[type='range'] {
     width: 100%;
     accent-color: #58a6ff;
-  }
-
-  .eco-warning {
-    margin-top: 0.5rem;
-    min-height: 1.2rem;
-  }
-
-  .warn-text {
-    color: #f85149;
-    font-size: 0.75rem;
-    margin: 0 0 0.4rem;
-  }
-
-  .auto-adjust-btn {
-    background: #21262d;
-    border: 1px solid #f85149;
-    border-radius: 3px;
-    color: #f85149;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.75rem;
-    padding: 0.2rem 0.6rem;
-  }
-
-  .auto-adjust-btn:hover {
-    background: #f85149;
-    color: #0d1117;
   }
 </style>
