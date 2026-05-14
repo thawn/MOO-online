@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PlanetWithStats, Player } from '@mooo/shared';
-  import { calculatePlanetStats, applySliderChange, parseLockedSliders, serializeLockedSliders, computeMinEcoPct } from '@mooo/shared';
+  import { calculatePlanetStats, applySliderChange, parseLockedSliders, serializeLockedSliders, computeMinEcoPct, transferFocus } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
 
@@ -86,8 +86,12 @@
       locked.delete(key);
       queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
     }
+    sliders = transferFocus(sliders, focus, key);
     focus = key;
-    queuePlanetUpdate(planet.id, 'focus', key);
+    for (const k of SLIDER_KEYS) {
+      queuePlanetUpdate(planet.id, k, sliders[k]);
+    }
+    queuePlanetUpdate(planet.id, 'focus', focus);
   }
 
   function handleLockClick(key: SliderKey) {

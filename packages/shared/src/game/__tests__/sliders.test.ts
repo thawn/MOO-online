@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ensureSliderSum, applySliderChange, parseLockedSliders, serializeLockedSliders, SLIDER_KEYS } from '../sliders.js';
+import { ensureSliderSum, applySliderChange, parseLockedSliders, serializeLockedSliders, transferFocus, SLIDER_KEYS } from '../sliders.js';
 import type { SliderKey } from '../sliders.js';
 
 // ---- helpers ----
@@ -360,5 +360,50 @@ describe('applySliderChange — locked sliders', () => {
         expect(sum(result), `locked=${lockList} value=${value}`).toBeCloseTo(100, 10);
       }
     }
+  });
+});
+
+// ---- transferFocus ----
+
+describe('transferFocus', () => {
+  it('moves old focus value to new focus slider', () => {
+    const s = sliders(80, 10, 5, 5, 0); // industry=80 focus
+    const result = transferFocus(s, 'industryResources', 'ecoResources');
+    expect(result.industryResources).toBe(0);
+    expect(result.ecoResources).toBe(90); // 10 + 80
+    expect(result.defenseResources).toBe(5);
+    expect(result.shipResources).toBe(5);
+    expect(result.researchResources).toBe(0);
+    expect(sum(result)).toBeCloseTo(100, 10);
+  });
+
+  it('adds to new focus when it was already above zero', () => {
+    const s = sliders(60, 20, 10, 10, 0);
+    const result = transferFocus(s, 'industryResources', 'ecoResources');
+    expect(result.industryResources).toBe(0);
+    expect(result.ecoResources).toBe(80); // 20 + 60
+    expect(sum(result)).toBeCloseTo(100, 10);
+  });
+
+  it('sets old focus to 0', () => {
+    const s = sliders(100, 0, 0, 0, 0);
+    const result = transferFocus(s, 'industryResources', 'researchResources');
+    expect(result.industryResources).toBe(0);
+    expect(result.researchResources).toBe(100);
+    expect(sum(result)).toBeCloseTo(100, 10);
+  });
+
+  it('leaves all other sliders untouched', () => {
+    const s = sliders(50, 20, 15, 10, 5);
+    const result = transferFocus(s, 'industryResources', 'ecoResources');
+    expect(result.defenseResources).toBe(15);
+    expect(result.shipResources).toBe(10);
+    expect(result.researchResources).toBe(5);
+  });
+
+  it('is a no-op when old and new focus are the same', () => {
+    const s = sliders(60, 20, 10, 10, 0);
+    const result = transferFocus(s, 'industryResources', 'industryResources');
+    expect(result).toBe(s); // same reference — no new object
   });
 });

@@ -331,7 +331,7 @@ describe('slider values are honoured by next_turn (regression)', () => {
   });
 
   it('next_turn uses the pre-update default sliders when store_user_input is NOT called', async () => {
-    // Default sliders from schema: industryResources=100, everything else=0.
+    // Default sliders from schema: industryResources=50, ecoResources=50, everything else=0.
     const [before] = await PlanetsRepo.getAll();
 
     await app.inject({
@@ -341,7 +341,7 @@ describe('slider values are honoured by next_turn (regression)', () => {
     });
 
     const [after] = await PlanetsRepo.getAll();
-    // With industryResources=100, industry should grow.
+    // With industryResources=50, industry should grow.
     expect(after.industry).toBeGreaterThan(before.industry);
   });
 

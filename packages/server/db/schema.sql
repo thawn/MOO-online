@@ -102,8 +102,8 @@ CREATE TABLE IF NOT EXISTS planets
         lockedSliders VARCHAR(150) DEFAULT '',
         shipResources FLOAT DEFAULT 0,
         defenseResources FLOAT DEFAULT 0,
-        industryResources FLOAT DEFAULT 100,
-        ecoResources FLOAT DEFAULT 0,
+        industryResources FLOAT DEFAULT 50,
+        ecoResources FLOAT DEFAULT 50,
         researchResources FLOAT DEFAULT 0,
         -- stats column removed: planet stats are computed on the fly in packages/shared/src/game/planetStats.ts
  		PRIMARY KEY (id)

@@ -58,7 +58,24 @@ export function serializeLockedSliders(locked: ReadonlySet<SliderKey>): string {
 }
 
 /**
- * Apply a user-initiated slider change, keeping the sum exactly 100.
+ * Transfer the old focus slider's value to the new focus slider, setting the
+ * old focus to 0. All other sliders are untouched. No-op when old === new.
+ */
+export function transferFocus(
+  sliders: Sliders,
+  oldFocus: SliderKey,
+  newFocus: SliderKey,
+): Sliders {
+  if (oldFocus === newFocus) return sliders;
+  return {
+    ...sliders,
+    [newFocus]: sliders[newFocus] + sliders[oldFocus],
+    [oldFocus]: 0,
+  };
+}
+
+/**
+ * Apply a user-initiated slider change
  *
  * - changedKey !== focusKey: the focus slider absorbs the entire difference;
  *   all other sliders (including locked ones) are untouched.

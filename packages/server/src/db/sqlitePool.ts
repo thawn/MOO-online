@@ -98,8 +98,8 @@ CREATE TABLE IF NOT EXISTS planets (
   lockedSliders    TEXT    DEFAULT '',
   shipResources    REAL    DEFAULT 0,
   defenseResources REAL    DEFAULT 0,
-  industryResources REAL   DEFAULT 100,
-  ecoResources     REAL    DEFAULT 0,
+  industryResources REAL   DEFAULT 50,
+  ecoResources     REAL    DEFAULT 50,
   researchResources REAL   DEFAULT 0
 );
 
