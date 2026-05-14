@@ -31,7 +31,7 @@ PRAGMA foreign_keys = OFF;
 
 CREATE TABLE IF NOT EXISTS species (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-  name                TEXT    NOT NULL,
+  name                TEXT    NOT NULL UNIQUE,
   description         TEXT    DEFAULT 'none',
   homeworld_name      TEXT    DEFAULT 'Earth',
   optimal_env         TEXT    NOT NULL DEFAULT 'terran',

@@ -1,5 +1,5 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
-import { pool } from '../connection.js';
+import { pool, resetAutoIncrement } from '../connection.js';
 import type { Star } from '@mooo/shared';
 
 export const StarsRepo = {
@@ -12,6 +12,7 @@ export const StarsRepo = {
 
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM stars');
+    await resetAutoIncrement('stars');
   },
 
   async insertMany(

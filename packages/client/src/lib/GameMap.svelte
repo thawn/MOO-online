@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { Star, PlanetWithStats } from '@mooo/shared';
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, onMount } from 'svelte';
+  import {
+    deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
+    MAX_VW,
+  } from './mapView.js';
 
   export let stars: Star[] = [];
   export let ownedPlanets: PlanetWithStats[] = [];
@@ -35,12 +39,107 @@
   function handleStarClick(starId: number) {
     dispatch('selectStar', { starId });
   }
+
+  // ── Pan / zoom ────────────────────────────────────────────────────────────
+
+  // viewBox state: origin (vx, vy) and viewport width (vw) in SVG-space units.
+  // vh is derived from vw and the actual rendered aspect ratio of the SVG element.
+  let vx = 0, vy = 0, vw = MAX_VW;
+
+  // Track the rendered size of the SVG element so we can derive vh
+  let svgWidth = 0;
+  let svgHeight = 0;
+
+  $: vh = deriveVh(vw, svgWidth, svgHeight);
+  $: viewBox = `${vx} ${vy} ${vw} ${vh}`;
+
+  // Drag state
+  let dragging = false;
+  let dragPending = false;  // pointer down but not yet committed to drag
+  let pendingPointerId = -1;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartState = { vx: 0, vy: 0, vw: MAX_VW };
+  const DRAG_THRESHOLD = 4; // pixels of movement before committing to a drag
+
+  let svgEl: SVGSVGElement;
+
+  onMount(() => {
+    const ro = new ResizeObserver(([entry]) => {
+      svgWidth = entry.contentRect.width;
+      svgHeight = entry.contentRect.height;
+    });
+    ro.observe(svgEl);
+    return () => ro.disconnect();
+  });
+
+  function onPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    dragPending = true;
+    pendingPointerId = e.pointerId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragStartState = { vx, vy, vw };
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (!dragPending && !dragging) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    if (!dragging) {
+      // Commit to drag once movement exceeds threshold
+      if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+      dragging = true;
+      dragPending = false;
+      (e.currentTarget as Element).setPointerCapture(pendingPointerId);
+    }
+    const next = applyDrag(dragStartState, dx, dy, svgWidth, svgHeight);
+    vx = next.vx;
+    vy = next.vy;
+  }
+
+  function onPointerUp() {
+    dragging = false;
+    dragPending = false;
+  }
+
+  function onWheel(e: WheelEvent) {
+    e.preventDefault();
+    const rect = svgEl.getBoundingClientRect();
+    const cursor = pixelToSvg({ vx, vy, vw }, e.clientX - rect.left, e.clientY - rect.top, svgWidth, svgHeight);
+    const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+    const next = applyZoom({ vx, vy, vw }, factor, cursor.x, cursor.y, svgWidth, svgHeight);
+    vx = next.vx;
+    vy = next.vy;
+    vw = next.vw;
+  }
 </script>
 
 <div class="map-container">
-  <svg viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg" class="galaxy-map">
-    <!-- Background -->
-    <rect width="1000" height="1000" fill="#05050f" />
+  <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+  <svg
+    bind:this={svgEl}
+    viewBox={viewBox}
+    xmlns="http://www.w3.org/2000/svg"
+    class="galaxy-map"
+    class:grabbing={dragging}
+    role="img"
+    aria-label="Galaxy map"
+    on:pointerdown={onPointerDown}
+    on:pointermove={onPointerMove}
+    on:pointerup={onPointerUp}
+    on:pointercancel={onPointerUp}
+    on:wheel={onWheel}
+  >
+    <!-- Background image -->
+    <image
+      href="/galaxy_map.jpg"
+      x="0" y="0"
+      width="1000" height="1000"
+      preserveAspectRatio="xMidYMid slice"
+    />
+    <!-- Dark overlay so stars remain legible -->
+    <rect width="1000" height="1000" fill="#05050f" opacity="0.55" />
 
     {#each stars as star (star.id)}
       {@const cx = star.x * 1000}
@@ -54,9 +153,8 @@
       <g
         class="star-group"
         role="button"
-        on:click={() => handleStarClick(star.id)}
+        on:click|stopPropagation={() => handleStarClick(star.id)}
       >
-        <!-- Glow for player-owned systems -->
         {#if hasOwned}
           <circle cx={cx} cy={cy} r="10" fill={color} opacity="0.2" />
         {/if}
@@ -88,14 +186,22 @@
 <style>
   .map-container {
     width: 100%;
-    aspect-ratio: 1;
+    height: 100%;
     background: #05050f;
     border: 1px solid #223;
+    overflow: hidden;
   }
 
   .galaxy-map {
     width: 100%;
     height: 100%;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .galaxy-map.grabbing {
+    cursor: grabbing;
   }
 
   .star-group {

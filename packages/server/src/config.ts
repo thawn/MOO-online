@@ -3,10 +3,10 @@ export const config = {
   port: Number(process.env.PORT ?? 3000),
   host: process.env.HOST ?? '127.0.0.1',
   /**
-   * Database driver. Set DB_DRIVER=sqlite to use a local SQLite file
-   * (no MySQL installation required). Defaults to 'mysql'.
+   * Database driver. Defaults to 'sqlite' (a local `mooo.db` file, no MySQL
+   * installation required). Set DB_DRIVER=mysql to use MySQL instead.
    */
-  dbDriver: (process.env.DB_DRIVER ?? 'mysql') as 'mysql' | 'sqlite',
+  dbDriver: (process.env.DB_DRIVER ?? 'sqlite') as 'mysql' | 'sqlite',
   db: {
     host:     process.env.DB_HOST     ?? 'localhost',
     port:     Number(process.env.DB_PORT ?? 3306),

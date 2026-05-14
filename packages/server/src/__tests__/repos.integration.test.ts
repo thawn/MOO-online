@@ -20,6 +20,11 @@ let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
   get pool() { return currentPool; },
+  async resetAutoIncrement(tableName: string) {
+    await currentPool.execute(
+      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
+    );
+  },
 }));
 
 // Import repos AFTER mock is established
@@ -303,5 +308,45 @@ describe('PlayersRepo', () => {
 
   it('getKnownDataFor throws for unknown player', async () => {
     await expect(PlayersRepo.getKnownDataFor(999)).rejects.toThrow('Player 999 not found');
+  });
+
+  // ── Regression: species table must not accumulate duplicates ──────────────
+  // When createSqlitePool is called against an existing DB file the seed runs
+  // again (INSERT OR IGNORE).  Without a UNIQUE constraint on species.name the
+  // INSERT would add a second "Human" row.  The INSERT…SELECT in createPlayers
+  // then produces one player row *per matching species row*, so 2 calls to
+  // createSqlitePool followed by createPlayers(2) would yield 4 players instead
+  // of 2.  This test re-seeds the DB to simulate that scenario.
+  it('createPlayers produces exactly numPlayers rows even if species has duplicate Human rows', async () => {
+    // Manually insert a second Human row as if the UNIQUE constraint were absent
+    // (simulates a DB that was seeded twice before the constraint was added).
+    currentPool._db
+      .prepare(
+        `INSERT OR IGNORE INTO species
+           (name, description, homeworld_name, optimal_env,
+            gdp, research, industry_per_capita, pop_growth, waste,
+            industry_cost, additional_pop_cost, waste_cost, defense_cost,
+            planet_size, planet_special, planet_start_pop, planet_start_industry)
+         VALUES
+           ('Human', 'Duplicate row', 'Earth', 'terran',
+            1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20)`,
+      )
+      .run();
+
+    const players = await PlayersRepo.createPlayers(2);
+    // Must be exactly 2 regardless of how many Human rows exist in species
+    expect(players).toHaveLength(2);
+    expect(await PlayersRepo.getAll()).toHaveLength(2);
+  });
+
+  // ── Regression: IDs must reset to 1 after deleteAll ──────────────────────
+  // Without resetting sqlite_sequence, the second call to createPlayers would
+  // yield players with IDs 3 and 4 instead of 1 and 2.  The client hard-codes
+  // currentPlayer=1 on first load, so a shifted ID breaks the game entirely.
+  it('createPlayers assigns id=1 to Player 1 on a fresh call even after a previous galaxy', async () => {
+    await PlayersRepo.createPlayers(2);          // first galaxy: ids 1, 2
+    const players = await PlayersRepo.createPlayers(2);  // second galaxy: should still be 1, 2
+    expect(players[0].id).toBe(1);
+    expect(players[1].id).toBe(2);
   });
 });

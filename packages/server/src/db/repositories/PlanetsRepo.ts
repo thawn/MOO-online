@@ -1,5 +1,5 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
-import { pool } from '../connection.js';
+import { pool, resetAutoIncrement } from '../connection.js';
 import type { Planet } from '@mooo/shared';
 
 type PlanetInsert = Omit<Planet, 'id' | 'defense' | 'pollution' | 'focus' |
@@ -51,6 +51,7 @@ export const PlanetsRepo = {
 
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM planets');
+    await resetAutoIncrement('planets');
   },
 
   async insertMany(planets: PlanetInsert[]): Promise<void> {
@@ -129,24 +130,29 @@ export const PlanetsRepo = {
     species: string,
     homeworldName: string,
   ): Promise<void> {
+    // Two-step approach: first fetch species/size/environment data, then update.
+    // Avoids MySQL-only UPDATE…JOIN syntax which silently fails on SQLite.
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT species.optimal_env, species.planet_size, species.planet_special,
+              species.planet_start_pop, species.planet_start_industry,
+              planet_sizes.population * planet_environments.population_factor AS max_pop
+       FROM species, planet_sizes, planet_environments
+       WHERE species.name LIKE ?
+         AND planet_sizes.size LIKE species.planet_size
+         AND planet_environments.id = 12`,
+      [species],
+    );
+    if (rows.length === 0) {
+      throw new Error(`updateHomeworld: no species data found for '${species}'`);
+    }
+    const s = rows[0];
     await pool.execute(
       `UPDATE planets
-       JOIN (species, planet_sizes, planet_environments)
-         ON (species.name LIKE ?
-         AND planet_sizes.size LIKE species.planet_size
-         AND planet_environments.id = 12)
-       SET
-         planets.star_id = ?,
-         planets.name = ?,
-         planets.environment = species.optimal_env,
-         planets.size = species.planet_size,
-         planets.special = species.planet_special,
-         planets.max_pop = planet_sizes.population * planet_environments.population_factor,
-         planets.owner_id = ?,
-         planets.population = species.planet_start_pop,
-         planets.industry = species.planet_start_industry
-       WHERE planets.id = ?`,
-      [species, starId, homeworldName, playerId, planetId],
+       SET star_id = ?, name = ?, environment = ?, size = ?, special = ?,
+           max_pop = ?, owner_id = ?, population = ?, industry = ?
+       WHERE id = ?`,
+      [starId, homeworldName, s.optimal_env, s.planet_size, s.planet_special,
+       s.max_pop, playerId, s.planet_start_pop, s.planet_start_industry, planetId],
     );
   },
 

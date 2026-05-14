@@ -6,7 +6,7 @@
 |------|---------|-------|
 | Node.js | ≥ 20 | |
 | npm | ≥ 10 | workspaces support |
-| MySQL | 8.x | credentials: `mooo/mooo/mooo` — optional, see SQLite below |
+| MySQL | 8.x | optional — only needed if you set `DB_DRIVER=mysql` |
 
 ## Install
 
@@ -16,12 +16,34 @@ npm install
 
 ## Database
 
-### Option A — MySQL (default)
+### Option A — SQLite (default, no MySQL required)
 
-Initialise from scratch (drops and recreates the `mooo` database):
+The server creates and seeds a local `.db` file automatically on first start.
+No schema script or external database needed — just run:
+
+```bash
+npm run dev
+```
+
+To customise the file location:
+
+```bash
+SQLITE_FILE=custom.db npm run dev
+```
+
+The SQLite pool is backed by [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)
+and applies the same schema and seed data as `schema.sql`. It also
+transparently rewrites the one MySQL-specific `UPDATE … JOIN` construct used
+by `PlanetsRepo.updateHomeworld()`.
+
+### Option B — MySQL
+
+Set `DB_DRIVER=mysql` and initialise the schema from scratch (drops and
+recreates the `mooo` database):
 
 ```bash
 mysql -u root -p < packages/server/db/schema.sql
+DB_DRIVER=mysql npm run dev
 ```
 
 The schema creates:
@@ -30,28 +52,6 @@ The schema creates:
 - `players` — created at game start by `PlayersRepo.createPlayers()`
 - `stars` / `star_names` / `star_types` — galaxy map tables
 - `planets` / `planet_sizes` / `planet_environments` / `planet_specials`
-
-### Option B — SQLite (no MySQL required)
-
-Set `DB_DRIVER=sqlite` and the server will create and seed a local `.db` file
-automatically on first start. No schema script needed.
-
-```bash
-export DB_DRIVER=sqlite          # use SQLite instead of MySQL
-export SQLITE_FILE=mooo.db       # optional — default is mooo.db in cwd
-npm run dev
-```
-
-Or inline for a single run:
-
-```bash
-DB_DRIVER=sqlite npm run dev
-```
-
-The SQLite pool is backed by [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)
-and applies the same schema and seed data as `schema.sql`. It also
-transparently rewrites the one MySQL-specific `UPDATE … JOIN` construct used
-by `PlanetsRepo.updateHomeworld()`.
 
 > **Note:** The `stats` column and `user_writable_columns` table from the
 > original PHP version have been removed. Planet stats are computed on the fly

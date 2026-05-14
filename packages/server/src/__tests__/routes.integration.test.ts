@@ -17,6 +17,11 @@ let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
   get pool() { return currentPool; },
+  async resetAutoIncrement(tableName: string) {
+    await currentPool.execute(
+      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
+    );
+  },
 }));
 
 // Mock generateGalaxy so it doesn't call sharp or need a PNG file.
@@ -276,6 +281,105 @@ describe('POST /api/next_turn', () => {
 });
 
 // ================================================================
+// Regression: slider values updated via store_user_input are used
+// by next_turn, not reset to their pre-update DB values.
+// ================================================================
+
+describe('slider values are honoured by next_turn (regression)', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+    const [p] = await PlanetsRepo.getAll();
+    planetId = p.id;
+  });
+
+  it('next_turn uses slider values written by store_user_input', async () => {
+    // Store all five sliders: 100% research, everything else 0.
+    await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        planets: {
+          [planetId]: {
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 0,
+            ecoResources:      0,
+            researchResources: 100,
+          },
+        },
+      },
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    const [after] = await PlanetsRepo.getAll();
+    // With 100% research and 0% industry, industry must not increase.
+    expect(after.industryResources).toBe(0);
+    expect(after.researchResources).toBe(100);
+    // industry should be unchanged (no resources allocated to it)
+    const [before] = [{ industry: 20 }]; // seeded value
+    expect(after.industry).toBeCloseTo(before.industry, 5);
+  });
+
+  it('next_turn uses the pre-update default sliders when store_user_input is NOT called', async () => {
+    // Default sliders from schema: industryResources=100, everything else=0.
+    const [before] = await PlanetsRepo.getAll();
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    const [after] = await PlanetsRepo.getAll();
+    // With industryResources=100, industry should grow.
+    expect(after.industry).toBeGreaterThan(before.industry);
+  });
+
+  it('next_turn uses ALL updated slider values, not just the one changed column', async () => {
+    // Simulate the old bug: only ecoResources was stored (the moved slider),
+    // industryResources was left at 100 in DB — sum would be 200.
+    // The fix stores all five, so next_turn must not throw an ensureSliderSum error.
+    await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        planets: {
+          [planetId]: {
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 70,
+            ecoResources:      30,
+            researchResources: 0,
+          },
+        },
+      },
+    });
+
+    // Must not throw (ensureSliderSum would throw if sum ≠ 100)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const [after] = await PlanetsRepo.getAll();
+    expect(after.industryResources).toBe(70);
+    expect(after.ecoResources).toBe(30);
+  });
+});
+
+// ================================================================
 // POST /api/new_galaxy  (generateGalaxy mocked)
 // ================================================================
 
@@ -288,13 +392,14 @@ describe('POST /api/new_galaxy', () => {
 
     // Configure mock: when generateGalaxy is called, seed the DB
     vi.mocked(generateGalaxy).mockImplementation(async () => {
-      await PlayersRepo.createPlayers(2);
+      const players = await PlayersRepo.createPlayers(2);
       const [s1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
       const [s2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7 }]);
       await PlanetsRepo.insertMany([
-        { star_id: s1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20 },
-        { star_id: s2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 20 },
+        { star_id: s1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[0].id, population: 2, industry: 20 },
+        { star_id: s2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[1].id, population: 2, industry: 20 },
       ]);
+      return players[0].id;
     });
   });
 

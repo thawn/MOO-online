@@ -28,7 +28,7 @@ export async function generateGalaxy(
   numPlayers = 2,
   mapFilename = DEFAULT_MAP,
   age = 'average',
-): Promise<void> {
+): Promise<number> {
   if (numStars < numPlayers) {
     throw new Error('Number of players must be less than number of stars.');
   }
@@ -157,6 +157,7 @@ export async function generateGalaxy(
 
   // --- Create players ---
   const players = await PlayersRepo.createPlayers(numPlayers);
+  if (players.length === 0) throw new Error('No players were created — is the Human species missing from the database?');
 
   // --- Create homeworlds ---
   // Player i gets starting star i (the first numPlayers stars are yellow starting systems)
@@ -183,4 +184,5 @@ export async function generateGalaxy(
       );
     }
   }
+  return players[0].id;
 }

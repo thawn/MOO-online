@@ -21,3 +21,17 @@ export const pool: SqlitePool | mysql.Pool =
         waitForConnections: true,
         connectionLimit: 10,
       });
+
+/**
+ * Reset the auto-increment sequence for a table so that the next inserted row
+ * gets id = 1.  Works for both SQLite and MySQL.
+ */
+export async function resetAutoIncrement(tableName: string): Promise<void> {
+  if (config.dbDriver === 'sqlite') {
+    await pool.execute(
+      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
+    );
+  } else {
+    await pool.execute(`ALTER TABLE \`${tableName}\` AUTO_INCREMENT = 1`);
+  }
+}

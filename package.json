@@ -12,10 +12,12 @@
     "test": "npm run test -w packages/shared",
     "docs:api": "npx typedoc --options packages/shared/typedoc.json && npx typedoc --options packages/server/typedoc.json",
     "docs:html": "/opt/homebrew/opt/sphinx-doc/bin/sphinx-build -b html docs docs/_build/html",
-    "docs": "npm run docs:api && npm run docs:html"
+    "docs": "npm run docs:api && npm run docs:html",
+    "lint": "oxlint packages/"
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
+    "oxlint": "^1.64.0",
     "typedoc": "^0.28.19",
     "typedoc-plugin-markdown": "^4.11.0"
   },

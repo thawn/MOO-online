@@ -5,7 +5,7 @@
 Master of Orion Online — a browser-based 4X space strategy game. The stack is an **npm workspaces monorepo** with three packages:
 
 - `packages/shared` — `@mooo/shared`: pure TypeScript game logic, types, and config (no runtime deps)
-- `packages/server` — `@mooo/server`: Fastify HTTP API + MySQL repositories
+- `packages/server` — `@mooo/server`: Fastify HTTP API + SQLite (default) or MySQL repositories
 - `packages/client` — `@mooo/client`: Svelte + Vite single-page application
 
 The PHP/Jekyll/Grunt/jQuery codebase has been fully replaced.
@@ -15,7 +15,7 @@ The PHP/Jekyll/Grunt/jQuery codebase has been fully replaced.
 ```
 packages/
   shared/   TypeScript game logic shared between server and client
-  server/   Fastify server, MySQL repos, galaxy generator
+  server/   Fastify server, SQLite/MySQL repos, galaxy generator
   client/   Svelte + Vite frontend
 docs/       Sphinx documentation source (Markdown + MyST)
 assets/     Static assets (galaxy map PNGs)
@@ -42,7 +42,9 @@ npm run docs                     # TypeDoc → Markdown, then Sphinx → HTML
 
 ## Database
 
-MySQL — database name, user, and password are all `mooo`. Initialise from scratch:
+SQLite is the default — no installation required. The server creates `mooo.db` in the working directory on first run.
+
+To use MySQL instead, set `DB_DRIVER=mysql` (database name, user, and password are all `mooo`). Initialise from scratch:
 
 ```bash
 mysql -u root -p < packages/server/db/schema.sql
@@ -86,7 +88,7 @@ All endpoints accept and return JSON. `currentPlayer` is an integer — there is
 
 | File | Purpose |
 |------|---------|
-| `db/connection.ts` | Shared `mysql2` pool |
+| `db/connection.ts` | Shared SQLite/MySQL pool (driver chosen by `DB_DRIVER` env var) |
 | `db/repositories/StarsRepo.ts` | Stars CRUD |
 | `db/repositories/PlanetsRepo.ts` | Planets CRUD + `updateHomeworld` / `insertHomeworld` |
 | `db/repositories/PlayersRepo.ts` | Players CRUD + `createPlayers()` from species |
@@ -117,10 +119,33 @@ Pure game-logic tests in `src/game/__tests__/`. Shared fixtures in `fixtures.ts`
 
 ### `packages/server` — unit + integration tests
 
-- **Unit:** `src/galaxy/__tests__/galaxyHelpers.test.ts` — pure helper functions
-- **Integration:** `src/__tests__/repos.integration.test.ts` and `routes.integration.test.ts`
+- **Unit:** `src/galaxy/__tests__/galaxyHelpers.test.ts` — pure helper functions, no DB required
+- **Integration:** `src/__tests__/repos.integration.test.ts` — repo layer against in-memory SQLite
+- **Integration:** `src/__tests__/routes.integration.test.ts` — full Fastify app with mocked `generateGalaxy`
 
-Integration tests mock `src/db/connection.ts` with an in-memory SQLite shim (`src/__tests__/testDb.ts`). Call `createTestDb()` in `beforeEach` and assign to the shared `currentPool` reference. The shim handles the one MySQL-specific construct (`UPDATE … JOIN` in `updateHomeworld`) transparently.
+Integration tests replace `src/db/connection.ts` with an in-memory SQLite shim (`src/__tests__/testDb.ts`):
+
+```typescript
+// In beforeEach:
+currentPool = createTestDb();   // reassign the shared pool reference used by all repos
+app = await buildApp();
+```
+
+When mocking `generateGalaxy` in route tests, return the first player's ID so that `newGalaxy.ts` can pass it to `buildGameStateResponse`:
+
+```typescript
+vi.mocked(generateGalaxy).mockImplementation(async () => {
+  const players = await PlayersRepo.createPlayers(2);
+  // ... seed stars and planets using players[0].id / players[1].id as owner_id ...
+  return players[0].id;
+});
+```
+
+All SQL in repos must be compatible with both SQLite and MySQL (no `UPDATE … JOIN`, no MySQL-only syntax).
+
+### prevent regressions
+
+whenever fixing a bug, add a test that reproduces the bug and prevents regression. 
 
 ## Documentation
 
@@ -131,6 +156,7 @@ npm run docs:html     # Sphinx only (faster rebuild if source .md files changed)
 ```
 
 Requires Sphinx, MyST-Parser, and Furo installed via the `sphinx-doc` Homebrew formula:
+
 ```bash
 brew install sphinx-doc
 /opt/homebrew/opt/sphinx-doc/libexec/bin/python3 -m pip install myst-parser furo

@@ -6,7 +6,7 @@
 MOO-online/
 ├── packages/
 │   ├── shared/     # @mooo/shared — pure game logic, types, config
-│   ├── server/     # @mooo/server — Fastify API + MySQL repositories
+│   ├── server/     # @mooo/server — Fastify API + SQLite/MySQL repositories
 │   └── client/     # @mooo/client — Svelte + Vite frontend
 ├── assets/         # Static assets (galaxy map PNGs, CSS)
 ├── docs/           # This Sphinx documentation
@@ -35,9 +35,9 @@ Fastify HTTP server. Depends on `@mooo/shared` for game logic and types.
 | Layer | Path | Purpose |
 |-------|------|---------|
 | Routes | `src/routes/` | `POST /api/*` endpoints |
-| Repositories | `src/db/repositories/` | MySQL CRUD via `mysql2/promise` |
+| Repositories | `src/db/repositories/` | CRUD via SQLite (default) or MySQL |
 | Galaxy generator | `src/galaxy/` | Procedural star/planet generation |
-| DB connection | `src/db/connection.ts` | Shared `mysql2` pool |
+| DB connection | `src/db/connection.ts` | Shared pool — SQLite or MySQL, chosen by `DB_DRIVER` |
 
 #### API endpoints
 
@@ -75,10 +75,10 @@ Fastify routes
   │  buildGameStateResponse()     (assembles response, calls calculatePlanetStats inline)
   │  applyTurnForPlayer()         (from @mooo/shared)
   ▼
-MySQL repositories
+Repositories
   │  StarsRepo / PlanetsRepo / PlayersRepo
   ▼
-MySQL database (mooo)
+SQLite (default, mooo.db) or MySQL (DB_DRIVER=mysql)
 ```
 
 ## Key design decisions
@@ -105,5 +105,5 @@ auth layer — this is a local-network multiplayer game.
 
 `generateGalaxy()` reads a PNG probability map (`assets/images/galaxy_maps/`),
 samples pixel RGB values to weight star placement, then persists stars, planets,
-and players to MySQL. All pure helper functions are in `galaxyHelpers.ts` and
-are fully unit-tested without DB or file dependencies.
+and players to the database. All pure helper functions are in `galaxyHelpers.ts`
+and are fully unit-tested without DB or file dependencies.

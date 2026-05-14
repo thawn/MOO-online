@@ -12,8 +12,8 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    await generateGalaxy(num_stars, num_players);
-    const data = await buildGameStateResponse(1); // Player 1 is always created first
+    const firstPlayerId = await generateGalaxy(num_stars, num_players);
+    const data = await buildGameStateResponse(firstPlayerId);
     return reply.send(data);
   });
 }

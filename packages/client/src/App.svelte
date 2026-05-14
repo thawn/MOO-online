@@ -14,6 +14,7 @@
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
+  import { syncSelectedPlanet } from './lib/planetSync.js';
   import type { PlanetWithStats } from '@mooo/shared';
 
   let loading = false;
@@ -26,7 +27,17 @@
     try {
       await gameStore.load($currentPlayerId);
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      const msg = e instanceof Error ? e.message : String(e);
+      // No players in DB yet (fresh install) — generate a new galaxy automatically
+      if (msg.includes('not found') || msg.includes('500')) {
+        try {
+          await gameStore.newGalaxy(50, 2, 1);
+        } catch (e2) {
+          error = e2 instanceof Error ? e2.message : String(e2);
+        }
+      } else {
+        error = msg;
+      }
     } finally {
       loading = false;
     }
@@ -80,6 +91,9 @@
   $: starPlanets = selectedStar !== null
     ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
     : [];
+
+  // Keep selectedPlanet in sync with the store (e.g. after end turn)
+  $: selectedPlanet = syncSelectedPlanet(starPlanets, selectedPlanet);
 </script>
 
 <main>

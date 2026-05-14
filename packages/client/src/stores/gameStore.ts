@@ -2,7 +2,6 @@ import { writable, derived, get } from 'svelte/store';
 import type { GameStateResponse, StoreUserInputRequest, PlanetWithStats } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
-
 // ---- Constants ----
 const STORAGE_KEY = 'mooo_pending_input';
 const SELECTED_PLANETS_KEY = 'mooo_selected_planets';
@@ -24,6 +23,11 @@ function createGameStore() {
       clearPendingInput();
       clearSelectedPlanets();
       const data = await api.newGalaxy(numStars, numPlayers, currentPlayer);
+      const playerId = Number(Object.keys(data.players.player)[0]);
+      if (!isNaN(playerId)) {
+        currentPlayerId.set(playerId);
+        persistPlayerId(playerId);
+      }
       set(data);
     },
 
@@ -60,8 +64,26 @@ export const opponents = derived(gameStore, ($g) =>
   Object.values($g?.players.opponents ?? {}),
 );
 
-// ---- Current player ID store ----
-export const currentPlayerId = writable<number>(1);
+// ---- Current player ID store (persisted across reloads) ----
+
+const PLAYER_ID_KEY = 'mooo_current_player_id';
+
+function loadPersistedPlayerId(): number {
+  try {
+    const raw = localStorage.getItem(PLAYER_ID_KEY);
+    if (raw) {
+      const parsed = parseInt(raw, 10);
+      if (!isNaN(parsed)) return parsed;
+    }
+  } catch { /* ignore */ }
+  return 1;
+}
+
+function persistPlayerId(id: number) {
+  try { localStorage.setItem(PLAYER_ID_KEY, String(id)); } catch { /* ignore */ }
+}
+
+export const currentPlayerId = writable<number>(loadPersistedPlayerId());
 
 // ---- Pending input (localStorage) ----
 

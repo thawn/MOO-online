@@ -1,6 +1,6 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import crypto from 'node:crypto';
-import { pool } from '../connection.js';
+import { pool, resetAutoIncrement } from '../connection.js';
 import type { Player, PlayerPublic } from '@mooo/shared';
 
 /**
@@ -55,6 +55,7 @@ export const PlayersRepo = {
 
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM players');
+    await resetAutoIncrement('players');
   },
 
   async createPlayers(numPlayers: number): Promise<Player[]> {
@@ -72,7 +73,7 @@ export const PlayersRepo = {
          SELECT ?, ?, name, homeworld_name, optimal_env,
            gdp, research, industry_per_capita, pop_growth, waste,
            additional_pop_cost, industry_cost, waste_cost, defense_cost
-         FROM species WHERE name LIKE 'Human'`,
+         FROM species WHERE name LIKE 'Human' LIMIT 1`,
         [name, color],
       );
     }

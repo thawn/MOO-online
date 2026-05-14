@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PlanetWithStats, Player } from '@mooo/shared';
-  import { calculatePlanetStats, autoAdjustSliders } from '@mooo/shared';
+  import { calculatePlanetStats, adjustSliders, applySliderChange } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
 
   export let planet: PlanetWithStats;
@@ -24,7 +24,10 @@
     researchResources: 'Research',
   };
 
-  // Local slider values (editable copy)
+  // Local slider values (editable copy).
+  // Reset from props whenever the planet prop changes identity (e.g. switching
+  // planets or receiving fresh server data after end turn), but NOT on every
+  // reactive update — so user drag interactions are not clobbered.
   let sliders: Record<SliderKey, number> = {
     shipResources:     planet.shipResources,
     defenseResources:  planet.defenseResources,
@@ -32,6 +35,25 @@
     ecoResources:      planet.ecoResources,
     researchResources: planet.researchResources,
   };
+  // Focus key: the slider that absorbs the remainder when another slider is moved.
+  // Initialized from the server-persisted planet.focus field.
+  let focus: SliderKey = (SLIDER_KEYS.includes(planet.focus as SliderKey)
+    ? planet.focus as SliderKey
+    : 'industryResources');
+  let _lastPlanet = planet;
+  $: if (planet !== _lastPlanet) {
+    _lastPlanet = planet;
+    sliders = {
+      shipResources:     planet.shipResources,
+      defenseResources:  planet.defenseResources,
+      industryResources: planet.industryResources,
+      ecoResources:      planet.ecoResources,
+      researchResources: planet.researchResources,
+    };
+    focus = (SLIDER_KEYS.includes(planet.focus as SliderKey)
+      ? planet.focus as SliderKey
+      : 'industryResources');
+  }
 
   // Projected stats using the shared pure function — same logic as the server
   $: projectedStats = calculatePlanetStats(
@@ -42,26 +64,45 @@
   $: effectiveMaxPop = planet.max_pop - planet.pollution / 10;
 
   function handleSliderChange(key: SliderKey, rawValue: number) {
-    const adjusted = autoAdjustSliders(
+    sliders = applySliderChange(
       sliders,
+      key,
+      rawValue,
+      focus,
       planet.industry,
       projectedStats.max_industry,
       projectedStats.clean_eco_cost,
       projectedStats.current_gdp,
     );
-    // Apply the actual changed value, let autoAdjust handle the rest
-    sliders = { ...adjusted, [key]: rawValue };
-    // Normalize to 100
-    const sum = SLIDER_KEYS.reduce((s, k) => s + sliders[k], 0);
-    if (sum !== 100) {
-      // Absorb difference in the primary non-changed key
-      const others = SLIDER_KEYS.filter((k) => k !== key);
-      sliders[others[0]] = Math.max(0, sliders[others[0]] + (100 - sum));
-    }
 
-    // Queue the change to be sent to the server on end-turn
-    queuePlanetUpdate(planet.id, key, rawValue);
+    // Queue all slider values — normalization may have changed any of them
+    for (const k of SLIDER_KEYS) {
+      queuePlanetUpdate(planet.id, k, sliders[k]);
+    }
+    queuePlanetUpdate(planet.id, 'focus', focus);
+  }
+
+  function handleFocusClick(key: SliderKey) {
+    focus = key;
     queuePlanetUpdate(planet.id, 'focus', key);
+  }
+
+  function handleAutoAdjust() {
+    // Auto-adjust: pass a no-op change (set any key to its current value) so
+    // only the industry-cap and eco-minimum rules are applied.
+    sliders = adjustSliders(
+      sliders,
+      'industryResources',
+      sliders.industryResources,
+      planet.industry,
+      projectedStats.max_industry,
+      projectedStats.clean_eco_cost,
+      projectedStats.current_gdp,
+    );
+    for (const key of SLIDER_KEYS) {
+      queuePlanetUpdate(planet.id, key, sliders[key]);
+    }
+    queuePlanetUpdate(planet.id, 'focus', 'ecoResources');
   }
 </script>
 
@@ -104,7 +145,12 @@
   <div class="sliders">
     {#each SLIDER_KEYS as key}
       <div class="slider-row">
-        <label for="slider-{planet.id}-{key}">{SLIDER_LABELS[key]}</label>
+        <button
+          class="focus-label"
+          class:is-focus={focus === key}
+          on:click={() => handleFocusClick(key)}
+          title="Click to set as focus (absorbs remainder)"
+        >{SLIDER_LABELS[key]}{focus === key ? '*' : ''}</button>
         <input
           id="slider-{planet.id}-{key}"
           type="range"
@@ -112,7 +158,7 @@
           max="100"
           step="1"
           bind:value={sliders[key]}
-          on:change={() => handleSliderChange(key, sliders[key])}
+          on:input={() => handleSliderChange(key, sliders[key])}
         />
         <span class="slider-value">{sliders[key]}%</span>
       </div>
@@ -126,6 +172,9 @@
         <p class="warn-text">
           Ecology below {minEcoPct}% — planet will accumulate pollution this turn.
         </p>
+        <button class="auto-adjust-btn" on:click={handleAutoAdjust}>
+          Auto-adjust sliders
+        </button>
       {/if}
     {/if}
   </div>
@@ -207,6 +256,25 @@
     font-size: 0.8rem;
   }
 
+  .focus-label {
+    background: none;
+    border: none;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.8rem;
+    padding: 0;
+    text-align: left;
+  }
+
+  .focus-label:hover {
+    color: #c9d1d9;
+  }
+
+  .focus-label.is-focus {
+    color: #58a6ff;
+  }
+
   .slider-value {
     text-align: right;
     color: #8b949e;
@@ -225,6 +293,22 @@
   .warn-text {
     color: #f85149;
     font-size: 0.75rem;
-    margin: 0;
+    margin: 0 0 0.4rem;
+  }
+
+  .auto-adjust-btn {
+    background: #21262d;
+    border: 1px solid #f85149;
+    border-radius: 3px;
+    color: #f85149;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.75rem;
+    padding: 0.2rem 0.6rem;
+  }
+
+  .auto-adjust-btn:hover {
+    background: #f85149;
+    color: #0d1117;
   }
 </style>
