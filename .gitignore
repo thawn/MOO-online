@@ -35,3 +35,6 @@ dist/
 # Sphinx build output and TypeDoc-generated Markdown
 docs/_build/
 docs/_api/
+
+# Generated MySQL init script (regenerate with: npm run generate:mysql-schema -w packages/server)
+packages/server/db/init-mysql.sql

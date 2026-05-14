@@ -50,11 +50,10 @@ To use MySQL instead, set `DB_DRIVER=mysql` (database name, user, and password a
 mysql -u root -p < packages/server/db/schema.sql
 ```
 
-The schema seeds `species` (Human), `planet_sizes`, `planet_environments`, and `star_names`. Players, stars, and planets are created at runtime by `POST /api/new_galaxy`.
+**`packages/server/db/schema.sql` is the single source of truth** for both MySQL and SQLite. It uses portable SQL (standard types, inline constraints, single-quoted strings) so that `sqlitePool.ts` only needs minimal translation at runtime. The schema seeds: `species` (Human), `planet_sizes`, `planet_environments`, `planet_specials`, `star_types`, and `star_names`. Players, stars, and planets are created at runtime by `POST /api/new_galaxy`.
 
-**Two MySQL constructs that no longer exist:**
+**One removed construct:**
 - `stats` column on `planets` — removed; planet stats are computed on the fly by `calculatePlanetStats()` in `@mooo/shared`.
-- `user_writable_columns` table — removed; the whitelist is the typed constant `USER_WRITABLE_COLUMNS` in `packages/shared/src/config/userWritableColumns.ts`.
 
 ## API endpoints (Fastify)
 
@@ -88,6 +87,7 @@ All endpoints accept and return JSON. `currentPlayer` is an integer — there is
 
 | File | Purpose |
 |------|---------|
+| `db/sqlitePool.ts` | SQLite pool shim — reads `db/schema.sql` and applies minimal translation (strips DB management statements, rewrites `AUTO_INCREMENT`/`INSERT IGNORE`); used for local dev and tests |
 | `db/connection.ts` | Shared SQLite/MySQL pool (driver chosen by `DB_DRIVER` env var) |
 | `db/repositories/StarsRepo.ts` | Stars CRUD |
 | `db/repositories/PlanetsRepo.ts` | Planets CRUD + `updateHomeworld` / `insertHomeworld` |
