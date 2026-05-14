@@ -36,6 +36,7 @@ import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { QueryResult, FieldPacket } from 'mysql2/promise';
 
 // ── Schema translation ────────────────────────────────────────────────────────
 
@@ -94,10 +95,10 @@ export type SqliteExecuteResult =
   | [SqliteResultSetHeader, null];
 
 export type SqlitePool = {
-  execute: (sql: string, params?: unknown[]) => Promise<SqliteExecuteResult>;
+  execute<T extends QueryResult = QueryResult>(sql: string, params?: unknown[]): Promise<[T, FieldPacket[]]>;
   getConnection: () => Promise<{
     beginTransaction: () => Promise<void>;
-    execute: (sql: string, params?: unknown[]) => Promise<SqliteExecuteResult>;
+    execute<T extends QueryResult = QueryResult>(sql: string, params?: unknown[]): Promise<[T, FieldPacket[]]>;
     commit: () => Promise<void>;
     rollback: () => Promise<void>;
     release: () => void;
@@ -117,7 +118,7 @@ export type SqlitePool = {
  *                  `INSERT OR IGNORE` so re-opening an existing file is safe.
  */
 export function createSqlitePool(
-  filePath: string,
+  filePath: string = ':memory:',
   seed = true,
 ): SqlitePool {
   const db = new Database(filePath);
@@ -214,15 +215,15 @@ export function createSqlitePool(
   return {
     _db: db,
 
-    async execute(sql: string, params: unknown[] = []) {
-      return runSql(sql, params);
+    async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {
+      return runSql(sql, params) as unknown as [T, FieldPacket[]];
     },
 
     async getConnection() {
       return {
         async beginTransaction() {},
-        async execute(sql: string, params: unknown[] = []) {
-          return runSql(sql, params);
+        async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {
+          return runSql(sql, params) as unknown as [T, FieldPacket[]];
         },
         async commit() {},
         async rollback() {},
