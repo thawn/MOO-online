@@ -33,10 +33,8 @@ SQLITE_FILE=custom.db npm run dev
 
 The SQLite pool is backed by [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)
 and reads `db/schema.sql` directly at startup, translating MySQL-specific syntax
-(type names, `AUTO_INCREMENT`, double-quoted strings, etc.) to SQLite on the fly.
-There is no separate SQLite schema file to maintain. It also
-transparently rewrites the one MySQL-specific `UPDATE … JOIN` construct used
-by `PlanetsRepo.updateHomeworld()`.
+(type names and `AUTO_INCREMENT`/`INSERT IGNORE`) to SQLite on the fly.
+There is no separate SQLite schema file to maintain.
 
 ### Option B — MySQL
 

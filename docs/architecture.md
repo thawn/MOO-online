@@ -59,7 +59,7 @@ and the client's real-time projected stats.
 |-----------|---------|
 | `App.svelte` | Root component, routing |
 | `lib/GameMap.svelte` | SVG galaxy map with pan/zoom |
-| `lib/PlanetPanel.svelte` | Planet detail panel; calls `calculatePlanetStats()` and `autoAdjustSliders()` directly |
+| `lib/PlanetPanel.svelte` | Planet detail panel; calls `calculatePlanetStats()`, `applySliderChange()`, and `transferFocus()` directly |
 | `lib/PlayerInfo.svelte` | Player status bar |
 | `stores/gameStore.ts` | Svelte writable stores + `localStorage` pending-input queue |
 

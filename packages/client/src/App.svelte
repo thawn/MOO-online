@@ -94,7 +94,12 @@
     : [];
 
   // Keep selectedPlanet in sync with the store (e.g. after end turn)
-  $: selectedPlanet = syncSelectedPlanet(starPlanets, selectedPlanet);
+  $: {
+    const synced = syncSelectedPlanet(starPlanets, selectedPlanet);
+    if (synced !== selectedPlanet) {
+      selectedPlanet = synced;
+    }
+  }
 </script>
 
 <main>
@@ -149,7 +154,12 @@
             <div class="unowned-planet">
               <strong>{selectedPlanet.name}</strong>
               <p>{selectedPlanet.size} · {selectedPlanet.environment}</p>
-              <p class="unowned-label">Uncolonized</p>
+              {#if selectedPlanet.owner_id === null}
+                <p class="unowned-label">Uncolonized</p>
+              {:else}
+                {@const owner = $opponents.find((o) => o.id === selectedPlanet.owner_id)}
+                <p class="unowned-label">{owner ? `Owned by ${owner.name}` : `Owned by Player ${selectedPlanet.owner_id}`}</p>
+              {/if}
             </div>
           {/if}
         {:else if selectedStar !== null}

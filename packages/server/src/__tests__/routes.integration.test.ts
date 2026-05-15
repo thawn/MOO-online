@@ -165,8 +165,9 @@ describe('POST /api/store_user_input', () => {
       method: 'POST',
       url: '/api/store_user_input',
       payload: {
+        currentPlayer: 1,
         planets: {
-          [planetId]: { researchResources: 30, industryResources: 70 },
+          [planetId]: { name: 'Renamed Planet', focus: 'researchResources' },
         },
       },
     });
@@ -177,8 +178,8 @@ describe('POST /api/store_user_input', () => {
 
     // Verify the DB was actually updated
     const [updated] = await PlanetsRepo.getAll();
-    expect(updated.researchResources).toBe(30);
-    expect(updated.industryResources).toBe(70);
+    expect(updated.name).toBe('Renamed Planet');
+    expect(updated.focus).toBe('researchResources');
   });
 
   it('silently ignores non-writable columns', async () => {
@@ -186,13 +187,14 @@ describe('POST /api/store_user_input', () => {
       method: 'POST',
       url: '/api/store_user_input',
       payload: {
+        currentPlayer: 1,
         planets: {
-          [planetId]: { max_pop: 999, researchResources: 10 },
+          [planetId]: { max_pop: 999, focus: 'ecoResources' },
         },
       },
     });
     expect(res.statusCode).toBe(200);
-    // max_pop is not in USER_WRITABLE_COLUMNS — only researchResources counted
+    // max_pop is not in USER_WRITABLE_COLUMNS — only focus counted
     expect(res.json().data).toBe(1);
     const [p] = await PlanetsRepo.getAll();
     expect(p.max_pop).toBeCloseTo(9.6); // unchanged
@@ -202,7 +204,7 @@ describe('POST /api/store_user_input', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/store_user_input',
-      payload: { unknownTable: { 1: { foo: 'bar' } } },
+      payload: { currentPlayer: 1, unknownTable: { 1: { foo: 'bar' } } },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toBe(0);
@@ -214,6 +216,7 @@ describe('POST /api/store_user_input', () => {
       method: 'POST',
       url: '/api/store_user_input',
       payload: {
+        currentPlayer: 1,
         stars: { [star.id]: { name: 'Renamed' } },
       },
     });
@@ -221,6 +224,35 @@ describe('POST /api/store_user_input', () => {
     expect(res.json().data).toBe(1);
     const stars = await StarsRepo.getAll();
     expect(stars[0].name).toBe('Renamed');
+  });
+
+  it('rejects planet updates for a different player', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 2,
+        planets: {
+          [planetId]: { researchResources: 10 },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects partial slider updates that would make slider sum invalid', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: { industryResources: 99 },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('must sum to 100');
   });
 });
 
@@ -303,6 +335,7 @@ describe('slider values are honoured by next_turn (regression)', () => {
       method: 'POST',
       url: '/api/store_user_input',
       payload: {
+        currentPlayer: 1,
         planets: {
           [planetId]: {
             shipResources:     0,
@@ -353,6 +386,7 @@ describe('slider values are honoured by next_turn (regression)', () => {
       method: 'POST',
       url: '/api/store_user_input',
       payload: {
+        currentPlayer: 1,
         planets: {
           [planetId]: {
             shipResources:     0,

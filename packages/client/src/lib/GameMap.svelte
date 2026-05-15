@@ -40,6 +40,13 @@
     dispatch('selectStar', { starId });
   }
 
+  function handleStarKeydown(event: KeyboardEvent, starId: number) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      handleStarClick(starId);
+    }
+  }
+
   // ── Pan / zoom ────────────────────────────────────────────────────────────
 
   // viewBox state: origin (vx, vy) and viewport width (vw) in SVG-space units.
@@ -148,12 +155,13 @@
       {@const planets = planetsByStar[star.id] ?? []}
       {@const hasOwned = planets.some((p) => p.owner_id !== null)}
 
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-interactive-supports-focus -->
       <g
         class="star-group"
         role="button"
+        tabindex="0"
+        aria-label={`Select star ${star.name}`}
         on:click|stopPropagation={() => handleStarClick(star.id)}
+        on:keydown={(event) => handleStarKeydown(event, star.id)}
       >
         {#if hasOwned}
           <circle cx={cx} cy={cy} r="10" fill={color} opacity="0.2" />

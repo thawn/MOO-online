@@ -66,21 +66,47 @@ export async function userInputRoute(app: FastifyInstance) {
       for (const table of tables) {
         if (!(table in USER_WRITABLE_COLUMNS)) continue;
 
-        const rows = (body as Record<string, unknown>)[table];
+        const rows = body[table];
         if (!rows || typeof rows !== 'object') continue;
 
         for (const [idStr, updates] of Object.entries(rows as Record<string, Record<string, unknown>>)) {
           const id = parseInt(idStr, 10);
           if (isNaN(id)) continue;
 
-          // Validate slider sum if all 5 sliders are present for this planet
+          const updateRecord = updates as Record<string, unknown>;
+
+          // Validate resulting slider sum for planet updates (even partial slider payloads).
           if (table === 'planets') {
-            const incomingSliders = SLIDER_KEYS.filter((k) => k in (updates as Record<string, unknown>));
-            if (incomingSliders.length === SLIDER_KEYS.length) {
-              const sum = incomingSliders.reduce(
-                (acc, k) => acc + Number((updates as Record<string, unknown>)[k]),
-                0,
-              );
+            const hasSliderUpdate = SLIDER_KEYS.some((k) => k in updateRecord);
+            if (hasSliderUpdate) {
+              const existingPlanet = await PlanetsRepo.getById(id);
+              if (!existingPlanet) {
+                return reply.status(404).send({ message: `Planet ${id} not found` });
+              }
+              if (existingPlanet.owner_id !== currentPlayer) {
+                return reply.status(403).send({
+                  message: `Planet ${id} does not belong to player ${currentPlayer}`,
+                });
+              }
+
+              const candidateSliders: Record<string, number> = {
+                shipResources: existingPlanet.shipResources,
+                defenseResources: existingPlanet.defenseResources,
+                industryResources: existingPlanet.industryResources,
+                ecoResources: existingPlanet.ecoResources,
+                researchResources: existingPlanet.researchResources,
+              };
+
+              for (const key of SLIDER_KEYS) {
+                if (key in updateRecord) {
+                  const value = updateRecord[key];
+                  const err = validateSliderValue(key, value);
+                  if (err) return reply.status(400).send({ message: err });
+                  candidateSliders[key] = value as number;
+                }
+              }
+
+              const sum = SLIDER_KEYS.reduce((acc, key) => acc + candidateSliders[key], 0);
               if (Math.abs(sum - 100) > 0.01) {
                 return reply.status(400).send({
                   message: `Slider values for planet ${id} must sum to 100 (got ${sum.toFixed(4)})`,
@@ -89,7 +115,7 @@ export async function userInputRoute(app: FastifyInstance) {
             }
           }
 
-          for (const [col, value] of Object.entries(updates as Record<string, unknown>)) {
+          for (const [col, value] of Object.entries(updateRecord)) {
             if (!isWritableColumn(table, col)) continue;
 
             // Validate slider values

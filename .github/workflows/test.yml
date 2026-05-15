@@ -6,6 +6,7 @@ on:
     paths:
       - 'packages/shared/**'
       - 'packages/server/**'
+      - 'packages/client/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/test.yml'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'packages/shared/**'
       - 'packages/server/**'
+      - 'packages/client/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/test.yml'
@@ -38,3 +40,6 @@ jobs:
 
       - name: Test server
         run: npm run test -w packages/server
+
+      - name: Test client
+        run: npm run test -w packages/client

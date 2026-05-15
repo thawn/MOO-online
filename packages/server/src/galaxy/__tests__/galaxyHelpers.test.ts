@@ -96,10 +96,10 @@ describe('getWeightedProbability', () => {
   });
 
   it('uses prob_old when age is "old"', () => {
-    // blackhole has prob_old=0, so probability must be 0
+    // blackhole has prob_old > 0 in seeded data, so probability should be > 0
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const p = getWeightedProbability('blackhole', 128, 0, 0, 'old');
-    expect(p).toBe(0);
+    expect(p).toBeGreaterThan(0);
     spy.mockRestore();
   });
 });
@@ -214,7 +214,7 @@ describe('assignRandomSpecials', () => {
   });
 
   it('high industry bonus skews toward rich/ultra-rich specials', () => {
-    // neutron: industry_bonus=30; red-dwarf: industry_bonus=-20
+    // neutron: industry_bonus=30; red-dwarf: industry_bonus=-10
     // Run many trials and count industry specials
     const industrySpecials = PLANET_SPECIALS
       .filter((s) => s.applied_to === 'industry' && s.bonus_factor > 1)

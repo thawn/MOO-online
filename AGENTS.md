@@ -80,7 +80,7 @@ All endpoints accept and return JSON. `currentPlayer` is an integer — there is
 | `config/userWritableColumns.ts` | `USER_WRITABLE_COLUMNS` whitelist + `isWritableColumn()` |
 | `game/planetStats.ts` | `calculatePlanetStats()` — pure, never stored |
 | `game/populationGrowth.ts` | `calculatePopulationGrowth()` — logistic model |
-| `game/sliders.ts` | `ensureSliderSum`, `adjustSliders`, `autoAdjustSliders` |
+| `game/sliders.ts` | `ensureSliderSum`, `applySliderChange`, `transferFocus`, lock helpers |
 | `game/turnSimulation.ts` | `applyTurnToPlanet()`, `applyTurnForPlayer()` |
 
 ### `packages/server/src/`

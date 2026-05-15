@@ -49,6 +49,17 @@ export const PlanetsRepo = {
     return rows as Planet[];
   },
 
+  async getById(id: number): Promise<Planet | null> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
+              industry, population, defense, pollution, focus, lockedSliders,
+              shipResources, defenseResources, industryResources, ecoResources, researchResources
+       FROM planets WHERE id = ?`,
+      [id],
+    );
+    return (rows[0] as Planet | undefined) ?? null;
+  },
+
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM planets');
     await resetAutoIncrement('planets');
