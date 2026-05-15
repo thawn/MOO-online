@@ -120,15 +120,6 @@ export function getWeightedProbability(
 export function getRandomPlanetProps(
   starType: string,
   planetNo: number,
-  starTypes?: StarTypesMap,
-): {
-  environment: string;
-  size: string;
-  max_pop: number;
-}
-export function getRandomPlanetProps(
-  starType: string,
-  planetNo: number,
   starTypes: StarTypesMap = STAR_TYPES,
 ): {
   environment: string;

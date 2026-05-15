@@ -190,6 +190,27 @@ describe('getRandomPlanetProps', () => {
     expect(validEnvs).toContain(environment);
     expect(validSizes).toContain(size);
   });
+
+  it('uses provided star type bonuses when injected', () => {
+    const customStarTypes: StarTypesMap = {
+      custom: {
+        prob: 1,
+        prob_old: 1,
+        prob_young: 1,
+        industry_bonus: 0,
+        pop_growth_bonus: 0,
+        research_bonus: 0,
+        environment_bonus: -10000,
+        size_bonus: -10000,
+      },
+    };
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(1);
+    const props = getRandomPlanetProps('custom', 0, customStarTypes);
+    expect(props.environment).toBe('radiated');
+    expect(props.size).toBe('tiny');
+    expect(props.max_pop).toBe(1);
+    spy.mockRestore();
+  });
 });
 
 // ---- assignRandomSpecials ----
@@ -249,6 +270,26 @@ describe('assignRandomSpecials', () => {
       if (r2.split(',').some((s) => industrySpecials.includes(s))) richRedDwarf++;
     }
     expect(richNeutron).toBeGreaterThan(richRedDwarf);
+  });
+
+  it('uses provided star type bonuses when injected', () => {
+    const customStarTypes: StarTypesMap = {
+      custom: {
+        prob: 1,
+        prob_old: 1,
+        prob_young: 1,
+        industry_bonus: 10000,
+        pop_growth_bonus: -10000,
+        research_bonus: -10000,
+        environment_bonus: 0,
+        size_bonus: 0,
+      },
+    };
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(1);
+    const result = assignRandomSpecials('custom', customStarTypes);
+    expect(result.split(',')).toContain('ultra-rich');
+    expect(result.split(',')).toContain('hostile');
+    spy.mockRestore();
   });
 });
 

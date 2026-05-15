@@ -1,12 +1,14 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../db/connection.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import type { Star } from '@mooo/shared';
 import {
+  type StarTypeData,
   type StarTypesMap,
   randInt,
   getWeightedProbability,
@@ -19,6 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Resolve relative to repo root (packages/server/src/galaxy/ → ../../../../assets/...)
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const DEFAULT_MAP = path.join(REPO_ROOT, 'assets', 'images', 'galaxy_maps', 'm101_probability_map.png');
+type StarTypeRow = { type: string } & StarTypeData & RowDataPacket;
 
 // ---- Main generator ----
 
@@ -59,23 +62,13 @@ export async function generateGalaxy(
   const ymax = (imageData?.height ?? 100) - starMargin;
 
   // Load star names from DB
-  const [nameRows] = await pool.execute<Array<{ name: string } & import('mysql2').RowDataPacket>>(
+  const [nameRows] = await pool.execute<Array<{ name: string } & RowDataPacket>>(
     'SELECT name FROM star_names',
   );
   const starNamePool = nameRows.map((r) => r.name);
   const usedNameCounts: Record<string, number> = {};
 
-  const [typeRows] = await pool.execute<Array<({
-    type: string;
-    prob: number;
-    prob_old: number;
-    prob_young: number;
-    industry_bonus: number;
-    pop_growth_bonus: number;
-    research_bonus: number;
-    environment_bonus: number;
-    size_bonus: number;
-  }) & import('mysql2').RowDataPacket>>(
+  const [typeRows] = await pool.execute<Array<StarTypeRow>>(
     `SELECT type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus
      FROM star_types`,
   );
