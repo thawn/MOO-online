@@ -102,13 +102,13 @@ test.describe('Star selection', () => {
   test('clicking a star that has an owned planet shows planet tabs', async ({ page }) => {
     // Find a star that has an owned planet by clicking stars until we find one
     // with tabs. Stars live inside an SVG with a custom coordinate system; some
-    // may fall outside the scrollable viewport — use force:true.
+    // may fall outside the viewport — use dispatchEvent to avoid coordinate checks.
     const starGroups = page.locator('g.star-group');
     const count = await starGroups.count();
     let foundTab = false;
 
     for (let i = 0; i < count; i++) {
-      await starGroups.nth(i).click({ force: true });
+      await starGroups.nth(i).dispatchEvent('click');
       const tabs = page.locator('button.planet-tab');
       if (await tabs.count() > 0) {
         foundTab = true;
@@ -124,7 +124,7 @@ test.describe('Star selection', () => {
     const count = await starGroups.count();
 
     for (let i = 0; i < count; i++) {
-      await starGroups.nth(i).click({ force: true });
+      await starGroups.nth(i).dispatchEvent('click');
       const tabs = page.locator('button.planet-tab');
       if (await tabs.count() > 0) {
         // Tab should contain a non-empty text string
@@ -140,10 +140,10 @@ test.describe('Star selection', () => {
     const count = await starGroups.count();
 
     // Stars live inside an SVG with a custom coordinate system; some may fall
-    // outside the scrollable viewport. Use force:true so Playwright dispatches
-    // the pointer event regardless of viewport clipping.
+    // outside the viewport. Use dispatchEvent so the click fires regardless of
+    // the element's position relative to the browser viewport.
     for (let i = 0; i < count; i++) {
-      await starGroups.nth(i).click({ force: true });
+      await starGroups.nth(i).dispatchEvent('click');
       const tabs = page.locator('button.planet-tab');
       if (await tabs.count() > 0) {
         await tabs.first().click();
@@ -196,5 +196,45 @@ test.describe('End Turn', () => {
 
     const starGroups = page.locator('g.star-group');
     expect(await starGroups.count()).toBeGreaterThan(0);
+  });
+
+  test('planet stats update after End Turn (regression: stale selectedPlanet)', async ({ page }) => {
+    // Find a star with an owned planet and open its planet panel.
+    // Use dispatchEvent to click SVG elements — Playwright's coordinate-based
+    // click can fail for SVG nodes whose bounding box is outside the viewport.
+    const starGroups = page.locator('g.star-group');
+    await expect(starGroups.first()).toBeVisible({ timeout: 15_000 });
+    const count = await starGroups.count();
+    let foundPlanet = false;
+
+    for (let i = 0; i < count; i++) {
+      await starGroups.nth(i).dispatchEvent('click');
+      const tabs = page.locator('button.planet-tab');
+      if (await tabs.count() > 0) {
+        await tabs.first().click();
+        const panel = page.locator('.planet-panel');
+        if (await panel.count() > 0) {
+          foundPlanet = true;
+          break;
+        }
+      }
+    }
+
+    expect(foundPlanet).toBe(true);
+
+    // Read population before end turn (format: "X.X / Y.Y")
+    const popValue = page.locator('.planet-panel .stat').filter({ hasText: 'Population' }).locator('.value');
+    const popBefore = await popValue.textContent();
+
+    // End turn
+    await page.getByRole('button', { name: 'End Turn' }).click();
+    await waitForReady(page);
+
+    // The planet panel should still be visible (star and planet remain selected)
+    await expect(page.locator('.planet-panel')).toBeVisible();
+
+    // Population should have changed (grown) — the panel must show fresh data
+    const popAfter = await popValue.textContent();
+    expect(popAfter).not.toBe(popBefore);
   });
 });

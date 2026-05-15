@@ -140,22 +140,38 @@ test.describe('POST /api/store_user_input', () => {
   test('updates writable slider columns and reports affected count', async ({ request }) => {
     const res = await request.post(`${API}/api/store_user_input`, {
       data: {
+        currentPlayer: 1,
         planets: {
-          [planetId]: { researchResources: 30, industryResources: 70 },
+          [planetId]: {
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 70,
+            ecoResources:      0,
+            researchResources: 30,
+          },
         },
       },
     });
     expect(res.status()).toBe(200);
     const body = await res.json();
-    // 2 columns updated
-    expect(body.data).toBe(2);
-    expect(body.message).toMatch(/2/);
+    // 5 columns updated
+    expect(body.data).toBe(5);
+    expect(body.message).toMatch(/5/);
   });
 
   test('slider changes are visible in subsequent get_player_game_data', async ({ request }) => {
     await request.post(`${API}/api/store_user_input`, {
       data: {
-        planets: { [planetId]: { researchResources: 40, industryResources: 60 } },
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 60,
+            ecoResources:      0,
+            researchResources: 40,
+          },
+        },
       },
     });
     const res = await request.post(`${API}/api/get_player_game_data`, {
@@ -170,18 +186,28 @@ test.describe('POST /api/store_user_input', () => {
   test('ignores non-writable columns and reports only writable count', async ({ request }) => {
     const res = await request.post(`${API}/api/store_user_input`, {
       data: {
-        planets: { [planetId]: { max_pop: 999, researchResources: 10 } },
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            max_pop: 999,
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 90,
+            ecoResources:      0,
+            researchResources: 10,
+          },
+        },
       },
     });
     expect(res.status()).toBe(200);
     const body = await res.json();
-    // max_pop is not writable — only researchResources counted
-    expect(body.data).toBe(1);
+    // max_pop is not writable — only the 5 slider columns counted
+    expect(body.data).toBe(5);
   });
 
   test('returns 0 when no known tables are in the payload', async ({ request }) => {
     const res = await request.post(`${API}/api/store_user_input`, {
-      data: { unknownTable: { 1: { foo: 'bar' } } },
+      data: { currentPlayer: 1, unknownTable: { 1: { foo: 'bar' } } },
     });
     expect(res.status()).toBe(200);
     expect((await res.json()).data).toBe(0);
@@ -253,6 +279,7 @@ test.describe('Full game flow', () => {
     // 2. Set 100% research, everything else 0
     await request.post(`${API}/api/store_user_input`, {
       data: {
+        currentPlayer: 1,
         planets: {
           [planetId]: {
             shipResources:     0,
