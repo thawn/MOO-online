@@ -19,10 +19,15 @@ function createGameStore() {
       set(data);
     },
 
-    async newGalaxy(numStars: number, numPlayers: number, currentPlayer: number) {
+    async newGalaxy(
+      numStars: number,
+      numPlayers: number,
+      currentPlayer: number,
+      speciesNames?: string[],
+    ) {
       clearPendingInput();
       clearSelectedPlanets();
-      const data = await api.newGalaxy(numStars, numPlayers, currentPlayer);
+      const data = await api.newGalaxy(numStars, numPlayers, currentPlayer, speciesNames);
       const playerId = Number(Object.keys(data.players.player)[0]);
       if (!isNaN(playerId)) {
         currentPlayerId.set(playerId);
@@ -63,6 +68,7 @@ export const currentPlayerData = derived(gameStore, ($g) => {
 export const opponents = derived(gameStore, ($g) =>
   Object.values($g?.players.opponents ?? {}),
 );
+export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: [], planetSpecials: [] });
 
 // ---- Current player ID store (persisted across reloads) ----
 

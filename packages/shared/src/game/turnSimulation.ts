@@ -1,6 +1,6 @@
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
-import { calculatePlanetStats } from './planetStats.js';
+import { calculatePlanetStats, type PlanetSpecialBonus } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
 import { ensureSliderSum } from './sliders.js';
 
@@ -18,10 +18,11 @@ export interface TurnProduction {
 export function applyTurnToPlanet(
   planet: Planet,
   player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
 ): { planet: Planet; research: number } {
   ensureSliderSum(planet);
 
-  const stats = calculatePlanetStats(planet, player);
+  const stats = calculatePlanetStats(planet, player, planetSpecials);
   let p = { ...planet };
 
   // Defense accumulation
@@ -91,12 +92,13 @@ export function applyTurnToPlanet(
 export function applyTurnForPlayer(
   planets: Planet[],
   player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
 ): { planets: Planet[]; production: TurnProduction } {
   let totalResearch = 0;
   const updatedPlanets: Planet[] = [];
 
   for (const planet of planets) {
-    const { planet: updated, research } = applyTurnToPlanet(planet, player);
+    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials);
     updatedPlanets.push(updated);
     totalResearch += research;
   }

@@ -7,6 +7,7 @@
     exploredPlanets,
     currentPlayerData,
     opponents,
+    gameConfig,
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
@@ -19,6 +20,8 @@
   let loading = $state(false);
   let error = $state('');
   let selectedStar = $state<number | null>(null);
+  let selectedSpeciesP1 = $state('');
+  let selectedSpeciesP2 = $state('');
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
 
@@ -26,13 +29,17 @@
     loading = true;
     try {
       await gameStore.load($currentPlayerId);
+      if ($gameConfig.species.length > 0 && !selectedSpeciesP1) {
+        selectedSpeciesP1 = $gameConfig.species[0];
+        selectedSpeciesP2 = $gameConfig.species[0];
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // No players in DB yet (fresh install) — generate a new galaxy automatically.
       // Only auto-initialize for a clear not-found response, not for generic server errors.
       if (msg.includes('not found') || msg.includes('404')) {
         try {
-          await gameStore.newGalaxy(50, 2, 1);
+          await gameStore.newGalaxy(50, 2, 1, undefined);
         } catch (e2) {
           error = e2 instanceof Error ? e2.message : String(e2);
         }
@@ -66,7 +73,9 @@
     loading = true;
     error = '';
     try {
-      await gameStore.newGalaxy(50, 2, $currentPlayerId);
+      const speciesNames =
+        selectedSpeciesP1 && selectedSpeciesP2 ? [selectedSpeciesP1, selectedSpeciesP2] : undefined;
+      await gameStore.newGalaxy(50, 2, $currentPlayerId, speciesNames);
       selectedStar = null;
       selectedPlanetId = null;
     } catch (e) {
@@ -99,6 +108,13 @@
       ? (starPlanets.find((p) => p.id === selectedPlanetId) ?? null)
       : null
   );
+
+  $effect(() => {
+    if ($gameConfig.species.length > 0 && !selectedSpeciesP1) {
+      selectedSpeciesP1 = $gameConfig.species[0];
+      selectedSpeciesP2 = $gameConfig.species[0];
+    }
+  });
 </script>
 
 <main>
@@ -107,6 +123,24 @@
     <div class="header-controls">
       <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
       <div class="buttons">
+        {#if $gameConfig.species.length > 0}
+          <label>
+            P1 Species
+            <select bind:value={selectedSpeciesP1}>
+              {#each $gameConfig.species as species}
+                <option value={species}>{species}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            P2 Species
+            <select bind:value={selectedSpeciesP2}>
+              {#each $gameConfig.species as species}
+                <option value={species}>{species}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
         <button onclick={handleNewGalaxy} disabled={loading}>New Galaxy</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn
@@ -148,7 +182,11 @@
           </div>
 
           {#if selectedPlanet && $currentPlayerData && selectedPlanet.owner_id === $currentPlayerId}
-            <PlanetPanel planet={selectedPlanet} player={$currentPlayerData} />
+            <PlanetPanel
+              planet={selectedPlanet}
+              player={$currentPlayerData}
+              planetSpecials={$gameConfig.planetSpecials}
+            />
           {:else if selectedPlanet}
             <div class="unowned-planet">
               <strong>{selectedPlanet.name}</strong>

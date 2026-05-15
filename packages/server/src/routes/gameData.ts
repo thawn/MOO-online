@@ -10,7 +10,7 @@ export async function gameDataRoute(app: FastifyInstance) {
     }
     const { currentPlayer } = request.body;
 
-    if (!currentPlayer) {
+    if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 

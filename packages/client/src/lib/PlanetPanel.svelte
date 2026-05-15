@@ -1,10 +1,28 @@
 <script lang="ts">
-  import type { PlanetWithStats, Player } from '@mooo/shared';
-  import { calculatePlanetStats, applySliderChange, parseLockedSliders, serializeLockedSliders, computeMinEcoPct, transferFocus } from '@mooo/shared';
+  import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
+  import {
+    calculatePlanetStats,
+    applySliderChange,
+    parseLockedSliders,
+    serializeLockedSliders,
+    computeMinEcoPct,
+    transferFocus,
+    validateSliderValue,
+    validateLockedSliders,
+    ensureSliderSum,
+  } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
 
-  let { planet, player }: { planet: PlanetWithStats; player: Player } = $props();
+  let {
+    planet,
+    player,
+    planetSpecials,
+  }: {
+    planet: PlanetWithStats;
+    player: Player;
+    planetSpecials: PlanetSpecialBonus[];
+  } = $props();
 
   const SLIDER_KEYS: SliderKey[] = [
     'shipResources',
@@ -63,6 +81,7 @@
   const projectedStats = $derived(calculatePlanetStats(
     { ...planet, ...sliders },
     player,
+    planetSpecials,
   ));
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
@@ -71,7 +90,14 @@
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
 
   function handleSliderChange(key: SliderKey, rawValue: number) {
+    const valueError = validateSliderValue(key, rawValue);
+    if (valueError) return;
     sliders = applySliderChange(sliders, key, rawValue, focus, locked);
+    try {
+      ensureSliderSum(sliders);
+    } catch {
+      return;
+    }
 
     // Queue all slider values — normalization may have changed any of them
     for (const k of SLIDER_KEYS) {
@@ -104,7 +130,10 @@
     } else {
       locked.add(key);
     }
-    queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
+    const serialized = serializeLockedSliders(locked);
+    if (!validateLockedSliders(serialized)) {
+      queuePlanetUpdate(planet.id, 'lockedSliders', serialized);
+    }
   }
 
 </script>

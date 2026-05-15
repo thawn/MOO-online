@@ -20,8 +20,18 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  newGalaxy(numStars: number, numPlayers: number, currentPlayer: number): Promise<GameStateResponse> {
-    return post('/new_galaxy', { num_stars: numStars, num_players: numPlayers, currentPlayer });
+  newGalaxy(
+    numStars: number,
+    numPlayers: number,
+    currentPlayer: number,
+    speciesNames?: string[],
+  ): Promise<GameStateResponse> {
+    return post('/new_galaxy', {
+      num_stars: numStars,
+      num_players: numPlayers,
+      currentPlayer,
+      species_names: speciesNames,
+    });
   },
 
   getPlayerGameData(currentPlayer: number): Promise<GameStateResponse> {

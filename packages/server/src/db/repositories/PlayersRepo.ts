@@ -58,24 +58,36 @@ export const PlayersRepo = {
     await resetAutoIncrement('players');
   },
 
-  async createPlayers(numPlayers: number): Promise<Player[]> {
+  async createPlayers(numPlayers: number, speciesNames?: string[]): Promise<Player[]> {
     await PlayersRepo.deleteAll();
+
+    const [speciesRows] = await pool.execute<RowDataPacket[]>(
+      'SELECT name FROM species ORDER BY id',
+    );
+    const availableSpecies = speciesRows.map((row) => String((row as Record<string, unknown>).name));
+    if (availableSpecies.length === 0) {
+      throw new Error('createPlayers: no species found');
+    }
 
     for (let i = 0; i < numPlayers; i++) {
       const name = `Player ${i + 1}`;
       const color = userColor(name);
-      await pool.execute<ResultSetHeader>(
+      const selectedSpecies = speciesNames?.[i] ?? availableSpecies[0];
+      const [result] = await pool.execute<ResultSetHeader>(
         `INSERT INTO players (
            name, color, species, homeworld_name, optimal_env,
            gdp, research, industry_per_capita, pop_growth, waste,
            additional_pop_cost, industry_cost, waste_cost, defense_cost
          )
          SELECT ?, ?, name, homeworld_name, optimal_env,
-           gdp, research, industry_per_capita, pop_growth, waste,
-           additional_pop_cost, industry_cost, waste_cost, defense_cost
-         FROM species WHERE name LIKE 'Human' LIMIT 1`,
-        [name, color],
+            gdp, research, industry_per_capita, pop_growth, waste,
+            additional_pop_cost, industry_cost, waste_cost, defense_cost
+         FROM species WHERE name LIKE ? LIMIT 1`,
+        [name, color, selectedSpecies],
       );
+      if (result.affectedRows === 0) {
+        throw new Error(`createPlayers: species '${selectedSpecies}' not found`);
+      }
     }
 
     return PlayersRepo.getAll();

@@ -257,7 +257,7 @@ describe('PlayersRepo', () => {
     expect(await PlayersRepo.getAll()).toHaveLength(0);
   });
 
-  it('createPlayers inserts N players derived from Human species', async () => {
+  it('createPlayers inserts N players derived from the first available species by default', async () => {
     const players = await PlayersRepo.createPlayers(2);
     expect(players).toHaveLength(2);
     expect(players[0].name).toBe('Player 1');
@@ -265,6 +265,25 @@ describe('PlayersRepo', () => {
     expect(players[0].species).toBe('Human');
     expect(players[0].gdp).toBe(1);
     expect(players[0].pop_growth).toBeCloseTo(0.07);
+  });
+
+  it('createPlayers uses explicitly provided species names', async () => {
+    currentPool._db
+      .prepare(
+        `INSERT OR IGNORE INTO species
+           (name, description, homeworld_name, optimal_env,
+            gdp, research, industry_per_capita, pop_growth, waste,
+            industry_cost, additional_pop_cost, waste_cost, defense_cost,
+            planet_size, planet_special, planet_start_pop, planet_start_industry)
+         VALUES
+           ('Klackon', 'Test species', 'Klak', 'arid',
+            1.1, 0.8, 9, 0.09, 1.2, 10, 200, 0.5, 1000, 'small', 'none', 2, 20)`,
+      )
+      .run();
+
+    const players = await PlayersRepo.createPlayers(2, ['Human', 'Klackon']);
+    expect(players[0].species).toBe('Human');
+    expect(players[1].species).toBe('Klackon');
   });
 
   it('createPlayers clears previous players', async () => {

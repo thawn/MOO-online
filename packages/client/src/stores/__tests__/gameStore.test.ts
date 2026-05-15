@@ -91,6 +91,7 @@ function makeGameState(
     stars: [],
     planets: { owned: ownedMap, explored: exploredMap },
     players: { player: { '1': BASE_PLAYER }, opponents: {} },
+    config: { species: ['Human'], planetSpecials: [] },
   };
 }
 

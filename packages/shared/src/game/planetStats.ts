@@ -1,31 +1,24 @@
 import type { Planet, PlanetStats } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 
-/**
- * Planet specials data — mirrors the planet_specials DB table.
- * Keyed by special name; contains the bonus_factor and the attribute it applies to.
- */
-const PLANET_SPECIALS: Record<
-  string,
-  { bonus_factor: number; applied_to: 'industry' | 'research' | 'pop_growth' }
-> = {
-  'ultra-poor': { bonus_factor: 0.33, applied_to: 'industry' },
-  poor:         { bonus_factor: 0.66, applied_to: 'industry' },
-  rich:         { bonus_factor: 2,    applied_to: 'industry' },
-  'ultra-rich': { bonus_factor: 3,    applied_to: 'industry' },
-  artifacts:    { bonus_factor: 2,    applied_to: 'research' },
-  orion:        { bonus_factor: 4,    applied_to: 'research' },
-  hostile:      { bonus_factor: 0.5,  applied_to: 'pop_growth' },
-  fertile:      { bonus_factor: 1.5,  applied_to: 'pop_growth' },
-  gaia:         { bonus_factor: 2,    applied_to: 'pop_growth' },
-};
+export type PlanetSpecialAppliedTo = 'industry' | 'research' | 'pop_growth';
+
+export interface PlanetSpecialBonus {
+  special: string;
+  bonus_factor: number;
+  applied_to: PlanetSpecialAppliedTo;
+}
 
 /**
  * Calculate the current stats for a planet.
  * Pure function — no DB access, no side effects.
  * Replaces PHP Planets::calculate_planet_stats() and the stored stats JSON column.
  */
-export function calculatePlanetStats(planet: Planet, player: Player): PlanetStats {
+export function calculatePlanetStats(
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+): PlanetStats {
   const useable_industry = Math.min(
     planet.industry,
     player.industry_per_capita * planet.population,
@@ -40,10 +33,14 @@ export function calculatePlanetStats(planet: Planet, player: Player): PlanetStat
     pop_growth: player.pop_growth,
   };
 
+  const specialsMap = Object.fromEntries(
+    planetSpecials.map((s) => [s.special, { bonus_factor: s.bonus_factor, applied_to: s.applied_to }]),
+  ) as Record<string, { bonus_factor: number; applied_to: PlanetSpecialAppliedTo }>;
+
   // Apply special resource modifiers
   const specials = planet.special.split(',').map((s) => s.trim());
   for (const special of specials) {
-    const def = PLANET_SPECIALS[special];
+    const def = specialsMap[special];
     if (def) {
       bonus[def.applied_to] *= def.bonus_factor;
     }

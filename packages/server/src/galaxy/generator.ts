@@ -3,13 +3,12 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../db/connection.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import type { Star } from '@mooo/shared';
 import {
-  type StarTypeData,
-  type StarTypesMap,
   randInt,
   getWeightedProbability,
   getRandomPlanetProps,
@@ -21,13 +20,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Resolve relative to repo root (packages/server/src/galaxy/ → ../../../../assets/...)
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const DEFAULT_MAP = path.join(REPO_ROOT, 'assets', 'images', 'galaxy_maps', 'm101_probability_map.png');
-type StarTypeRow = { type: string } & StarTypeData & RowDataPacket;
 
 // ---- Main generator ----
 
 export async function generateGalaxy(
   numStars = 50,
   numPlayers = 2,
+  speciesNames?: string[],
   mapFilename = DEFAULT_MAP,
   age = 'average',
 ): Promise<number> {
@@ -68,24 +67,12 @@ export async function generateGalaxy(
   const starNamePool = nameRows.map((r) => r.name);
   const usedNameCounts: Record<string, number> = {};
 
-  const [typeRows] = await pool.execute<Array<StarTypeRow>>(
-    `SELECT type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus
-     FROM star_types`,
-  );
-
-  const starTypes: StarTypesMap = typeRows.reduce<StarTypesMap>((acc, row) => {
-    acc[row.type] = {
-      prob: row.prob,
-      prob_old: row.prob_old,
-      prob_young: row.prob_young,
-      industry_bonus: row.industry_bonus,
-      pop_growth_bonus: row.pop_growth_bonus,
-      research_bonus: row.research_bonus,
-      environment_bonus: row.environment_bonus,
-      size_bonus: row.size_bonus,
-    };
-    return acc;
-  }, {});
+  const [starTypes, planetEnvironments, planetSizes, planetSpecials] = await Promise.all([
+    GameConfigRepo.getStarTypes(),
+    GameConfigRepo.getPlanetEnvironments(),
+    GameConfigRepo.getPlanetSizes(),
+    GameConfigRepo.getPlanetSpecials(),
+  ]);
   const starTypeKeys = Object.keys(starTypes);
   if (starTypeKeys.length === 0) {
     throw new Error('No star types found in database');
@@ -164,13 +151,13 @@ export async function generateGalaxy(
   for (const star of insertedStars) {
     const numPlanets = Math.floor((randInt(0, 6) + randInt(0, 6)) / 2);
     for (let i = 0; i < numPlanets; i++) {
-      const props = getRandomPlanetProps(star.type, i, starTypes);
+      const props = getRandomPlanetProps(star.type, i, starTypes, planetEnvironments, planetSizes);
       planetsToInsert.push({
         star_id: star.id,
         name: `${star.name} ${letters[i]}`,
         environment: props.environment,
         size: props.size,
-        special: assignRandomSpecials(star.type, starTypes),
+        special: assignRandomSpecials(star.type, starTypes, planetSpecials),
         max_pop: props.max_pop,
         owner_id: null,
         population: 0,
@@ -183,8 +170,8 @@ export async function generateGalaxy(
   await PlanetsRepo.insertMany(planetsToInsert);
 
   // --- Create players ---
-  const players = await PlayersRepo.createPlayers(numPlayers);
-  if (players.length === 0) throw new Error('No players were created — is the Human species missing from the database?');
+  const players = await PlayersRepo.createPlayers(numPlayers, speciesNames);
+  if (players.length === 0) throw new Error('No players were created — is the species table empty?');
 
   // --- Create homeworlds ---
   // Player i gets starting star i (the first numPlayers stars are yellow starting systems)

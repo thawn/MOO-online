@@ -114,6 +114,15 @@ describe('POST /api/get_player_game_data', () => {
     expect(res.json().message).toMatch(/currentPlayer/i);
   });
 
+  it('returns 400 when request body is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/body/i);
+  });
+
   it('returns game state for player 1', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -252,7 +261,7 @@ describe('POST /api/store_user_input', () => {
       },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toContain('must sum to 100');
+    expect(res.json().message).toContain('must be 100');
   });
 });
 
@@ -276,6 +285,15 @@ describe('POST /api/next_turn', () => {
       payload: {},
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('returns 400 when request body is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/body/i);
   });
 
   it('advances the turn and returns updated game state', async () => {
@@ -446,6 +464,15 @@ describe('POST /api/new_galaxy', () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it('returns 400 when request body is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/body/i);
+  });
+
   it('calls generateGalaxy and returns initial game state for player 1', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -453,10 +480,20 @@ describe('POST /api/new_galaxy', () => {
       payload: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     expect(res.statusCode).toBe(200);
-    expect(generateGalaxy).toHaveBeenCalledWith(10, 2);
+    expect(generateGalaxy).toHaveBeenCalledWith(10, 2, undefined);
     const body = res.json();
     expect(body.message).toBe('success');
     expect(body.stars).toHaveLength(2);
+  });
+
+  it('passes selected species names to generateGalaxy', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: { currentPlayer: 1, num_stars: 10, num_players: 2, species_names: ['Human', 'Human'] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(generateGalaxy).toHaveBeenCalledWith(10, 2, ['Human', 'Human']);
   });
 
   it('returns player 1 owned planet in response', async () => {

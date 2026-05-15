@@ -1,6 +1,7 @@
 import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
+import type { PlanetSpecialBonus } from '../game/planetStats.js';
 
 // ---- Request types ----
 
@@ -8,6 +9,7 @@ export interface NewGalaxyRequest {
   num_stars?: number;
   num_players?: number;
   currentPlayer: number;
+  species_names?: string[];
 }
 
 export interface GetPlayerGameDataRequest {
@@ -36,6 +38,10 @@ export interface GameStateResponse {
   players: {
     player: Record<string, Player>;
     opponents: Record<string, PlayerPublic>;
+  };
+  config: {
+    species: string[];
+    planetSpecials: PlanetSpecialBonus[];
   };
 }
 

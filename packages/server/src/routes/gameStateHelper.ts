@@ -1,6 +1,7 @@
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { calculatePlanetStats } from '@mooo/shared';
 import type { GameStateResponse, Planet, Player, PlanetWithStats } from '@mooo/shared';
 
@@ -9,11 +10,13 @@ import type { GameStateResponse, Planet, Player, PlanetWithStats } from '@mooo/s
  * Computes planet stats on the fly — never reads/writes a stats column.
  */
 export async function buildGameStateResponse(currentPlayerId: number): Promise<GameStateResponse> {
-  const [stars, playerData, ownedPlanets, exploredPlanets] = await Promise.all([
+  const [stars, playerData, ownedPlanets, exploredPlanets, planetSpecials, species] = await Promise.all([
     StarsRepo.getAll(),
     PlayersRepo.getKnownDataFor(currentPlayerId),
     PlanetsRepo.getByOwner(currentPlayerId),
     PlanetsRepo.getNotOwnedBy(currentPlayerId),
+    GameConfigRepo.getPlanetSpecialBonuses(),
+    GameConfigRepo.listSpeciesNames(),
   ]);
 
   // We need the current player's data to compute stats
@@ -23,7 +26,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
   for (const planet of ownedPlanets) {
     ownedWithStats[planet.id] = {
       ...planet,
-      stats: calculatePlanetStats(planet, currentPlayer),
+      stats: calculatePlanetStats(planet, currentPlayer, planetSpecials),
     };
   }
 
@@ -31,7 +34,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
   for (const planet of exploredPlanets) {
     exploredWithStats[planet.id] = {
       ...planet,
-      stats: calculatePlanetStats(planet, currentPlayer),
+      stats: calculatePlanetStats(planet, currentPlayer, planetSpecials),
     };
   }
 
@@ -43,5 +46,9 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
       explored: exploredWithStats,
     },
     players: playerData,
+    config: {
+      species,
+      planetSpecials,
+    },
   };
 }

@@ -1,10 +1,16 @@
 import type { FastifyInstance } from 'fastify';
-import { USER_WRITABLE_COLUMNS, isWritableColumn, SLIDER_KEYS } from '@mooo/shared';
+import {
+  USER_WRITABLE_COLUMNS,
+  isWritableColumn,
+  SLIDER_KEYS,
+  type Sliders,
+  validateLockedSliders,
+  validateSliderValue,
+  ensureSliderSum,
+} from '@mooo/shared';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import type { StoreUserInputRequest, StoreUserInputResponse, UserWritableTable } from '@mooo/shared';
-
-const VALID_SLIDER_KEYS = new Set<string>(SLIDER_KEYS);
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>([
   'shipResources',
@@ -13,36 +19,6 @@ const NUMERIC_SLIDER_COLUMNS = new Set<string>([
   'ecoResources',
   'researchResources',
 ]);
-
-/**
- * Validate the value of the lockedSliders column.
- * Returns an error message if invalid, or null if valid.
- */
-function validateLockedSliders(value: unknown): string | null {
-  if (typeof value !== 'string') return 'lockedSliders must be a string';
-  if (value === '') return null;
-  for (const token of value.split(',')) {
-    const key = token.trim();
-    if (!VALID_SLIDER_KEYS.has(key)) {
-      return `lockedSliders contains invalid key: "${key}"`;
-    }
-  }
-  return null;
-}
-
-/**
- * Validate a numeric slider value: must be a finite number in [0, 100].
- * Returns an error message if invalid, or null if valid.
- */
-function validateSliderValue(col: string, value: unknown): string | null {
-  if (typeof value !== 'number' || !isFinite(value)) {
-    return `${col} must be a finite number`;
-  }
-  if (value < 0 || value > 100) {
-    return `${col} must be between 0 and 100 (got ${value})`;
-  }
-  return null;
-}
 
 export async function userInputRoute(app: FastifyInstance) {
   app.post<{ Body: StoreUserInputRequest }>('/api/store_user_input', async (request, reply) => {
@@ -53,7 +29,7 @@ export async function userInputRoute(app: FastifyInstance) {
     }
 
     const { currentPlayer } = body;
-    if (!currentPlayer || typeof currentPlayer !== 'number') {
+    if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
@@ -89,7 +65,7 @@ export async function userInputRoute(app: FastifyInstance) {
                 });
               }
 
-              const candidateSliders: Record<string, number> = {
+              const candidateSliders: Sliders = {
                 shipResources: existingPlanet.shipResources,
                 defenseResources: existingPlanet.defenseResources,
                 industryResources: existingPlanet.industryResources,
@@ -106,10 +82,12 @@ export async function userInputRoute(app: FastifyInstance) {
                 }
               }
 
-              const sum = SLIDER_KEYS.reduce((acc, key) => acc + candidateSliders[key], 0);
-              if (Math.abs(sum - 100) > 0.01) {
+              try {
+                ensureSliderSum(candidateSliders);
+              } catch (err) {
+                const message = err instanceof Error ? err.message : 'Invalid slider allocation';
                 return reply.status(400).send({
-                  message: `Slider values for planet ${id} must sum to 100 (got ${sum.toFixed(4)})`,
+                  message: `Slider values for planet ${id} are invalid: ${message}`,
                 });
               }
             }
