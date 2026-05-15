@@ -38,3 +38,7 @@ docs/_api/
 
 # Generated MySQL init script (regenerate with: npm run generate:mysql-schema -w packages/server)
 packages/server/db/init-mysql.sql
+
+# Playwright test artifacts
+playwright-report/
+test-results/
