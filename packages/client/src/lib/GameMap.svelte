@@ -1,25 +1,31 @@
 <script lang="ts">
   import type { Star, PlanetWithStats } from '@mooo/shared';
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
     MAX_VW,
   } from './mapView.js';
 
-  export let stars: Star[] = [];
-  export let ownedPlanets: PlanetWithStats[] = [];
-  export let exploredPlanets: PlanetWithStats[] = [];
-
-  const dispatch = createEventDispatcher<{ selectStar: { starId: number } }>();
+  let {
+    stars = [],
+    ownedPlanets = [],
+    exploredPlanets = [],
+    onselectstar,
+  }: {
+    stars?: Star[];
+    ownedPlanets?: PlanetWithStats[];
+    exploredPlanets?: PlanetWithStats[];
+    onselectstar?: (starId: number) => void;
+  } = $props();
 
   // Build a lookup: starId → planets
-  $: planetsByStar = [...ownedPlanets, ...exploredPlanets].reduce(
+  const planetsByStar = $derived([...ownedPlanets, ...exploredPlanets].reduce(
     (acc, p) => {
       (acc[p.star_id] ??= []).push(p);
       return acc;
     },
     {} as Record<number, PlanetWithStats[]>,
-  );
+  ));
 
   const STAR_COLORS: Record<string, string> = {
     'red-dwarf': '#ff6666',
@@ -37,7 +43,7 @@
   }
 
   function handleStarClick(starId: number) {
-    dispatch('selectStar', { starId });
+    onselectstar?.(starId);
   }
 
   function handleStarKeydown(event: KeyboardEvent, starId: number) {
@@ -51,17 +57,17 @@
 
   // viewBox state: origin (vx, vy) and viewport width (vw) in SVG-space units.
   // vh is derived from vw and the actual rendered aspect ratio of the SVG element.
-  let vx = 0, vy = 0, vw = MAX_VW;
+  let vx = $state(0), vy = $state(0), vw = $state(MAX_VW);
 
   // Track the rendered size of the SVG element so we can derive vh
-  let svgWidth = 0;
-  let svgHeight = 0;
+  let svgWidth = $state(0);
+  let svgHeight = $state(0);
 
-  $: vh = deriveVh(vw, svgWidth, svgHeight);
-  $: viewBox = `${vx} ${vy} ${vw} ${vh}`;
+  const vh = $derived(deriveVh(vw, svgWidth, svgHeight));
+  const viewBox = $derived(`${vx} ${vy} ${vw} ${vh}`);
 
   // Drag state
-  let dragging = false;
+  let dragging = $state(false);
   let dragPending = false;  // pointer down but not yet committed to drag
   let pendingPointerId = -1;
   let dragStartX = 0;
@@ -123,7 +129,7 @@
 </script>
 
 <div class="map-container">
-  <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <svg
     bind:this={svgEl}
     viewBox={viewBox}
@@ -132,11 +138,11 @@
     class:grabbing={dragging}
     role="img"
     aria-label="Galaxy map"
-    on:pointerdown={onPointerDown}
-    on:pointermove={onPointerMove}
-    on:pointerup={onPointerUp}
-    on:pointercancel={onPointerUp}
-    on:wheel={onWheel}
+    onpointerdown={onPointerDown}
+    onpointermove={onPointerMove}
+    onpointerup={onPointerUp}
+    onpointercancel={onPointerUp}
+    onwheel={onWheel}
   >
     <!-- Background image -->
     <image
@@ -160,8 +166,8 @@
         role="button"
         tabindex="0"
         aria-label={`Select star ${star.name}`}
-        on:click|stopPropagation={() => handleStarClick(star.id)}
-        on:keydown={(event) => handleStarKeydown(event, star.id)}
+        onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
+        onkeydown={(event) => handleStarKeydown(event, star.id)}
       >
         {#if hasOwned}
           <circle cx={cx} cy={cy} r="10" fill={color} opacity="0.2" />

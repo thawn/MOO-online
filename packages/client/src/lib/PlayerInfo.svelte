@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { Player, PlayerPublic } from '@mooo/shared';
 
-  export let player: Player | null;
-  export let opponents: PlayerPublic[] = [];
+  let { player, opponents = [] }: { player: Player | null; opponents?: PlayerPublic[] } = $props();
 </script>
 
 <div class="player-info">

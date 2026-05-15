@@ -34,7 +34,6 @@ node_modules/
 # TypeScript build artifacts
 *.tsbuildinfo
 dist/
-lib/
 build/
 
 # Sphinx build output and TypeDoc-generated Markdown

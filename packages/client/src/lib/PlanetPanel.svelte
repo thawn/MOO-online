@@ -4,8 +4,7 @@
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
 
-  export let planet: PlanetWithStats;
-  export let player: Player;
+  let { planet, player }: { planet: PlanetWithStats; player: Player } = $props();
 
   const SLIDER_KEYS: SliderKey[] = [
     'shipResources',
@@ -27,47 +26,49 @@
   // Reset from props whenever the planet prop changes identity (e.g. switching
   // planets or receiving fresh server data after end turn), but NOT on every
   // reactive update — so user drag interactions are not clobbered.
-  let sliders: Record<SliderKey, number> = {
+  let sliders: Record<SliderKey, number> = $state({
     shipResources:     planet.shipResources,
     defenseResources:  planet.defenseResources,
     industryResources: planet.industryResources,
     ecoResources:      planet.ecoResources,
     researchResources: planet.researchResources,
-  };
+  });
   // Focus key: the slider that absorbs the remainder when another slider is moved.
-  let focus: SliderKey = (SLIDER_KEYS.includes(planet.focus as SliderKey)
+  let focus: SliderKey = $state(SLIDER_KEYS.includes(planet.focus as SliderKey)
     ? planet.focus as SliderKey
     : 'industryResources');
 
   // Locked keys: persisted server-side, stored as comma-separated string.
-  let locked: Set<SliderKey> = parseLockedSliders(planet.lockedSliders);
+  let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
 
   let _lastPlanet = planet;
-  $: if (planet !== _lastPlanet) {
-    _lastPlanet = planet;
-    sliders = {
-      shipResources:     planet.shipResources,
-      defenseResources:  planet.defenseResources,
-      industryResources: planet.industryResources,
-      ecoResources:      planet.ecoResources,
-      researchResources: planet.researchResources,
-    };
-    focus = (SLIDER_KEYS.includes(planet.focus as SliderKey)
-      ? planet.focus as SliderKey
-      : 'industryResources');
-    locked = parseLockedSliders(planet.lockedSliders);
-  }
+  $effect(() => {
+    if (planet !== _lastPlanet) {
+      _lastPlanet = planet;
+      sliders = {
+        shipResources:     planet.shipResources,
+        defenseResources:  planet.defenseResources,
+        industryResources: planet.industryResources,
+        ecoResources:      planet.ecoResources,
+        researchResources: planet.researchResources,
+      };
+      focus = (SLIDER_KEYS.includes(planet.focus as SliderKey)
+        ? planet.focus as SliderKey
+        : 'industryResources');
+      locked = parseLockedSliders(planet.lockedSliders);
+    }
+  });
 
   // Projected stats using the shared pure function — same logic as the server
-  $: projectedStats = calculatePlanetStats(
+  const projectedStats = $derived(calculatePlanetStats(
     { ...planet, ...sliders },
     player,
-  );
+  ));
 
-  $: effectiveMaxPop = Math.max(0.1, planet.max_pop - planet.pollution / 10);
+  const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
 
   // Minimum eco % needed to avoid accumulating pollution this turn.
-  $: minEcoPct = computeMinEcoPct(projectedStats);
+  const minEcoPct = $derived(computeMinEcoPct(projectedStats));
 
   function handleSliderChange(key: SliderKey, rawValue: number) {
     sliders = applySliderChange(sliders, key, rawValue, focus, locked);
@@ -150,7 +151,7 @@
         <button
           class="focus-label"
           class:is-focus={focus === key}
-          on:click={() => handleFocusClick(key)}
+          onclick={() => handleFocusClick(key)}
           title="Click to set as focus (absorbs remainder)"
         >{SLIDER_LABELS[key]}{focus === key ? '*' : ''}</button>
         <input
@@ -161,7 +162,7 @@
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
           bind:value={sliders[key]}
-          on:input={() => handleSliderChange(key, sliders[key])}
+          oninput={() => handleSliderChange(key, sliders[key])}
           class:locked-track={locked.has(key)}
         />
         <span class="slider-value">{sliders[key].toFixed(1)}%</span>
@@ -169,7 +170,7 @@
           class="lock-btn"
           class:is-locked={locked.has(key)}
           class:hidden={focus === key}
-          on:click={() => handleLockClick(key)}
+          onclick={() => handleLockClick(key)}
           title={locked.has(key) ? 'Unlock slider' : 'Lock slider'}
           aria-label={locked.has(key) ? `Unlock ${SLIDER_LABELS[key]}` : `Lock ${SLIDER_LABELS[key]}`}
           aria-pressed={locked.has(key)}
@@ -181,7 +182,7 @@
   {#if sliders.ecoResources < minEcoPct}
     <p class="pollution-warning">
       Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
-      <button class="fix-eco-btn" on:click={() => handleSliderChange('ecoResources', minEcoPct)}>
+      <button class="fix-eco-btn" onclick={() => handleSliderChange('ecoResources', minEcoPct)}>
         Fix
       </button>
     </p>

@@ -14,13 +14,13 @@
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
-  import { syncSelectedPlanet } from './lib/planetSync.js';
   import type { PlanetWithStats } from '@mooo/shared';
 
-  let loading = false;
-  let error = '';
-  let selectedStar: number | null = null;
-  let selectedPlanet: PlanetWithStats | null = null;
+  let loading = $state(false);
+  let error = $state('');
+  let selectedStar = $state<number | null>(null);
+  // Track selected planet by id only; derive the live object from the store
+  let selectedPlanetId = $state<number | null>(null);
 
   onMount(async () => {
     loading = true;
@@ -44,19 +44,19 @@
     }
   });
 
-  function handleSelectStar(event: CustomEvent<{ starId: number }>) {
-    selectedStar = event.detail.starId;
+  function handleSelectStar(starId: number) {
+    selectedStar = starId;
     // Restore previously selected planet for this star, or default to first owned
     const remembered = getSelectedPlanetForStar(selectedStar);
     const allForStar = [...$ownedPlanets, ...$exploredPlanets].filter(
       (p) => p.star_id === selectedStar,
     );
-    selectedPlanet =
-      allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
+    const planet = allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
+    selectedPlanetId = planet?.id ?? null;
   }
 
   function handleSelectPlanet(planet: PlanetWithStats) {
-    selectedPlanet = planet;
+    selectedPlanetId = planet.id;
     if (selectedStar !== null) {
       selectPlanet(selectedStar, planet.id);
     }
@@ -68,7 +68,7 @@
     try {
       await gameStore.newGalaxy(50, 2, $currentPlayerId);
       selectedStar = null;
-      selectedPlanet = null;
+      selectedPlanetId = null;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -89,17 +89,16 @@
   }
 
   // Planets in the currently selected star system
-  $: starPlanets = selectedStar !== null
+  const starPlanets = $derived(selectedStar !== null
     ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
-    : [];
+    : []);
 
-  // Keep selectedPlanet in sync with the store (e.g. after end turn)
-  $: {
-    const synced = syncSelectedPlanet(starPlanets, selectedPlanet);
-    if (synced !== selectedPlanet) {
-      selectedPlanet = synced;
-    }
-  }
+  // Always the live/fresh planet object from the store — auto-updates after end turn
+  const selectedPlanet = $derived(
+    selectedPlanetId !== null
+      ? (starPlanets.find((p) => p.id === selectedPlanetId) ?? null)
+      : null
+  );
 </script>
 
 <main>
@@ -108,8 +107,8 @@
     <div class="header-controls">
       <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
       <div class="buttons">
-        <button on:click={handleNewGalaxy} disabled={loading}>New Galaxy</button>
-        <button class="primary" on:click={handleEndTurn} disabled={loading}>
+        <button onclick={handleNewGalaxy} disabled={loading}>New Galaxy</button>
+        <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn
         </button>
       </div>
@@ -129,7 +128,7 @@
           stars={$stars}
           ownedPlanets={$ownedPlanets}
           exploredPlanets={$exploredPlanets}
-          on:selectStar={handleSelectStar}
+          onselectstar={handleSelectStar}
         />
       </section>
 
@@ -141,7 +140,7 @@
               <button
                 class="planet-tab"
                 class:active={selectedPlanet?.id === p.id}
-                on:click={() => handleSelectPlanet(p)}
+                onclick={() => handleSelectPlanet(p)}
               >
                 {p.name}
               </button>
@@ -157,7 +156,7 @@
               {#if selectedPlanet.owner_id === null}
                 <p class="unowned-label">Uncolonized</p>
               {:else}
-                {@const owner = $opponents.find((o) => o.id === selectedPlanet.owner_id)}
+                {@const owner = $opponents.find((o) => o.id === selectedPlanet?.owner_id)}
                 <p class="unowned-label">{owner ? `Owned by ${owner.name}` : `Owned by Player ${selectedPlanet.owner_id}`}</p>
               {/if}
             </div>
