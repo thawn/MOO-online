@@ -7,9 +7,8 @@ import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import type { Star } from '@mooo/shared';
 import {
-  STAR_TYPES,
+  type StarTypesMap,
   randInt,
-  getProbKey,
   getWeightedProbability,
   getRandomPlanetProps,
   assignRandomSpecials,
@@ -66,6 +65,39 @@ export async function generateGalaxy(
   const starNamePool = nameRows.map((r) => r.name);
   const usedNameCounts: Record<string, number> = {};
 
+  const [typeRows] = await pool.execute<Array<({
+    type: string;
+    prob: number;
+    prob_old: number;
+    prob_young: number;
+    industry_bonus: number;
+    pop_growth_bonus: number;
+    research_bonus: number;
+    environment_bonus: number;
+    size_bonus: number;
+  }) & import('mysql2').RowDataPacket>>(
+    `SELECT type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus
+     FROM star_types`,
+  );
+
+  const starTypes: StarTypesMap = typeRows.reduce<StarTypesMap>((acc, row) => {
+    acc[row.type] = {
+      prob: row.prob,
+      prob_old: row.prob_old,
+      prob_young: row.prob_young,
+      industry_bonus: row.industry_bonus,
+      pop_growth_bonus: row.pop_growth_bonus,
+      research_bonus: row.research_bonus,
+      environment_bonus: row.environment_bonus,
+      size_bonus: row.size_bonus,
+    };
+    return acc;
+  }, {});
+  const starTypeKeys = Object.keys(starTypes);
+  if (starTypeKeys.length === 0) {
+    throw new Error('No star types found in database');
+  }
+
   // Divide map into player domains
   const domains = buildDomains(numPlayers, xmax, ymax);
   const availableDomains = [...domains];
@@ -104,8 +136,8 @@ export async function generateGalaxy(
       if (isBlackedOut(x, y)) continue;
       const { r, g, b } = getPixelRgb(x, y);
       if (r === 0 && g === 0 && b === 0) continue;
-      type = Object.keys(STAR_TYPES)[randInt(0, Object.keys(STAR_TYPES).length - 1)];
-      prob = getWeightedProbability(type, r, g, b, age);
+      type = starTypeKeys[randInt(0, starTypeKeys.length - 1)];
+      prob = getWeightedProbability(type, r, g, b, age, starTypes);
     }
 
     if (prob > threshold) {
@@ -137,13 +169,13 @@ export async function generateGalaxy(
   for (const star of insertedStars) {
     const numPlanets = Math.floor((randInt(0, 6) + randInt(0, 6)) / 2);
     for (let i = 0; i < numPlanets; i++) {
-      const props = getRandomPlanetProps(star.type, i);
+      const props = getRandomPlanetProps(star.type, i, starTypes);
       planetsToInsert.push({
         star_id: star.id,
         name: `${star.name} ${letters[i]}`,
         environment: props.environment,
         size: props.size,
-        special: assignRandomSpecials(star.type),
+        special: assignRandomSpecials(star.type, starTypes),
         max_pop: props.max_pop,
         owner_id: null,
         population: 0,

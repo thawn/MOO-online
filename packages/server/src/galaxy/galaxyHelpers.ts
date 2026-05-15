@@ -16,7 +16,9 @@ export interface StarTypeData {
   size_bonus: number;
 }
 
-export const STAR_TYPES: Record<string, StarTypeData> = {
+export type StarTypesMap = Record<string, StarTypeData>;
+
+export const STAR_TYPES: StarTypesMap = {
   'red-dwarf': { prob: 28, prob_old: 30, prob_young: 15, industry_bonus: -10, pop_growth_bonus:   5, research_bonus:   0, environment_bonus:  -5, size_bonus: -10 },
   red:         { prob: 25, prob_old: 27, prob_young: 20, industry_bonus:  -5, pop_growth_bonus:   5, research_bonus:   0, environment_bonus:   0, size_bonus:  -5 },
   orange:      { prob: 20, prob_old: 22, prob_young: 18, industry_bonus:  -2, pop_growth_bonus:   7, research_bonus:   0, environment_bonus:  10, size_bonus:   0 },
@@ -87,12 +89,19 @@ export function getProbKey(age: string): 'prob' | 'prob_old' | 'prob_young' {
   return 'prob';
 }
 
-export function getWeightedProbability(type: string, r: number, g: number, b: number, age: string): number {
+export function getWeightedProbability(
+  type: string,
+  r: number,
+  g: number,
+  b: number,
+  age: string,
+  starTypes: StarTypesMap = STAR_TYPES,
+): number {
   const probKey = getProbKey(age);
-  const typeData = STAR_TYPES[type];
+  const typeData = starTypes[type];
   if (!typeData) return 0;
 
-  const probSum = Object.values(STAR_TYPES).reduce((s, t) => s + t[probKey], 0);
+  const probSum = Object.values(starTypes).reduce((s, t) => s + t[probKey], 0);
   let prob = (typeData[probKey] / probSum) * (randInt(0, 100) / 100);
 
   switch (type) {
@@ -108,12 +117,25 @@ export function getWeightedProbability(type: string, r: number, g: number, b: nu
   }
 }
 
-export function getRandomPlanetProps(starType: string, planetNo: number): {
+export function getRandomPlanetProps(
+  starType: string,
+  planetNo: number,
+  starTypes?: StarTypesMap,
+): {
+  environment: string;
+  size: string;
+  max_pop: number;
+}
+export function getRandomPlanetProps(
+  starType: string,
+  planetNo: number,
+  starTypes: StarTypesMap = STAR_TYPES,
+): {
   environment: string;
   size: string;
   max_pop: number;
 } {
-  const st = STAR_TYPES[starType];
+  const st = starTypes[starType];
   const numEnv = PLANET_ENVIRONMENTS.length;
   const numSizes = PLANET_SIZES.length;
 
@@ -133,8 +155,11 @@ export function getRandomPlanetProps(starType: string, planetNo: number): {
   };
 }
 
-export function assignRandomSpecials(starType: string): string {
-  const st = STAR_TYPES[starType];
+export function assignRandomSpecials(
+  starType: string,
+  starTypes: StarTypesMap = STAR_TYPES,
+): string {
+  const st = starTypes[starType];
   const bonusTargets = [...new Set(PLANET_SPECIALS.map((s) => s.applied_to))];
   const result: string[] = [];
 

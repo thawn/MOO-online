@@ -10,6 +10,7 @@ import {
   PLANET_ENVIRONMENTS,
   PLANET_SIZES,
   PLANET_SPECIALS,
+  type StarTypesMap,
 } from '../galaxyHelpers.js';
 
 // ---- getProbKey ----
@@ -100,6 +101,25 @@ describe('getWeightedProbability', () => {
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const p = getWeightedProbability('blackhole', 128, 0, 0, 'old');
     expect(p).toBeGreaterThan(0);
+    spy.mockRestore();
+  });
+
+  it('uses provided star type data instead of the module constant', () => {
+    const customStarTypes: StarTypesMap = {
+      blue: {
+        prob: 1,
+        prob_old: 1,
+        prob_young: 1,
+        industry_bonus: 0,
+        pop_growth_bonus: 0,
+        research_bonus: 0,
+        environment_bonus: 0,
+        size_bonus: 0,
+      },
+    };
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    expect(getWeightedProbability('red-dwarf', 255, 0, 0, 'average', customStarTypes)).toBe(0);
+    expect(getWeightedProbability('blue', 0, 0, 128, 'average', customStarTypes)).toBeGreaterThan(0);
     spy.mockRestore();
   });
 });
