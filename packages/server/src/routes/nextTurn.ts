@@ -6,6 +6,9 @@ import { buildGameStateResponse } from './gameStateHelper.js';
 
 export async function nextTurnRoute(app: FastifyInstance) {
   app.post<{ Body: { currentPlayer: number } }>('/api/next_turn', async (request, reply) => {
+    if (!request.body || typeof request.body !== 'object') {
+      return reply.status(400).send({ message: 'Request body is required' });
+    }
     const { currentPlayer } = request.body;
 
     if (!currentPlayer) {

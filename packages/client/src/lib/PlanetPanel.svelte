@@ -64,7 +64,7 @@
     player,
   );
 
-  $: effectiveMaxPop = planet.max_pop - planet.pollution / 10;
+  $: effectiveMaxPop = Math.max(0.1, planet.max_pop - planet.pollution / 10);
 
   // Minimum eco % needed to avoid accumulating pollution this turn.
   $: minEcoPct = computeMinEcoPct(projectedStats);
@@ -159,6 +159,7 @@
           min="0"
           max="100"
           step="1"
+          aria-label="{SLIDER_LABELS[key]} allocation"
           bind:value={sliders[key]}
           on:input={() => handleSliderChange(key, sliders[key])}
           class:locked-track={locked.has(key)}

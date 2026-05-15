@@ -17,14 +17,14 @@ export interface StarTypeData {
 }
 
 export const STAR_TYPES: Record<string, StarTypeData> = {
-  'red-dwarf': { prob: 35, prob_old: 50, prob_young: 20, industry_bonus: -20, pop_growth_bonus: -10, research_bonus: 0,   environment_bonus: -20, size_bonus: -20 },
-  red:         { prob: 25, prob_old: 30, prob_young: 15, industry_bonus: -10, pop_growth_bonus: -5,  research_bonus: 0,   environment_bonus: -10, size_bonus: -10 },
-  orange:      { prob: 15, prob_old: 10, prob_young: 15, industry_bonus: 0,   pop_growth_bonus: 0,   research_bonus: 0,   environment_bonus: 0,   size_bonus: 0   },
-  yellow:      { prob: 10, prob_old: 5,  prob_young: 15, industry_bonus: 10,  pop_growth_bonus: 10,  research_bonus: 10,  environment_bonus: 10,  size_bonus: 5   },
-  white:       { prob: 8,  prob_old: 3,  prob_young: 15, industry_bonus: 15,  pop_growth_bonus: 5,   research_bonus: 20,  environment_bonus: 5,   size_bonus: 10  },
-  blue:        { prob: 4,  prob_old: 1,  prob_young: 25, industry_bonus: 20,  pop_growth_bonus: 0,   research_bonus: 30,  environment_bonus: 0,   size_bonus: 20  },
-  neutron:     { prob: 2,  prob_old: 1,  prob_young: 4,  industry_bonus: 30,  pop_growth_bonus: -20, research_bonus: 30,  environment_bonus: -30, size_bonus: 0   },
-  blackhole:   { prob: 1,  prob_old: 0,  prob_young: 1,  industry_bonus: 0,   pop_growth_bonus: -50, research_bonus: 50,  environment_bonus: -50, size_bonus: 0   },
+  'red-dwarf': { prob: 28, prob_old: 30, prob_young: 15, industry_bonus: -10, pop_growth_bonus:   5, research_bonus:   0, environment_bonus:  -5, size_bonus: -10 },
+  red:         { prob: 25, prob_old: 27, prob_young: 20, industry_bonus:  -5, pop_growth_bonus:   5, research_bonus:   0, environment_bonus:   0, size_bonus:  -5 },
+  orange:      { prob: 20, prob_old: 22, prob_young: 18, industry_bonus:  -2, pop_growth_bonus:   7, research_bonus:   0, environment_bonus:  10, size_bonus:   0 },
+  yellow:      { prob: 17, prob_old: 17, prob_young: 15, industry_bonus:   0, pop_growth_bonus:  10, research_bonus:   5, environment_bonus:  15, size_bonus:   5 },
+  white:       { prob: 15, prob_old: 10, prob_young: 20, industry_bonus:   5, pop_growth_bonus:   0, research_bonus:   0, environment_bonus:   5, size_bonus:  10 },
+  blue:        { prob: 10, prob_old:  5, prob_young: 15, industry_bonus:  10, pop_growth_bonus: -10, research_bonus:   0, environment_bonus: -10, size_bonus:  15 },
+  neutron:     { prob:  3, prob_old:  5, prob_young:  2, industry_bonus:  30, pop_growth_bonus: -100, research_bonus: -50, environment_bonus: -40, size_bonus: -25 },
+  blackhole:   { prob:  2, prob_old:  4, prob_young:  1, industry_bonus:  50, pop_growth_bonus: -100, research_bonus: -80, environment_bonus: -80, size_bonus: -50 },
 };
 
 // ---- Planet environment / size / specials data ----

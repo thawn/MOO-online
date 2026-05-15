@@ -28,8 +28,9 @@
       await gameStore.load($currentPlayerId);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // No players in DB yet (fresh install) — generate a new galaxy automatically
-      if (msg.includes('not found') || msg.includes('500')) {
+      // No players in DB yet (fresh install) — generate a new galaxy automatically.
+      // Only auto-initialize for a clear not-found response, not for generic server errors.
+      if (msg.includes('not found') || msg.includes('404')) {
         try {
           await gameStore.newGalaxy(50, 2, 1);
         } catch (e2) {

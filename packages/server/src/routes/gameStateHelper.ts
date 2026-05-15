@@ -19,8 +19,9 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
   // We need the current player's data to compute stats
   const currentPlayer = playerData.player[currentPlayerId];
 
-  // Get all players for stats computation of explored planets (we show basic info only,
-  // but stats aren't included for explored planets)
+  // Get all players for stats computation of explored planets (we compute stats
+  // using current player as a rough approximation; full per-owner stats require
+  // exploration mechanics)
   const ownedWithStats: Record<string, PlanetWithStats> = {};
   for (const planet of ownedPlanets) {
     ownedWithStats[planet.id] = {

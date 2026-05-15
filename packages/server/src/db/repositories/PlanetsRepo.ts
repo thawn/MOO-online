@@ -122,6 +122,15 @@ export const PlanetsRepo = {
     return result.affectedRows;
   },
 
+  /** Update a column only if the planet is owned by the given player. Returns 0 if not owner. */
+  async updateColumnForOwner(id: number, ownerId: number, col: string, value: string | number): Promise<number> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE planets SET \`${col}\` = ? WHERE id = ? AND owner_id = ?`,
+      [value, id, ownerId],
+    );
+    return result.affectedRows;
+  },
+
   /** Update a homeworld planet in-place to match species/player stats */
   async updateHomeworld(
     planetId: number,

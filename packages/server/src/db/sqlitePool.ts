@@ -25,11 +25,9 @@
  *
  * SQL compatibility notes
  * -----------------------
- * All queries in the repositories are standard SQL except one:
- *   `PlanetsRepo.updateHomeworld` uses a MySQL multi-table `UPDATE … JOIN`.
- * That query is detected by pattern and rewritten as a sequence of plain
- * SQLite statements.  Everything else runs unchanged after stripping MySQL
- * backtick quoting.
+ * All queries in the repositories use standard SQL compatible with both SQLite
+ * and MySQL. Backtick quoting is stripped at runtime. Everything else runs
+ * unchanged.
  */
 
 import Database from 'better-sqlite3';
@@ -146,11 +144,6 @@ export function createSqlitePool(
     // Strip MySQL backtick quoting — SQLite accepts bare identifiers
     const normalised = sql.replace(/`([^`]+)`/g, '$1');
 
-    // Intercept the one MySQL-specific multi-table UPDATE … JOIN
-    if (/UPDATE\s+planets\s+JOIN/i.test(normalised)) {
-      return runUpdateHomeworld(params);
-    }
-
     const stmt = db.prepare(normalised);
     if (stmt.reader) {
       return [stmt.all(...params) as Record<string, unknown>[], null];
@@ -160,54 +153,6 @@ export function createSqlitePool(
       { insertId: info.lastInsertRowid as number, affectedRows: info.changes },
       null,
     ];
-  }
-
-  /**
-   * SQLite rewrite of PlanetsRepo.updateHomeworld's MySQL multi-table UPDATE.
-   *
-   * Original MySQL param order: [species, starId, homeworldName, playerId, planetId]
-   */
-  function runUpdateHomeworld(params: unknown[]): SqliteExecuteResult {
-    const [species, starId, homeworldName, playerId, planetId] = params;
-
-    const sp = db
-      .prepare('SELECT * FROM species WHERE name LIKE ?')
-      .get(species) as Record<string, unknown> | undefined;
-    if (!sp) throw new Error(`Species '${species}' not found`);
-
-    const sz = db
-      .prepare('SELECT population FROM planet_sizes WHERE size LIKE ?')
-      .get(sp['planet_size']) as { population: number } | undefined;
-    if (!sz) throw new Error(`Planet size '${sp['planet_size']}' not found`);
-
-    const env = db
-      .prepare('SELECT population_factor FROM planet_environments WHERE environment = ?')
-      .get('terran') as { population_factor: number } | undefined;
-    if (!env) throw new Error(`planet_environments row for 'terran' not found`);
-
-    const max_pop = sz.population * env.population_factor;
-
-    const info = db.prepare(`
-      UPDATE planets
-      SET star_id   = ?,
-          name      = ?,
-          environment = ?,
-          size      = ?,
-          special   = ?,
-          max_pop   = ?,
-          owner_id  = ?,
-          population = ?,
-          industry  = ?
-      WHERE id = ?
-    `).run(
-      starId, homeworldName,
-      sp['optimal_env'], sp['planet_size'], sp['planet_special'],
-      max_pop, playerId,
-      sp['planet_start_pop'], sp['planet_start_industry'],
-      planetId,
-    );
-
-    return [{ insertId: 0, affectedRows: info.changes }, null];
   }
 
   // ── Pool object ──────────────────────────────────────────────────────────

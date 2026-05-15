@@ -35,7 +35,7 @@ function createGameStore() {
       // Submit any pending local changes first, then advance the turn
       const pending = getPendingInput();
       if (Object.keys(pending).length > 0) {
-        await api.storeUserInput(pending);
+        await api.storeUserInput({ currentPlayer, ...pending });
         clearPendingInput();
       }
       const data = await api.nextTurn(currentPlayer);

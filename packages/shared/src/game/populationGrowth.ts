@@ -1,7 +1,7 @@
 /**
  * Calculate population after one turn of growth.
  *
- * Population grows exponentially until ~90% of max, then slows logistically.
+ * Population grows exponentially until ~80% of max, then slows logistically.
  * If population exceeds max (e.g. planet became less hospitable) it declines.
  * Minimum population is always 0.1.
  *
