@@ -96,7 +96,7 @@
   // Keep selectedPlanet in sync with the store (e.g. after end turn)
   $: {
     const synced = syncSelectedPlanet(starPlanets, selectedPlanet);
-    if (synced !== selectedPlanet) {
+    if ((synced?.id ?? null) !== (selectedPlanet?.id ?? null)) {
       selectedPlanet = synced;
     }
   }
