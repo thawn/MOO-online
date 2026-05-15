@@ -69,4 +69,3 @@ export const GameConfigRepo = {
     return rows.map((r) => r.name);
   },
 };
-

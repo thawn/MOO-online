@@ -31,4 +31,3 @@ export function validateLockedSliders(value: unknown): string | null {
   }
   return null;
 }
-

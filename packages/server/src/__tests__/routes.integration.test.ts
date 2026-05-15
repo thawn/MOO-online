@@ -261,7 +261,7 @@ describe('POST /api/store_user_input', () => {
       },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toContain('must be 100');
+    expect(res.json().message).toMatch(/Slider values for planet \d+ are invalid: .*must be 100/);
   });
 });
 

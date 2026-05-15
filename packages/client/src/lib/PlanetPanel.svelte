@@ -131,7 +131,7 @@
       locked.add(key);
     }
     const serialized = serializeLockedSliders(locked);
-    if (!validateLockedSliders(serialized)) {
+    if (validateLockedSliders(serialized) === null) {
       queuePlanetUpdate(planet.id, 'lockedSliders', serialized);
     }
   }
