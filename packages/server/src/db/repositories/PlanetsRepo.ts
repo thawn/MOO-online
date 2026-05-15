@@ -2,7 +2,7 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
 import type { Planet } from '@mooo/shared';
 
-type PlanetInsert = Omit<Planet, 'id' | 'defense' | 'pollution' | 'focus' | 'lockedSliders' |
+export type PlanetInsert = Omit<Planet, 'id' | 'defense' | 'pollution' | 'focus' | 'lockedSliders' |
   'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources'>;
 
 export const PlanetsRepo = {

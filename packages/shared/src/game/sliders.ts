@@ -30,7 +30,7 @@ export type SliderKey =
   | 'ecoResources'
   | 'researchResources';
 
-type Sliders = Record<SliderKey, number>;
+export type Sliders = Record<SliderKey, number>;
 
 export const SLIDER_KEYS: SliderKey[] = [
   'shipResources',
