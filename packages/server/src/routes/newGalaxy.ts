@@ -2,7 +2,6 @@ import type { FastifyInstance } from 'fastify';
 import { generateGalaxy } from '../galaxy/generator.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 
-const MIN_STARS = 10;
 const MAX_STARS = 200;
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 8;
@@ -20,8 +19,9 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    const stars = Math.max(MIN_STARS, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
     const players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(Number(num_players) || 2)));
+    const min_stars = players * 5; // ensure enough stars for players to start with
+    const stars = Math.max(min_stars, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
 
     const firstPlayerId = await generateGalaxy(stars, players);
     const data = await buildGameStateResponse(firstPlayerId);

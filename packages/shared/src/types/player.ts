@@ -1,19 +1,12 @@
-export interface Player {
-  id: number;
-  name: string;
-  color: string;
+import type { PlayersRow } from './generated.js';
+
+/**
+ * Player as used in game logic. `species` and `homeworld_name` are narrowed
+ * to non-null since they are always populated at runtime.
+ */
+export interface Player extends Omit<PlayersRow, 'species' | 'homeworld_name'> {
   species: string;
   homeworld_name: string;
-  optimal_env: string;
-  gdp: number;
-  research: number;
-  industry_per_capita: number;
-  pop_growth: number;
-  waste: number;
-  additional_pop_cost: number;
-  industry_cost: number;
-  waste_cost: number;
-  defense_cost: number;
 }
 
 /** Public info exposed to opponents */

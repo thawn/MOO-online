@@ -111,6 +111,8 @@ export async function generateGalaxy(
   let starCount = 0;
   let safeCounter = 0;
 
+  // Generate stars until we have enough, or we've tried a million times (to prevent infinite loops if the map is too sparse or numStars is too high)
+  // TODO: rather than random sampling xy coordinates, we could sample randomly from the pixels that are still available (non-blacked-out) to guarantee termination and better performance on sparse maps. If we run out of pixels before hitting numStars, we stop and throw a warning.
   while (starCount < numStars && safeCounter < 1_000_000) {
     safeCounter++;
     let x: number, y: number, type: string, prob: number;

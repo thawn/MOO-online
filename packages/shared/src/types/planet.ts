@@ -1,13 +1,15 @@
-export interface Planet {
-  id: number;
-  star_id: number;
-  name: string;
+import type { PlanetsRow } from './generated.js';
+
+/**
+ * Planet as used in game logic — columns that always carry defaults are
+ * narrowed from `T | null` to `T`.  The raw DB row type is `PlanetsRow`.
+ */
+export interface Planet extends Omit<PlanetsRow, 'name' | 'environment' | 'size' | 'special' | 'industry' | 'population' | 'defense' | 'pollution' | 'focus' | 'lockedSliders' | 'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources'> {
+  name: string | null;
   environment: string;
   size: string;
   /** Comma-separated list e.g. "rich,fertile" or "none" */
   special: string;
-  max_pop: number;
-  owner_id: number | null;
   industry: number;
   population: number;
   defense: number;

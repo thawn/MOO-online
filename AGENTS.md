@@ -33,8 +33,9 @@ npm run dev -w packages/server   # Fastify only
 npm run dev -w packages/client   # Vite only (proxies /api → :3000)
 
 npm run build                    # compile shared → server → client (production)
+npm run codegen -w packages/shared  # regenerate src/types/generated.ts from schema.sql
 
-npm run test -w packages/shared  # Vitest unit tests (game logic)
+npm run test -w packages/shared  # Vitest unit tests (game logic + codegen)
 npm run test -w packages/server  # Vitest unit + integration tests
 
 npm run docs                     # TypeDoc → Markdown, then Sphinx → HTML
@@ -52,6 +53,8 @@ mysql -u root -p < packages/server/db/schema.sql
 
 **`packages/server/db/schema.sql` is the single source of truth** for both MySQL and SQLite. It uses portable SQL (standard types, inline constraints, single-quoted strings) so that `sqlitePool.ts` only needs minimal translation at runtime. The schema seeds: `species` (Human), `planet_sizes`, `planet_environments`, `planet_specials`, `star_types`, and `star_names`. Players, stars, and planets are created at runtime by `POST /api/new_galaxy`.
 
+TypeScript row types (`PlanetsRow`, `PlayersRow`, `StarsRow`, etc.) are **auto-generated** from the schema by `packages/shared/scripts/generate-types.ts` (runs as a pre-build step via `npm run codegen`). Do not edit `packages/shared/src/types/generated.ts` by hand.
+
 **One removed construct:**
 - `stats` column on `planets` — removed; planet stats are computed on the fly by `calculatePlanetStats()` in `@mooo/shared`.
 
@@ -67,15 +70,20 @@ All endpoints accept and return JSON. `currentPlayer` is an integer — there is
 | `POST` | `/api/next_turn` | Advance game by one turn, return updated game state |
 | `GET`  | `/api/health` | Health check |
 
+### Validation of user input
+
+all user input should be validated. Validation functions should live in `packages/shared/`. Validation functions should be reused both in the server (in route handlers) and in the client (in form handlers) to ensure consistent validation logic and error messages.
+
 ## Source files to know
 
 ### `packages/shared/src/`
 
 | File | Purpose |
 |------|---------|
-| `types/planet.ts` | `Planet`, `PlanetStats`, `PlanetWithStats` interfaces |
-| `types/player.ts` | `Player`, `PlayerPublic` interfaces |
-| `types/star.ts` | `Star` interface |
+| `types/generated.ts` | **Auto-generated** raw DB row types (`PlanetsRow`, `PlayersRow`, `StarsRow`, `SpeciesRow`, `TechRow`) — do not edit by hand |
+| `types/planet.ts` | `Planet` (extends `PlanetsRow`, narrows nullable columns), `PlanetStats`, `PlanetWithStats` |
+| `types/player.ts` | `Player` (extends `PlayersRow`, narrows nullable columns), `PlayerPublic` |
+| `types/star.ts` | `Star` (extends `StarsRow`, narrows nullable columns) |
 | `types/api.ts` | Request/response types for all API endpoints |
 | `config/userWritableColumns.ts` | `USER_WRITABLE_COLUMNS` whitelist + `isWritableColumn()` |
 | `game/planetStats.ts` | `calculatePlanetStats()` — pure, never stored |
@@ -87,7 +95,8 @@ All endpoints accept and return JSON. `currentPlayer` is an integer — there is
 
 | File | Purpose |
 |------|---------|
-| `db/sqlitePool.ts` | SQLite pool shim — reads `db/schema.sql` and applies minimal translation (strips DB management statements, rewrites `AUTO_INCREMENT`/`INSERT IGNORE`); used for local dev and tests |
+| `db/translateSchema.ts` | `translateSchema()` — MySQL→SQLite DDL translation used by `sqlitePool.ts` and the codegen script |
+| `db/sqlitePool.ts` | SQLite pool shim — reads `db/schema.sql`, applies `translateSchema()`, and wraps `better-sqlite3` with a `mysql2`-compatible interface; used for local dev and tests |
 | `db/connection.ts` | Shared SQLite/MySQL pool (driver chosen by `DB_DRIVER` env var) |
 | `db/repositories/StarsRepo.ts` | Stars CRUD |
 | `db/repositories/PlanetsRepo.ts` | Planets CRUD + `updateHomeworld` / `insertHomeworld` |
@@ -116,6 +125,8 @@ Tests use [Vitest](https://vitest.dev/). No real database or network is needed.
 ### `packages/shared` — unit tests
 
 Pure game-logic tests in `src/game/__tests__/`. Shared fixtures in `fixtures.ts` — use `planet()` and `player()` helpers.
+
+Codegen integration tests in `scripts/__tests__/generate-types.test.ts` — exercise `generateTypes()` against the real `schema.sql` and against inline schemas; no DB server or network required.
 
 ### `packages/server` — unit + integration tests
 

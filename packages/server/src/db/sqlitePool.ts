@@ -11,23 +11,13 @@
  * Schema source
  * -------------
  * The schema and seed data are read directly from `db/schema.sql` (the MySQL
- * init script) and translated to SQLite-compatible DDL at runtime.  There is
- * no separate SQLite schema to maintain.
- *
- * MySQL → SQLite translation applied:
- *  - DB management statements (DROP/CREATE DATABASE, CREATE USER, GRANT, USE)
- *    are stripped.
- *  - SQL comment lines (`--`) are stripped (prevents a leading comment from
- *    being treated as an empty statement after semicolon splitting).
- *  - `id INT NOT NULL AUTO_INCREMENT PRIMARY KEY` → `id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT`
- *    (SQLite requires the `INTEGER` keyword — not `INT` — for AUTOINCREMENT.)
- *  - `INSERT IGNORE INTO` → `INSERT OR IGNORE INTO` for idempotency
+ * init script) and translated to SQLite-compatible DDL at runtime by
+ * {@link translateSchema}.  There is no separate SQLite schema to maintain.
  *
  * SQL compatibility notes
  * -----------------------
  * All queries in the repositories use standard SQL compatible with both SQLite
- * and MySQL. Backtick quoting is stripped at runtime. Everything else runs
- * unchanged.
+ * and MySQL.
  */
 
 import Database from 'better-sqlite3';
@@ -35,51 +25,14 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { QueryResult, FieldPacket } from 'mysql2/promise';
+import { translateSchema } from './translateSchema.js';
 
-// ── Schema translation ────────────────────────────────────────────────────────
+// ── Schema path ───────────────────────────────────────────────────────────────
 
 const SCHEMA_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../db/schema.sql',
 );
-
-/**
- * Translate MySQL DDL/DML to SQLite-compatible SQL.
- * Returns an array of individual SQL statements ready to execute.
- */
-function translateSchema(mysql: string): string[] {
-  const lines = mysql.split('\n');
-  const out: string[] = [];
-
-  for (const raw of lines) {
-    let line = raw;
-
-    // Strip MySQL-only DB management lines
-    if (/^\s*(DROP\s+DATABASE|CREATE\s+DATABASE|CREATE\s+USER|GRANT\s+ALL|USE\s+\w)/i.test(line)) {
-      continue;
-    }
-
-    // Strip SQL comment lines (so a leading comment doesn't swallow the next statement)
-    if (/^\s*--/.test(line)) continue;
-
-    // id INT NOT NULL AUTO_INCREMENT PRIMARY KEY → INTEGER PRIMARY KEY AUTOINCREMENT
-    // SQLite requires INTEGER (not INT) for AUTOINCREMENT to be valid
-    line = line.replace(
-      /\bid\s+INT\s+NOT\s+NULL\s+AUTO_INCREMENT\s+PRIMARY\s+KEY/gi,
-      'id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT',
-    );
-
-    // INSERT IGNORE INTO → INSERT OR IGNORE INTO (idempotent seed data)
-    line = line.replace(/\bINSERT\s+IGNORE\s+INTO\b/gi, 'INSERT OR IGNORE INTO');
-
-    out.push(line);
-  }
-
-  return out.join('\n')
-    .split(';')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
 
 // ── Type shims ───────────────────────────────────────────────────────────────
 

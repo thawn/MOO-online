@@ -107,7 +107,7 @@ export function getWeightedProbability(
   switch (type) {
     case 'red-dwarf':
     case 'red':
-    case 'neutron':
+    case 'neutron':   return prob * (r / 128);
     case 'blackhole': return prob * (r / 128);
     case 'orange':    return prob * ((2 * r + g) / 384);
     case 'yellow':    return prob * ((r + g) / 255);

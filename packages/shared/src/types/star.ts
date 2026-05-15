@@ -1,5 +1,10 @@
-export interface Star {
-  id: number;
+import type { StarsRow } from './generated.js';
+
+/**
+ * Star as used in game logic. `type` and `name` are narrowed to non-null
+ * since they are always populated at runtime.
+ */
+export interface Star extends Omit<StarsRow, 'type' | 'name'> {
   type: string;
   name: string;
   /** Normalized 0.0–1.0 */
