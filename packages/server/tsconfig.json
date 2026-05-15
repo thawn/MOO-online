@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "rootDir": ".",
     "outDir": "dist",
     "declaration": true,
     "sourceMap": true,
