@@ -4,14 +4,16 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
-    "rootDir": ".",
+    "rootDir": "src",
     "outDir": "dist",
     "declaration": true,
-    "sourceMap": true,
-    "paths": {
-      "@mooo/shared": ["../shared/src/index.ts"]
-    }
+    "declarationMap": true,
+    "composite": true,
+    "sourceMap": true
   },
   "include": ["src"],
-  "exclude": ["dist", "node_modules"]
+  "exclude": ["dist", "node_modules"],
+  "references": [
+    { "path": "../shared" }
+  ]
 }

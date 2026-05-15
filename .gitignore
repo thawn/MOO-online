@@ -30,7 +30,12 @@ Temporary Items
 .apdisk
 
 node_modules/
+
+# TypeScript build artifacts
+*.tsbuildinfo
 dist/
+lib/
+build/
 
 # Sphinx build output and TypeDoc-generated Markdown
 docs/_build/
@@ -42,3 +47,9 @@ packages/server/db/init-mysql.sql
 # Playwright test artifacts
 playwright-report/
 test-results/
+
+# coverage reports
+coverage-reports
+coverage/
+spec-reports
+test-reports
