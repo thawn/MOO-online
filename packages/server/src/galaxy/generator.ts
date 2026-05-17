@@ -14,6 +14,7 @@ import {
   getRandomPlanetProps,
   assignRandomSpecials,
   buildDomains,
+  poissonSample,
 } from './galaxyHelpers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,7 @@ export async function generateGalaxy(
   speciesNames?: string[],
   mapFilename = DEFAULT_MAP,
   age = 'average',
+  avgPlanetsPerStar = 5,
 ): Promise<number> {
   if (numStars < numPlayers) {
     throw new Error('Number of players must be less than number of stars.');
@@ -149,7 +151,7 @@ export async function generateGalaxy(
   const planetsToInsert: Parameters<typeof PlanetsRepo.insertMany>[0] = [];
 
   for (const star of insertedStars) {
-    const numPlanets = Math.floor((randInt(0, 6) + randInt(0, 6)) / 2);
+    const numPlanets = poissonSample(avgPlanetsPerStar);
     for (let i = 0; i < numPlanets; i++) {
       const props = getRandomPlanetProps(star.type, i, starTypes, planetEnvironments, planetSizes);
       planetsToInsert.push({

@@ -10,6 +10,10 @@ export interface NewGalaxyRequest {
   num_players?: number;
   currentPlayer: number;
   species_names?: string[];
+  /** Galaxy age: 'young', 'average', or 'old'. Affects star type distribution. Default: 'average'. */
+  galaxy_age?: string;
+  /** Average number of planets per star system (Poisson mean). Default: 5. */
+  avg_planets_per_star?: number;
 }
 
 export interface GetPlayerGameDataRequest {

@@ -6,6 +6,8 @@ import {
   getRandomPlanetProps,
   assignRandomSpecials,
   buildDomains,
+  poissonSample,
+  isValidGalaxyAge,
   type StarTypesMap,
   type PlanetEnvironmentData,
   type PlanetSizeData,
@@ -385,5 +387,54 @@ describe('buildDomains', () => {
     const d = domains[0];
     expect(d.x2 - d.x1).toBeGreaterThan(0);
     expect(d.y2 - d.y1).toBeGreaterThan(0);
+  });
+});
+
+// ---- poissonSample ----
+
+describe('poissonSample', () => {
+  it('always returns a non-negative integer', () => {
+    for (let i = 0; i < 200; i++) {
+      const result = poissonSample(5);
+      expect(Number.isInteger(result)).toBe(true);
+      expect(result).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('sample mean is approximately lambda over many trials', () => {
+    const lambda = 5;
+    const N = 5000;
+    let sum = 0;
+    for (let i = 0; i < N; i++) sum += poissonSample(lambda);
+    const mean = sum / N;
+    // Within 10% of lambda
+    expect(mean).toBeGreaterThan(lambda * 0.9);
+    expect(mean).toBeLessThan(lambda * 1.1);
+  });
+
+  it('lambda=1 produces mostly 0s and 1s', () => {
+    let lowCount = 0;
+    const N = 500;
+    for (let i = 0; i < N; i++) {
+      if (poissonSample(1) <= 1) lowCount++;
+    }
+    // P(k<=1 | lambda=1) = e^-1 + e^-1 ≈ 0.736
+    expect(lowCount / N).toBeGreaterThan(0.6);
+  });
+});
+
+// ---- isValidGalaxyAge ----
+
+describe('isValidGalaxyAge', () => {
+  it('accepts young, average, old', () => {
+    expect(isValidGalaxyAge('young')).toBe(true);
+    expect(isValidGalaxyAge('average')).toBe(true);
+    expect(isValidGalaxyAge('old')).toBe(true);
+  });
+
+  it('rejects invalid values', () => {
+    expect(isValidGalaxyAge('ancient')).toBe(false);
+    expect(isValidGalaxyAge('')).toBe(false);
+    expect(isValidGalaxyAge('medium')).toBe(false);
   });
 });

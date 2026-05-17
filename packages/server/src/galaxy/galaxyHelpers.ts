@@ -37,8 +37,33 @@ export interface PlanetSpecialData {
 
 // ---- Pure helpers ----
 
+export const VALID_GALAXY_AGES = ['young', 'average', 'old'] as const;
+export type GalaxyAge = (typeof VALID_GALAXY_AGES)[number];
+
+export function isValidGalaxyAge(age: string): age is GalaxyAge {
+  return (VALID_GALAXY_AGES as readonly string[]).includes(age);
+}
+
 export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+/**
+ * Sample a random integer from a Poisson distribution with the given mean
+ * using Knuth's algorithm. Suitable for small-to-moderate lambda values.
+ *
+ * @param lambda - The mean of the Poisson distribution (must be > 0).
+ * @returns A non-negative integer drawn from Poisson(lambda).
+ */
+export function poissonSample(lambda: number): number {
+  const L = Math.exp(-lambda);
+  let k = 0;
+  let p = 1;
+  do {
+    k++;
+    p *= Math.random();
+  } while (p > L);
+  return k - 1;
 }
 
 export function randRangeBonus(min: number, max: number, bonus: number): number {

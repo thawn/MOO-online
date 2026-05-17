@@ -40,10 +40,12 @@ function createGameStore() {
       numPlayers: number,
       currentPlayer: number,
       speciesNames?: string[],
+      galaxyAge?: string,
+      avgPlanetsPerStar?: number,
     ) {
       clearPendingInput();
       clearSelectedPlanets();
-      const data = await api.newGalaxy(numStars, numPlayers, currentPlayer, speciesNames);
+      const data = await api.newGalaxy(numStars, numPlayers, currentPlayer, speciesNames, galaxyAge, avgPlanetsPerStar);
       const playerId = Number(Object.keys(data.players.player)[0]);
       if (!isNaN(playerId)) {
         currentPlayerId.set(playerId);

@@ -480,7 +480,7 @@ describe('POST /api/new_galaxy', () => {
       payload: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     expect(res.statusCode).toBe(200);
-    expect(generateGalaxy).toHaveBeenCalledWith(10, 2, undefined);
+    expect(generateGalaxy).toHaveBeenCalledWith(10, 2, undefined, undefined, 'average', 5);
     const body = res.json();
     expect(body.message).toBe('success');
     expect(body.stars).toHaveLength(2);
@@ -493,7 +493,7 @@ describe('POST /api/new_galaxy', () => {
       payload: { currentPlayer: 1, num_stars: 10, num_players: 2, species_names: ['Human', 'Human'] },
     });
     expect(res.statusCode).toBe(200);
-    expect(generateGalaxy).toHaveBeenCalledWith(10, 2, ['Human', 'Human']);
+    expect(generateGalaxy).toHaveBeenCalledWith(10, 2, ['Human', 'Human'], undefined, 'average', 5);
   });
 
   it('returns player 1 owned planet in response', async () => {

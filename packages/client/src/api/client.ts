@@ -25,12 +25,16 @@ export const api = {
     numPlayers: number,
     currentPlayer: number,
     speciesNames?: string[],
+    galaxyAge?: string,
+    avgPlanetsPerStar?: number,
   ): Promise<GameStateResponse> {
     return post('/new_galaxy', {
       num_stars: numStars,
       num_players: numPlayers,
       currentPlayer,
       species_names: speciesNames,
+      galaxy_age: galaxyAge,
+      avg_planets_per_star: avgPlanetsPerStar,
     });
   },
 

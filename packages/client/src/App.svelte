@@ -28,6 +28,8 @@
   let settingsOpen = $state(false);
   let settingsNumStars = $state(50);
   let settingsNumPlayers = $state(2);
+  let settingsGalaxyAge = $state('average');
+  let settingsAvgPlanets = $state(5);
   let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
@@ -152,6 +154,8 @@
         players,
         $currentPlayerId,
         speciesNames.length > 0 ? speciesNames : undefined,
+        settingsGalaxyAge,
+        settingsAvgPlanets,
       );
       selectedStar = null;
       selectedPlanetId = null;
@@ -323,6 +327,34 @@
               bind:value={settingsNumPlayers}
             />
           </label>
+          <label>
+            Galaxy Age
+            <select bind:value={settingsGalaxyAge}>
+              <option value="young">Young</option>
+              <option value="average">Average</option>
+              <option value="old">Old</option>
+            </select>
+            <span class="setting-hint">
+              {#if settingsGalaxyAge === 'young'}
+                More blue &amp; white stars; fewer red dwarfs and black holes.
+              {:else if settingsGalaxyAge === 'old'}
+                More red dwarfs, neutron stars, and black holes; fewer hot stars.
+              {:else}
+                Balanced mix of all star types.
+              {/if}
+            </span>
+          </label>
+          <label>
+            Avg. Planets per Star
+            <input
+              type="number"
+              min="1"
+              max="10"
+              step="1"
+              bind:value={settingsAvgPlanets}
+            />
+            <span class="setting-hint">Mean of a Poisson distribution; higher values produce denser systems.</span>
+          </label>
           {#if $gameConfig.species.length > 0}
             {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
               <label>
@@ -426,6 +458,12 @@
     gap: 0.35rem;
     font-size: 0.8rem;
     color: #8b949e;
+  }
+
+  .setting-hint {
+    font-size: 0.72rem;
+    color: #6e7681;
+    line-height: 1.3;
   }
 
   .settings-grid input,
