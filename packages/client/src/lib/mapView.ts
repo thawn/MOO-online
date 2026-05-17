@@ -158,6 +158,20 @@ type LabelCandidate = {
 type Rect = { x1: number; y1: number; x2: number; y2: number };
 
 /**
+ * Stable ordering for star-label placement pass (top-to-bottom, then left-to-right).
+ *
+ * @param a - First star point in map space.
+ * @param b - Second star point in map space.
+ * @returns Negative/zero/positive comparator result for `Array.prototype.sort`.
+ */
+function compareStarsByPosition(
+  a: { id: number; x: number; y: number },
+  b: { id: number; x: number; y: number },
+): number {
+  return a.y !== b.y ? a.y - b.y : (a.x !== b.x ? a.x - b.x : a.id - b.id);
+}
+
+/**
  * Check rectangle overlap in 2D Cartesian coordinates.
  *
  * @param a - First rectangle.
@@ -221,9 +235,7 @@ export function computeStarLabelPlacements(
   const placements: Record<number, StarLabelPlacement> = {};
   const starPoints = stars.map((s) => ({ id: s.id, x: s.x * GALAXY_SIZE, y: s.y * GALAXY_SIZE, name: s.name }));
 
-  const sorted = [...starPoints].sort((a, b) => (
-    a.y !== b.y ? a.y - b.y : (a.x !== b.x ? a.x - b.x : a.id - b.id)
-  ));
+  const sorted = [...starPoints].sort(compareStarsByPosition);
   for (const star of sorted) {
     const candidates: LabelCandidate[] = [
       { x: star.x + 8, y: star.y + 4, textAnchor: 'start' },

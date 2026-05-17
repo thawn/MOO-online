@@ -136,10 +136,10 @@ function toPendingUserInput(raw: unknown): PendingUserInput {
   if (!raw || typeof raw !== 'object') return {};
   const data = raw as Record<string, unknown>;
   const result: PendingUserInput = {};
-  if (isPendingTableMap(data.planets)) {
+  if (isPendingTableMap(data.planets, USER_WRITABLE_COLUMNS.planets)) {
     result.planets = data.planets;
   }
-  if (isPendingTableMap(data.stars)) {
+  if (isPendingTableMap(data.stars, USER_WRITABLE_COLUMNS.stars)) {
     result.stars = data.stars;
   }
   return result;
@@ -149,14 +149,20 @@ function toPendingUserInput(raw: unknown): PendingUserInput {
  * Validate pending-input table map shape loaded from localStorage.
  *
  * @param value - Unknown value expected to be `{ [id]: { [column]: string|number } }`.
+ * @param allowedColumns - Allowed writable columns for this table.
  * @returns Type guard indicating whether value matches pending table shape.
  */
-function isPendingTableMap(value: unknown): value is Record<string, Record<string, string | number>> {
+function isPendingTableMap(
+  value: unknown,
+  allowedColumns: readonly string[],
+): value is Record<string, Record<string, string | number>> {
   if (!value || typeof value !== 'object') return false;
+  const allowed = new Set(allowedColumns);
   for (const [rowId, rowUpdates] of Object.entries(value as Record<string, unknown>)) {
     if (!/^\d+$/.test(rowId)) return false;
     if (!rowUpdates || typeof rowUpdates !== 'object') return false;
-    for (const updateValue of Object.values(rowUpdates as Record<string, unknown>)) {
+    for (const [column, updateValue] of Object.entries(rowUpdates as Record<string, unknown>)) {
+      if (!allowed.has(column)) return false;
       if (typeof updateValue !== 'string' && typeof updateValue !== 'number') {
         return false;
       }

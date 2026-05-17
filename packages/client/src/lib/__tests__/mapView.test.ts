@@ -224,6 +224,8 @@ describe('pixelToSvg', () => {
 // ── computeStarLabelPlacements ───────────────────────────────────────────────
 
 describe('computeStarLabelPlacements', () => {
+  // Labels can extend slightly beyond the map edge because text anchor offsets
+  // are applied near borders and we do not hard-clamp text geometry.
   const LABEL_PADDING = 20;
   it('returns one placement for every star id', () => {
     const placements = computeStarLabelPlacements([
