@@ -102,7 +102,7 @@
    *
    * @param key - Slider key actively changed by the user.
    * @param rawValue - Requested slider value from the range input.
-   * @returns Void. Invalid values are ignored.
+   * @returns {void}. Invalid values are ignored.
    */
   function handleSliderChange(key: SliderKey, rawValue: number) {
     const valueError = validateSliderValue(key, rawValue);
@@ -125,7 +125,7 @@
    * Change focus slider and transfer old focus value into the new focus bucket.
    *
    * @param key - New focus slider key.
-   * @returns Void.
+   * @returns {void}.
    */
   function handleFocusClick(key: SliderKey) {
     // If the new focus key was locked, clear the lock (focus can't be locked)
@@ -146,7 +146,7 @@
    * Toggle lock state for a non-focus slider and persist the lock string.
    *
    * @param key - Slider key whose lock state should toggle.
-   * @returns Void.
+   * @returns {void}.
    */
   function handleLockClick(key: SliderKey) {
     // Focus slider must not be lockable

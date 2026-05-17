@@ -43,7 +43,7 @@
    * Resolve a rendered star color from a star type name.
    *
    * @param type - Star type identifier from backend data.
-   * @returns Hex color string used for star and label rendering.
+   * @returns Hex color string used for star and label rendering (`#ffffff` fallback for unknown types).
    */
   function starColor(type: string): string {
     return STAR_COLORS[type] ?? '#ffffff';
@@ -53,7 +53,7 @@
    * Forward star selection events to the parent container.
    *
    * @param starId - Selected star id.
-   * @returns Void.
+   * @returns {void}.
    */
   function handleStarClick(starId: number) {
     onselectstar?.(starId);
@@ -64,7 +64,7 @@
    *
    * @param event - Keyboard event from the star group element.
    * @param starId - Selected star id.
-   * @returns Void.
+   * @returns {void}.
    */
   function handleStarKeydown(event: KeyboardEvent, starId: number) {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -112,7 +112,7 @@
    * Start a potential drag gesture from pointer-down.
    *
    * @param e - Pointer event from SVG map.
-   * @returns Void.
+   * @returns {void}.
    */
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
@@ -127,7 +127,7 @@
    * Update map panning while dragging (after threshold is exceeded).
    *
    * @param e - Pointer move event from SVG map.
-   * @returns Void.
+   * @returns {void}.
    */
   function onPointerMove(e: PointerEvent) {
     if (!dragPending && !dragging) return;
@@ -148,7 +148,7 @@
   /**
    * Finish any active drag interaction.
    *
-   * @returns Void.
+   * @returns {void}.
    */
   function onPointerUp() {
     dragging = false;
@@ -159,7 +159,7 @@
    * Apply wheel zoom around current cursor location.
    *
    * @param e - Wheel event from SVG map.
-   * @returns Void.
+   * @returns {void}.
    */
   function onWheel(e: WheelEvent) {
     e.preventDefault();

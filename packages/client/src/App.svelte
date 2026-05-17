@@ -37,7 +37,7 @@
    *
    * @param speciesPool - Available species names from server config.
    * @param playerCount - Desired number of players for galaxy generation.
-   * @returns Void.
+   * @returns {void}.
    */
   function ensureSpeciesSelections(speciesPool: string[], playerCount: number) {
     if (speciesPool.length === 0) return;
@@ -57,7 +57,7 @@
    *
    * @param index - Zero-based player index to update.
    * @param speciesName - Newly selected species name.
-   * @returns Void.
+   * @returns {void}.
    */
   function setSpeciesSelection(index: number, speciesName: string) {
     const next = [...selectedSpecies];
@@ -69,7 +69,7 @@
    * Open or close the galaxy settings modal.
    *
    * @param open - Desired modal open state.
-   * @returns Void.
+   * @returns {void}.
    */
   function toggleSettings(open: boolean) {
     settingsOpen = open;
@@ -102,7 +102,7 @@
    * Select a star and restore remembered tab selection for that system.
    *
    * @param starId - Selected star id.
-   * @returns Void.
+   * @returns {void}.
    */
   function handleSelectStar(starId: number) {
     selectedStar = starId;
@@ -119,7 +119,7 @@
    * Select one planet tab in the currently selected system.
    *
    * @param planet - Planet chosen in the sidebar tab list.
-   * @returns Void.
+   * @returns {void}.
    */
   function handleSelectPlanet(planet: PlanetWithStats) {
     selectedPlanetId = planet.id;

@@ -116,7 +116,7 @@ function loadPersistedPlayerId(): number {
  * Persist current player id to localStorage.
  *
  * @param id - Player id to persist.
- * @returns Void.
+ * @returns {void}.
  */
 function persistPlayerId(id: number) {
   try { localStorage.setItem(PLAYER_ID_KEY, String(id)); } catch { /* ignore */ }
@@ -199,7 +199,7 @@ function getPendingInput(): PendingUserInput {
  * Persist queued local edits to localStorage.
  *
  * @param data - Pending-input payload to persist.
- * @returns Void.
+ * @returns {void}.
  */
 function savePendingInput(data: PendingUserInput) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -208,7 +208,7 @@ function savePendingInput(data: PendingUserInput) {
 /**
  * Remove queued local edits from localStorage.
  *
- * @returns Void.
+ * @returns {void}.
  */
 function clearPendingInput() {
   localStorage.removeItem(STORAGE_KEY);
@@ -221,7 +221,7 @@ function clearPendingInput() {
  * @param planetId - Target planet id.
  * @param col - Writable planet column name.
  * @param value - New value to persist for the column.
- * @returns Void.
+ * @returns {void}.
  */
 export function queuePlanetUpdate(
   planetId: number,
@@ -241,7 +241,7 @@ export function queuePlanetUpdate(
  * @param starId - Target star id.
  * @param col - Writable star column name.
  * @param value - New value to persist for the column.
- * @returns Void.
+ * @returns {void}.
  */
 export function queueStarUpdate(
   starId: number,
@@ -274,7 +274,7 @@ function getSelectedPlanets(): Record<number, number> {
 /**
  * Clear stored star→planet tab selections.
  *
- * @returns Void.
+ * @returns {void}.
  */
 function clearSelectedPlanets() {
   localStorage.removeItem(SELECTED_PLANETS_KEY);
@@ -285,7 +285,7 @@ function clearSelectedPlanets() {
  *
  * @param starId - Star id used as tab key.
  * @param planetId - Selected planet id in that star system.
- * @returns Void.
+ * @returns {void}.
  */
 export function selectPlanet(starId: number, planetId: number) {
   const map = getSelectedPlanets();
