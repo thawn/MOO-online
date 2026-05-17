@@ -1,0 +1,333 @@
+/**
+ * API-level e2e tests for MOO-online.
+ *
+ * These tests use Playwright's `request` fixture (raw HTTP, no browser) so
+ * they run fast and exercise the full server stack against the real SQLite DB.
+ *
+ * Isolation: each describe block that mutates state calls POST /api/new_galaxy
+ * in beforeEach to reset the game to a known state.  Workers are set to 1
+ * (see playwright.config.ts) so no concurrent writes hit the SQLite file.
+ */
+
+import { test, expect, type APIRequestContext } from '@playwright/test';
+
+const API = 'http://localhost:3000';
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+
+/** Create a fresh 2-player galaxy and return the response body. */
+async function newGalaxy(request: APIRequestContext) {
+  const res = await request.post(`${API}/api/new_galaxy`, {
+    data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+  });
+  expect(res.status()).toBe(200);
+  return res.json();
+}
+
+// ── GET /api/health ───────────────────────────────────────────────────────────
+
+test('GET /api/health returns { status: ok }', async ({ request }) => {
+  const res = await request.get(`${API}/api/health`);
+  expect(res.status()).toBe(200);
+  expect(await res.json()).toEqual({ status: 'ok' });
+});
+
+// ── POST /api/new_galaxy ──────────────────────────────────────────────────────
+
+test.describe('POST /api/new_galaxy', () => {
+  test('returns 400 when currentPlayer is missing', async ({ request }) => {
+    const res = await request.post(`${API}/api/new_galaxy`, { data: {} });
+    expect(res.status()).toBe(400);
+    const body = await res.json();
+    expect(body.message).toMatch(/currentPlayer/i);
+  });
+
+  test('returns 200 with stars, owned planets, and players', async ({ request }) => {
+    const body = await newGalaxy(request);
+    expect(body.message).toBe('success');
+    expect(Array.isArray(body.stars)).toBe(true);
+    expect(body.stars.length).toBeGreaterThan(0);
+    expect(body.planets).toHaveProperty('owned');
+    expect(body.planets).toHaveProperty('explored');
+    expect(Object.values(body.planets.owned).length).toBeGreaterThan(0);
+  });
+
+  test('owned planet has computed stats with positive current_gdp', async ({ request }) => {
+    const body = await newGalaxy(request);
+    const planet = Object.values(body.planets.owned)[0] as Record<string, unknown>;
+    expect(planet).toHaveProperty('stats');
+    const stats = planet.stats as Record<string, unknown>;
+    expect(typeof stats.current_gdp).toBe('number');
+    expect(stats.current_gdp as number).toBeGreaterThan(0);
+  });
+
+  test('planet ids are used as keys in owned/explored maps', async ({ request }) => {
+    const body = await newGalaxy(request);
+    const ownedKeys = Object.keys(body.planets.owned);
+    expect(ownedKeys.length).toBeGreaterThan(0);
+    expect(ownedKeys.every((k: string) => Number.isInteger(Number(k)))).toBe(true);
+  });
+
+  test('stars have required fields (id, name, x, y, type)', async ({ request }) => {
+    const body = await newGalaxy(request);
+    for (const star of body.stars) {
+      expect(star).toHaveProperty('id');
+      expect(star).toHaveProperty('name');
+      expect(star).toHaveProperty('x');
+      expect(star).toHaveProperty('y');
+      expect(star).toHaveProperty('type');
+    }
+  });
+});
+
+// ── POST /api/get_player_game_data ────────────────────────────────────────────
+
+test.describe('POST /api/get_player_game_data', () => {
+  test.beforeEach(async ({ request }) => {
+    await newGalaxy(request);
+  });
+
+  test('returns 400 when currentPlayer is missing', async ({ request }) => {
+    const res = await request.post(`${API}/api/get_player_game_data`, { data: {} });
+    expect(res.status()).toBe(400);
+    const body = await res.json();
+    expect(body.message).toMatch(/currentPlayer/i);
+  });
+
+  test('returns full game state for player 1', async ({ request }) => {
+    const res = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.message).toBe('success');
+    expect(Array.isArray(body.stars)).toBe(true);
+    expect(body.planets).toHaveProperty('owned');
+    expect(Object.values(body.planets.owned).length).toBeGreaterThan(0);
+  });
+
+  test('owned planets include stats with current_gdp', async ({ request }) => {
+    const res = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const body = await res.json();
+    const planet = Object.values(body.planets.owned)[0] as Record<string, unknown>;
+    expect(planet).toHaveProperty('stats');
+    expect((planet.stats as Record<string, unknown>).current_gdp).toBeGreaterThan(0);
+  });
+
+  test('returns 500 for a non-existent player', async ({ request }) => {
+    const res = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 9999 },
+    });
+    // Server returns 500 when the player is not found
+    expect(res.status()).toBe(500);
+  });
+});
+
+// ── POST /api/store_user_input ────────────────────────────────────────────────
+
+test.describe('POST /api/store_user_input', () => {
+  let planetId: number;
+
+  test.beforeEach(async ({ request }) => {
+    const body = await newGalaxy(request);
+    // Grab the first owned planet id
+    planetId = Number(Object.keys(body.planets.owned)[0]);
+    expect(planetId).toBeGreaterThan(0);
+  });
+
+  test('updates writable slider columns and reports affected count', async ({ request }) => {
+    const res = await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 70,
+            ecoResources:      0,
+            researchResources: 30,
+          },
+        },
+      },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    // 5 columns updated
+    expect(body.data).toBe(5);
+    expect(body.message).toMatch(/5/);
+  });
+
+  test('slider changes are visible in subsequent get_player_game_data', async ({ request }) => {
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 60,
+            ecoResources:      0,
+            researchResources: 40,
+          },
+        },
+      },
+    });
+    const res = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const body = await res.json();
+    const planet = body.planets.owned[planetId] as Record<string, unknown>;
+    expect(planet.researchResources).toBe(40);
+    expect(planet.industryResources).toBe(60);
+  });
+
+  test('ignores non-writable columns and reports only writable count', async ({ request }) => {
+    const res = await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            max_pop: 999,
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 90,
+            ecoResources:      0,
+            researchResources: 10,
+          },
+        },
+      },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    // max_pop is not writable — only the 5 slider columns counted
+    expect(body.data).toBe(5);
+  });
+
+  test('returns 0 when no known tables are in the payload', async ({ request }) => {
+    const res = await request.post(`${API}/api/store_user_input`, {
+      data: { currentPlayer: 1, unknownTable: { 1: { foo: 'bar' } } },
+    });
+    expect(res.status()).toBe(200);
+    expect((await res.json()).data).toBe(0);
+  });
+});
+
+// ── POST /api/next_turn ───────────────────────────────────────────────────────
+
+test.describe('POST /api/next_turn', () => {
+  test.beforeEach(async ({ request }) => {
+    await newGalaxy(request);
+  });
+
+  test('returns 400 when currentPlayer is missing', async ({ request }) => {
+    const res = await request.post(`${API}/api/next_turn`, { data: {} });
+    expect(res.status()).toBe(400);
+  });
+
+  test('advances the game and returns updated state', async ({ request }) => {
+    const res = await request.post(`${API}/api/next_turn`, {
+      data: { currentPlayer: 1 },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.message).toBe('success');
+    expect(body.planets).toHaveProperty('owned');
+  });
+
+  test('response includes planets with stats after turn', async ({ request }) => {
+    const res = await request.post(`${API}/api/next_turn`, {
+      data: { currentPlayer: 1 },
+    });
+    const body = await res.json();
+    const planet = Object.values(body.planets.owned)[0] as Record<string, unknown>;
+    expect(planet).toHaveProperty('stats');
+    expect((planet.stats as Record<string, unknown>).current_gdp).toBeGreaterThan(0);
+  });
+
+  test('planet values change after a turn (population or industry)', async ({ request }) => {
+    // Capture state before turn
+    const beforeRes = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const before = Object.values((await beforeRes.json()).planets.owned)[0] as Record<string, unknown>;
+
+    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+    const afterRes = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const after = Object.values((await afterRes.json()).planets.owned)[0] as Record<string, unknown>;
+
+    const changed =
+      after.population !== before.population ||
+      after.industry !== before.industry ||
+      after.pollution !== before.pollution;
+    expect(changed).toBe(true);
+  });
+});
+
+// ── Full game flow ────────────────────────────────────────────────────────────
+
+test.describe('Full game flow', () => {
+  test('new_galaxy → store_user_input → next_turn → get_data reflects slider changes', async ({ request }) => {
+    // 1. Create a galaxy
+    const galaxyBody = await newGalaxy(request);
+    const planetId = Number(Object.keys(galaxyBody.planets.owned)[0]);
+
+    // 2. Set 100% research, everything else 0
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources:     0,
+            defenseResources:  0,
+            industryResources: 0,
+            ecoResources:      0,
+            researchResources: 100,
+          },
+        },
+      },
+    });
+
+    // 3. Advance a turn
+    const turnRes = await request.post(`${API}/api/next_turn`, {
+      data: { currentPlayer: 1 },
+    });
+    expect(turnRes.status()).toBe(200);
+
+    // 4. Verify the slider values persisted through the turn
+    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const planet = (await dataRes.json()).planets.owned[planetId] as Record<string, unknown>;
+    expect(planet.researchResources).toBe(100);
+    expect(planet.industryResources).toBe(0);
+  });
+
+  test('multiple turns accumulate changes', async ({ request }) => {
+    await newGalaxy(request);
+
+    const initial = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const p0 = Object.values((await initial.json()).planets.owned)[0] as Record<string, unknown>;
+    const pop0 = p0.population as number;
+
+    // Advance 3 turns
+    for (let i = 0; i < 3; i++) {
+      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    }
+
+    const final = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const p3 = Object.values((await final.json()).planets.owned)[0] as Record<string, unknown>;
+    const pop3 = p3.population as number;
+
+    // Population should have changed over 3 turns
+    expect(pop3).not.toBe(pop0);
+  });
+});

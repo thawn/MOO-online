@@ -1,0 +1,440 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  getProbKey,
+  randRangeBonus,
+  getWeightedProbability,
+  getRandomPlanetProps,
+  assignRandomSpecials,
+  buildDomains,
+  poissonSample,
+  isValidGalaxyAge,
+  type StarTypesMap,
+  type PlanetEnvironmentData,
+  type PlanetSizeData,
+  type PlanetSpecialData,
+} from '../galaxyHelpers.js';
+
+const TEST_STAR_TYPES: StarTypesMap = {
+  'red-dwarf': { prob: 28, prob_old: 30, prob_young: 15, industry_bonus: -10, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: -5, size_bonus: -10 },
+  red: { prob: 25, prob_old: 27, prob_young: 20, industry_bonus: -5, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: 0, size_bonus: -5 },
+  orange: { prob: 20, prob_old: 22, prob_young: 18, industry_bonus: -2, pop_growth_bonus: 7, research_bonus: 0, environment_bonus: 10, size_bonus: 0 },
+  yellow: { prob: 17, prob_old: 17, prob_young: 15, industry_bonus: 0, pop_growth_bonus: 10, research_bonus: 5, environment_bonus: 15, size_bonus: 5 },
+  white: { prob: 15, prob_old: 10, prob_young: 20, industry_bonus: 5, pop_growth_bonus: 0, research_bonus: 0, environment_bonus: 5, size_bonus: 10 },
+  blue: { prob: 10, prob_old: 5, prob_young: 15, industry_bonus: 10, pop_growth_bonus: -10, research_bonus: 0, environment_bonus: -10, size_bonus: 15 },
+  neutron: { prob: 3, prob_old: 5, prob_young: 2, industry_bonus: 30, pop_growth_bonus: -100, research_bonus: -50, environment_bonus: -40, size_bonus: -25 },
+  blackhole: { prob: 2, prob_old: 4, prob_young: 1, industry_bonus: 50, pop_growth_bonus: -100, research_bonus: -80, environment_bonus: -80, size_bonus: -50 },
+};
+
+const TEST_PLANET_ENVIRONMENTS: PlanetEnvironmentData[] = [
+  { environment: 'radiated', population_factor: 0.1 },
+  { environment: 'toxic', population_factor: 0.2 },
+  { environment: 'inferno', population_factor: 0.3 },
+  { environment: 'dead', population_factor: 0.4 },
+  { environment: 'tundra', population_factor: 0.5 },
+  { environment: 'barren', population_factor: 0.6 },
+  { environment: 'minimal', population_factor: 0.7 },
+  { environment: 'desert', population_factor: 0.8 },
+  { environment: 'steppe', population_factor: 0.9 },
+  { environment: 'arid', population_factor: 1.0 },
+  { environment: 'ocean', population_factor: 1.1 },
+  { environment: 'terran', population_factor: 1.2 },
+  { environment: 'gaia', population_factor: 1.5 },
+];
+
+const TEST_PLANET_SIZES: PlanetSizeData[] = [
+  { size: 'tiny', population: 6 },
+  { size: 'small', population: 7 },
+  { size: 'medium', population: 8 },
+  { size: 'large', population: 9 },
+  { size: 'huge', population: 10 },
+];
+
+const TEST_PLANET_SPECIALS: PlanetSpecialData[] = [
+  { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'industry', prob_cutoff: 3 },
+  { special: 'poor', bonus_factor: 0.66, applied_to: 'industry', prob_cutoff: 6 },
+  { special: 'rich', bonus_factor: 2, applied_to: 'industry', prob_cutoff: 93 },
+  { special: 'ultra-rich', bonus_factor: 3, applied_to: 'industry', prob_cutoff: 96 },
+  { special: 'artifacts', bonus_factor: 2, applied_to: 'research', prob_cutoff: 97 },
+  { special: 'orion', bonus_factor: 4, applied_to: 'research', prob_cutoff: 100 },
+  { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth', prob_cutoff: 6 },
+  { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth', prob_cutoff: 97 },
+  { special: 'gaia', bonus_factor: 2, applied_to: 'pop_growth', prob_cutoff: 100 },
+];
+
+// ---- getProbKey ----
+
+describe('getProbKey', () => {
+  it('returns prob_old for "old"', () => {
+    expect(getProbKey('old')).toBe('prob_old');
+  });
+  it('returns prob_young for "young"', () => {
+    expect(getProbKey('young')).toBe('prob_young');
+  });
+  it('returns prob for any other age', () => {
+    expect(getProbKey('average')).toBe('prob');
+    expect(getProbKey('')).toBe('prob');
+    expect(getProbKey('ancient')).toBe('prob');
+  });
+});
+
+// ---- randRangeBonus ----
+
+describe('randRangeBonus', () => {
+  it('always returns a value within [min, max]', () => {
+    for (let i = 0; i < 200; i++) {
+      const result = randRangeBonus(0, 10, 0);
+      expect(result).toBeGreaterThanOrEqual(0);
+      expect(result).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('clamps output to min when large negative bonus pushes below min', () => {
+    // bonus = -10000 → input always ≤ min
+    for (let i = 0; i < 50; i++) {
+      expect(randRangeBonus(2, 10, -10000)).toBe(2);
+    }
+  });
+
+  it('clamps output to max when large positive bonus pushes above max', () => {
+    // bonus = +10000 → input always ≥ max
+    for (let i = 0; i < 50; i++) {
+      expect(randRangeBonus(0, 5, 10000)).toBe(5);
+    }
+  });
+
+  it('returns min when min === max', () => {
+    expect(randRangeBonus(3, 3, 0)).toBe(3);
+    expect(randRangeBonus(3, 3, 50)).toBe(3);
+  });
+});
+
+// ---- getWeightedProbability ----
+
+describe('getWeightedProbability', () => {
+  it('returns 0 for an unknown star type', () => {
+    expect(getWeightedProbability('unknown', 128, 128, 128, 'average', TEST_STAR_TYPES)).toBe(0);
+  });
+
+  it('returns 0 for a blue star when blue channel is 0', () => {
+    // blue prob = prob * (b/128); b=0 → 0
+    expect(getWeightedProbability('blue', 0, 0, 0, 'average', TEST_STAR_TYPES)).toBe(0);
+  });
+
+  it('returns >= 0 for all known star types with non-zero pixel', () => {
+    for (const type of Object.keys(TEST_STAR_TYPES)) {
+      const p = getWeightedProbability(type, 128, 128, 128, 'average', TEST_STAR_TYPES);
+      expect(p).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('blue star probability scales with blue channel', () => {
+    // Mock Math.random to be deterministic for this comparison
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const pHigh = getWeightedProbability('blue', 0, 0, 200, 'average', TEST_STAR_TYPES);
+    const pLow  = getWeightedProbability('blue', 0, 0, 50,  'average', TEST_STAR_TYPES);
+    expect(pHigh).toBeGreaterThan(pLow);
+    spy.mockRestore();
+  });
+
+  it('red-dwarf probability scales with red channel', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const pHigh = getWeightedProbability('red-dwarf', 200, 0, 0, 'average', TEST_STAR_TYPES);
+    const pLow  = getWeightedProbability('red-dwarf', 50,  0, 0, 'average', TEST_STAR_TYPES);
+    expect(pHigh).toBeGreaterThan(pLow);
+    spy.mockRestore();
+  });
+
+  it('uses prob_old when age is "old"', () => {
+    // blackhole has prob_old > 0 in seeded data, so probability should be > 0
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const p = getWeightedProbability('blackhole', 128, 0, 0, 'old', TEST_STAR_TYPES);
+    expect(p).toBeGreaterThan(0);
+    spy.mockRestore();
+  });
+
+  it('uses provided star type data instead of the module constant', () => {
+    const customStarTypes: StarTypesMap = {
+      blue: {
+        prob: 1,
+        prob_old: 1,
+        prob_young: 1,
+        industry_bonus: 0,
+        pop_growth_bonus: 0,
+        research_bonus: 0,
+        environment_bonus: 0,
+        size_bonus: 0,
+      },
+    };
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    expect(getWeightedProbability('red-dwarf', 255, 0, 0, 'average', customStarTypes)).toBe(0);
+    expect(getWeightedProbability('blue', 0, 0, 128, 'average', customStarTypes)).toBeGreaterThan(0);
+    spy.mockRestore();
+  });
+});
+
+// ---- getRandomPlanetProps ----
+
+describe('getRandomPlanetProps', () => {
+  it('returns a valid environment string', () => {
+    const validEnvs = TEST_PLANET_ENVIRONMENTS.map((e) => e.environment);
+    for (let i = 0; i < 50; i++) {
+      const { environment } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+      expect(validEnvs).toContain(environment);
+    }
+  });
+
+  it('returns a valid size string', () => {
+    const validSizes = TEST_PLANET_SIZES.map((s) => s.size);
+    for (let i = 0; i < 50; i++) {
+      const { size } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+      expect(validSizes).toContain(size);
+    }
+  });
+
+  it('max_pop is always a positive integer', () => {
+    for (let i = 0; i < 50; i++) {
+      const { max_pop } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+      expect(max_pop).toBeGreaterThan(0);
+      expect(Number.isInteger(max_pop)).toBe(true);
+    }
+  });
+
+  it('max_pop is consistent with the returned environment and size', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { environment, size, max_pop } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+    const envEntry = TEST_PLANET_ENVIRONMENTS.find((e) => e.environment === environment)!;
+    const sizeEntry = TEST_PLANET_SIZES.find((s) => s.size === size)!;
+    expect(max_pop).toBe(Math.round(sizeEntry.population * envEntry.population_factor));
+    spy.mockRestore();
+  });
+
+  it('planet slot 3 (4th planet) receives a positive environment bonus', () => {
+    // With a fixed random, slot 3 should bias toward better environments than slot 0
+    // We run many trials and check the average envIdx is higher for slot 3
+    const envNames = TEST_PLANET_ENVIRONMENTS.map((e) => e.environment);
+    let sumSlot0 = 0, sumSlot3 = 0;
+    const N = 200;
+    for (let i = 0; i < N; i++) {
+      const p0 = getRandomPlanetProps('orange', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES); // orange has 0 env bonus
+      const p3 = getRandomPlanetProps('orange', 3, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES); // slot 3 gets +10 env bonus
+      sumSlot0 += envNames.indexOf(p0.environment);
+      sumSlot3 += envNames.indexOf(p3.environment);
+    }
+    // On average, slot 3 should yield higher-index (better) environments
+    expect(sumSlot3 / N).toBeGreaterThan(sumSlot0 / N);
+  });
+
+  it('works for all known star types without throwing', () => {
+    for (const type of Object.keys(TEST_STAR_TYPES)) {
+      expect(() => getRandomPlanetProps(type, 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES)).not.toThrow();
+    }
+  });
+
+  it('works for unknown star type (graceful fallback)', () => {
+    expect(() => getRandomPlanetProps('unknown', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES)).not.toThrow();
+    const { environment, size } = getRandomPlanetProps('unknown', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+    const validEnvs = TEST_PLANET_ENVIRONMENTS.map((e) => e.environment);
+    const validSizes = TEST_PLANET_SIZES.map((s) => s.size);
+    expect(validEnvs).toContain(environment);
+    expect(validSizes).toContain(size);
+  });
+
+  it('uses provided star type bonuses when injected', () => {
+    const customStarTypes: StarTypesMap = {
+      custom: {
+        prob: 1,
+        prob_old: 1,
+        prob_young: 1,
+        industry_bonus: 0,
+        pop_growth_bonus: 0,
+        research_bonus: 0,
+        environment_bonus: -10000,
+        size_bonus: -10000,
+      },
+    };
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(1);
+    const props = getRandomPlanetProps('custom', 0, customStarTypes, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+    expect(props.environment).toBe('radiated');
+    expect(props.size).toBe('tiny');
+    expect(props.max_pop).toBe(1);
+    spy.mockRestore();
+  });
+});
+
+// ---- assignRandomSpecials ----
+
+describe('assignRandomSpecials', () => {
+  it('returns "none" or a comma-separated string of valid specials', () => {
+    const validSpecials = TEST_PLANET_SPECIALS.map((s) => s.special);
+    for (let i = 0; i < 100; i++) {
+      const result = assignRandomSpecials('yellow', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      if (result === 'none') continue;
+      for (const part of result.split(',')) {
+        expect(validSpecials).toContain(part);
+      }
+    }
+  });
+
+  it('never returns an empty string', () => {
+    for (let i = 0; i < 100; i++) {
+      expect(assignRandomSpecials('yellow', TEST_STAR_TYPES, TEST_PLANET_SPECIALS).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('specials are unique per bonus_target (at most one per category)', () => {
+    for (let i = 0; i < 100; i++) {
+      const result = assignRandomSpecials('orange', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      if (result === 'none') continue;
+      const parts = result.split(',');
+      const seenTargets = new Set<string>();
+      for (const part of parts) {
+        const def = TEST_PLANET_SPECIALS.find((s) => s.special === part);
+        if (def) {
+          expect(seenTargets.has(def.applied_to)).toBe(false);
+          seenTargets.add(def.applied_to);
+        }
+      }
+    }
+  });
+
+  it('works for unknown star type without throwing', () => {
+    expect(() => assignRandomSpecials('unknown', TEST_STAR_TYPES, TEST_PLANET_SPECIALS)).not.toThrow();
+  });
+
+  it('high industry bonus skews toward rich/ultra-rich specials', () => {
+    // neutron: industry_bonus=30; red-dwarf: industry_bonus=-10
+    // Run many trials and count industry specials
+    const industrySpecials = TEST_PLANET_SPECIALS
+      .filter((s) => s.applied_to === 'industry' && s.bonus_factor > 1)
+      .map((s) => s.special);
+
+    let richNeutron = 0, richRedDwarf = 0;
+    const N = 500;
+    for (let i = 0; i < N; i++) {
+      const r1 = assignRandomSpecials('neutron', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      const r2 = assignRandomSpecials('red-dwarf', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      if (r1.split(',').some((s) => industrySpecials.includes(s))) richNeutron++;
+      if (r2.split(',').some((s) => industrySpecials.includes(s))) richRedDwarf++;
+    }
+    expect(richNeutron).toBeGreaterThan(richRedDwarf);
+  });
+
+  it('uses provided star type bonuses when injected', () => {
+    const customStarTypes: StarTypesMap = {
+      custom: {
+        prob: 1,
+        prob_old: 1,
+        prob_young: 1,
+        industry_bonus: 10000,
+        pop_growth_bonus: -10000,
+        research_bonus: -10000,
+        environment_bonus: 0,
+        size_bonus: 0,
+      },
+    };
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(1);
+    const result = assignRandomSpecials('custom', customStarTypes, TEST_PLANET_SPECIALS);
+    expect(result.split(',')).toContain('ultra-rich');
+    expect(result.split(',')).toContain('hostile');
+    spy.mockRestore();
+  });
+});
+
+// ---- buildDomains ----
+
+describe('buildDomains', () => {
+  it('returns ceil(sqrt(numPlayers))^2 domains', () => {
+    expect(buildDomains(2, 100, 100)).toHaveLength(4);   // ceil(sqrt(2))=2 → 4
+    expect(buildDomains(4, 100, 100)).toHaveLength(4);   // ceil(sqrt(4))=2 → 4
+    expect(buildDomains(5, 100, 100)).toHaveLength(9);   // ceil(sqrt(5))=3 → 9
+  });
+
+  it('all domain coordinates are within [0, xmax] and [0, ymax]', () => {
+    const domains = buildDomains(4, 200, 150);
+    for (const d of domains) {
+      expect(d.x1).toBeGreaterThanOrEqual(0);
+      expect(d.x2).toBeLessThanOrEqual(200);
+      expect(d.y1).toBeGreaterThanOrEqual(0);
+      expect(d.y2).toBeLessThanOrEqual(150);
+    }
+  });
+
+  it('x1 < x2 and y1 < y2 for each domain', () => {
+    for (const numPlayers of [1, 2, 4, 9]) {
+      const domains = buildDomains(numPlayers, 500, 500);
+      for (const d of domains) {
+        expect(d.x1).toBeLessThan(d.x2);
+        expect(d.y1).toBeLessThan(d.y2);
+      }
+    }
+  });
+
+  it('domains cover distinct non-overlapping areas in the grid', () => {
+    // Centres of each domain should differ between grid cells
+    const domains = buildDomains(4, 100, 100);
+    const centres = domains.map((d) => ({
+      cx: (d.x1 + d.x2) / 2,
+      cy: (d.y1 + d.y2) / 2,
+    }));
+    // All centres should be unique
+    const unique = new Set(centres.map((c) => `${c.cx},${c.cy}`));
+    expect(unique.size).toBe(domains.length);
+  });
+
+  it('single player produces one domain covering most of the map', () => {
+    const domains = buildDomains(1, 100, 100);
+    expect(domains).toHaveLength(1);
+    const d = domains[0];
+    expect(d.x2 - d.x1).toBeGreaterThan(0);
+    expect(d.y2 - d.y1).toBeGreaterThan(0);
+  });
+});
+
+// ---- poissonSample ----
+
+describe('poissonSample', () => {
+  it('always returns a non-negative integer', () => {
+    for (let i = 0; i < 200; i++) {
+      const result = poissonSample(5);
+      expect(Number.isInteger(result)).toBe(true);
+      expect(result).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('sample mean is approximately lambda over many trials', () => {
+    const lambda = 5;
+    const N = 5000;
+    let sum = 0;
+    for (let i = 0; i < N; i++) sum += poissonSample(lambda);
+    const mean = sum / N;
+    // Within 10% of lambda
+    expect(mean).toBeGreaterThan(lambda * 0.9);
+    expect(mean).toBeLessThan(lambda * 1.1);
+  });
+
+  it('lambda=1 produces mostly 0s and 1s', () => {
+    let lowCount = 0;
+    const N = 500;
+    for (let i = 0; i < N; i++) {
+      if (poissonSample(1) <= 1) lowCount++;
+    }
+    // P(k<=1 | lambda=1) = e^-1 + e^-1 ≈ 0.736
+    expect(lowCount / N).toBeGreaterThan(0.6);
+  });
+});
+
+// ---- isValidGalaxyAge ----
+
+describe('isValidGalaxyAge', () => {
+  it('accepts young, average, old', () => {
+    expect(isValidGalaxyAge('young')).toBe(true);
+    expect(isValidGalaxyAge('average')).toBe(true);
+    expect(isValidGalaxyAge('old')).toBe(true);
+  });
+
+  it('rejects invalid values', () => {
+    expect(isValidGalaxyAge('ancient')).toBe(false);
+    expect(isValidGalaxyAge('')).toBe(false);
+    expect(isValidGalaxyAge('medium')).toBe(false);
+  });
+});

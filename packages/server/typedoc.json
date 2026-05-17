@@ -1,0 +1,30 @@
+{
+  "entryPoints": [
+    "src/db/repositories/StarsRepo.ts",
+    "src/db/repositories/PlanetsRepo.ts",
+    "src/db/repositories/PlayersRepo.ts",
+    "src/galaxy/galaxyHelpers.ts",
+    "src/galaxy/generator.ts",
+    "src/routes/gameStateHelper.ts"
+  ],
+  "entryPointStrategy": "expand",
+  "tsconfig": "tsconfig.json",
+  "out": "../../docs/_api/server",
+  "plugin": ["typedoc-plugin-markdown"],
+  "readme": "none",
+  "name": "@mooo/server",
+  "includeVersion": false,
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "categorizeByGroup": true,
+  "hideGenerator": true,
+  "outputFileStrategy": "modules",
+  "flattenOutputFiles": false,
+  "useCodeBlocks": true,
+  "parametersFormat": "table",
+  "propertiesFormat": "table",
+  "enumMembersFormat": "table",
+  "typeDeclarationFormat": "table",
+  "indexFormat": "table"
+}

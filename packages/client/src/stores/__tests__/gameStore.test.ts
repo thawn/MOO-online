@@ -1,0 +1,169 @@
+/**
+ * Regression tests for gameStore derived stores after end-turn update.
+ *
+ * The bug: after endTurn() called set(newData) on the store, the derived stores
+ * (ownedPlanets, exploredPlanets) correctly updated, but the selectedPlanet
+ * variable in App.svelte was never refreshed from them.
+ *
+ * These tests verify that the store-side of the fix is correct: derived stores
+ * emit fresh planet data when the underlying gameStore is updated via endTurn().
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { get } from 'svelte/store';
+
+// ── Mock setup ────────────────────────────────────────────────────────────────
+
+// Mock localStorage before importing the store (it reads at module init)
+const localStorageMock = (() => {
+  let store: Record<string, string> = {};
+  return {
+    getItem: (k: string) => store[k] ?? null,
+    setItem: (k: string, v: string) => { store[k] = v; },
+    removeItem: (k: string) => { delete store[k]; },
+    clear: () => { store = {}; },
+  };
+})();
+vi.stubGlobal('localStorage', localStorageMock);
+
+// Mock the API client so we can control what endTurn/load return
+vi.mock('../../api/client.js', () => ({
+  api: {
+    getPlayerGameData: vi.fn(),
+    newGalaxy: vi.fn(),
+    storeUserInput: vi.fn(),
+    nextTurn: vi.fn(),
+  },
+}));
+
+import { gameStore, ownedPlanets, exploredPlanets } from '../gameStore.js';
+import { api } from '../../api/client.js';
+import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+const STATS = {
+  useable_industry: 50,
+  max_industry: 100,
+  current_gdp: 500,
+  clean_eco_cost: 10,
+  bonus: { industry: 0, research: 0, pop_growth: 0 },
+};
+
+function makePlanet(id: number, population: number, extra: Partial<PlanetWithStats> = {}): PlanetWithStats {
+  return {
+    id,
+    star_id: 1,
+    name: `Planet ${id}`,
+    environment: 'terran',
+    size: 'medium',
+    special: 'none',
+    max_pop: 9.6,
+    owner_id: 1,
+    industry: 50,
+    population,
+    defense: 0,
+    pollution: 0,
+    focus: 'industryResources',
+    lockedSliders: '',
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 100,
+    ecoResources: 0,
+    researchResources: 0,
+    stats: STATS,
+    ...extra,
+  };
+}
+
+const BASE_PLAYER = {
+  id: 1, name: 'P1', color: '#fff', species: 'Human', homeworld_name: 'Earth',
+  optimal_env: 'terran', gdp: 1, research: 1, industry_per_capita: 10,
+  pop_growth: 0.07, waste: 1, additional_pop_cost: 200, industry_cost: 10,
+  waste_cost: 0.5, defense_cost: 1000,
+};
+
+function makeGameState(
+  ownedMap: Record<string, PlanetWithStats>,
+  exploredMap: Record<string, PlanetWithStats> = {},
+): GameStateResponse {
+  return {
+    message: 'ok',
+    stars: [],
+    planets: { owned: ownedMap, explored: exploredMap },
+    players: { player: { '1': BASE_PLAYER }, opponents: {} },
+    config: { species: ['Human'], planetSpecials: [] },
+  };
+}
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe('ownedPlanets derived store', () => {
+  it('is empty when gameStore has not been loaded', () => {
+    expect(get(ownedPlanets)).toEqual([]);
+  });
+
+  it('reflects game state after load()', async () => {
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeGameState({ '1': makePlanet(1, 5) }),
+    );
+    await gameStore.load(1);
+    expect(get(ownedPlanets)).toHaveLength(1);
+    expect(get(ownedPlanets)[0].population).toBe(5);
+  });
+
+  it('updates with fresh planet data after endTurn() (regression)', async () => {
+    // Load initial state
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeGameState({ '1': makePlanet(1, 5, { industryResources: 80, ecoResources: 20 }) }),
+    );
+    await gameStore.load(1);
+    expect(get(ownedPlanets)[0].population).toBe(5);
+
+    // End turn: server returns updated population and slider values
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(
+      makeGameState({ '1': makePlanet(1, 6, { industryResources: 60, ecoResources: 40 }) }),
+    );
+    await gameStore.endTurn(1);
+
+    const planets = get(ownedPlanets);
+    expect(planets).toHaveLength(1);
+    expect(planets[0].population).toBe(6);
+    expect(planets[0].industryResources).toBe(60);
+    expect(planets[0].ecoResources).toBe(40);
+  });
+
+  it('reflects updates to multiple owned planets after endTurn()', async () => {
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeGameState({ '1': makePlanet(1, 5), '2': makePlanet(2, 3) }),
+    );
+    await gameStore.load(1);
+    expect(get(ownedPlanets)).toHaveLength(2);
+
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(
+      makeGameState({ '1': makePlanet(1, 6), '2': makePlanet(2, 4) }),
+    );
+    await gameStore.endTurn(1);
+
+    const planets = get(ownedPlanets);
+    expect(planets.find(p => p.id === 1)!.population).toBe(6);
+    expect(planets.find(p => p.id === 2)!.population).toBe(4);
+  });
+});
+
+describe('exploredPlanets derived store', () => {
+  it('updates explored planet pollution after endTurn()', async () => {
+    const explored = makePlanet(10, 0, { owner_id: null });
+
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeGameState({}, { '10': { ...explored, pollution: 0 } }),
+    );
+    await gameStore.load(1);
+    expect(get(exploredPlanets)[0].pollution).toBe(0);
+
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(
+      makeGameState({}, { '10': { ...explored, pollution: 5 } }),
+    );
+    await gameStore.endTurn(1);
+    expect(get(exploredPlanets)[0].pollution).toBe(5);
+  });
+});

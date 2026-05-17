@@ -3,30 +3,24 @@
   "version": "0.1.0",
   "description": "Master of Orion Online",
   "private": true,
-  "main": " ",
-  "dependencies": {
-    "bootstrap": "^4.1.0",
-    "font-awesome": "^4.7.0",
-    "jquery": "^3.3.1",
-    "npm": "^5.8.0",
-    "popper.js": "^1.14.3"
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w packages/server\" \"npm run dev -w packages/client\"",
+    "build": "npm run build -w packages/shared && npm run build -w packages/server && npm run build -w packages/client",
+    "test": "npm run test -w packages/shared && npm run test -w packages/server && npm run test -w packages/client",
+    "e2e": "npm run test -w packages/e2e",
+    "docs:api": "npm run build -w packages/shared && npx typedoc --options packages/shared/typedoc.json && npx typedoc --options packages/server/typedoc.json",
+    "docs:html": "sphinx-build -b html docs docs/_build/html",
+    "docs": "npm run docs:api && npm run docs:html",
+    "lint": "oxlint packages/"
   },
   "devDependencies": {
-    "grunt": ">=1.0.1",
-    "grunt-contrib-clean": ">=0.6.0",
-    "grunt-contrib-concat": ">=0.5.0",
-    "grunt-contrib-copy": ">=0.7.0",
-    "grunt-contrib-cssmin": ">=0.10.0",
-    "grunt-contrib-jshint": ">=0.10.0",
-    "grunt-contrib-uglify": ">=0.6.0",
-    "grunt-contrib-watch": "^1.0.1",
-    "grunt-exec": ">=0.4.6",
-    "grunt-processhtml": ">=0.3.3",
-    "grunt-replace": "^1.0.1",
-    "load-grunt-config": ">=0.16.0"
-  },
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "concurrently": "^8.2.2",
+    "oxlint": "^1.64.0",
+    "typedoc": "^0.28.19",
+    "typedoc-plugin-markdown": "^4.11.0"
   },
   "author": "Till Korten",
   "license": "LGPL"

@@ -1,0 +1,176 @@
+import { describe, it, expect } from 'vitest';
+import { applyTurnToPlanet, applyTurnForPlayer } from '../turnSimulation.js';
+import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet } from './fixtures.js';
+import { calculatePlanetStats } from '../planetStats.js';
+
+describe('applyTurnToPlanet', () => {
+  describe('defense accumulation', () => {
+    it('increases defense when defenseResources > 0', () => {
+      const p = planet({ defenseResources: 50, industryResources: 50, ecoResources: 0 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.defense).toBeGreaterThan(0);
+    });
+
+    it('does not change defense when defenseResources = 0', () => {
+      const p = planet({ defenseResources: 0, industryResources: 100 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.defense).toBe(0);
+    });
+  });
+
+  describe('ecology — clean planet (no pollution)', () => {
+    it('surplus eco increases population directly', () => {
+      // eco allocation > clean_eco_cost (0 when no pollution) → population rises
+      const p = planet({ ecoResources: 100, industryResources: 0 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      // pop growth happens via eco surplus AND logistic growth
+      expect(result.population).toBeGreaterThan(p.population);
+    });
+
+    it('zero eco allocation increases pollution when clean_eco_cost > 0', () => {
+      // clean_eco_cost = useable_industry * waste * waste_cost = 50*1*0.5 = 25
+      // eco_allocation = 0, surplus_eco = -25 → pollution += 25
+      const p = planet({ ecoResources: 0, industryResources: 100, pollution: 0 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.pollution).toBeGreaterThan(0);
+    });
+  });
+
+  describe('ecology — polluted planet', () => {
+    it('surplus eco reduces pollution', () => {
+      const p = planet({ ecoResources: 100, industryResources: 0, pollution: 5 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.pollution).toBeLessThan(p.pollution);
+    });
+
+    it('pollution does not go below zero', () => {
+      const p = planet({ ecoResources: 100, industryResources: 0, pollution: 0.001 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.pollution).toBeGreaterThanOrEqual(0);
+    });
+
+    it('deficit eco (eco < clean_eco_cost) increases pollution', () => {
+      // Give the planet enough pollution that clean_eco_cost > 0, then allocate nothing to eco
+      const p = planet({ ecoResources: 0, industryResources: 100, pollution: 10 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.pollution).toBeGreaterThan(p.pollution);
+    });
+  });
+
+  describe('critically polluted planet (effective_max_pop < 0.1)', () => {
+    it('forces ecoResources to 100 and zeroes other sliders', () => {
+      // pollution so high effective_max_pop goes < 0.1: pollution/10 > max_pop - 0.1
+      const heavilyPolluted = planet({
+        pollution: 100,   // effective_max_pop = 9.6 - 10 = -0.4 < 0.1
+        ecoResources: 0,
+        industryResources: 50,
+        researchResources: 50,
+        shipResources: 0,
+        defenseResources: 0,
+      });
+      const { planet: result } = applyTurnToPlanet(heavilyPolluted, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.ecoResources).toBe(100);
+      expect(result.shipResources).toBe(0);
+      expect(result.defenseResources).toBe(0);
+      expect(result.industryResources).toBe(0);
+      expect(result.researchResources).toBe(0);
+    });
+  });
+
+  describe('industry accumulation', () => {
+    it('increases industry when industryResources > 0', () => {
+      // Use a fresh planet with industry well below max
+      const p = planet({ industry: 1, population: 5, industryResources: 100 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.industry).toBeGreaterThan(p.industry);
+    });
+
+    it('caps industry at max_industry', () => {
+      const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      const p = planet({ industry: stats.max_industry, industryResources: 100, ecoResources: 0 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.industry).toBeLessThanOrEqual(stats.max_industry);
+    });
+
+    it('does not change industry when industryResources = 0', () => {
+      const p = planet({ industry: 20, industryResources: 0, ecoResources: 100 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      // industry should stay at 20 (no accumulation)
+      expect(result.industry).toBe(20);
+    });
+  });
+
+  describe('research output', () => {
+    it('returns 0 research when researchResources = 0', () => {
+      const p = planet({ researchResources: 0, industryResources: 100 });
+      const { research } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(research).toBe(0);
+    });
+
+    it('returns positive research when researchResources > 0', () => {
+      const p = planet({ researchResources: 50, industryResources: 50 });
+      const { research } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(research).toBeGreaterThan(0);
+    });
+
+    it('research scales with researchResources allocation', () => {
+      const p50 = planet({ researchResources: 50, industryResources: 50 });
+      const p100 = planet({ researchResources: 100, industryResources: 0 });
+      const { research: r50 } = applyTurnToPlanet(p50, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      const { research: r100 } = applyTurnToPlanet(p100, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(r100).toBeGreaterThan(r50);
+    });
+  });
+
+  describe('planet is returned as a new object (immutability)', () => {
+    it('does not mutate the original planet', () => {
+      const p = planet();
+      const original = { ...p };
+      applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(p).toEqual(original);
+    });
+  });
+});
+
+describe('applyTurnForPlayer', () => {
+  it('processes all planets and returns them', () => {
+    const planets = [
+      planet({ id: 1 }),
+      planet({ id: 2, name: 'Mars', industry: 10 }),
+    ];
+    const { planets: result } = applyTurnForPlayer(planets, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(result).toHaveLength(2);
+  });
+
+  it('returns total research as sum across all planets', () => {
+    const p1 = planet({ id: 1, researchResources: 50, industryResources: 50 });
+    const p2 = planet({ id: 2, name: 'Mars', researchResources: 50, industryResources: 50 });
+    const { production } = applyTurnForPlayer([p1, p2], BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const { research: r1 } = applyTurnToPlanet(p1, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const { research: r2 } = applyTurnToPlanet(p2, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(production.research).toBeCloseTo(r1 + r2);
+  });
+
+  it('returns zero research when no planets allocate to research', () => {
+    const planets = [
+      planet({ id: 1, researchResources: 0, industryResources: 100 }),
+      planet({ id: 2, name: 'Mars', researchResources: 0, industryResources: 100 }),
+    ];
+    const { production } = applyTurnForPlayer(planets, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(production.research).toBe(0);
+  });
+
+  it('handles an empty planet list', () => {
+    const { planets, production } = applyTurnForPlayer([], BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(planets).toHaveLength(0);
+    expect(production.research).toBe(0);
+  });
+
+  it('does not mutate the input array', () => {
+    const p = planet();
+    const input = [p];
+    applyTurnForPlayer(input, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(input).toHaveLength(1);
+    expect(input[0]).toBe(p); // same reference
+  });
+});

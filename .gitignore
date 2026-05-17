@@ -17,6 +17,11 @@ Icon
 .Trashes
 .VolumeIcon.icns
 
+# SQLite database files
+*.db
+*.db-shm
+*.db-wal
+
 # Directories potentially created on remote AFP share
 .AppleDB
 .AppleDesktop
@@ -25,8 +30,25 @@ Temporary Items
 .apdisk
 
 node_modules/
-build/
-_site/
-.sass-cache/
-.jekyll-assets-cache/
+
+# TypeScript build artifacts
+*.tsbuildinfo
 dist/
+build/
+
+# Sphinx build output and TypeDoc-generated Markdown
+docs/_build/
+docs/_api/
+
+# Generated MySQL init script (regenerate with: npm run generate:mysql-schema -w packages/server)
+packages/server/db/init-mysql.sql
+
+# Playwright test artifacts
+playwright-report/
+test-results/
+
+# coverage reports
+coverage-reports
+coverage/
+spec-reports
+test-reports
