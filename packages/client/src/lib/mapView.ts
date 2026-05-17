@@ -222,6 +222,86 @@ function estimateLabelRect(candidate: LabelCandidate, label: string): Rect {
   };
 }
 
+// ── Star owner colour helpers ─────────────────────────────────────────────────
+
+/**
+ * A minimal player descriptor needed to resolve owner colours on the map.
+ */
+export interface MapPlayer {
+  id: number;
+  color: string;
+}
+
+/**
+ * A single pie segment: the SVG arc path string and the player colour.
+ */
+export interface PieSegment {
+  /** SVG `d` attribute for a full-circle or arc path, relative to the star centre. */
+  d: string;
+  color: string;
+}
+
+/**
+ * Derive the unique, ordered owner colours for a star system.
+ *
+ * Returns one entry per distinct owner present among the given planets (only
+ * planets with a non-null `owner_id` are considered).  Ordering is stable:
+ * owners appear in ascending `owner_id` order.
+ *
+ * @param planets - All planets in a single star system.
+ * @param players - Map from player id to colour string.
+ * @returns Ordered list of `{ id, color }` for each distinct owner.
+ */
+export function starOwnerColors(
+  planets: Array<{ owner_id: number | null }>,
+  players: Record<number, string>,
+): Array<{ id: number; color: string }> {
+  const seen = new Map<number, string>();
+  for (const p of planets) {
+    if (p.owner_id !== null && !seen.has(p.owner_id)) {
+      const color = players[p.owner_id];
+      if (color) seen.set(p.owner_id, color);
+    }
+  }
+  return [...seen.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([id, color]) => ({ id, color }));
+}
+
+/**
+ * Build SVG pie-segment path descriptors for a circle centred at the origin.
+ *
+ * When there is only one owner the result is a single full-circle path (using
+ * two arcs) so it can be rendered as a plain `<path>` without special-casing.
+ * When there are multiple owners each segment covers an equal arc.
+ *
+ * @param colors  - Ordered list of owner colours (must be non-empty).
+ * @param r       - Circle radius in SVG units.
+ * @returns One `PieSegment` per colour.
+ */
+export function buildPieSegments(colors: string[], r: number): PieSegment[] {
+  if (colors.length === 0) return [];
+
+  if (colors.length === 1) {
+    // Full circle as two half-arcs (a single arc to the same point is a no-op in SVG)
+    const d = `M 0 ${-r} A ${r} ${r} 0 1 1 0 ${r} A ${r} ${r} 0 1 1 0 ${-r} Z`;
+    return [{ d, color: colors[0] }];
+  }
+
+  const n = colors.length;
+  return colors.map((color, i) => {
+    const startAngle = (2 * Math.PI * i) / n - Math.PI / 2;
+    const endAngle = (2 * Math.PI * (i + 1)) / n - Math.PI / 2;
+    const x1 = r * Math.cos(startAngle);
+    const y1 = r * Math.sin(startAngle);
+    const x2 = r * Math.cos(endAngle);
+    const y2 = r * Math.sin(endAngle);
+    const largeArc = n === 2 ? 1 : 0;
+    const d = `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+    return { d, color };
+  });
+}
+
 /**
  * Compute non-overlapping label placements for stars on the SVG galaxy map.
  *

@@ -185,6 +185,11 @@
     ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
     : []);
 
+  // Selected star object
+  const selectedStarData = $derived(
+    selectedStar !== null ? ($stars.find((s) => s.id === selectedStar) ?? null) : null
+  );
+
   // Always the live/fresh planet object from the store — auto-updates after end turn
   const selectedPlanet = $derived(
     selectedPlanetId !== null
@@ -224,11 +229,26 @@
           stars={$stars}
           ownedPlanets={$ownedPlanets}
           exploredPlanets={$exploredPlanets}
+          players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
           onselectstar={handleSelectStar}
         />
       </section>
 
       <aside class="sidebar">
+        {#if selectedStarData !== null}
+          <div class="star-info">
+            <img
+              class="star-image"
+              src="/images/stars/{selectedStarData.type}.jpg"
+              alt="{selectedStarData.type} star"
+            />
+            <div class="star-details">
+              <h2 class="star-name">{selectedStarData.name}</h2>
+              <span class="star-type">{selectedStarData.type}</span>
+            </div>
+          </div>
+        {/if}
+
         {#if selectedStar !== null && starPlanets.length > 0}
           <!-- Planet tabs -->
           <div class="planet-tabs">
@@ -513,6 +533,46 @@
     font-size: 0.85rem;
     text-align: center;
     margin-top: 2rem;
+  }
+
+  .star-info {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem;
+    margin-bottom: 0.75rem;
+    background: #010409;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+  }
+
+  .star-image {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
+  .star-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    overflow: hidden;
+  }
+
+  .star-name {
+    margin: 0;
+    font-size: 1rem;
+    color: #e6edf3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .star-type {
+    font-size: 0.75rem;
+    color: #8b949e;
+    text-transform: capitalize;
   }
 
   .unowned-planet {

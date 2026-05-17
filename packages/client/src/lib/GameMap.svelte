@@ -1,23 +1,33 @@
 <script lang="ts">
-  import type { Star, PlanetWithStats } from '@mooo/shared';
+  import type { Star, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
   import { onMount } from 'svelte';
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
     MAX_VW,
     computeStarLabelPlacements,
+    starOwnerColors,
+    buildPieSegments,
   } from './mapView.js';
 
   let {
     stars = [],
     ownedPlanets = [],
     exploredPlanets = [],
+    players = [],
     onselectstar,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
     exploredPlanets?: PlanetWithStats[];
+    /** All players (current + opponents) so we can map owner_id → colour. */
+    players?: Array<Pick<Player | PlayerPublic, 'id' | 'color'>>;
     onselectstar?: (starId: number) => void;
   } = $props();
+
+  // Build a lookup: playerId → color
+  const playerColors = $derived(
+    players.reduce((acc, p) => { acc[p.id] = p.color; return acc; }, {} as Record<number, string>)
+  );
 
   // Build a lookup: starId → planets
   const planetsByStar = $derived([...ownedPlanets, ...exploredPlanets].reduce(
@@ -29,7 +39,7 @@
   ));
 
   const STAR_COLORS: Record<string, string> = {
-    'red-dwarf': '#ff6666',
+    'red-dwarf': '#aa2222',
     red:         '#ff4444',
     orange:      '#ffaa44',
     yellow:      '#ffee44',
@@ -204,8 +214,10 @@
       {@const cy = star.y * 1000}
       {@const color = starColor(star.type)}
       {@const planets = planetsByStar[star.id] ?? []}
-      {@const hasOwned = planets.some((p) => p.owner_id !== null)}
+      {@const owners = starOwnerColors(planets, playerColors)}
+      {@const hasOwned = owners.length > 0}
       {@const label = labelPlacements[star.id] ?? { x: cx + 8, y: cy + 4, textAnchor: 'start' }}
+      {@const pieSegments = hasOwned ? buildPieSegments(owners.map((o: { id: number; color: string }) => o.color), 10) : []}
 
       <g
         class="star-group"
@@ -216,7 +228,17 @@
         onkeydown={(event) => handleStarKeydown(event, star.id)}
       >
         {#if hasOwned}
-          <circle cx={cx} cy={cy} r="10" fill={color} opacity="0.2" />
+          {#if owners.length === 1}
+            <!-- Single owner: coloured transparent circle -->
+            <circle cx={cx} cy={cy} r="10" fill={owners[0].color} opacity="0.25" />
+          {:else}
+            <!-- Multiple owners: pie chart -->
+            <g transform={`translate(${cx} ${cy})`} opacity="0.25">
+              {#each pieSegments as seg}
+                <path d={seg.d} fill={seg.color} />
+              {/each}
+            </g>
+          {/if}
         {/if}
 
         <circle
@@ -228,18 +250,50 @@
           stroke-width="1"
         />
 
-        <text
-          x={label.x}
-          y={label.y}
-          text-anchor={label.textAnchor}
-          dominant-baseline="middle"
-          fill={color}
-          font-size="9"
-          font-family="monospace"
-          opacity="0.8"
-        >
-          {star.name}
-        </text>
+        {#if hasOwned && owners.length === 1}
+          <!-- Single owner: whole name in owner colour -->
+          <text
+            x={label.x}
+            y={label.y}
+            text-anchor={label.textAnchor}
+            dominant-baseline="middle"
+            fill={owners[0].color}
+            font-size="9"
+            font-family="monospace"
+            opacity="0.9"
+          >
+            {star.name}
+          </text>
+        {:else if hasOwned && owners.length > 1}
+          <!-- Multiple owners: split name characters across owner colours -->
+          {@const chars = star.name.split('')}
+          <text
+            x={label.x}
+            y={label.y}
+            text-anchor={label.textAnchor}
+            dominant-baseline="middle"
+            font-size="9"
+            font-family="monospace"
+            opacity="0.9"
+          >
+            {#each chars as ch, i}
+              <tspan fill={owners[i % owners.length].color}>{ch}</tspan>
+            {/each}
+          </text>
+        {:else}
+          <text
+            x={label.x}
+            y={label.y}
+            text-anchor={label.textAnchor}
+            dominant-baseline="middle"
+            fill={color}
+            font-size="9"
+            font-family="monospace"
+            opacity="0.8"
+          >
+            {star.name}
+          </text>
+        {/if}
       </g>
     {/each}
   </svg>

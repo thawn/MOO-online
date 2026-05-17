@@ -10,6 +10,8 @@ import {
   applyZoom,
   pixelToSvg,
   computeStarLabelPlacements,
+  starOwnerColors,
+  buildPieSegments,
 } from '../mapView.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -253,6 +255,92 @@ describe('computeStarLabelPlacements', () => {
       expect(p.x).toBeLessThanOrEqual(GALAXY_SIZE + LABEL_PADDING);
       expect(p.y).toBeGreaterThanOrEqual(-LABEL_PADDING);
       expect(p.y).toBeLessThanOrEqual(GALAXY_SIZE + LABEL_PADDING);
+    }
+  });
+});
+
+// ── starOwnerColors ───────────────────────────────────────────────────────────
+
+describe('starOwnerColors', () => {
+  const PLAYERS: Record<number, string> = { 1: '#ff0000', 2: '#00ff00', 3: '#0000ff' };
+
+  it('returns empty array when no planets have an owner', () => {
+    const planets = [{ owner_id: null }, { owner_id: null }];
+    expect(starOwnerColors(planets, PLAYERS)).toEqual([]);
+  });
+
+  it('returns a single entry for a star with one owner', () => {
+    const planets = [{ owner_id: 1 }, { owner_id: null }];
+    const result = starOwnerColors(planets, PLAYERS);
+    expect(result).toEqual([{ id: 1, color: '#ff0000' }]);
+  });
+
+  it('returns two entries in ascending id order for two owners', () => {
+    const planets = [{ owner_id: 2 }, { owner_id: 1 }];
+    const result = starOwnerColors(planets, PLAYERS);
+    expect(result).toEqual([
+      { id: 1, color: '#ff0000' },
+      { id: 2, color: '#00ff00' },
+    ]);
+  });
+
+  it('deduplicates: two planets with the same owner produce one entry', () => {
+    const planets = [{ owner_id: 1 }, { owner_id: 1 }];
+    const result = starOwnerColors(planets, PLAYERS);
+    expect(result).toHaveLength(1);
+    expect(result[0].id).toBe(1);
+  });
+
+  it('skips owner ids not present in the players map', () => {
+    const planets = [{ owner_id: 99 }];
+    expect(starOwnerColors(planets, PLAYERS)).toEqual([]);
+  });
+
+  it('returns empty array for an empty planet list', () => {
+    expect(starOwnerColors([], PLAYERS)).toEqual([]);
+  });
+});
+
+// ── buildPieSegments ──────────────────────────────────────────────────────────
+
+describe('buildPieSegments', () => {
+  it('returns empty array for empty input', () => {
+    expect(buildPieSegments([], 10)).toEqual([]);
+  });
+
+  it('returns a single full-circle segment for one color', () => {
+    const segs = buildPieSegments(['#ff0000'], 10);
+    expect(segs).toHaveLength(1);
+    expect(segs[0].color).toBe('#ff0000');
+    // Full-circle path contains two arc commands
+    expect(segs[0].d.match(/A/g)).toHaveLength(2);
+  });
+
+  it('returns N segments for N colors', () => {
+    const segs = buildPieSegments(['#ff0000', '#00ff00', '#0000ff'], 10);
+    expect(segs).toHaveLength(3);
+  });
+
+  it('each segment has the correct color', () => {
+    const colors = ['#aabbcc', '#112233'];
+    const segs = buildPieSegments(colors, 10);
+    expect(segs.map((s) => s.color)).toEqual(colors);
+  });
+
+  it('multi-segment paths start at origin (M 0 0)', () => {
+    const segs = buildPieSegments(['#ff0000', '#00ff00'], 10);
+    for (const seg of segs) {
+      expect(seg.d).toMatch(/^M 0 0/);
+    }
+  });
+
+  it('uses large-arc flag for 2-color split (each segment is a semicircle)', () => {
+    const segs = buildPieSegments(['#ff0000', '#00ff00'], 10);
+    // Each segment spans 180°, so the large-arc flag must be 1
+    for (const seg of segs) {
+      // The arc command is "A r r 0 largeArc sweep x y"
+      const arcMatch = seg.d.match(/A \d+ \d+ 0 (\d) 1/);
+      expect(arcMatch?.[1]).toBe('1');
     }
   });
 });
