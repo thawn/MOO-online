@@ -20,19 +20,61 @@
   let loading = $state(false);
   let error = $state('');
   let selectedStar = $state<number | null>(null);
-  let selectedSpeciesP1 = $state('');
-  let selectedSpeciesP2 = $state('');
+  let settingsOpen = $state(false);
+  let settingsNumStars = $state(50);
+  let settingsNumPlayers = $state(2);
+  let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
+
+  /**
+   * Ensure the selected-species array always matches current player-count settings.
+   *
+   * @param speciesPool - Available species names from server config.
+   * @param playerCount - Desired number of players for galaxy generation.
+   * @returns Void.
+   */
+  function ensureSpeciesSelections(speciesPool: string[], playerCount: number) {
+    if (speciesPool.length === 0) return;
+    while (selectedSpecies.length < playerCount) {
+      selectedSpecies = [...selectedSpecies, speciesPool[0]];
+    }
+    if (selectedSpecies.length > playerCount) {
+      selectedSpecies = selectedSpecies.slice(0, playerCount);
+    }
+    selectedSpecies = selectedSpecies.map((name) => (
+      speciesPool.includes(name) ? name : speciesPool[0]
+    ));
+  }
+
+  /**
+   * Update one player-slot species selection in the settings modal.
+   *
+   * @param index - Zero-based player index to update.
+   * @param speciesName - Newly selected species name.
+   * @returns Void.
+   */
+  function setSpeciesSelection(index: number, speciesName: string) {
+    const next = [...selectedSpecies];
+    next[index] = speciesName;
+    selectedSpecies = next;
+  }
+
+  /**
+   * Open or close the galaxy settings modal.
+   *
+   * @param open - Desired modal open state.
+   * @returns Void.
+   */
+  function toggleSettings(open: boolean) {
+    settingsOpen = open;
+  }
 
   onMount(async () => {
     loading = true;
     try {
       await gameStore.load($currentPlayerId);
-      if ($gameConfig.species.length > 0 && !selectedSpeciesP1) {
-        selectedSpeciesP1 = $gameConfig.species[0];
-        selectedSpeciesP2 = $gameConfig.species[0];
-      }
+      ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // No players in DB yet (fresh install) — generate a new galaxy automatically.
@@ -51,6 +93,12 @@
     }
   });
 
+  /**
+   * Select a star and restore remembered tab selection for that system.
+   *
+   * @param starId - Selected star id.
+   * @returns Void.
+   */
   function handleSelectStar(starId: number) {
     selectedStar = starId;
     // Restore previously selected planet for this star, or default to first owned
@@ -62,6 +110,12 @@
     selectedPlanetId = planet?.id ?? null;
   }
 
+  /**
+   * Select one planet tab in the currently selected system.
+   *
+   * @param planet - Planet chosen in the sidebar tab list.
+   * @returns Void.
+   */
   function handleSelectPlanet(planet: PlanetWithStats) {
     selectedPlanetId = planet.id;
     if (selectedStar !== null) {
@@ -69,15 +123,30 @@
     }
   }
 
+  /**
+   * Create a new galaxy using current modal settings.
+   *
+   * @returns Promise resolved after state refresh.
+   */
   async function handleNewGalaxy() {
     loading = true;
     error = '';
     try {
-      const speciesNames =
-        selectedSpeciesP1 && selectedSpeciesP2 ? [selectedSpeciesP1, selectedSpeciesP2] : undefined;
-      await gameStore.newGalaxy(50, 2, $currentPlayerId, speciesNames);
+      const players = Math.max(2, Math.min(8, Math.floor(settingsNumPlayers || 2)));
+      const stars = Math.max(players * 5, Math.min(200, Math.floor(settingsNumStars || 50)));
+      settingsNumPlayers = players;
+      settingsNumStars = stars;
+      ensureSpeciesSelections($gameConfig.species, players);
+      const speciesNames = selectedSpecies.slice(0, players);
+      await gameStore.newGalaxy(
+        stars,
+        players,
+        $currentPlayerId,
+        speciesNames.length > 0 ? speciesNames : undefined,
+      );
       selectedStar = null;
       selectedPlanetId = null;
+      settingsOpen = false;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -85,6 +154,11 @@
     }
   }
 
+  /**
+   * End current turn and refresh game state for active player.
+   *
+   * @returns Promise resolved after state refresh.
+   */
   async function handleEndTurn() {
     loading = true;
     error = '';
@@ -110,10 +184,7 @@
   );
 
   $effect(() => {
-    if ($gameConfig.species.length > 0 && !selectedSpeciesP1) {
-      selectedSpeciesP1 = $gameConfig.species[0];
-      selectedSpeciesP2 = $gameConfig.species[0];
-    }
+    ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
   });
 </script>
 
@@ -123,25 +194,7 @@
     <div class="header-controls">
       <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
       <div class="buttons">
-        {#if $gameConfig.species.length > 0}
-          <label>
-            P1 Species
-            <select bind:value={selectedSpeciesP1}>
-              {#each $gameConfig.species as species}
-                <option value={species}>{species}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            P2 Species
-            <select bind:value={selectedSpeciesP2}>
-              {#each $gameConfig.species as species}
-                <option value={species}>{species}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
-        <button onclick={handleNewGalaxy} disabled={loading}>New Galaxy</button>
+        <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn
         </button>
@@ -207,6 +260,63 @@
       </aside>
     </div>
   {/if}
+
+  {#if settingsOpen}
+    <div class="modal-backdrop" role="presentation" onclick={() => toggleSettings(false)}>
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Galaxy settings"
+        tabindex="-1"
+        onclick={(event) => event.stopPropagation()}
+        onkeydown={(event) => event.stopPropagation()}
+      >
+        <h2>Galaxy Settings</h2>
+        <div class="settings-grid">
+          <label>
+            Number of Stars
+            <input
+              type="number"
+              min={settingsNumPlayers * 5}
+              max="200"
+              step="1"
+              bind:value={settingsNumStars}
+            />
+          </label>
+          <label>
+            Number of Players
+            <input
+              type="number"
+              min="2"
+              max="8"
+              step="1"
+              bind:value={settingsNumPlayers}
+            />
+          </label>
+          {#if $gameConfig.species.length > 0}
+            {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
+              <label>
+                Player {playerIndex + 1} Species
+                <select
+                  value={selectedSpecies[playerIndex] ?? $gameConfig.species[0]}
+                  onchange={(event) => setSpeciesSelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
+                >
+                  {#each $gameConfig.species as species}
+                    <option value={species}>{species}</option>
+                  {/each}
+                </select>
+              </label>
+            {/each}
+          {/if}
+        </div>
+        <div class="modal-actions">
+          <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
+          <button class="primary" onclick={handleNewGalaxy} disabled={loading}>Create Galaxy</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </main>
 
 <style>
@@ -252,6 +362,59 @@
   .buttons {
     display: flex;
     gap: 0.5rem;
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(1, 4, 9, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+  }
+
+  .modal {
+    width: min(520px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    background: #0d1117;
+  }
+
+  .settings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+
+  .settings-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    color: #8b949e;
+  }
+
+  .settings-grid input,
+  .settings-grid select {
+    background: #010409;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    padding: 0.35rem 0.5rem;
+    font-family: monospace;
+    font-size: 0.8rem;
+  }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
   }
 
   button {

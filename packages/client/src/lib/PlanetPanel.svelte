@@ -40,41 +40,49 @@
     researchResources: 'Research',
   };
 
-  // Local slider values (editable copy).
-  // Reset from props whenever the planet prop changes identity (e.g. switching
-  // planets or receiving fresh server data after end turn), but NOT on every
-  // reactive update — so user drag interactions are not clobbered.
+  /**
+   * Build the local editable slider state for a specific planet.
+   *
+   * @param p - Planet record used as source-of-truth for current slider values.
+   * @returns Slider value object keyed by resource slider name.
+   */
+  function sliderStateFromPlanet(p: PlanetWithStats): Record<SliderKey, number> {
+    return {
+      shipResources: p.shipResources,
+      defenseResources: p.defenseResources,
+      industryResources: p.industryResources,
+      ecoResources: p.ecoResources,
+      researchResources: p.researchResources,
+    };
+  }
+
+  /**
+   * Resolve a valid focus slider key from a planet record.
+   *
+   * @param p - Planet record whose persisted focus value should be normalized.
+   * @returns A valid focus slider key, falling back to `industryResources`.
+   */
+  function focusFromPlanet(p: PlanetWithStats): SliderKey {
+    return SLIDER_KEYS.includes(p.focus as SliderKey)
+      ? p.focus as SliderKey
+      : 'industryResources';
+  }
+
   let sliders: Record<SliderKey, number> = $state({
-    shipResources:     planet.shipResources,
-    defenseResources:  planet.defenseResources,
-    industryResources: planet.industryResources,
-    ecoResources:      planet.ecoResources,
-    researchResources: planet.researchResources,
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 0,
+    ecoResources: 0,
+    researchResources: 0,
   });
-  // Focus key: the slider that absorbs the remainder when another slider is moved.
-  let focus: SliderKey = $state(SLIDER_KEYS.includes(planet.focus as SliderKey)
-    ? planet.focus as SliderKey
-    : 'industryResources');
+  let focus: SliderKey = $state('industryResources');
+  let locked: Set<SliderKey> = $state(new Set());
 
-  // Locked keys: persisted server-side, stored as comma-separated string.
-  let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
-
-  let _lastPlanet = planet;
+  // Initialize and re-sync local controls whenever the selected planet changes.
   $effect(() => {
-    if (planet !== _lastPlanet) {
-      _lastPlanet = planet;
-      sliders = {
-        shipResources:     planet.shipResources,
-        defenseResources:  planet.defenseResources,
-        industryResources: planet.industryResources,
-        ecoResources:      planet.ecoResources,
-        researchResources: planet.researchResources,
-      };
-      focus = (SLIDER_KEYS.includes(planet.focus as SliderKey)
-        ? planet.focus as SliderKey
-        : 'industryResources');
-      locked = parseLockedSliders(planet.lockedSliders);
-    }
+    sliders = sliderStateFromPlanet(planet);
+    focus = focusFromPlanet(planet);
+    locked = parseLockedSliders(planet.lockedSliders);
   });
 
   // Projected stats using the shared pure function — same logic as the server
@@ -89,6 +97,13 @@
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
 
+  /**
+   * Apply a slider move and persist the updated five-slider distribution.
+   *
+   * @param key - Slider key actively changed by the user.
+   * @param rawValue - Requested slider value from the range input.
+   * @returns Void. Invalid values are ignored.
+   */
   function handleSliderChange(key: SliderKey, rawValue: number) {
     const valueError = validateSliderValue(key, rawValue);
     if (valueError) return;
@@ -106,6 +121,12 @@
     queuePlanetUpdate(planet.id, 'focus', focus);
   }
 
+  /**
+   * Change focus slider and transfer old focus value into the new focus bucket.
+   *
+   * @param key - New focus slider key.
+   * @returns Void.
+   */
   function handleFocusClick(key: SliderKey) {
     // If the new focus key was locked, clear the lock (focus can't be locked)
     if (locked.has(key)) {
@@ -121,6 +142,12 @@
     queuePlanetUpdate(planet.id, 'focus', focus);
   }
 
+  /**
+   * Toggle lock state for a non-focus slider and persist the lock string.
+   *
+   * @param key - Slider key whose lock state should toggle.
+   * @returns Void.
+   */
   function handleLockClick(key: SliderKey) {
     // Focus slider must not be lockable
     if (key === focus) return;

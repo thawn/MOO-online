@@ -28,6 +28,27 @@ export interface ViewState {
   vw: number;
 }
 
+/**
+ * Label anchor metadata for a star name in SVG space.
+ *
+ * @property x - SVG x-coordinate where the text anchor point should be placed.
+ * @property y - SVG y-coordinate where the text baseline anchor should be placed.
+ * @property textAnchor - SVG text-anchor value used to align text around (x, y).
+ */
+export interface StarLabelPlacement {
+  x: number;
+  y: number;
+  textAnchor: 'start' | 'middle' | 'end';
+}
+
+/**
+ * Clamp a numeric value into a closed interval.
+ *
+ * @param v - Input value.
+ * @param lo - Lower bound (inclusive).
+ * @param hi - Upper bound (inclusive).
+ * @returns Clamped value within `[lo, hi]`.
+ */
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -126,4 +147,118 @@ export function pixelToSvg(
     x: state.vx + (px / pixelWidth) * state.vw,
     y: state.vy + (py / pixelHeight) * vh,
   };
+}
+
+type LabelCandidate = {
+  x: number;
+  y: number;
+  textAnchor: 'start' | 'middle' | 'end';
+};
+
+type Rect = { x1: number; y1: number; x2: number; y2: number };
+
+/**
+ * Check rectangle overlap in 2D Cartesian coordinates.
+ *
+ * @param a - First rectangle.
+ * @param b - Second rectangle.
+ * @returns `true` when rectangles overlap, otherwise `false`.
+ */
+function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+}
+
+/**
+ * Check whether a point lies inside a rectangle.
+ *
+ * @param px - Point x-coordinate.
+ * @param py - Point y-coordinate.
+ * @param rect - Rectangle to test against.
+ * @returns `true` when point is inside the rectangle bounds.
+ */
+function pointInRect(px: number, py: number, rect: Rect): boolean {
+  return px >= rect.x1 && px <= rect.x2 && py >= rect.y1 && py <= rect.y2;
+}
+
+/**
+ * Estimate a text bounding rectangle for collision checks.
+ *
+ * @param candidate - Proposed label anchor and alignment.
+ * @param label - Label text content.
+ * @returns Estimated rectangle occupied by the text.
+ */
+function estimateLabelRect(candidate: LabelCandidate, label: string): Rect {
+  const charWidth = 5.4;
+  const textWidth = Math.max(10, label.length * charWidth);
+  const textHeight = 10;
+  const yTop = candidate.y - textHeight * 0.65;
+  const yBottom = yTop + textHeight;
+
+  if (candidate.textAnchor === 'start') {
+    return { x1: candidate.x, y1: yTop, x2: candidate.x + textWidth, y2: yBottom };
+  }
+  if (candidate.textAnchor === 'end') {
+    return { x1: candidate.x - textWidth, y1: yTop, x2: candidate.x, y2: yBottom };
+  }
+  return {
+    x1: candidate.x - textWidth / 2,
+    y1: yTop,
+    x2: candidate.x + textWidth / 2,
+    y2: yBottom,
+  };
+}
+
+/**
+ * Compute non-overlapping label placements for stars on the SVG galaxy map.
+ *
+ * @param stars - Stars with `id`, `x`, `y`, and `name` where `x`/`y` are normalized 0..1 positions.
+ * @returns A mapping from star id to label placement (anchor point + text alignment).
+ */
+export function computeStarLabelPlacements(
+  stars: Array<{ id: number; x: number; y: number; name: string }>,
+): Record<number, StarLabelPlacement> {
+  const placedRects: Rect[] = [];
+  const placements: Record<number, StarLabelPlacement> = {};
+  const starPoints = stars.map((s) => ({ id: s.id, x: s.x * GALAXY_SIZE, y: s.y * GALAXY_SIZE, name: s.name }));
+
+  const sorted = [...starPoints].sort((a, b) => (a.y - b.y) || (a.x - b.x) || (a.id - b.id));
+  for (const star of sorted) {
+    const candidates: LabelCandidate[] = [
+      { x: star.x + 8, y: star.y + 4, textAnchor: 'start' },
+      { x: star.x - 8, y: star.y + 4, textAnchor: 'end' },
+      { x: star.x, y: star.y - 8, textAnchor: 'middle' },
+      { x: star.x, y: star.y + 12, textAnchor: 'middle' },
+    ];
+
+    let bestCandidate = candidates[0];
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const candidate of candidates) {
+      const rect = estimateLabelRect(candidate, star.name);
+      let score = 0;
+
+      for (const existing of placedRects) {
+        if (rectsOverlap(rect, existing)) score += 100;
+      }
+
+      for (const other of starPoints) {
+        const distanceX = Math.abs(other.x - star.x);
+        const distanceY = Math.abs(other.y - star.y);
+        if (distanceX > 40 || distanceY > 40) continue;
+        if (pointInRect(other.x, other.y, rect)) {
+          score += other.id === star.id ? 5 : 40;
+        }
+      }
+
+      if (score < bestScore) {
+        bestScore = score;
+        bestCandidate = candidate;
+      }
+      if (score === 0) break;
+    }
+
+    placements[star.id] = bestCandidate;
+    placedRects.push(estimateLabelRect(bestCandidate, star.name));
+  }
+
+  return placements;
 }

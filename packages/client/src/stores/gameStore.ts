@@ -1,24 +1,40 @@
-import { writable, derived, get } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest, PlanetWithStats } from '@mooo/shared';
+import { writable, derived } from 'svelte/store';
+import type { GameStateResponse, StoreUserInputRequest } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
 const STORAGE_KEY = 'mooo_pending_input';
 const SELECTED_PLANETS_KEY = 'mooo_selected_planets';
+type PendingUserInput = Omit<StoreUserInputRequest, 'currentPlayer'>;
 
 // ---- Core game state store ----
 
 function createGameStore() {
-  const { subscribe, set, update } = writable<GameStateResponse | null>(null);
+  const { subscribe, set } = writable<GameStateResponse | null>(null);
 
   return {
     subscribe,
 
+    /**
+     * Load full game state for one player and replace store contents.
+     *
+     * @param currentPlayer - Active player id requested from API.
+     * @returns Promise that resolves when store is updated.
+     */
     async load(currentPlayer: number) {
       const data = await api.getPlayerGameData(currentPlayer);
       set(data);
     },
 
+    /**
+     * Generate a fresh galaxy and replace local game state.
+     *
+     * @param numStars - Requested number of stars for generation.
+     * @param numPlayers - Requested number of players for generation.
+     * @param currentPlayer - Acting player id for request context.
+     * @param speciesNames - Optional species selection per player slot.
+     * @returns Promise that resolves when store and persisted player id are updated.
+     */
     async newGalaxy(
       numStars: number,
       numPlayers: number,
@@ -36,10 +52,16 @@ function createGameStore() {
       set(data);
     },
 
+    /**
+     * Flush queued local edits, then advance the turn and refresh game state.
+     *
+     * @param currentPlayer - Active player id ending the turn.
+     * @returns Promise that resolves when new turn state is stored.
+     */
     async endTurn(currentPlayer: number) {
       // Submit any pending local changes first, then advance the turn
       const pending = getPendingInput();
-      if (Object.keys(pending).length > 0) {
+      if (hasPendingInput(pending)) {
         await api.storeUserInput({ currentPlayer, ...pending });
         clearPendingInput();
       }
@@ -74,6 +96,11 @@ export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: []
 
 const PLAYER_ID_KEY = 'mooo_current_player_id';
 
+/**
+ * Read current player id from localStorage.
+ *
+ * @returns Parsed player id, or `1` when absent/invalid.
+ */
 function loadPersistedPlayerId(): number {
   try {
     const raw = localStorage.getItem(PLAYER_ID_KEY);
@@ -85,6 +112,12 @@ function loadPersistedPlayerId(): number {
   return 1;
 }
 
+/**
+ * Persist current player id to localStorage.
+ *
+ * @param id - Player id to persist.
+ * @returns Void.
+ */
 function persistPlayerId(id: number) {
   try { localStorage.setItem(PLAYER_ID_KEY, String(id)); } catch { /* ignore */ }
 }
@@ -93,19 +126,64 @@ export const currentPlayerId = writable<number>(loadPersistedPlayerId());
 
 // ---- Pending input (localStorage) ----
 
-function getPendingInput(): StoreUserInputRequest {
+/**
+ * Normalize arbitrary parsed JSON into the persisted pending-input shape.
+ *
+ * @param raw - Unknown parsed localStorage payload.
+ * @returns Pending-input object containing only supported `planets` and `stars` maps.
+ */
+function toPendingUserInput(raw: unknown): PendingUserInput {
+  if (!raw || typeof raw !== 'object') return {};
+  const data = raw as Record<string, unknown>;
+  const result: PendingUserInput = {};
+  if (data.planets && typeof data.planets === 'object') {
+    result.planets = data.planets as PendingUserInput['planets'];
+  }
+  if (data.stars && typeof data.stars === 'object') {
+    result.stars = data.stars as PendingUserInput['stars'];
+  }
+  return result;
+}
+
+/**
+ * Check whether pending input contains at least one queued planet/star update.
+ *
+ * @param pending - Pending local edit payload.
+ * @returns `true` when at least one queued update exists.
+ */
+function hasPendingInput(pending: PendingUserInput): boolean {
+  return Object.keys(pending.planets ?? {}).length > 0 || Object.keys(pending.stars ?? {}).length > 0;
+}
+
+/**
+ * Read queued local edits from localStorage.
+ *
+ * @returns Pending user-input payload containing only planets/stars updates.
+ */
+function getPendingInput(): PendingUserInput {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    return raw ? toPendingUserInput(JSON.parse(raw)) : {};
   } catch {
     return {};
   }
 }
 
-function savePendingInput(data: StoreUserInputRequest) {
+/**
+ * Persist queued local edits to localStorage.
+ *
+ * @param data - Pending-input payload to persist.
+ * @returns Void.
+ */
+function savePendingInput(data: PendingUserInput) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
+/**
+ * Remove queued local edits from localStorage.
+ *
+ * @returns Void.
+ */
 function clearPendingInput() {
   localStorage.removeItem(STORAGE_KEY);
 }
@@ -113,6 +191,11 @@ function clearPendingInput() {
 /**
  * Queue a writable column update for a planet.
  * Only columns in USER_WRITABLE_COLUMNS.planets are accepted.
+ *
+ * @param planetId - Target planet id.
+ * @param col - Writable planet column name.
+ * @param value - New value to persist for the column.
+ * @returns Void.
  */
 export function queuePlanetUpdate(
   planetId: number,
@@ -128,6 +211,11 @@ export function queuePlanetUpdate(
 
 /**
  * Queue a writable column update for a star.
+ *
+ * @param starId - Target star id.
+ * @param col - Writable star column name.
+ * @param value - New value to persist for the column.
+ * @returns Void.
  */
 export function queueStarUpdate(
   starId: number,
@@ -143,6 +231,11 @@ export function queueStarUpdate(
 
 // ---- Selected planet per star (persisted across reloads) ----
 
+/**
+ * Read star→planet tab selections from localStorage.
+ *
+ * @returns Map keyed by star id with selected planet id values.
+ */
 function getSelectedPlanets(): Record<number, number> {
   try {
     const raw = localStorage.getItem(SELECTED_PLANETS_KEY);
@@ -152,16 +245,34 @@ function getSelectedPlanets(): Record<number, number> {
   }
 }
 
+/**
+ * Clear stored star→planet tab selections.
+ *
+ * @returns Void.
+ */
 function clearSelectedPlanets() {
   localStorage.removeItem(SELECTED_PLANETS_KEY);
 }
 
+/**
+ * Persist selected planet for a star system tab.
+ *
+ * @param starId - Star id used as tab key.
+ * @param planetId - Selected planet id in that star system.
+ * @returns Void.
+ */
 export function selectPlanet(starId: number, planetId: number) {
   const map = getSelectedPlanets();
   map[starId] = planetId;
   localStorage.setItem(SELECTED_PLANETS_KEY, JSON.stringify(map));
 }
 
+/**
+ * Retrieve remembered selected planet id for one star system.
+ *
+ * @param starId - Star id used as tab key.
+ * @returns Stored planet id, or `null` when missing.
+ */
 export function getSelectedPlanetForStar(starId: number): number | null {
   return getSelectedPlanets()[starId] ?? null;
 }

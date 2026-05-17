@@ -9,6 +9,7 @@ import {
   applyDrag,
   applyZoom,
   pixelToSvg,
+  computeStarLabelPlacements,
 } from '../mapView.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -217,5 +218,38 @@ describe('pixelToSvg', () => {
     const pt = pixelToSvg(state(0, 0, MAX_VW), LANDSCAPE.w, LANDSCAPE.h, LANDSCAPE.w, LANDSCAPE.h);
     expect(pt.x).toBeCloseTo(GALAXY_SIZE);
     expect(pt.y).toBeCloseTo(500);
+  });
+});
+
+// ── computeStarLabelPlacements ───────────────────────────────────────────────
+
+describe('computeStarLabelPlacements', () => {
+  it('returns one placement for every star id', () => {
+    const placements = computeStarLabelPlacements([
+      { id: 1, x: 0.1, y: 0.1, name: 'Sol' },
+      { id: 2, x: 0.2, y: 0.2, name: 'Vega' },
+    ]);
+    expect(Object.keys(placements).sort()).toEqual(['1', '2']);
+  });
+
+  it('chooses different anchors for very close neighboring stars', () => {
+    const placements = computeStarLabelPlacements([
+      { id: 1, x: 0.50, y: 0.50, name: 'Alpha' },
+      { id: 2, x: 0.505, y: 0.50, name: 'Beta' },
+    ]);
+    expect(placements[1].textAnchor).not.toBe(placements[2].textAnchor);
+  });
+
+  it('keeps labels within map bounds for edge stars', () => {
+    const placements = computeStarLabelPlacements([
+      { id: 1, x: 0.0, y: 0.0, name: 'EdgeA' },
+      { id: 2, x: 1.0, y: 1.0, name: 'EdgeB' },
+    ]);
+    for (const p of Object.values(placements)) {
+      expect(p.x).toBeGreaterThanOrEqual(-20);
+      expect(p.x).toBeLessThanOrEqual(1020);
+      expect(p.y).toBeGreaterThanOrEqual(-20);
+      expect(p.y).toBeLessThanOrEqual(1020);
+    }
   });
 });

@@ -4,6 +4,7 @@
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
     MAX_VW,
+    computeStarLabelPlacements,
   } from './mapView.js';
 
   let {
@@ -38,20 +39,41 @@
     blackhole:   '#444466',
   };
 
+  /**
+   * Resolve a rendered star color from a star type name.
+   *
+   * @param type - Star type identifier from backend data.
+   * @returns Hex color string used for star and label rendering.
+   */
   function starColor(type: string): string {
     return STAR_COLORS[type] ?? '#ffffff';
   }
 
+  /**
+   * Forward star selection events to the parent container.
+   *
+   * @param starId - Selected star id.
+   * @returns Void.
+   */
   function handleStarClick(starId: number) {
     onselectstar?.(starId);
   }
 
+  /**
+   * Handle keyboard activation for focusable star groups.
+   *
+   * @param event - Keyboard event from the star group element.
+   * @param starId - Selected star id.
+   * @returns Void.
+   */
   function handleStarKeydown(event: KeyboardEvent, starId: number) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       handleStarClick(starId);
     }
   }
+
+  const labelPlacements = $derived(computeStarLabelPlacements(stars));
 
   // ── Pan / zoom ────────────────────────────────────────────────────────────
 
@@ -86,6 +108,12 @@
     return () => ro.disconnect();
   });
 
+  /**
+   * Start a potential drag gesture from pointer-down.
+   *
+   * @param e - Pointer event from SVG map.
+   * @returns Void.
+   */
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
     dragPending = true;
@@ -95,6 +123,12 @@
     dragStartState = { vx, vy, vw };
   }
 
+  /**
+   * Update map panning while dragging (after threshold is exceeded).
+   *
+   * @param e - Pointer move event from SVG map.
+   * @returns Void.
+   */
   function onPointerMove(e: PointerEvent) {
     if (!dragPending && !dragging) return;
     const dx = e.clientX - dragStartX;
@@ -111,11 +145,22 @@
     vy = next.vy;
   }
 
+  /**
+   * Finish any active drag interaction.
+   *
+   * @returns Void.
+   */
   function onPointerUp() {
     dragging = false;
     dragPending = false;
   }
 
+  /**
+   * Apply wheel zoom around current cursor location.
+   *
+   * @param e - Wheel event from SVG map.
+   * @returns Void.
+   */
   function onWheel(e: WheelEvent) {
     e.preventDefault();
     const rect = svgEl.getBoundingClientRect();
@@ -160,6 +205,7 @@
       {@const color = starColor(star.type)}
       {@const planets = planetsByStar[star.id] ?? []}
       {@const hasOwned = planets.some((p) => p.owner_id !== null)}
+      {@const label = labelPlacements[star.id] ?? { x: cx + 8, y: cy + 4, textAnchor: 'start' }}
 
       <g
         class="star-group"
@@ -183,8 +229,10 @@
         />
 
         <text
-          x={cx + 8}
-          y={cy + 4}
+          x={label.x}
+          y={label.y}
+          text-anchor={label.textAnchor}
+          dominant-baseline="middle"
           fill={color}
           font-size="9"
           font-family="monospace"
