@@ -136,13 +136,33 @@ function toPendingUserInput(raw: unknown): PendingUserInput {
   if (!raw || typeof raw !== 'object') return {};
   const data = raw as Record<string, unknown>;
   const result: PendingUserInput = {};
-  if (data.planets && typeof data.planets === 'object') {
-    result.planets = data.planets as PendingUserInput['planets'];
+  if (isPendingTableMap(data.planets)) {
+    result.planets = data.planets;
   }
-  if (data.stars && typeof data.stars === 'object') {
-    result.stars = data.stars as PendingUserInput['stars'];
+  if (isPendingTableMap(data.stars)) {
+    result.stars = data.stars;
   }
   return result;
+}
+
+/**
+ * Validate pending-input table map shape loaded from localStorage.
+ *
+ * @param value - Unknown value expected to be `{ [id]: { [column]: string|number } }`.
+ * @returns Type guard indicating whether value matches pending table shape.
+ */
+function isPendingTableMap(value: unknown): value is Record<string, Record<string, string | number>> {
+  if (!value || typeof value !== 'object') return false;
+  for (const [rowId, rowUpdates] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^\d+$/.test(rowId)) return false;
+    if (!rowUpdates || typeof rowUpdates !== 'object') return false;
+    for (const updateValue of Object.values(rowUpdates as Record<string, unknown>)) {
+      if (typeof updateValue !== 'string' && typeof updateValue !== 'number') {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /**

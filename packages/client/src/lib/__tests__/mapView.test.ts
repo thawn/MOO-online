@@ -224,6 +224,7 @@ describe('pixelToSvg', () => {
 // ── computeStarLabelPlacements ───────────────────────────────────────────────
 
 describe('computeStarLabelPlacements', () => {
+  const LABEL_PADDING = 20;
   it('returns one placement for every star id', () => {
     const placements = computeStarLabelPlacements([
       { id: 1, x: 0.1, y: 0.1, name: 'Sol' },
@@ -246,10 +247,10 @@ describe('computeStarLabelPlacements', () => {
       { id: 2, x: 1.0, y: 1.0, name: 'EdgeB' },
     ]);
     for (const p of Object.values(placements)) {
-      expect(p.x).toBeGreaterThanOrEqual(-20);
-      expect(p.x).toBeLessThanOrEqual(1020);
-      expect(p.y).toBeGreaterThanOrEqual(-20);
-      expect(p.y).toBeLessThanOrEqual(1020);
+      expect(p.x).toBeGreaterThanOrEqual(-LABEL_PADDING);
+      expect(p.x).toBeLessThanOrEqual(GALAXY_SIZE + LABEL_PADDING);
+      expect(p.y).toBeGreaterThanOrEqual(-LABEL_PADDING);
+      expect(p.y).toBeLessThanOrEqual(GALAXY_SIZE + LABEL_PADDING);
     }
   });
 });

@@ -17,6 +17,11 @@
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import type { PlanetWithStats } from '@mooo/shared';
 
+  const MIN_PLAYERS = 2;
+  const MAX_PLAYERS = 8;
+  const MAX_STARS = 200;
+  const MIN_STARS_PER_PLAYER = 5;
+
   let loading = $state(false);
   let error = $state('');
   let selectedStar = $state<number | null>(null);
@@ -132,8 +137,8 @@
     loading = true;
     error = '';
     try {
-      const players = Math.max(2, Math.min(8, Math.floor(settingsNumPlayers || 2)));
-      const stars = Math.max(players * 5, Math.min(200, Math.floor(settingsNumStars || 50)));
+      const players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS)));
+      const stars = Math.max(players * MIN_STARS_PER_PLAYER, Math.min(MAX_STARS, Math.floor(settingsNumStars || 50)));
       settingsNumPlayers = players;
       settingsNumStars = stars;
       ensureSpeciesSelections($gameConfig.species, players);
@@ -278,8 +283,8 @@
             Number of Stars
             <input
               type="number"
-              min={settingsNumPlayers * 5}
-              max="200"
+              min={settingsNumPlayers * MIN_STARS_PER_PLAYER}
+              max={MAX_STARS}
               step="1"
               bind:value={settingsNumStars}
             />
@@ -288,8 +293,8 @@
             Number of Players
             <input
               type="number"
-              min="2"
-              max="8"
+              min={MIN_PLAYERS}
+              max={MAX_PLAYERS}
               step="1"
               bind:value={settingsNumPlayers}
             />
