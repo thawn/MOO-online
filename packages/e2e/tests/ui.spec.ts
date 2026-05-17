@@ -37,8 +37,8 @@ test.describe('App shell', () => {
     await expect(page.locator('h1')).toContainText('Master of Orion');
   });
 
-  test('"New Galaxy" and "End Turn" buttons are visible', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'New Galaxy' })).toBeVisible();
+  test('"Settings" and "End Turn" buttons are visible', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'End Turn' })).toBeVisible();
   });
 
@@ -62,14 +62,17 @@ test.describe('Galaxy generation', () => {
     expect(await starGroups.count()).toBeGreaterThan(0);
   });
 
-  test('"New Galaxy" button replaces the current game', async ({ page }) => {
+  test('"Settings" button opens modal and "Create Galaxy" replaces the current game', async ({ page }) => {
     await page.goto('/');
     await waitForReady(page);
 
     const before = await page.locator('g.star-group').count();
     expect(before).toBeGreaterThan(0);
 
-    await page.getByRole('button', { name: 'New Galaxy' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create Galaxy' }).click();
 
     // Loading spinner should appear then disappear
     await waitForReady(page);

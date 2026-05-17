@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     gameStore,
     stars,
@@ -41,15 +41,19 @@
    */
   function ensureSpeciesSelections(speciesPool: string[], playerCount: number) {
     if (speciesPool.length === 0) return;
-    while (selectedSpecies.length < playerCount) {
-      selectedSpecies = [...selectedSpecies, speciesPool[0]];
+    // Use untrack to read selectedSpecies without registering it as a reactive
+    // dependency — this prevents the $effect that calls this function from
+    // looping when ensureSpeciesSelections writes back to selectedSpecies.
+    const current = untrack(() => selectedSpecies);
+    let next = current.slice();
+    while (next.length < playerCount) {
+      next = [...next, speciesPool[0]];
     }
-    if (selectedSpecies.length > playerCount) {
-      selectedSpecies = selectedSpecies.slice(0, playerCount);
+    if (next.length > playerCount) {
+      next = next.slice(0, playerCount);
     }
-    selectedSpecies = selectedSpecies.map((name) => (
-      speciesPool.includes(name) ? name : speciesPool[0]
-    ));
+    next = next.map((name) => (speciesPool.includes(name) ? name : speciesPool[0]));
+    selectedSpecies = next;
   }
 
   /**
