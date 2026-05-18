@@ -114,13 +114,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 is_retreating: false,
               });
 
-              // Colony pods: reduce population of the most-populated owned planet at this star
+              // Colony pods: reduce population of the most-populated owned planet at this star.
+              // Re-select most-populated each time so that multiple completions in one turn
+              // each deduct from the current (already-updated) population, not a stale snapshot.
               const colonyPodCount = design.components.filter((c) => c === 'colony_pod').length;
               if (colonyPodCount > 0) {
                 const mostPopulated = starPlanets.reduce((best, p) =>
                   (p.population ?? 0) > (best.population ?? 0) ? p : best,
                 );
                 const newPop = Math.max(0, (mostPopulated.population ?? 0) - 0.1 * colonyPodCount);
+                mostPopulated.population = newPop; // keep in-memory snapshot current for subsequent completions
                 await PlanetsRepo.updateColumn(mostPopulated.id, 'population', newPop);
               }
             }

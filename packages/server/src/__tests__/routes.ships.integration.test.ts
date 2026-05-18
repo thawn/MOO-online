@@ -1208,4 +1208,59 @@ describe('next_turn colony pod population deduction', () => {
     const afterEarth = await PlanetsRepo.getById(planet1Id);
     expect(afterEarth?.population).toBeCloseTo(5.35, 4);
   });
+
+  it('deducts 0.2 pop when two colony pod ships complete in the same turn', async () => {
+    // Two colony pod designs (80 PP each = 160 PP total), but we have 140 PP/turn
+    // So only 1 completes in turn 1. Let's give enough PP: set Earth shipResources=100 and give
+    // very high industry so GDP is huge.
+    // Instead: set Earth pop=10, industry=1000 → gdp = 10*10 + min(1000,100) = 200; Mars pop=2, ind=50 → gdp=40; total=240 PP/turn
+    // Two pods at 80 PP each = 160 PP total → both complete in 1 turn (240 >= 160 with spillover)
+    // Earth grows 10→10*(1+0.07)=10.7 (but capped at max_pop=9.6? no, max_pop=9.6 was seeded)
+    // Let's just set max_pop high and run 2 pods
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 10);
+    await PlanetsRepo.updateColumn(planet1Id, 'industry', 1000);
+    await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 20);
+
+    // Earth gdp = 10*10 + min(1000, 10*10) = 100+100 = 200; Mars unchanged = 40; total = 240 PP/turn
+    const design = await ShipDesignsRepo.create('Pod A', 'tiny', ['colony_pod'], 1);
+    const design2 = await ShipDesignsRepo.create('Pod B', 'tiny', ['colony_pod'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design2.id);
+
+    const res = await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.filter((s) => [design.id, design2.id].includes(s.design_id)).length).toBe(2);
+
+    // Earth grows 10 → 10 + 10*0.07 = 10.7, then deducted 0.1 twice → 10.7 - 0.2 = 10.5
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    expect(afterEarth?.population).toBeCloseTo(10.5, 4);
+  });
+
+  it('deducts population when a predefined colony pod design is queued via /api/build_ship', async () => {
+    // Use the predefined "Colonist Transport" design (tiny hull + colony_pod = 80 PP)
+    // Total PP = 140/turn → completes in 1 turn
+    // Earth grows 5→5.35, then deduction: 5.35 - 0.1 = 5.25
+    const designs = await ShipDesignsRepo.getPredefined();
+    const colonistTransport = designs.find((d) => d.name === 'Colonist Transport');
+    expect(colonistTransport).toBeDefined();
+
+    const buildRes = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, design_id: colonistTransport!.id, star_id: starId },
+    });
+    expect(buildRes.statusCode).toBe(200);
+
+    const nextRes = await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    expect(nextRes.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.some((s) => s.design_id === colonistTransport!.id)).toBe(true);
+
+    // Earth should have grown then had 0.1 pop deducted
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    expect(afterEarth?.population).toBeCloseTo(5.25, 4);
+  });
 });
