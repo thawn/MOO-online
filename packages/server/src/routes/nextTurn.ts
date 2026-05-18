@@ -31,6 +31,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // ── 1. Apply planet turns (population growth, industry, etc.) ───────────
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
+    const [hullConfigs, componentConfigs] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
 
     // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
     await ShipsRepo.clearDispatchedFlags();
@@ -63,11 +67,11 @@ export async function nextTurnRoute(app: FastifyInstance) {
           return {
             ...item,
             design,
-            total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components),
+            total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
           };
         });
 
-        const result = advanceBuildQueue(enriched, shipOutput);
+        const result = advanceBuildQueue(enriched, shipOutput, hullConfigs, componentConfigs);
 
         // Persist updated queue items
         for (const updated of result.updated) {
@@ -90,7 +94,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
               const starForPlanet = stars.find((s) =>
                 s.id === planet.star_id
               ) ?? homeStar;
-              const hp = computeShipHP(design.hull_size, design.components);
+              const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
               await ShipsRepo.insert({
                 name: design.name,
                 owner_id: player.id,
@@ -112,6 +116,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // ── 3. Ship movement: advance FTL transit ────────────────────────────────
     const starsById = new Map(stars.map((s) => [s.id, s]));
+    const playersById = new Map(players.map((p) => [p.id, p]));
     const allShips = await ShipsRepo.getAll();
 
     for (const ship of allShips) {
@@ -120,7 +125,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const destStar = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
       if (!originStar || !destStar) continue;
 
-      const updated = advanceFTLShip(ship, originStar, destStar);
+      const owner = playersById.get(ship.owner_id);
+      const ftlSpeed = owner?.ftl_speed ?? 0.01;
+      const updated = advanceFTLShip(ship, originStar, destStar, ftlSpeed);
       if (updated.location_id !== ship.location_id || updated.location_type !== ship.location_type) {
         await ShipsRepo.update(updated);
       } else {
@@ -151,7 +158,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         design: allDesignsById.get(s.design_id),
       }));
 
-      const survivors = resolveLocationCombat(enrichedForCombat);
+      const survivors = resolveLocationCombat(enrichedForCombat, componentConfigs);
       const survivorIds = new Set(survivors.map((s) => s.id));
 
       // Update survivors (hp may have changed)

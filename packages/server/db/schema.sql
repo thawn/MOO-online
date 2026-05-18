@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS species (
   planet_start_pop DOUBLE NOT NULL DEFAULT 2,
   planet_start_industry DOUBLE NOT NULL DEFAULT 20,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
-  ship_detection_range DOUBLE NOT NULL DEFAULT 0.01
+  ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
+  ftl_speed DOUBLE NOT NULL DEFAULT 0.01
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS players (
   defense_cost DOUBLE NOT NULL DEFAULT 1000,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
+  ftl_speed DOUBLE NOT NULL DEFAULT 0.01,
   empire_focus TEXT NOT NULL DEFAULT 'industryResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0
 );
@@ -201,8 +203,8 @@ CREATE TABLE IF NOT EXISTS ship_build_queue (
 );
 
 -- ── Add detection columns to species and players ──────────────────────────────
-INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range) VALUES
-  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01);
+INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range, ftl_speed) VALUES
+  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01, 0.01);
 
 INSERT IGNORE INTO planet_sizes (size, population) VALUES
   ('tiny', 6),
@@ -245,8 +247,8 @@ INSERT IGNORE INTO star_types (type, prob, prob_old, prob_young, industry_bonus,
   ('yellow',    17, 17, 15,   0,   10,   5,  15,   5),
   ('white',     15, 10, 20,   5,    0,   0,   5,  10),
   ('blue',      10,  5, 15,  10,  -10,   0, -10,  15),
-  ('neutron',    3,  5,  2,  30, -100, -50, -40, -25),
-  ('blackhole',  2,  4,  1,  50, -100, -80, -80, -50);
+  ('neutron',    3,  5,  2,  30, -100,  50, -40, -25),
+  ('blackhole',  2,  4,  1,  50, -100,  80, -80, -50);
 
 INSERT IGNORE INTO star_names (name) VALUES
   ('Acamar'),('Achernar'),('Achird'),('Acrab'),('Acrux'),
@@ -324,7 +326,7 @@ INSERT IGNORE INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
 -- effects stored as JSON object, e.g. {"attack":2} or {"hp_bonus":20}
 INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
   ('ftl_drive',      2,  50, 'small',  '{"ftl":true}'),
-  ('colony_base',    6, 150, 'medium', '{"colonize":true,"pop":0.1,"factories":0.2}'),
+  ('colony_base',    4, 150, 'small', '{"colonize":true,"pop":0.1,"factories":0.2}'),
   ('colony_pod',     2,  30, 'tiny',   '{"transport_pop":0.1}'),
   ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
   ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
@@ -332,10 +334,12 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
 -- Predefined ship designs (owner_id NULL = available to all)
 INSERT IGNORE INTO ship_designs (name, hull_size, components, is_predefined, owner_id) VALUES
   ('Scout',           'small',    '["ftl_drive"]',                                         1, NULL),
-  ('Colony Pod Ship', 'tiny',     '["colony_pod"]',                                        1, NULL),
+  ('Colonist Transport', 'tiny', '["colony_pod"]',                            1, NULL),
+  ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]',                            1, NULL),
   ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]',                          1, NULL),
-  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',           1, NULL),
+  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',          1, NULL),
   ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]',                           1, NULL),
+  ('Colony Base',     'small',   '["colony_base"]',                                       1, NULL),
   ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]',                         1, NULL),
   ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]', 1, NULL),
   ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]', 1, NULL);

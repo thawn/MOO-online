@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted } from '@mooo/shared';
-  import { starDistance, FTL_SPEED } from '@mooo/shared';
+  import { starDistance } from '@mooo/shared';
   import { onMount } from 'svelte';
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
@@ -22,6 +22,7 @@
     onselectstar,
     onselectship,
     onmovetostar,
+    ftlSpeed = 0.01,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
@@ -38,6 +39,8 @@
     onselectship?: (shipId: number) => void;
     /** Called when the player picks a destination star during move mode. */
     onmovetostar?: (starId: number) => void;
+    /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
+    ftlSpeed?: number;
   } = $props();
 
   // Build a lookup: playerId → color
@@ -184,7 +187,7 @@
     if (!destStar) return null;
     const dist = starDistance(moveOriginStar, destStar);
     if (dist === 0) return 0;
-    return Math.ceil(dist / FTL_SPEED);
+    return Math.ceil(dist / (ftlSpeed ?? 0.01));
   }
 
   // ── Pan / zoom ────────────────────────────────────────────────────────────

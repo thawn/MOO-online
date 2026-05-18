@@ -10,7 +10,6 @@ import {
   redirectFTLTransit,
   moveShipToPlanet,
   moveShipToStar,
-  FTL_SPEED,
 } from '../shipMovement.js';
 import type { Ship } from '../../types/ship.js';
 import type { Star } from '../../types/star.js';
@@ -71,9 +70,9 @@ describe('advanceFTLShip', () => {
     const origin = makeStar(1, 0, 0);
     const dest = makeStar(2, 1, 0); // distance = 1.0
     const ship = makeShip({ location_type: 'transit', location_id: 1, dest_star_id: 2, transit_progress: 0 });
-    const updated = advanceFTLShip(ship, origin, dest);
-    // progress += FTL_SPEED / distance = 0.01 / 1.0 = 0.01
-    expect(updated.transit_progress).toBeCloseTo(FTL_SPEED);
+    const updated = advanceFTLShip(ship, origin, dest, 0.01);
+    // progress += ftlSpeed / distance = 0.01 / 1.0 = 0.01
+    expect(updated.transit_progress).toBeCloseTo(0.01);
     expect(updated.location_type).toBe('transit');
   });
 
@@ -81,7 +80,7 @@ describe('advanceFTLShip', () => {
     const origin = makeStar(1, 0, 0);
     const dest = makeStar(2, 0.01, 0); // very short distance, arrives in 1 turn
     const ship = makeShip({ location_type: 'transit', location_id: 1, dest_star_id: 2, transit_progress: 0.99 });
-    const updated = advanceFTLShip(ship, origin, dest);
+    const updated = advanceFTLShip(ship, origin, dest, 0.01);
     expect(updated.location_type).toBe('star');
     expect(updated.location_id).toBe(2);
     expect(updated.dest_star_id).toBeNull();
@@ -92,10 +91,10 @@ describe('advanceFTLShip', () => {
     const origin = makeStar(1, 0, 0);
     const dest = makeStar(2, 0.5, 0); // distance = 0.5
     let ship = makeShip({ location_type: 'transit', location_id: 1, dest_star_id: 2, transit_progress: 0 });
-    // FTL_SPEED / 0.5 = 0.02 per turn → arrives in ceil(1/0.02) = 50 turns
+    // ftlSpeed / 0.5 = 0.02 per turn → arrives in ceil(1/0.02) = 50 turns
     let turnsElapsed = 0;
     while (ship.location_type === 'transit' && turnsElapsed < 200) {
-      ship = advanceFTLShip(ship, origin, dest);
+      ship = advanceFTLShip(ship, origin, dest, 0.01);
       turnsElapsed++;
     }
     expect(ship.location_type).toBe('star');

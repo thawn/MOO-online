@@ -6,6 +6,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { computeShipHP } from '@mooo/shared';
 
 const MAX_STARS = 200;
@@ -65,6 +66,10 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     // Spawn 2 Scouts + 1 Colony Ship per player at their homeworld star
     const allPlayers = await PlayersRepo.getAll();
     const designs = await ShipDesignsRepo.getPredefined();
+    const [hullConfigs, componentConfigs] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
     const scoutDesign = designs.find(d => d.name === 'Scout');
     const colonyShipDesign = designs.find(d => d.name === 'Colony Ship');
     for (const player of allPlayers) {
@@ -72,7 +77,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       if (homePlanets.length === 0) continue;
       const starId = homePlanets[0].star_id;
       if (scoutDesign) {
-        const maxHp = computeShipHP(scoutDesign.hull_size, scoutDesign.components);
+        const maxHp = computeShipHP(scoutDesign.hull_size, scoutDesign.components, hullConfigs, componentConfigs);
         for (let i = 0; i < 2; i++) {
           await ShipsRepo.insert({
             name: 'Scout',
@@ -89,7 +94,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
         }
       }
       if (colonyShipDesign) {
-        const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components);
+        const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components, hullConfigs, componentConfigs);
         await ShipsRepo.insert({
           name: 'Colony Ship',
           owner_id: player.id,

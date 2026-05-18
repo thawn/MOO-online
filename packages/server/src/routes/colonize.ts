@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasColonyBase, COMPONENT_CONFIGS } from '@mooo/shared';
+import { designHasColonyBase, designColonyBasePop } from '@mooo/shared';
 import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 export async function colonizeRoute(app: FastifyInstance) {
   app.post<{ Body: ColonizeRequest }>('/api/colonize', async (request, reply) => {
@@ -43,9 +44,8 @@ export async function colonizeRoute(app: FastifyInstance) {
     }
 
     // Resolve colony_base component config for pop/factories values
-    const colonyBaseConfig = COMPONENT_CONFIGS['colony_base'];
-    const colonizePop = (colonyBaseConfig?.effects as { pop?: number })?.pop ?? 0.1;
-    const colonizeFactories = (colonyBaseConfig?.effects as { factories?: number })?.factories ?? 0.2;
+    const componentConfigs = await GameConfigRepo.getShipComponents();
+    const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(componentConfigs);
 
     // Verify planet exists and is uncolonized
     const planet = await PlanetsRepo.getById(planet_id);

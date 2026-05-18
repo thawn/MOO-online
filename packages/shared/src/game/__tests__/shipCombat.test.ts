@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { resolveCombat, resolveLocationCombat } from '../shipCombat.js';
-import type { Ship, ShipDesign } from '../../types/ship.js';
+import type { Ship, ShipDesign, ShipComponent } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
   return { id: 1, name: 'Test', hull_size: 'small', components, is_predefined: 1, owner_id: null };
@@ -28,6 +28,12 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
   };
 }
 
+/** Minimal component configs for tests — matches schema.sql seed data */
+const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
+  { id: 1, name: 'weapon_laser',  slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 } },
+  { id: 2, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 } },
+];
+
 // Deterministic RNG: always returns 0.5 (so attack = power * 1.0)
 const deterministicRng = () => 0.5;
 
@@ -35,7 +41,7 @@ describe('resolveCombat', () => {
   it('destroys ships with 0 HP', () => {
     const attackers = [makeShip(1, 1, 10, ['weapon_laser'])]; // 2 attack
     const defenders = [makeShip(2, 2, 5, [])]; // 0 attack, 5 hp
-    const result = resolveCombat(attackers, defenders, deterministicRng);
+    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
     // defenders take ~2 dmg/round, die in 3 rounds; attackers take 0 dmg
     expect(result.defenderSurvivors).toHaveLength(0);
     expect(result.attackerSurvivors).toHaveLength(1);
@@ -44,7 +50,7 @@ describe('resolveCombat', () => {
   it('ships with no weapons do 0 damage', () => {
     const attackers = [makeShip(1, 1, 10, [])];
     const defenders = [makeShip(2, 2, 10, [])];
-    const result = resolveCombat(attackers, defenders, deterministicRng);
+    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
     // Neither side has weapons — combat ends after MAX_ROUNDS with both surviving
     expect(result.attackerSurvivors).toHaveLength(1);
     expect(result.defenderSurvivors).toHaveLength(1);
@@ -53,7 +59,7 @@ describe('resolveCombat', () => {
   it('retreating ships survive combat', () => {
     const attackers = [makeShip(1, 1, 10, ['weapon_laser'])];
     const defenders = [makeShip(2, 2, 10, ['weapon_laser'], true)]; // is_retreating = true
-    const result = resolveCombat(attackers, defenders, deterministicRng);
+    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
     // Defenders retreat before the first round — no combat occurs
     expect(result.defenderSurvivors).toHaveLength(1);
     expect(result.defenderRetreated).toBe(true);
@@ -64,7 +70,7 @@ describe('resolveCombat', () => {
     // A ship at 0 HP that is_retreating should not be in survivors
     const attackers = [makeShip(1, 1, 10, ['weapon_laser'])];
     const defenders = [makeShip(2, 2, 0, [], true)]; // already dead + retreating
-    const result = resolveCombat(attackers, defenders, deterministicRng);
+    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
     // Retreating check happens before round — ship retreats at 0 HP, but is dead
     // Retreat path: removed from combat, then checked hp > 0 in survivor filter
     const survivors = result.defenderSurvivors;
@@ -74,7 +80,7 @@ describe('resolveCombat', () => {
   it('returns combat rounds log', () => {
     const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser'])]; // 4 attack
     const defenders = [makeShip(2, 2, 100, ['weapon_laser', 'weapon_laser'])]; // 4 attack
-    const result = resolveCombat(attackers, defenders, deterministicRng);
+    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
     expect(result.rounds.length).toBeGreaterThan(0);
     expect(result.rounds[0].attackerDamage).toBe(4);
     expect(result.rounds[0].defenderDamage).toBe(4);
@@ -87,7 +93,7 @@ describe('resolveLocationCombat', () => {
       makeShip(1, 1, 10, ['weapon_laser']),
       makeShip(2, 1, 10, ['weapon_laser']),
     ];
-    const result = resolveLocationCombat(ships, deterministicRng);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, deterministicRng);
     expect(result).toHaveLength(2);
   });
 
@@ -96,7 +102,7 @@ describe('resolveLocationCombat', () => {
       makeShip(1, 1, 5, []), // player 1, no weapons, dies to any damage
       makeShip(2, 2, 100, ['weapon_laser', 'weapon_laser']), // player 2, strong
     ];
-    const result = resolveLocationCombat(ships, deterministicRng);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, deterministicRng);
     // Player 1's ship should be destroyed; player 2's should survive
     const p2Ships = result.filter((s) => s.owner_id === 2);
     expect(p2Ships).toHaveLength(1);

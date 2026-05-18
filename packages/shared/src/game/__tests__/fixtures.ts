@@ -24,6 +24,7 @@ export const BASE_PLAYER: Player = {
   defense_cost: 1000,
   detection_range: 0.05,
   ship_detection_range: 0.01,
+  ftl_speed: 0.01,
   empire_focus: 'industryResources',
   can_redirect_ships: 0,
 };

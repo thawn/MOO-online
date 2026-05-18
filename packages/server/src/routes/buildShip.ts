@@ -4,6 +4,7 @@ import type { BuildShipRequest, BuildShipResponse } from '@mooo/shared';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 export async function buildShipRoute(app: FastifyInstance) {
   app.post<{ Body: BuildShipRequest }>('/api/build_ship', async (request, reply) => {
@@ -41,7 +42,11 @@ export async function buildShipRoute(app: FastifyInstance) {
     }
 
     // Validate the design
-    const validation = validateShipDesign(design.hull_size, design.components);
+    const [hullConfigs, componentConfigs] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
+    const validation = validateShipDesign(design.hull_size, design.components, hullConfigs, componentConfigs);
     if (!validation.valid) {
       return reply.status(400).send({ message: `Invalid ship design: ${validation.errors.join(', ')}` });
     }

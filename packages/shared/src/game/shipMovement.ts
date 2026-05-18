@@ -2,7 +2,7 @@
  * Ship movement: advance a ship's position each turn.
  *
  * - Intra-star travel (planet→planet within the same star): always 1 turn.
- * - Inter-star FTL travel: speed = 0.01 map units/turn.
+ * - Inter-star FTL travel: speed is a per-player/species property in map units/turn.
  *   Progress advances by speed / distance each turn.
  *   When progress >= 1.0, the ship arrives at dest_star_id.
  *
@@ -11,9 +11,6 @@
 
 import type { Ship } from '../types/ship.js';
 import type { Star } from '../types/star.js';
-
-/** Base FTL speed in map units per turn (map is 0–1 in each dimension). */
-export const FTL_SPEED = 0.01;
 
 /**
  * Compute Euclidean distance between two stars on the 0–1 map.
@@ -30,11 +27,12 @@ export function starDistance(a: Star, b: Star): number {
  * @param ship  Ship currently in transit (location_type = 'transit').
  * @param originStar  The star the ship departed from.
  * @param destStar    The destination star.
+ * @param ftlSpeed    FTL speed in map units per turn (player/species property).
  * @returns Updated ship. If transit_progress >= 1.0, ship arrives at destStar.
  */
-export function advanceFTLShip(ship: Ship, originStar: Star, destStar: Star): Ship {
+export function advanceFTLShip(ship: Ship, originStar: Star, destStar: Star, ftlSpeed: number): Ship {
   const dist = starDistance(originStar, destStar);
-  const progressPerTurn = dist > 0 ? FTL_SPEED / dist : 1.0;
+  const progressPerTurn = dist > 0 ? ftlSpeed / dist : 1.0;
   const newProgress = ship.transit_progress + progressPerTurn;
 
   if (newProgress >= 1.0) {

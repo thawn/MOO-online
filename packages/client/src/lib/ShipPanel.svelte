@@ -1,6 +1,9 @@
 <script lang="ts">
-  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player } from '@mooo/shared';
-  import { designHasFTL, computeShipCost } from '@mooo/shared';  import { api } from '../api/client.js';
+  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent } from '@mooo/shared';
+  import { designHasFTL, computeShipCost, designColonyPodPop } from '@mooo/shared';
+  import type { SliderKey } from '@mooo/shared';
+  import { untrack } from 'svelte';
+  import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
 
   let {
@@ -15,6 +18,9 @@
     movingShipId = null,
     player = null,
     selectedShipId = null,
+    livePlanetSliders = {},
+    hullSizes = [],
+    shipComponents = [],
     onmovestart,
     onmovecancel,
   }: {
@@ -36,6 +42,12 @@
     selectedShipId?: number | null;
     /** Current player data — used to check capability flags. */
     player?: Player | null;
+    /** Live slider state per planet id (updated immediately on slider drag, before server persist). */
+    livePlanetSliders?: Record<number, Record<SliderKey, number>>;
+    /** Hull size configs loaded from DB. */
+    hullSizes?: ShipHullSize[];
+    /** Component configs loaded from DB. */
+    shipComponents?: ShipComponent[];
     /** Called when the player clicks "Move" on a ship — passes the ship. */
     onmovestart?: (ship: Ship) => void;
     /** Called when the player clicks "Cancel" to abort move selection. */
@@ -251,19 +263,22 @@
    * shipOutput = (shipResources% / 100) * industry
    * For each item in order: turnsRemaining = ceil((cost - invested) / shipOutput)
    * Queue items after the first must wait for all preceding items to finish first.
+   * Uses live slider state (from PlanetPanel drag) if available, falling back to server state.
    */
   const selectedPlanetQueueETA = $derived((): number[] => {
     const planet = ownedStarPlanets.find((p) => p.id === selectedPlanetForBuild);
     if (!planet || selectedPlanetQueue.length === 0) return [];
 
-    const shipOutput = ((planet.shipResources ?? 0) / 100) * (planet.industry ?? 0);
+    const liveSliders = selectedPlanetForBuild !== null ? livePlanetSliders[selectedPlanetForBuild] : undefined;
+    const shipResourcesPct = liveSliders?.shipResources ?? planet.shipResources ?? 0;
+    const shipOutput = (shipResourcesPct / 100) * (planet.industry ?? 0);
     if (shipOutput <= 0) return selectedPlanetQueue.map(() => Infinity);
 
     const etas: number[] = [];
     let cumulativeTurns = 0;
     for (const item of selectedPlanetQueue) {
       const design = item.design ?? designsById.get(item.design_id);
-      const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components) : 0);
+      const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
       const remaining = Math.max(0, totalCost - item.production_points_invested);
       const turnsForThis = remaining > 0 ? Math.ceil(remaining / shipOutput) : 0;
       cumulativeTurns += turnsForThis;
@@ -271,6 +286,50 @@
     }
     return etas;
   });
+
+  /**
+   * Colony pod ships at this star owned by the current player.
+   * A ship has colony pods if designColonyPodPop(design) > 0.
+   */
+  const colonyPodShipsAtStar = $derived(
+    shipsAtStar.filter((s) => {
+      if (s.owner_id !== $currentPlayerId) return false;
+      const design = designsById.get(s.design_id);
+      return !!design && designColonyPodPop(design, shipComponents) > 0;
+    }),
+  );
+
+  /** Number of colony pods to land — per owned planet (planet id → count). */
+  let landPodCounts = $state<Record<number, number>>({});
+
+  /** Initialise/clamp pod count selection when colony pod availability changes. */
+  $effect(() => {
+    const max = colonyPodShipsAtStar.length;
+    const current = untrack(() => landPodCounts);
+    const next: Record<number, number> = {};
+    for (const p of ownedStarPlanets) {
+      const existing = current[p.id] ?? 1;
+      next[p.id] = Math.min(Math.max(1, existing), max > 0 ? max : 1);
+    }
+    landPodCounts = next;
+  });
+
+  /** Handle landing colonists from pod ships onto an owned planet. */
+  async function handleLandColonists(planet: PlanetWithStats) {
+    const count = landPodCounts[planet.id] ?? 1;
+    const shipIds = colonyPodShipsAtStar.slice(0, count).map((s) => s.id);
+    if (shipIds.length === 0) return;
+    loading = true;
+    error = '';
+    try {
+      await api.landColonists({ currentPlayer, planet_id: planet.id, ship_ids: shipIds });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
 </script>
 
 {#if shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection}
@@ -434,7 +493,7 @@
 
         {#if selectedDesign}
           <div class="build-cost">
-            Cost: {computeShipCost(selectedDesign.hull_size, selectedDesign.components)} PP
+            Cost: {computeShipCost(selectedDesign.hull_size, selectedDesign.components, hullSizes, shipComponents)} PP
           </div>
         {/if}
 
@@ -469,7 +528,7 @@
                 <span class="queue-pos">{item.position + 1}.</span>
                 <span class="queue-name">{qDesign?.name ?? `Design #${item.design_id}`}</span>
                 <span class="queue-progress">
-                  {item.production_points_invested.toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [])} PP
+                  {item.production_points_invested.toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
                   · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
                 </span>
                 <button
@@ -485,6 +544,42 @@
         {:else}
           <p class="queue-empty">No ships queued.</p>
         {/if}
+      </div>
+    {/if}
+
+    {#if colonyPodShipsAtStar.length > 0 && ownedStarPlanets.length > 0}
+      <div class="land-colonists-section">
+        <span class="land-colonists-label">Colony Pods ({colonyPodShipsAtStar.length} available)</span>
+        {#each ownedStarPlanets as planet (planet.id)}
+          <div class="land-colonists-row">
+            <span class="land-planet-name">{planet.name}</span>
+            {#if colonyPodShipsAtStar.length > 1}
+              <input
+                type="number"
+                class="pod-count-input"
+                min="1"
+                max={colonyPodShipsAtStar.length}
+                value={landPodCounts[planet.id] ?? 1}
+                oninput={(e) => {
+                  const v = Math.min(
+                    colonyPodShipsAtStar.length,
+                    Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
+                  );
+                  landPodCounts = { ...landPodCounts, [planet.id]: v };
+                }}
+                disabled={loading}
+                aria-label="Number of colony pods to land on {planet.name}"
+              />
+              <span class="pod-count-label">pod{(landPodCounts[planet.id] ?? 1) > 1 ? 's' : ''}</span>
+            {/if}
+            <button
+              class="land-btn"
+              onclick={() => handleLandColonists(planet)}
+              disabled={loading}
+              title="Land colonists from colony pods onto {planet.name}"
+            >Land Colonists</button>
+          </div>
+        {/each}
       </div>
     {/if}
   </div>
@@ -929,6 +1024,82 @@
   }
 
   .queue-delete-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* ── Land Colonists section ─────────────────────────────────────────────── */
+
+  .land-colonists-section {
+    margin-top: 0.75rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #21262d;
+  }
+
+  .land-colonists-label {
+    font-size: 0.7rem;
+    color: #6e7681;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+
+  .land-colonists-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.3rem;
+    font-size: 0.78rem;
+  }
+
+  .land-planet-name {
+    flex: 1;
+    color: #c9d1d9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pod-count-input {
+    width: 3rem;
+    background: #010409;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.15rem 0.25rem;
+    font-family: monospace;
+    font-size: 0.72rem;
+    text-align: center;
+  }
+
+  .pod-count-input:disabled {
+    opacity: 0.5;
+  }
+
+  .pod-count-label {
+    font-size: 0.72rem;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+
+  .land-btn {
+    background: #1a2e3a;
+    border: 1px solid #1f6feb;
+    border-radius: 3px;
+    color: #79c0ff;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.4rem;
+    white-space: nowrap;
+  }
+
+  .land-btn:hover:not(:disabled) {
+    background: #1f3d5a;
+  }
+
+  .land-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
   }

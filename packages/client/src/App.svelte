@@ -22,6 +22,7 @@
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import type { PlanetWithStats, Ship } from '@mooo/shared';
   import { designHasColonyBase } from '@mooo/shared';
+  import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
   const MIN_PLAYERS = 2;
@@ -44,6 +45,8 @@
   let movingShip = $state<Ship | null>(null);
   /** Ship highlighted from a map click; null = none. */
   let selectedShipId = $state<number | null>(null);
+  /** Live slider state per planet id — updated immediately on slider drag. */
+  let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
 
   /**
    * Ensure the selected-species array always matches current player-count settings.
@@ -346,6 +349,7 @@
             onselectstar={handleSelectStar}
             onselectship={handleSelectShip}
             onmovetostar={handleMoveToStar}
+            ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
           />
       </section>
 
@@ -383,6 +387,9 @@
               planet={selectedPlanet}
               player={$currentPlayerData}
               planetSpecials={$gameConfig.planetSpecials}
+              onsliderchange={(planetId, sliders) => {
+                livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
+              }}
             />
             {:else if selectedPlanet}
             <div class="unowned-planet">
@@ -423,6 +430,9 @@
               movingShipId={movingShip?.id ?? null}
               player={$currentPlayerData}
               selectedShipId={selectedShipId}
+              livePlanetSliders={livePlanetSliders}
+              hullSizes={$gameConfig.hullSizes}
+              shipComponents={$gameConfig.shipComponents}
               onmovestart={handleMoveStart}
               onmovecancel={handleMoveCancel}
             />

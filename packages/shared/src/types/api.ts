@@ -2,7 +2,7 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem } from './ship.js';
+import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from './ship.js';
 
 // ---- Request types ----
 
@@ -87,6 +87,14 @@ export interface CancelDispatchedShipRequest {
   ship_id: number;
 }
 
+export interface LandColonistsRequest {
+  currentPlayer: number;
+  /** ID of the planet to receive colonists. Must be owned by currentPlayer. */
+  planet_id: number;
+  /** IDs of the colony pod ships to unload (must all be at the planet's star, owned by currentPlayer). */
+  ship_ids: number[];
+}
+
 // ---- Response types ----
 
 export interface GameStateResponse {
@@ -113,6 +121,8 @@ export interface GameStateResponse {
     planetSpecials: PlanetSpecialBonus[];
     shipDesigns: ShipDesign[];
     shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
+    hullSizes: ShipHullSize[];
+    shipComponents: ShipComponent[];
   };
 }
 
@@ -154,5 +164,11 @@ export interface CancelShipTransitResponse {
 
 export interface CancelDispatchedShipResponse {
   message: string;
+}
+
+export interface LandColonistsResponse {
+  message: string;
+  /** Population added to the planet. */
+  pop_added: number;
 }
 

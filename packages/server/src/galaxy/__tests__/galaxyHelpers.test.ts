@@ -21,8 +21,8 @@ const TEST_STAR_TYPES: StarTypesMap = {
   yellow: { prob: 17, prob_old: 17, prob_young: 15, industry_bonus: 0, pop_growth_bonus: 10, research_bonus: 5, environment_bonus: 15, size_bonus: 5 },
   white: { prob: 15, prob_old: 10, prob_young: 20, industry_bonus: 5, pop_growth_bonus: 0, research_bonus: 0, environment_bonus: 5, size_bonus: 10 },
   blue: { prob: 10, prob_old: 5, prob_young: 15, industry_bonus: 10, pop_growth_bonus: -10, research_bonus: 0, environment_bonus: -10, size_bonus: 15 },
-  neutron: { prob: 3, prob_old: 5, prob_young: 2, industry_bonus: 30, pop_growth_bonus: -100, research_bonus: -50, environment_bonus: -40, size_bonus: -25 },
-  blackhole: { prob: 2, prob_old: 4, prob_young: 1, industry_bonus: 50, pop_growth_bonus: -100, research_bonus: -80, environment_bonus: -80, size_bonus: -50 },
+  neutron: { prob: 3, prob_old: 5, prob_young: 2, industry_bonus: 30, pop_growth_bonus: -100, research_bonus: 50, environment_bonus: -40, size_bonus: -25 },
+  blackhole: { prob: 2, prob_old: 4, prob_young: 1, industry_bonus: 50, pop_growth_bonus: -100, research_bonus: 80, environment_bonus: -80, size_bonus: -50 },
 };
 
 const TEST_PLANET_ENVIRONMENTS: PlanetEnvironmentData[] = [

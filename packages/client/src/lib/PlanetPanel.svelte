@@ -19,10 +19,13 @@
     planet,
     player,
     planetSpecials,
+    onsliderchange,
   }: {
     planet: PlanetWithStats;
     player: Player;
     planetSpecials: PlanetSpecialBonus[];
+    /** Called whenever slider values change, with the planet id and current slider state. */
+    onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
   } = $props();
 
   const SLIDER_KEYS: SliderKey[] = [
@@ -122,6 +125,7 @@
       queuePlanetUpdate(planet.id, k, sliders[k]);
     }
     queuePlanetUpdate(planet.id, 'focus', focus);
+    onsliderchange?.(planet.id, { ...sliders });
   }
 
   /**
@@ -143,6 +147,7 @@
       queuePlanetUpdate(planet.id, k, sliders[k]);
     }
     queuePlanetUpdate(planet.id, 'focus', focus);
+    onsliderchange?.(planet.id, { ...sliders });
   }
 
   /**

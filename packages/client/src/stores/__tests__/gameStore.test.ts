@@ -80,6 +80,8 @@ const BASE_PLAYER = {
   optimal_env: 'terran', gdp: 1, research: 1, industry_per_capita: 10,
   pop_growth: 0.07, waste: 1, additional_pop_cost: 200, industry_cost: 10,
   waste_cost: 0.5, defense_cost: 1000,
+  can_redirect_ships: 0, detection_range: 3, empire_focus: 'balanced',
+  ftl_speed: 0.01, ship_detection_range: 2,
 };
 
 function makeGameState(
@@ -91,7 +93,8 @@ function makeGameState(
     stars: [],
     planets: { owned: ownedMap, explored: exploredMap },
     players: { player: { '1': BASE_PLAYER }, opponents: {} },
-    config: { species: ['Human'], planetSpecials: [] },
+    ships: { own: [], detected: [], spotted: [] },
+    config: { species: ['Human'], planetSpecials: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [] },
   };
 }
 

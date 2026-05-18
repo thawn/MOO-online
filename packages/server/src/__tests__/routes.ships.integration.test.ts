@@ -46,6 +46,7 @@ const { removeBuildQueueItemRoute } = await import('../routes/removeBuildQueueIt
 const { reorderBuildQueueRoute }    = await import('../routes/reorderBuildQueue.js');
 const { cancelShipTransitRoute }    = await import('../routes/cancelShipTransit.js');
 const { cancelDispatchedShipRoute } = await import('../routes/cancelDispatchedShip.js');
+const { landColonistsRoute }        = await import('../routes/landColonists.js');
 
 async function buildApp() {
   const app = Fastify({ logger: false });
@@ -61,6 +62,7 @@ async function buildApp() {
   await app.register(reorderBuildQueueRoute);
   await app.register(cancelShipTransitRoute);
   await app.register(cancelDispatchedShipRoute);
+  await app.register(landColonistsRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
   return app;
@@ -834,6 +836,7 @@ describe('POST /api/cancel_dispatched_ship', () => {
   });
 
   it('dispatched_this_turn flag is cleared after next_turn', async () => {
+
     const ship = await ShipsRepo.insert({
       owner_id: 1,
       design_id: design.id,
@@ -865,5 +868,156 @@ describe('POST /api/cancel_dispatched_ship', () => {
       payload: { currentPlayer: 1, ship_id: shipId },
     });
     expect(cancelRes.statusCode).toBe(400);
+  });
+});
+
+// ================================================================
+// POST /api/land_colonists
+// ================================================================
+
+describe('POST /api/land_colonists', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let starId: number;
+  let planetId: number;
+  let colonyPodShipId: number;
+  let colonyPodDesignId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await PlayersRepo.createPlayers(2);
+    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+    starId = star.id;
+    await PlanetsRepo.insertMany([
+      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'large', special: 'none', max_pop: 12, owner_id: 1, population: 2, industry: 50 },
+    ]);
+    const [planet] = await PlanetsRepo.getByStarId(star.id);
+    planetId = planet.id;
+
+    // Create a colony pod design (tiny hull, colony_pod component)
+    const design = await ShipDesignsRepo.create('Colony Pod', 'tiny', ['colony_pod'], 1);
+    colonyPodDesignId = design.id;
+
+    // Spawn a colony pod ship at the star
+    const ship = await ShipsRepo.insert({
+      name: 'Colony Pod 1',
+      owner_id: 1,
+      design_id: colonyPodDesignId,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+    });
+    colonyPodShipId = ship.id;
+  });
+
+  it('lands colonists successfully and deletes the pod ship', async () => {
+    const planetBefore = await PlanetsRepo.getById(planetId);
+    const popBefore = planetBefore!.population ?? 0;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_colonists',
+      payload: { currentPlayer: 1, planet_id: planetId, ship_ids: [colonyPodShipId] },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.message).toMatch(/landed/i);
+    expect(body.pop_added).toBeCloseTo(0.1, 5);
+
+    // Planet population increased
+    const planet = await PlanetsRepo.getById(planetId);
+    expect(planet?.population).toBeCloseTo(popBefore + 0.1, 5);
+
+    // Ship was consumed
+    const ship = await ShipsRepo.getById(colonyPodShipId);
+    expect(ship).toBeNull();
+  });
+
+  it('rejects when planet belongs to another player', async () => {
+    // Create a planet owned by player 2
+    await PlanetsRepo.insertMany([
+      { star_id: starId, name: 'Mars', environment: 'barren', size: 'small', special: 'none', max_pop: 3, owner_id: 2, population: 1, industry: 10 },
+    ]);
+    const p2Planets = await PlanetsRepo.getByOwner(2);
+    const p2PlanetId = p2Planets[0].id;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_colonists',
+      payload: { currentPlayer: 1, planet_id: p2PlanetId, ship_ids: [colonyPodShipId] },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects when ship is in FTL transit', async () => {
+    const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Beta', x: 0.5, y: 0.5 }]);
+    const transitShip = await ShipsRepo.insert({
+      name: 'Transit Pod',
+      owner_id: 1,
+      design_id: colonyPodDesignId,
+      location_type: 'transit',
+      location_id: starId,
+      dest_star_id: star2.id,
+      transit_progress: 0.3,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_colonists',
+      payload: { currentPlayer: 1, planet_id: planetId, ship_ids: [transitShip.id] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/transit/i);
+  });
+
+  it('clamps population to effectiveMaxPop when landing would exceed it', async () => {
+    // Set planet population close to max (pollution=0, so effectiveMaxPop = max_pop = 12)
+    const planet = await PlanetsRepo.getById(planetId);
+    await PlanetsRepo.update({ ...planet!, population: 11.95 });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_colonists',
+      payload: { currentPlayer: 1, planet_id: planetId, ship_ids: [colonyPodShipId] },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const updated = await PlanetsRepo.getById(planetId);
+    // Population should be clamped to 12, not 12.05
+    expect(updated?.population).toBeCloseTo(12, 5);
+    const body = res.json();
+    expect(body.pop_added).toBeCloseTo(0.05, 4);
+  });
+
+  it('rejects when ship has no colony pods', async () => {
+    const designs = await ShipDesignsRepo.getPredefined();
+    const scoutDesign = designs.find((d) => d.name === 'Scout')!;
+    const scout = await ShipsRepo.insert({
+      name: 'Scout',
+      owner_id: 1,
+      design_id: scoutDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_colonists',
+      payload: { currentPlayer: 1, planet_id: planetId, ship_ids: [scout.id] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/colony pods/i);
   });
 });

@@ -29,6 +29,7 @@ export interface PlayersRow {
   'defense_cost': number;
   'detection_range': number;
   'empire_focus': string;
+  'ftl_speed': number;
   'gdp': number;
   'homeworld_name': string | null;
   'id': number;
@@ -92,6 +93,7 @@ export interface SpeciesRow {
   'defense_cost': number;
   'description': string | null;
   'detection_range': number;
+  'ftl_speed': number;
   'gdp': number;
   'homeworld_name': string | null;
   'id': number;

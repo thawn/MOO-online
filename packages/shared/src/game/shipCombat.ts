@@ -14,6 +14,7 @@
  */
 
 import type { Ship, CombatResult, CombatRound } from '../types/ship.js';
+import type { ShipComponent } from '../types/ship.js';
 import { computeShipAttack } from '../config/shipComponents.js';
 
 /** Maximum rounds before combat ends in a draw (prevents infinite loops) */
@@ -30,14 +31,15 @@ function resolveRound(
   attackers: Ship[],
   defenders: Ship[],
   rng: () => number,
+  componentConfigs: ShipComponent[],
 ): { attackers: Ship[]; defenders: Ship[]; round: CombatRound } {
   // Calculate total attack for each side
   const attackerPower = attackers.reduce((sum, s) => {
-    return sum + computeShipAttack(s.design?.components ?? []) * (0.5 + rng());
+    return sum + computeShipAttack(s.design?.components ?? [], componentConfigs) * (0.5 + rng());
   }, 0);
 
   const defenderPower = defenders.reduce((sum, s) => {
-    return sum + computeShipAttack(s.design?.components ?? []) * (0.5 + rng());
+    return sum + computeShipAttack(s.design?.components ?? [], componentConfigs) * (0.5 + rng());
   }, 0);
 
   // Apply damage: spread evenly across targets (simplified model)
@@ -71,6 +73,7 @@ function resolveRound(
 export function resolveCombat(
   attackers: Ship[],
   defenders: Ship[],
+  componentConfigs: ShipComponent[],
   rng: () => number = Math.random,
 ): CombatResult {
   let atk = [...attackers];
@@ -94,7 +97,7 @@ export function resolveCombat(
     // If either side is now empty, combat ends
     if (atk.length === 0 || def.length === 0) break;
 
-    const result = resolveRound(atk, def, rng);
+    const result = resolveRound(atk, def, rng, componentConfigs);
     atk = result.attackers;
     def = result.defenders;
     rounds.push(result.round);
@@ -134,6 +137,7 @@ export function resolveCombat(
  */
 export function resolveLocationCombat(
   ships: Ship[],
+  componentConfigs: ShipComponent[],
   rng: () => number = Math.random,
 ): Ship[] {
   // Group by owner
@@ -161,7 +165,7 @@ export function resolveLocationCombat(
 
       if (atkFleet.length === 0 || defFleet.length === 0) continue;
 
-      const result = resolveCombat(atkFleet, defFleet, rng);
+      const result = resolveCombat(atkFleet, defFleet, componentConfigs, rng);
       survivors.set(atkId, result.attackerSurvivors);
       survivors.set(defId, result.defenderSurvivors);
     }

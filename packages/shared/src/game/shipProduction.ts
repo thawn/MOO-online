@@ -5,7 +5,7 @@
  * returns updated items and any newly completed designs.
  */
 
-import type { ShipBuildQueueItem, ShipDesign } from '../types/ship.js';
+import type { ShipBuildQueueItem, ShipDesign, ShipHullSize, ShipComponent } from '../types/ship.js';
 import { computeShipCost } from '../config/shipComponents.js';
 
 export interface ProductionAdvanceResult {
@@ -25,11 +25,15 @@ export interface ProductionAdvanceResult {
  *
  * @param queue              Current build queue for the planet, sorted by position.
  * @param shipResourceOutput Production points available this turn (from shipResources slider).
+ * @param hullConfigs        Hull configs loaded from DB (used to compute total_cost if not set).
+ * @param componentConfigs   Component configs loaded from DB (used to compute total_cost if not set).
  * @returns Updated queue and completed designs.
  */
 export function advanceBuildQueue(
   queue: ShipBuildQueueItem[],
   shipResourceOutput: number,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[],
 ): ProductionAdvanceResult {
   if (queue.length === 0 || shipResourceOutput <= 0) {
     return { updated: queue, completed: [] };
@@ -48,7 +52,7 @@ export function advanceBuildQueue(
     }
 
     const design = item.design!;
-    const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components);
+    const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
     const invested = item.production_points_invested + pointsLeft;
 
     if (invested >= totalCost) {
@@ -73,12 +77,19 @@ export function advanceBuildQueue(
  *
  * @param item               Build queue item (must have design and total_cost).
  * @param shipResourceOutput Production points per turn.
+ * @param hullConfigs        Hull configs loaded from DB.
+ * @param componentConfigs   Component configs loaded from DB.
  * @returns Remaining turns, or Infinity when shipResourceOutput is 0.
  */
-export function turnsToComplete(item: ShipBuildQueueItem, shipResourceOutput: number): number {
+export function turnsToComplete(
+  item: ShipBuildQueueItem,
+  shipResourceOutput: number,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[],
+): number {
   if (shipResourceOutput <= 0) return Infinity;
   const design = item.design!;
-  const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components);
+  const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
   const remaining = totalCost - item.production_points_invested;
   return Math.ceil(remaining / shipResourceOutput);
 }
