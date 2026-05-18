@@ -10,6 +10,7 @@
     validateSliderValue,
     validateLockedSliders,
     ensureSliderSum,
+    applyTurnToPlanet,
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
@@ -68,15 +69,9 @@
       : 'industryResources';
   }
 
-  let sliders: Record<SliderKey, number> = $state({
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 0,
-    ecoResources: 0,
-    researchResources: 0,
-  });
-  let focus: SliderKey = $state('industryResources');
-  let locked: Set<SliderKey> = $state(new Set());
+  let sliders: Record<SliderKey, number> = $state(sliderStateFromPlanet(planet));
+  let focus: SliderKey = $state(focusFromPlanet(planet));
+  let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
 
   // Initialize and re-sync local controls whenever the selected planet changes.
   $effect(() => {
@@ -93,6 +88,11 @@
   ));
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
+
+  // Estimated planet state after one turn given current slider positions
+  const nextTurnPlanet = $derived(
+    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials).planet,
+  );
 
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
@@ -180,10 +180,12 @@
     <div class="stat">
       <span class="label">Population</span>
       <span class="value">{planet.population.toFixed(1)} / {effectiveMaxPop.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnPlanet.population.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">Industry</span>
       <span class="value">{planet.industry.toFixed(1)} / {projectedStats.max_industry.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnPlanet.industry.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">GDP</span>
@@ -192,11 +194,13 @@
     <div class="stat">
       <span class="label">Defense</span>
       <span class="value">{planet.defense.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
-    {#if planet.pollution > 0}
+    {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
       <div class="stat warn">
         <span class="label">Pollution</span>
         <span class="value">{planet.pollution.toFixed(2)}</span>
+        <span class="next-turn" class:warn={nextTurnPlanet.pollution > planet.pollution}>→ {nextTurnPlanet.pollution.toFixed(2)}</span>
       </div>
     {/if}
   </div>
@@ -306,6 +310,15 @@
 
   .value {
     font-size: 0.9rem;
+  }
+
+  .next-turn {
+    font-size: 0.72rem;
+    color: #6e7681;
+  }
+
+  .next-turn.warn {
+    color: #d29922;
   }
 
   .sliders {

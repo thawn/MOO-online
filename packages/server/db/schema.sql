@@ -178,6 +178,16 @@ CREATE TABLE IF NOT EXISTS ships (
   is_retreating INT NOT NULL DEFAULT 0
 );
 
+-- ── Explored stars (runtime) ──────────────────────────────────────────────────
+-- Records which stars each player has ever visited (explored).
+-- Rows are only ever inserted, never deleted.
+CREATE TABLE IF NOT EXISTS explored_stars (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  player_id INT NOT NULL,
+  star_id INT NOT NULL,
+  UNIQUE (player_id, star_id)
+);
+
 -- ── Ship build queue (runtime) ────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS ship_build_queue (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,

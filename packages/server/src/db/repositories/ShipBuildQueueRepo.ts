@@ -75,6 +75,19 @@ export const ShipBuildQueueRepo = {
     await pool.execute('DELETE FROM ship_build_queue WHERE id = ?', [id]);
   },
 
+  /**
+   * Set positions for a list of queue item ids in order.
+   * Used after reorder or delete to compact positions.
+   */
+  async setPositions(orderedIds: number[]): Promise<void> {
+    for (let i = 0; i < orderedIds.length; i++) {
+      await pool.execute(
+        'UPDATE ship_build_queue SET position = ? WHERE id = ?',
+        [i, orderedIds[i]],
+      );
+    }
+  },
+
   async deleteByPlanet(planet_id: number): Promise<void> {
     await pool.execute('DELETE FROM ship_build_queue WHERE planet_id = ?', [planet_id]);
   },

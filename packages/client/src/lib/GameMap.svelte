@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted } from '@mooo/shared';
+  import { starDistance, FTL_SPEED } from '@mooo/shared';
   import { onMount } from 'svelte';
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
@@ -155,6 +156,26 @@
   const moveMode = $derived(movingShip !== null);
   /** Star id where the moving ship currently sits — clicking it does nothing in move mode. */
   const moveOriginStarId = $derived(movingShip?.location_id ?? null);
+  /** Star where the moving ship currently is (for distance calc). */
+  const moveOriginStar = $derived(
+    moveOriginStarId !== null ? (starsById[moveOriginStarId] ?? null) : null,
+  );
+
+  /** Id of star being hovered in move mode (for ETA display). */
+  let hoveredDestStarId = $state<number | null>(null);
+
+  /**
+   * Compute ETA in turns from the moving ship to a destination star.
+   * Returns null if not in move mode or origin/dest unknown.
+   */
+  function etaToStar(destStarId: number): number | null {
+    if (!moveOriginStar) return null;
+    const destStar = starsById[destStarId];
+    if (!destStar) return null;
+    const dist = starDistance(moveOriginStar, destStar);
+    if (dist === 0) return 0;
+    return Math.ceil(dist / FTL_SPEED);
+  }
 
   // ── Pan / zoom ────────────────────────────────────────────────────────────
 
@@ -341,6 +362,7 @@
         class="star-group"
         class:destination={isDestination}
         class:origin={isOrigin}
+        data-star-id={star.id}
         role="button"
         tabindex="0"
         aria-label={isDestination
@@ -350,6 +372,8 @@
           : `Select star ${star.name}`}
         onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
+        onmouseenter={() => { if (isDestination) hoveredDestStarId = star.id; }}
+        onmouseleave={() => { if (hoveredDestStarId === star.id) hoveredDestStarId = null; }}
       >
         {#if isDestination}
           <!-- Destination ring: animated dashed circle -->
@@ -362,6 +386,29 @@
             opacity="0.8"
             class="dest-ring"
           />
+          {#if hoveredDestStarId === star.id}
+            {@const eta = etaToStar(star.id)}
+            {#if eta !== null}
+              <!-- ETA badge -->
+              <rect
+                x={cx - 14} y={cy - 26}
+                width="28" height="12"
+                rx="3"
+                fill="#0d1f38"
+                stroke="#1f6feb"
+                stroke-width="0.8"
+                opacity="0.95"
+              />
+              <text
+                x={cx} y={cy - 20}
+                text-anchor="middle"
+                dominant-baseline="middle"
+                font-size="7"
+                font-family="monospace"
+                fill="#79c0ff"
+              >{eta} turn{eta === 1 ? '' : 's'}</text>
+            {/if}
+          {/if}
         {/if}
         {#if isOrigin}
           <!-- Origin ring: solid yellow circle showing where the ship departs -->

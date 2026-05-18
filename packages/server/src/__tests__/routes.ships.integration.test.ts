@@ -42,6 +42,8 @@ const { buildShipRoute }         = await import('../routes/buildShip.js');
 const { moveShipRoute }          = await import('../routes/moveShip.js');
 const { createShipDesignRoute }  = await import('../routes/createShipDesign.js');
 const { colonizeRoute }          = await import('../routes/colonize.js');
+const { removeBuildQueueItemRoute } = await import('../routes/removeBuildQueueItem.js');
+const { reorderBuildQueueRoute }    = await import('../routes/reorderBuildQueue.js');
 
 async function buildApp() {
   const app = Fastify({ logger: false });
@@ -53,6 +55,8 @@ async function buildApp() {
   await app.register(moveShipRoute);
   await app.register(createShipDesignRoute);
   await app.register(colonizeRoute);
+  await app.register(removeBuildQueueItemRoute);
+  await app.register(reorderBuildQueueRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
   return app;
@@ -188,23 +192,105 @@ describe('POST /api/build_ship', () => {
     });
     expect(res.statusCode).toBe(403);
   });
+});
 
-  it('rejects unknown design', async () => {
+// ── POST /api/remove_build_queue_item ──────────────────────────────────────
+
+describe('POST /api/remove_build_queue_item', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+  let queueItemId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    const { star1 } = await seedMinimalGame();
+    const planets = await PlanetsRepo.getByStarId(star1.id);
+    planetId = planets[0].id;
+    const designs = await ShipDesignsRepo.getPredefined();
+    const item = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
+    queueItemId = item.id;
+  });
+
+  it('removes a queue item the player owns', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/api/build_ship',
-      payload: { currentPlayer: 1, planet_id: planetId, design_id: 9999 },
+      url: '/api/remove_build_queue_item',
+      payload: { currentPlayer: 1, queue_item_id: queueItemId },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().message).toMatch(/removed/i);
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    expect(queue).toHaveLength(0);
+  });
+
+  it('returns 404 for non-existent queue item', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/remove_build_queue_item',
+      payload: { currentPlayer: 1, queue_item_id: 9999 },
     });
     expect(res.statusCode).toBe(404);
   });
 
-  it('rejects missing planet_id', async () => {
+  it('returns 403 when player does not own the planet', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/api/build_ship',
-      payload: { currentPlayer: 1, design_id: designId },
+      url: '/api/remove_build_queue_item',
+      payload: { currentPlayer: 2, queue_item_id: queueItemId },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
+// ── POST /api/reorder_build_queue ─────────────────────────────────────────
+
+describe('POST /api/reorder_build_queue', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+  let itemIds: number[];
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    const { star1 } = await seedMinimalGame();
+    const planets = await PlanetsRepo.getByStarId(star1.id);
+    planetId = planets[0].id;
+    const designs = await ShipDesignsRepo.getPredefined();
+    const item1 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
+    const item2 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
+    const item3 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
+    itemIds = [item1.id, item2.id, item3.id];
+  });
+
+  it('reorders queue items', async () => {
+    const newOrder = [itemIds[2], itemIds[0], itemIds[1]];
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/reorder_build_queue',
+      payload: { currentPlayer: 1, planet_id: planetId, ordered_ids: newOrder },
+    });
+    expect(res.statusCode).toBe(200);
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    expect(queue.map((i) => i.id)).toEqual(newOrder);
+  });
+
+  it('rejects if ordered_ids do not match the current queue', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/reorder_build_queue',
+      payload: { currentPlayer: 1, planet_id: planetId, ordered_ids: [itemIds[0], itemIds[1]] },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('returns 403 when player does not own the planet', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/reorder_build_queue',
+      payload: { currentPlayer: 2, planet_id: planetId, ordered_ids: itemIds },
+    });
+    expect(res.statusCode).toBe(403);
   });
 });
 

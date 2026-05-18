@@ -62,6 +62,20 @@ export interface ColonizeRequest {
   planet_id: number;
 }
 
+export interface RemoveBuildQueueItemRequest {
+  currentPlayer: number;
+  /** ID of the queue item to remove. */
+  queue_item_id: number;
+}
+
+export interface ReorderBuildQueueRequest {
+  currentPlayer: number;
+  /** Planet whose queue is being reordered. */
+  planet_id: number;
+  /** Ordered list of queue item IDs (new order). */
+  ordered_ids: number[];
+}
+
 // ---- Response types ----
 
 export interface GameStateResponse {
@@ -112,6 +126,14 @@ export interface CreateShipDesignResponse {
 }
 
 export interface ColonizeResponse {
+  message: string;
+}
+
+export interface RemoveBuildQueueItemResponse {
+  message: string;
+}
+
+export interface ReorderBuildQueueResponse {
   message: string;
 }
 

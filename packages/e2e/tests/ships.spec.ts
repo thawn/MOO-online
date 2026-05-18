@@ -183,36 +183,45 @@ test.describe('UI: ship panel', () => {
     await waitForReady(page);
   });
 
-  test('ship panel renders without error at a selected star', async ({ page }) => {
-    // Click a star — scouts are spawned at homeworld stars on new_galaxy
-    const starGroups = page.locator('g.star-group');
-    await expect(starGroups.first()).toBeVisible({ timeout: 15_000 });
-    await starGroups.first().dispatchEvent('click');
+  test('ship panel renders without error at a selected star', async ({ page, request }) => {
+    // Get homeworld star ID from API — scouts are spawned there
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
+    expect(ownedPlanets.length).toBeGreaterThan(0);
+    const homeworldStarId = ownedPlanets[0].star_id;
+
+    // Use the test hook exposed by App.svelte to select the star programmatically
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    // Wait for the hint to disappear — confirms DOM has updated after selectStar
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // ShipPanel only renders when shipsAtStar.length > 0; no error banner should appear
     await expect(page.locator('.error-banner')).toBeHidden();
   });
 
-  test('move mode: clicking Move shows prompt and cancel dismisses it', async ({ page }) => {
-    // Find a star that has ships (first star group)
-    const starGroups = page.locator('g.star-group');
-    await expect(starGroups.first()).toBeVisible({ timeout: 15_000 });
+  test('move mode: clicking Move shows prompt and cancel dismisses it', async ({ page, request }) => {
+    // Get homeworld star ID from API — scouts are spawned there
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
+    expect(ownedPlanets.length).toBeGreaterThan(0);
+    const homeworldStarId = ownedPlanets[0].star_id;
 
-    // Click stars until we find one with a Move button (homeworld star has scouts)
-    let moveBtn: import('@playwright/test').Locator | null = null;
-    const count = await starGroups.count();
-    for (let i = 0; i < count; i++) {
-      await starGroups.nth(i).dispatchEvent('click');
-      const btn = page.locator('.ship-row button', { hasText: 'Move' }).first();
-      if (await btn.isVisible()) {
-        moveBtn = btn;
-        break;
-      }
-    }
+    // Click the homeworld star directly using data-star-id attribute
+    // Use the __selectStar test hook exposed by App.svelte
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    // Wait for DOM update: hint disappears when a star is selected
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
+    await expect(moveBtn).toBeVisible({ timeout: 3000 });
     expect(moveBtn).not.toBeNull();
 
     // Click Move — move prompt should appear
-    await moveBtn!.click();
+    await moveBtn.click();
     await expect(page.locator('.move-prompt')).toBeVisible();
 
     // The map SVG should enter move-mode class
@@ -226,30 +235,30 @@ test.describe('UI: ship panel', () => {
 
   test('move mode: clicking a destination star issues move order and ship enters transit', async ({ page, request }) => {
     // Need at least 2 stars so we can pick a destination
-    const state = await request.post(`${API}/api/new_galaxy`, {
+    const newState = await request.post(`${API}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 15, num_players: 2 },
     });
-    expect(state.ok()).toBe(true);
+    expect(newState.ok()).toBe(true);
     await page.reload();
     await waitForReady(page);
 
-    const starGroups = page.locator('g.star-group');
-    await expect(starGroups.first()).toBeVisible({ timeout: 15_000 });
+    // Get homeworld star ID from API
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
+    expect(ownedPlanets.length).toBeGreaterThan(0);
+    const homeworldStarId = ownedPlanets[0].star_id;
 
-    // Find homeworld star with a Move button
-    let moveBtn: import('@playwright/test').Locator | null = null;
-    const count = await starGroups.count();
-    for (let i = 0; i < count; i++) {
-      await starGroups.nth(i).dispatchEvent('click');
-      const btn = page.locator('.ship-row button', { hasText: 'Move' }).first();
-      if (await btn.isVisible()) {
-        moveBtn = btn;
-        break;
-      }
-    }
-    expect(moveBtn).not.toBeNull();
+    // Click the homeworld star directly (use __selectStar test hook)
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    // Wait for DOM update: hint disappears when a star is selected
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    await moveBtn!.click();
+    const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
+    await expect(moveBtn).toBeVisible({ timeout: 3000 });
+
+    await moveBtn.click();
     await expect(page.locator('svg.move-mode')).toBeVisible();
 
     // Click the first destination star (non-origin — has class 'destination')
@@ -262,10 +271,10 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('.error-banner')).toBeHidden();
 
     // The moved ship should now be in transit (location_type = 'transit') via API
-    const gs = await request.post(`${API}/api/get_player_game_data`, {
+    const gsAfter = await request.post(`${API}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const gsBody = await gs.json();
+    const gsBody = await gsAfter.json();
     const ships = gsBody.ships.own as { location_type: string }[];
     const hasTransit = ships.some((s) => s.location_type === 'transit');
     expect(hasTransit).toBe(true);

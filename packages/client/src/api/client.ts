@@ -10,6 +10,10 @@ import type {
   CreateShipDesignResponse,
   ColonizeRequest,
   ColonizeResponse,
+  RemoveBuildQueueItemRequest,
+  RemoveBuildQueueItemResponse,
+  ReorderBuildQueueRequest,
+  ReorderBuildQueueResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -72,5 +76,13 @@ export const api = {
 
   colonize(data: ColonizeRequest): Promise<ColonizeResponse> {
     return post('/colonize', data);
+  },
+
+  removeBuildQueueItem(data: RemoveBuildQueueItemRequest): Promise<RemoveBuildQueueItemResponse> {
+    return post('/remove_build_queue_item', data);
+  },
+
+  reorderBuildQueue(data: ReorderBuildQueueRequest): Promise<ReorderBuildQueueResponse> {
+    return post('/reorder_build_queue', data);
   },
 };

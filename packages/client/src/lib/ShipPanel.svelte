@@ -1,7 +1,6 @@
 <script lang="ts">
-  import type { Ship, ShipDesign, Star, PlanetWithStats } from '@mooo/shared';
-  import { designHasFTL } from '@mooo/shared';
-  import { api } from '../api/client.js';
+  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem } from '@mooo/shared';
+  import { designHasFTL, computeShipCost } from '@mooo/shared';  import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
 
   let {
@@ -11,6 +10,8 @@
     starId,
     stars = [],
     starPlanets = [],
+    ownedStarPlanets = [],
+    shipBuildQueues = {},
     movingShipId = null,
     onmovestart,
     onmovecancel,
@@ -23,6 +24,10 @@
     stars?: Star[];
     /** Planets in the current star system, used to determine if the star is opponent-owned. */
     starPlanets?: PlanetWithStats[];
+    /** Player-owned planets at this star, for production queue. */
+    ownedStarPlanets?: PlanetWithStats[];
+    /** Build queues keyed by planet_id string. */
+    shipBuildQueues?: Record<string, ShipBuildQueueItem[]>;
     /** ID of ship currently being ordered to move (null = no move mode). */
     movingShipId?: number | null;
     /** Called when the player clicks "Move" on a ship — passes the ship. */
@@ -33,6 +38,10 @@
 
   let error = $state('');
   let loading = $state(false);
+
+  // Production UI state
+  let selectedPlanetForBuild = $state<number | null>(null);
+  let selectedDesignId = $state<number | null>(null);
 
   const designsById = $derived(new Map(designs.map((d) => [d.id, d])));
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
@@ -45,6 +54,28 @@
   const shipsInTransit = $derived(ships.filter((s) =>
     s.location_type === 'transit' && s.location_id === starId,
   ));
+
+  /** Default selected build planet to first owned planet when list changes. */
+  $effect(() => {
+    if (ownedStarPlanets.length > 0) {
+      if (selectedPlanetForBuild === null || !ownedStarPlanets.some(p => p.id === selectedPlanetForBuild)) {
+        selectedPlanetForBuild = ownedStarPlanets[0].id;
+      }
+    } else {
+      selectedPlanetForBuild = null;
+    }
+  });
+
+  /** Default selected design to first available design. */
+  $effect(() => {
+    if (designs.length > 0) {
+      if (selectedDesignId === null || !designs.some(d => d.id === selectedDesignId)) {
+        selectedDesignId = designs[0].id;
+      }
+    } else {
+      selectedDesignId = null;
+    }
+  });
 
   /**
    * Order a ship to retreat next combat.
@@ -78,9 +109,136 @@
   const atOpponentStar = $derived(
     starPlanets.some((p) => p.owner_id !== null && p.owner_id !== currentPlayer),
   );
+
+  /** Queue a ship build on the selected planet. */
+  async function handleBuildShip() {
+    if (selectedPlanetForBuild === null || selectedDesignId === null) return;
+    loading = true;
+    error = '';
+    try {
+      await api.buildShip({
+        currentPlayer,
+        planet_id: selectedPlanetForBuild,
+        design_id: selectedDesignId,
+      });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /** Remove a build queue item. */
+  async function handleRemoveQueueItem(itemId: number) {
+    loading = true;
+    error = '';
+    try {
+      await api.removeBuildQueueItem({ currentPlayer, queue_item_id: itemId });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  // Drag-and-drop state
+  let draggedItemId = $state<number | null>(null);
+  let dragOverItemId = $state<number | null>(null);
+
+  function handleDragStart(itemId: number) {
+    draggedItemId = itemId;
+  }
+
+  function handleDragOver(e: DragEvent, itemId: number) {
+    e.preventDefault();
+    dragOverItemId = itemId;
+  }
+
+  function handleDragLeave() {
+    dragOverItemId = null;
+  }
+
+  async function handleDrop(targetItemId: number) {
+    dragOverItemId = null;
+    if (draggedItemId === null || draggedItemId === targetItemId || selectedPlanetForBuild === null) {
+      draggedItemId = null;
+      return;
+    }
+    const queue = selectedPlanetQueue;
+    const fromIdx = queue.findIndex((i) => i.id === draggedItemId);
+    const toIdx = queue.findIndex((i) => i.id === targetItemId);
+    draggedItemId = null;
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const reordered = [...queue];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+
+    loading = true;
+    error = '';
+    try {
+      await api.reorderBuildQueue({
+        currentPlayer,
+        planet_id: selectedPlanetForBuild,
+        ordered_ids: reordered.map((i) => i.id),
+      });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  function handleDragEnd() {
+    draggedItemId = null;
+    dragOverItemId = null;
+  }
+
+  /** Build queue for currently selected planet. */
+  const selectedPlanetQueue = $derived(
+    selectedPlanetForBuild !== null
+      ? (shipBuildQueues[String(selectedPlanetForBuild)] ?? [])
+      : [],
+  );
+
+  /** Selected design object (for cost display). */
+  const selectedDesign = $derived(
+    selectedDesignId !== null ? designs.find(d => d.id === selectedDesignId) : undefined,
+  );
+
+  const hasProductionSection = $derived(ownedStarPlanets.length > 0);
+
+  /**
+   * Compute per-item ETA (turns remaining) for the selected planet's build queue.
+   * shipOutput = (shipResources% / 100) * industry
+   * For each item in order: turnsRemaining = ceil((cost - invested) / shipOutput)
+   * Queue items after the first must wait for all preceding items to finish first.
+   */
+  const selectedPlanetQueueETA = $derived((): number[] => {
+    const planet = ownedStarPlanets.find((p) => p.id === selectedPlanetForBuild);
+    if (!planet || selectedPlanetQueue.length === 0) return [];
+
+    const shipOutput = ((planet.shipResources ?? 0) / 100) * (planet.industry ?? 0);
+    if (shipOutput <= 0) return selectedPlanetQueue.map(() => Infinity);
+
+    const etas: number[] = [];
+    let cumulativeTurns = 0;
+    for (const item of selectedPlanetQueue) {
+      const design = item.design ?? designsById.get(item.design_id);
+      const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components) : 0);
+      const remaining = Math.max(0, totalCost - item.production_points_invested);
+      const turnsForThis = remaining > 0 ? Math.ceil(remaining / shipOutput) : 0;
+      cumulativeTurns += turnsForThis;
+      etas.push(cumulativeTurns);
+    }
+    return etas;
+  });
 </script>
 
-{#if shipsAtStar.length > 0 || shipsInTransit.length > 0}
+{#if shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection}
   <div class="ship-panel">
     <h3 class="section-title">Ships</h3>
     {#if error}
@@ -154,6 +312,96 @@
             {/if}
           </div>
         {/each}
+      </div>
+    {/if}
+
+    {#if hasProductionSection}
+      <div class="production-section">
+        <span class="production-label">Production</span>
+
+        {#if ownedStarPlanets.length > 1}
+          <div class="build-row">
+            <label class="build-field-label" for="build-planet-select">Planet</label>
+            <select
+              id="build-planet-select"
+              class="build-select"
+              bind:value={selectedPlanetForBuild}
+              disabled={loading}
+            >
+              {#each ownedStarPlanets as p (p.id)}
+                <option value={p.id}>{p.name}</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
+
+        <div class="build-row">
+          <label class="build-field-label" for="build-design-select">Design</label>
+          <select
+            id="build-design-select"
+            class="build-select"
+            bind:value={selectedDesignId}
+            disabled={loading || designs.length === 0}
+          >
+            {#each designs as d (d.id)}
+              <option value={d.id}>{d.name} ({d.hull_size})</option>
+            {/each}
+          </select>
+        </div>
+
+        {#if selectedDesign}
+          <div class="build-cost">
+            Cost: {computeShipCost(selectedDesign.hull_size, selectedDesign.components)} PP
+          </div>
+        {/if}
+
+        <button
+          class="build-btn"
+          onclick={handleBuildShip}
+          disabled={loading || selectedPlanetForBuild === null || selectedDesignId === null}
+          title="Add ship to build queue"
+        >
+          Queue Build
+        </button>
+
+        {#if selectedPlanetQueue.length > 0}
+          <div class="queue-list">
+            <span class="queue-label">Queue</span>
+            {#each selectedPlanetQueue as item, idx (item.id)}
+              {@const qDesign = item.design ?? designsById.get(item.design_id)}
+              {@const eta = selectedPlanetQueueETA()[idx]}
+              <div
+                class="queue-item"
+                class:drag-over={dragOverItemId === item.id}
+                class:dragging={draggedItemId === item.id}
+                draggable={true}
+                ondragstart={() => handleDragStart(item.id)}
+                ondragover={(e) => handleDragOver(e, item.id)}
+                ondragleave={handleDragLeave}
+                ondrop={() => handleDrop(item.id)}
+                ondragend={handleDragEnd}
+                role="listitem"
+              >
+                <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
+                <span class="queue-pos">{item.position + 1}.</span>
+                <span class="queue-name">{qDesign?.name ?? `Design #${item.design_id}`}</span>
+                <span class="queue-progress">
+                  {item.production_points_invested.toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [])} PP
+                  · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
+                </span>
+                <button
+                  class="queue-delete-btn"
+                  onclick={() => handleRemoveQueueItem(item.id)}
+                  disabled={loading}
+                  title="Remove from queue"
+                  aria-label="Remove from build queue"
+                >×</button>
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <p class="queue-empty">No ships queued.</p>
+        {/if}
       </div>
     {/if}
   </div>
@@ -338,5 +586,165 @@
     color: #6e7681;
     white-space: nowrap;
     cursor: default;
+  }
+
+  /* ── Production section ─────────────────────────────────────────────────── */
+
+  .production-section {
+    margin-top: 0.75rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #21262d;
+  }
+
+  .production-label {
+    font-size: 0.7rem;
+    color: #6e7681;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-row {
+    display: grid;
+    grid-template-columns: 48px 1fr;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .build-field-label {
+    font-size: 0.72rem;
+    color: #8b949e;
+  }
+
+  .build-select {
+    background: #010409;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.2rem 0.3rem;
+    font-family: monospace;
+    font-size: 0.72rem;
+    width: 100%;
+  }
+
+  .build-select:disabled {
+    opacity: 0.5;
+  }
+
+  .build-cost {
+    font-size: 0.72rem;
+    color: #8b949e;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-btn {
+    background: #1a3a1a;
+    border: 1px solid #238636;
+    border-radius: 3px;
+    color: #3fb950;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-btn:hover:not(:disabled) {
+    background: #1e4620;
+  }
+
+  .build-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .queue-label {
+    font-size: 0.7rem;
+    color: #6e7681;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.2rem;
+  }
+
+  .queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.72rem;
+    padding: 0.15rem 0;
+    border-top: 1px solid #21262d;
+    cursor: grab;
+  }
+
+  .queue-item.drag-over {
+    border-top: 2px solid #1f6feb;
+  }
+
+  .queue-item.dragging {
+    opacity: 0.4;
+  }
+
+  .queue-drag-handle {
+    color: #6e7681;
+    font-size: 0.8rem;
+    cursor: grab;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
+  .queue-pos {
+    color: #6e7681;
+    flex-shrink: 0;
+  }
+
+  .queue-name {
+    flex: 1;
+    color: #c9d1d9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue-progress {
+    font-size: 0.68rem;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+
+  .queue-empty {
+    font-size: 0.72rem;
+    color: #6e7681;
+    margin: 0.2rem 0 0;
+  }
+
+  .queue-delete-btn {
+    background: none;
+    border: none;
+    color: #6e7681;
+    cursor: pointer;
+    font-size: 0.85rem;
+    line-height: 1;
+    padding: 0 0.1rem;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .queue-delete-btn:hover:not(:disabled) {
+    color: #f85149;
+  }
+
+  .queue-delete-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 </style>

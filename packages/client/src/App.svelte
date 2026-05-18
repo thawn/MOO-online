@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, tick } from 'svelte';
+  import { flushSync } from 'svelte';
   import {
     gameStore,
     stars,
@@ -90,6 +91,18 @@
   }
 
   onMount(async () => {
+    // Expose test hook for E2E tests
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__selectStar = (id: number) => { flushSync(() => handleSelectStar(id)); };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__getDebugState = () => ({
+      selectedStar,
+      starsCount: $stars.length,
+      ownedPlanetsCount: $ownedPlanets.length,
+      exploredPlanetsCount: $exploredPlanets.length,
+      starPlanetsCount: starPlanets.length,
+      ownedPlanetStarIds: $ownedPlanets.map((p) => p.star_id),
+    });
     loading = true;
     try {
       await gameStore.load($currentPlayerId);
@@ -241,6 +254,11 @@
     }
   }
 
+  // Set of star ids that have at least one explored or owned planet
+  const exploredStarIds = $derived(
+    new Set([...$ownedPlanets, ...$exploredPlanets].map((p) => p.star_id)),
+  );
+
   // Planets in the currently selected star system
   const starPlanets = $derived(selectedStar !== null
     ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
@@ -349,10 +367,13 @@
               player={$currentPlayerData}
               planetSpecials={$gameConfig.planetSpecials}
             />
-          {:else if selectedPlanet}
+            {:else if selectedPlanet}
             <div class="unowned-planet">
               <strong>{selectedPlanet.name}</strong>
               <p>{selectedPlanet.size} · {selectedPlanet.environment}</p>
+              {#if selectedPlanet.max_pop != null}
+                <p class="unowned-stat">Max Pop: {selectedPlanet.max_pop.toFixed(1)}</p>
+              {/if}
               {#if selectedPlanet.owner_id === null}
                 <p class="unowned-label">Uncolonized</p>
                 {#if colonyShipAtStar !== null}
@@ -380,13 +401,19 @@
               starId={selectedStar}
               stars={$stars}
               starPlanets={starPlanets}
+              ownedStarPlanets={starPlanets.filter((p) => p.owner_id === $currentPlayerId)}
+              shipBuildQueues={$gameConfig.shipBuildQueues}
               movingShipId={movingShip?.id ?? null}
               onmovestart={handleMoveStart}
               onmovecancel={handleMoveCancel}
             />
           {/if}
         {:else if selectedStar !== null}
-          <p class="no-planets">No planets in this system.</p>
+          {#if exploredStarIds.has(selectedStar)}
+            <p class="no-planets">No planets in this system.</p>
+          {:else}
+            <p class="no-planets unexplored">Unexplored</p>
+          {/if}
         {:else}
           <p class="hint">Click a star to view its planets.</p>
         {/if}
@@ -673,6 +700,11 @@
     margin-top: 2rem;
   }
 
+  .no-planets.unexplored {
+    color: #6e7681;
+    font-style: italic;
+  }
+
   .star-info {
     display: flex;
     align-items: center;
@@ -723,6 +755,12 @@
   .unowned-label {
     color: #8b949e;
     font-size: 0.8rem;
+  }
+
+  .unowned-stat {
+    color: #8b949e;
+    font-size: 0.8rem;
+    margin: 0.15rem 0;
   }
 
   .colonize-btn {

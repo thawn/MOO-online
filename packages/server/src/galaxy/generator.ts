@@ -202,9 +202,10 @@ export async function generateGalaxy(
         startingStar.id,
         player.id,
         player.species,
-        player.homeworld_name,
-      );
-    }
+         player.homeworld_name,
+       );
+     }
   }
+
   return players[0].id;
 }

@@ -5,15 +5,16 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { calculatePlanetStats, computeVisibleShips } from '@mooo/shared';
-import type { GameStateResponse, Planet, Player, PlanetWithStats } from '@mooo/shared';
+import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
 
 /**
  * Build the full game state response for a given player.
  * Computes planet stats on the fly — never reads/writes a stats column.
  */
 export async function buildGameStateResponse(currentPlayerId: number): Promise<GameStateResponse> {
-  const [stars, playerData, ownedPlanets, exploredPlanets, planetSpecials, species, allShips, shipDesigns] =
+  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, species, allShips, shipDesigns] =
     await Promise.all([
       StarsRepo.getAll(),
       PlayersRepo.getKnownDataFor(currentPlayerId),
@@ -27,6 +28,27 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
 
   // We need the current player's data to compute stats
   const currentPlayer = playerData.player[currentPlayerId];
+
+  // Determine which star IDs are currently visible (owned planet or own ship present)
+  const currentlyVisibleStarIds = new Set<number>(ownedPlanets.map((p) => p.star_id));
+  const ownShips = allShips.filter((s) => s.owner_id === currentPlayerId);
+  for (const ship of ownShips) {
+    if (ship.location_type === 'star' || ship.location_type === 'planet') {
+      currentlyVisibleStarIds.add(ship.location_id);
+    }
+    if (ship.location_type === 'transit') {
+      currentlyVisibleStarIds.add(ship.location_id);
+    }
+  }
+
+  // Persist any newly explored stars
+  await ExploredStarsRepo.markExplored(currentPlayerId, [...currentlyVisibleStarIds]);
+
+  // Load full set of historically explored stars (persisted)
+  const exploredStarIdList = await ExploredStarsRepo.getByPlayer(currentPlayerId);
+  const exploredStarIds = new Set<number>(exploredStarIdList);
+
+  const exploredPlanets = allNonOwnedPlanets.filter((p) => exploredStarIds.has(p.star_id));
 
   const ownedWithStats: Record<string, PlanetWithStats> = {};
   for (const planet of ownedPlanets) {
