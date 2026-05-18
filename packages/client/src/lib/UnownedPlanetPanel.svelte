@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PlanetWithStats, PlanetSpecialBonus } from '@mooo/shared';
   import { planetSpecialDescription } from '@mooo/shared';
+  import { PLANET_SIZE_PX, parsePlanetSpecials, buildSpecialsMap } from './planetUtils.js';
 
   let {
     planet,
@@ -12,30 +13,15 @@
     opponents: Array<{ id: number; name: string }>;
   } = $props();
 
-  const PLANET_SIZE_PX: Record<string, number> = {
-    tiny:   36,
-    small:  44,
-    medium: 52,
-    large:  60,
-    huge:   68,
-  };
-
   const planetImageSize = $derived(PLANET_SIZE_PX[planet.size] ?? 52);
 
-  const specialsMap = $derived(
-    Object.fromEntries(planetSpecials.map((s) => [s.special, s])),
-  );
+  const specialsMap = $derived(buildSpecialsMap(planetSpecials));
 
   /**
    * Resolve the display special tokens for this planet (split comma-separated).
    * Returns only tokens that are not 'none'.
    */
-  const activeSpecials = $derived(
-    planet.special
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => s && s !== 'none'),
-  );
+  const activeSpecials = $derived(parsePlanetSpecials(planet.special));
 </script>
 
 <div class="planet-panel" data-testid="unowned-planet-panel">

@@ -14,6 +14,7 @@
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
+  import { PLANET_SIZE_PX, parsePlanetSpecials, buildSpecialsMap } from './planetUtils.js';
 
   let {
     planet,
@@ -41,26 +42,11 @@
     researchResources: 'Research',
   };
 
-  const PLANET_SIZE_PX: Record<string, number> = {
-    tiny:   36,
-    small:  44,
-    medium: 52,
-    large:  60,
-    huge:   68,
-  };
-
   const planetImageSize = $derived(PLANET_SIZE_PX[planet.size] ?? 52);
 
-  const specialsMap = $derived(
-    Object.fromEntries(planetSpecials.map((s) => [s.special, s])),
-  );
+  const specialsMap = $derived(buildSpecialsMap(planetSpecials));
 
-  const activeSpecials = $derived(
-    planet.special
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => s && s !== 'none'),
-  );
+  const activeSpecials = $derived(parsePlanetSpecials(planet.special));
 
   /**
    * Build the local editable slider state for a specific planet.
