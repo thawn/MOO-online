@@ -13,6 +13,7 @@ import {
   resolveLocationCombat,
   computeShipHP,
   computeShipCost,
+  calculatePlanetStats,
 } from '@mooo/shared';
 import type { Ship } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
@@ -65,9 +66,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
         if (queue.length === 0) continue;
 
-        // Sum ship production output from all owned planets at this star
+        // Sum ship production output from all owned planets at this star (GDP-based)
         const totalShipOutput = starPlanets.reduce((sum, planet) => {
-          return sum + ((planet.shipResources ?? 0) / 100) * (planet.industry ?? 0);
+          const stats = calculatePlanetStats(planet, player, planetSpecials);
+          return sum + ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
         }, 0);
         if (totalShipOutput <= 0) continue;
 
@@ -111,6 +113,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 max_hp: hp,
                 is_retreating: false,
               });
+
+              // Colony pods: reduce population of the most-populated owned planet at this star
+              const colonyPodCount = design.components.filter((c) => c === 'colony_pod').length;
+              if (colonyPodCount > 0) {
+                const mostPopulated = starPlanets.reduce((best, p) =>
+                  (p.population ?? 0) > (best.population ?? 0) ? p : best,
+                );
+                const newPop = Math.max(0, (mostPopulated.population ?? 0) - 0.1 * colonyPodCount);
+                await PlanetsRepo.updateColumn(mostPopulated.id, 'population', newPop);
+              }
             }
           }
         }

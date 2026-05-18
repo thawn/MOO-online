@@ -244,17 +244,17 @@
 
   /**
    * Compute per-item ETA (turns remaining) for the star system's combined build queue.
-   * Total ship output = sum of (shipResources% / 100) * industry across all owned planets.
+   * Total ship output = sum of (shipResources% / 100) * current_gdp across all owned planets.
    * Uses live slider state (from PlanetPanel drag) if available, falling back to server state.
    */
   const starBuildQueueETA = $derived((): number[] => {
     if (starBuildQueue.length === 0) return [];
 
-    // Sum ship output from all owned planets at this star
+    // Sum ship output from all owned planets at this star (GDP-based)
     const totalShipOutput = ownedStarPlanets.reduce((sum, planet) => {
       const liveSliders = livePlanetSliders[planet.id];
       const shipResourcesPct = liveSliders?.shipResources ?? planet.shipResources ?? 0;
-      return sum + (shipResourcesPct / 100) * (planet.industry ?? 0);
+      return sum + (shipResourcesPct / 100) * (planet.stats?.current_gdp ?? planet.industry ?? 0);
     }, 0);
     if (totalShipOutput <= 0) return starBuildQueue.map(() => Infinity);
 
@@ -569,6 +569,7 @@
     border-radius: 4px;
     color: #c9d1d9;
     font-family: monospace;
+    overflow: hidden;
   }
 
   .section-title {
@@ -622,18 +623,26 @@
 
   .ship-info {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 0.1rem;
+    overflow: hidden;
   }
 
   .ship-name {
     color: #e6edf3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ship-design {
     font-size: 0.72rem;
     color: #8b949e;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ship-hp {
@@ -939,6 +948,7 @@
     padding: 0.15rem 0;
     border-top: 1px solid #21262d;
     cursor: grab;
+    min-width: 0;
   }
 
   .queue-item.drag-over {
