@@ -32,6 +32,7 @@ function makeShip(overrides: Partial<Ship> = {}): Ship {
     hp: 10,
     max_hp: 10,
     is_retreating: false,
+    dispatched_this_turn: 0,
     ...overrides,
   };
 }

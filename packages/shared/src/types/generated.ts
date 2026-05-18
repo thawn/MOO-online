@@ -76,6 +76,7 @@ export interface ShipHullSizesRow {
 export interface ShipsRow {
   'design_id': number;
   'dest_star_id': number | null;
+  'dispatched_this_turn': number;
   'hp': number;
   'id': number;
   'is_retreating': number;

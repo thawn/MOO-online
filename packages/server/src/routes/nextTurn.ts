@@ -32,6 +32,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
 
+    // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
+    await ShipsRepo.clearDispatchedFlags();
+
     for (const player of players) {
       const planets = await PlanetsRepo.getByOwner(player.id);
       const { planets: updatedPlanets } = applyTurnForPlayer(planets, player, planetSpecials);

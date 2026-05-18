@@ -16,6 +16,8 @@ import type {
   ReorderBuildQueueResponse,
   CancelShipTransitRequest,
   CancelShipTransitResponse,
+  CancelDispatchedShipRequest,
+  CancelDispatchedShipResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -90,5 +92,9 @@ export const api = {
 
   cancelShipTransit(data: CancelShipTransitRequest): Promise<CancelShipTransitResponse> {
     return post('/cancel_ship_transit', data);
+  },
+
+  cancelDispatchedShip(data: CancelDispatchedShipRequest): Promise<CancelDispatchedShipResponse> {
+    return post('/cancel_dispatched_ship', data);
   },
 };

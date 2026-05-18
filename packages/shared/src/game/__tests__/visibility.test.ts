@@ -25,6 +25,7 @@ function makeShip(id: number, owner: number, starId: number): Ship {
     hp: 10,
     max_hp: 10,
     is_retreating: false,
+    dispatched_this_turn: 0,
   };
 }
 

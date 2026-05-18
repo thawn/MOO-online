@@ -45,6 +45,7 @@ const { colonizeRoute }          = await import('../routes/colonize.js');
 const { removeBuildQueueItemRoute } = await import('../routes/removeBuildQueueItem.js');
 const { reorderBuildQueueRoute }    = await import('../routes/reorderBuildQueue.js');
 const { cancelShipTransitRoute }    = await import('../routes/cancelShipTransit.js');
+const { cancelDispatchedShipRoute } = await import('../routes/cancelDispatchedShip.js');
 
 async function buildApp() {
   const app = Fastify({ logger: false });
@@ -59,6 +60,7 @@ async function buildApp() {
   await app.register(removeBuildQueueItemRoute);
   await app.register(reorderBuildQueueRoute);
   await app.register(cancelShipTransitRoute);
+  await app.register(cancelDispatchedShipRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
   return app;
@@ -723,13 +725,145 @@ describe('POST /api/cancel_ship_transit', () => {
     });
     expect(res.statusCode).toBe(400);
   });
+});
 
-  it('rejects if ship belongs to another player', async () => {
+// ================================================================
+// POST /api/cancel_dispatched_ship
+// ================================================================
+
+describe('POST /api/cancel_dispatched_ship', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let starId: number;
+  let destStarId: number;
+  let shipId: number;
+  let design: Awaited<ReturnType<typeof ShipDesignsRepo.create>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    const { star1, star2 } = await seedMinimalGame();
+    starId = star1.id;
+    destStarId = star2.id;
+    design = await ShipDesignsRepo.create('Scout', 'small', ['ftl_drive'], 1);
+  });
+
+  it('returns ship to origin star when dispatched this turn', async () => {
+    const ship = await ShipsRepo.insert({
+      owner_id: 1,
+      design_id: design.id,
+      name: 'Scout 1',
+      hp: 4,
+      max_hp: 4,
+      location_type: 'transit',
+      location_id: starId,
+      dest_star_id: destStarId,
+      transit_progress: 0,
+      is_retreating: false,
+      dispatched_this_turn: 1,
+    });
+    shipId = ship.id;
+
     const res = await app.inject({
       method: 'POST',
-      url: '/api/cancel_ship_transit',
-      payload: { currentPlayer: 2, ship_id: transitShipId },
+      url: '/api/cancel_dispatched_ship',
+      payload: { currentPlayer: 1, ship_id: shipId },
+    });
+    expect(res.statusCode).toBe(200);
+
+    // Ship must still exist — it was NOT deleted
+    const updated = await ShipsRepo.getById(shipId);
+    expect(updated).not.toBeNull();
+    // Ship must be back at origin star with correct state
+    expect(updated?.location_type).toBe('star');
+    expect(updated?.location_id).toBe(starId);
+    expect(updated?.dest_star_id).toBeNull();
+    expect(updated?.transit_progress).toBe(0);
+    expect(updated?.dispatched_this_turn).toBe(0);
+  });
+
+  it('rejects if dispatched_this_turn = 0 (already past dispatch turn)', async () => {
+    const ship = await ShipsRepo.insert({
+      owner_id: 1,
+      design_id: design.id,
+      name: 'Scout 2',
+      hp: 4,
+      max_hp: 4,
+      location_type: 'transit',
+      location_id: starId,
+      dest_star_id: destStarId,
+      transit_progress: 0.5,
+      is_retreating: false,
+      dispatched_this_turn: 0,
+    });
+    shipId = ship.id;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_dispatched_ship',
+      payload: { currentPlayer: 1, ship_id: shipId },
+    });
+    expect(res.statusCode).toBe(400);
+    const still = await ShipsRepo.getById(shipId);
+    expect(still).not.toBeNull();
+  });
+
+  it('rejects if ship belongs to another player', async () => {
+    const ship = await ShipsRepo.insert({
+      owner_id: 1,
+      design_id: design.id,
+      name: 'Scout 3',
+      hp: 4,
+      max_hp: 4,
+      location_type: 'transit',
+      location_id: starId,
+      dest_star_id: destStarId,
+      transit_progress: 0,
+      is_retreating: false,
+      dispatched_this_turn: 1,
+    });
+    shipId = ship.id;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_dispatched_ship',
+      payload: { currentPlayer: 2, ship_id: shipId },
     });
     expect(res.statusCode).toBe(403);
+    const still = await ShipsRepo.getById(shipId);
+    expect(still).not.toBeNull();
+  });
+
+  it('dispatched_this_turn flag is cleared after next_turn', async () => {
+    const ship = await ShipsRepo.insert({
+      owner_id: 1,
+      design_id: design.id,
+      name: 'Scout 4',
+      hp: 4,
+      max_hp: 4,
+      location_type: 'transit',
+      location_id: starId,
+      dest_star_id: destStarId,
+      transit_progress: 0,
+      is_retreating: false,
+      dispatched_this_turn: 1,
+    });
+    shipId = ship.id;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const updated = await ShipsRepo.getById(shipId);
+    expect(updated?.dispatched_this_turn).toBe(0);
+
+    const cancelRes = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_dispatched_ship',
+      payload: { currentPlayer: 1, ship_id: shipId },
+    });
+    expect(cancelRes.statusCode).toBe(400);
   });
 });

@@ -94,6 +94,9 @@
     applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials).planet,
   );
 
+  // Stats for the projected next-turn planet (used for GDP projection)
+  const nextTurnStats = $derived(calculatePlanetStats(nextTurnPlanet, player, planetSpecials));
+
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
 
@@ -190,6 +193,7 @@
     <div class="stat">
       <span class="label">GDP</span>
       <span class="value">{projectedStats.current_gdp.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnStats.current_gdp.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">Defense</span>

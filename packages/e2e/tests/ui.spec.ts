@@ -303,3 +303,89 @@ test.describe('Slider display', () => {
     void valueBefore; // suppress unused var lint
   });
 });
+
+// ── Next-turn projections ─────────────────────────────────────────────────────
+
+test.describe('Next-turn projections', () => {
+  /** Navigate to the homeworld planet panel. Returns the star id. */
+  async function openHomeworldPanel(
+    page: import('@playwright/test').Page,
+    request: import('@playwright/test').APIRequestContext,
+  ): Promise<number> {
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
+    expect(ownedPlanets.length).toBeGreaterThan(0);
+    const starId = ownedPlanets[0].star_id;
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const tabs = page.locator('button.planet-tab');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+    await tabs.first().click();
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+    return starId;
+  }
+
+  test.beforeEach(async ({ request, page }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('planet panel shows next-turn projections for Population, Industry, Defense, and GDP', async ({ page, request }) => {
+    await openHomeworldPanel(page, request);
+
+    const panel = page.locator('.planet-panel');
+
+    // Each stat block has a .label, .value, and (for projected stats) a .next-turn arrow
+    for (const statName of ['Population', 'Industry', 'Defense', 'GDP']) {
+      const statBlock = panel.locator('.stat').filter({ hasText: statName });
+      await expect(statBlock).toBeVisible();
+
+      const nextTurn = statBlock.locator('.next-turn');
+      await expect(nextTurn).toBeVisible({ timeout: 3000 });
+
+      const text = await nextTurn.textContent();
+      // Should start with '→' and contain a number
+      expect(text).toMatch(/→\s*\d+(\.\d+)?/);
+    }
+  });
+
+  test('next-turn projections change after End Turn', async ({ page, request }) => {
+    await openHomeworldPanel(page, request);
+
+    const panel = page.locator('.planet-panel');
+
+    // Collect all four projection values before end turn
+    const readProjections = async () => {
+      const results: Record<string, string> = {};
+      for (const statName of ['Population', 'Industry', 'Defense', 'GDP']) {
+        const text = await panel.locator('.stat').filter({ hasText: statName }).locator('.next-turn').textContent();
+        results[statName] = text ?? '';
+      }
+      return results;
+    };
+
+    const before = await readProjections();
+
+    // End turn — planet state advances
+    await page.getByRole('button', { name: 'End Turn' }).click();
+    await waitForReady(page);
+
+    // Planet panel should still be visible
+    await expect(panel).toBeVisible();
+
+    const after = await readProjections();
+
+    // At least one projection must have changed (planet has grown/produced)
+    const changed = Object.keys(before).some((k) => before[k] !== after[k]);
+    expect(changed).toBe(true);
+  });
+});

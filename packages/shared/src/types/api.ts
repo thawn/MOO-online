@@ -82,6 +82,11 @@ export interface CancelShipTransitRequest {
   ship_id: number;
 }
 
+export interface CancelDispatchedShipRequest {
+  currentPlayer: number;
+  ship_id: number;
+}
+
 // ---- Response types ----
 
 export interface GameStateResponse {
@@ -144,6 +149,10 @@ export interface ReorderBuildQueueResponse {
 }
 
 export interface CancelShipTransitResponse {
+  message: string;
+}
+
+export interface CancelDispatchedShipResponse {
   message: string;
 }
 

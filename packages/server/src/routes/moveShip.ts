@@ -51,6 +51,7 @@ export async function moveShipRoute(app: FastifyInstance) {
         updated = redirectFTLTransit(ship, dest_star_id);
       } else if (ship.location_type === 'star') {
         updated = startFTLTransit(ship, dest_star_id);
+        updated = { ...updated, dispatched_this_turn: 1 };
       } else {
         return reply.status(400).send({ message: 'Ship must be at a star or in transit to initiate FTL move' });
       }

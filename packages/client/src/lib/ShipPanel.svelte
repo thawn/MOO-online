@@ -90,9 +90,11 @@
   /** Auto-expand transit ship row when selected from map click. */
   $effect(() => {
     if (selectedShipId !== null && shipsInTransit.some(s => s.id === selectedShipId)) {
-      const next = new Set(expandedTransitShipIds);
-      next.add(selectedShipId);
-      expandedTransitShipIds = next;
+      if (!expandedTransitShipIds.has(selectedShipId)) {
+        const next = new Set(expandedTransitShipIds);
+        next.add(selectedShipId);
+        expandedTransitShipIds = next;
+      }
     }
   });
 
@@ -107,6 +109,20 @@
         currentPlayer,
         ships: { [ship.id]: { is_retreating: !ship.is_retreating } },
       });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /** Cancel a dispatched ship (only valid within the same turn it was launched). */
+  async function handleCancelDispatched(ship: Ship) {
+    loading = true;
+    error = '';
+    try {
+      await api.cancelDispatchedShip({ currentPlayer, ship_id: ship.id });
       await gameStore.load(currentPlayer);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -304,6 +320,14 @@
                 {ship.is_retreating ? 'Retreating' : 'Retreat'}
               </button>
             {/if}
+            {#if ship.dispatched_this_turn === 1}
+              <button
+                class="cancel-dispatch-btn"
+                onclick={() => handleCancelDispatched(ship)}
+                disabled={loading}
+                title="Cancel this ship's dispatch (only available this turn)"
+              >Cancel</button>
+            {/if}
           </div>
         {/if}
       </div>
@@ -350,6 +374,14 @@
                     disabled={loading || movingShipId !== null}
                     title="Redirect ship to a different star"
                   >Redirect</button>
+                {/if}
+                {#if ship.dispatched_this_turn === 1}
+                  <button
+                    class="cancel-dispatch-btn"
+                    onclick={() => handleCancelDispatched(ship)}
+                    disabled={loading}
+                    title="Cancel this ship's dispatch (only available this turn)"
+                  >Cancel</button>
                 {/if}
               </div>
             {/if}
@@ -680,6 +712,27 @@
 
   .cancel-transit-btn:disabled,
   .redirect-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .cancel-dispatch-btn {
+    background: transparent;
+    border: 1px solid #f85149;
+    border-radius: 3px;
+    color: #f85149;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.4rem;
+    white-space: nowrap;
+  }
+
+  .cancel-dispatch-btn:hover:not(:disabled) {
+    background: #3d1a1a;
+  }
+
+  .cancel-dispatch-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }

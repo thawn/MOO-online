@@ -177,7 +177,8 @@ CREATE TABLE IF NOT EXISTS ships (
   transit_progress DOUBLE NOT NULL DEFAULT 0,
   hp INT NOT NULL,
   max_hp INT NOT NULL,
-  is_retreating INT NOT NULL DEFAULT 0
+  is_retreating INT NOT NULL DEFAULT 0,
+  dispatched_this_turn INT NOT NULL DEFAULT 0
 );
 
 -- ── Explored stars (runtime) ──────────────────────────────────────────────────

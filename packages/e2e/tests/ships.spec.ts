@@ -279,4 +279,62 @@ test.describe('UI: ship panel', () => {
     const hasTransit = ships.some((s) => s.location_type === 'transit');
     expect(hasTransit).toBe(true);
   });
+
+  test('cancel dispatch: dispatched ship returns to the origin star (regression)', async ({ page, request }) => {
+    // Need enough stars to have a distinct destination
+    const newState = await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 15, num_players: 2 },
+    });
+    expect(newState.ok()).toBe(true);
+    await page.reload();
+    await waitForReady(page);
+
+    // Get homeworld star from API
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
+    const homeworldStarId = ownedPlanets[0].star_id;
+    const shipsBefore = state.ships.own as { id: number; location_type: string; location_id: number }[];
+    const countBefore = shipsBefore.length;
+
+    // Select the homeworld star
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Click Move on a ship, then click a destination star to dispatch it
+    const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
+    await expect(moveBtn).toBeVisible({ timeout: 3000 });
+    await moveBtn.click();
+    await expect(page.locator('svg.move-mode')).toBeVisible();
+    const destStar = page.locator('g.star-group.destination').first();
+    await expect(destStar).toBeVisible();
+    await destStar.dispatchEvent('click');
+    await expect(page.locator('svg.move-mode')).toBeHidden({ timeout: 10_000 });
+
+    // Re-select homeworld star so the transit section is visible
+    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+
+    // Cancel Dispatch button should be visible (ship has dispatched_this_turn = 1)
+    const cancelBtn = page.locator('button.cancel-dispatch-btn').first();
+    await expect(cancelBtn).toBeVisible({ timeout: 5_000 });
+
+    // Click Cancel Dispatch
+    await cancelBtn.click();
+
+    // Wait for UI to refresh
+    await page.waitForTimeout(500);
+
+    // Ship count must be unchanged — ship was NOT deleted, it returned to star
+    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const shipsAfter = (await gsAfter.json()).ships.own as { id: number; location_type: string; location_id: number }[];
+    expect(shipsAfter.length).toBe(countBefore);
+
+    // The cancelled ship must now be at the homeworld star with location_type='star'
+    const transitAfter = shipsAfter.filter((s) => s.location_type === 'transit');
+    expect(transitAfter.length).toBe(0);
+
+    const atHomeworld = shipsAfter.filter((s) => s.location_type === 'star' && s.location_id === homeworldStarId);
+    expect(atHomeworld.length).toBe(countBefore); // all ships back at home star
+  });
 });

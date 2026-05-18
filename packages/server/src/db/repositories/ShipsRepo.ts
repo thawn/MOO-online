@@ -7,27 +7,26 @@ function parseShip(row: RowDataPacket): Ship {
   return {
     ...r,
     is_retreating: Boolean(r.is_retreating),
+    dispatched_this_turn: Number((r as any).dispatched_this_turn ?? 0),
     location_type: r.location_type as Ship['location_type'],
   };
 }
 
+const SELECT_COLS = `id, name, owner_id, design_id,
+              location_type, location_id, dest_star_id, transit_progress,
+              hp, max_hp, is_retreating, dispatched_this_turn`;
+
 export const ShipsRepo = {
   async getAll(): Promise<Ship[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, owner_id, design_id,
-              location_type, location_id, dest_star_id, transit_progress,
-              hp, max_hp, is_retreating
-       FROM ships`,
+      `SELECT ${SELECT_COLS} FROM ships`,
     );
     return rows.map(parseShip);
   },
 
   async getByOwner(owner_id: number): Promise<Ship[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, owner_id, design_id,
-              location_type, location_id, dest_star_id, transit_progress,
-              hp, max_hp, is_retreating
-       FROM ships WHERE owner_id = ?`,
+      `SELECT ${SELECT_COLS} FROM ships WHERE owner_id = ?`,
       [owner_id],
     );
     return rows.map(parseShip);
@@ -35,10 +34,7 @@ export const ShipsRepo = {
 
   async getNotOwnedBy(owner_id: number): Promise<Ship[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, owner_id, design_id,
-              location_type, location_id, dest_star_id, transit_progress,
-              hp, max_hp, is_retreating
-       FROM ships WHERE owner_id != ?`,
+      `SELECT ${SELECT_COLS} FROM ships WHERE owner_id != ?`,
       [owner_id],
     );
     return rows.map(parseShip);
@@ -46,26 +42,24 @@ export const ShipsRepo = {
 
   async getById(id: number): Promise<Ship | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, owner_id, design_id,
-              location_type, location_id, dest_star_id, transit_progress,
-              hp, max_hp, is_retreating
-       FROM ships WHERE id = ?`,
+      `SELECT ${SELECT_COLS} FROM ships WHERE id = ?`,
       [id],
     );
     return rows[0] ? parseShip(rows[0]) : null;
   },
 
-  async insert(ship: Omit<Ship, 'id'>): Promise<Ship> {
+  async insert(ship: Omit<Ship, 'id' | 'dispatched_this_turn'> & { dispatched_this_turn?: number }): Promise<Ship> {
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO ships (name, owner_id, design_id,
                           location_type, location_id, dest_star_id, transit_progress,
-                          hp, max_hp, is_retreating)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          hp, max_hp, is_retreating, dispatched_this_turn)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ship.name, ship.owner_id, ship.design_id,
         ship.location_type, ship.location_id, ship.dest_star_id ?? null,
         ship.transit_progress, ship.hp, ship.max_hp,
         ship.is_retreating ? 1 : 0,
+        ship.dispatched_this_turn ?? 0,
       ],
     );
     const created = await ShipsRepo.getById(result.insertId);
@@ -77,12 +71,13 @@ export const ShipsRepo = {
     const [result] = await pool.execute<ResultSetHeader>(
       `UPDATE ships SET
         name = ?, location_type = ?, location_id = ?, dest_star_id = ?,
-        transit_progress = ?, hp = ?, max_hp = ?, is_retreating = ?
+        transit_progress = ?, hp = ?, max_hp = ?, is_retreating = ?, dispatched_this_turn = ?
        WHERE id = ?`,
       [
         ship.name, ship.location_type, ship.location_id, ship.dest_star_id ?? null,
         ship.transit_progress, ship.hp, ship.max_hp,
         ship.is_retreating ? 1 : 0,
+        ship.dispatched_this_turn ?? 0,
         ship.id,
       ],
     );
@@ -127,5 +122,27 @@ export const ShipsRepo = {
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM ships');
     await resetAutoIncrement('ships');
+  },
+
+  /** Reset dispatched_this_turn = 0 for all ships (called at start of next turn). */
+  async clearDispatchedFlags(): Promise<void> {
+    await pool.execute('UPDATE ships SET dispatched_this_turn = 0');
+  },
+
+  /**
+   * Cancel a dispatched ship: return it to the origin star.
+   * The ship's location_id while in transit is the origin star_id (set by startFTLTransit).
+   * Only allowed when dispatched_this_turn = 1 and ship belongs to owner.
+   * Returns true if updated, false if ship not found / not cancellable.
+   */
+  async cancelDispatched(shipId: number, ownerId: number): Promise<boolean> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE ships
+         SET location_type = 'star', dest_star_id = NULL,
+             transit_progress = 0, dispatched_this_turn = 0
+       WHERE id = ? AND owner_id = ? AND dispatched_this_turn = 1`,
+      [shipId, ownerId],
+    );
+    return result.affectedRows > 0;
   },
 };
