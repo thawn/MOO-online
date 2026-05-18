@@ -221,8 +221,8 @@
           max="100"
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
-          bind:value={sliders[key]}
-          oninput={() => handleSliderChange(key, sliders[key])}
+          value={sliders[key]}
+          oninput={(e) => handleSliderChange(key, Number((e.currentTarget as HTMLInputElement).value))}
           class:locked-track={locked.has(key)}
         />
         <span class="slider-value">{sliders[key].toFixed(1)}%</span>

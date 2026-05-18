@@ -44,7 +44,9 @@ CREATE TABLE IF NOT EXISTS players (
   waste_cost DOUBLE NOT NULL DEFAULT 0.5,
   defense_cost DOUBLE NOT NULL DEFAULT 1000,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
-  ship_detection_range DOUBLE NOT NULL DEFAULT 0.01
+  ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
+  empire_focus TEXT NOT NULL DEFAULT 'industryResources',
+  can_redirect_ships INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS tech (

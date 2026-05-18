@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem } from '@mooo/shared';
+  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player } from '@mooo/shared';
   import { designHasFTL, computeShipCost } from '@mooo/shared';  import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
 
@@ -13,6 +13,8 @@
     ownedStarPlanets = [],
     shipBuildQueues = {},
     movingShipId = null,
+    player = null,
+    selectedShipId = null,
     onmovestart,
     onmovecancel,
   }: {
@@ -30,14 +32,22 @@
     shipBuildQueues?: Record<string, ShipBuildQueueItem[]>;
     /** ID of ship currently being ordered to move (null = no move mode). */
     movingShipId?: number | null;
+    /** ID of ship to highlight (from map click); null = none. */
+    selectedShipId?: number | null;
+    /** Current player data — used to check capability flags. */
+    player?: Player | null;
     /** Called when the player clicks "Move" on a ship — passes the ship. */
     onmovestart?: (ship: Ship) => void;
     /** Called when the player clicks "Cancel" to abort move selection. */
     onmovecancel?: () => void;
   } = $props();
 
+  /** True when the player has the redirect research technology. */
+  const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
+
   let error = $state('');
   let loading = $state(false);
+  let expandedTransitShipIds = $state(new Set<number>());
 
   // Production UI state
   let selectedPlanetForBuild = $state<number | null>(null);
@@ -74,6 +84,15 @@
       }
     } else {
       selectedDesignId = null;
+    }
+  });
+
+  /** Auto-expand transit ship row when selected from map click. */
+  $effect(() => {
+    if (selectedShipId !== null && shipsInTransit.some(s => s.id === selectedShipId)) {
+      const next = new Set(expandedTransitShipIds);
+      next.add(selectedShipId);
+      expandedTransitShipIds = next;
     }
   });
 
@@ -253,7 +272,7 @@
     {#each shipsAtStar as ship (ship.id)}
       {@const design = designsById.get(ship.design_id)}
       {@const isMoving = movingShipId === ship.id}
-      <div class="ship-row" class:moving={isMoving}>
+      <div class="ship-row" class:moving={isMoving} class:selected={selectedShipId === ship.id}>
         <div class="ship-info">
           <span class="ship-name">{ship.name}</span>
           <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
@@ -295,9 +314,27 @@
         {#each shipsInTransit as ship (ship.id)}
           {@const design = designsById.get(ship.design_id)}
           {@const destStar = ship.dest_star_id}
-          <div class="ship-row transit">
-            <div class="ship-info">
-              <span class="ship-name">{ship.name}</span>
+          {@const isExpanded = expandedTransitShipIds.has(ship.id)}
+          <div class="ship-row transit" class:selected={selectedShipId === ship.id}>
+            <div
+              class="ship-info clickable"
+              onclick={() => {
+                const next = new Set(expandedTransitShipIds);
+                if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
+                expandedTransitShipIds = next;
+              }}
+              role="button"
+              tabindex="0"
+              onkeydown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  const next = new Set(expandedTransitShipIds);
+                  if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
+                  expandedTransitShipIds = next;
+                }
+              }}
+              title="Click to expand ship details"
+            >
+              <span class="ship-name">{ship.name} <span class="expand-icon">{isExpanded ? '▴' : '▾'}</span></span>
               <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
             </div>
             <div class="ship-hp">
@@ -305,9 +342,23 @@
             </div>
             {#if ship.owner_id === $currentPlayerId}
               <div class="ship-actions">
-                <span class="transit-status" title="Destination cannot be changed while in transit">
-                  → {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}
-                </span>
+                <span class="transit-dest">→ {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}</span>
+                {#if canRedirect && canMove(ship)}
+                  <button
+                    class="redirect-btn"
+                    onclick={() => onmovestart?.(ship)}
+                    disabled={loading || movingShipId !== null}
+                    title="Redirect ship to a different star"
+                  >Redirect</button>
+                {/if}
+              </div>
+            {/if}
+            {#if isExpanded && design}
+              <div class="ship-details">
+                <span class="detail-label">Components:</span>
+                <span class="detail-value">{design.components.join(', ') || '—'}</span>
+                <span class="detail-label">Progress:</span>
+                <span class="detail-value">{Math.round(ship.transit_progress * 100)}%</span>
               </div>
             {/if}
           </div>
@@ -459,6 +510,14 @@
     margin: 0 -0.3rem;
   }
 
+  .ship-row.selected {
+    background: #0d2e1a;
+    border-radius: 3px;
+    padding-left: 0.3rem;
+    margin: 0 -0.3rem;
+    outline: 1px solid #00ffcc44;
+  }
+
   .ship-info {
     flex: 1;
     display: flex;
@@ -586,6 +645,79 @@
     color: #6e7681;
     white-space: nowrap;
     cursor: default;
+  }
+
+  .transit-dest {
+    font-size: 0.72rem;
+    color: #6e7681;
+    white-space: nowrap;
+  }
+
+  .cancel-transit-btn,
+  .redirect-btn {
+    background: transparent;
+    border: 1px solid #6e7681;
+    border-radius: 3px;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.4rem;
+    white-space: nowrap;
+  }
+
+  .cancel-transit-btn:hover:not(:disabled) {
+    background: #21262d;
+    color: #f85149;
+    border-color: #f85149;
+  }
+
+  .redirect-btn:hover:not(:disabled) {
+    background: #21262d;
+    color: #58a6ff;
+    border-color: #58a6ff;
+  }
+
+  .cancel-transit-btn:disabled,
+  .redirect-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .ship-info.clickable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ship-info.clickable:hover {
+    opacity: 0.85;
+  }
+
+  .expand-icon {
+    font-size: 0.65rem;
+    color: #6e7681;
+    vertical-align: middle;
+  }
+
+  .ship-details {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.1rem 0.5rem;
+    font-size: 0.7rem;
+    color: #8b949e;
+    padding: 0.25rem 0.1rem 0.1rem;
+    border-top: 1px dotted #21262d;
+    margin-top: 0.2rem;
+  }
+
+  .detail-label {
+    color: #6e7681;
+    white-space: nowrap;
+  }
+
+  .detail-value {
+    color: #c9d1d9;
   }
 
   /* ── Production section ─────────────────────────────────────────────────── */

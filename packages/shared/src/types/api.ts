@@ -26,6 +26,7 @@ export interface StoreUserInputRequest {
   planets?: Record<string, Record<string, string | number>>;
   stars?: Record<string, Record<string, string | number>>;
   ships?: Record<string, Record<string, string | number | boolean>>;
+  players?: Record<string, Record<string, string | number>>;
 }
 
 export interface NextTurnRequest {
@@ -74,6 +75,11 @@ export interface ReorderBuildQueueRequest {
   planet_id: number;
   /** Ordered list of queue item IDs (new order). */
   ordered_ids: number[];
+}
+
+export interface CancelShipTransitRequest {
+  currentPlayer: number;
+  ship_id: number;
 }
 
 // ---- Response types ----
@@ -134,6 +140,10 @@ export interface RemoveBuildQueueItemResponse {
 }
 
 export interface ReorderBuildQueueResponse {
+  message: string;
+}
+
+export interface CancelShipTransitResponse {
   message: string;
 }
 

@@ -29,7 +29,7 @@ export const PlayersRepo = {
       `SELECT id, name, color, species, homeworld_name, optimal_env,
               gdp, research, industry_per_capita, pop_growth, waste,
               additional_pop_cost, industry_cost, waste_cost, defense_cost,
-              detection_range, ship_detection_range
+              detection_range, ship_detection_range, empire_focus, can_redirect_ships
        FROM players`,
     );
     return rows as Player[];
@@ -40,7 +40,7 @@ export const PlayersRepo = {
       `SELECT id, name, color, species, homeworld_name, optimal_env,
               gdp, research, industry_per_capita, pop_growth, waste,
               additional_pop_cost, industry_cost, waste_cost, defense_cost,
-              detection_range, ship_detection_range
+              detection_range, ship_detection_range, empire_focus, can_redirect_ships
        FROM players WHERE id = ?`,
       [id],
     );
@@ -95,6 +95,16 @@ export const PlayersRepo = {
     }
 
     return PlayersRepo.getAll();
+  },
+
+  async updateColumnForOwner(id: number, ownerId: number, col: string, value: string | number): Promise<number> {
+    // Players can only update their own row; `id` and `ownerId` must match
+    if (id !== ownerId) return 0;
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE players SET \`${col}\` = ? WHERE id = ?`,
+      [value, id],
+    );
+    return result.affectedRows;
   },
 
   /** Returns player data shaped for the API: own full record + opponents public info */

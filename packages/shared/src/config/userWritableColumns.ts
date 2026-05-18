@@ -15,6 +15,7 @@ export const USER_WRITABLE_COLUMNS = {
   ],
   stars: ['name'],
   ships: ['name', 'is_retreating'],
+  players: ['empire_focus'],
 } as const;
 
 export type UserWritableTable = keyof typeof USER_WRITABLE_COLUMNS;

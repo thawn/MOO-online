@@ -24,9 +24,11 @@ export interface PlanetsRow {
 }
 export interface PlayersRow {
   'additional_pop_cost': number;
+  'can_redirect_ships': number;
   'color': string;
   'defense_cost': number;
   'detection_range': number;
+  'empire_focus': string;
   'gdp': number;
   'homeworld_name': string | null;
   'id': number;

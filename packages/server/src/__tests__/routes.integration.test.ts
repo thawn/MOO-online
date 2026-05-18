@@ -263,6 +263,39 @@ describe('POST /api/store_user_input', () => {
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toMatch(/Slider values for planet \d+ are invalid: .*must be 100/);
   });
+
+  it('updates empire_focus on own player row', async () => {
+    const players = await PlayersRepo.getAll();
+    const playerId = players[0].id;
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: playerId,
+        players: { [playerId]: { empire_focus: 'researchResources' } },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const updated = await PlayersRepo.getById(playerId);
+    expect(updated?.empire_focus).toBe('researchResources');
+  });
+
+  it('rejects updating another player\'s empire_focus', async () => {
+    // Create a second player directly for this test
+    await PlayersRepo.deleteAll();
+    const players = await PlayersRepo.createPlayers(2);
+    const player1 = players[0].id;
+    const player2 = players[1].id;
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: player1,
+        players: { [player2]: { empire_focus: 'researchResources' } },
+      },
+    });
+    expect(res.statusCode).toBe(403);
+  });
 });
 
 // ================================================================

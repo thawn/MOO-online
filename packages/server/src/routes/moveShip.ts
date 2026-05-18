@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasFTL, startFTLTransit, moveShipToPlanet } from '@mooo/shared';
+import { designHasFTL, startFTLTransit, redirectFTLTransit, moveShipToPlanet } from '@mooo/shared';
 import type { MoveShipRequest, MoveShipResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
@@ -36,19 +36,24 @@ export async function moveShipRoute(app: FastifyInstance) {
     const design = await ShipDesignsRepo.getById(ship.design_id);
 
     if (dest_star_id != null) {
-      // Inter-star FTL move
+      // Inter-star FTL move (or redirect)
       if (!design || !designHasFTL(design)) {
         return reply.status(400).send({ message: 'Ship does not have an FTL drive' });
-      }
-      if (ship.location_type !== 'star') {
-        return reply.status(400).send({ message: 'Ship must be at a star to initiate FTL transit' });
       }
       const allStars = await StarsRepo.getAll();
       const destStar = allStars.find((s) => s.id === dest_star_id);
       if (!destStar) {
         return reply.status(404).send({ message: `Star ${dest_star_id} not found` });
       }
-      const updated = startFTLTransit(ship, dest_star_id);
+      let updated;
+      if (ship.location_type === 'transit') {
+        // Redirect already-transiting ship to new destination
+        updated = redirectFTLTransit(ship, dest_star_id);
+      } else if (ship.location_type === 'star') {
+        updated = startFTLTransit(ship, dest_star_id);
+      } else {
+        return reply.status(400).send({ message: 'Ship must be at a star or in transit to initiate FTL move' });
+      }
       await ShipsRepo.update(updated);
     } else if (dest_planet_id != null) {
       // Intra-star move to planet

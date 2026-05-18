@@ -109,3 +109,24 @@ export function moveShipToStar(ship: Ship, starId: number): Ship {
     transit_progress: 0,
   };
 }
+
+/**
+ * Redirect a ship already in FTL transit to a new destination star.
+ * The ship keeps its current transit progress (from the origin) but now
+ * aims for a different destination; transit_progress resets to 0 relative
+ * to the new route.
+ *
+ * @param ship         Ship currently in transit.
+ * @param newDestStarId New destination star id.
+ * @returns Updated ship still in transit but targeting the new star.
+ */
+export function redirectFTLTransit(ship: Ship, newDestStarId: number): Ship {
+  if (ship.location_type !== 'transit') {
+    throw new Error('Ship must be in transit to redirect');
+  }
+  return {
+    ...ship,
+    dest_star_id: newDestStarId,
+    transit_progress: 0,
+  };
+}

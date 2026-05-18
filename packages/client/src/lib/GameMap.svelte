@@ -20,6 +20,7 @@
     spottedShips = [],
     movingShip = null,
     onselectstar,
+    onselectship,
     onmovetostar,
   }: {
     stars?: Star[];
@@ -33,6 +34,8 @@
     /** When set, the map enters move-destination-selection mode. */
     movingShip?: Ship | null;
     onselectstar?: (starId: number) => void;
+    /** Called when a ship icon is clicked. */
+    onselectship?: (shipId: number) => void;
     /** Called when the player picks a destination star during move mode. */
     onmovetostar?: (starId: number) => void;
   } = $props();
@@ -112,6 +115,13 @@
     ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
       (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
       {} as Record<number, number>,
+    ),
+  );
+  // First own ship at each star (for click target)
+  const ownShipsFirstByStar = $derived(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => { if (!(s.location_id in acc)) acc[s.location_id] = s; return acc; },
+      {} as Record<number, Ship>,
     ),
   );
   const detectedShipsByStar = $derived(
@@ -493,10 +503,17 @@
         <!-- Ship presence indicators: diamond icons offset below the star -->
         {#if ownCount > 0}
           <!-- Own ship: solid cyan diamond -->
+          {@const firstShip = ownShipsFirstByStar[star.id]}
           <polygon
             points={`${cx},${cy + 10} ${cx + 4},${cy + 14} ${cx},${cy + 18} ${cx - 4},${cy + 14}`}
             fill="#00ffcc"
             opacity="0.9"
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="Select ship at {star.name}"
+            onclick={(e) => { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); }}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); } }}
           />
           {#if ownCount > 1}
             <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>
@@ -536,6 +553,12 @@
           points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
           fill="#00ffcc"
           opacity="0.9"
+          style="cursor: pointer"
+          role="button"
+          tabindex="0"
+          aria-label="Select transit ship {ship.name}"
+          onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
+          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
         />
       {/if}
     {/each}

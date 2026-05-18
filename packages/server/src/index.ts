@@ -11,6 +11,7 @@ import { createShipDesignRoute } from './routes/createShipDesign.js';
 import { colonizeRoute } from './routes/colonize.js';
 import { removeBuildQueueItemRoute } from './routes/removeBuildQueueItem.js';
 import { reorderBuildQueueRoute } from './routes/reorderBuildQueue.js';
+import { cancelShipTransitRoute } from './routes/cancelShipTransit.js';
 
 const app = Fastify({ logger: true });
 
@@ -27,6 +28,7 @@ await app.register(createShipDesignRoute);
 await app.register(colonizeRoute);
 await app.register(removeBuildQueueItemRoute);
 await app.register(reorderBuildQueueRoute);
+await app.register(cancelShipTransitRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

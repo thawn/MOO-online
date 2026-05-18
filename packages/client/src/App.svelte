@@ -42,6 +42,8 @@
   let selectedPlanetId = $state<number | null>(null);
   /** Ship currently being ordered to move; null = no move mode. */
   let movingShip = $state<Ship | null>(null);
+  /** Ship highlighted from a map click; null = none. */
+  let selectedShipId = $state<number | null>(null);
 
   /**
    * Ensure the selected-species array always matches current player-count settings.
@@ -189,6 +191,20 @@
   }
 
   /**
+   * Select a ship from a map click: highlight it in ShipPanel and focus its star.
+   *
+   * @param shipId - Clicked ship id.
+   * @returns {void}.
+   */
+  function handleSelectShip(shipId: number) {
+    selectedShipId = shipId;
+    const ship = $ownShips.find((s) => s.id === shipId);
+    if (ship) {
+      handleSelectStar(ship.location_id);
+    }
+  }
+
+  /**
    * Enter move mode for a ship.
    */
   function handleMoveStart(ship: Ship) {
@@ -328,6 +344,7 @@
             spottedShips={$spottedShips}
             movingShip={movingShip}
             onselectstar={handleSelectStar}
+            onselectship={handleSelectShip}
             onmovetostar={handleMoveToStar}
           />
       </section>
@@ -404,6 +421,8 @@
               ownedStarPlanets={starPlanets.filter((p) => p.owner_id === $currentPlayerId)}
               shipBuildQueues={$gameConfig.shipBuildQueues}
               movingShipId={movingShip?.id ?? null}
+              player={$currentPlayerData}
+              selectedShipId={selectedShipId}
               onmovestart={handleMoveStart}
               onmovecancel={handleMoveCancel}
             />

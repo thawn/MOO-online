@@ -7,6 +7,7 @@ import {
   starDistance,
   advanceFTLShip,
   startFTLTransit,
+  redirectFTLTransit,
   moveShipToPlanet,
   moveShipToStar,
   FTL_SPEED,
@@ -116,5 +117,21 @@ describe('moveShipToStar', () => {
     const updated = moveShipToStar(ship, 1);
     expect(updated.location_type).toBe('star');
     expect(updated.location_id).toBe(1);
+  });
+});
+
+describe('redirectFTLTransit', () => {
+  it('changes dest_star_id on a ship in transit', () => {
+    const ship = makeShip({ location_type: 'transit', location_id: 1, dest_star_id: 3, transit_progress: 0.4 });
+    const updated = redirectFTLTransit(ship, 5);
+    expect(updated.location_type).toBe('transit');
+    expect(updated.dest_star_id).toBe(5);
+    expect(updated.transit_progress).toBe(0);
+    expect(updated.location_id).toBe(1); // origin preserved
+  });
+
+  it('throws if ship is not in transit', () => {
+    const ship = makeShip({ location_type: 'star', location_id: 1 });
+    expect(() => redirectFTLTransit(ship, 5)).toThrow('must be in transit');
   });
 });

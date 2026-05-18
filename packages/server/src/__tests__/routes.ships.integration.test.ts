@@ -44,6 +44,7 @@ const { createShipDesignRoute }  = await import('../routes/createShipDesign.js')
 const { colonizeRoute }          = await import('../routes/colonize.js');
 const { removeBuildQueueItemRoute } = await import('../routes/removeBuildQueueItem.js');
 const { reorderBuildQueueRoute }    = await import('../routes/reorderBuildQueue.js');
+const { cancelShipTransitRoute }    = await import('../routes/cancelShipTransit.js');
 
 async function buildApp() {
   const app = Fastify({ logger: false });
@@ -57,6 +58,7 @@ async function buildApp() {
   await app.register(colonizeRoute);
   await app.register(removeBuildQueueItemRoute);
   await app.register(reorderBuildQueueRoute);
+  await app.register(cancelShipTransitRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
   return app;
@@ -660,6 +662,73 @@ describe('POST /api/colonize', () => {
       method: 'POST',
       url: '/api/colonize',
       payload: { currentPlayer: 2, ship_id: colonyShipId, planet_id: unownedPlanetId },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
+// ================================================================
+// POST /api/cancel_ship_transit
+// ================================================================
+
+describe('POST /api/cancel_ship_transit', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let transitShipId: number;
+  let originStarId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    const { star1, star2 } = await seedMinimalGame();
+    originStarId = star1.id;
+
+    // Create a scout design + ship in transit
+    const design = await ShipDesignsRepo.create('Scout', 'small', ['ftl_drive'], 1);
+    const ship = await ShipsRepo.insert({
+      owner_id: 1,
+      design_id: design.id,
+      name: 'Scout 1',
+      hp: 4,
+      max_hp: 4,
+      location_type: 'transit',
+      location_id: star1.id,
+      dest_star_id: star2.id,
+      transit_progress: 0.3,
+      is_retreating: false,
+    });
+    transitShipId = ship.id;
+  });
+
+  it('returns ship to origin star and clears transit', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_ship_transit',
+      payload: { currentPlayer: 1, ship_id: transitShipId },
+    });
+    expect(res.statusCode).toBe(200);
+    const ship = await ShipsRepo.getById(transitShipId);
+    expect(ship?.location_type).toBe('star');
+    expect(ship?.location_id).toBe(originStarId);
+    expect(ship?.dest_star_id).toBeNull();
+    expect(ship?.transit_progress).toBe(0);
+  });
+
+  it('rejects if ship is not in transit', async () => {
+    const existing = await ShipsRepo.getById(transitShipId);
+    await ShipsRepo.update({ ...existing!, location_type: 'star', dest_star_id: null, transit_progress: 0 });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_ship_transit',
+      payload: { currentPlayer: 1, ship_id: transitShipId },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects if ship belongs to another player', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_ship_transit',
+      payload: { currentPlayer: 2, ship_id: transitShipId },
     });
     expect(res.statusCode).toBe(403);
   });
