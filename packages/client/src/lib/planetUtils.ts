@@ -16,6 +16,12 @@ export const PLANET_SIZE_PX: Record<string, number> = {
 };
 
 /**
+ * Fallback planet image size (pixels) used when the size tier is unknown.
+ * Corresponds to the 'medium' entry in {@link PLANET_SIZE_PX}.
+ */
+export const DEFAULT_PLANET_SIZE_PX = 52;
+
+/**
  * Parse a comma-separated planet special string into a list of active special names.
  * Filters out empty strings and 'none'.
  *

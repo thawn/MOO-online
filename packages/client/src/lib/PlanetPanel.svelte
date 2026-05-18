@@ -14,7 +14,7 @@
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate } from '../stores/gameStore.js';
-  import { PLANET_SIZE_PX, parsePlanetSpecials, buildSpecialsMap } from './planetUtils.js';
+  import { PLANET_SIZE_PX, DEFAULT_PLANET_SIZE_PX, parsePlanetSpecials, buildSpecialsMap } from './planetUtils.js';
 
   let {
     planet,
@@ -42,7 +42,7 @@
     researchResources: 'Research',
   };
 
-  const planetImageSize = $derived(PLANET_SIZE_PX[planet.size] ?? 52);
+  const planetImageSize = $derived(PLANET_SIZE_PX[planet.size] ?? DEFAULT_PLANET_SIZE_PX);
 
   const specialsMap = $derived(buildSpecialsMap(planetSpecials));
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PlanetWithStats, PlanetSpecialBonus } from '@mooo/shared';
   import { planetSpecialDescription } from '@mooo/shared';
-  import { PLANET_SIZE_PX, parsePlanetSpecials, buildSpecialsMap } from './planetUtils.js';
+  import { PLANET_SIZE_PX, DEFAULT_PLANET_SIZE_PX, parsePlanetSpecials, buildSpecialsMap } from './planetUtils.js';
 
   let {
     planet,
@@ -13,7 +13,7 @@
     opponents: Array<{ id: number; name: string }>;
   } = $props();
 
-  const planetImageSize = $derived(PLANET_SIZE_PX[planet.size] ?? 52);
+  const planetImageSize = $derived(PLANET_SIZE_PX[planet.size] ?? DEFAULT_PLANET_SIZE_PX);
 
   const specialsMap = $derived(buildSpecialsMap(planetSpecials));
 

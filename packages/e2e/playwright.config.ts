@@ -35,6 +35,11 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         launchOptions: {
           args: ['--no-sandbox', '--disable-setuid-sandbox'],
+          // Set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to use a system-installed
+          // Chromium instead of Playwright's bundled browser. Useful in
+          // sandboxed CI environments where `playwright install` is not
+          // available but a system Chromium (e.g. /usr/bin/chromium) is present.
+          // Leave unset for standard developer machines.
           executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
         },
       },

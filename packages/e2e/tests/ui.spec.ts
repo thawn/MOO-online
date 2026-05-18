@@ -163,6 +163,24 @@ test.describe('Star selection', () => {
 // ── Planet panel improvements ─────────────────────────────────────────────────
 
 test.describe('Planet panel improvements', () => {
+  /**
+   * Warm up Vite compilation once before this suite runs.
+   * On cold start the Vite dev server serves the HTML shell immediately but
+   * takes extra time to compile Svelte components. Navigating once and waiting
+   * for the galaxy map ensures compilation is complete before individual tests
+   * run — each test can then rely on the standard 15-second timeout.
+   */
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const warmupPage = await ctx.newPage();
+    await warmupPage.goto('http://localhost:5173/');
+    // Wait for the galaxy map to appear — this blocks until Vite has compiled
+    // all Svelte components and the app has fetched initial game data.
+    await warmupPage.waitForSelector('g.star-group', { timeout: 60_000 });
+    await warmupPage.close();
+    await ctx.close();
+  });
+
   test.beforeEach(async ({ request, page }) => {
     await request.post(`${API}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
@@ -172,11 +190,9 @@ test.describe('Planet panel improvements', () => {
   });
 
   test('star info panel shows star bonuses when a star is selected', async ({ page }) => {
-    // Wait for the galaxy map to render. On the first run, Vite may need extra
-    // time to compile Svelte components before the page becomes interactive.
-    await page.waitForSelector('g.star-group', { timeout: 60_000 });
-
+    // Vite warm-up is handled by beforeAll — stars should appear promptly now.
     const starGroups = page.locator('g.star-group');
+    await expect(starGroups.first()).toBeVisible({ timeout: 15_000 });
     const count = await starGroups.count();
 
     // Try clicking each star until we find one that successfully selects
