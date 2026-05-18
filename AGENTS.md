@@ -16,6 +16,7 @@ The PHP/Jekyll/Grunt/jQuery codebase has been fully replaced.
 packages/
   shared/   TypeScript game logic shared between server and client
   server/   Fastify server, SQLite/MySQL repos, galaxy generator
+    db/schema.sql  Single source of truth for all configuration (MySQL-compatible DDL)
   client/   Svelte + Vite frontend
 docs/       Sphinx documentation source (Markdown + MyST)
 assets/     Static assets (galaxy map PNGs)
