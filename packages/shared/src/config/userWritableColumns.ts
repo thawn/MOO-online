@@ -14,6 +14,7 @@ export const USER_WRITABLE_COLUMNS = {
     'researchResources',
   ],
   stars: ['name'],
+  ships: ['name', 'is_retreating'],
 } as const;
 
 export type UserWritableTable = keyof typeof USER_WRITABLE_COLUMNS;

@@ -28,7 +28,8 @@ export const PlayersRepo = {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, name, color, species, homeworld_name, optimal_env,
               gdp, research, industry_per_capita, pop_growth, waste,
-              additional_pop_cost, industry_cost, waste_cost, defense_cost
+              additional_pop_cost, industry_cost, waste_cost, defense_cost,
+              detection_range, ship_detection_range
        FROM players`,
     );
     return rows as Player[];
@@ -38,7 +39,8 @@ export const PlayersRepo = {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, name, color, species, homeworld_name, optimal_env,
               gdp, research, industry_per_capita, pop_growth, waste,
-              additional_pop_cost, industry_cost, waste_cost, defense_cost
+              additional_pop_cost, industry_cost, waste_cost, defense_cost,
+              detection_range, ship_detection_range
        FROM players WHERE id = ?`,
       [id],
     );
@@ -77,11 +79,13 @@ export const PlayersRepo = {
         `INSERT INTO players (
            name, color, species, homeworld_name, optimal_env,
            gdp, research, industry_per_capita, pop_growth, waste,
-           additional_pop_cost, industry_cost, waste_cost, defense_cost
+           additional_pop_cost, industry_cost, waste_cost, defense_cost,
+           detection_range, ship_detection_range
          )
          SELECT ?, ?, name, homeworld_name, optimal_env,
             gdp, research, industry_per_capita, pop_growth, waste,
-            additional_pop_cost, industry_cost, waste_cost, defense_cost
+            additional_pop_cost, industry_cost, waste_cost, defense_cost,
+            detection_range, ship_detection_range
          FROM species WHERE name LIKE ? LIMIT 1`,
         [name, color, selectedSpecies],
       );

@@ -92,7 +92,13 @@ export const currentPlayerData = derived(gameStore, ($g) => {
 export const opponents = derived(gameStore, ($g) =>
   Object.values($g?.players.opponents ?? {}),
 );
-export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: [], planetSpecials: [] });
+export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: [], planetSpecials: [], shipDesigns: [], shipBuildQueues: {} });
+
+// ---- Ship derived stores ----
+
+export const ownShips = derived(gameStore, ($g) => $g?.ships.own ?? []);
+export const detectedShips = derived(gameStore, ($g) => $g?.ships.detected ?? []);
+export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
 
 // ---- Current player ID store (persisted across reloads) ----
 
@@ -132,7 +138,7 @@ export const currentPlayerId = writable<number>(loadPersistedPlayerId());
  * Normalize arbitrary parsed JSON into the persisted pending-input shape.
  *
  * @param raw - Unknown parsed localStorage payload.
- * @returns Pending-input object containing only supported `planets` and `stars` maps.
+ * @returns Pending-input object containing only supported `planets`, `stars`, and `ships` maps.
  */
 function toPendingUserInput(raw: unknown): PendingUserInput {
   if (!raw || typeof raw !== 'object') return {};
@@ -143,6 +149,9 @@ function toPendingUserInput(raw: unknown): PendingUserInput {
   }
   if (isPendingTableMap(data.stars, USER_WRITABLE_COLUMNS.stars)) {
     result.stars = data.stars;
+  }
+  if (isPendingTableMap(data.ships, USER_WRITABLE_COLUMNS.ships)) {
+    result.ships = data.ships as Record<string, Record<string, string | number>>;
   }
   return result;
 }
@@ -180,7 +189,9 @@ function isPendingTableMap(
  * @returns `true` when at least one queued update exists.
  */
 function hasPendingInput(pending: PendingUserInput): boolean {
-  return Object.keys(pending.planets ?? {}).length > 0 || Object.keys(pending.stars ?? {}).length > 0;
+  return Object.keys(pending.planets ?? {}).length > 0
+    || Object.keys(pending.stars ?? {}).length > 0
+    || Object.keys(pending.ships ?? {}).length > 0;
 }
 
 /**
@@ -254,6 +265,26 @@ export function queueStarUpdate(
   pending.stars ??= {};
   pending.stars[starId] ??= {};
   pending.stars[starId][col] = value;
+  savePendingInput(pending);
+}
+
+/**
+ * Queue a writable column update for a ship.
+ *
+ * @param shipId - Target ship id.
+ * @param col - Writable ship column name.
+ * @param value - New value to persist for the column.
+ * @returns {void}.
+ */
+export function queueShipUpdate(
+  shipId: number,
+  col: (typeof USER_WRITABLE_COLUMNS.ships)[number],
+  value: string | boolean,
+) {
+  const pending = getPendingInput();
+  pending.ships ??= {};
+  pending.ships[shipId] ??= {};
+  (pending.ships[shipId] as Record<string, unknown>)[col] = value;
   savePendingInput(pending);
 }
 

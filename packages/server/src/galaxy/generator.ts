@@ -7,6 +7,9 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import type { Star } from '@mooo/shared';
 import {
   randInt,
@@ -143,6 +146,9 @@ export async function generateGalaxy(
   }
 
   // --- Persist stars ---
+  await ShipBuildQueueRepo.deleteAll();
+  await ShipsRepo.deleteAll();
+  await ShipDesignsRepo.deleteAll(); // only removes player-created designs; predefined are seeded in schema
   await StarsRepo.deleteAll();
   const insertedStars = await StarsRepo.insertMany(starsToInsert);
 

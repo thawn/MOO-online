@@ -2,6 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import { generateGalaxy } from '../galaxy/generator.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { isValidGalaxyAge } from '../galaxy/galaxyHelpers.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { computeShipHP } from '@mooo/shared';
 
 const MAX_STARS = 200;
 const MIN_PLAYERS = 2;
@@ -56,6 +61,50 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     const stars = Math.max(min_stars, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
 
     const firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
+
+    // Spawn 2 Scouts + 1 Colony Ship per player at their homeworld star
+    const allPlayers = await PlayersRepo.getAll();
+    const designs = await ShipDesignsRepo.getPredefined();
+    const scoutDesign = designs.find(d => d.name === 'Scout');
+    const colonyShipDesign = designs.find(d => d.name === 'Colony Ship');
+    for (const player of allPlayers) {
+      const homePlanets = await PlanetsRepo.getByOwner(player.id);
+      if (homePlanets.length === 0) continue;
+      const starId = homePlanets[0].star_id;
+      if (scoutDesign) {
+        const maxHp = computeShipHP(scoutDesign.hull_size, scoutDesign.components);
+        for (let i = 0; i < 2; i++) {
+          await ShipsRepo.insert({
+            name: 'Scout',
+            owner_id: player.id,
+            design_id: scoutDesign.id,
+            location_type: 'star',
+            location_id: starId,
+            dest_star_id: null,
+            transit_progress: 0,
+            hp: maxHp,
+            max_hp: maxHp,
+            is_retreating: false,
+          });
+        }
+      }
+      if (colonyShipDesign) {
+        const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components);
+        await ShipsRepo.insert({
+          name: 'Colony Ship',
+          owner_id: player.id,
+          design_id: colonyShipDesign.id,
+          location_type: 'star',
+          location_id: starId,
+          dest_star_id: null,
+          transit_progress: 0,
+          hp: maxHp,
+          max_hp: maxHp,
+          is_retreating: false,
+        });
+      }
+    }
+
     const data = await buildGameStateResponse(firstPlayerId);
     return reply.send(data);
   });

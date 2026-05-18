@@ -10,6 +10,7 @@ import {
 } from '@mooo/shared';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import type { StoreUserInputRequest, StoreUserInputResponse, UserWritableTable } from '@mooo/shared';
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>([
@@ -118,6 +119,14 @@ export async function userInputRoute(app: FastifyInstance) {
               }
             } else if (table === 'stars') {
               affected = await StarsRepo.updateColumn(id, col, value as string);
+            } else if (table === 'ships') {
+              // Enforce ship ownership
+              affected = await ShipsRepo.updateColumnForOwner(id, currentPlayer, col, value as string | number | boolean);
+              if (affected === 0) {
+                return reply.status(403).send({
+                  message: `Ship ${id} does not belong to player ${currentPlayer}`,
+                });
+              }
             }
 
             totalUpdated += affected;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Star, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
+  import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted } from '@mooo/shared';
   import { onMount } from 'svelte';
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
@@ -14,14 +14,26 @@
     ownedPlanets = [],
     exploredPlanets = [],
     players = [],
+    ownShips = [],
+    detectedShips = [],
+    spottedShips = [],
+    movingShip = null,
     onselectstar,
+    onmovetostar,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
     exploredPlanets?: PlanetWithStats[];
     /** All players (current + opponents) so we can map owner_id → colour. */
     players?: Array<Pick<Player | PlayerPublic, 'id' | 'color'>>;
+    ownShips?: Ship[];
+    detectedShips?: Ship[];
+    spottedShips?: ShipSpotted[];
+    /** When set, the map enters move-destination-selection mode. */
+    movingShip?: Ship | null;
     onselectstar?: (starId: number) => void;
+    /** Called when the player picks a destination star during move mode. */
+    onmovetostar?: (starId: number) => void;
   } = $props();
 
   // Build a lookup: playerId → color
@@ -60,13 +72,22 @@
   }
 
   /**
-   * Forward star selection events to the parent container.
+   * Forward star selection or move-destination events to the parent container.
    *
-   * @param starId - Selected star id.
+   * In move mode, clicking the origin star is a no-op; all other stars fire onmovetostar.
+   * Outside move mode, fires onselectstar normally.
+   *
+   * @param starId - Clicked star id.
    * @returns {void}.
    */
   function handleStarClick(starId: number) {
-    onselectstar?.(starId);
+    if (movingShip) {
+      if (starId !== movingShip.location_id) {
+        onmovetostar?.(starId);
+      }
+    } else {
+      onselectstar?.(starId);
+    }
   }
 
   /**
@@ -84,6 +105,31 @@
   }
 
   const labelPlacements = $derived(computeStarLabelPlacements(stars));
+
+  // Build lookups: starId → ship counts
+  const ownShipsByStar = $derived(
+    ownShips.filter(s => s.location_type === 'star').reduce(
+      (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
+      {} as Record<number, number>,
+    ),
+  );
+  const detectedShipsByStar = $derived(
+    detectedShips.filter(s => s.location_type === 'star').reduce(
+      (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
+      {} as Record<number, number>,
+    ),
+  );
+  const spottedShipsByStar = $derived(
+    spottedShips.reduce(
+      (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
+      {} as Record<number, number>,
+    ),
+  );
+
+  /** True when a ship has been selected for movement. */
+  const moveMode = $derived(movingShip !== null);
+  /** Star id where the moving ship currently sits — clicking it does nothing in move mode. */
+  const moveOriginStarId = $derived(movingShip?.location_id ?? null);
 
   // ── Pan / zoom ────────────────────────────────────────────────────────────
 
@@ -191,8 +237,9 @@
     xmlns="http://www.w3.org/2000/svg"
     class="galaxy-map"
     class:grabbing={dragging}
+    class:move-mode={moveMode}
     role="img"
-    aria-label="Galaxy map"
+    aria-label={moveMode ? 'Galaxy map — click a destination star' : 'Galaxy map'}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
@@ -208,6 +255,10 @@
     />
     <!-- Dark overlay so stars remain legible -->
     <rect width="1000" height="1000" fill="#05050f" opacity="0.55" />
+    <!-- Extra dim overlay in move mode so destination stars pop -->
+    {#if moveMode}
+      <rect width="1000" height="1000" fill="#000011" opacity="0.35" />
+    {/if}
 
     {#each stars as star (star.id)}
       {@const cx = star.x * 1000}
@@ -219,14 +270,50 @@
       {@const label = labelPlacements[star.id] ?? { x: cx + 8, y: cy + 4, textAnchor: 'start' }}
       {@const pieSegments = hasOwned ? buildPieSegments(owners.map((o: { id: number; color: string }) => o.color), 10) : []}
 
+      {@const ownCount = ownShipsByStar[star.id] ?? 0}
+      {@const detCount = detectedShipsByStar[star.id] ?? 0}
+      {@const spotCount = spottedShipsByStar[star.id] ?? 0}
+
+      {@const isOrigin = moveMode && star.id === moveOriginStarId}
+      {@const isDestination = moveMode && star.id !== moveOriginStarId}
+
       <g
         class="star-group"
+        class:destination={isDestination}
+        class:origin={isOrigin}
         role="button"
         tabindex="0"
-        aria-label={`Select star ${star.name}`}
+        aria-label={isDestination
+          ? `Move ship to ${star.name}`
+          : isOrigin
+          ? `${star.name} (ship origin — cannot select)`
+          : `Select star ${star.name}`}
         onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
       >
+        {#if isDestination}
+          <!-- Destination ring: animated dashed circle -->
+          <circle
+            cx={cx} cy={cy} r="12"
+            fill="none"
+            stroke="#1f6feb"
+            stroke-width="1.5"
+            stroke-dasharray="4 2"
+            opacity="0.8"
+            class="dest-ring"
+          />
+        {/if}
+        {#if isOrigin}
+          <!-- Origin ring: solid yellow circle showing where the ship departs -->
+          <circle
+            cx={cx} cy={cy} r="12"
+            fill="none"
+            stroke="#d29922"
+            stroke-width="1.5"
+            opacity="0.9"
+          />
+        {/if}
+
         {#if hasOwned}
           {#if owners.length === 1}
             <!-- Single owner: coloured transparent circle -->
@@ -248,6 +335,7 @@
           fill={color}
           stroke={hasOwned ? '#ffffff' : 'none'}
           stroke-width="1"
+          opacity={moveMode && isOrigin ? 0.5 : 1}
         />
 
         {#if hasOwned && owners.length === 1}
@@ -293,6 +381,42 @@
           >
             {star.name}
           </text>
+        {/if}
+
+        <!-- Ship presence indicators: diamond icons offset below the star -->
+        {#if ownCount > 0}
+          <!-- Own ship: solid cyan diamond -->
+          <polygon
+            points={`${cx},${cy + 10} ${cx + 4},${cy + 14} ${cx},${cy + 18} ${cx - 4},${cy + 14}`}
+            fill="#00ffcc"
+            opacity="0.9"
+          />
+          {#if ownCount > 1}
+            <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>
+          {/if}
+        {/if}
+        {#if detCount > 0}
+          <!-- Detected enemy ship: outlined orange diamond -->
+          <polygon
+            points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
+            fill="none"
+            stroke="#ff8800"
+            stroke-width="1"
+            opacity="0.85"
+          />
+          {#if detCount > 1}
+            <text x={cx + 16} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#ff8800">{detCount}</text>
+          {/if}
+        {/if}
+        {#if spotCount > 0}
+          <!-- Spotted enemy ship: dim grey diamond -->
+          <polygon
+            points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
+            fill="none"
+            stroke="#888888"
+            stroke-width="1"
+            opacity="0.5"
+          />
         {/if}
       </g>
     {/each}

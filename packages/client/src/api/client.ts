@@ -2,6 +2,12 @@ import type {
   GameStateResponse,
   StoreUserInputRequest,
   StoreUserInputResponse,
+  BuildShipRequest,
+  BuildShipResponse,
+  MoveShipRequest,
+  MoveShipResponse,
+  CreateShipDesignRequest,
+  CreateShipDesignResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -48,5 +54,17 @@ export const api = {
 
   nextTurn(currentPlayer: number): Promise<GameStateResponse> {
     return post('/next_turn', { currentPlayer });
+  },
+
+  buildShip(data: BuildShipRequest): Promise<BuildShipResponse> {
+    return post('/build_ship', data);
+  },
+
+  moveShip(data: MoveShipRequest): Promise<MoveShipResponse> {
+    return post('/move_ship', data);
+  },
+
+  createShipDesign(data: CreateShipDesignRequest): Promise<CreateShipDesignResponse> {
+    return post('/create_ship_design', data);
   },
 };

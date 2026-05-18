@@ -1,8 +1,20 @@
 import type { FastifyInstance } from 'fastify';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
+import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { applyTurnForPlayer } from '@mooo/shared';
+import {
+  applyTurnForPlayer,
+  advanceBuildQueue,
+  advanceFTLShip,
+  resolveLocationCombat,
+  computeShipHP,
+  computeShipCost,
+} from '@mooo/shared';
+import type { Ship } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
 
 export async function nextTurnRoute(app: FastifyInstance) {
@@ -16,7 +28,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    // Apply turn for every player
+    // ── 1. Apply planet turns (population growth, industry, etc.) ───────────
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
 
@@ -24,6 +36,132 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const planets = await PlanetsRepo.getByOwner(player.id);
       const { planets: updatedPlanets } = applyTurnForPlayer(planets, player, planetSpecials);
       await PlanetsRepo.updateMany(updatedPlanets);
+    }
+
+    // ── 2. Ship production: advance build queues ─────────────────────────────
+    const stars = await StarsRepo.getAll();
+    const allDesigns = await ShipDesignsRepo.getPredefined(); // for lookup by id
+    const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
+
+    for (const player of players) {
+      const planets = await PlanetsRepo.getByOwner(player.id);
+      for (const planet of planets) {
+        const queue = await ShipBuildQueueRepo.getByPlanet(planet.id);
+        if (queue.length === 0) continue;
+
+        // shipResources slider determines ship output
+        const shipOutput = ((planet.shipResources ?? 0) / 100) * (planet.industry ?? 0);
+        if (shipOutput <= 0) continue;
+
+        // Enrich queue items with design + cost
+        const enriched = queue.map((item) => {
+          const design = item.design ?? allDesignsById.get(item.design_id);
+          if (!design) return item;
+          return {
+            ...item,
+            design,
+            total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components),
+          };
+        });
+
+        const result = advanceBuildQueue(enriched, shipOutput);
+
+        // Persist updated queue items
+        for (const updated of result.updated) {
+          await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
+        }
+
+        // Completed: delete from queue, spawn ships
+        const completedIds = new Set(queue.map((_, i) => i));
+        const updatedIds = new Set(result.updated.map((u) => u.id));
+        for (const item of queue) {
+          if (!updatedIds.has(item.id)) {
+            // This item was completed — delete it and spawn a ship
+            await ShipBuildQueueRepo.deleteById(item.id);
+            const design = item.design ?? allDesignsById.get(item.design_id);
+            if (design) {
+              const homeStar = stars.find((s) =>
+                s.name === player.homeworld_name?.split(' ')[0] // fallback: first star
+              ) ?? stars[0];
+              // The ship spawns at the planet's star
+              const starForPlanet = stars.find((s) =>
+                s.id === planet.star_id
+              ) ?? homeStar;
+              const hp = computeShipHP(design.hull_size, design.components);
+              await ShipsRepo.insert({
+                name: design.name,
+                owner_id: player.id,
+                design_id: design.id,
+                location_type: 'star',
+                location_id: starForPlanet?.id ?? planet.star_id,
+                dest_star_id: null,
+                transit_progress: 0,
+                hp,
+                max_hp: hp,
+                is_retreating: false,
+              });
+            }
+          }
+        }
+        void completedIds; // suppress unused warning
+      }
+    }
+
+    // ── 3. Ship movement: advance FTL transit ────────────────────────────────
+    const starsById = new Map(stars.map((s) => [s.id, s]));
+    const allShips = await ShipsRepo.getAll();
+
+    for (const ship of allShips) {
+      if (ship.location_type !== 'transit') continue;
+      const originStar = starsById.get(ship.location_id);
+      const destStar = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
+      if (!originStar || !destStar) continue;
+
+      const updated = advanceFTLShip(ship, originStar, destStar);
+      if (updated.location_id !== ship.location_id || updated.location_type !== ship.location_type) {
+        await ShipsRepo.update(updated);
+      } else {
+        await ShipsRepo.update(updated);
+      }
+    }
+
+    // ── 4. Combat: resolve at each location ──────────────────────────────────
+    const shipsAfterMovement = await ShipsRepo.getAll();
+
+    // Group ships by location key
+    const byLocation = new Map<string, Ship[]>();
+    for (const ship of shipsAfterMovement) {
+      if (ship.location_type === 'transit') continue; // No combat in transit
+      const key = `${ship.location_type}:${ship.location_id}`;
+      const group = byLocation.get(key) ?? [];
+      group.push(ship);
+      byLocation.set(key, group);
+    }
+
+    for (const [, locationShips] of byLocation) {
+      const ownerIds = new Set(locationShips.map((s) => s.owner_id));
+      if (ownerIds.size <= 1) continue; // No combat
+
+      // Enrich ships with designs for attack computation
+      const enrichedForCombat = locationShips.map((s) => ({
+        ...s,
+        design: allDesignsById.get(s.design_id),
+      }));
+
+      const survivors = resolveLocationCombat(enrichedForCombat);
+      const survivorIds = new Set(survivors.map((s) => s.id));
+
+      // Update survivors (hp may have changed)
+      for (const survivor of survivors) {
+        await ShipsRepo.update(survivor);
+      }
+
+      // Delete destroyed ships
+      for (const ship of locationShips) {
+        if (!survivorIds.has(ship.id)) {
+          await ShipsRepo.deleteById(ship.id);
+        }
+      }
     }
 
     const data = await buildGameStateResponse(currentPlayer);

@@ -1,0 +1,126 @@
+/**
+ * Unit tests for ship visibility computation.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { computeVisibleShips } from '../visibility.js';
+import type { Ship } from '../../types/ship.js';
+import type { Star } from '../../types/star.js';
+import type { Planet } from '../../types/planet.js';
+
+function makeStar(id: number, x: number, y: number): Star {
+  return { id, name: `Star${id}`, type: 'yellow', x, y };
+}
+
+function makeShip(id: number, owner: number, starId: number): Ship {
+  return {
+    id,
+    owner_id: owner,
+    design_id: 1,
+    name: `Ship${id}`,
+    location_type: 'star',
+    location_id: starId,
+    dest_star_id: null,
+    transit_progress: 0,
+    hp: 10,
+    max_hp: 10,
+    is_retreating: false,
+  };
+}
+
+function makePlanet(id: number, starId: number, ownerId: number): Planet {
+  return {
+    id,
+    star_id: starId,
+    name: 'TestPlanet',
+    environment: 'terran',
+    size: 'medium',
+    special: 'none',
+    max_pop: 9.6,
+    owner_id: ownerId,
+    industry: 20,
+    population: 2,
+    defense: 0,
+    pollution: 0,
+    focus: 'industryResources',
+    lockedSliders: '',
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 50,
+    ecoResources: 50,
+    researchResources: 0,
+  };
+}
+
+const DETECTION_RANGE = 0.05;
+const SHIP_DETECTION_RANGE = 0.01;
+
+describe('computeVisibleShips', () => {
+  it('own ships are always visible', () => {
+    const stars = [makeStar(1, 0.5, 0.5)];
+    const ownShip = makeShip(1, 1, 1);
+    const result = computeVisibleShips(1, [ownShip], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.own).toHaveLength(1);
+    expect(result.detected).toHaveLength(0);
+    expect(result.spotted).toHaveLength(0);
+  });
+
+  it('enemy ship within planet detection range is detected', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5), // player 1's star
+      makeStar(2, 0.52, 0.5), // enemy star, 0.02 away (within 0.05)
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const enemyShip = makeShip(2, 2, 2); // at star 2, 0.02 away
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(1);
+    expect(result.spotted).toHaveLength(0);
+  });
+
+  it('enemy ship within 2× planet detection range is spotted', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.58, 0.5), // 0.08 away: beyond 0.05 but within 0.10
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const enemyShip = makeShip(2, 2, 2);
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(0);
+    expect(result.spotted).toHaveLength(1);
+    expect(result.spotted[0].id).toBe(2);
+    // Spotted ships have design_name but not full detail
+    expect(result.spotted[0]).not.toHaveProperty('hp');
+  });
+
+  it('enemy ship beyond 2× detection range is invisible', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.9, 0.5), // 0.4 away: well beyond 2× = 0.10
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const enemyShip = makeShip(2, 2, 2);
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(0);
+    expect(result.spotted).toHaveLength(0);
+  });
+
+  it('enemy ship within own ship detection range is detected', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5), // player 1 star
+      makeStar(2, 0.505, 0.5), // 0.005 away from star 1 (within ship_detection = 0.01)
+    ];
+    const ownShip = makeShip(1, 1, 1); // own ship at star 1
+    const enemyShip = makeShip(2, 2, 2); // enemy at star 2
+    // No owned planets
+    const result = computeVisibleShips(1, [ownShip, enemyShip], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(1);
+  });
+
+  it('enemy ships at same star as own ships are detected', () => {
+    const stars = [makeStar(1, 0.5, 0.5)];
+    const ownShip = makeShip(1, 1, 1);
+    const enemyShip = makeShip(2, 2, 1); // same star — distance 0
+    const result = computeVisibleShips(1, [ownShip, enemyShip], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(1);
+  });
+});

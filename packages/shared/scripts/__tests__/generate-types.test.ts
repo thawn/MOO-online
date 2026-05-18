@@ -33,7 +33,11 @@ describe('generateTypes', () => {
   describe('emitted tables', () => {
     it('emits an interface for every table in EMIT_TABLES', () => {
       for (const table of EMIT_TABLES) {
-        const pascal = table.charAt(0).toUpperCase() + table.slice(1);
+        // Convert snake_case to PascalCase: ship_build_queue → ShipBuildQueue
+        const pascal = table
+          .split('_')
+          .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+          .join('');
         expect(output).toContain(`export interface ${pascal}Row {`);
       }
     });

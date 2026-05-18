@@ -11,11 +11,16 @@
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
+    ownShips,
+    detectedShips,
+    spottedShips,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
+  import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
-  import type { PlanetWithStats } from '@mooo/shared';
+  import type { PlanetWithStats, Ship } from '@mooo/shared';
+  import { api } from './api/client.js';
 
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 8;
@@ -33,6 +38,8 @@
   let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
+  /** Ship currently being ordered to move; null = no move mode. */
+  let movingShip = $state<Ship | null>(null);
 
   /**
    * Ensure the selected-species array always matches current player-count settings.
@@ -168,6 +175,39 @@
   }
 
   /**
+   * Enter move mode for a ship.
+   */
+  function handleMoveStart(ship: Ship) {
+    movingShip = ship;
+  }
+
+  /**
+   * Cancel move mode without issuing an order.
+   */
+  function handleMoveCancel() {
+    movingShip = null;
+  }
+
+  /**
+   * Issue a move order to the selected destination star and reload state.
+   */
+  async function handleMoveToStar(destStarId: number) {
+    if (!movingShip) return;
+    const shipId = movingShip.id;
+    movingShip = null;
+    loading = true;
+    error = '';
+    try {
+      await api.moveShip({ currentPlayer: $currentPlayerId, ship_id: shipId, dest_star_id: destStarId });
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /**
    * End current turn and refresh game state for active player.
    *
    * @returns Promise resolved after state refresh.
@@ -230,12 +270,17 @@
     <div class="layout">
       <section class="map-section">
         <GameMap
-          stars={$stars}
-          ownedPlanets={$ownedPlanets}
-          exploredPlanets={$exploredPlanets}
-          players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
-          onselectstar={handleSelectStar}
-        />
+            stars={$stars}
+            ownedPlanets={$ownedPlanets}
+            exploredPlanets={$exploredPlanets}
+            players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
+            ownShips={$ownShips}
+            detectedShips={$detectedShips}
+            spottedShips={$spottedShips}
+            movingShip={movingShip}
+            onselectstar={handleSelectStar}
+            onmovetostar={handleMoveToStar}
+          />
       </section>
 
       <aside class="sidebar">
@@ -284,6 +329,18 @@
                 <p class="unowned-label">{owner ? `Owned by ${owner.name}` : `Owned by Player ${selectedPlanet.owner_id}`}</p>
               {/if}
             </div>
+          {/if}
+
+          {#if selectedStar !== null}
+            <ShipPanel
+              ships={$ownShips}
+              designs={$gameConfig.shipDesigns}
+              currentPlayer={$currentPlayerId}
+              starId={selectedStar}
+              movingShipId={movingShip?.id ?? null}
+              onmovestart={handleMoveStart}
+              onmovecancel={handleMoveCancel}
+            />
           {/if}
         {:else if selectedStar !== null}
           <p class="no-planets">No planets in this system.</p>

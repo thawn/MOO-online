@@ -26,6 +26,7 @@ export interface PlayersRow {
   'additional_pop_cost': number;
   'color': string;
   'defense_cost': number;
+  'detection_range': number;
   'gdp': number;
   'homeworld_name': string | null;
   'id': number;
@@ -35,14 +36,59 @@ export interface PlayersRow {
   'optimal_env': string;
   'pop_growth': number;
   'research': number;
+  'ship_detection_range': number;
   'species': string | null;
   'waste': number;
   'waste_cost': number;
+}
+export interface ShipBuildQueueRow {
+  'design_id': number;
+  'id': number;
+  'planet_id': number;
+  'position': number;
+  'production_points_invested': number;
+}
+export interface ShipComponentsRow {
+  'effects': string;
+  'id': number;
+  'min_hull_size': string | null;
+  'name': string;
+  'production_cost': number;
+  'slot_cost': number;
+}
+export interface ShipDesignsRow {
+  'components': string;
+  'hull_size': string;
+  'id': number;
+  'is_predefined': number;
+  'name': string;
+  'owner_id': number | null;
+}
+export interface ShipHullSizesRow {
+  'base_cost': number;
+  'base_hp': number;
+  'id': number;
+  'name': string;
+  'slots': number;
+}
+export interface ShipsRow {
+  'design_id': number;
+  'dest_star_id': number | null;
+  'hp': number;
+  'id': number;
+  'is_retreating': number;
+  'location_id': number;
+  'location_type': string;
+  'max_hp': number;
+  'name': string;
+  'owner_id': number;
+  'transit_progress': number;
 }
 export interface SpeciesRow {
   'additional_pop_cost': number;
   'defense_cost': number;
   'description': string | null;
+  'detection_range': number;
   'gdp': number;
   'homeworld_name': string | null;
   'id': number;
@@ -56,6 +102,7 @@ export interface SpeciesRow {
   'planet_start_pop': number;
   'pop_growth': number;
   'research': number;
+  'ship_detection_range': number;
   'waste': number;
   'waste_cost': number;
 }

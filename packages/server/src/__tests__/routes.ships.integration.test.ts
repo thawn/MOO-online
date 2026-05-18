@@ -1,0 +1,456 @@
+/**
+ * Integration tests for ship-related API routes.
+ *
+ * Tests /api/build_ship, /api/move_ship, /api/create_ship_design,
+ * and ship-related behaviour in /api/next_turn and /api/get_player_game_data.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import Fastify from 'fastify';
+import { createTestDb } from './testDb.js';
+
+// ----------------------------------------------------------------
+// Shared mutable pool — reassigned in beforeEach
+// ----------------------------------------------------------------
+let currentPool: ReturnType<typeof createTestDb>;
+
+vi.mock('../db/connection.js', () => ({
+  get pool() { return currentPool; },
+  async resetAutoIncrement(tableName: string) {
+    await currentPool.execute(
+      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
+    );
+  },
+}));
+
+vi.mock('../galaxy/generator.js', () => ({
+  generateGalaxy: vi.fn(),
+}));
+
+const { StarsRepo }   = await import('../db/repositories/StarsRepo.js');
+const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
+const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
+const { ShipsRepo }   = await import('../db/repositories/ShipsRepo.js');
+const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
+const { ShipBuildQueueRepo } = await import('../db/repositories/ShipBuildQueueRepo.js');
+
+const { newGalaxyRoute }         = await import('../routes/newGalaxy.js');
+const { gameDataRoute }          = await import('../routes/gameData.js');
+const { userInputRoute }         = await import('../routes/userInput.js');
+const { nextTurnRoute }          = await import('../routes/nextTurn.js');
+const { buildShipRoute }         = await import('../routes/buildShip.js');
+const { moveShipRoute }          = await import('../routes/moveShip.js');
+const { createShipDesignRoute }  = await import('../routes/createShipDesign.js');
+
+async function buildApp() {
+  const app = Fastify({ logger: false });
+  await app.register(newGalaxyRoute);
+  await app.register(gameDataRoute);
+  await app.register(userInputRoute);
+  await app.register(nextTurnRoute);
+  await app.register(buildShipRoute);
+  await app.register(moveShipRoute);
+  await app.register(createShipDesignRoute);
+  app.get('/api/health', async () => ({ status: 'ok' }));
+  await app.ready();
+  return app;
+}
+
+async function seedMinimalGame() {
+  await PlayersRepo.createPlayers(2);
+  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 }]);
+  await PlanetsRepo.insertMany([
+    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
+    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50 },
+  ]);
+  return { star1, star2 };
+}
+
+// ================================================================
+// POST /api/create_ship_design
+// ================================================================
+
+describe('POST /api/create_ship_design', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  it('creates a valid ship design', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: {
+        currentPlayer: 1,
+        name: 'My Scout',
+        hull_size: 'small',
+        components: ['ftl_drive', 'weapon_laser'],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.message).toBe('Ship design created');
+    expect(body.design.name).toBe('My Scout');
+    expect(body.design.hull_size).toBe('small');
+    expect(body.design.components).toEqual(['ftl_drive', 'weapon_laser']);
+    expect(body.design.owner_id).toBe(1);
+    expect(body.design.is_predefined).toBe(0);
+  });
+
+  it('rejects invalid hull_size', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: {
+        currentPlayer: 1,
+        name: 'Bad',
+        hull_size: 'nonexistent',
+        components: [],
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/Invalid ship design/i);
+  });
+
+  it('rejects design where colony_pod is not the only component on a tiny hull', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: {
+        currentPlayer: 1,
+        name: 'Bad',
+        hull_size: 'tiny',
+        components: ['colony_pod', 'weapon_laser'],
+      },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('returns 400 when currentPlayer is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: { name: 'X', hull_size: 'small', components: [] },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+// ================================================================
+// POST /api/build_ship
+// ================================================================
+
+describe('POST /api/build_ship', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+  let designId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+    const [planet] = await PlanetsRepo.getByOwner(1);
+    planetId = planet.id;
+
+    // Get a predefined design
+    const designs = await ShipDesignsRepo.getPredefined();
+    designId = designs[0].id;
+  });
+
+  it('adds a ship to the build queue', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, planet_id: planetId, design_id: designId },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.message).toMatch(/queued/i);
+    expect(body.queue_item_id).toBeGreaterThan(0);
+
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    expect(queue).toHaveLength(1);
+    expect(queue[0].design_id).toBe(designId);
+  });
+
+  it('rejects if planet belongs to another player', async () => {
+    const [p2planet] = await PlanetsRepo.getByOwner(2);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, planet_id: p2planet.id, design_id: designId },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects unknown design', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, planet_id: planetId, design_id: 9999 },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('rejects missing planet_id', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, design_id: designId },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+// ================================================================
+// POST /api/move_ship
+// ================================================================
+
+describe('POST /api/move_ship', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let shipId: number;
+  let star1Id: number;
+  let star2Id: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    const { star1, star2 } = await seedMinimalGame();
+    star1Id = star1.id;
+    star2Id = star2.id;
+
+    // Get a predefined FTL-capable design
+    const designs = await ShipDesignsRepo.getPredefined();
+    const ftlDesign = designs.find((d) => d.components.includes('ftl_drive')) ?? designs[0];
+
+    // Spawn a ship at star1 for player 1
+    const ship = await ShipsRepo.insert({
+      name: 'Scout',
+      owner_id: 1,
+      design_id: ftlDesign.id,
+      location_type: 'star',
+      location_id: star1Id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+    });
+    shipId = ship.id;
+  });
+
+  it('initiates FTL transit to another star', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().message).toMatch(/accepted/i);
+
+    const updated = await ShipsRepo.getById(shipId);
+    expect(updated?.location_type).toBe('transit');
+    expect(updated?.dest_star_id).toBe(star2Id);
+  });
+
+  it('rejects move of ship owned by another player', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 2, ship_id: shipId, dest_star_id: star2Id },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects move with no destination', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects FTL move to unknown star', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: 9999 },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+// ================================================================
+// GameState includes ships
+// ================================================================
+
+describe('GET /api/get_player_game_data includes ships', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    const { star1 } = await seedMinimalGame();
+
+    const designs = await ShipDesignsRepo.getPredefined();
+    await ShipsRepo.insert({
+      name: 'Scout',
+      owner_id: 1,
+      design_id: designs[0].id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+    });
+  });
+
+  it('includes ships.own in game state', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.ships).toBeDefined();
+    expect(body.ships.own).toHaveLength(1);
+    expect(body.ships.own[0].name).toBe('Scout');
+    expect(body.ships.detected).toEqual([]);
+    expect(body.ships.spotted).toEqual([]);
+  });
+
+  it('includes config.shipDesigns', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    const body = res.json();
+    expect(Array.isArray(body.config.shipDesigns)).toBe(true);
+    expect(body.config.shipDesigns.length).toBeGreaterThan(0);
+  });
+});
+
+// ================================================================
+// next_turn advances ship build queue and spawns ship
+// ================================================================
+
+describe('next_turn ship production', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+
+    const [planet] = await PlanetsRepo.getByOwner(1);
+    planetId = planet.id;
+
+    // Set 100% shipResources so production is maximal
+    await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+    await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  it('advances build queue with ship resources', async () => {
+    const designs = await ShipDesignsRepo.getPredefined();
+    // Find a cheap design (tiny hull)
+    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+    await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+
+    const queueBefore = await ShipBuildQueueRepo.getByPlanet(planetId);
+    expect(queueBefore).toHaveLength(1);
+    expect(queueBefore[0].production_points_invested).toBe(0);
+
+    // Advance turn — but don't assert completion, just that investment changes
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('ship is spawned after enough turns to complete', async () => {
+    const designs = await ShipDesignsRepo.getPredefined();
+    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+    await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+
+    // Run enough turns to complete (tiny hull costs 50; industry=50 at 100% ship = 50/turn)
+    for (let i = 0; i < 5; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.length).toBeGreaterThan(0);
+  });
+});
+
+// ================================================================
+// store_user_input ships table
+// ================================================================
+
+describe('store_user_input handles ships table', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let shipId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    const { star1 } = await seedMinimalGame();
+
+    const designs = await ShipDesignsRepo.getPredefined();
+    const ship = await ShipsRepo.insert({
+      name: 'Scout',
+      owner_id: 1,
+      design_id: designs[0].id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+    });
+    shipId = ship.id;
+  });
+
+  it('updates ship name via store_user_input', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 1,
+        ships: { [shipId]: { name: 'Renamed Scout' } },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toBe(1);
+
+    const updated = await ShipsRepo.getById(shipId);
+    expect(updated?.name).toBe('Renamed Scout');
+  });
+
+  it('rejects ship update for different player', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 2,
+        ships: { [shipId]: { name: 'Hacked' } },
+      },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});

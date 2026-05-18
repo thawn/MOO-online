@@ -22,6 +22,8 @@ export const BASE_PLAYER: Player = {
   industry_cost: 10,
   waste_cost: 0.5,
   defense_cost: 1000,
+  detection_range: 0.05,
+  ship_detection_range: 0.01,
 };
 
 /** A medium terran planet with no special, no pollution, balanced sliders */

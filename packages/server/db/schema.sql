@@ -22,7 +22,9 @@ CREATE TABLE IF NOT EXISTS species (
   planet_size TEXT NOT NULL DEFAULT 'medium',
   planet_special TEXT DEFAULT 'none',
   planet_start_pop DOUBLE NOT NULL DEFAULT 2,
-  planet_start_industry DOUBLE NOT NULL DEFAULT 20
+  planet_start_industry DOUBLE NOT NULL DEFAULT 20,
+  detection_range DOUBLE NOT NULL DEFAULT 0.05,
+  ship_detection_range DOUBLE NOT NULL DEFAULT 0.01
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -40,7 +42,9 @@ CREATE TABLE IF NOT EXISTS players (
   additional_pop_cost DOUBLE NOT NULL DEFAULT 200,
   industry_cost DOUBLE NOT NULL DEFAULT 10,
   waste_cost DOUBLE NOT NULL DEFAULT 0.5,
-  defense_cost DOUBLE NOT NULL DEFAULT 1000
+  defense_cost DOUBLE NOT NULL DEFAULT 1000,
+  detection_range DOUBLE NOT NULL DEFAULT 0.05,
+  ship_detection_range DOUBLE NOT NULL DEFAULT 0.01
 );
 
 CREATE TABLE IF NOT EXISTS tech (
@@ -125,8 +129,67 @@ CREATE TABLE IF NOT EXISTS star_types (
   size_bonus INT NOT NULL
 );
 
-INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry) VALUES
-  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20);
+-- ── Ship hull sizes (static config) ─────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS ship_hull_sizes (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  slots INT NOT NULL,
+  base_cost INT NOT NULL,
+  base_hp INT NOT NULL
+);
+
+-- ── Ship components (static config) ──────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS ship_components (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  slot_cost INT NOT NULL,
+  production_cost INT NOT NULL,
+  min_hull_size TEXT,
+  effects TEXT NOT NULL DEFAULT '{}'
+);
+
+-- ── Ship designs (predefined + player custom) ─────────────────────────────────
+-- components: JSON array of component names, e.g. '["ftl_drive","weapon_laser"]'
+-- owner_id NULL = available to all players (predefined); non-null = player-custom
+CREATE TABLE IF NOT EXISTS ship_designs (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name TEXT NOT NULL,
+  hull_size TEXT NOT NULL,
+  components TEXT NOT NULL DEFAULT '[]',
+  is_predefined INT NOT NULL DEFAULT 1,
+  owner_id INT
+);
+
+-- ── Ships (runtime) ───────────────────────────────────────────────────────────
+-- location_type: 'star' | 'planet' | 'transit'
+-- location_id: star_id when at star, planet_id when at planet, origin_star_id when in transit
+-- transit_progress: 0.0–1.0; advances each turn during FTL travel
+CREATE TABLE IF NOT EXISTS ships (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  owner_id INT NOT NULL,
+  design_id INT NOT NULL,
+  name TEXT NOT NULL,
+  location_type TEXT NOT NULL DEFAULT 'star',
+  location_id INT NOT NULL,
+  dest_star_id INT,
+  transit_progress DOUBLE NOT NULL DEFAULT 0,
+  hp INT NOT NULL,
+  max_hp INT NOT NULL,
+  is_retreating INT NOT NULL DEFAULT 0
+);
+
+-- ── Ship build queue (runtime) ────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS ship_build_queue (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  planet_id INT NOT NULL,
+  design_id INT NOT NULL,
+  production_points_invested DOUBLE NOT NULL DEFAULT 0,
+  position INT NOT NULL DEFAULT 0
+);
+
+-- ── Add detection columns to species and players ──────────────────────────────
+INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range) VALUES
+  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01);
 
 INSERT IGNORE INTO planet_sizes (size, population) VALUES
   ('tiny', 6),
@@ -236,3 +299,30 @@ INSERT IGNORE INTO star_names (name) VALUES
   ('Xuange'),('Yed Posterior'),('Yed Prior'),('Yildun'),('Zaniah'),
   ('Zaurak'),('Zavijava'),('Zhang'),('Zibal'),('Zosma'),
   ('Zubenelgenubi'),('Zubenelhakrabi'),('Zubeneschamali');
+
+INSERT IGNORE INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
+  ('tiny',     2,   50,  10),
+  ('small',    4,  100,  20),
+  ('medium',   8,  200,  40),
+  ('large',   16,  400,  80),
+  ('huge',    32,  800, 160),
+  ('gigantic', 64, 1600, 320);
+
+-- effects stored as JSON object, e.g. {"attack":2} or {"hp_bonus":20}
+INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
+  ('ftl_drive',      2,  50, 'small',  '{"ftl":true}'),
+  ('colony_base',    6, 150, 'medium', '{"colonize":true,"pop":0.1,"factories":0.2}'),
+  ('colony_pod',     2,  30, 'tiny',   '{"transport_pop":0.1}'),
+  ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
+  ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
+
+-- Predefined ship designs (owner_id NULL = available to all)
+INSERT IGNORE INTO ship_designs (name, hull_size, components, is_predefined, owner_id) VALUES
+  ('Scout',           'tiny',     '[]',                                                    1, NULL),
+  ('Colony Pod Ship', 'tiny',     '["colony_pod"]',                                        1, NULL),
+  ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]',                          1, NULL),
+  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',           1, NULL),
+  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]',                           1, NULL),
+  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]',                         1, NULL),
+  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]', 1, NULL),
+  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]', 1, NULL);
