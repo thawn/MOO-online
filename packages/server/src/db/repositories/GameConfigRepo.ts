@@ -1,5 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import type { PlanetSpecialBonus } from '@mooo/shared';
+import type { PlanetSpecialBonus, StarTypeConfig } from '@mooo/shared';
 import type { ShipHullSize, ShipComponent, ComponentEffects } from '@mooo/shared';
 import { pool } from '../connection.js';
 import type {
@@ -56,9 +56,16 @@ export const GameConfigRepo = {
 
   async getPlanetSpecialBonuses(): Promise<PlanetSpecialBonus[]> {
     const [rows] = await pool.execute<Array<PlanetSpecialBonus & RowDataPacket>>(
-      `SELECT special, bonus_factor, applied_to
-       FROM planet_specials
-       WHERE special != 'none'`,
+      `SELECT special, bonus_factor, applied_to, description
+        FROM planet_specials`,
+    );
+    return rows;
+  },
+
+  async getStarTypeConfigs(): Promise<StarTypeConfig[]> {
+    const [rows] = await pool.execute<Array<StarTypeConfig & RowDataPacket>>(
+      `SELECT type, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus, description
+        FROM star_types`,
     );
     return rows;
   },

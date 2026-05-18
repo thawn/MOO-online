@@ -36,6 +36,14 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
     'researchResources',
   ];
 
+  const PLANET_SIZE_CLASS: Record<string, string> = {
+    tiny: 'planet-image-tiny',
+    small: 'planet-image-small',
+    medium: 'planet-image-medium',
+    large: 'planet-image-large',
+    huge: 'planet-image-huge',
+  };
+
   const SLIDER_LABELS: Record<SliderKey, string> = {
     shipResources:     'Ships',
     defenseResources:  'Defense',
@@ -190,12 +198,22 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
 <div class="planet-panel">
   <h2 class="planet-name">{planet.name}</h2>
 
-  <div class="planet-meta">
-    <span class="tag">{planet.size}</span>
-    <span class="tag">{planet.environment}</span>
-    {#if planet.special !== 'none'}
-      <span class="tag special">{planet.special}</span>
-    {/if}
+  <div class="planet-header-row">
+    <img
+      class="planet-image {PLANET_SIZE_CLASS[planet.size] ?? 'planet-image-medium'}"
+      src="/images/planets/{planet.environment}.jpg"
+      alt="{planet.environment} {planet.size} planet"
+    />
+    <div class="planet-meta">
+      <span class="tag">{planet.size}</span>
+      <span class="tag">{planet.environment}</span>
+      {#if planet.special !== 'none'}
+        {#each planet.special.split(',').map((s) => s.trim()) as singleSpecial}
+          {@const spInfo = planetSpecials.find((s) => s.special === singleSpecial)}
+          <span class="tag special" title={spInfo?.description ?? singleSpecial}>{singleSpecial}</span>
+        {/each}
+      {/if}
+    </div>
   </div>
 
   <div class="stats-grid">
@@ -289,11 +307,49 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
     color: #e6edf3;
   }
 
+  .planet-header-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .planet-image {
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #30363d;
+  }
+
+  .planet-image-tiny {
+    width: 48px;
+    height: 48px;
+  }
+
+  .planet-image-small {
+    width: 56px;
+    height: 56px;
+  }
+
+  .planet-image-medium {
+    width: 64px;
+    height: 64px;
+  }
+
+  .planet-image-large {
+    width: 72px;
+    height: 72px;
+  }
+
+  .planet-image-huge {
+    width: 88px;
+    height: 88px;
+  }
+
   .planet-meta {
     display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.75rem;
+    flex-direction: column;
+    gap: 0.3rem;
   }
 
   .tag {

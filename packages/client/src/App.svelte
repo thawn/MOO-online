@@ -18,6 +18,7 @@
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
+  import StarPanel from './lib/StarPanel.svelte';
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import type { PlanetWithStats, Ship } from '@mooo/shared';
@@ -239,6 +240,16 @@
     }
   }
 
+  function getPlanetSizeClass(size: string): string {
+    const map: Record<string, string> = {
+      tiny: 'planet-image-tiny',
+      small: 'planet-image-small',
+      large: 'planet-image-large',
+      huge: 'planet-image-huge',
+    };
+    return map[size] ?? 'planet-image-medium';
+  }
+
   /**
    * Colonize an unowned planet using the colony ship at this star.
    */
@@ -387,17 +398,11 @@
 
       <aside class="sidebar">
         {#if selectedStarData !== null}
-          <div class="star-info">
-            <img
-              class="star-image"
-              src="/images/stars/{selectedStarData.type}.jpg"
-              alt="{selectedStarData.type} star"
-            />
-            <div class="star-details">
-              <h2 class="star-name">{selectedStarData.name}</h2>
-              <span class="star-type">{selectedStarData.type}</span>
-            </div>
-          </div>
+          <StarPanel
+            star={selectedStarData}
+            starTypeConfig={$gameConfig.starTypes}
+            isExplored={starPlanets.length > 0}
+          />
         {/if}
 
         {#if selectedStar !== null && starPlanets.length > 0}
@@ -425,8 +430,24 @@
             />
             {:else if selectedPlanet}
             <div class="unowned-planet">
-              <strong>{selectedPlanet.name}</strong>
-              <p>{selectedPlanet.size} · {selectedPlanet.environment}</p>
+              <h2 class="unowned-planet-name">{selectedPlanet.name}</h2>
+              <div class="unowned-planet-header">
+                <img
+                  class="unowned-planet-image {getPlanetSizeClass(selectedPlanet.size)}"
+                  src="/images/planets/{selectedPlanet.environment}.jpg"
+                  alt="{selectedPlanet.environment} {selectedPlanet.size} planet"
+                />
+                <div class="unowned-planet-meta">
+                  <span class="tag">{selectedPlanet.size}</span>
+                  <span class="tag">{selectedPlanet.environment}</span>
+                  {#if selectedPlanet.special !== 'none'}
+                    {#each selectedPlanet.special.split(',').map((s) => s.trim()) as selSpecial}
+                      {@const selSpecialInfo = $gameConfig.planetSpecials.find((s) => s.special === selSpecial)}
+                      <span class="tag special" title={selSpecialInfo?.description ?? selSpecial}>{selSpecial}</span>
+                    {/each}
+                  {/if}
+                </div>
+              </div>
               {#if selectedPlanet.max_pop != null}
                 <p class="unowned-stat">Max Pop: {selectedPlanet.max_pop.toFixed(1)}</p>
               {/if}
@@ -843,6 +864,70 @@
     background: #0d1117;
     border: 1px solid #30363d;
     border-radius: 4px;
+  }
+
+  .unowned-planet-name {
+    margin: 0 0 0.5rem;
+    font-size: 1.1rem;
+    color: #e6edf3;
+  }
+
+  .unowned-planet-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .unowned-planet-image {
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #30363d;
+  }
+
+  .unowned-planet-image.planet-image-tiny {
+    width: 48px;
+    height: 48px;
+  }
+
+  .unowned-planet-image.planet-image-small {
+    width: 56px;
+    height: 56px;
+  }
+
+  .unowned-planet-image.planet-image-medium {
+    width: 64px;
+    height: 64px;
+  }
+
+  .unowned-planet-image.planet-image-large {
+    width: 72px;
+    height: 72px;
+  }
+
+  .unowned-planet-image.planet-image-huge {
+    width: 88px;
+    height: 88px;
+  }
+
+  .unowned-planet-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .tag {
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  .tag.special {
+    border-color: #d29922;
+    color: #d29922;
   }
 
   .unowned-label {

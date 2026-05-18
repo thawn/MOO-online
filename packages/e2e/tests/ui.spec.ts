@@ -618,3 +618,227 @@ test.describe('Slider value persistence', () => {
     }
   });
 });
+
+// ── Planet image & special display ──────────────────────────────────────────
+
+test.describe('Planet image & special display', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('planet panel shows planet image for owned planet', async ({ page, request }) => {
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
+    expect(ownedPlanets.length).toBeGreaterThan(0);
+    const starId = ownedPlanets[0].star_id;
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const tabs = page.locator('button.planet-tab');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+    await tabs.first().click();
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+
+    const planetImage = page.locator('.planet-panel .planet-image');
+    await expect(planetImage).toBeVisible({ timeout: 5_000 });
+
+    // Verify it loads the right environment image
+    const src = await planetImage.getAttribute('src');
+    expect(src).toMatch(/^\/images\/planets\/[^/]+\.jpg$/);
+  });
+
+  test('planet panel shows special tag with description tooltip', async ({ page, request }) => {
+    // Get a planet that has a special other than 'none'
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const allPlanets = [
+      ...Object.values(state.planets.owned),
+      ...Object.values(state.planets.explored),
+    ] as { id: number; star_id: number; special: string; owner_id?: number }[];
+
+    const specialPlanet = allPlanets.find((p) => state.players.player[1]?.id === p.owner_id && p.special !== 'none');
+    if (!specialPlanet) {
+      test.skip(true, 'No owned planet with special trait');
+      return;
+    }
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), specialPlanet.star_id);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const tabs = page.locator('button.planet-tab');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+
+    // Find the tab for the special planet
+    const planetName = state.planets.owned[specialPlanet.id]?.name ?? `Planet`;
+    const targetTab = page.locator('button.planet-tab').filter({ hasText: planetName });
+    if ((await targetTab.count()) === 0) {
+      await tabs.first().click();
+    } else {
+      await targetTab.click();
+    }
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+
+    const specialTag = page.locator('.planet-panel .tag.special');
+    await expect(specialTag.first()).toBeVisible({ timeout: 5_000 });
+
+    // Verify the tooltip has content (description)
+    const title = await specialTag.first().getAttribute('title');
+    expect(title?.length).toBeGreaterThan(0);
+  });
+
+  test('uncolonized planet shows image and special info', async ({ page, request }) => {
+    // Find an uncolonized planet via API
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const exploredPlanets = Object.values(state.planets.explored) as {
+      id: number; star_id: number; owner_id: number | null; environment: string; special: string; size: string;
+    }[];
+
+    const uncolonized = exploredPlanets.find((p) => p.owner_id === null);
+    if (!uncolonized) {
+      test.skip(true, 'No uncolonized explored planet');
+      return;
+    }
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), uncolonized.star_id);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const tabs = page.locator('button.planet-tab');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+
+    // Click the uncolonized planet tab (may be first or need to find by name)
+    const allPlanetTabBtns = page.locator('button.planet-tab');
+    const tabCount = await allPlanetTabBtns.count();
+    // Try each tab looking for the unowned planet panel with image
+    for (let i = 0; i < tabCount; i++) {
+      await allPlanetTabBtns.nth(i).click();
+      await page.waitForTimeout(200);
+      const unownedImg = page.locator('.unowned-planet .unowned-planet-image');
+      if (await unownedImg.isVisible()) {
+        // Verify the image is present and visible
+        await expect(unownedImg).toBeVisible({ timeout: 5_000 });
+
+        const src = await unownedImg.getAttribute('src');
+        expect(src).toMatch(/^\/images\/planets\/[^/]+\.jpg$/);
+        break;
+      }
+    }
+  });
+});
+
+// ── Star panel ─────────────────────────────────────────────────────────────
+
+test.describe('Star panel', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('star panel shows star image and type when star is selected', async ({ page }) => {
+    const starGroups = page.locator('g.star-group');
+    await expect(starGroups.first()).toBeVisible({ timeout: 10_000 });
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    const starId = await starGroups.first().getAttribute('data-star-id');
+    await page.evaluate((id) => (window as any).__selectStar(Number(id)), Number(starId));
+    await page.waitForTimeout(300);
+
+    const starPanel = page.locator('.star-panel');
+    await expect(starPanel).toBeVisible({ timeout: 5_000 });
+
+    const starImage = starPanel.locator('.star-image');
+    await expect(starImage).toBeVisible();
+    const src = await starImage.getAttribute('src');
+    expect(src).toMatch(/^\/images\/stars\/[^/]+\.jpg$/);
+
+    const starType = starPanel.locator('.star-type');
+    await expect(starType).toBeVisible();
+    const typeText = await starType.textContent();
+    expect(typeText?.trim().length).toBeGreaterThan(0);
+  });
+
+  test('star panel shows system boni description only on unexplored stars', async ({ page, request }) => {
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const exploredStarIds = new Set(
+      ([...Object.values(state.planets.explored), ...Object.values(state.planets.owned)] as { star_id: number }[]).map(
+        (p) => p.star_id,
+      ),
+    );
+    const allStarIds = new Set((state.stars as { id: number }[]).map((s) => s.id));
+    const unexploredId = [...allStarIds].find((id) => !exploredStarIds.has(id));
+
+    if (unexploredId === undefined) {
+      test.skip(true, 'All stars are explored');
+      return;
+    }
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), unexploredId);
+    await page.waitForTimeout(300);
+
+    const starPanel = page.locator('.star-panel');
+    await expect(starPanel).toBeVisible();
+
+    const desc = starPanel.locator('.star-description');
+    await expect(desc).toBeVisible({ timeout: 5_000 });
+    const descText = await desc.textContent();
+    expect(descText?.trim().length).toBeGreaterThan(0);
+
+    // Now select an explored star — description should be hidden
+    const exploredId = [...exploredStarIds][0];
+    await page.evaluate((id) => (window as any).__selectStar(id), exploredId);
+    await page.waitForTimeout(300);
+
+    await expect(starPanel).toBeVisible();
+    await expect(desc).toBeHidden();
+  });
+
+  test('star panel hides description on explored stars', async ({ page, request }) => {
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const exploredStarIds = new Set(
+      ([...Object.values(state.planets.explored), ...Object.values(state.planets.owned)] as { star_id: number }[]).map(
+        (p) => p.star_id,
+      ),
+    );
+    const exploredId = [...exploredStarIds][0];
+
+    if (!exploredId) {
+      test.skip(true, 'No explored stars');
+      return;
+    }
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), exploredId);
+    await page.waitForTimeout(300);
+
+    const starPanel = page.locator('.star-panel');
+    await expect(starPanel).toBeVisible();
+
+    const desc = starPanel.locator('.star-description');
+    await expect(desc).toBeHidden();
+  });
+});

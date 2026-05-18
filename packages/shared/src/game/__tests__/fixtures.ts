@@ -63,13 +63,13 @@ export function player(overrides: Partial<Player> = {}): Player {
 }
 
 export const DEFAULT_PLANET_SPECIALS: PlanetSpecialBonus[] = [
-  { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'industry' },
-  { special: 'poor', bonus_factor: 0.66, applied_to: 'industry' },
-  { special: 'rich', bonus_factor: 2, applied_to: 'industry' },
-  { special: 'ultra-rich', bonus_factor: 3, applied_to: 'industry' },
-  { special: 'artifacts', bonus_factor: 2, applied_to: 'research' },
-  { special: 'orion', bonus_factor: 4, applied_to: 'research' },
-  { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth' },
-  { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth' },
-  { special: 'gaia', bonus_factor: 2, applied_to: 'pop_growth' },
+  { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'industry', description: '' },
+  { special: 'poor', bonus_factor: 0.66, applied_to: 'industry', description: '' },
+  { special: 'rich', bonus_factor: 2, applied_to: 'industry', description: '' },
+  { special: 'ultra-rich', bonus_factor: 3, applied_to: 'industry', description: '' },
+  { special: 'artifacts', bonus_factor: 2, applied_to: 'research', description: '' },
+  { special: 'orion', bonus_factor: 4, applied_to: 'research', description: '' },
+  { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth', description: '' },
+  { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth', description: '' },
+  { special: 'gaia', bonus_factor: 2, applied_to: 'pop_growth', description: '' },
 ];

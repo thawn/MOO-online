@@ -104,7 +104,8 @@ CREATE TABLE IF NOT EXISTS planet_specials (
   special TEXT NOT NULL UNIQUE,
   bonus_factor DOUBLE NOT NULL,
   applied_to TEXT NOT NULL,
-  prob_cutoff INT NOT NULL
+  prob_cutoff INT NOT NULL,
+  description TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS stars (
@@ -130,7 +131,8 @@ CREATE TABLE IF NOT EXISTS star_types (
   pop_growth_bonus INT NOT NULL,
   research_bonus INT NOT NULL,
   environment_bonus INT NOT NULL,
-  size_bonus INT NOT NULL
+  size_bonus INT NOT NULL,
+  description TEXT NOT NULL DEFAULT ''
 );
 
 -- ── Ship hull sizes (static config) ─────────────────────────────────────────
@@ -228,27 +230,27 @@ INSERT IGNORE INTO planet_environments (environment, population_factor) VALUES
   ('terran',   1.2),
   ('gaia',     1.5);
 
-INSERT IGNORE INTO planet_specials (special, bonus_factor, applied_to, prob_cutoff) VALUES
-  ('none',       1,    'industry',   100),
-  ('ultra-poor', 0.33, 'industry',   3),
-  ('poor',       0.66, 'industry',   6),
-  ('rich',       2,    'industry',   93),
-  ('ultra-rich', 3,    'industry',   96),
-  ('artifacts',  2,    'research',   97),
-  ('orion',      4,    'research',   100),
-  ('hostile',    0.5,  'pop_growth', 6),
-  ('fertile',    1.5,  'pop_growth', 97),
-  ('gaia',       2,    'pop_growth', 100);
+INSERT IGNORE INTO planet_specials (special, bonus_factor, applied_to, prob_cutoff, description) VALUES
+  ('none',          1,    'industry',   100, 'No special traits.'),
+  ('ultra-poor',    0.33, 'industry',   3, 'Ultra-poor: Industry output reduced to 33%.'),
+  ('poor',          0.66, 'industry',   6, 'Poor: Industry output reduced to 66%.'),
+  ('rich',          2,    'industry',   93, 'Rich: Industry output doubled (+100%).'),
+  ('ultra-rich',    3,    'industry',   96, 'Ultra-rich: Industry output tripled (+200%).'),
+  ('artifacts',     2,    'research',   97, 'Artifacts: Research output doubled (+100%).'),
+  ('orion',         4,    'research',   100, 'Orion: Research output quadrupled (+300%).'),
+  ('hostile',       0.5,  'pop_growth', 6, 'Hostile: Population growth halved (-50%).'),
+  ('fertile',       1.5,  'pop_growth', 97, 'Fertile: Population growth increased by 50%.'),
+  ('gaia',          2,    'pop_growth', 100, 'Gaia: Population growth doubled (+100%).');
 
-INSERT IGNORE INTO star_types (type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus) VALUES
-  ('red-dwarf', 28, 30, 15, -10,    5,   0,  -5, -10),
-  ('red',       25, 27, 20,  -5,    5,   0,   0,  -5),
-  ('orange',    20, 22, 18,  -2,    7,   0,  10,   0),
-  ('yellow',    17, 17, 15,   0,   10,   5,  15,   5),
-  ('white',     15, 10, 20,   5,    0,   0,   5,  10),
-  ('blue',      10,  5, 15,  10,  -10,   0, -10,  15),
-  ('neutron',    3,  5,  2,  30, -100,  50, -40, -25),
-  ('blackhole',  2,  4,  1,  50, -100,  80, -80, -50);
+INSERT IGNORE INTO star_types (type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus, description) VALUES
+  ('red-dwarf', 28, 30, 15, -10,    5,   0,  -5, -10, 'Red dwarf: Common and stable. Planets tend to be smaller with harsher environments, but population growth is slightly favored.'),
+  ('red',       25, 27, 20,  -5,    5,   0,   0,  -5, 'Red: Very common. Slightly smaller planets with modestly harsher environments. Population growth is mildly favored.'),
+  ('orange',    20, 22, 18,  -2,    7,   0,  10,   0, 'Orange: Fairly common. Mild environment bonus, making favorable climates somewhat more likely. Population growth is moderately helped.'),
+  ('yellow',    17, 17, 15,   0,   10,   5,  15,   5, 'Yellow: Average star. Balanced bonuses — larger planets and favorable environments are somewhat more likely. Population and research are mildy boosted.'),
+  ('white',     15, 10, 20,   5,    0,   0,   5,  10, 'White: More common in young galaxies. Larger planets and slightly better environments are favored. Industry on planets receives a mild boost.'),
+  ('blue',      10,  5, 15,  10,  -10,   0, -10,  15, 'Blue: Hot and young. Significantly larger planets with harsh environments. Industry is strong but population struggles.'),
+  ('neutron',    3,  5,  2,  30, -100,  50, -40, -25, 'Neutron: Rare and extreme. Massive industry and research bonuses, but population can barely survive. Very small planets with hostile environments.'),
+  ('blackhole',  2,  4,  1,  50, -100,  80, -80, -50, 'Black hole: The rarest and most extreme. Huge industry and research potential, but life cannot endure — population growth is nearly impossible. Tiny planets with the harshest environments.');
 
 INSERT IGNORE INTO star_names (name) VALUES
   ('Acamar'),('Achernar'),('Achird'),('Acrab'),('Acrux'),

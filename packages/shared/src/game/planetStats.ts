@@ -7,6 +7,7 @@ export interface PlanetSpecialBonus {
   special: string;
   bonus_factor: number;
   applied_to: PlanetSpecialAppliedTo;
+  description: string;
 }
 
 /**
