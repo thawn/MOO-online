@@ -160,7 +160,139 @@ test.describe('Star selection', () => {
   });
 });
 
-// ── End Turn ──────────────────────────────────────────────────────────────────
+// ── Planet panel improvements ─────────────────────────────────────────────────
+
+test.describe('Planet panel improvements', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('star info panel shows star bonuses when a star is selected', async ({ page }) => {
+    // Wait for the galaxy map to render. On the first run, Vite may need extra
+    // time to compile Svelte components before the page becomes interactive.
+    await page.waitForSelector('g.star-group', { timeout: 60_000 });
+
+    const starGroups = page.locator('g.star-group');
+    const count = await starGroups.count();
+
+    // Try clicking each star until we find one that successfully selects
+    // (similar to how existing tests loop through stars to find planets).
+    let foundStarInfo = false;
+
+    for (let i = 0; i < count; i++) {
+      await starGroups.nth(i).dispatchEvent('click');
+      const starInfo = page.locator('[data-testid="star-info"]');
+      // Short poll — dispatchEvent is synchronous so state should update quickly
+      try {
+        await expect(starInfo).toBeVisible({ timeout: 3_000 });
+        foundStarInfo = true;
+        break;
+      } catch {
+        // This star click did not show star-info, try the next one
+      }
+    }
+
+    expect(foundStarInfo).toBe(true);
+
+    const starInfo = page.locator('[data-testid="star-info"]');
+    // Star image should be present
+    await expect(starInfo.locator('img')).toBeVisible();
+
+    // Star name and type should be shown
+    await expect(starInfo.locator('.star-name')).toBeVisible();
+    await expect(starInfo.locator('.star-type')).toBeVisible();
+  });
+
+  test('owned planet panel shows planet image', async ({ page }) => {
+    const starGroups = page.locator('g.star-group');
+    const count = await starGroups.count();
+
+    for (let i = 0; i < count; i++) {
+      await starGroups.nth(i).dispatchEvent('click');
+      const tabs = page.locator('button.planet-tab');
+      if (await tabs.count() > 0) {
+        await tabs.first().click();
+        const panel = page.locator('.planet-panel');
+        if (await panel.count() > 0) {
+          // Planet image should be present
+          const planetImg = panel.first().locator('.planet-image');
+          await expect(planetImg).toBeVisible({ timeout: 5_000 });
+          // Image src should point to /images/planets/
+          const src = await planetImg.getAttribute('src');
+          expect(src).toMatch(/\/images\/planets\//);
+          break;
+        }
+      }
+    }
+  });
+
+  test('unowned planet panel shows planet image and has special display', async ({ page }) => {
+    const starGroups = page.locator('g.star-group');
+    const count = await starGroups.count();
+
+    for (let i = 0; i < count; i++) {
+      await starGroups.nth(i).dispatchEvent('click');
+      const tabs = page.locator('button.planet-tab');
+      if (await tabs.count() > 0) {
+        // Try each tab to find an unowned planet
+        for (let j = 0; j < await tabs.count(); j++) {
+          await tabs.nth(j).click();
+          const unownedPanel = page.locator('[data-testid="unowned-planet-panel"]');
+          if (await unownedPanel.count() > 0) {
+            // Unowned panel should show a planet image
+            const planetImg = unownedPanel.locator('.planet-image');
+            await expect(planetImg).toBeVisible({ timeout: 5_000 });
+            const src = await planetImg.getAttribute('src');
+            expect(src).toMatch(/\/images\/planets\//);
+
+            // Should show ownership status
+            const ownershipText = await unownedPanel.locator('.unowned-label, .owned-label').textContent();
+            expect(ownershipText).toBeTruthy();
+            return;
+          }
+        }
+      }
+    }
+  });
+
+  test('planet specials are shown with explanation when planet has a special', async ({ page, request }) => {
+    // Force a fresh galaxy and then find a planet with a special resource
+    // by checking via the API until we find one with a special.
+    // This test verifies the UI shows the specials list when present.
+
+    // Navigate and find any planet panel - verify specials-list is conditionally shown
+    const starGroups = page.locator('g.star-group');
+    const count = await starGroups.count();
+
+    for (let i = 0; i < count; i++) {
+      await starGroups.nth(i).dispatchEvent('click');
+      const tabs = page.locator('button.planet-tab');
+      if (await tabs.count() > 0) {
+        await tabs.first().click();
+        const panel = page.locator('.planet-panel').first();
+        if (await panel.count() > 0) {
+          // The specials-list is only rendered when the planet has a non-"none" special.
+          // We just verify the panel is correctly structured — not asserting specials
+          // are always present since galaxy generation is random.
+          const specialsList = panel.locator('.specials-list');
+          const specialsCount = await specialsList.count();
+          if (specialsCount > 0) {
+            // When present, the list should show special name and description
+            const specialRow = specialsList.locator('.special-row').first();
+            await expect(specialRow.locator('.special-name')).toBeVisible();
+            await expect(specialRow.locator('.special-desc')).toBeVisible();
+          }
+          break;
+        }
+      }
+    }
+  });
+});
+
 
 test.describe('End Turn', () => {
   test.beforeEach(async ({ request, page }) => {

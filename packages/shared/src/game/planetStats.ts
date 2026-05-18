@@ -9,6 +9,23 @@ export interface PlanetSpecialBonus {
   applied_to: PlanetSpecialAppliedTo;
 }
 
+const APPLIED_TO_LABEL: Record<PlanetSpecialAppliedTo, string> = {
+  industry:   'Industry',
+  research:   'Research',
+  pop_growth: 'Pop. growth',
+};
+
+/**
+ * Build a human-readable description of a planet special bonus.
+ *
+ * @param bonus - The planet special bonus record.
+ * @returns A short description string, e.g. "Industry ×2" or "Pop. growth ×0.5".
+ */
+export function planetSpecialDescription(bonus: PlanetSpecialBonus): string {
+  const label = APPLIED_TO_LABEL[bonus.applied_to] ?? bonus.applied_to;
+  return `${label} ×${bonus.bonus_factor}`;
+}
+
 /**
  * Calculate the current stats for a planet.
  * Pure function — no DB access, no side effects.

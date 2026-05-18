@@ -14,6 +14,7 @@
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
+  import UnownedPlanetPanel from './lib/UnownedPlanetPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import type { PlanetWithStats } from '@mooo/shared';
 
@@ -240,7 +241,8 @@
 
       <aside class="sidebar">
         {#if selectedStarData !== null}
-          <div class="star-info">
+          {@const starBonus = $gameConfig.starTypes[selectedStarData.type]}
+          <div class="star-info" data-testid="star-info">
             <img
               class="star-image"
               src="/images/stars/{selectedStarData.type}.jpg"
@@ -249,6 +251,25 @@
             <div class="star-details">
               <h2 class="star-name">{selectedStarData.name}</h2>
               <span class="star-type">{selectedStarData.type}</span>
+              {#if starBonus}
+                <div class="star-bonuses">
+                  {#if starBonus.industry_bonus !== 0}
+                    <span class="star-bonus" class:positive={starBonus.industry_bonus > 0} class:negative={starBonus.industry_bonus < 0}>
+                      Ind {starBonus.industry_bonus > 0 ? '+' : ''}{starBonus.industry_bonus}%
+                    </span>
+                  {/if}
+                  {#if starBonus.pop_growth_bonus !== 0}
+                    <span class="star-bonus" class:positive={starBonus.pop_growth_bonus > 0} class:negative={starBonus.pop_growth_bonus < 0}>
+                      Pop {starBonus.pop_growth_bonus > 0 ? '+' : ''}{starBonus.pop_growth_bonus}%
+                    </span>
+                  {/if}
+                  {#if starBonus.research_bonus !== 0}
+                    <span class="star-bonus" class:positive={starBonus.research_bonus > 0} class:negative={starBonus.research_bonus < 0}>
+                      Res {starBonus.research_bonus > 0 ? '+' : ''}{starBonus.research_bonus}%
+                    </span>
+                  {/if}
+                </div>
+              {/if}
             </div>
           </div>
         {/if}
@@ -274,16 +295,11 @@
               planetSpecials={$gameConfig.planetSpecials}
             />
           {:else if selectedPlanet}
-            <div class="unowned-planet">
-              <strong>{selectedPlanet.name}</strong>
-              <p>{selectedPlanet.size} · {selectedPlanet.environment}</p>
-              {#if selectedPlanet.owner_id === null}
-                <p class="unowned-label">Uncolonized</p>
-              {:else}
-                {@const owner = $opponents.find((o) => o.id === selectedPlanet?.owner_id)}
-                <p class="unowned-label">{owner ? `Owned by ${owner.name}` : `Owned by Player ${selectedPlanet.owner_id}`}</p>
-              {/if}
-            </div>
+            <UnownedPlanetPanel
+              planet={selectedPlanet}
+              planetSpecials={$gameConfig.planetSpecials}
+              opponents={$opponents}
+            />
           {/if}
         {:else if selectedStar !== null}
           <p class="no-planets">No planets in this system.</p>
@@ -611,6 +627,31 @@
     font-size: 0.75rem;
     color: #8b949e;
     text-transform: capitalize;
+  }
+
+  .star-bonuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+  }
+
+  .star-bonus {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 3px;
+    background: #161b22;
+    border: 1px solid #30363d;
+  }
+
+  .star-bonus.positive {
+    color: #3fb950;
+    border-color: #3fb950;
+  }
+
+  .star-bonus.negative {
+    color: #f85149;
+    border-color: #f85149;
   }
 
   .unowned-planet {

@@ -10,13 +10,14 @@ import type { GameStateResponse, Planet, Player, PlanetWithStats } from '@mooo/s
  * Computes planet stats on the fly — never reads/writes a stats column.
  */
 export async function buildGameStateResponse(currentPlayerId: number): Promise<GameStateResponse> {
-  const [stars, playerData, ownedPlanets, exploredPlanets, planetSpecials, species] = await Promise.all([
+  const [stars, playerData, ownedPlanets, exploredPlanets, planetSpecials, species, starTypeRows] = await Promise.all([
     StarsRepo.getAll(),
     PlayersRepo.getKnownDataFor(currentPlayerId),
     PlanetsRepo.getByOwner(currentPlayerId),
     PlanetsRepo.getNotOwnedBy(currentPlayerId),
     GameConfigRepo.getPlanetSpecialBonuses(),
     GameConfigRepo.listSpeciesNames(),
+    GameConfigRepo.getStarTypes(),
   ]);
 
   // We need the current player's data to compute stats
@@ -38,6 +39,16 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     };
   }
 
+  // Extract only the display-relevant bonus fields for the client
+  const starTypes: GameStateResponse['config']['starTypes'] = {};
+  for (const [type, data] of Object.entries(starTypeRows)) {
+    starTypes[type] = {
+      industry_bonus: data.industry_bonus,
+      pop_growth_bonus: data.pop_growth_bonus,
+      research_bonus: data.research_bonus,
+    };
+  }
+
   return {
     message: 'success',
     stars,
@@ -49,6 +60,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     config: {
       species,
       planetSpecials,
+      starTypes,
     },
   };
 }

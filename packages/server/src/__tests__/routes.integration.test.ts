@@ -141,6 +141,24 @@ describe('POST /api/get_player_game_data', () => {
     expect((planet.stats as Record<string, unknown>).current_gdp).toBeGreaterThan(0);
   });
 
+  it('response config includes starTypes with bonus data', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.config).toHaveProperty('starTypes');
+    expect(typeof body.config.starTypes).toBe('object');
+    // yellow star seeded in beforeEach should have bonus data
+    expect(body.config.starTypes).toHaveProperty('yellow');
+    const yellow = body.config.starTypes.yellow as Record<string, unknown>;
+    expect(yellow).toHaveProperty('industry_bonus');
+    expect(yellow).toHaveProperty('pop_growth_bonus');
+    expect(yellow).toHaveProperty('research_bonus');
+  });
+
   it('planets.owned and planets.explored are keyed by planet id', async () => {
     const res = await app.inject({
       method: 'POST',

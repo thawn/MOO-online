@@ -123,6 +123,25 @@ test.describe('POST /api/get_player_game_data', () => {
     // Server returns 500 when the player is not found
     expect(res.status()).toBe(500);
   });
+
+  test('config includes starTypes with bonus data for each star type', async ({ request }) => {
+    const res = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.config).toHaveProperty('starTypes');
+    const starTypes = body.config.starTypes as Record<string, unknown>;
+    expect(typeof starTypes).toBe('object');
+    // Should have entries for common star types
+    const types = Object.keys(starTypes);
+    expect(types.length).toBeGreaterThan(0);
+    // Each entry should have the three bonus fields
+    const firstEntry = Object.values(starTypes)[0] as Record<string, unknown>;
+    expect(firstEntry).toHaveProperty('industry_bonus');
+    expect(firstEntry).toHaveProperty('pop_growth_bonus');
+    expect(firstEntry).toHaveProperty('research_bonus');
+  });
 });
 
 // ── POST /api/store_user_input ────────────────────────────────────────────────

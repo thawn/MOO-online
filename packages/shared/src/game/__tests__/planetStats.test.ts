@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePlanetStats, computeMinEcoPct } from '../planetStats.js';
+import { calculatePlanetStats, computeMinEcoPct, planetSpecialDescription } from '../planetStats.js';
 import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet, player } from './fixtures.js';
 
 describe('calculatePlanetStats', () => {
@@ -184,5 +184,25 @@ describe('computeMinEcoPct', () => {
     // industry=0 → clean_eco_cost=0 → minEcoPct=0
     const stats = calculatePlanetStats(planet({ industry: 0 }), BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     expect(computeMinEcoPct(stats)).toBe(0);
+  });
+});
+
+// ── planetSpecialDescription ─────────────────────────────────────────────────
+
+describe('planetSpecialDescription', () => {
+  it('formats industry bonus', () => {
+    expect(planetSpecialDescription({ special: 'rich', bonus_factor: 2, applied_to: 'industry' })).toBe('Industry ×2');
+  });
+
+  it('formats research bonus', () => {
+    expect(planetSpecialDescription({ special: 'artifacts', bonus_factor: 2, applied_to: 'research' })).toBe('Research ×2');
+  });
+
+  it('formats pop_growth bonus', () => {
+    expect(planetSpecialDescription({ special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth' })).toBe('Pop. growth ×1.5');
+  });
+
+  it('formats penalty (factor < 1)', () => {
+    expect(planetSpecialDescription({ special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'industry' })).toBe('Industry ×0.33');
   });
 });

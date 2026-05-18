@@ -1,5 +1,5 @@
 import type { PlanetWithStats } from './planet.js';
-import type { Star } from './star.js';
+import type { Star, StarTypeBonus } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
 
@@ -46,6 +46,7 @@ export interface GameStateResponse {
   config: {
     species: string[];
     planetSpecials: PlanetSpecialBonus[];
+    starTypes: Record<string, StarTypeBonus>;
   };
 }
 

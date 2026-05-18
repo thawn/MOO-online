@@ -92,7 +92,7 @@ export const currentPlayerData = derived(gameStore, ($g) => {
 export const opponents = derived(gameStore, ($g) =>
   Object.values($g?.players.opponents ?? {}),
 );
-export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: [], planetSpecials: [] });
+export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: [], planetSpecials: [], starTypes: {} });
 
 // ---- Current player ID store (persisted across reloads) ----
 
