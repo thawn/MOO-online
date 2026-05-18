@@ -34,7 +34,7 @@
     starPlanets?: PlanetWithStats[];
     /** Player-owned planets at this star, for production queue. */
     ownedStarPlanets?: PlanetWithStats[];
-    /** Build queues keyed by planet_id string. */
+    /** Build queues keyed by star_id string. */
     shipBuildQueues?: Record<string, ShipBuildQueueItem[]>;
     /** ID of ship currently being ordered to move (null = no move mode). */
     movingShipId?: number | null;
@@ -62,7 +62,6 @@
   let expandedTransitShipIds = $state(new Set<number>());
 
   // Production UI state
-  let selectedPlanetForBuild = $state<number | null>(null);
   let selectedDesignId = $state<number | null>(null);
 
   const designsById = $derived(new Map(designs.map((d) => [d.id, d])));
@@ -76,17 +75,6 @@
   const shipsInTransit = $derived(ships.filter((s) =>
     s.location_type === 'transit' && s.location_id === starId,
   ));
-
-  /** Default selected build planet to first owned planet when list changes. */
-  $effect(() => {
-    if (ownedStarPlanets.length > 0) {
-      if (selectedPlanetForBuild === null || !ownedStarPlanets.some(p => p.id === selectedPlanetForBuild)) {
-        selectedPlanetForBuild = ownedStarPlanets[0].id;
-      }
-    } else {
-      selectedPlanetForBuild = null;
-    }
-  });
 
   /** Default selected design to first available design. */
   $effect(() => {
@@ -157,15 +145,15 @@
     starPlanets.some((p) => p.owner_id !== null && p.owner_id !== currentPlayer),
   );
 
-  /** Queue a ship build on the selected planet. */
+  /** Queue a ship build at this star system. */
   async function handleBuildShip() {
-    if (selectedPlanetForBuild === null || selectedDesignId === null) return;
+    if (selectedDesignId === null) return;
     loading = true;
     error = '';
     try {
       await api.buildShip({
         currentPlayer,
-        planet_id: selectedPlanetForBuild,
+        star_id: starId,
         design_id: selectedDesignId,
       });
       await gameStore.load(currentPlayer);
@@ -209,11 +197,11 @@
 
   async function handleDrop(targetItemId: number) {
     dragOverItemId = null;
-    if (draggedItemId === null || draggedItemId === targetItemId || selectedPlanetForBuild === null) {
+    if (draggedItemId === null || draggedItemId === targetItemId) {
       draggedItemId = null;
       return;
     }
-    const queue = selectedPlanetQueue;
+    const queue = starBuildQueue;
     const fromIdx = queue.findIndex((i) => i.id === draggedItemId);
     const toIdx = queue.findIndex((i) => i.id === targetItemId);
     draggedItemId = null;
@@ -228,7 +216,7 @@
     try {
       await api.reorderBuildQueue({
         currentPlayer,
-        planet_id: selectedPlanetForBuild,
+        star_id: starId,
         ordered_ids: reordered.map((i) => i.id),
       });
       await gameStore.load(currentPlayer);
@@ -244,12 +232,8 @@
     dragOverItemId = null;
   }
 
-  /** Build queue for currently selected planet. */
-  const selectedPlanetQueue = $derived(
-    selectedPlanetForBuild !== null
-      ? (shipBuildQueues[String(selectedPlanetForBuild)] ?? [])
-      : [],
-  );
+  /** Build queue for this star system (combined across all owned planets). */
+  const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
 
   /** Selected design object (for cost display). */
   const selectedDesign = $derived(
@@ -259,28 +243,28 @@
   const hasProductionSection = $derived(ownedStarPlanets.length > 0);
 
   /**
-   * Compute per-item ETA (turns remaining) for the selected planet's build queue.
-   * shipOutput = (shipResources% / 100) * industry
-   * For each item in order: turnsRemaining = ceil((cost - invested) / shipOutput)
-   * Queue items after the first must wait for all preceding items to finish first.
+   * Compute per-item ETA (turns remaining) for the star system's combined build queue.
+   * Total ship output = sum of (shipResources% / 100) * industry across all owned planets.
    * Uses live slider state (from PlanetPanel drag) if available, falling back to server state.
    */
-  const selectedPlanetQueueETA = $derived((): number[] => {
-    const planet = ownedStarPlanets.find((p) => p.id === selectedPlanetForBuild);
-    if (!planet || selectedPlanetQueue.length === 0) return [];
+  const starBuildQueueETA = $derived((): number[] => {
+    if (starBuildQueue.length === 0) return [];
 
-    const liveSliders = selectedPlanetForBuild !== null ? livePlanetSliders[selectedPlanetForBuild] : undefined;
-    const shipResourcesPct = liveSliders?.shipResources ?? planet.shipResources ?? 0;
-    const shipOutput = (shipResourcesPct / 100) * (planet.industry ?? 0);
-    if (shipOutput <= 0) return selectedPlanetQueue.map(() => Infinity);
+    // Sum ship output from all owned planets at this star
+    const totalShipOutput = ownedStarPlanets.reduce((sum, planet) => {
+      const liveSliders = livePlanetSliders[planet.id];
+      const shipResourcesPct = liveSliders?.shipResources ?? planet.shipResources ?? 0;
+      return sum + (shipResourcesPct / 100) * (planet.industry ?? 0);
+    }, 0);
+    if (totalShipOutput <= 0) return starBuildQueue.map(() => Infinity);
 
     const etas: number[] = [];
     let cumulativeTurns = 0;
-    for (const item of selectedPlanetQueue) {
+    for (const item of starBuildQueue) {
       const design = item.design ?? designsById.get(item.design_id);
       const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
       const remaining = Math.max(0, totalCost - item.production_points_invested);
-      const turnsForThis = remaining > 0 ? Math.ceil(remaining / shipOutput) : 0;
+      const turnsForThis = remaining > 0 ? Math.ceil(remaining / totalShipOutput) : 0;
       cumulativeTurns += turnsForThis;
       etas.push(cumulativeTurns);
     }
@@ -463,17 +447,8 @@
 
         {#if ownedStarPlanets.length > 1}
           <div class="build-row">
-            <label class="build-field-label" for="build-planet-select">Planet</label>
-            <select
-              id="build-planet-select"
-              class="build-select"
-              bind:value={selectedPlanetForBuild}
-              disabled={loading}
-            >
-              {#each ownedStarPlanets as p (p.id)}
-                <option value={p.id}>{p.name}</option>
-              {/each}
-            </select>
+            <label class="build-field-label">Building at</label>
+            <span class="build-star-planets">{ownedStarPlanets.map(p => p.name).join(', ')}</span>
           </div>
         {/if}
 
@@ -500,18 +475,18 @@
         <button
           class="build-btn"
           onclick={handleBuildShip}
-          disabled={loading || selectedPlanetForBuild === null || selectedDesignId === null}
+          disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
           title="Add ship to build queue"
         >
           Queue Build
         </button>
 
-        {#if selectedPlanetQueue.length > 0}
+        {#if starBuildQueue.length > 0}
           <div class="queue-list">
             <span class="queue-label">Queue</span>
-            {#each selectedPlanetQueue as item, idx (item.id)}
+            {#each starBuildQueue as item, idx (item.id)}
               {@const qDesign = item.design ?? designsById.get(item.design_id)}
-              {@const eta = selectedPlanetQueueETA()[idx]}
+              {@const eta = starBuildQueueETA()[idx]}
               <div
                 class="queue-item"
                 class:drag-over={dragOverItemId === item.id}

@@ -85,14 +85,14 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     currentPlayer.ship_detection_range,
   );
 
-  // Build ship build queues keyed by planet_id
-  const ownedPlanetIds = ownedPlanets.map((p) => p.id);
-  const queueItems = await ShipBuildQueueRepo.getByPlanets(ownedPlanetIds);
+  // Build ship build queues keyed by star_id (combined across all owned planets at each star)
+  const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
   const shipBuildQueues: Record<string, import('@mooo/shared').ShipBuildQueueItem[]> = {};
-  for (const item of queueItems) {
-    const key = String(item.planet_id);
-    if (!shipBuildQueues[key]) shipBuildQueues[key] = [];
-    shipBuildQueues[key].push(item);
+  for (const starId of ownedStarIds) {
+    const items = await ShipBuildQueueRepo.getByStar(starId, currentPlayerId);
+    if (items.length > 0) {
+      shipBuildQueues[String(starId)] = items;
+    }
   }
 
   return {

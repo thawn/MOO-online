@@ -33,6 +33,25 @@ export const ShipBuildQueueRepo = {
     return rows.map(parseQueueItem);
   },
 
+  /**
+   * Get all build queue items across all owned planets at a given star, ordered by position.
+   * Items from different planets are interleaved in global position order.
+   */
+  async getByStar(star_id: number, owner_id: number): Promise<ShipBuildQueueItem[]> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
+              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id,
+              d.is_predefined
+       FROM ship_build_queue q
+       JOIN ship_designs d ON d.id = q.design_id
+       JOIN planets p ON p.id = q.planet_id
+       WHERE p.star_id = ? AND p.owner_id = ?
+       ORDER BY q.position, q.id`,
+      [star_id, owner_id],
+    );
+    return rows.map(parseQueueItem);
+  },
+
   async getById(id: number): Promise<ShipBuildQueueItem | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,

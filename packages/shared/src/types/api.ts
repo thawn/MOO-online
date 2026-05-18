@@ -35,7 +35,8 @@ export interface NextTurnRequest {
 
 export interface BuildShipRequest {
   currentPlayer: number;
-  planet_id: number;
+  /** Star system where the ship will be built (queued on the first owned planet at this star). */
+  star_id: number;
   design_id: number;
 }
 
@@ -71,9 +72,9 @@ export interface RemoveBuildQueueItemRequest {
 
 export interface ReorderBuildQueueRequest {
   currentPlayer: number;
-  /** Planet whose queue is being reordered. */
-  planet_id: number;
-  /** Ordered list of queue item IDs (new order). */
+  /** Star system whose combined build queue is being reordered. */
+  star_id: number;
+  /** Ordered list of queue item IDs (new order, across all planets at this star). */
   ordered_ids: number[];
 }
 

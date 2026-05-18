@@ -52,13 +52,24 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     for (const player of players) {
       const planets = await PlanetsRepo.getByOwner(player.id);
+      // Group planets by star
+      const planetsByStar = new Map<number, typeof planets>();
       for (const planet of planets) {
-        const queue = await ShipBuildQueueRepo.getByPlanet(planet.id);
+        const group = planetsByStar.get(planet.star_id) ?? [];
+        group.push(planet);
+        planetsByStar.set(planet.star_id, group);
+      }
+
+      for (const [starId, starPlanets] of planetsByStar) {
+        // Combined build queue for this star system
+        const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
         if (queue.length === 0) continue;
 
-        // shipResources slider determines ship output
-        const shipOutput = ((planet.shipResources ?? 0) / 100) * (planet.industry ?? 0);
-        if (shipOutput <= 0) continue;
+        // Sum ship production output from all owned planets at this star
+        const totalShipOutput = starPlanets.reduce((sum, planet) => {
+          return sum + ((planet.shipResources ?? 0) / 100) * (planet.industry ?? 0);
+        }, 0);
+        if (totalShipOutput <= 0) continue;
 
         // Enrich queue items with design + cost
         const enriched = queue.map((item) => {
@@ -71,36 +82,29 @@ export async function nextTurnRoute(app: FastifyInstance) {
           };
         });
 
-        const result = advanceBuildQueue(enriched, shipOutput, hullConfigs, componentConfigs);
+        const result = advanceBuildQueue(enriched, totalShipOutput, hullConfigs, componentConfigs);
 
         // Persist updated queue items
         for (const updated of result.updated) {
           await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
         }
 
-        // Completed: delete from queue, spawn ships
-        const completedIds = new Set(queue.map((_, i) => i));
+        // Completed: delete from queue, spawn ships at this star
         const updatedIds = new Set(result.updated.map((u) => u.id));
+        const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
         for (const item of queue) {
           if (!updatedIds.has(item.id)) {
             // This item was completed — delete it and spawn a ship
             await ShipBuildQueueRepo.deleteById(item.id);
             const design = item.design ?? allDesignsById.get(item.design_id);
             if (design) {
-              const homeStar = stars.find((s) =>
-                s.name === player.homeworld_name?.split(' ')[0] // fallback: first star
-              ) ?? stars[0];
-              // The ship spawns at the planet's star
-              const starForPlanet = stars.find((s) =>
-                s.id === planet.star_id
-              ) ?? homeStar;
               const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
               await ShipsRepo.insert({
                 name: design.name,
                 owner_id: player.id,
                 design_id: design.id,
                 location_type: 'star',
-                location_id: starForPlanet?.id ?? planet.star_id,
+                location_id: starForShip.id,
                 dest_star_id: null,
                 transit_progress: 0,
                 hp,
@@ -110,7 +114,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
             }
           }
         }
-        void completedIds; // suppress unused warning
       }
     }
 

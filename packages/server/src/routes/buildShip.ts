@@ -11,25 +11,23 @@ export async function buildShipRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, planet_id, design_id } = request.body;
+    const { currentPlayer, star_id, design_id } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
-    if (!Number.isInteger(planet_id) || planet_id <= 0) {
-      return reply.status(400).send({ message: 'planet_id is required' });
+    if (!Number.isInteger(star_id) || star_id <= 0) {
+      return reply.status(400).send({ message: 'star_id is required' });
     }
     if (!Number.isInteger(design_id) || design_id <= 0) {
       return reply.status(400).send({ message: 'design_id is required' });
     }
 
-    // Verify planet ownership
-    const planet = await PlanetsRepo.getById(planet_id);
-    if (!planet) {
-      return reply.status(404).send({ message: `Planet ${planet_id} not found` });
-    }
-    if (planet.owner_id !== currentPlayer) {
-      return reply.status(403).send({ message: `Planet ${planet_id} does not belong to player ${currentPlayer}` });
+    // Find any owned planet at this star to host the queue item
+    const planetsAtStar = await PlanetsRepo.getByStarId(star_id);
+    const ownedPlanet = planetsAtStar.find((p) => p.owner_id === currentPlayer);
+    if (!ownedPlanet) {
+      return reply.status(403).send({ message: `No owned planet at star ${star_id} for player ${currentPlayer}` });
     }
 
     // Verify design exists and is accessible to the player
@@ -53,8 +51,8 @@ export async function buildShipRoute(app: FastifyInstance) {
 
     void computeShipHP; // used in nextTurn when ship is built
 
-    // Add to build queue
-    const item = await ShipBuildQueueRepo.enqueue(planet_id, design_id);
+    // Add to build queue on the owned planet
+    const item = await ShipBuildQueueRepo.enqueue(ownedPlanet.id, design_id);
 
     const response: BuildShipResponse = {
       message: 'Ship queued for production',

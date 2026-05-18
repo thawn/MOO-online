@@ -65,15 +65,25 @@ export const PlanetsRepo = {
     await resetAutoIncrement('planets');
   },
 
-  async insertMany(planets: PlanetInsert[]): Promise<void> {
-    if (planets.length === 0) return;
+  async insertMany(planets: PlanetInsert[]): Promise<Planet[]> {
+    if (planets.length === 0) return [];
+    const inserted: Planet[] = [];
     for (const p of planets) {
-      await pool.execute(
+      const [result] = await pool.execute<ResultSetHeader>(
         `INSERT INTO planets (star_id, name, environment, size, special, max_pop, owner_id, population, industry)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [p.star_id, p.name, p.environment, p.size, p.special, p.max_pop, p.owner_id, p.population ?? 0, p.industry ?? 0],
       );
+      const [rows] = await pool.execute<RowDataPacket[]>(
+        `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
+                industry, population, defense, pollution, focus, lockedSliders,
+                shipResources, defenseResources, industryResources, ecoResources, researchResources
+         FROM planets WHERE id = ?`,
+        [result.insertId],
+      );
+      inserted.push(rows[0] as Planet);
     }
+    return inserted;
   },
 
   async update(planet: Planet): Promise<number> {

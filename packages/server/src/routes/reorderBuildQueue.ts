@@ -8,13 +8,13 @@ export async function reorderBuildQueueRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, planet_id, ordered_ids } = request.body;
+    const { currentPlayer, star_id, ordered_ids } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
-    if (!Number.isInteger(planet_id) || planet_id <= 0) {
-      return reply.status(400).send({ message: 'planet_id is required' });
+    if (!Number.isInteger(star_id) || star_id <= 0) {
+      return reply.status(400).send({ message: 'star_id is required' });
     }
     if (!Array.isArray(ordered_ids) || ordered_ids.length === 0) {
       return reply.status(400).send({ message: 'ordered_ids must be a non-empty array' });
@@ -23,14 +23,15 @@ export async function reorderBuildQueueRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'ordered_ids must contain positive integers' });
     }
 
-    // Verify planet ownership
-    const planet = await PlanetsRepo.getById(planet_id);
-    if (!planet || planet.owner_id !== currentPlayer) {
+    // Verify the player owns at least one planet at this star
+    const planetsAtStar = await PlanetsRepo.getByStarId(star_id);
+    const ownedPlanet = planetsAtStar.find((p) => p.owner_id === currentPlayer);
+    if (!ownedPlanet) {
       return reply.status(403).send({ message: 'Not authorized to modify this build queue' });
     }
 
-    // Verify all items belong to this planet
-    const currentQueue = await ShipBuildQueueRepo.getByPlanet(planet_id);
+    // Verify all items belong to the player's owned planets at this star
+    const currentQueue = await ShipBuildQueueRepo.getByStar(star_id, currentPlayer);
     const currentIds = new Set(currentQueue.map((item) => item.id));
     const orderedSet = new Set(ordered_ids);
     if (
