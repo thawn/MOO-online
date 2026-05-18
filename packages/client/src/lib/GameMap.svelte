@@ -106,25 +106,50 @@
 
   const labelPlacements = $derived(computeStarLabelPlacements(stars));
 
-  // Build lookups: starId → ship counts
+  // Build lookups: starId → ship counts (only ships at star/planet, not in transit)
   const ownShipsByStar = $derived(
-    ownShips.filter(s => s.location_type === 'star').reduce(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
       (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
       {} as Record<number, number>,
     ),
   );
   const detectedShipsByStar = $derived(
-    detectedShips.filter(s => s.location_type === 'star').reduce(
+    detectedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
       (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
       {} as Record<number, number>,
     ),
   );
   const spottedShipsByStar = $derived(
-    spottedShips.reduce(
+    spottedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
       (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
       {} as Record<number, number>,
     ),
   );
+
+  // Build a lookup: starId → Star for quick coordinate access
+  const starsById = $derived(
+    stars.reduce((acc, s) => { acc[s.id] = s; return acc; }, {} as Record<number, Star>),
+  );
+
+  /**
+   * Compute the SVG x,y position of a ship in transit by linearly interpolating
+   * between origin star and destination star using transit_progress.
+   */
+  function transitPos(ship: Ship | ShipSpotted): { x: number; y: number } | null {
+    const originStar = starsById[ship.location_id];
+    const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null;
+    if (!originStar || !destStar) return null;
+    const t = (ship as Ship).transit_progress ?? 0;
+    return {
+      x: (originStar.x + (destStar.x - originStar.x) * t) * 1000,
+      y: (originStar.y + (destStar.y - originStar.y) * t) * 1000,
+    };
+  }
+
+  // Ships in transit, grouped by category for rendering
+  const ownTransit = $derived(ownShips.filter(s => s.location_type === 'transit'));
+  const detectedTransit = $derived(detectedShips.filter(s => s.location_type === 'transit'));
+  const spottedTransit = $derived(spottedShips.filter(s => s.location_type === 'transit'));
 
   /** True when a ship has been selected for movement. */
   const moveMode = $derived(movingShip !== null);
@@ -259,6 +284,41 @@
     {#if moveMode}
       <rect width="1000" height="1000" fill="#000011" opacity="0.35" />
     {/if}
+
+    <!-- Transit route lines: rendered below star groups so they appear behind stars -->
+    {#each ownTransit as ship (ship.id)}
+      {@const originStar = starsById[ship.location_id]}
+      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+      {#if originStar && destStar}
+        <line
+          x1={originStar.x * 1000} y1={originStar.y * 1000}
+          x2={destStar.x * 1000}   y2={destStar.y * 1000}
+          stroke="#00ffcc" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.45"
+        />
+      {/if}
+    {/each}
+    {#each detectedTransit as ship (ship.id)}
+      {@const originStar = starsById[ship.location_id]}
+      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+      {#if originStar && destStar}
+        <line
+          x1={originStar.x * 1000} y1={originStar.y * 1000}
+          x2={destStar.x * 1000}   y2={destStar.y * 1000}
+          stroke="#ff8800" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
+        />
+      {/if}
+    {/each}
+    {#each spottedTransit as ship (ship.id)}
+      {@const originStar = starsById[ship.location_id]}
+      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+      {#if originStar && destStar}
+        <line
+          x1={originStar.x * 1000} y1={originStar.y * 1000}
+          x2={destStar.x * 1000}   y2={destStar.y * 1000}
+          stroke="#888888" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.3"
+        />
+      {/if}
+    {/each}
 
     {#each stars as star (star.id)}
       {@const cx = star.x * 1000}
@@ -419,6 +479,42 @@
           />
         {/if}
       </g>
+    {/each}
+
+    <!-- Transit ship icons: rendered above star groups -->
+    {#each ownTransit as ship (ship.id)}
+      {@const pos = transitPos(ship)}
+      {#if pos}
+        <polygon
+          points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
+          fill="#00ffcc"
+          opacity="0.9"
+        />
+      {/if}
+    {/each}
+    {#each detectedTransit as ship (ship.id)}
+      {@const pos = transitPos(ship)}
+      {#if pos}
+        <polygon
+          points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
+          fill="none"
+          stroke="#ff8800"
+          stroke-width="1"
+          opacity="0.85"
+        />
+      {/if}
+    {/each}
+    {#each spottedTransit as ship (ship.id)}
+      {@const pos = transitPos(ship)}
+      {#if pos}
+        <polygon
+          points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
+          fill="none"
+          stroke="#888888"
+          stroke-width="1"
+          opacity="0.5"
+        />
+      {/if}
     {/each}
   </svg>
 </div>

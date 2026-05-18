@@ -41,6 +41,7 @@ const { nextTurnRoute }          = await import('../routes/nextTurn.js');
 const { buildShipRoute }         = await import('../routes/buildShip.js');
 const { moveShipRoute }          = await import('../routes/moveShip.js');
 const { createShipDesignRoute }  = await import('../routes/createShipDesign.js');
+const { colonizeRoute }          = await import('../routes/colonize.js');
 
 async function buildApp() {
   const app = Fastify({ logger: false });
@@ -51,6 +52,7 @@ async function buildApp() {
   await app.register(buildShipRoute);
   await app.register(moveShipRoute);
   await app.register(createShipDesignRoute);
+  await app.register(colonizeRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
   return app;
@@ -450,6 +452,128 @@ describe('store_user_input handles ships table', () => {
         currentPlayer: 2,
         ships: { [shipId]: { name: 'Hacked' } },
       },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
+// ================================================================
+// POST /api/colonize
+// ================================================================
+
+describe('POST /api/colonize', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let colonyShipId: number;
+  let unownedPlanetId: number;
+  let starId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await PlayersRepo.createPlayers(2);
+    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+    starId = star.id;
+    // Planet owned by player 1 (homeworld) and an uncolonized planet
+    await PlanetsRepo.insertMany([
+      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
+      { star_id: star.id, name: 'Barren', environment: 'barren', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0 },
+    ]);
+    const planets = await PlanetsRepo.getByStarId(star.id);
+    const unowned = planets.find((p) => p.owner_id === null)!;
+    unownedPlanetId = unowned.id;
+
+    const designs = await ShipDesignsRepo.getPredefined();
+    const colonyDesign = designs.find((d) => d.name === 'Colony Ship')!;
+    const ship = await ShipsRepo.insert({
+      name: 'Colony Ship',
+      owner_id: 1,
+      design_id: colonyDesign.id,
+      location_type: 'star',
+      location_id: star.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 40,
+      max_hp: 40,
+      is_retreating: false,
+    });
+    colonyShipId = ship.id;
+  });
+
+  it('colonizes an unowned planet and destroys the colony ship', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/colonize',
+      payload: { currentPlayer: 1, ship_id: colonyShipId, planet_id: unownedPlanetId },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().message).toMatch(/colonized/i);
+
+    const planet = await PlanetsRepo.getById(unownedPlanetId);
+    expect(planet?.owner_id).toBe(1);
+    expect(planet?.population).toBeGreaterThan(0);
+
+    const ship = await ShipsRepo.getById(colonyShipId);
+    expect(ship).toBeNull();
+  });
+
+  it('rejects if planet is already owned', async () => {
+    // Colonize once
+    await app.inject({
+      method: 'POST',
+      url: '/api/colonize',
+      payload: { currentPlayer: 1, ship_id: colonyShipId, planet_id: unownedPlanetId },
+    });
+    // Insert a second colony ship to try again
+    const designs = await ShipDesignsRepo.getPredefined();
+    const colonyDesign = designs.find((d) => d.name === 'Colony Ship')!;
+    const ship2 = await ShipsRepo.insert({
+      name: 'Colony Ship 2',
+      owner_id: 1,
+      design_id: colonyDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 40,
+      max_hp: 40,
+      is_retreating: false,
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/colonize',
+      payload: { currentPlayer: 1, ship_id: ship2.id, planet_id: unownedPlanetId },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects if ship has no colony base', async () => {
+    const designs = await ShipDesignsRepo.getPredefined();
+    const scoutDesign = designs.find((d) => d.name === 'Scout')!;
+    const scout = await ShipsRepo.insert({
+      name: 'Scout',
+      owner_id: 1,
+      design_id: scoutDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/colonize',
+      payload: { currentPlayer: 1, ship_id: scout.id, planet_id: unownedPlanetId },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects if ship belongs to another player', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/colonize',
+      payload: { currentPlayer: 2, ship_id: colonyShipId, planet_id: unownedPlanetId },
     });
     expect(res.statusCode).toBe(403);
   });

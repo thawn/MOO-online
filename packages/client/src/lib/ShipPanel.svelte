@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Ship, ShipDesign } from '@mooo/shared';
+  import type { Ship, ShipDesign, Star, PlanetWithStats } from '@mooo/shared';
   import { designHasFTL } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
@@ -9,6 +9,8 @@
     designs,
     currentPlayer,
     starId,
+    stars = [],
+    starPlanets = [],
     movingShipId = null,
     onmovestart,
     onmovecancel,
@@ -17,6 +19,10 @@
     designs: ShipDesign[];
     currentPlayer: number;
     starId: number;
+    /** All stars, used to show transit destination name. */
+    stars?: Star[];
+    /** Planets in the current star system, used to determine if the star is opponent-owned. */
+    starPlanets?: PlanetWithStats[];
     /** ID of ship currently being ordered to move (null = no move mode). */
     movingShipId?: number | null;
     /** Called when the player clicks "Move" on a ship — passes the ship. */
@@ -29,9 +35,15 @@
   let loading = $state(false);
 
   const designsById = $derived(new Map(designs.map((d) => [d.id, d])));
+  const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const shipsAtStar = $derived(ships.filter((s) =>
     (s.location_type === 'star' || s.location_type === 'planet') &&
     s.location_id === starId,
+  ));
+
+  /** Ships currently in transit whose origin is this star. */
+  const shipsInTransit = $derived(ships.filter((s) =>
+    s.location_type === 'transit' && s.location_id === starId,
   ));
 
   /**
@@ -58,9 +70,17 @@
     const design = designsById.get(ship.design_id);
     return !!design && designHasFTL(design);
   }
+
+  /**
+   * True when the selected star has at least one planet owned by an opponent.
+   * Retreat is only meaningful when combat could occur.
+   */
+  const atOpponentStar = $derived(
+    starPlanets.some((p) => p.owner_id !== null && p.owner_id !== currentPlayer),
+  );
 </script>
 
-{#if shipsAtStar.length > 0}
+{#if shipsAtStar.length > 0 || shipsInTransit.length > 0}
   <div class="ship-panel">
     <h3 class="section-title">Ships</h3>
     {#if error}
@@ -96,19 +116,46 @@
                 {isMoving ? 'Moving…' : 'Move'}
               </button>
             {/if}
-            <button
-              class="retreat-btn"
-              class:retreating={ship.is_retreating}
-              onclick={() => toggleRetreat(ship)}
-              disabled={loading || movingShipId !== null}
-              title={ship.is_retreating ? 'Cancel retreat order' : 'Order ship to retreat in combat'}
-            >
-              {ship.is_retreating ? 'Retreating' : 'Retreat'}
-            </button>
+            {#if canMove(ship) && atOpponentStar}
+              <button
+                class="retreat-btn"
+                class:retreating={ship.is_retreating}
+                onclick={() => toggleRetreat(ship)}
+                disabled={loading || movingShipId !== null}
+                title={ship.is_retreating ? 'Cancel retreat order' : 'Order ship to retreat in combat'}
+              >
+                {ship.is_retreating ? 'Retreating' : 'Retreat'}
+              </button>
+            {/if}
           </div>
         {/if}
       </div>
     {/each}
+    {#if shipsInTransit.length > 0}
+      <div class="transit-section">
+        <span class="transit-label">In transit</span>
+        {#each shipsInTransit as ship (ship.id)}
+          {@const design = designsById.get(ship.design_id)}
+          {@const destStar = ship.dest_star_id}
+          <div class="ship-row transit">
+            <div class="ship-info">
+              <span class="ship-name">{ship.name}</span>
+              <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
+            </div>
+            <div class="ship-hp">
+              HP: {ship.hp}/{ship.max_hp}
+            </div>
+            {#if ship.owner_id === $currentPlayerId}
+              <div class="ship-actions">
+                <span class="transit-status" title="Destination cannot be changed while in transit">
+                  → {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}
+                </span>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -265,5 +312,31 @@
     color: #f85149;
     font-size: 0.75rem;
     margin: 0 0 0.5rem;
+  }
+
+  .transit-section {
+    margin-top: 0.4rem;
+    border-top: 1px dashed #30363d;
+    padding-top: 0.3rem;
+  }
+
+  .transit-label {
+    font-size: 0.7rem;
+    color: #6e7681;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.2rem;
+  }
+
+  .ship-row.transit {
+    opacity: 0.7;
+  }
+
+  .transit-status {
+    font-size: 0.72rem;
+    color: #6e7681;
+    white-space: nowrap;
+    cursor: default;
   }
 </style>

@@ -20,6 +20,7 @@
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import type { PlanetWithStats, Ship } from '@mooo/shared';
+  import { designHasColonyBase } from '@mooo/shared';
   import { api } from './api/client.js';
 
   const MIN_PLAYERS = 2;
@@ -182,6 +183,22 @@
   }
 
   /**
+   * Colonize an unowned planet using the colony ship at this star.
+   */
+  async function handleColonize(planetId: number, shipId: number) {
+    loading = true;
+    error = '';
+    try {
+      await api.colonize({ currentPlayer: $currentPlayerId, ship_id: shipId, planet_id: planetId });
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /**
    * Cancel move mode without issuing an order.
    */
   function handleMoveCancel() {
@@ -238,6 +255,20 @@
   const selectedPlanet = $derived(
     selectedPlanetId !== null
       ? (starPlanets.find((p) => p.id === selectedPlanetId) ?? null)
+      : null
+  );
+
+  /**
+   * The first own colony ship present at the selected star (or null).
+   * Used to show the Colonize button on unowned planets.
+   */
+  const colonyShipAtStar = $derived(
+    selectedStar !== null
+      ? ($ownShips.find((s) =>
+          (s.location_type === 'star' || s.location_type === 'planet') &&
+          s.location_id === selectedStar &&
+          $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d))
+        ) ?? null)
       : null
   );
 
@@ -324,6 +355,16 @@
               <p>{selectedPlanet.size} · {selectedPlanet.environment}</p>
               {#if selectedPlanet.owner_id === null}
                 <p class="unowned-label">Uncolonized</p>
+                {#if colonyShipAtStar !== null}
+                  <button
+                    class="primary colonize-btn"
+                    onclick={() => handleColonize(selectedPlanet!.id, colonyShipAtStar!.id)}
+                    disabled={loading}
+                    title="Use colony ship to colonize this planet"
+                  >
+                    Colonize
+                  </button>
+                {/if}
               {:else}
                 {@const owner = $opponents.find((o) => o.id === selectedPlanet?.owner_id)}
                 <p class="unowned-label">{owner ? `Owned by ${owner.name}` : `Owned by Player ${selectedPlanet.owner_id}`}</p>
@@ -337,6 +378,8 @@
               designs={$gameConfig.shipDesigns}
               currentPlayer={$currentPlayerId}
               starId={selectedStar}
+              stars={$stars}
+              starPlanets={starPlanets}
               movingShipId={movingShip?.id ?? null}
               onmovestart={handleMoveStart}
               onmovecancel={handleMoveCancel}
@@ -680,5 +723,11 @@
   .unowned-label {
     color: #8b949e;
     font-size: 0.8rem;
+  }
+
+  .colonize-btn {
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+    padding: 0.3rem 0.7rem;
   }
 </style>

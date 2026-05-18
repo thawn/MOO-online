@@ -8,6 +8,8 @@ import type {
   MoveShipResponse,
   CreateShipDesignRequest,
   CreateShipDesignResponse,
+  ColonizeRequest,
+  ColonizeResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -66,5 +68,9 @@ export const api = {
 
   createShipDesign(data: CreateShipDesignRequest): Promise<CreateShipDesignResponse> {
     return post('/create_ship_design', data);
+  },
+
+  colonize(data: ColonizeRequest): Promise<ColonizeResponse> {
+    return post('/colonize', data);
   },
 };

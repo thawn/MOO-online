@@ -318,7 +318,7 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
 
 -- Predefined ship designs (owner_id NULL = available to all)
 INSERT IGNORE INTO ship_designs (name, hull_size, components, is_predefined, owner_id) VALUES
-  ('Scout',           'tiny',     '[]',                                                    1, NULL),
+  ('Scout',           'small',    '["ftl_drive"]',                                         1, NULL),
   ('Colony Pod Ship', 'tiny',     '["colony_pod"]',                                        1, NULL),
   ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]',                          1, NULL),
   ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',           1, NULL),
@@ -326,3 +326,6 @@ INSERT IGNORE INTO ship_designs (name, hull_size, components, is_predefined, own
   ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]',                         1, NULL),
   ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]', 1, NULL),
   ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]', 1, NULL);
+
+-- Keep predefined designs up to date on existing databases
+UPDATE ship_designs SET hull_size = 'small', components = '["ftl_drive"]' WHERE name = 'Scout' AND is_predefined = 1;

@@ -8,6 +8,7 @@ import { nextTurnRoute } from './routes/nextTurn.js';
 import { buildShipRoute } from './routes/buildShip.js';
 import { moveShipRoute } from './routes/moveShip.js';
 import { createShipDesignRoute } from './routes/createShipDesign.js';
+import { colonizeRoute } from './routes/colonize.js';
 
 const app = Fastify({ logger: true });
 
@@ -21,6 +22,7 @@ await app.register(nextTurnRoute);
 await app.register(buildShipRoute);
 await app.register(moveShipRoute);
 await app.register(createShipDesignRoute);
+await app.register(colonizeRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

@@ -54,6 +54,14 @@ export interface CreateShipDesignRequest {
   components: string[];
 }
 
+export interface ColonizeRequest {
+  currentPlayer: number;
+  /** ID of the colony ship to use (must have colony_base component). */
+  ship_id: number;
+  /** ID of the uncolonized planet to colonize. */
+  planet_id: number;
+}
+
 // ---- Response types ----
 
 export interface GameStateResponse {
@@ -101,5 +109,9 @@ export interface MoveShipResponse {
 export interface CreateShipDesignResponse {
   message: string;
   design: ShipDesign;
+}
+
+export interface ColonizeResponse {
+  message: string;
 }
 
