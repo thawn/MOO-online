@@ -185,6 +185,10 @@ npm run test -w packages/e2e  # equivalent
 
 **Isolation strategy:** Each test suite calls `POST /api/new_galaxy` in `beforeEach` to reset to a clean game state. No test assumes state from a previous test.
 
+## LSP
+
+LSP errors after code changes might be caused by stale LSP. Rebuild the code before fixing LSP.
+
 ## Documentation
 
 ```bash
