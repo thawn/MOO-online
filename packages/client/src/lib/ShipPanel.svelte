@@ -247,16 +247,19 @@
    * Total ship output = sum of (shipResources% / 100) * current_gdp across all owned planets.
    * Uses live slider state (from PlanetPanel drag) if available, falling back to server state.
    */
-  const starBuildQueueETA = $derived((): number[] => {
-    if (starBuildQueue.length === 0) return [];
-
-    // Sum ship output from all owned planets at this star (GDP-based)
-    const totalShipOutput = ownedStarPlanets.reduce((sum, planet) => {
+  const starShipOutput = $derived(
+    ownedStarPlanets.reduce((sum, planet) => {
       const liveSliders = livePlanetSliders[planet.id];
       const shipResourcesPct = liveSliders?.shipResources ?? planet.shipResources ?? 0;
       return sum + (shipResourcesPct / 100) * (planet.stats?.current_gdp ?? planet.industry ?? 0);
-    }, 0);
-    if (totalShipOutput <= 0) return starBuildQueue.map(() => Infinity);
+    }, 0),
+  );
+
+  const starBuildQueueETA = $derived((): number[] => {
+    if (starBuildQueue.length === 0) return [];
+    if (starShipOutput <= 0) return starBuildQueue.map(() => Infinity);
+
+    const totalShipOutput = starShipOutput;
 
     const etas: number[] = [];
     let turn = 0;
@@ -496,7 +499,10 @@
 
         {#if starBuildQueue.length > 0}
           <div class="queue-list">
-            <span class="queue-label">Queue</span>
+            <div class="queue-header">
+              <span class="queue-label">Queue</span>
+              <span class="queue-output">{Math.round(starShipOutput)} PP/turn</span>
+            </div>
             {#each starBuildQueue as item, idx (item.id)}
               {@const qDesign = item.design ?? designsById.get(item.design_id)}
               {@const eta = starBuildQueueETA()[idx]}
@@ -943,8 +949,18 @@
     color: #6e7681;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    display: block;
+  }
+
+  .queue-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
     margin-bottom: 0.2rem;
+  }
+
+  .queue-output {
+    font-size: 0.7rem;
+    color: #58a6ff;
   }
 
   .queue-list {
