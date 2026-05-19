@@ -31,13 +31,25 @@
       },
       "models": {
         "qwen3.6-27b-fp8": {
-          "name": "Qwen3.6-27B"
+          "name": "Qwen3.6-27B",
+          "limit": {
+            "context": 262144,
+            "output": 65536
+          }
         },
         "qwen3.6-27b-fp8-no-reasoning": {
-          "name": "Qwen3.6-27B No-Reasoning"
+          "name": "Qwen3.6-27B No-Reasoning",
+          "limit": {
+            "context": 262144,
+            "output": 65536
+          }
         },
         "mistral-medium-3.5-128b": {
-          "name": "Mistral Medium 3.5 128B"
+          "name": "Mistral Medium 3.5 128B",
+          "limit": {
+            "context": 262144,
+            "output": 65536
+          }
         }
       }
     }
