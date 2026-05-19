@@ -389,3 +389,130 @@ test.describe('Next-turn projections', () => {
     expect(changed).toBe(true);
   });
 });
+
+// ── Slider value persistence regression tests ────────────────────────────────
+
+test.describe('Slider value persistence', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 5, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  async function changeSliderAndVerify(page: import('@playwright/test').Page, planetTab: any, sliderIndex: number, targetValue: number) {
+    await planetTab.click();
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+
+    const sliderRow = page.locator('.slider-row').nth(sliderIndex);
+    const slider = sliderRow.locator('input[type="range"]');
+    const label = sliderRow.locator('.slider-value');
+    
+    await slider.fill(String(targetValue));
+    // Slider values are displayed with .toFixed(1), so "70" becomes "70.0%"
+    await expect(label).toContainText(`${targetValue}.0%`);
+  }
+
+  test('slider values persist when switching between planets', async ({ page, request }) => {
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { id: number; star_id: number }[];
+    const homeworldStarId = ownedPlanets[0].star_id;
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5000 });
+
+    const tabs = page.locator('button.planet-tab');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+    
+    // Get first planet's name for verification
+    const firstPlanetName = await page.locator('.planet-name').textContent();
+
+    await changeSliderAndVerify(page, tabs.first(), 0, 30);
+
+    const secondTab = tabs.nth(1);
+    if (await secondTab.count() > 0 && (await secondTab.count()) >= 2) {
+      await secondTab.click();
+      await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+
+      await changeSliderAndVerify(page, secondTab, 1, 80);
+
+      await tabs.first().click();
+      
+      // Wait for correct planet to be displayed
+      await expect(page.locator('.planet-name')).toHaveText(firstPlanetName!, { timeout: 5000 });
+      
+      // Wait for slider value to show 30%
+      const sliderRow = page.locator('.slider-row').nth(0);
+      const label = sliderRow.locator('.slider-value');
+      await expect(label).toHaveText('30.0%', { timeout: 5000 });
+    } else {
+      const sliderRow = page.locator('.slider-row').nth(0);
+      const label = sliderRow.locator('.slider-value');
+      await expect(label).toContainText('30.0%');
+    }
+  });
+
+  test('slider values persist when switching stars and back', async ({ page, request }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 8, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    
+    const stars = page.locator('g.star-group');
+    const starCount = await stars.count();
+    
+    let firstStarId: number | null = null;
+    let secondStarId: number | null = null;
+    let firstPlanetName: string | null = null;
+
+    for (let i = 0; i < starCount; i++) {
+      const starId = await stars.nth(i).getAttribute('data-star-id');
+      if (starId) {
+        if (firstStarId === null) {
+          firstStarId = Number(starId);
+          await page.evaluate((id) => (window as any).__selectStar(id), firstStarId);
+          await page.waitForTimeout(200);
+          const tabs = page.locator('button.planet-tab');
+          if (await tabs.count() > 0) {
+            firstPlanetName = await page.locator('.planet-name').textContent();
+            await changeSliderAndVerify(page, tabs.first(), 0, 30);
+          }
+        } else if (secondStarId === null) {
+          secondStarId = Number(starId);
+          await page.evaluate((id) => (window as any).__selectStar(id), secondStarId);
+          await page.waitForTimeout(200);
+          const tabs = page.locator('button.planet-tab');
+          if (await tabs.count() > 0) {
+            await changeSliderAndVerify(page, tabs.first(), 0, 20);
+          }
+        }
+      }
+    }
+
+    if (firstStarId !== null && secondStarId !== null && firstPlanetName) {
+      await page.evaluate((id) => (window as any).__selectStar(id), firstStarId);
+      await page.waitForTimeout(200);
+      
+      const tabs = page.locator('button.planet-tab');
+      if (await tabs.count() > 0) {
+        await tabs.first().click();
+        await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+        
+        // Wait for correct planet to be displayed
+        await expect(page.locator('.planet-name')).toHaveText(firstPlanetName, { timeout: 5000 });
+        
+        const sliderRow = page.locator('.slider-row').nth(0);
+        const label = sliderRow.locator('.slider-value');
+        await expect(label).toHaveText('30.0%', { timeout: 5000 });
+      }
+    }
+  });
+});
