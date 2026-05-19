@@ -203,7 +203,14 @@
     selectedShipId = shipId;
     const ship = $ownShips.find((s) => s.id === shipId);
     if (ship) {
-      handleSelectStar(ship.location_id);
+      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+      const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+      const starId = ship.location_type === 'planet'
+        ? planetsById.get(ship.location_id)?.star_id ?? null
+        : ship.location_id;
+      if (starId !== null) {
+        handleSelectStar(starId);
+      }
     }
   }
 
@@ -300,13 +307,19 @@
    * Used to show the Colonize button on unowned planets.
    */
   const colonyShipAtStar = $derived(
-    selectedStar !== null
-      ? ($ownShips.find((s) =>
-          (s.location_type === 'star' || s.location_type === 'planet') &&
-          s.location_id === selectedStar &&
-          $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d))
-        ) ?? null)
-      : null
+    (() => {
+      if (selectedStar === null) return null;
+      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+      const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+      return $ownShips.find((s) => {
+        if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
+        const shipStarId = s.location_type === 'planet'
+          ? planetsById.get(s.location_id)?.star_id ?? null
+          : s.location_id;
+        return shipStarId === selectedStar
+          && $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d));
+      }) ?? null;
+    })()
   );
 
   $effect(() => {

@@ -27,10 +27,10 @@ export const PlayersRepo = {
   async getAll(): Promise<Player[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, name, color, species, homeworld_name, optimal_env,
-              gdp, research, industry_per_capita, pop_growth, waste,
-              additional_pop_cost, industry_cost, waste_cost, defense_cost,
-              detection_range, ship_detection_range, empire_focus, can_redirect_ships
-       FROM players`,
+               gdp, research, industry_per_capita, pop_growth, waste,
+               additional_pop_cost, industry_cost, waste_cost, defense_cost,
+               detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed
+        FROM players`,
     );
     return rows as Player[];
   },
@@ -38,10 +38,10 @@ export const PlayersRepo = {
   async getById(id: number): Promise<Player | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, name, color, species, homeworld_name, optimal_env,
-              gdp, research, industry_per_capita, pop_growth, waste,
-              additional_pop_cost, industry_cost, waste_cost, defense_cost,
-              detection_range, ship_detection_range, empire_focus, can_redirect_ships
-       FROM players WHERE id = ?`,
+               gdp, research, industry_per_capita, pop_growth, waste,
+               additional_pop_cost, industry_cost, waste_cost, defense_cost,
+               detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed
+        FROM players WHERE id = ?`,
       [id],
     );
     return (rows[0] as Player) ?? null;
@@ -80,13 +80,13 @@ export const PlayersRepo = {
            name, color, species, homeworld_name, optimal_env,
            gdp, research, industry_per_capita, pop_growth, waste,
            additional_pop_cost, industry_cost, waste_cost, defense_cost,
-           detection_range, ship_detection_range
-         )
+           detection_range, ship_detection_range, ftl_speed
+          )
          SELECT ?, ?, name, homeworld_name, optimal_env,
-            gdp, research, industry_per_capita, pop_growth, waste,
-            additional_pop_cost, industry_cost, waste_cost, defense_cost,
-            detection_range, ship_detection_range
-         FROM species WHERE name LIKE ? LIMIT 1`,
+             gdp, research, industry_per_capita, pop_growth, waste,
+             additional_pop_cost, industry_cost, waste_cost, defense_cost,
+             detection_range, ship_detection_range, ftl_speed
+          FROM species WHERE name LIKE ? LIMIT 1`,
         [name, color, selectedSpecies],
       );
       if (result.affectedRows === 0) {

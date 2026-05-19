@@ -60,7 +60,7 @@ describe('computeVisibleShips', () => {
   it('own ships are always visible', () => {
     const stars = [makeStar(1, 0.5, 0.5)];
     const ownShip = makeShip(1, 1, 1);
-    const result = computeVisibleShips(1, [ownShip], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    const result = computeVisibleShips(1, [ownShip], [], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
     expect(result.own).toHaveLength(1);
     expect(result.detected).toHaveLength(0);
     expect(result.spotted).toHaveLength(0);
@@ -73,7 +73,7 @@ describe('computeVisibleShips', () => {
     ];
     const ownPlanet = makePlanet(1, 1, 1);
     const enemyShip = makeShip(2, 2, 2); // at star 2, 0.02 away
-    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
     expect(result.detected).toHaveLength(1);
     expect(result.spotted).toHaveLength(0);
   });
@@ -85,7 +85,7 @@ describe('computeVisibleShips', () => {
     ];
     const ownPlanet = makePlanet(1, 1, 1);
     const enemyShip = makeShip(2, 2, 2);
-    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
     expect(result.detected).toHaveLength(0);
     expect(result.spotted).toHaveLength(1);
     expect(result.spotted[0].id).toBe(2);
@@ -100,7 +100,7 @@ describe('computeVisibleShips', () => {
     ];
     const ownPlanet = makePlanet(1, 1, 1);
     const enemyShip = makeShip(2, 2, 2);
-    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
     expect(result.detected).toHaveLength(0);
     expect(result.spotted).toHaveLength(0);
   });
@@ -113,7 +113,7 @@ describe('computeVisibleShips', () => {
     const ownShip = makeShip(1, 1, 1); // own ship at star 1
     const enemyShip = makeShip(2, 2, 2); // enemy at star 2
     // No owned planets
-    const result = computeVisibleShips(1, [ownShip, enemyShip], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    const result = computeVisibleShips(1, [ownShip, enemyShip], [], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
     expect(result.detected).toHaveLength(1);
   });
 
@@ -121,7 +121,29 @@ describe('computeVisibleShips', () => {
     const stars = [makeStar(1, 0.5, 0.5)];
     const ownShip = makeShip(1, 1, 1);
     const enemyShip = makeShip(2, 2, 1); // same star — distance 0
-    const result = computeVisibleShips(1, [ownShip, enemyShip], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    const result = computeVisibleShips(1, [ownShip, enemyShip], [], [], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
     expect(result.detected).toHaveLength(1);
+  });
+
+  it('maps planet-located ships to their parent star for visibility', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.505, 0.5),
+    ];
+    const ownPlanet = makePlanet(10, 1, 1);
+    const enemyPlanet = makePlanet(20, 2, 2);
+    const ownShipAtPlanet: Ship = { ...makeShip(1, 1, 1), location_type: 'planet', location_id: ownPlanet.id };
+    const enemyShipAtPlanet: Ship = { ...makeShip(2, 2, 2), location_type: 'planet', location_id: enemyPlanet.id };
+    const result = computeVisibleShips(
+      1,
+      [ownShipAtPlanet, enemyShipAtPlanet],
+      [ownPlanet],
+      [ownPlanet, enemyPlanet],
+      stars,
+      DETECTION_RANGE,
+      SHIP_DETECTION_RANGE,
+    );
+    expect(result.detected).toHaveLength(1);
+    expect(result.detected[0].id).toBe(enemyShipAtPlanet.id);
   });
 });

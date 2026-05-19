@@ -48,7 +48,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // ── 2. Ship production: advance build queues ─────────────────────────────
     const stars = await StarsRepo.getAll();
-    const allDesigns = await ShipDesignsRepo.getPredefined(); // for lookup by id
+    const allDesigns = await ShipDesignsRepo.getAll(); // for lookup by id
     const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
 
     for (const player of players) {

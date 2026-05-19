@@ -150,8 +150,8 @@ function toPendingUserInput(raw: unknown): PendingUserInput {
   if (isPendingTableMap(data.stars, USER_WRITABLE_COLUMNS.stars)) {
     result.stars = data.stars;
   }
-  if (isPendingTableMap(data.ships, USER_WRITABLE_COLUMNS.ships)) {
-    result.ships = data.ships as Record<string, Record<string, string | number>>;
+  if (isPendingTableMap(data.ships, USER_WRITABLE_COLUMNS.ships, true)) {
+    result.ships = data.ships as Record<string, Record<string, string | number | boolean>>;
   }
   return result;
 }
@@ -166,6 +166,7 @@ function toPendingUserInput(raw: unknown): PendingUserInput {
 function isPendingTableMap(
   value: unknown,
   allowedColumns: readonly string[],
+  allowBoolean = false,
 ): value is Record<string, Record<string, string | number>> {
   if (!value || typeof value !== 'object') return false;
   const allowed = new Set(allowedColumns);
@@ -174,7 +175,11 @@ function isPendingTableMap(
     if (!rowUpdates || typeof rowUpdates !== 'object') return false;
     for (const [column, updateValue] of Object.entries(rowUpdates as Record<string, unknown>)) {
       if (!allowed.has(column)) return false;
-      if (typeof updateValue !== 'string' && typeof updateValue !== 'number') {
+      if (
+        typeof updateValue !== 'string'
+        && typeof updateValue !== 'number'
+        && !(allowBoolean && typeof updateValue === 'boolean')
+      ) {
         return false;
       }
     }

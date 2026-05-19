@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { validateShipDesign, computeShipHP } from '@mooo/shared';
+import { validateShipDesign } from '@mooo/shared';
 import type { BuildShipRequest, BuildShipResponse } from '@mooo/shared';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
@@ -48,8 +48,6 @@ export async function buildShipRoute(app: FastifyInstance) {
     if (!validation.valid) {
       return reply.status(400).send({ message: `Invalid ship design: ${validation.errors.join(', ')}` });
     }
-
-    void computeShipHP; // used in nextTurn when ship is built
 
     // Add to build queue on the owned planet
     const item = await ShipBuildQueueRepo.enqueue(ownedPlanet.id, design_id);

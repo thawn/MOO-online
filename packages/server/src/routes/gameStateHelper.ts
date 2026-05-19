@@ -31,12 +31,19 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
   // We need the current player's data to compute stats
   const currentPlayer = playerData.player[currentPlayerId];
 
+  const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+
   // Determine which star IDs are currently visible (owned planet or own ship present)
   const currentlyVisibleStarIds = new Set<number>(ownedPlanets.map((p) => p.star_id));
   const ownShips = allShips.filter((s) => s.owner_id === currentPlayerId);
   for (const ship of ownShips) {
-    if (ship.location_type === 'star' || ship.location_type === 'planet') {
+    if (ship.location_type === 'star') {
       currentlyVisibleStarIds.add(ship.location_id);
+    }
+    if (ship.location_type === 'planet') {
+      const planet = planetsById.get(ship.location_id);
+      if (planet) currentlyVisibleStarIds.add(planet.star_id);
     }
     if (ship.location_type === 'transit') {
       currentlyVisibleStarIds.add(ship.location_id);
@@ -80,6 +87,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     currentPlayerId,
     shipsWithDesign,
     ownedPlanets,
+    allPlanets,
     stars,
     currentPlayer.detection_range,
     currentPlayer.ship_detection_range,

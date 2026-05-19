@@ -4,7 +4,7 @@
  * When ships from opposing players occupy the same location at end of turn,
  * combat is resolved in rounds. Each round:
  *   - Each ship with weapons rolls an attack: attack_power * random(0.5, 1.5)
- *   - Total attacker damage is applied to a random defender, and vice versa.
+ *   - Total attacker damage is spread evenly across defenders, and vice versa.
  *   - Ships with hp <= 0 are destroyed.
  *   - Ships flagged is_retreating exit combat before the round if not destroyed.
  *

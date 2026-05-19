@@ -5,6 +5,7 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 
 export async function moveShipRoute(app: FastifyInstance) {
   app.post<{ Body: MoveShipRequest }>('/api/move_ship', async (request, reply) => {
@@ -47,6 +48,10 @@ export async function moveShipRoute(app: FastifyInstance) {
       }
       let updated;
       if (ship.location_type === 'transit') {
+        const player = await PlayersRepo.getById(currentPlayer);
+        if (!player || player.can_redirect_ships !== 1) {
+          return reply.status(403).send({ message: 'Player cannot redirect ships in transit' });
+        }
         // Redirect already-transiting ship to new destination
         updated = redirectFTLTransit(ship, dest_star_id);
       } else if (ship.location_type === 'star') {
@@ -64,6 +69,19 @@ export async function moveShipRoute(app: FastifyInstance) {
       const planet = await PlanetsRepo.getById(dest_planet_id);
       if (!planet) {
         return reply.status(404).send({ message: `Planet ${dest_planet_id} not found` });
+      }
+      let currentStarId: number | null = null;
+      if (ship.location_type === 'star') {
+        currentStarId = ship.location_id;
+      } else if (ship.location_type === 'planet') {
+        const currentPlanet = await PlanetsRepo.getById(ship.location_id);
+        if (!currentPlanet) {
+          return reply.status(400).send({ message: 'Ship is at an unknown planet location' });
+        }
+        currentStarId = currentPlanet.star_id;
+      }
+      if (currentStarId == null || planet.star_id !== currentStarId) {
+        return reply.status(400).send({ message: 'Destination planet must be in the same star system as ship' });
       }
       const updated = moveShipToPlanet(ship, dest_planet_id);
       await ShipsRepo.update(updated);

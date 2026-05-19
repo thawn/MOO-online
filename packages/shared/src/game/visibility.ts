@@ -36,6 +36,7 @@ function dist(ax: number, ay: number, bx: number, by: number): number {
 function shipPosition(
   ship: Ship,
   starsById: Map<number, Star>,
+  planetsById: Map<number, Planet>,
 ): { x: number; y: number } | null {
   if (ship.location_type === 'transit') {
     // origin is stored in location_id for transit ships
@@ -51,9 +52,10 @@ function shipPosition(
     const star = starsById.get(ship.location_id);
     return star ? { x: star.x, y: star.y } : null;
   }
-  // planet — use the star of the planet (we have planets with star_id)
-  // Caller maps planets to stars; return null and let caller handle
-  return null;
+  const planet = planetsById.get(ship.location_id);
+  if (!planet) return null;
+  const star = starsById.get(planet.star_id);
+  return star ? { x: star.x, y: star.y } : null;
 }
 
 /**
@@ -70,11 +72,13 @@ export function computeVisibleShips(
   currentPlayerId: number,
   allShips: Ship[],
   ownedPlanets: Planet[],
+  allPlanets: Planet[],
   stars: Star[],
   detectionRange: number,
   shipDetectionRange: number,
 ): VisibilityResult {
   const starsById = new Map(stars.map((s) => [s.id, s]));
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
 
   // Build owned planet positions (keyed to their star)
   const ownedPlanetStarPositions: { x: number; y: number }[] = [];
@@ -89,7 +93,7 @@ export function computeVisibleShips(
   // Build own ship positions
   const ownShipPositions: { x: number; y: number }[] = [];
   for (const ship of ownShips) {
-    const pos = shipPosition(ship, starsById);
+    const pos = shipPosition(ship, starsById, planetsById);
     if (pos) ownShipPositions.push(pos);
   }
 
@@ -98,7 +102,7 @@ export function computeVisibleShips(
   const detectedSet = new Set<number>();
 
   for (const enemy of enemyShips) {
-    const enemyPos = shipPosition(enemy, starsById);
+    const enemyPos = shipPosition(enemy, starsById, planetsById);
     if (!enemyPos) continue;
 
     let minPlanetDist = Infinity;

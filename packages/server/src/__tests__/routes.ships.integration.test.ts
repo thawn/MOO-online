@@ -380,6 +380,76 @@ describe('POST /api/move_ship', () => {
     });
     expect(res.statusCode).toBe(404);
   });
+
+  it('rejects redirect while in transit when player lacks redirect capability', async () => {
+    const firstMove = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+    });
+    expect(firstMove.statusCode).toBe(200);
+
+    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.6, y: 0.2 }]);
+    const redirect = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star3.id },
+    });
+    expect(redirect.statusCode).toBe(403);
+  });
+
+  it('allows redirect while in transit when player has redirect capability', async () => {
+    await PlayersRepo.updateColumnForOwner(1, 1, 'can_redirect_ships', 1);
+
+    const firstMove = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+    });
+    expect(firstMove.statusCode).toBe(200);
+
+    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.6, y: 0.2 }]);
+    const redirect = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star3.id },
+    });
+    expect(redirect.statusCode).toBe(200);
+
+    const updated = await ShipsRepo.getById(shipId);
+    expect(updated?.location_type).toBe('transit');
+    expect(updated?.dest_star_id).toBe(star3.id);
+  });
+
+  it('rejects moving to a planet in a different star system', async () => {
+    const [planetAtOtherStar] = await PlanetsRepo.getByStarId(star2Id);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_planet_id: planetAtOtherStar.id },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects moving from one planet to a planet in another star system', async () => {
+    const [planetAtStar1] = await PlanetsRepo.getByStarId(star1Id);
+    const [planetAtStar2] = await PlanetsRepo.getByStarId(star2Id);
+    const existing = await ShipsRepo.getById(shipId);
+    await ShipsRepo.update({
+      ...existing!,
+      location_type: 'planet',
+      location_id: planetAtStar1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_planet_id: planetAtStar2.id },
+    });
+    expect(res.statusCode).toBe(400);
+  });
 });
 
 // ================================================================
@@ -433,6 +503,36 @@ describe('GET /api/get_player_game_data includes ships', () => {
     const body = res.json();
     expect(Array.isArray(body.config.shipDesigns)).toBe(true);
     expect(body.config.shipDesigns.length).toBeGreaterThan(0);
+  });
+
+  it('treats own ship parked at a planet as visibility for that planet star', async () => {
+    const [remoteStar] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Rigel', x: 0.3, y: 0.3 }]);
+    const [remotePlanet] = await PlanetsRepo.insertMany([
+      { star_id: remoteStar.id, name: 'Rigel II', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
+    ]);
+    const designs = await ShipDesignsRepo.getPredefined();
+    await ShipsRepo.insert({
+      name: 'Outpost Scout',
+      owner_id: 1,
+      design_id: designs[0].id,
+      location_type: 'planet',
+      location_id: remotePlanet.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    const exploredPlanets = Object.values(body.planets.explored) as Array<{ id: number; star_id: number }>;
+    expect(exploredPlanets.some((p) => p.id === remotePlanet.id)).toBe(true);
   });
 });
 
@@ -491,6 +591,52 @@ describe('next_turn ship production', () => {
 
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.length).toBeGreaterThan(0);
+  });
+
+  it('resolves combat using player-created design components', async () => {
+    const customP1 = await ShipDesignsRepo.create('P1 Laser', 'tiny', ['weapon_laser'], 1);
+    const customP2 = await ShipDesignsRepo.create('P2 Laser', 'tiny', ['weapon_laser'], 2);
+    await ShipsRepo.insert({
+      name: 'P1 Fighter',
+      owner_id: 1,
+      design_id: customP1.id,
+      location_type: 'star',
+      location_id: (await PlanetsRepo.getByOwner(1))[0].star_id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+    });
+    await ShipsRepo.insert({
+      name: 'P2 Fighter',
+      owner_id: 2,
+      design_id: customP2.id,
+      location_type: 'star',
+      location_id: (await PlanetsRepo.getByOwner(1))[0].star_id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const allShips = await ShipsRepo.getAll();
+    const p1 = allShips.find((s) => s.name === 'P1 Fighter');
+    const p2 = allShips.find((s) => s.name === 'P2 Fighter');
+    expect(
+      p1 == null
+      || p2 == null
+      || p1.hp < p1.max_hp
+      || p2.hp < p2.max_hp,
+    ).toBe(true);
   });
 });
 

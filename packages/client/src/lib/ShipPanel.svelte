@@ -66,9 +66,10 @@
 
   const designsById = $derived(new Map(designs.map((d) => [d.id, d])));
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
+  const starPlanetIds = $derived(new Set(starPlanets.map((p) => p.id)));
   const shipsAtStar = $derived(ships.filter((s) =>
-    (s.location_type === 'star' || s.location_type === 'planet') &&
-    s.location_id === starId,
+    (s.location_type === 'star' && s.location_id === starId)
+    || (s.location_type === 'planet' && starPlanetIds.has(s.location_id)),
   ));
 
   /** Ships currently in transit whose origin is this star. */
@@ -562,7 +563,7 @@
                   landPodCounts = { ...landPodCounts, [planet.id]: v };
                 }}
                 disabled={loading}
-                aria-label="Number of colony pods to land on {planet.name}"
+                aria-label={`Number of colony pods to land on ${planet.name}`}
               />
               <span class="pod-count-label">pod{(landPodCounts[planet.id] ?? 1) > 1 ? 's' : ''}</span>
             {/if}
@@ -570,7 +571,7 @@
               class="land-btn"
               onclick={() => handleLandColonists(planet)}
               disabled={loading}
-              title="Land colonists from colony pods onto {planet.name}"
+              title={`Land colonists from colony pods onto ${planet.name}`}
             >Land Colonists</button>
           </div>
         {/each}

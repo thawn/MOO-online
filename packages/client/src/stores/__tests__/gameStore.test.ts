@@ -170,3 +170,24 @@ describe('exploredPlanets derived store', () => {
     expect(get(exploredPlanets)[0].pollution).toBe(5);
   });
 });
+
+describe('pending ship input normalization', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it('preserves boolean ship updates from localStorage when ending turn', async () => {
+    localStorage.setItem('mooo_pending_input', JSON.stringify({
+      ships: { '42': { is_retreating: true } },
+    }));
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(makeGameState({}));
+
+    await gameStore.endTurn(1);
+
+    expect(api.storeUserInput).toHaveBeenCalledWith({
+      currentPlayer: 1,
+      ships: { '42': { is_retreating: true } },
+    });
+  });
+});

@@ -11,6 +11,15 @@ function parseDesign(row: RowDataPacket): ShipDesign {
 }
 
 export const ShipDesignsRepo = {
+  /** Get all designs (predefined + player-created) */
+  async getAll(): Promise<ShipDesign[]> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT id, name, hull_size, components, owner_id, is_predefined
+       FROM ship_designs`,
+    );
+    return rows.map(parseDesign);
+  },
+
   /** Get all predefined designs (available to all players) */
   async getPredefined(): Promise<ShipDesign[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(

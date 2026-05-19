@@ -56,6 +56,15 @@
     },
     {} as Record<number, PlanetWithStats[]>,
   ));
+  const planetStarByPlanetId = $derived([...ownedPlanets, ...exploredPlanets].reduce(
+    (acc, p) => { acc[p.id] = p.star_id; return acc; },
+    {} as Record<number, number>,
+  ));
+
+  function shipStarId(ship: Pick<Ship | ShipSpotted, 'location_type' | 'location_id'>): number | null {
+    if (ship.location_type === 'star' || ship.location_type === 'transit') return ship.location_id;
+    return planetStarByPlanetId[ship.location_id] ?? null;
+  }
 
   const STAR_COLORS: Record<string, string> = {
     'red-dwarf': '#aa2222',
@@ -89,7 +98,8 @@
    */
   function handleStarClick(starId: number) {
     if (movingShip) {
-      if (starId !== movingShip.location_id) {
+      const originStarId = shipStarId(movingShip);
+      if (originStarId !== null && starId !== originStarId) {
         onmovetostar?.(starId);
       }
     } else {
@@ -116,26 +126,42 @@
   // Build lookups: starId → ship counts (only ships at star/planet, not in transit)
   const ownShipsByStar = $derived(
     ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+        return acc;
+      },
       {} as Record<number, number>,
     ),
   );
   // First own ship at each star (for click target)
   const ownShipsFirstByStar = $derived(
     ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => { if (!(s.location_id in acc)) acc[s.location_id] = s; return acc; },
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null && !(starId in acc)) acc[starId] = s;
+        return acc;
+      },
       {} as Record<number, Ship>,
     ),
   );
   const detectedShipsByStar = $derived(
     detectedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+        return acc;
+      },
       {} as Record<number, number>,
     ),
   );
   const spottedShipsByStar = $derived(
     spottedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => { acc[s.location_id] = (acc[s.location_id] ?? 0) + 1; return acc; },
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+        return acc;
+      },
       {} as Record<number, number>,
     ),
   );
@@ -168,7 +194,7 @@
   /** True when a ship has been selected for movement. */
   const moveMode = $derived(movingShip !== null);
   /** Star id where the moving ship currently sits — clicking it does nothing in move mode. */
-  const moveOriginStarId = $derived(movingShip?.location_id ?? null);
+  const moveOriginStarId = $derived(movingShip ? shipStarId(movingShip) : null);
   /** Star where the moving ship currently is (for distance calc). */
   const moveOriginStar = $derived(
     moveOriginStarId !== null ? (starsById[moveOriginStarId] ?? null) : null,
