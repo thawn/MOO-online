@@ -248,4 +248,23 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       expect(result.focus).toBe('industryResources');
     }
   });
+
+  it('does not crash when empire_focus is an invalid slider key', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({ industry: stats.max_industry, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    // empire_focus is typed as string in generated types; this tests the runtime guard
+    const pl = { ...BASE_PLAYER, empire_focus: 'not-a-real-key' };
+    expect(() => applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS)).not.toThrow();
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    // Should not have switched focus since the key is invalid
+    expect(result.focus).toBe('industryResources');
+  });
+
+  it('does not switch when empire_focus equals industryResources', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({ industry: stats.max_industry, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    const pl = { ...BASE_PLAYER, empire_focus: 'industryResources' };
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    expect(result.focus).toBe('industryResources');
+  });
 });

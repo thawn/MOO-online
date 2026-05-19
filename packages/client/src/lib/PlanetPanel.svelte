@@ -12,10 +12,11 @@ import {
   ensureSliderSum,
   applyTurnToPlanet,
   SLIDER_KEYS,
-  PLANET_SIZE_CLASS,
+  getPlanetSizeClass,
 } from '@mooo/shared';
 import type { SliderKey } from '@mooo/shared';
 import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
+import ImageWithFallback from './ImageWithFallback.svelte';
 
   let {
     planet,
@@ -185,11 +186,11 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
   <h2 class="planet-name">{planet.name}</h2>
 
   <div class="planet-header-row">
-    <img
-      class="planet-image {PLANET_SIZE_CLASS[planet.size] ?? 'planet-image-medium'}"
+    <ImageWithFallback
+      className="planet-image {getPlanetSizeClass(planet.size)}"
       src="/images/planets/{planet.environment}.jpg"
       alt="{planet.environment} {planet.size} planet"
-      onerror={(e) => { (e.currentTarget as HTMLImageElement).src = '/images/planets/terran.jpg'; }}
+      fallback="/images/planets/terran.jpg"
     />
     <div class="planet-meta">
       <span class="tag">{planet.size}</span>
@@ -299,38 +300,6 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
     align-items: center;
     gap: 0.75rem;
     margin-bottom: 0.75rem;
-  }
-
-  .planet-image {
-    flex-shrink: 0;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #30363d;
-  }
-
-  .planet-image-tiny {
-    width: 48px;
-    height: 48px;
-  }
-
-  .planet-image-small {
-    width: 56px;
-    height: 56px;
-  }
-
-  .planet-image-medium {
-    width: 64px;
-    height: 64px;
-  }
-
-  .planet-image-large {
-    width: 72px;
-    height: 72px;
-  }
-
-  .planet-image-huge {
-    width: 88px;
-    height: 88px;
   }
 
   .planet-meta {

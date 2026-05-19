@@ -740,6 +740,108 @@ test.describe('Planet image & special display', () => {
     }
   });
 
+  test('owned planet image has size-appropriate dimensions', async ({ page, request }) => {
+    // Map size → expected pixel dimensions (from ImageWithFallback global CSS)
+    const sizeWidthPx: Record<string, number> = {
+      tiny: 48,
+      small: 56,
+      medium: 64,
+      large: 72,
+      huge: 88,
+    };
+
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { id: number; star_id: number; size: string; name: string }[];
+    expect(ownedPlanets.length).toBeGreaterThan(0);
+
+    // Pick an owned planet with a known size
+    const planet = ownedPlanets[0];
+    const expectedWidth = sizeWidthPx[planet.size ?? 'medium'];
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id: number) => (window as any).__selectStar(id), planet.star_id);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const planetTab = page.locator('button.planet-tab').filter({ hasText: planet.name ?? '' });
+    if (await planetTab.count() > 0) {
+      await planetTab.click();
+    } else {
+      await page.locator('button.planet-tab').first().click();
+    }
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+
+    const planetImg = page.locator('.planet-panel .planet-image');
+    await expect(planetImg).toBeVisible({ timeout: 5_000 });
+
+    // The className should contain the size-specific CSS class
+    const classes = await planetImg.getAttribute('class');
+    expect(classes).toContain(`planet-image-${planet.size ?? 'medium'}`);
+
+    // Verify the rendered width matches the expected size
+    const box = await planetImg.boundingBox();
+    expect(box).not.toBeNull();
+    // Allow 1px tolerance for browser rendering differences
+    expect(box!.width).toBeCloseTo(expectedWidth, 0);
+  });
+
+  test('uncolonized planet image has size-appropriate dimensions', async ({ page, request }) => {
+    const sizeWidthPx: Record<string, number> = {
+      tiny: 48,
+      small: 56,
+      medium: 64,
+      large: 72,
+      huge: 88,
+    };
+
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const exploredPlanets = Object.values(state.planets.explored) as {
+      id: number; star_id: number; owner_id: number | null; size: string;
+    }[];
+
+    const uncolonized = exploredPlanets.find((p) => p.owner_id === null);
+    if (!uncolonized) {
+      test.skip(true, 'No uncolonized explored planet');
+      return;
+    }
+
+    const expectedWidth = sizeWidthPx[uncolonized.size ?? 'medium'];
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id: number) => (window as any).__selectStar(id), uncolonized.star_id);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    await page.locator('button.planet-tab').first().click();
+    await page.waitForTimeout(300);
+
+    // Look for the unowned planet image — iterate tabs if needed
+    const tabs = page.locator('button.planet-tab');
+    const tabCount = await tabs.count();
+    let found = false;
+
+    for (let i = 0; i < tabCount; i++) {
+      await tabs.nth(i).click();
+      await page.waitForTimeout(200);
+      const unownedImg = page.locator('.unowned-planet .unowned-planet-image');
+      if (await unownedImg.isVisible()) {
+        const classes = await unownedImg.getAttribute('class');
+        expect(classes).toContain(`planet-image-${uncolonized.size ?? 'medium'}`);
+
+        const box = await unownedImg.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.width).toBeCloseTo(expectedWidth, 0);
+        found = true;
+        break;
+      }
+    }
+    expect(found, 'Should find an uncolonized planet image').toBe(true);
+  });
+
   test('uncolonized planet shows special tags with descriptions', async ({ page, request }) => {
     // Find an uncolonized planet with a non-'none' special via API
     const gs = await request.post(`${API}/api/get_player_game_data`, {

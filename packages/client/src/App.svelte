@@ -21,6 +21,7 @@
   import StarPanel from './lib/StarPanel.svelte';
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
+  import ImageWithFallback from './lib/ImageWithFallback.svelte';
   import type { PlanetWithStats, Ship } from '@mooo/shared';
   import { designHasColonyBase, getPlanetSizeClass } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
@@ -422,11 +423,11 @@
             <div class="unowned-planet">
               <h2 class="unowned-planet-name">{selectedPlanet.name}</h2>
             <div class="unowned-planet-header">
-              <img
-                class="unowned-planet-image {getPlanetSizeClass(selectedPlanet.size)}"
+              <ImageWithFallback
+                className="unowned-planet-image {getPlanetSizeClass(selectedPlanet.size)}"
                 src="/images/planets/{selectedPlanet.environment}.jpg"
                 alt="{selectedPlanet.environment} {selectedPlanet.size} planet"
-                onerror={(e) => { (e.currentTarget as HTMLImageElement).src = '/images/planets/terran.jpg'; }}
+                fallback="/images/planets/terran.jpg"
               />
                 <div class="unowned-planet-meta">
                   <span class="tag">{selectedPlanet.size}</span>
@@ -810,46 +811,6 @@
     font-style: italic;
   }
 
-  .star-info {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem;
-    margin-bottom: 0.75rem;
-    background: #010409;
-    border: 1px solid #30363d;
-    border-radius: 6px;
-  }
-
-  .star-image {
-    width: 64px;
-    height: 64px;
-    object-fit: contain;
-    flex-shrink: 0;
-  }
-
-  .star-details {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    overflow: hidden;
-  }
-
-  .star-name {
-    margin: 0;
-    font-size: 1rem;
-    color: #e6edf3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .star-type {
-    font-size: 0.75rem;
-    color: #8b949e;
-    text-transform: capitalize;
-  }
-
   .unowned-planet {
     padding: 0.75rem;
     background: #0d1117;
@@ -868,38 +829,6 @@
     align-items: center;
     gap: 0.75rem;
     margin-bottom: 0.5rem;
-  }
-
-  .unowned-planet-image {
-    flex-shrink: 0;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #30363d;
-  }
-
-  .unowned-planet-image.planet-image-tiny {
-    width: 48px;
-    height: 48px;
-  }
-
-  .unowned-planet-image.planet-image-small {
-    width: 56px;
-    height: 56px;
-  }
-
-  .unowned-planet-image.planet-image-medium {
-    width: 64px;
-    height: 64px;
-  }
-
-  .unowned-planet-image.planet-image-large {
-    width: 72px;
-    height: 72px;
-  }
-
-  .unowned-planet-image.planet-image-huge {
-    width: 88px;
-    height: 88px;
   }
 
   .unowned-planet-meta {

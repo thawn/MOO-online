@@ -2,7 +2,7 @@ import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 import { calculatePlanetStats, type PlanetSpecialBonus } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
-import { ensureSliderSum, transferFocus } from './sliders.js';
+import { ensureSliderSum, transferFocus, SLIDER_KEYS, type SliderKey } from './sliders.js';
 
 export interface TurnProduction {
   research: number;
@@ -80,24 +80,26 @@ export function applyTurnToPlanet(
 
   // Auto-switch focus when max industry is reached — transfer slider values too
   if (p.industry >= stats.max_industry && p.focus === 'industryResources') {
-    const newFocus = player.empire_focus as keyof typeof p;
-    const oldSliders = {
-      shipResources: p.shipResources,
-      defenseResources: p.defenseResources,
-      industryResources: p.industryResources,
-      ecoResources: p.ecoResources,
-      researchResources: p.researchResources,
-    };
-    const transferred = transferFocus(oldSliders, 'industryResources', player.empire_focus as any);
-    p = {
-      ...p,
-      focus: player.empire_focus,
-      shipResources: transferred.shipResources,
-      defenseResources: transferred.defenseResources,
-      industryResources: transferred.industryResources,
-      ecoResources: transferred.ecoResources,
-      researchResources: transferred.researchResources,
-    };
+    const empireFocus = player.empire_focus as SliderKey;
+    if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'industryResources') {
+      const oldSliders = {
+        shipResources: p.shipResources,
+        defenseResources: p.defenseResources,
+        industryResources: p.industryResources,
+        ecoResources: p.ecoResources,
+        researchResources: p.researchResources,
+      };
+      const transferred = transferFocus(oldSliders, 'industryResources', empireFocus);
+      p = {
+        ...p,
+        focus: empireFocus,
+        shipResources: transferred.shipResources,
+        defenseResources: transferred.defenseResources,
+        industryResources: transferred.industryResources,
+        ecoResources: transferred.ecoResources,
+        researchResources: transferred.researchResources,
+      };
+    }
   }
 
   // Research output (not yet persisted to player — TODO)
