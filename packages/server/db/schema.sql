@@ -122,7 +122,8 @@ CREATE TABLE IF NOT EXISTS star_types (
   pop_growth_bonus INT NOT NULL,
   research_bonus INT NOT NULL,
   environment_bonus INT NOT NULL,
-  size_bonus INT NOT NULL
+  size_bonus INT NOT NULL,
+  description TEXT NOT NULL
 );
 
 INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry) VALUES
@@ -162,15 +163,15 @@ INSERT IGNORE INTO planet_specials (special, bonus_factor, applied_to, prob_cuto
   ('fertile',    1.5,  'pop_growth', 97),
   ('gaia',       2,    'pop_growth', 100);
 
-INSERT IGNORE INTO star_types (type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus) VALUES
-  ('red-dwarf', 28, 30, 15, -10,    5,   0,  -5, -10),
-  ('red',       25, 27, 20,  -5,    5,   0,   0,  -5),
-  ('orange',    20, 22, 18,  -2,    7,   0,  10,   0),
-  ('yellow',    17, 17, 15,   0,   10,   5,  15,   5),
-  ('white',     15, 10, 20,   5,    0,   0,   5,  10),
-  ('blue',      10,  5, 15,  10,  -10,   0, -10,  15),
-  ('neutron',    3,  5,  2,  30, -100, -50, -40, -25),
-  ('blackhole',  2,  4,  1,  50, -100, -80, -80, -50);
+INSERT IGNORE INTO star_types (type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus, description) VALUES
+  ('red-dwarf', 28, 30, 15, -10,    5,   0,  -5, -10, 'Red dwarfs produce smaller planets in harsher environments. Industry resources are slightly rarer, while fertile planets appear a bit more frequently.'),
+  ('red',       25, 27, 20,  -5,    5,   0,   0,  -5, 'Red stars form somewhat smaller planets. Industry resources are slightly less common, while fertile planets appear a bit more frequently.'),
+  ('orange',    20, 22, 18,  -2,    7,   0,  10,   0, 'Orange stars yield better planet environments. Fertile and research resources are more common, though industry resources are slightly rarer.'),
+  ('yellow',    17, 17, 15,   0,   10,   5,  15,   5, 'Yellow stars are among the most balanced. They form larger planets in better environments, with frequent fertile and research resources.'),
+  ('white',     15, 10, 20,   5,    0,   0,   5,  10, 'White stars produce noticeably larger planets. Industry and research resources are more common here.'),
+  ('blue',      10,  5, 15,  10,  -10,   0, -10,  15, 'Blue stars form the largest planets in the galaxy, with a high chance of industry resources. However, research and fertile planets are rarer.'),
+  ('neutron',    3,  5,  2,  30, -100, -50, -40, -25, 'Neutron stars are extreme environments. Planets are tiny and harsh, but industry and research resources are highly concentrated. There is almost no chance of fertile planets.'),
+  ('blackhole',  2,  4,  1,  50, -100, -80, -80, -50, 'Black holes are the most volatile star type. Planets are minuscule and lifeless, yet they offer the highest concentration of industry and research resources. Fertile planets are extremely rare.');
 
 INSERT IGNORE INTO star_names (name) VALUES
   ('Acamar'),('Achernar'),('Achird'),('Acrab'),('Acrux'),

@@ -124,7 +124,7 @@ test.describe('POST /api/get_player_game_data', () => {
     expect(res.status()).toBe(500);
   });
 
-  test('config includes starTypes with bonus data for each star type', async ({ request }) => {
+  test('config includes starTypes with bonus data and description for each star type', async ({ request }) => {
     const res = await request.post(`${API}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
@@ -136,11 +136,14 @@ test.describe('POST /api/get_player_game_data', () => {
     // Should have entries for common star types
     const types = Object.keys(starTypes);
     expect(types.length).toBeGreaterThan(0);
-    // Each entry should have the three bonus fields
+    // Each entry should have the three bonus fields plus a description
     const firstEntry = Object.values(starTypes)[0] as Record<string, unknown>;
     expect(firstEntry).toHaveProperty('industry_bonus');
     expect(firstEntry).toHaveProperty('pop_growth_bonus');
     expect(firstEntry).toHaveProperty('research_bonus');
+    expect(firstEntry).toHaveProperty('description');
+    expect(typeof firstEntry.description).toBe('string');
+    expect((firstEntry.description as string).length).toBeGreaterThan(0);
   });
 });
 

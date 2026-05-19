@@ -46,6 +46,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
       industry_bonus: data.industry_bonus,
       pop_growth_bonus: data.pop_growth_bonus,
       research_bonus: data.research_bonus,
+      description: data.description,
     };
   }
 

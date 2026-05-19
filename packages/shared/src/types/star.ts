@@ -16,9 +16,11 @@ export interface Star extends Omit<StarsRow, 'type' | 'name'> {
 /**
  * Star-type bonus modifiers that affect planet generation and gameplay.
  * Values are percentage bonuses (positive = bonus, negative = penalty).
+ * Description is fetched from the star_types table.
  */
 export interface StarTypeBonus {
   industry_bonus: number;
   pop_growth_bonus: number;
   research_bonus: number;
+  description: string;
 }

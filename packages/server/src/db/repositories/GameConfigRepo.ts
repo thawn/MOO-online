@@ -14,8 +14,8 @@ type StarTypeRow = { type: string } & StarTypeData & RowDataPacket;
 export const GameConfigRepo = {
   async getStarTypes(): Promise<StarTypesMap> {
     const [rows] = await pool.execute<StarTypeRow[]>(
-      `SELECT type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus
-       FROM star_types`,
+      `SELECT type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus, description
+        FROM star_types`,
     );
     return rows.reduce<StarTypesMap>((acc, row) => {
       acc[row.type] = {
@@ -27,6 +27,7 @@ export const GameConfigRepo = {
         research_bonus: row.research_bonus,
         environment_bonus: row.environment_bonus,
         size_bonus: row.size_bonus,
+        description: row.description,
       };
       return acc;
     }, {});

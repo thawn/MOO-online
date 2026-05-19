@@ -251,24 +251,8 @@
             <div class="star-details">
               <h2 class="star-name">{selectedStarData.name}</h2>
               <span class="star-type">{selectedStarData.type}</span>
-              {#if starBonus}
-                <div class="star-bonuses">
-                  {#if starBonus.industry_bonus !== 0}
-                    <span class="star-bonus" class:positive={starBonus.industry_bonus > 0} class:negative={starBonus.industry_bonus < 0}>
-                      Ind {starBonus.industry_bonus > 0 ? '+' : ''}{starBonus.industry_bonus}%
-                    </span>
-                  {/if}
-                  {#if starBonus.pop_growth_bonus !== 0}
-                    <span class="star-bonus" class:positive={starBonus.pop_growth_bonus > 0} class:negative={starBonus.pop_growth_bonus < 0}>
-                      Pop {starBonus.pop_growth_bonus > 0 ? '+' : ''}{starBonus.pop_growth_bonus}%
-                    </span>
-                  {/if}
-                  {#if starBonus.research_bonus !== 0}
-                    <span class="star-bonus" class:positive={starBonus.research_bonus > 0} class:negative={starBonus.research_bonus < 0}>
-                      Res {starBonus.research_bonus > 0 ? '+' : ''}{starBonus.research_bonus}%
-                    </span>
-                  {/if}
-                </div>
+              {#if starBonus?.description}
+                <p class="star-description">{starBonus.description}</p>
               {/if}
             </div>
           </div>
@@ -629,29 +613,11 @@
     text-transform: capitalize;
   }
 
-  .star-bonuses {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin-top: 0.3rem;
-  }
-
-  .star-bonus {
-    font-size: 0.7rem;
-    padding: 0.1rem 0.35rem;
-    border-radius: 3px;
-    background: #161b22;
-    border: 1px solid #30363d;
-  }
-
-  .star-bonus.positive {
-    color: #3fb950;
-    border-color: #3fb950;
-  }
-
-  .star-bonus.negative {
-    color: #f85149;
-    border-color: #f85149;
+  .star-description {
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: #8b949e;
   }
 
   .unowned-planet {

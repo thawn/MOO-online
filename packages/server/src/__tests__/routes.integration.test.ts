@@ -141,7 +141,7 @@ describe('POST /api/get_player_game_data', () => {
     expect((planet.stats as Record<string, unknown>).current_gdp).toBeGreaterThan(0);
   });
 
-  it('response config includes starTypes with bonus data', async () => {
+  it('response config includes starTypes with bonus data and description', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/get_player_game_data',
@@ -157,6 +157,9 @@ describe('POST /api/get_player_game_data', () => {
     expect(yellow).toHaveProperty('industry_bonus');
     expect(yellow).toHaveProperty('pop_growth_bonus');
     expect(yellow).toHaveProperty('research_bonus');
+    expect(yellow).toHaveProperty('description');
+    expect(typeof yellow.description).toBe('string');
+    expect((yellow.description as string).length).toBeGreaterThan(0);
   });
 
   it('planets.owned and planets.explored are keyed by planet id', async () => {
