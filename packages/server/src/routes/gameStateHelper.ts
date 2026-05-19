@@ -70,6 +70,17 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     };
   }
 
+  // Extract only the display-relevant bonus fields for the client
+  const starTypes: GameStateResponse['config']['starTypes'] = {};
+  for (const [type, data] of Object.entries(starTypeRows)) {
+    starTypes[type] = {
+      industry_bonus: data.industry_bonus,
+      pop_growth_bonus: data.pop_growth_bonus,
+      research_bonus: data.research_bonus,
+      description: data.description,
+    };
+  }
+
   return {
     message: 'success',
     stars,

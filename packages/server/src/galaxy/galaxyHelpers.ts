@@ -14,7 +14,6 @@ export interface StarTypeData {
   research_bonus: number;
   environment_bonus: number;
   size_bonus: number;
-  description: string;
 }
 
 export type StarTypesMap = Record<string, StarTypeData>;
