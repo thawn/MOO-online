@@ -359,7 +359,7 @@ test.describe('API: colonize', () => {
     const unowned = allPlanets.find((p) => p.star_id === homeworldStarId && p.owner_id === null);
 
     if (!unowned) {
-      test.skip(); // no unowned planet at homeworld star — valid scenario, skip
+      test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); // no unowned planet at homeworld star — valid scenario, skip
       return;
     }
 
@@ -409,7 +409,7 @@ test.describe('API: colonize', () => {
       ...Object.values(state.planets.explored as Record<string, { id: number; star_id: number; owner_id: number | null }>),
     ] as { id: number; star_id: number; owner_id: number | null }[];
     const unowned = allPlanets.find((p) => p.star_id === scout!.location_id && p.owner_id === null);
-    if (!unowned) { test.skip(); return; }
+    if (!unowned) { test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); return; }
 
     const res = await request.post(`${API}/api/colonize`, {
       data: { currentPlayer: 1, ship_id: scout!.id, planet_id: unowned.id },
@@ -433,7 +433,7 @@ test.describe('UI: colonization', () => {
       ...Object.values(state.planets.explored as Record<string, { id: number; star_id: number; owner_id: number | null }>),
     ] as { id: number; star_id: number; owner_id: number | null }[];
     const unowned = allPlanets.find((p) => p.star_id === homeworldStarId && p.owner_id === null);
-    if (!unowned) { test.skip(); return; }
+    if (!unowned) { test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); return; }
 
     await page.goto('/');
     await waitForReady(page);
@@ -469,7 +469,7 @@ test.describe('UI: colonization', () => {
       ...Object.values(state.planets.explored as Record<string, { id: number; star_id: number; owner_id: number | null }>),
     ] as { id: number; star_id: number; owner_id: number | null }[];
     const unowned = allPlanets.find((p) => p.star_id === homeworldStarId && p.owner_id === null);
-    if (!unowned) { test.skip(); return; }
+    if (!unowned) { test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); return; }
 
     await page.goto('/');
     await waitForReady(page);
