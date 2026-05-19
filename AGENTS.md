@@ -187,7 +187,7 @@ npm run test -w packages/e2e  # equivalent
 
 ## LSP
 
-LSP errors after code changes might be caused by stale LSP. Rebuild the code before fixing LSP.
+LSP errors after code changes might be caused by stale LSP. **Always rebuild the code before fixing LSP errors**.
 
 ## Documentation
 
