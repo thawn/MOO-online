@@ -11,6 +11,8 @@ import {
   validateLockedSliders,
   ensureSliderSum,
   applyTurnToPlanet,
+  SLIDER_KEYS,
+  PLANET_SIZE_CLASS,
 } from '@mooo/shared';
 import type { SliderKey } from '@mooo/shared';
 import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
@@ -27,22 +29,6 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
     /** Called whenever slider values change, with the planet id and current slider state. */
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
   } = $props();
-
-  const SLIDER_KEYS: SliderKey[] = [
-    'shipResources',
-    'defenseResources',
-    'industryResources',
-    'ecoResources',
-    'researchResources',
-  ];
-
-  const PLANET_SIZE_CLASS: Record<string, string> = {
-    tiny: 'planet-image-tiny',
-    small: 'planet-image-small',
-    medium: 'planet-image-medium',
-    large: 'planet-image-large',
-    huge: 'planet-image-huge',
-  };
 
   const SLIDER_LABELS: Record<SliderKey, string> = {
     shipResources:     'Ships',
@@ -62,11 +48,11 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
   function sliderStateFromPlanet(p: PlanetWithStats): Record<SliderKey, number> {
     const queued = getPendingInput().planets?.[p.id.toString()];
     return {
-      shipResources: queued?.shipResources ?? p.shipResources,
-      defenseResources: queued?.defenseResources ?? p.defenseResources,
-      industryResources: queued?.industryResources ?? p.industryResources,
-      ecoResources: queued?.ecoResources ?? p.ecoResources,
-      researchResources: queued?.researchResources ?? p.researchResources,
+      shipResources: Number(queued?.shipResources ?? p.shipResources),
+      defenseResources: Number(queued?.defenseResources ?? p.defenseResources),
+      industryResources: Number(queued?.industryResources ?? p.industryResources),
+      ecoResources: Number(queued?.ecoResources ?? p.ecoResources),
+      researchResources: Number(queued?.researchResources ?? p.researchResources),
     };
   }
 
@@ -203,6 +189,7 @@ import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
       class="planet-image {PLANET_SIZE_CLASS[planet.size] ?? 'planet-image-medium'}"
       src="/images/planets/{planet.environment}.jpg"
       alt="{planet.environment} {planet.size} planet"
+      onerror={(e) => { (e.currentTarget as HTMLImageElement).src = '/images/planets/terran.jpg'; }}
     />
     <div class="planet-meta">
       <span class="tag">{planet.size}</span>

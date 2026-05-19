@@ -14,6 +14,11 @@
   const starConfig = $derived(
     starTypeConfig.find((sc) => sc.type === star.type) ?? null,
   );
+
+  /** Handle image load errors by falling back to a default star image. */
+  function handleImageError(e: Event): void {
+    (e.currentTarget as HTMLImageElement).src = '/images/stars/yellow.jpg';
+  }
 </script>
 
 <div class="star-panel">
@@ -22,6 +27,7 @@
       class="star-image"
       src="/images/stars/{star.type}.jpg"
       alt="{star.type} star"
+      onerror={handleImageError}
     />
     <div class="star-details">
       <h2 class="star-name">{star.name}</h2>
@@ -29,7 +35,7 @@
     </div>
   </div>
 
-  {#if starConfig && !isExplored}
+  {#if starConfig && !isExplored && starConfig.description?.trim()}
     <p class="star-description">{starConfig.description}</p>
   {/if}
 </div>

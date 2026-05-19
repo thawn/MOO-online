@@ -78,6 +78,36 @@ test.describe('POST /api/new_galaxy', () => {
       expect(star).toHaveProperty('type');
     }
   });
+
+  test('config includes starTypes array with type and description fields', async ({ request }) => {
+    const body = await newGalaxy(request);
+    expect(Array.isArray(body.config.starTypes)).toBe(true);
+    expect(body.config.starTypes.length).toBeGreaterThan(0);
+    for (const starType of body.config.starTypes) {
+      expect(starType).toHaveProperty('type');
+      expect(starType).toHaveProperty('industry_bonus');
+      expect(starType).toHaveProperty('pop_growth_bonus');
+      expect(starType).toHaveProperty('research_bonus');
+      expect(starType).toHaveProperty('environment_bonus');
+      expect(starType).toHaveProperty('size_bonus');
+      expect(starType).toHaveProperty('description');
+      expect(typeof starType.description).toBe('string');
+      expect(starType.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  test('config includes planetSpecials with description field', async ({ request }) => {
+    const body = await newGalaxy(request);
+    expect(Array.isArray(body.config.planetSpecials)).toBe(true);
+    expect(body.config.planetSpecials.length).toBeGreaterThan(0);
+    for (const special of body.config.planetSpecials) {
+      expect(special).toHaveProperty('special');
+      expect(special).toHaveProperty('bonus_factor');
+      expect(special).toHaveProperty('applied_to');
+      expect(special).toHaveProperty('description');
+      expect(typeof special.description).toBe('string');
+    }
+  });
 });
 
 // ── POST /api/get_player_game_data ────────────────────────────────────────────

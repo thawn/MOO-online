@@ -244,12 +244,12 @@ INSERT IGNORE INTO planet_specials (special, bonus_factor, applied_to, prob_cuto
 
 INSERT IGNORE INTO star_types (type, prob, prob_old, prob_young, industry_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus, description) VALUES
   ('red-dwarf', 28, 30, 15, -10,    5,   0,  -5, -10, 'Red dwarf: Common and stable. Planets tend to be smaller with harsher environments, but population growth is slightly favored.'),
-  ('red',       25, 27, 20,  -5,    5,   0,   0,  -5, 'Red: Very common. Slightly smaller planets with modestly harsher environments. Population growth is mildly favored.'),
-  ('orange',    20, 22, 18,  -2,    7,   0,  10,   0, 'Orange: Fairly common. Mild environment bonus, making favorable climates somewhat more likely. Population growth is moderately helped.'),
-  ('yellow',    17, 17, 15,   0,   10,   5,  15,   5, 'Yellow: Average star. Balanced bonuses — larger planets and favorable environments are somewhat more likely. Population and research are mildy boosted.'),
-  ('white',     15, 10, 20,   5,    0,   0,   5,  10, 'White: More common in young galaxies. Larger planets and slightly better environments are favored. Industry on planets receives a mild boost.'),
-  ('blue',      10,  5, 15,  10,  -10,   0, -10,  15, 'Blue: Hot and young. Significantly larger planets with harsh environments. Industry is strong but population struggles.'),
-  ('neutron',    3,  5,  2,  30, -100,  50, -40, -25, 'Neutron: Rare and extreme. Massive industry and research bonuses, but population can barely survive. Very small planets with hostile environments.'),
+  ('red',       25, 27, 20,  -5,    5,   0,   0,  -5, 'Red star: Very common. Slightly smaller planets with modestly harsher environments. Population growth is mildly favored.'),
+  ('orange',    20, 22, 18,  -2,    7,   0,  10,   0, 'Orange star: Fairly common. Mild environment bonus, making favorable climates somewhat more likely. Population growth is moderately helped.'),
+  ('yellow',    17, 17, 15,   0,   10,   5,  15,   5, 'Yellow star: Balanced bonuses — larger planets and favorable environments are somewhat more likely. Population and research are mildy boosted.'),
+  ('white',     15, 10, 20,   5,    0,   0,   5,  10, 'White star: More common in young galaxies. Larger planets and slightly better environments are favored. Industry on planets receives a mild boost.'),
+  ('blue',      10,  5, 15,  10,  -10,   0, -10,  15, 'Blue giant: Hot and young. Significantly larger planets with harsh environments. Industry is strong but population struggles.'),
+  ('neutron',    3,  5,  2,  30, -100,  50, -40, -25, 'Neutron star: Rare and extreme. Massive industry and research bonuses, but population can barely survive. Very small planets with hostile environments.'),
   ('blackhole',  2,  4,  1,  50, -100,  80, -80, -50, 'Black hole: The rarest and most extreme. Huge industry and research potential, but life cannot endure — population growth is nearly impossible. Tiny planets with the harshest environments.');
 
 INSERT IGNORE INTO star_names (name) VALUES

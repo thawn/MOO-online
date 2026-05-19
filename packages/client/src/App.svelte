@@ -22,7 +22,7 @@
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import type { PlanetWithStats, Ship } from '@mooo/shared';
-  import { designHasColonyBase } from '@mooo/shared';
+  import { designHasColonyBase, getPlanetSizeClass } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -240,16 +240,6 @@
     }
   }
 
-  function getPlanetSizeClass(size: string): string {
-    const map: Record<string, string> = {
-      tiny: 'planet-image-tiny',
-      small: 'planet-image-small',
-      large: 'planet-image-large',
-      huge: 'planet-image-huge',
-    };
-    return map[size] ?? 'planet-image-medium';
-  }
-
   /**
    * Colonize an unowned planet using the colony ship at this star.
    */
@@ -431,12 +421,13 @@
             {:else if selectedPlanet}
             <div class="unowned-planet">
               <h2 class="unowned-planet-name">{selectedPlanet.name}</h2>
-              <div class="unowned-planet-header">
-                <img
-                  class="unowned-planet-image {getPlanetSizeClass(selectedPlanet.size)}"
-                  src="/images/planets/{selectedPlanet.environment}.jpg"
-                  alt="{selectedPlanet.environment} {selectedPlanet.size} planet"
-                />
+            <div class="unowned-planet-header">
+              <img
+                class="unowned-planet-image {getPlanetSizeClass(selectedPlanet.size)}"
+                src="/images/planets/{selectedPlanet.environment}.jpg"
+                alt="{selectedPlanet.environment} {selectedPlanet.size} planet"
+                onerror={(e) => { (e.currentTarget as HTMLImageElement).src = '/images/planets/terran.jpg'; }}
+              />
                 <div class="unowned-planet-meta">
                   <span class="tag">{selectedPlanet.size}</span>
                   <span class="tag">{selectedPlanet.environment}</span>

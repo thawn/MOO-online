@@ -739,6 +739,51 @@ test.describe('Planet image & special display', () => {
       }
     }
   });
+
+  test('uncolonized planet shows special tags with descriptions', async ({ page, request }) => {
+    // Find an uncolonized planet with a non-'none' special via API
+    const gs = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+    const exploredPlanets = Object.values(state.planets.explored) as {
+      id: number; star_id: number; owner_id: number | null; environment: string; special: string; size: string;
+    }[];
+
+    const uncolonizedWithSpecial = exploredPlanets.find((p) => p.owner_id === null && p.special !== 'none');
+    if (!uncolonizedWithSpecial) {
+      test.skip(true, 'No uncolonized explored planet with special');
+      return;
+    }
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), uncolonizedWithSpecial.star_id);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const tabs = page.locator('button.planet-tab');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+
+    // Try each tab looking for the unowned planet panel with special tags
+    const allPlanetTabBtns = page.locator('button.planet-tab');
+    const tabCount = await allPlanetTabBtns.count();
+    let found = false;
+    for (let i = 0; i < tabCount; i++) {
+      await allPlanetTabBtns.nth(i).click();
+      await page.waitForTimeout(200);
+      const unownedSpecial = page.locator('.unowned-planet .tag.special');
+      if (await unownedSpecial.count() > 0) {
+        // Verify the special tag is visible
+        await expect(unownedSpecial.first()).toBeVisible({ timeout: 5_000 });
+
+        // Verify the tooltip has content
+        const title = await unownedSpecial.first().getAttribute('title');
+        expect(title?.length).toBeGreaterThan(0);
+        found = true;
+        break;
+      }
+    }
+    expect(found).toBe(true);
+  });
 });
 
 // ── Star panel ─────────────────────────────────────────────────────────────
