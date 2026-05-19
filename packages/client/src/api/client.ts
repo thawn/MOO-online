@@ -2,6 +2,24 @@ import type {
   GameStateResponse,
   StoreUserInputRequest,
   StoreUserInputResponse,
+  BuildShipRequest,
+  BuildShipResponse,
+  MoveShipRequest,
+  MoveShipResponse,
+  CreateShipDesignRequest,
+  CreateShipDesignResponse,
+  ColonizeRequest,
+  ColonizeResponse,
+  RemoveBuildQueueItemRequest,
+  RemoveBuildQueueItemResponse,
+  ReorderBuildQueueRequest,
+  ReorderBuildQueueResponse,
+  CancelShipTransitRequest,
+  CancelShipTransitResponse,
+  CancelDispatchedShipRequest,
+  CancelDispatchedShipResponse,
+  LandColonistsRequest,
+  LandColonistsResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -48,5 +66,41 @@ export const api = {
 
   nextTurn(currentPlayer: number): Promise<GameStateResponse> {
     return post('/next_turn', { currentPlayer });
+  },
+
+  buildShip(data: BuildShipRequest): Promise<BuildShipResponse> {
+    return post('/build_ship', data);
+  },
+
+  moveShip(data: MoveShipRequest): Promise<MoveShipResponse> {
+    return post('/move_ship', data);
+  },
+
+  createShipDesign(data: CreateShipDesignRequest): Promise<CreateShipDesignResponse> {
+    return post('/create_ship_design', data);
+  },
+
+  colonize(data: ColonizeRequest): Promise<ColonizeResponse> {
+    return post('/colonize', data);
+  },
+
+  removeBuildQueueItem(data: RemoveBuildQueueItemRequest): Promise<RemoveBuildQueueItemResponse> {
+    return post('/remove_build_queue_item', data);
+  },
+
+  reorderBuildQueue(data: ReorderBuildQueueRequest): Promise<ReorderBuildQueueResponse> {
+    return post('/reorder_build_queue', data);
+  },
+
+  cancelShipTransit(data: CancelShipTransitRequest): Promise<CancelShipTransitResponse> {
+    return post('/cancel_ship_transit', data);
+  },
+
+  cancelDispatchedShip(data: CancelDispatchedShipRequest): Promise<CancelDispatchedShipResponse> {
+    return post('/cancel_dispatched_ship', data);
+  },
+
+  landColonists(data: LandColonistsRequest): Promise<LandColonistsResponse> {
+    return post('/land_colonists', data);
   },
 };

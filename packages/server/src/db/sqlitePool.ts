@@ -95,7 +95,9 @@ export function createSqlitePool(
 
   function runSql(sql: string, params: unknown[] = []): SqliteExecuteResult {
     // Strip MySQL backtick quoting — SQLite accepts bare identifiers
-    const normalised = sql.replace(/`([^`]+)`/g, '$1');
+    let normalised = sql.replace(/`([^`]+)`/g, '$1');
+    // Translate MySQL INSERT IGNORE → SQLite INSERT OR IGNORE
+    normalised = normalised.replace(/\bINSERT\s+IGNORE\s+INTO\b/gi, 'INSERT OR IGNORE INTO');
 
     const stmt = db.prepare(normalised);
     if (stmt.reader) {

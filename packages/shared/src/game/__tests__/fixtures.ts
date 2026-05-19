@@ -22,6 +22,11 @@ export const BASE_PLAYER: Player = {
   industry_cost: 10,
   waste_cost: 0.5,
   defense_cost: 1000,
+  detection_range: 0.05,
+  ship_detection_range: 0.01,
+  ftl_speed: 0.01,
+  empire_focus: 'industryResources',
+  can_redirect_ships: 0,
 };
 
 /** A medium terran planet with no special, no pollution, balanced sliders */

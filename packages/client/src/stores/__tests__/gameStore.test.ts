@@ -35,7 +35,7 @@ vi.mock('../../api/client.js', () => ({
   },
 }));
 
-import { gameStore, ownedPlanets, exploredPlanets } from '../gameStore.js';
+import { gameStore, ownedPlanets, exploredPlanets, getPendingInput } from '../gameStore.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
 
@@ -80,6 +80,8 @@ const BASE_PLAYER = {
   optimal_env: 'terran', gdp: 1, research: 1, industry_per_capita: 10,
   pop_growth: 0.07, waste: 1, additional_pop_cost: 200, industry_cost: 10,
   waste_cost: 0.5, defense_cost: 1000,
+  can_redirect_ships: 0, detection_range: 3, empire_focus: 'balanced',
+  ftl_speed: 0.01, ship_detection_range: 2,
 };
 
 function makeGameState(
@@ -91,7 +93,8 @@ function makeGameState(
     stars: [],
     planets: { owned: ownedMap, explored: exploredMap },
     players: { player: { '1': BASE_PLAYER }, opponents: {} },
-    config: { species: ['Human'], planetSpecials: [] },
+    ships: { own: [], detected: [], spotted: [] },
+    config: { species: ['Human'], planetSpecials: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [] },
   };
 }
 
@@ -165,5 +168,75 @@ describe('exploredPlanets derived store', () => {
     );
     await gameStore.endTurn(1);
     expect(get(exploredPlanets)[0].pollution).toBe(5);
+  });
+});
+
+describe('pending ship input normalization', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it('preserves boolean ship updates from localStorage when ending turn', async () => {
+    localStorage.setItem('mooo_pending_input', JSON.stringify({
+      ships: { '42': { is_retreating: true } },
+    }));
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(makeGameState({}));
+
+    await gameStore.endTurn(1);
+
+    expect(api.storeUserInput).toHaveBeenCalledWith({
+      currentPlayer: 1,
+      ships: { '42': { is_retreating: true } },
+    });
+  });
+});
+
+describe('getPendingInput', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('returns planet slider values from localStorage', () => {
+    localStorage.setItem('mooo_pending_input', JSON.stringify({
+      planets: {
+        '1': {
+          shipResources: 50,
+          defenseResources: 20,
+          industryResources: 10,
+          ecoResources: 10,
+          researchResources: 10,
+          focus: 'shipResources',
+        },
+      },
+    }));
+
+    const pending = getPendingInput();
+    expect(pending.planets).toBeDefined();
+    expect(pending.planets?.['1']).toEqual({
+      shipResources: 50,
+      defenseResources: 20,
+      industryResources: 10,
+      ecoResources: 10,
+      researchResources: 10,
+      focus: 'shipResources',
+    });
+  });
+
+  it('returns multiple planet updates from localStorage', () => {
+    localStorage.setItem('mooo_pending_input', JSON.stringify({
+      planets: {
+        '1': { shipResources: 50, focus: 'shipResources' },
+        '2': { industryResources: 80, focus: 'industryResources' },
+      },
+    }));
+
+    const pending = getPendingInput();
+    expect(pending.planets?.['1']).toEqual({ shipResources: 50, focus: 'shipResources' });
+    expect(pending.planets?.['2']).toEqual({ industryResources: 80, focus: 'industryResources' });
+  });
+
+  it('returns empty object when localStorage is empty', () => {
+    expect(getPendingInput()).toEqual({});
   });
 });

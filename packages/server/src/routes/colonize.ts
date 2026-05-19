@@ -1,0 +1,79 @@
+import type { FastifyInstance } from 'fastify';
+import { designHasColonyBase, designColonyBasePop } from '@mooo/shared';
+import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+
+export async function colonizeRoute(app: FastifyInstance) {
+  app.post<{ Body: ColonizeRequest }>('/api/colonize', async (request, reply) => {
+    if (!request.body || typeof request.body !== 'object') {
+      return reply.status(400).send({ message: 'Request body is required' });
+    }
+    const { currentPlayer, ship_id, planet_id } = request.body;
+
+    if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
+      return reply.status(400).send({ message: 'currentPlayer is required' });
+    }
+    if (!Number.isInteger(ship_id) || ship_id <= 0) {
+      return reply.status(400).send({ message: 'ship_id is required' });
+    }
+    if (!Number.isInteger(planet_id) || planet_id <= 0) {
+      return reply.status(400).send({ message: 'planet_id is required' });
+    }
+
+    // Verify ship ownership
+    const ship = await ShipsRepo.getById(ship_id);
+    if (!ship) {
+      return reply.status(404).send({ message: `Ship ${ship_id} not found` });
+    }
+    if (ship.owner_id !== currentPlayer) {
+      return reply.status(403).send({ message: `Ship ${ship_id} does not belong to player ${currentPlayer}` });
+    }
+
+    // Ship must not be in transit
+    if (ship.location_type === 'transit') {
+      return reply.status(400).send({ message: 'Cannot colonize while ship is in FTL transit' });
+    }
+
+    // Ship must have colony_base component
+    const design = await ShipDesignsRepo.getById(ship.design_id);
+    if (!design || !designHasColonyBase(design)) {
+      return reply.status(400).send({ message: 'Ship does not have a colony base' });
+    }
+
+    // Resolve colony_base component config for pop/factories values
+    const componentConfigs = await GameConfigRepo.getShipComponents();
+    const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(componentConfigs);
+
+    // Verify planet exists and is uncolonized
+    const planet = await PlanetsRepo.getById(planet_id);
+    if (!planet) {
+      return reply.status(404).send({ message: `Planet ${planet_id} not found` });
+    }
+    if (planet.owner_id !== null) {
+      return reply.status(400).send({ message: 'Planet is already colonized' });
+    }
+
+    // Ship must be at the planet's star (or at the planet itself)
+    const shipAtStar =
+      (ship.location_type === 'star' && ship.location_id === planet.star_id) ||
+      (ship.location_type === 'planet' && ship.location_id === planet_id);
+    if (!shipAtStar) {
+      return reply.status(400).send({ message: 'Ship is not at the planet\'s star system' });
+    }
+
+    // Colonize: claim planet, seed population and factories, consume the colony ship
+    await PlanetsRepo.update({
+      ...planet,
+      owner_id: currentPlayer,
+      population: colonizePop,
+      industry: colonizeFactories,
+    });
+    await ShipsRepo.deleteById(ship_id);
+
+    const response: ColonizeResponse = { message: 'Planet colonized successfully' };
+    return reply.send(response);
+  });
+}

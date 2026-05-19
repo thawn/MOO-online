@@ -1,5 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import type { PlanetSpecialBonus } from '@mooo/shared';
+import type { ShipHullSize, ShipComponent, ComponentEffects } from '@mooo/shared';
 import { pool } from '../connection.js';
 import type {
   StarTypeData,
@@ -68,5 +69,23 @@ export const GameConfigRepo = {
       'SELECT name FROM species ORDER BY id',
     );
     return rows.map((r) => r.name);
+  },
+
+  async getHullSizes(): Promise<ShipHullSize[]> {
+    const [rows] = await pool.execute<Array<ShipHullSize & RowDataPacket>>(
+      'SELECT id, name, slots, base_cost, base_hp FROM ship_hull_sizes ORDER BY id',
+    );
+    return rows;
+  },
+
+  async getShipComponents(): Promise<ShipComponent[]> {
+    type RawRow = Omit<ShipComponent, 'effects'> & { effects: string } & RowDataPacket;
+    const [rows] = await pool.execute<RawRow[]>(
+      'SELECT id, name, slot_cost, production_cost, min_hull_size, effects FROM ship_components ORDER BY id',
+    );
+    return rows.map((r) => ({
+      ...r,
+      effects: JSON.parse(r.effects) as ComponentEffects,
+    }));
   },
 };

@@ -5,7 +5,76 @@ import { api } from '../api/client.js';
 // ---- Constants ----
 const STORAGE_KEY = 'mooo_pending_input';
 const SELECTED_PLANETS_KEY = 'mooo_selected_planets';
+
+type PendingPlanetUpdates = Record<string, Record<string, string | number>>;
+type PendingStarUpdates = Record<string, Record<string, string>>;
+type PendingShipUpdates = Record<string, Record<string, string | number | boolean>>;
+
+interface PendingUserInputRaw {
+  planets?: PendingPlanetUpdates;
+  stars?: PendingStarUpdates;
+  ships?: PendingShipUpdates;
+}
+
 type PendingUserInput = Omit<StoreUserInputRequest, 'currentPlayer'>;
+
+/**
+ * Read queued local edits from localStorage.
+ *
+ * @returns Pending user-input payload containing only planets/stars updates.
+ */
+export function getPendingInput(): PendingUserInput {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? toPendingUserInput(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+function toPendingUserInput(data: Record<string, unknown>): PendingUserInput {
+  const result: PendingUserInput = {};
+  if (isPendingTableMap(data.planets, USER_WRITABLE_COLUMNS.planets)) {
+    result.planets = data.planets as PendingPlanetUpdates;
+  }
+  if (isPendingTableMap(data.stars, USER_WRITABLE_COLUMNS.stars)) {
+    result.stars = data.stars as PendingStarUpdates;
+  }
+  if (isPendingTableMap(data.ships, USER_WRITABLE_COLUMNS.ships, true)) {
+    result.ships = data.ships as PendingShipUpdates;
+  }
+  return result;
+}
+
+function isPendingTableMap(
+  value: unknown,
+  allowed: readonly string[],
+  allowBoolean?: boolean,
+): value is Record<string, Record<string, string | number | boolean>> {
+  if (!value || typeof value !== 'object') return false;
+  const rowUpdates = value as Record<string, unknown>;
+  for (const [rowId, cols] of Object.entries(rowUpdates)) {
+    if (typeof rowId !== 'string') return false;
+    if (!cols || typeof cols !== 'object') return false;
+    for (const [column, updateValue] of Object.entries(cols as Record<string, unknown>)) {
+      if (!allowed.includes(column)) return false;
+      if (
+        typeof updateValue !== 'string'
+        && typeof updateValue !== 'number'
+        && !(allowBoolean && typeof updateValue === 'boolean')
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function hasPendingInput(pending: PendingUserInput): boolean {
+  return Object.keys(pending.planets ?? {}).length > 0
+    || Object.keys(pending.stars ?? {}).length > 0
+    || Object.keys(pending.ships ?? {}).length > 0;
+}
 
 // ---- Core game state store ----
 
@@ -92,7 +161,7 @@ export const currentPlayerData = derived(gameStore, ($g) => {
 export const opponents = derived(gameStore, ($g) =>
   Object.values($g?.players.opponents ?? {}),
 );
-export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: [], planetSpecials: [], starTypes: {} });
+export const gameConfig = derived(gameStore, ($g) => $g?.config ?? { species: [], planetSpecials: [] });
 
 // ---- Current player ID store (persisted across reloads) ----
 
@@ -128,74 +197,7 @@ export const currentPlayerId = writable<number>(loadPersistedPlayerId());
 
 // ---- Pending input (localStorage) ----
 
-/**
- * Normalize arbitrary parsed JSON into the persisted pending-input shape.
- *
- * @param raw - Unknown parsed localStorage payload.
- * @returns Pending-input object containing only supported `planets` and `stars` maps.
- */
-function toPendingUserInput(raw: unknown): PendingUserInput {
-  if (!raw || typeof raw !== 'object') return {};
-  const data = raw as Record<string, unknown>;
-  const result: PendingUserInput = {};
-  if (isPendingTableMap(data.planets, USER_WRITABLE_COLUMNS.planets)) {
-    result.planets = data.planets;
-  }
-  if (isPendingTableMap(data.stars, USER_WRITABLE_COLUMNS.stars)) {
-    result.stars = data.stars;
-  }
-  return result;
-}
 
-/**
- * Validate pending-input table map shape loaded from localStorage.
- *
- * @param value - Unknown value expected to be `{ [id]: { [column]: string|number } }`.
- * @param allowedColumns - Allowed writable columns for this table.
- * @returns Type guard indicating whether value matches pending table shape.
- */
-function isPendingTableMap(
-  value: unknown,
-  allowedColumns: readonly string[],
-): value is Record<string, Record<string, string | number>> {
-  if (!value || typeof value !== 'object') return false;
-  const allowed = new Set(allowedColumns);
-  for (const [rowId, rowUpdates] of Object.entries(value as Record<string, unknown>)) {
-    if (!/^\d+$/.test(rowId)) return false;
-    if (!rowUpdates || typeof rowUpdates !== 'object') return false;
-    for (const [column, updateValue] of Object.entries(rowUpdates as Record<string, unknown>)) {
-      if (!allowed.has(column)) return false;
-      if (typeof updateValue !== 'string' && typeof updateValue !== 'number') {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-/**
- * Check whether pending input contains at least one queued planet/star update.
- *
- * @param pending - Pending local edit payload.
- * @returns `true` when at least one queued update exists.
- */
-function hasPendingInput(pending: PendingUserInput): boolean {
-  return Object.keys(pending.planets ?? {}).length > 0 || Object.keys(pending.stars ?? {}).length > 0;
-}
-
-/**
- * Read queued local edits from localStorage.
- *
- * @returns Pending user-input payload containing only planets/stars updates.
- */
-function getPendingInput(): PendingUserInput {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? toPendingUserInput(JSON.parse(raw)) : {};
-  } catch {
-    return {};
-  }
-}
 
 /**
  * Persist queued local edits to localStorage.
@@ -254,6 +256,26 @@ export function queueStarUpdate(
   pending.stars ??= {};
   pending.stars[starId] ??= {};
   pending.stars[starId][col] = value;
+  savePendingInput(pending);
+}
+
+/**
+ * Queue a writable column update for a ship.
+ *
+ * @param shipId - Target ship id.
+ * @param col - Writable ship column name.
+ * @param value - New value to persist for the column.
+ * @returns {void}.
+ */
+export function queueShipUpdate(
+  shipId: number,
+  col: (typeof USER_WRITABLE_COLUMNS.ships)[number],
+  value: string | boolean,
+) {
+  const pending = getPendingInput();
+  pending.ships ??= {};
+  pending.ships[shipId] ??= {};
+  (pending.ships[shipId] as Record<string, unknown>)[col] = value;
   savePendingInput(pending);
 }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, tick } from "svelte";
+  import { flushSync } from "svelte";
   import {
     gameStore,
     stars,
@@ -11,12 +12,17 @@
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
-  } from './stores/gameStore.js';
-  import GameMap from './lib/GameMap.svelte';
-  import PlanetPanel from './lib/PlanetPanel.svelte';
-  import UnownedPlanetPanel from './lib/UnownedPlanetPanel.svelte';
-  import PlayerInfo from './lib/PlayerInfo.svelte';
-  import type { PlanetWithStats } from '@mooo/shared';
+    ownShips,
+    detectedShips,
+    spottedShips,
+  } from "./stores/gameStore.js";
+  import GameMap from "./lib/GameMap.svelte";
+  import PlanetPanel from "./lib/PlanetPanel.svelte";
+  import PlayerInfo from "./lib/PlayerInfo.svelte";
+  import type { PlanetWithStats, Ship } from "@mooo/shared";
+  import { designHasColonyBase } from "@mooo/shared";
+  import type { SliderKey } from "@mooo/shared";
+  import { api } from "./api/client.js";
 
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 8;
@@ -24,16 +30,26 @@
   const MIN_STARS_PER_PLAYER = 5;
 
   let loading = $state(false);
-  let error = $state('');
+  let error = $state("");
   let selectedStar = $state<number | null>(null);
   let settingsOpen = $state(false);
   let settingsNumStars = $state(50);
   let settingsNumPlayers = $state(2);
-  let settingsGalaxyAge = $state('average');
+  let settingsGalaxyAge = $state("average");
   let settingsAvgPlanets = $state(5);
   let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
+  /** Ship currently being ordered to move; null = no move mode. */
+  let movingShip = $state<Ship | null>(null);
+  /** Ship highlighted from a map click; null = none. */
+  let selectedShipId = $state<number | null>(null);
+  /** Ship-picker context menu: list of ships + pixel position, or null when hidden. */
+  let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(
+    null,
+  );
+  /** Live slider state per planet id — updated immediately on slider drag. */
+  let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
 
   /**
    * Ensure the selected-species array always matches current player-count settings.
@@ -55,7 +71,9 @@
     if (next.length > playerCount) {
       next = next.slice(0, playerCount);
     }
-    next = next.map((name) => (speciesPool.includes(name) ? name : speciesPool[0]));
+    next = next.map((name) =>
+      speciesPool.includes(name) ? name : speciesPool[0],
+    );
     selectedSpecies = next;
   }
 
@@ -83,6 +101,20 @@
   }
 
   onMount(async () => {
+    // Expose test hook for E2E tests
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__selectStar = (id: number) => {
+      flushSync(() => handleSelectStar(id));
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__getDebugState = () => ({
+      selectedStar,
+      starsCount: $stars.length,
+      ownedPlanetsCount: $ownedPlanets.length,
+      exploredPlanetsCount: $exploredPlanets.length,
+      starPlanetsCount: starPlanets.length,
+      ownedPlanetStarIds: $ownedPlanets.map((p) => p.star_id),
+    });
     loading = true;
     try {
       await gameStore.load($currentPlayerId);
@@ -91,7 +123,7 @@
       const msg = e instanceof Error ? e.message : String(e);
       // No players in DB yet (fresh install) — generate a new galaxy automatically.
       // Only auto-initialize for a clear not-found response, not for generic server errors.
-      if (msg.includes('not found') || msg.includes('404')) {
+      if (msg.includes("not found") || msg.includes("404")) {
         try {
           await gameStore.newGalaxy(50, 2, 1, undefined);
         } catch (e2) {
@@ -118,7 +150,8 @@
     const allForStar = [...$ownedPlanets, ...$exploredPlanets].filter(
       (p) => p.star_id === selectedStar,
     );
-    const planet = allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
+    const planet =
+      allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
     selectedPlanetId = planet?.id ?? null;
   }
 
@@ -142,10 +175,16 @@
    */
   async function handleNewGalaxy() {
     loading = true;
-    error = '';
+    error = "";
     try {
-      const players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS)));
-      const stars = Math.max(players * MIN_STARS_PER_PLAYER, Math.min(MAX_STARS, Math.floor(settingsNumStars || 50)));
+      const players = Math.max(
+        MIN_PLAYERS,
+        Math.min(MAX_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS)),
+      );
+      const stars = Math.max(
+        players * MIN_STARS_PER_PLAYER,
+        Math.min(MAX_STARS, Math.floor(settingsNumStars || 50)),
+      );
       settingsNumPlayers = players;
       settingsNumStars = stars;
       ensureSpeciesSelections($gameConfig.species, players);
@@ -169,13 +208,112 @@
   }
 
   /**
+   * Select a ship from a map click: highlight it in ShipPanel and focus its star.
+   *
+   * @param shipId - Clicked ship id.
+   * @returns {void}.
+   */
+  function handleSelectShip(shipId: number) {
+    selectedShipId = shipId;
+    const ship = $ownShips.find((s) => s.id === shipId);
+    if (ship) {
+      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+      const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+      const starId =
+        ship.location_type === "planet"
+          ? (planetsById.get(ship.location_id)?.star_id ?? null)
+          : ship.location_id;
+      if (starId !== null) {
+        handleSelectStar(starId);
+      }
+    }
+  }
+
+  /**
+   * Enter move mode for a ship.
+   */
+  function handleMoveStart(ship: Ship) {
+    movingShip = ship;
+    shipPickerMenu = null; // Close the picker
+  }
+
+  /**
+   * Handle right-click on ships at a star.
+   * If only 1 ship: enter move mode directly.
+   * If multiple: show a picker menu at the pointer position.
+   */
+  function handleRightClickShips(
+    ships: Ship[],
+    clientX: number,
+    clientY: number,
+  ) {
+    if (ships.length === 1) {
+      // Single ship: enter move mode directly
+      handleMoveStart(ships[0]);
+    } else if (ships.length > 1) {
+      // Multiple ships: show picker menu at pointer
+      shipPickerMenu = { ships, x: clientX, y: clientY };
+    }
+  }
+
+  /**
+   * Colonize an unowned planet using the colony ship at this star.
+   */
+  async function handleColonize(planetId: number, shipId: number) {
+    loading = true;
+    error = "";
+    try {
+      await api.colonize({
+        currentPlayer: $currentPlayerId,
+        ship_id: shipId,
+        planet_id: planetId,
+      });
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /**
+   * Cancel move mode without issuing an order.
+   */
+  function handleMoveCancel() {
+    movingShip = null;
+  }
+
+  /**
+   * Issue a move order to the selected destination star and reload state.
+   */
+  async function handleMoveToStar(destStarId: number) {
+    if (!movingShip) return;
+    const shipId = movingShip.id;
+    movingShip = null;
+    loading = true;
+    error = "";
+    try {
+      await api.moveShip({
+        currentPlayer: $currentPlayerId,
+        ship_id: shipId,
+        dest_star_id: destStarId,
+      });
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /**
    * End current turn and refresh game state for active player.
    *
    * @returns Promise resolved after state refresh.
    */
   async function handleEndTurn() {
     loading = true;
-    error = '';
+    error = "";
     try {
       await gameStore.endTurn($currentPlayerId);
     } catch (e) {
@@ -185,21 +323,60 @@
     }
   }
 
+  // Set of star ids that have at least one explored or owned planet
+  const exploredStarIds = $derived(
+    new Set([...$ownedPlanets, ...$exploredPlanets].map((p) => p.star_id)),
+  );
+
   // Planets in the currently selected star system
-  const starPlanets = $derived(selectedStar !== null
-    ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
-    : []);
+  const starPlanets = $derived(
+    selectedStar !== null
+      ? [...$ownedPlanets, ...$exploredPlanets].filter(
+          (p) => p.star_id === selectedStar,
+        )
+      : [],
+  );
 
   // Selected star object
   const selectedStarData = $derived(
-    selectedStar !== null ? ($stars.find((s) => s.id === selectedStar) ?? null) : null
+    selectedStar !== null
+      ? ($stars.find((s) => s.id === selectedStar) ?? null)
+      : null,
   );
 
   // Always the live/fresh planet object from the store — auto-updates after end turn
   const selectedPlanet = $derived(
     selectedPlanetId !== null
       ? (starPlanets.find((p) => p.id === selectedPlanetId) ?? null)
-      : null
+      : null,
+  );
+
+  /**
+   * The first own colony ship present at the selected star (or null).
+   * Used to show the Colonize button on unowned planets.
+   */
+  const colonyShipAtStar = $derived(
+    (() => {
+      if (selectedStar === null) return null;
+      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+      const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+      return (
+        $ownShips.find((s) => {
+          if (!(s.location_type === "star" || s.location_type === "planet"))
+            return false;
+          const shipStarId =
+            s.location_type === "planet"
+              ? (planetsById.get(s.location_id)?.star_id ?? null)
+              : s.location_id;
+          return (
+            shipStarId === selectedStar &&
+            $gameConfig.shipDesigns.some(
+              (d) => d.id === s.design_id && designHasColonyBase(d),
+            )
+          );
+        }) ?? null
+      );
+    })(),
   );
 
   $effect(() => {
@@ -213,7 +390,9 @@
     <div class="header-controls">
       <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
       <div class="buttons">
-        <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
+        <button onclick={() => toggleSettings(true)} disabled={loading}
+          >Settings</button
+        >
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn
         </button>
@@ -234,8 +413,19 @@
           stars={$stars}
           ownedPlanets={$ownedPlanets}
           exploredPlanets={$exploredPlanets}
-          players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
+          players={[
+            ...($currentPlayerData ? [$currentPlayerData] : []),
+            ...$opponents,
+          ]}
+          ownShips={$ownShips}
+          detectedShips={$detectedShips}
+          spottedShips={$spottedShips}
+          {movingShip}
           onselectstar={handleSelectStar}
+          onselectship={handleSelectShip}
+          onmovetostar={handleMoveToStar}
+          onrightclickships={handleRightClickShips}
+          ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
         />
       </section>
 
@@ -277,16 +467,60 @@
               planet={selectedPlanet}
               player={$currentPlayerData}
               planetSpecials={$gameConfig.planetSpecials}
+              onsliderchange={(planetId, sliders) => {
+                livePlanetSliders = {
+                  ...livePlanetSliders,
+                  [planetId]: sliders,
+                };
+              }}
             />
           {:else if selectedPlanet}
-            <UnownedPlanetPanel
-              planet={selectedPlanet}
-              planetSpecials={$gameConfig.planetSpecials}
-              opponents={$opponents}
+            <div class="unowned-planet">
+              <strong>{selectedPlanet.name}</strong>
+              <p>{selectedPlanet.size} · {selectedPlanet.environment}</p>
+              {#if selectedPlanet.owner_id === null}
+                <p class="unowned-label">Uncolonized</p>
+              {:else}
+                {@const owner = $opponents.find(
+                  (o) => o.id === selectedPlanet?.owner_id,
+                )}
+                <p class="unowned-label">
+                  {owner
+                    ? `Owned by ${owner.name}`
+                    : `Owned by Player ${selectedPlanet.owner_id}`}
+                </p>
+              {/if}
+            </div>
+          {/if}
+
+          {#if selectedStar !== null}
+            <ShipPanel
+              ships={$ownShips}
+              designs={$gameConfig.shipDesigns}
+              currentPlayer={$currentPlayerId}
+              starId={selectedStar}
+              stars={$stars}
+              {starPlanets}
+              ownedStarPlanets={starPlanets.filter(
+                (p) => p.owner_id === $currentPlayerId,
+              )}
+              shipBuildQueues={$gameConfig.shipBuildQueues}
+              movingShipId={movingShip?.id ?? null}
+              player={$currentPlayerData}
+              {selectedShipId}
+              {livePlanetSliders}
+              hullSizes={$gameConfig.hullSizes}
+              shipComponents={$gameConfig.shipComponents}
+              onmovestart={handleMoveStart}
+              onmovecancel={handleMoveCancel}
             />
           {/if}
         {:else if selectedStar !== null}
-          <p class="no-planets">No planets in this system.</p>
+          {#if exploredStarIds.has(selectedStar)}
+            <p class="no-planets">No planets in this system.</p>
+          {:else}
+            <p class="no-planets unexplored">Unexplored</p>
+          {/if}
         {:else}
           <p class="hint">Click a star to view its planets.</p>
         {/if}
@@ -295,7 +529,11 @@
   {/if}
 
   {#if settingsOpen}
-    <div class="modal-backdrop" role="presentation" onclick={() => toggleSettings(false)}>
+    <div
+      class="modal-backdrop"
+      role="presentation"
+      onclick={() => toggleSettings(false)}
+    >
       <div
         class="modal"
         role="dialog"
@@ -335,10 +573,11 @@
               <option value="old">Old</option>
             </select>
             <span class="setting-hint">
-              {#if settingsGalaxyAge === 'young'}
+              {#if settingsGalaxyAge === "young"}
                 More blue &amp; white stars; fewer red dwarfs and black holes.
-              {:else if settingsGalaxyAge === 'old'}
-                More red dwarfs, neutron stars, and black holes; fewer hot stars.
+              {:else if settingsGalaxyAge === "old"}
+                More red dwarfs, neutron stars, and black holes; fewer hot
+                stars.
               {:else}
                 Balanced mix of all star types.
               {/if}
@@ -353,7 +592,10 @@
               step="1"
               bind:value={settingsAvgPlanets}
             />
-            <span class="setting-hint">Mean of a Poisson distribution; higher values produce denser systems.</span>
+            <span class="setting-hint"
+              >Mean of a Poisson distribution; higher values produce denser
+              systems.</span
+            >
           </label>
           {#if $gameConfig.species.length > 0}
             {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
@@ -361,7 +603,11 @@
                 Player {playerIndex + 1} Species
                 <select
                   value={selectedSpecies[playerIndex] ?? $gameConfig.species[0]}
-                  onchange={(event) => setSpeciesSelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
+                  onchange={(event) =>
+                    setSpeciesSelection(
+                      playerIndex,
+                      (event.currentTarget as HTMLSelectElement).value,
+                    )}
                 >
                   {#each $gameConfig.species as species}
                     <option value={species}>{species}</option>
@@ -372,9 +618,49 @@
           {/if}
         </div>
         <div class="modal-actions">
-          <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
-          <button class="primary" onclick={handleNewGalaxy} disabled={loading}>Create Galaxy</button>
+          <button onclick={() => toggleSettings(false)} disabled={loading}
+            >Cancel</button
+          >
+          <button class="primary" onclick={handleNewGalaxy} disabled={loading}
+            >Create Galaxy</button
+          >
         </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if shipPickerMenu}
+    <div
+      class="modal-backdrop"
+      role="presentation"
+      onclick={() => {
+        shipPickerMenu = null;
+        movingShip = null;
+      }}
+      style="position: fixed; inset: 0; z-index: 2000;"
+    >
+      <div
+        class="modal"
+        role="menu"
+        aria-label="Select ship to move"
+        tabindex="-1"
+        style="position: absolute; left: {shipPickerMenu.x}px; top: {shipPickerMenu.y}px; min-width: 200px; max-width: 300px; max-height: 400px; overflow: auto; padding: 0.5rem;"
+        onclick={(event) => event.stopPropagation()}
+        onkeydown={(event) => event.stopPropagation()}
+      >
+        {#each shipPickerMenu.ships as ship}
+          <button
+            class="ship-menu-item"
+            onclick={() => {
+              handleMoveStart(ship);
+              shipPickerMenu = null;
+            }}
+            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: #21262d; border: 1px solid #30363d; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
+          >
+            <strong>#{ship.id}</strong> — {ship.design?.name ??
+              `Design #${ship.design_id}`}
+          </button>
+        {/each}
       </div>
     </div>
   {/if}
@@ -573,6 +859,11 @@
     margin-top: 2rem;
   }
 
+  .no-planets.unexplored {
+    color: #6e7681;
+    font-style: italic;
+  }
+
   .star-info {
     display: flex;
     align-items: center;
@@ -630,5 +921,17 @@
   .unowned-label {
     color: #8b949e;
     font-size: 0.8rem;
+  }
+
+  .unowned-stat {
+    color: #8b949e;
+    font-size: 0.8rem;
+    margin: 0.15rem 0;
+  }
+
+  .colonize-btn {
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+    padding: 0.3rem 0.7rem;
   }
 </style>

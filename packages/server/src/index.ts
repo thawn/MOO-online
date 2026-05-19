@@ -5,6 +5,15 @@ import { newGalaxyRoute } from './routes/newGalaxy.js';
 import { gameDataRoute } from './routes/gameData.js';
 import { userInputRoute } from './routes/userInput.js';
 import { nextTurnRoute } from './routes/nextTurn.js';
+import { buildShipRoute } from './routes/buildShip.js';
+import { moveShipRoute } from './routes/moveShip.js';
+import { createShipDesignRoute } from './routes/createShipDesign.js';
+import { colonizeRoute } from './routes/colonize.js';
+import { removeBuildQueueItemRoute } from './routes/removeBuildQueueItem.js';
+import { reorderBuildQueueRoute } from './routes/reorderBuildQueue.js';
+import { cancelShipTransitRoute } from './routes/cancelShipTransit.js';
+import { cancelDispatchedShipRoute } from './routes/cancelDispatchedShip.js';
+import { landColonistsRoute } from './routes/landColonists.js';
 
 const app = Fastify({ logger: true });
 
@@ -15,6 +24,15 @@ await app.register(newGalaxyRoute);
 await app.register(gameDataRoute);
 await app.register(userInputRoute);
 await app.register(nextTurnRoute);
+await app.register(buildShipRoute);
+await app.register(moveShipRoute);
+await app.register(createShipDesignRoute);
+await app.register(colonizeRoute);
+await app.register(removeBuildQueueItemRoute);
+await app.register(reorderBuildQueueRoute);
+await app.register(cancelShipTransitRoute);
+await app.register(cancelDispatchedShipRoute);
+await app.register(landColonistsRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

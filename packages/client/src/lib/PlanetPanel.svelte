@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
+  import type {
+    PlanetWithStats,
+    Player,
+    PlanetSpecialBonus,
+  } from "@mooo/shared";
   import {
     calculatePlanetStats,
     applySliderChange,
@@ -10,39 +14,45 @@
     validateSliderValue,
     validateLockedSliders,
     ensureSliderSum,
-    planetSpecialDescription,
-  } from '@mooo/shared';
-  import type { SliderKey } from '@mooo/shared';
-  import { queuePlanetUpdate } from '../stores/gameStore.js';
-  import { PLANET_SIZE_PX, DEFAULT_PLANET_SIZE_PX, parsePlanetSpecials, buildSpecialsMap } from './planetUtils.js';
+  } from "@mooo/shared";
+  import type { SliderKey } from "@mooo/shared";
+  import { queuePlanetUpdate } from "../stores/gameStore.js";
 
   let {
     planet,
     player,
     planetSpecials,
+    onsliderchange,
   }: {
     planet: PlanetWithStats;
     player: Player;
     planetSpecials: PlanetSpecialBonus[];
+    /** Called whenever slider values change, with the planet id and current slider state. */
+    onsliderchange?: (
+      planetId: number,
+      sliders: Record<SliderKey, number>,
+    ) => void;
   } = $props();
 
   const SLIDER_KEYS: SliderKey[] = [
-    'shipResources',
-    'defenseResources',
-    'industryResources',
-    'ecoResources',
-    'researchResources',
+    "shipResources",
+    "defenseResources",
+    "industryResources",
+    "ecoResources",
+    "researchResources",
   ];
 
   const SLIDER_LABELS: Record<SliderKey, string> = {
-    shipResources:     'Ships',
-    defenseResources:  'Defense',
-    industryResources: 'Industry',
-    ecoResources:      'Ecology',
-    researchResources: 'Research',
+    shipResources: "Ships",
+    defenseResources: "Defense",
+    industryResources: "Industry",
+    ecoResources: "Ecology",
+    researchResources: "Research",
   };
 
-  const planetImageSize = $derived(PLANET_SIZE_PX[planet.size] ?? DEFAULT_PLANET_SIZE_PX);
+  const planetImageSize = $derived(
+    PLANET_SIZE_PX[planet.size] ?? DEFAULT_PLANET_SIZE_PX,
+  );
 
   const specialsMap = $derived(buildSpecialsMap(planetSpecials));
 
@@ -50,57 +60,82 @@
 
   /**
    * Build the local editable slider state for a specific planet.
+   * Applies queued slider updates from localStorage if available.
    *
    * @param p - Planet record used as source-of-truth for current slider values.
    * @returns Slider value object keyed by resource slider name.
    */
-  function sliderStateFromPlanet(p: PlanetWithStats): Record<SliderKey, number> {
+  function sliderStateFromPlanet(
+    p: PlanetWithStats,
+  ): Record<SliderKey, number> {
+    const queued = getPendingInput().planets?.[p.id.toString()];
     return {
-      shipResources: p.shipResources,
-      defenseResources: p.defenseResources,
-      industryResources: p.industryResources,
-      ecoResources: p.ecoResources,
-      researchResources: p.researchResources,
+      shipResources: queued?.shipResources ?? p.shipResources,
+      defenseResources: queued?.defenseResources ?? p.defenseResources,
+      industryResources: queued?.industryResources ?? p.industryResources,
+      ecoResources: queued?.ecoResources ?? p.ecoResources,
+      researchResources: queued?.researchResources ?? p.researchResources,
     };
   }
 
   /**
-   * Resolve a valid focus slider key from a planet record.
+   * Resolve a valid focus slider key from a planet record, applying queued updates.
    *
    * @param p - Planet record whose persisted focus value should be normalized.
    * @returns A valid focus slider key, falling back to `industryResources`.
    */
   function focusFromPlanet(p: PlanetWithStats): SliderKey {
-    return SLIDER_KEYS.includes(p.focus as SliderKey)
-      ? p.focus as SliderKey
-      : 'industryResources';
+    const queued = getPendingInput().planets?.[p.id.toString()];
+    const queuedFocus = queued?.focus as SliderKey;
+    return SLIDER_KEYS.includes(queuedFocus)
+      ? queuedFocus
+      : SLIDER_KEYS.includes(p.focus as SliderKey)
+        ? (p.focus as SliderKey)
+        : "industryResources";
   }
 
-  let sliders: Record<SliderKey, number> = $state({
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 0,
-    ecoResources: 0,
-    researchResources: 0,
-  });
-  let focus: SliderKey = $state('industryResources');
-  let locked: Set<SliderKey> = $state(new Set());
+  let sliders: Record<SliderKey, number> = $state(
+    sliderStateFromPlanet(planet),
+  );
+  let focus: SliderKey = $state(focusFromPlanet(planet));
+  let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
 
-  // Initialize and re-sync local controls whenever the selected planet changes.
+  let lastPlanetId = $state(planet.id);
+
+  // Sync local controls from the planet prop only when switching to a different planet.
+  // This preserves user modifications when the same planet's data updates (e.g., after next turn).
   $effect(() => {
-    sliders = sliderStateFromPlanet(planet);
-    focus = focusFromPlanet(planet);
-    locked = parseLockedSliders(planet.lockedSliders);
+    const currentPlanetId = planet.id;
+    if (currentPlanetId !== lastPlanetId) {
+      sliders = sliderStateFromPlanet(planet);
+      focus = focusFromPlanet(planet);
+      const queuedLocked =
+        getPendingInput().planets?.[currentPlanetId.toString()]?.lockedSliders;
+      locked = queuedLocked
+        ? parseLockedSliders(queuedLocked as string)
+        : parseLockedSliders(planet.lockedSliders);
+      lastPlanetId = currentPlanetId;
+    }
   });
 
   // Projected stats using the shared pure function — same logic as the server
-  const projectedStats = $derived(calculatePlanetStats(
-    { ...planet, ...sliders },
-    player,
-    planetSpecials,
-  ));
+  const projectedStats = $derived(
+    calculatePlanetStats({ ...planet, ...sliders }, player, planetSpecials),
+  );
 
-  const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
+  const effectiveMaxPop = $derived(
+    Math.max(0.1, planet.max_pop - planet.pollution / 10),
+  );
+
+  // Estimated planet state after one turn given current slider positions
+  const nextTurnPlanet = $derived(
+    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials).planet,
+  );
+
+  // Stats for the projected next-turn planet (used for GDP projection)
+  const nextTurnStats = $derived(
+    calculatePlanetStats(nextTurnPlanet, player, planetSpecials),
+  );
 
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
@@ -126,7 +161,8 @@
     for (const k of SLIDER_KEYS) {
       queuePlanetUpdate(planet.id, k, sliders[k]);
     }
-    queuePlanetUpdate(planet.id, 'focus', focus);
+    queuePlanetUpdate(planet.id, "focus", focus);
+    onsliderchange?.(planet.id, { ...sliders });
   }
 
   /**
@@ -140,14 +176,19 @@
     if (locked.has(key)) {
       locked = new Set(locked);
       locked.delete(key);
-      queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
+      queuePlanetUpdate(
+        planet.id,
+        "lockedSliders",
+        serializeLockedSliders(locked),
+      );
     }
     sliders = transferFocus(sliders, focus, key);
     focus = key;
     for (const k of SLIDER_KEYS) {
       queuePlanetUpdate(planet.id, k, sliders[k]);
     }
-    queuePlanetUpdate(planet.id, 'focus', focus);
+    queuePlanetUpdate(planet.id, "focus", focus);
+    onsliderchange?.(planet.id, { ...sliders });
   }
 
   /**
@@ -167,10 +208,9 @@
     }
     const serialized = serializeLockedSliders(locked);
     if (validateLockedSliders(serialized) === null) {
-      queuePlanetUpdate(planet.id, 'lockedSliders', serialized);
+      queuePlanetUpdate(planet.id, "lockedSliders", serialized);
     }
   }
-
 </script>
 
 <div class="planet-panel">
@@ -191,7 +231,8 @@
           <span
             class="tag special"
             title={bonus ? planetSpecialDescription(bonus) : special}
-          >{special}</span>
+            >{special}</span
+          >
         {/each}
       </div>
     </div>
@@ -214,24 +255,39 @@
   <div class="stats-grid">
     <div class="stat">
       <span class="label">Population</span>
-      <span class="value">{planet.population.toFixed(1)} / {effectiveMaxPop.toFixed(1)}</span>
+      <span class="value"
+        >{planet.population.toFixed(1)} / {effectiveMaxPop.toFixed(1)}</span
+      >
+      <span class="next-turn">→ {nextTurnPlanet.population.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">Industry</span>
-      <span class="value">{planet.industry.toFixed(1)} / {projectedStats.max_industry.toFixed(1)}</span>
+      <span class="value"
+        >{planet.industry.toFixed(1)} / {projectedStats.max_industry.toFixed(
+          1,
+        )}</span
+      >
+      <span class="next-turn">→ {nextTurnPlanet.industry.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">GDP</span>
       <span class="value">{projectedStats.current_gdp.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnStats.current_gdp.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">Defense</span>
       <span class="value">{planet.defense.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
-    {#if planet.pollution > 0}
+    {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
       <div class="stat warn">
         <span class="label">Pollution</span>
         <span class="value">{planet.pollution.toFixed(2)}</span>
+        <span
+          class="next-turn"
+          class:warn={nextTurnPlanet.pollution > planet.pollution}
+          >→ {nextTurnPlanet.pollution.toFixed(2)}</span
+        >
       </div>
     {/if}
   </div>
@@ -244,7 +300,8 @@
           class:is-focus={focus === key}
           onclick={() => handleFocusClick(key)}
           title="Click to set as focus (absorbs remainder)"
-        >{SLIDER_LABELS[key]}{focus === key ? '*' : ''}</button>
+          >{SLIDER_LABELS[key]}{focus === key ? "*" : ""}</button
+        >
         <input
           id="slider-{planet.id}-{key}"
           type="range"
@@ -252,8 +309,12 @@
           max="100"
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
-          bind:value={sliders[key]}
-          oninput={() => handleSliderChange(key, sliders[key])}
+          value={sliders[key]}
+          oninput={(e) =>
+            handleSliderChange(
+              key,
+              Number((e.currentTarget as HTMLInputElement).value),
+            )}
           class:locked-track={locked.has(key)}
         />
         <span class="slider-value">{sliders[key].toFixed(1)}%</span>
@@ -262,23 +323,29 @@
           class:is-locked={locked.has(key)}
           class:hidden={focus === key}
           onclick={() => handleLockClick(key)}
-          title={locked.has(key) ? 'Unlock slider' : 'Lock slider'}
-          aria-label={locked.has(key) ? `Unlock ${SLIDER_LABELS[key]}` : `Lock ${SLIDER_LABELS[key]}`}
+          title={locked.has(key) ? "Unlock slider" : "Lock slider"}
+          aria-label={locked.has(key)
+            ? `Unlock ${SLIDER_LABELS[key]}`
+            : `Lock ${SLIDER_LABELS[key]}`}
           aria-pressed={locked.has(key)}
-        >{locked.has(key) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
+          >{locked.has(key) ? "\uD83D\uDD12" : "\uD83D\uDD13"}</button
+        >
       </div>
     {/each}
   </div>
 
   {#if sliders.ecoResources < minEcoPct}
     <p class="pollution-warning">
-      Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
-      <button class="fix-eco-btn" onclick={() => handleSliderChange('ecoResources', minEcoPct)}>
+      Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution
+      this turn.
+      <button
+        class="fix-eco-btn"
+        onclick={() => handleSliderChange("ecoResources", minEcoPct)}
+      >
         Fix
       </button>
     </p>
   {/if}
-
 </div>
 
 <style>
@@ -392,6 +459,15 @@
     font-size: 0.9rem;
   }
 
+  .next-turn {
+    font-size: 0.72rem;
+    color: #6e7681;
+  }
+
+  .next-turn.warn {
+    color: #d29922;
+  }
+
   .sliders {
     display: flex;
     flex-direction: column;
@@ -430,12 +506,12 @@
     color: #8b949e;
   }
 
-  input[type='range'] {
+  input[type="range"] {
     width: 100%;
     accent-color: #58a6ff;
   }
 
-  input[type='range'].locked-track {
+  input[type="range"].locked-track {
     accent-color: #8b949e;
   }
 
@@ -485,4 +561,3 @@
     background: #f8514920;
   }
 </style>
-

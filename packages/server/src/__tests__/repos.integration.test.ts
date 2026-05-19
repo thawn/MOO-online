@@ -265,6 +265,13 @@ describe('PlayersRepo', () => {
     expect(players[0].species).toBe('Human');
     expect(players[0].gdp).toBe(1);
     expect(players[0].pop_growth).toBeCloseTo(0.07);
+    expect(players[0].ftl_speed).toBeGreaterThan(0);
+  });
+
+  it('createPlayers copies ftl_speed from species', async () => {
+    currentPool._db.prepare(`UPDATE species SET ftl_speed = 0.1234 WHERE name = 'Human'`).run();
+    const [player] = await PlayersRepo.createPlayers(1);
+    expect(player.ftl_speed).toBeCloseTo(0.1234, 6);
   });
 
   it('createPlayers uses explicitly provided species names', async () => {

@@ -1,0 +1,95 @@
+/**
+ * Ship production: advance build queues based on a planet's ship resource output.
+ *
+ * Pure function — takes queue items and ship resource production,
+ * returns updated items and any newly completed designs.
+ */
+
+import type { ShipBuildQueueItem, ShipDesign, ShipHullSize, ShipComponent } from '../types/ship.js';
+import { computeShipCost } from '../config/shipComponents.js';
+
+export interface ProductionAdvanceResult {
+  /** Queue items still in progress (production_points_invested updated) */
+  updated: ShipBuildQueueItem[];
+  /** Designs for ships that have been completed this turn */
+  completed: { design: ShipDesign; position: number }[];
+}
+
+/**
+ * Advance all build queue items for one planet by the given ship resource output.
+ *
+ * Items are processed in ascending `position` order. Each turn, the full
+ * `shipResourceOutput` is applied to the first item; when it completes, any
+ * remaining output spills to the next item (and so on). Completed items are
+ * removed from the queue and returned in `completed`.
+ *
+ * @param queue              Current build queue for the planet, sorted by position.
+ * @param shipResourceOutput Production points available this turn (from shipResources slider).
+ * @param hullConfigs        Hull configs loaded from DB (used to compute total_cost if not set).
+ * @param componentConfigs   Component configs loaded from DB (used to compute total_cost if not set).
+ * @returns Updated queue and completed designs.
+ */
+export function advanceBuildQueue(
+  queue: ShipBuildQueueItem[],
+  shipResourceOutput: number,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[],
+): ProductionAdvanceResult {
+  if (queue.length === 0 || shipResourceOutput <= 0) {
+    return { updated: queue, completed: [] };
+  }
+
+  const sorted = [...queue].sort((a, b) => a.position - b.position);
+  const completed: { design: ShipDesign; position: number }[] = [];
+  const remaining: ShipBuildQueueItem[] = [];
+
+  let pointsLeft = shipResourceOutput;
+
+  for (const item of sorted) {
+    if (pointsLeft <= 0) {
+      remaining.push(item);
+      continue;
+    }
+
+    const design = item.design!;
+    const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+    const invested = item.production_points_invested + pointsLeft;
+
+    if (invested >= totalCost) {
+      // Ship completed — consume only the points needed
+      pointsLeft = invested - totalCost;
+      completed.push({ design, position: item.position });
+    } else {
+      // Still in progress
+      remaining.push({ ...item, production_points_invested: invested, total_cost: totalCost });
+      pointsLeft = 0;
+    }
+  }
+
+  // Re-number positions to be contiguous starting at 0
+  const renumbered = remaining.map((item, i) => ({ ...item, position: i }));
+
+  return { updated: renumbered, completed };
+}
+
+/**
+ * Compute how many turns remain to complete the first item in a build queue.
+ *
+ * @param item               Build queue item (must have design and total_cost).
+ * @param shipResourceOutput Production points per turn.
+ * @param hullConfigs        Hull configs loaded from DB.
+ * @param componentConfigs   Component configs loaded from DB.
+ * @returns Remaining turns, or Infinity when shipResourceOutput is 0.
+ */
+export function turnsToComplete(
+  item: ShipBuildQueueItem,
+  shipResourceOutput: number,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[],
+): number {
+  if (shipResourceOutput <= 0) return Infinity;
+  const design = item.design!;
+  const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+  const remaining = totalCost - item.production_points_invested;
+  return Math.ceil(remaining / shipResourceOutput);
+}
