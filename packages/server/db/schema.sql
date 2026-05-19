@@ -163,7 +163,8 @@ CREATE TABLE IF NOT EXISTS ship_designs (
   hull_size TEXT NOT NULL,
   components TEXT NOT NULL DEFAULT '[]',
   is_predefined INT NOT NULL DEFAULT 1,
-  owner_id INT
+  owner_id INT,
+  UNIQUE (name, is_predefined)
 );
 
 -- ── Ships (runtime) ───────────────────────────────────────────────────────────
