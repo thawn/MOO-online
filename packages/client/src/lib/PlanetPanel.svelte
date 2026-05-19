@@ -1,19 +1,19 @@
 <script lang="ts">
-  import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import {
-    calculatePlanetStats,
-    applySliderChange,
-    parseLockedSliders,
-    serializeLockedSliders,
-    computeMinEcoPct,
-    transferFocus,
-    validateSliderValue,
-    validateLockedSliders,
-    ensureSliderSum,
-    applyTurnToPlanet,
-  } from '@mooo/shared';
-  import type { SliderKey } from '@mooo/shared';
-  import { queuePlanetUpdate } from '../stores/gameStore.js';
+import type { PlanetWithStats, Player, PlanetSpecialBonus, UserWritableTable } from '@mooo/shared';
+import {
+  calculatePlanetStats,
+  applySliderChange,
+  parseLockedSliders,
+  serializeLockedSliders,
+  computeMinEcoPct,
+  transferFocus,
+  validateSliderValue,
+  validateLockedSliders,
+  ensureSliderSum,
+  applyTurnToPlanet,
+} from '@mooo/shared';
+import type { SliderKey } from '@mooo/shared';
+import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
 
   let {
     planet,
@@ -46,41 +46,55 @@
 
   /**
    * Build the local editable slider state for a specific planet.
+   * Applies queued slider updates from localStorage if available.
    *
    * @param p - Planet record used as source-of-truth for current slider values.
    * @returns Slider value object keyed by resource slider name.
    */
   function sliderStateFromPlanet(p: PlanetWithStats): Record<SliderKey, number> {
+    const queued = getPendingInput().planets?.[p.id.toString()];
     return {
-      shipResources: p.shipResources,
-      defenseResources: p.defenseResources,
-      industryResources: p.industryResources,
-      ecoResources: p.ecoResources,
-      researchResources: p.researchResources,
+      shipResources: queued?.shipResources ?? p.shipResources,
+      defenseResources: queued?.defenseResources ?? p.defenseResources,
+      industryResources: queued?.industryResources ?? p.industryResources,
+      ecoResources: queued?.ecoResources ?? p.ecoResources,
+      researchResources: queued?.researchResources ?? p.researchResources,
     };
   }
 
   /**
-   * Resolve a valid focus slider key from a planet record.
+   * Resolve a valid focus slider key from a planet record, applying queued updates.
    *
    * @param p - Planet record whose persisted focus value should be normalized.
    * @returns A valid focus slider key, falling back to `industryResources`.
    */
   function focusFromPlanet(p: PlanetWithStats): SliderKey {
-    return SLIDER_KEYS.includes(p.focus as SliderKey)
-      ? p.focus as SliderKey
-      : 'industryResources';
+    const queued = getPendingInput().planets?.[p.id.toString()];
+    const queuedFocus = queued?.focus as SliderKey;
+    return SLIDER_KEYS.includes(queuedFocus)
+      ? queuedFocus
+      : SLIDER_KEYS.includes(p.focus as SliderKey)
+        ? p.focus as SliderKey
+        : 'industryResources';
   }
 
   let sliders: Record<SliderKey, number> = $state(sliderStateFromPlanet(planet));
   let focus: SliderKey = $state(focusFromPlanet(planet));
   let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
 
-  // Initialize and re-sync local controls whenever the selected planet changes.
+  let lastPlanetId = $state(planet.id);
+
+  // Sync local controls from the planet prop only when switching to a different planet.
+  // This preserves user modifications when the same planet's data updates (e.g., after next turn).
   $effect(() => {
-    sliders = sliderStateFromPlanet(planet);
-    focus = focusFromPlanet(planet);
-    locked = parseLockedSliders(planet.lockedSliders);
+    const currentPlanetId = planet.id;
+    if (currentPlanetId !== lastPlanetId) {
+      sliders = sliderStateFromPlanet(planet);
+      focus = focusFromPlanet(planet);
+      const queuedLocked = getPendingInput().planets?.[currentPlanetId.toString()]?.lockedSliders;
+      locked = queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
+      lastPlanetId = currentPlanetId;
+    }
   });
 
   // Projected stats using the shared pure function — same logic as the server

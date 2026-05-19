@@ -35,7 +35,7 @@ vi.mock('../../api/client.js', () => ({
   },
 }));
 
-import { gameStore, ownedPlanets, exploredPlanets } from '../gameStore.js';
+import { gameStore, ownedPlanets, exploredPlanets, getPendingInput } from '../gameStore.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
 
@@ -189,5 +189,54 @@ describe('pending ship input normalization', () => {
       currentPlayer: 1,
       ships: { '42': { is_retreating: true } },
     });
+  });
+});
+
+describe('getPendingInput', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('returns planet slider values from localStorage', () => {
+    localStorage.setItem('mooo_pending_input', JSON.stringify({
+      planets: {
+        '1': {
+          shipResources: 50,
+          defenseResources: 20,
+          industryResources: 10,
+          ecoResources: 10,
+          researchResources: 10,
+          focus: 'shipResources',
+        },
+      },
+    }));
+
+    const pending = getPendingInput();
+    expect(pending.planets).toBeDefined();
+    expect(pending.planets?.['1']).toEqual({
+      shipResources: 50,
+      defenseResources: 20,
+      industryResources: 10,
+      ecoResources: 10,
+      researchResources: 10,
+      focus: 'shipResources',
+    });
+  });
+
+  it('returns multiple planet updates from localStorage', () => {
+    localStorage.setItem('mooo_pending_input', JSON.stringify({
+      planets: {
+        '1': { shipResources: 50, focus: 'shipResources' },
+        '2': { industryResources: 80, focus: 'industryResources' },
+      },
+    }));
+
+    const pending = getPendingInput();
+    expect(pending.planets?.['1']).toEqual({ shipResources: 50, focus: 'shipResources' });
+    expect(pending.planets?.['2']).toEqual({ industryResources: 80, focus: 'industryResources' });
+  });
+
+  it('returns empty object when localStorage is empty', () => {
+    expect(getPendingInput()).toEqual({});
   });
 });

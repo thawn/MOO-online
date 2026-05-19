@@ -22,6 +22,7 @@
     onselectstar,
     onselectship,
     onmovetostar,
+    onrightclickships,
     ftlSpeed = 0.01,
   }: {
     stars?: Star[];
@@ -39,6 +40,12 @@
     onselectship?: (shipId: number) => void;
     /** Called when the player picks a destination star during move mode. */
     onmovetostar?: (starId: number) => void;
+    /**
+     * Called when the player right-clicks the own-ship diamond at a star.
+     * Receives the list of ships at that star plus the pointer position so
+     * the caller can open a context menu / picker at the right place.
+     */
+    onrightclickships?: (ships: Ship[], clientX: number, clientY: number) => void;
     /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
     ftlSpeed?: number;
   } = $props();
@@ -143,6 +150,17 @@
         return acc;
       },
       {} as Record<number, Ship>,
+    ),
+  );
+  // All own ships at each star (for right-click picker)
+  const ownShipsAllByStar = $derived(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) (acc[starId] ??= []).push(s);
+        return acc;
+      },
+      {} as Record<number, Ship[]>,
     ),
   );
   const detectedShipsByStar = $derived(
@@ -533,6 +551,7 @@
         {#if ownCount > 0}
           <!-- Own ship: solid cyan diamond -->
           {@const firstShip = ownShipsFirstByStar[star.id]}
+          {@const allShipsHere = ownShipsAllByStar[star.id] ?? []}
           <polygon
             points={`${cx},${cy + 10} ${cx + 4},${cy + 14} ${cx},${cy + 18} ${cx - 4},${cy + 14}`}
             fill="#00ffcc"
@@ -543,6 +562,7 @@
             aria-label="Select ship at {star.name}"
             onclick={(e) => { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); }}
             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); } }}
+            oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsHere, e.clientX, e.clientY); }}
           />
           {#if ownCount > 1}
             <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>

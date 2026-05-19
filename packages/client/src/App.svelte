@@ -45,6 +45,8 @@
   let movingShip = $state<Ship | null>(null);
   /** Ship highlighted from a map click; null = none. */
   let selectedShipId = $state<number | null>(null);
+  /** Ship-picker context menu: list of ships + pixel position, or null when hidden. */
+  let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
   let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
 
@@ -219,6 +221,22 @@
    */
   function handleMoveStart(ship: Ship) {
     movingShip = ship;
+    shipPickerMenu = null; // Close the picker
+  }
+
+  /**
+   * Handle right-click on ships at a star.
+   * If only 1 ship: enter move mode directly.
+   * If multiple: show a picker menu at the pointer position.
+   */
+  function handleRightClickShips(ships: Ship[], clientX: number, clientY: number) {
+    if (ships.length === 1) {
+      // Single ship: enter move mode directly
+      handleMoveStart(ships[0]);
+    } else if (ships.length > 1) {
+      // Multiple ships: show picker menu at pointer
+      shipPickerMenu = { ships, x: clientX, y: clientY };
+    }
   }
 
   /**
@@ -362,6 +380,7 @@
             onselectstar={handleSelectStar}
             onselectship={handleSelectShip}
             onmovetostar={handleMoveToStar}
+            onrightclickships={handleRightClickShips}
             ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
           />
       </section>
@@ -544,6 +563,38 @@
           <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
           <button class="primary" onclick={handleNewGalaxy} disabled={loading}>Create Galaxy</button>
         </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if shipPickerMenu}
+    <div
+      class="modal-backdrop"
+      role="presentation"
+      onclick={() => { shipPickerMenu = null; movingShip = null; }}
+      style="position: fixed; inset: 0; z-index: 2000;"
+    >
+      <div
+        class="modal"
+        role="menu"
+        aria-label="Select ship to move"
+        tabindex="-1"
+        style="position: absolute; left: {shipPickerMenu.x}px; top: {shipPickerMenu.y}px; min-width: 200px; max-width: 300px; max-height: 400px; overflow: auto; padding: 0.5rem;"
+        onclick={(event) => event.stopPropagation()}
+        onkeydown={(event) => event.stopPropagation()}
+      >
+        {#each shipPickerMenu.ships as ship}
+          <button
+            class="ship-menu-item"
+            onclick={() => {
+              handleMoveStart(ship);
+              shipPickerMenu = null;
+            }}
+            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: #21262d; border: 1px solid #30363d; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
+          >
+            <strong>#{ship.id}</strong> — {ship.design?.name ?? `Design #${ship.design_id}`}
+          </button>
+        {/each}
       </div>
     </div>
   {/if}
