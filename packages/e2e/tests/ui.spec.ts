@@ -515,4 +515,115 @@ test.describe('Slider value persistence', () => {
       }
     }
   });
+
+  test('slider values persist after building ships', async ({ page, request }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 3, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    
+    // Select star with owned planet
+    const stars = page.locator('g.star-group');
+    const starCount = await stars.count();
+    let starId: number | null = null;
+    let planetName: string | null = null;
+
+    for (let i = 0; i < starCount; i++) {
+      const id = await stars.nth(i).getAttribute('data-star-id');
+      if (id) {
+        starId = Number(id);
+        await page.evaluate((sid) => (window as any).__selectStar(sid), starId);
+        await page.waitForTimeout(200);
+        const tabs = page.locator('button.planet-tab');
+        if (await tabs.count() > 0) {
+          planetName = await page.locator('.planet-name').textContent();
+          await changeSliderAndVerify(page, tabs.first(), 0, 25);
+          break;
+        }
+      }
+    }
+
+    // Build a ship via API to trigger game state update
+    await request.post(`${API}/api/build_ship`, {
+      data: { star_id: starId, design_id: 1 },
+    });
+
+    // Wait for UI to settle after state update
+    await page.waitForTimeout(500);
+
+    // Verify slider value persisted after ship build
+    await expect(page.locator('.planet-name')).toHaveText(planetName!, { timeout: 5000 });
+    const sliderRow = page.locator('.slider-row').nth(0);
+    const label = sliderRow.locator('.slider-value');
+    await expect(label).toHaveText('25.0%', { timeout: 5000 });
+  });
+
+  test('slider values persist after reordering build queue', async ({ page, request }) => {
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 3, num_players: 2 },
+    });
+    await page.goto('/');
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    
+    // Select star with owned planet
+    const stars = page.locator('g.star-group');
+    const starCount = await stars.count();
+    let starId: number | null = null;
+    let planetName: string | null = null;
+
+    for (let i = 0; i < starCount; i++) {
+      const id = await stars.nth(i).getAttribute('data-star-id');
+      if (id) {
+        starId = Number(id);
+        await page.evaluate((sid) => (window as any).__selectStar(sid), starId);
+        await page.waitForTimeout(200);
+        const tabs = page.locator('button.planet-tab');
+        if (await tabs.count() > 0) {
+          planetName = await page.locator('.planet-name').textContent();
+          await changeSliderAndVerify(page, tabs.first(), 0, 35);
+          break;
+        }
+      }
+    }
+
+    // Add multiple ships to queue
+    const designBtns = await page.locator('.ship-design-btn');
+    if (await designBtns.count() > 0) {
+      await designBtns.first().click();
+      await page.locator('.add-to-queue-btn').first().waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('.add-to-queue-btn').first().click();
+
+      // Wait for first ship to be partially built
+      await page.locator('.ship-queue-item').first().waitFor({ state: 'visible', timeout: 10_000 });
+      
+      // Add second ship to queue
+      await page.locator('.ship-design-btn').first().click();
+      await page.locator('.add-to-queue-btn').first().waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('.add-to-queue-btn').first().click();
+
+      // Wait for second ship to appear in queue
+      await page.locator('.ship-queue-item').nth(1).waitFor({ state: 'visible', timeout: 5000 });
+
+      // Reorder: move second item to top
+      const queueItems = page.locator('.ship-queue-item');
+      const secondItem = queueItems.nth(1);
+      await secondItem.hover();
+      await page.locator('.move-up-btn').first().waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('.move-up-btn').first().click();
+
+      // Wait for reorder to complete
+      await page.waitForTimeout(300);
+
+      // Verify slider value persisted after queue reorder
+      await expect(page.locator('.planet-name')).toHaveText(planetName!, { timeout: 5000 });
+      const sliderRow = page.locator('.slider-row').nth(0);
+      const label = sliderRow.locator('.slider-value');
+      await expect(label).toHaveText('35.0%', { timeout: 5000 });
+    }
+  });
 });
