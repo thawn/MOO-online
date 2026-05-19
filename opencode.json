@@ -11,7 +11,7 @@
       "npm": "@ai-sdk/openai-compatible",
       "name": "Helmholtz Blablador",
       "options": {
-        "baseURL": "https://api.blablador.fz-juelich.de/v1/",
+        "baseURL": "https://api.blablador.fz-juelich.de/v1/"
       },
       "models": {
         "alias-code": {
@@ -20,6 +20,24 @@
             "context": 98304,
             "output": 65536
           }
+        }
+      }
+    },
+    "hzdr_chat": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "HZDR Chat",
+      "options": {
+        "baseURL": "https://chat.fz-rossendorf.de/api/v1/"
+      },
+      "models": {
+        "qwen3.6-27b-fp8": {
+          "name": "Qwen3.6-27B"
+        },
+        "qwen3.6-27b-fp8-no-reasoning": {
+          "name": "Qwen3.6-27B No-Reasoning"
+        },
+        "mistral-medium-3.5-128b": {
+          "name": "Mistral Medium 3.5 128B"
         }
       }
     }
