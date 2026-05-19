@@ -80,36 +80,36 @@ test.describe('API: create_ship_design', () => {
 // ── API: /api/build_ship ──────────────────────────────────────────────────────
 
 test.describe('API: build_ship', () => {
-  let planetId: number;
+  let starId: number;
   let designId: number;
 
   test.beforeEach(async ({ request }) => {
     const state = await newGalaxy(request);
-    const ownedPlanets = Object.values(state.planets.owned) as { id: number }[];
-    planetId = ownedPlanets[0].id;
+    const ownedPlanets = Object.values(state.planets.owned) as { id: number; star_id: number }[];
+    starId = ownedPlanets[0].star_id;
     designId = state.config.shipDesigns[0].id;
   });
 
   test('adds a ship to the build queue', async ({ request }) => {
     const res = await request.post(`${API}/api/build_ship`, {
-      data: { currentPlayer: 1, planet_id: planetId, design_id: designId },
+      data: { currentPlayer: 1, star_id: starId, design_id: designId },
     });
     expect(res.ok()).toBe(true);
     const body = await res.json();
     expect(body.queue_item_id).toBeGreaterThan(0);
 
-    // Verify it shows up in the build queue in game state
+    // Verify it shows up in the build queue in game state (keyed by star_id)
     const state = await (await request.post(`${API}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     })).json();
-    const queue = state.config.shipBuildQueues[String(planetId)];
+    const queue = state.config.shipBuildQueues[String(starId)];
     expect(queue).toBeDefined();
     expect(queue.length).toBeGreaterThan(0);
   });
 
-  test('rejects build on enemy planet', async ({ request }) => {
+  test('rejects build on enemy star', async ({ request }) => {
     const res = await request.post(`${API}/api/build_ship`, {
-      data: { currentPlayer: 2, planet_id: planetId, design_id: designId },
+      data: { currentPlayer: 2, star_id: starId, design_id: designId },
     });
     expect(res.status()).toBe(403);
   });
