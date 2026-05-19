@@ -41,7 +41,7 @@ export default defineConfig({
       // touch the developer's local mooo.db.
       command: 'npm run dev -w packages/server',
       url: 'http://localhost:3000/api/health',
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: true,
       // Give the server up to 15 s to be ready.
       timeout: 15_000,
       // Forward stdout so failures are visible in CI logs.
@@ -57,7 +57,7 @@ export default defineConfig({
       // Vite dev server
       command: 'npm run dev -w packages/client',
       url: 'http://localhost:5173',
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: true,
       timeout: 15_000,
       stdout: 'pipe',
       stderr: 'pipe',

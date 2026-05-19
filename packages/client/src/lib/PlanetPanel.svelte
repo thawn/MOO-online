@@ -1,27 +1,31 @@
 <script lang="ts">
-  import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import {
-    calculatePlanetStats,
-    applySliderChange,
-    parseLockedSliders,
-    serializeLockedSliders,
-    computeMinEcoPct,
-    transferFocus,
-    validateSliderValue,
-    validateLockedSliders,
-    ensureSliderSum,
-  } from '@mooo/shared';
-  import type { SliderKey } from '@mooo/shared';
-  import { queuePlanetUpdate } from '../stores/gameStore.js';
+import type { PlanetWithStats, Player, PlanetSpecialBonus, UserWritableTable } from '@mooo/shared';
+import {
+  calculatePlanetStats,
+  applySliderChange,
+  parseLockedSliders,
+  serializeLockedSliders,
+  computeMinEcoPct,
+  transferFocus,
+  validateSliderValue,
+  validateLockedSliders,
+  ensureSliderSum,
+  applyTurnToPlanet,
+} from '@mooo/shared';
+import type { SliderKey } from '@mooo/shared';
+import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
 
   let {
     planet,
     player,
     planetSpecials,
+    onsliderchange,
   }: {
     planet: PlanetWithStats;
     player: Player;
     planetSpecials: PlanetSpecialBonus[];
+    /** Called whenever slider values change, with the planet id and current slider state. */
+    onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
   } = $props();
 
   const SLIDER_KEYS: SliderKey[] = [
@@ -42,47 +46,55 @@
 
   /**
    * Build the local editable slider state for a specific planet.
+   * Applies queued slider updates from localStorage if available.
    *
    * @param p - Planet record used as source-of-truth for current slider values.
    * @returns Slider value object keyed by resource slider name.
    */
   function sliderStateFromPlanet(p: PlanetWithStats): Record<SliderKey, number> {
+    const queued = getPendingInput().planets?.[p.id.toString()];
     return {
-      shipResources: p.shipResources,
-      defenseResources: p.defenseResources,
-      industryResources: p.industryResources,
-      ecoResources: p.ecoResources,
-      researchResources: p.researchResources,
+      shipResources: queued?.shipResources ?? p.shipResources,
+      defenseResources: queued?.defenseResources ?? p.defenseResources,
+      industryResources: queued?.industryResources ?? p.industryResources,
+      ecoResources: queued?.ecoResources ?? p.ecoResources,
+      researchResources: queued?.researchResources ?? p.researchResources,
     };
   }
 
   /**
-   * Resolve a valid focus slider key from a planet record.
+   * Resolve a valid focus slider key from a planet record, applying queued updates.
    *
    * @param p - Planet record whose persisted focus value should be normalized.
    * @returns A valid focus slider key, falling back to `industryResources`.
    */
   function focusFromPlanet(p: PlanetWithStats): SliderKey {
-    return SLIDER_KEYS.includes(p.focus as SliderKey)
-      ? p.focus as SliderKey
-      : 'industryResources';
+    const queued = getPendingInput().planets?.[p.id.toString()];
+    const queuedFocus = queued?.focus as SliderKey;
+    return SLIDER_KEYS.includes(queuedFocus)
+      ? queuedFocus
+      : SLIDER_KEYS.includes(p.focus as SliderKey)
+        ? p.focus as SliderKey
+        : 'industryResources';
   }
 
-  let sliders: Record<SliderKey, number> = $state({
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 0,
-    ecoResources: 0,
-    researchResources: 0,
-  });
-  let focus: SliderKey = $state('industryResources');
-  let locked: Set<SliderKey> = $state(new Set());
+  let sliders: Record<SliderKey, number> = $state(sliderStateFromPlanet(planet));
+  let focus: SliderKey = $state(focusFromPlanet(planet));
+  let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
 
-  // Initialize and re-sync local controls whenever the selected planet changes.
+  let lastPlanetId = $state(planet.id);
+
+  // Sync local controls from the planet prop only when switching to a different planet.
+  // This preserves user modifications when the same planet's data updates (e.g., after next turn).
   $effect(() => {
-    sliders = sliderStateFromPlanet(planet);
-    focus = focusFromPlanet(planet);
-    locked = parseLockedSliders(planet.lockedSliders);
+    const currentPlanetId = planet.id;
+    if (currentPlanetId !== lastPlanetId) {
+      sliders = sliderStateFromPlanet(planet);
+      focus = focusFromPlanet(planet);
+      const queuedLocked = getPendingInput().planets?.[currentPlanetId.toString()]?.lockedSliders;
+      locked = queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
+      lastPlanetId = currentPlanetId;
+    }
   });
 
   // Projected stats using the shared pure function — same logic as the server
@@ -93,6 +105,14 @@
   ));
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
+
+  // Estimated planet state after one turn given current slider positions
+  const nextTurnPlanet = $derived(
+    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials).planet,
+  );
+
+  // Stats for the projected next-turn planet (used for GDP projection)
+  const nextTurnStats = $derived(calculatePlanetStats(nextTurnPlanet, player, planetSpecials));
 
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
@@ -119,6 +139,7 @@
       queuePlanetUpdate(planet.id, k, sliders[k]);
     }
     queuePlanetUpdate(planet.id, 'focus', focus);
+    onsliderchange?.(planet.id, { ...sliders });
   }
 
   /**
@@ -140,6 +161,7 @@
       queuePlanetUpdate(planet.id, k, sliders[k]);
     }
     queuePlanetUpdate(planet.id, 'focus', focus);
+    onsliderchange?.(planet.id, { ...sliders });
   }
 
   /**
@@ -180,23 +202,28 @@
     <div class="stat">
       <span class="label">Population</span>
       <span class="value">{planet.population.toFixed(1)} / {effectiveMaxPop.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnPlanet.population.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">Industry</span>
       <span class="value">{planet.industry.toFixed(1)} / {projectedStats.max_industry.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnPlanet.industry.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">GDP</span>
       <span class="value">{projectedStats.current_gdp.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnStats.current_gdp.toFixed(1)}</span>
     </div>
     <div class="stat">
       <span class="label">Defense</span>
       <span class="value">{planet.defense.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
-    {#if planet.pollution > 0}
+    {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
       <div class="stat warn">
         <span class="label">Pollution</span>
         <span class="value">{planet.pollution.toFixed(2)}</span>
+        <span class="next-turn" class:warn={nextTurnPlanet.pollution > planet.pollution}>→ {nextTurnPlanet.pollution.toFixed(2)}</span>
       </div>
     {/if}
   </div>
@@ -217,8 +244,8 @@
           max="100"
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
-          bind:value={sliders[key]}
-          oninput={() => handleSliderChange(key, sliders[key])}
+          value={sliders[key]}
+          oninput={(e) => handleSliderChange(key, Number((e.currentTarget as HTMLInputElement).value))}
           class:locked-track={locked.has(key)}
         />
         <span class="slider-value">{sliders[key].toFixed(1)}%</span>
@@ -306,6 +333,15 @@
 
   .value {
     font-size: 0.9rem;
+  }
+
+  .next-turn {
+    font-size: 0.72rem;
+    color: #6e7681;
+  }
+
+  .next-turn.warn {
+    color: #d29922;
   }
 
   .sliders {

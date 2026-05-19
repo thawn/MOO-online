@@ -23,7 +23,10 @@ export const SCHEMA_PATH = resolve(__dirname, '../../server/db/schema.sql');
 export const OUTPUT_PATH = resolve(__dirname, '../src/types/generated.ts');
 
 // Tables to emit — skip pure lookup/seed tables
-export const EMIT_TABLES = new Set(['species', 'players', 'tech', 'planets', 'stars']);
+export const EMIT_TABLES = new Set([
+  'species', 'players', 'tech', 'planets', 'stars',
+  'ships', 'ship_build_queue', 'ship_designs', 'ship_hull_sizes', 'ship_components',
+]);
 
 /**
  * Generate TypeScript interfaces from a SQL schema string.

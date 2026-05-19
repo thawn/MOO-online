@@ -2,6 +2,7 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
+import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from './ship.js';
 
 // ---- Request types ----
 
@@ -24,10 +25,75 @@ export interface StoreUserInputRequest {
   currentPlayer: number;
   planets?: Record<string, Record<string, string | number>>;
   stars?: Record<string, Record<string, string | number>>;
+  ships?: Record<string, Record<string, string | number | boolean>>;
+  players?: Record<string, Record<string, string | number>>;
 }
 
 export interface NextTurnRequest {
   currentPlayer: number;
+}
+
+export interface BuildShipRequest {
+  currentPlayer: number;
+  /** Star system where the ship will be built (queued on the first owned planet at this star). */
+  star_id: number;
+  design_id: number;
+}
+
+export interface MoveShipRequest {
+  currentPlayer: number;
+  ship_id: number;
+  /** Destination star id (required for inter-star FTL travel) */
+  dest_star_id?: number;
+  /** Destination planet id (for intra-star moves) */
+  dest_planet_id?: number;
+}
+
+export interface CreateShipDesignRequest {
+  currentPlayer: number;
+  name: string;
+  hull_size: string;
+  components: string[];
+}
+
+export interface ColonizeRequest {
+  currentPlayer: number;
+  /** ID of the colony ship to use (must have colony_base component). */
+  ship_id: number;
+  /** ID of the uncolonized planet to colonize. */
+  planet_id: number;
+}
+
+export interface RemoveBuildQueueItemRequest {
+  currentPlayer: number;
+  /** ID of the queue item to remove. */
+  queue_item_id: number;
+}
+
+export interface ReorderBuildQueueRequest {
+  currentPlayer: number;
+  /** Star system whose combined build queue is being reordered. */
+  star_id: number;
+  /** Ordered list of queue item IDs (new order, across all planets at this star). */
+  ordered_ids: number[];
+}
+
+export interface CancelShipTransitRequest {
+  currentPlayer: number;
+  ship_id: number;
+}
+
+export interface CancelDispatchedShipRequest {
+  currentPlayer: number;
+  ship_id: number;
+}
+
+export interface LandColonistsRequest {
+  currentPlayer: number;
+  /** ID of the planet to receive colonists. Must be owned by currentPlayer. */
+  planet_id: number;
+  /** IDs of the colony pod ships to unload (must all be at the planet's star, owned by currentPlayer). */
+  ship_ids: number[];
 }
 
 // ---- Response types ----
@@ -43,9 +109,21 @@ export interface GameStateResponse {
     player: Record<string, Player>;
     opponents: Record<string, PlayerPublic>;
   };
+  ships: {
+    /** Player's own ships — full detail */
+    own: Ship[];
+    /** Enemy ships within full detection range — full detail */
+    detected: Ship[];
+    /** Enemy ships within 2× detection range only — limited detail */
+    spotted: ShipSpotted[];
+  };
   config: {
     species: string[];
     planetSpecials: PlanetSpecialBonus[];
+    shipDesigns: ShipDesign[];
+    shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
+    hullSizes: ShipHullSize[];
+    shipComponents: ShipComponent[];
   };
 }
 
@@ -54,3 +132,44 @@ export interface StoreUserInputResponse {
   data?: number;
   details?: Record<string, number>;
 }
+
+export interface BuildShipResponse {
+  message: string;
+  queue_item_id: number;
+}
+
+export interface MoveShipResponse {
+  message: string;
+}
+
+export interface CreateShipDesignResponse {
+  message: string;
+  design: ShipDesign;
+}
+
+export interface ColonizeResponse {
+  message: string;
+}
+
+export interface RemoveBuildQueueItemResponse {
+  message: string;
+}
+
+export interface ReorderBuildQueueResponse {
+  message: string;
+}
+
+export interface CancelShipTransitResponse {
+  message: string;
+}
+
+export interface CancelDispatchedShipResponse {
+  message: string;
+}
+
+export interface LandColonistsResponse {
+  message: string;
+  /** Population added to the planet. */
+  pop_added: number;
+}
+

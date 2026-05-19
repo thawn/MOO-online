@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Star, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
+  import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted } from '@mooo/shared';
+  import { starDistance } from '@mooo/shared';
   import { onMount } from 'svelte';
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
@@ -14,14 +15,39 @@
     ownedPlanets = [],
     exploredPlanets = [],
     players = [],
+    ownShips = [],
+    detectedShips = [],
+    spottedShips = [],
+    movingShip = null,
     onselectstar,
+    onselectship,
+    onmovetostar,
+    onrightclickships,
+    ftlSpeed = 0.01,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
     exploredPlanets?: PlanetWithStats[];
     /** All players (current + opponents) so we can map owner_id → colour. */
     players?: Array<Pick<Player | PlayerPublic, 'id' | 'color'>>;
+    ownShips?: Ship[];
+    detectedShips?: Ship[];
+    spottedShips?: ShipSpotted[];
+    /** When set, the map enters move-destination-selection mode. */
+    movingShip?: Ship | null;
     onselectstar?: (starId: number) => void;
+    /** Called when a ship icon is clicked. */
+    onselectship?: (shipId: number) => void;
+    /** Called when the player picks a destination star during move mode. */
+    onmovetostar?: (starId: number) => void;
+    /**
+     * Called when the player right-clicks the own-ship diamond at a star.
+     * Receives the list of ships at that star plus the pointer position so
+     * the caller can open a context menu / picker at the right place.
+     */
+    onrightclickships?: (ships: Ship[], clientX: number, clientY: number) => void;
+    /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
+    ftlSpeed?: number;
   } = $props();
 
   // Build a lookup: playerId → color
@@ -37,6 +63,15 @@
     },
     {} as Record<number, PlanetWithStats[]>,
   ));
+  const planetStarByPlanetId = $derived([...ownedPlanets, ...exploredPlanets].reduce(
+    (acc, p) => { acc[p.id] = p.star_id; return acc; },
+    {} as Record<number, number>,
+  ));
+
+  function shipStarId(ship: Pick<Ship | ShipSpotted, 'location_type' | 'location_id'>): number | null {
+    if (ship.location_type === 'star' || ship.location_type === 'transit') return ship.location_id;
+    return planetStarByPlanetId[ship.location_id] ?? null;
+  }
 
   const STAR_COLORS: Record<string, string> = {
     'red-dwarf': '#aa2222',
@@ -60,13 +95,23 @@
   }
 
   /**
-   * Forward star selection events to the parent container.
+   * Forward star selection or move-destination events to the parent container.
    *
-   * @param starId - Selected star id.
+   * In move mode, clicking the origin star is a no-op; all other stars fire onmovetostar.
+   * Outside move mode, fires onselectstar normally.
+   *
+   * @param starId - Clicked star id.
    * @returns {void}.
    */
   function handleStarClick(starId: number) {
-    onselectstar?.(starId);
+    if (movingShip) {
+      const originStarId = shipStarId(movingShip);
+      if (originStarId !== null && starId !== originStarId) {
+        onmovetostar?.(starId);
+      }
+    } else {
+      onselectstar?.(starId);
+    }
   }
 
   /**
@@ -84,6 +129,110 @@
   }
 
   const labelPlacements = $derived(computeStarLabelPlacements(stars));
+
+  // Build lookups: starId → ship counts (only ships at star/planet, not in transit)
+  const ownShipsByStar = $derived(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+        return acc;
+      },
+      {} as Record<number, number>,
+    ),
+  );
+  // First own ship at each star (for click target)
+  const ownShipsFirstByStar = $derived(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null && !(starId in acc)) acc[starId] = s;
+        return acc;
+      },
+      {} as Record<number, Ship>,
+    ),
+  );
+  // All own ships at each star (for right-click picker)
+  const ownShipsAllByStar = $derived(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) (acc[starId] ??= []).push(s);
+        return acc;
+      },
+      {} as Record<number, Ship[]>,
+    ),
+  );
+  const detectedShipsByStar = $derived(
+    detectedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+        return acc;
+      },
+      {} as Record<number, number>,
+    ),
+  );
+  const spottedShipsByStar = $derived(
+    spottedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+        return acc;
+      },
+      {} as Record<number, number>,
+    ),
+  );
+
+  // Build a lookup: starId → Star for quick coordinate access
+  const starsById = $derived(
+    stars.reduce((acc, s) => { acc[s.id] = s; return acc; }, {} as Record<number, Star>),
+  );
+
+  /**
+   * Compute the SVG x,y position of a ship in transit by linearly interpolating
+   * between origin star and destination star using transit_progress.
+   */
+  function transitPos(ship: Ship | ShipSpotted): { x: number; y: number } | null {
+    const originStar = starsById[ship.location_id];
+    const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null;
+    if (!originStar || !destStar) return null;
+    const t = (ship as Ship).transit_progress ?? 0;
+    return {
+      x: (originStar.x + (destStar.x - originStar.x) * t) * 1000,
+      y: (originStar.y + (destStar.y - originStar.y) * t) * 1000,
+    };
+  }
+
+  // Ships in transit, grouped by category for rendering
+  const ownTransit = $derived(ownShips.filter(s => s.location_type === 'transit'));
+  const detectedTransit = $derived(detectedShips.filter(s => s.location_type === 'transit'));
+  const spottedTransit = $derived(spottedShips.filter(s => s.location_type === 'transit'));
+
+  /** True when a ship has been selected for movement. */
+  const moveMode = $derived(movingShip !== null);
+  /** Star id where the moving ship currently sits — clicking it does nothing in move mode. */
+  const moveOriginStarId = $derived(movingShip ? shipStarId(movingShip) : null);
+  /** Star where the moving ship currently is (for distance calc). */
+  const moveOriginStar = $derived(
+    moveOriginStarId !== null ? (starsById[moveOriginStarId] ?? null) : null,
+  );
+
+  /** Id of star being hovered in move mode (for ETA display). */
+  let hoveredDestStarId = $state<number | null>(null);
+
+  /**
+   * Compute ETA in turns from the moving ship to a destination star.
+   * Returns null if not in move mode or origin/dest unknown.
+   */
+  function etaToStar(destStarId: number): number | null {
+    if (!moveOriginStar) return null;
+    const destStar = starsById[destStarId];
+    if (!destStar) return null;
+    const dist = starDistance(moveOriginStar, destStar);
+    if (dist === 0) return 0;
+    return Math.ceil(dist / (ftlSpeed ?? 0.01));
+  }
 
   // ── Pan / zoom ────────────────────────────────────────────────────────────
 
@@ -191,8 +340,9 @@
     xmlns="http://www.w3.org/2000/svg"
     class="galaxy-map"
     class:grabbing={dragging}
+    class:move-mode={moveMode}
     role="img"
-    aria-label="Galaxy map"
+    aria-label={moveMode ? 'Galaxy map — click a destination star' : 'Galaxy map'}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
@@ -208,6 +358,45 @@
     />
     <!-- Dark overlay so stars remain legible -->
     <rect width="1000" height="1000" fill="#05050f" opacity="0.55" />
+    <!-- Extra dim overlay in move mode so destination stars pop -->
+    {#if moveMode}
+      <rect width="1000" height="1000" fill="#000011" opacity="0.35" />
+    {/if}
+
+    <!-- Transit route lines: rendered below star groups so they appear behind stars -->
+    {#each ownTransit as ship (ship.id)}
+      {@const originStar = starsById[ship.location_id]}
+      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+      {#if originStar && destStar}
+        <line
+          x1={originStar.x * 1000} y1={originStar.y * 1000}
+          x2={destStar.x * 1000}   y2={destStar.y * 1000}
+          stroke="#00ffcc" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.45"
+        />
+      {/if}
+    {/each}
+    {#each detectedTransit as ship (ship.id)}
+      {@const originStar = starsById[ship.location_id]}
+      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+      {#if originStar && destStar}
+        <line
+          x1={originStar.x * 1000} y1={originStar.y * 1000}
+          x2={destStar.x * 1000}   y2={destStar.y * 1000}
+          stroke="#ff8800" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
+        />
+      {/if}
+    {/each}
+    {#each spottedTransit as ship (ship.id)}
+      {@const originStar = starsById[ship.location_id]}
+      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+      {#if originStar && destStar}
+        <line
+          x1={originStar.x * 1000} y1={originStar.y * 1000}
+          x2={destStar.x * 1000}   y2={destStar.y * 1000}
+          stroke="#888888" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.3"
+        />
+      {/if}
+    {/each}
 
     {#each stars as star (star.id)}
       {@const cx = star.x * 1000}
@@ -219,14 +408,76 @@
       {@const label = labelPlacements[star.id] ?? { x: cx + 8, y: cy + 4, textAnchor: 'start' }}
       {@const pieSegments = hasOwned ? buildPieSegments(owners.map((o: { id: number; color: string }) => o.color), 10) : []}
 
+      {@const ownCount = ownShipsByStar[star.id] ?? 0}
+      {@const detCount = detectedShipsByStar[star.id] ?? 0}
+      {@const spotCount = spottedShipsByStar[star.id] ?? 0}
+
+      {@const isOrigin = moveMode && star.id === moveOriginStarId}
+      {@const isDestination = moveMode && star.id !== moveOriginStarId}
+
       <g
         class="star-group"
+        class:destination={isDestination}
+        class:origin={isOrigin}
+        data-star-id={star.id}
         role="button"
         tabindex="0"
-        aria-label={`Select star ${star.name}`}
+        aria-label={isDestination
+          ? `Move ship to ${star.name}`
+          : isOrigin
+          ? `${star.name} (ship origin — cannot select)`
+          : `Select star ${star.name}`}
         onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
+        onmouseenter={() => { if (isDestination) hoveredDestStarId = star.id; }}
+        onmouseleave={() => { if (hoveredDestStarId === star.id) hoveredDestStarId = null; }}
       >
+        {#if isDestination}
+          <!-- Destination ring: animated dashed circle -->
+          <circle
+            cx={cx} cy={cy} r="12"
+            fill="none"
+            stroke="#1f6feb"
+            stroke-width="1.5"
+            stroke-dasharray="4 2"
+            opacity="0.8"
+            class="dest-ring"
+          />
+          {#if hoveredDestStarId === star.id}
+            {@const eta = etaToStar(star.id)}
+            {#if eta !== null}
+              <!-- ETA badge -->
+              <rect
+                x={cx - 14} y={cy - 26}
+                width="28" height="12"
+                rx="3"
+                fill="#0d1f38"
+                stroke="#1f6feb"
+                stroke-width="0.8"
+                opacity="0.95"
+              />
+              <text
+                x={cx} y={cy - 20}
+                text-anchor="middle"
+                dominant-baseline="middle"
+                font-size="7"
+                font-family="monospace"
+                fill="#79c0ff"
+              >{eta} turn{eta === 1 ? '' : 's'}</text>
+            {/if}
+          {/if}
+        {/if}
+        {#if isOrigin}
+          <!-- Origin ring: solid yellow circle showing where the ship departs -->
+          <circle
+            cx={cx} cy={cy} r="12"
+            fill="none"
+            stroke="#d29922"
+            stroke-width="1.5"
+            opacity="0.9"
+          />
+        {/if}
+
         {#if hasOwned}
           {#if owners.length === 1}
             <!-- Single owner: coloured transparent circle -->
@@ -248,6 +499,7 @@
           fill={color}
           stroke={hasOwned ? '#ffffff' : 'none'}
           stroke-width="1"
+          opacity={moveMode && isOrigin ? 0.5 : 1}
         />
 
         {#if hasOwned && owners.length === 1}
@@ -294,7 +546,94 @@
             {star.name}
           </text>
         {/if}
+
+        <!-- Ship presence indicators: diamond icons offset below the star -->
+        {#if ownCount > 0}
+          <!-- Own ship: solid cyan diamond -->
+          {@const firstShip = ownShipsFirstByStar[star.id]}
+          {@const allShipsHere = ownShipsAllByStar[star.id] ?? []}
+          <polygon
+            points={`${cx},${cy + 10} ${cx + 4},${cy + 14} ${cx},${cy + 18} ${cx - 4},${cy + 14}`}
+            fill="#00ffcc"
+            opacity="0.9"
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="Select ship at {star.name}"
+            onclick={(e) => { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); }}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); } }}
+            oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsHere, e.clientX, e.clientY); }}
+          />
+          {#if ownCount > 1}
+            <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>
+          {/if}
+        {/if}
+        {#if detCount > 0}
+          <!-- Detected enemy ship: outlined orange diamond -->
+          <polygon
+            points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
+            fill="none"
+            stroke="#ff8800"
+            stroke-width="1"
+            opacity="0.85"
+          />
+          {#if detCount > 1}
+            <text x={cx + 16} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#ff8800">{detCount}</text>
+          {/if}
+        {/if}
+        {#if spotCount > 0}
+          <!-- Spotted enemy ship: dim grey diamond -->
+          <polygon
+            points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
+            fill="none"
+            stroke="#888888"
+            stroke-width="1"
+            opacity="0.5"
+          />
+        {/if}
       </g>
+    {/each}
+
+    <!-- Transit ship icons: rendered above star groups -->
+    {#each ownTransit as ship (ship.id)}
+      {@const pos = transitPos(ship)}
+      {#if pos}
+        <polygon
+          points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
+          fill="#00ffcc"
+          opacity="0.9"
+          style="cursor: pointer"
+          role="button"
+          tabindex="0"
+          aria-label="Select transit ship {ship.name}"
+          onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
+          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
+        />
+      {/if}
+    {/each}
+    {#each detectedTransit as ship (ship.id)}
+      {@const pos = transitPos(ship)}
+      {#if pos}
+        <polygon
+          points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
+          fill="none"
+          stroke="#ff8800"
+          stroke-width="1"
+          opacity="0.85"
+        />
+      {/if}
+    {/each}
+    {#each spottedTransit as ship (ship.id)}
+      {@const pos = transitPos(ship)}
+      {#if pos}
+        <polygon
+          points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
+          fill="none"
+          stroke="#888888"
+          stroke-width="1"
+          opacity="0.5"
+        />
+      {/if}
     {/each}
   </svg>
 </div>

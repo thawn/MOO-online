@@ -78,6 +78,11 @@ export function applyTurnToPlanet(
     p.industry = stats.max_industry;
   }
 
+  // Auto-switch focus when max industry is reached
+  if (p.industry >= stats.max_industry && p.focus === 'industryResources') {
+    p.focus = player.empire_focus;
+  }
+
   // Research output (not yet persisted to player — TODO)
   const research =
     (p.researchResources / 100) * stats.current_gdp * stats.bonus.research;

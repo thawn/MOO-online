@@ -16,6 +16,7 @@ The PHP/Jekyll/Grunt/jQuery codebase has been fully replaced.
 packages/
   shared/   TypeScript game logic shared between server and client
   server/   Fastify server, SQLite/MySQL repos, galaxy generator
+    db/schema.sql  Single source of truth for all configuration (MySQL-compatible DDL)
   client/   Svelte + Vite frontend
 docs/       Sphinx documentation source (Markdown + MyST)
 assets/     Static assets (galaxy map PNGs)
@@ -42,6 +43,8 @@ npm run docs                     # TypeDoc → Markdown, then Sphinx → HTML
 ```
 
 ## Database
+
+The database is the single source of truth for game configuration (species, planet sizes, ship components, etc.) and runtime state (stars, planets, players). The schema is defined in `packages/server/db/schema.sql` and is compatible with both SQLite and MySQL.
 
 SQLite is the default — no installation required. The server creates `mooo.db` in the working directory on first run.
 
@@ -122,6 +125,8 @@ all user input should be validated. Validation functions should live in `package
 
 Tests use [Vitest](https://vitest.dev/). No real database or network is needed.
 
+Whenever implementing a new feature or fixing a bug, add tests to cover the new code and prevent regressions. Tests should live in `__tests__/` directories next to the code they cover for unit and integration tests and in `packages/e2e/tests/` for end-to-end tests.
+
 ### `packages/shared` — unit tests
 
 Pure game-logic tests in `src/game/__tests__/`. Shared fixtures in `fixtures.ts` — use `planet()` and `player()` helpers.
@@ -154,9 +159,35 @@ vi.mocked(generateGalaxy).mockImplementation(async () => {
 
 All SQL in repos must be compatible with both SQLite and MySQL (no `UPDATE … JOIN`, no MySQL-only syntax).
 
-### prevent regressions
+### `packages/e2e` — end-to-end tests
 
-whenever fixing a bug, add a test that reproduces the bug and prevents regression. 
+End-to-end tests use [Playwright](https://playwright.dev/) and are located in `packages/e2e/tests/`. They require both the Fastify server and the Vite dev server to be running; Playwright starts them automatically via `webServer` config.
+
+**Run E2E tests:**
+```bash
+npm run e2e            # from repo root — runs all Playwright tests
+npm run test -w packages/e2e  # equivalent
+```
+
+**Key configuration (`playwright.config.ts`):**
+- `workers: 1` — serial execution (single shared SQLite file)
+- Uses a dedicated DB: `SQLITE_FILE=mooo-e2e.db` (never touches `mooo.db`)
+- Server: Fastify on port 3000; Vite on port 5173
+- `reuseExistingServer: true` — reuses running servers if already up
+
+**Test files:**
+
+| File                  | Coverage                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `tests/api.spec.ts`   | Pure HTTP API tests (health, new_galaxy, game_data, store_user_input, next_turn)                                           |
+| `tests/ships.spec.ts` | Ship API + UI tests (design creation, build queue, move, colonize, land colonists, cancel dispatch, UI ship panel)         |
+| `tests/ui.spec.ts`    | Browser smoke tests (app shell, galaxy generation, star/planet selection, End Turn, slider display, next-turn projections) |
+
+**Isolation strategy:** Each test suite calls `POST /api/new_galaxy` in `beforeEach` to reset to a clean game state. No test assumes state from a previous test.
+
+## LSP
+
+LSP errors after code changes might be caused by stale LSP. **Always rebuild the code before fixing LSP errors**.
 
 ## Documentation
 

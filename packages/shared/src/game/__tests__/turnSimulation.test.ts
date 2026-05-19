@@ -174,3 +174,35 @@ describe('applyTurnForPlayer', () => {
     expect(input[0]).toBe(p); // same reference
   });
 });
+
+describe('applyTurnToPlanet — empire_focus auto-switch', () => {
+  it('switches focus from industryResources to empire_focus when max industry is reached', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    // Start planet at max industry already
+    const p = planet({ industry: stats.max_industry, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    const pl = { ...BASE_PLAYER, empire_focus: 'researchResources' };
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    expect(result.focus).toBe('researchResources');
+  });
+
+  it('does not switch focus if focus is not industryResources at max industry', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({ industry: stats.max_industry, focus: 'ecoResources', ecoResources: 100, industryResources: 0 });
+    const pl = { ...BASE_PLAYER, empire_focus: 'researchResources' };
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    expect(result.focus).toBe('ecoResources');
+  });
+
+  it('does not switch focus when industry is below max', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({ industry: stats.max_industry - 10, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    const pl = { ...BASE_PLAYER, empire_focus: 'researchResources' };
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    // Industry may or may not hit max in one turn; just verify focus only switches if max reached
+    if (result.industry >= stats.max_industry) {
+      expect(result.focus).toBe('researchResources');
+    } else {
+      expect(result.focus).toBe('industryResources');
+    }
+  });
+});
