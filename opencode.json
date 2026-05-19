@@ -5,5 +5,23 @@
       "command": ["oxc_language_server"],
       "extensions": ["js", "jsx", "ts", "tsx", "vue", "svelte"]
     }
+  },
+  "provider": {
+    "blablador": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Helmholtz Blablador",
+      "options": {
+        "baseURL": "https://api.blablador.fz-juelich.de/v1/",
+      },
+      "models": {
+        "alias-code": {
+          "name": "Coding Model",
+          "limit": {
+            "context": 98304,
+            "output": 65536
+          }
+        }
+      }
+    }
   }
 }
