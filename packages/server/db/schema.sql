@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS players (
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
   ftl_speed DOUBLE NOT NULL DEFAULT 0.01,
-  empire_focus TEXT NOT NULL DEFAULT 'industryResources',
+  empire_focus TEXT NOT NULL DEFAULT 'shipResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0
 );
 

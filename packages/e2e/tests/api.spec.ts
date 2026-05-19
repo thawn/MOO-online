@@ -300,6 +300,64 @@ test.describe('POST /api/next_turn', () => {
 
 // ── Full game flow ────────────────────────────────────────────────────────────
 
+test.describe('Auto-refocus on max industry', () => {
+  test('auto-refocus transfers slider values when industry maxes out', async ({ request }) => {
+    // 1. Create a new galaxy
+    const galaxyBody = await newGalaxy(request);
+    const planetId = Number(Object.keys(galaxyBody.planets.owned)[0]);
+
+    // 2. Set empire focus to shipResources (not industry)
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        players: { 1: { empire_focus: 'shipResources' } },
+      },
+    });
+
+    // 3. Set planet to 80% industry, 20% eco to keep pollution manageable while maximizing industry
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 80,
+            ecoResources: 20,
+            researchResources: 0,
+          },
+        },
+      },
+    });
+
+    // 4. Advance turns until industry reaches max and auto-refocus triggers.
+    //    Use a bounded loop (up to 50 turns) to avoid infinite loops.
+    let autoRefocused = false;
+    for (let i = 0; i < 50; i++) {
+      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const planet = (await dataRes.json()).planets.owned[planetId] as Record<string, unknown>;
+
+      if (planet.focus === 'shipResources') {
+        autoRefocused = true;
+        // Focus switched to empire focus — verify slider transfer
+        expect(planet.industryResources).toBe(0);
+        // The 80 from industryResources should have been added to shipResources
+        expect(planet.shipResources).toBeCloseTo(80, 1);
+        // ecoResources should be unchanged
+        expect(planet.ecoResources).toBeCloseTo(20, 1);
+        break;
+      }
+    }
+    expect(autoRefocused).toBe(true);
+  });
+});
+
+// ── Full game flow ────────────────────────────────────────────────────────────
+
 test.describe('Full game flow', () => {
   test('new_galaxy → store_user_input → next_turn → get_data reflects slider changes', async ({ request }) => {
     // 1. Create a galaxy

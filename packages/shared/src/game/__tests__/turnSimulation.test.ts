@@ -185,6 +185,49 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
     expect(result.focus).toBe('researchResources');
   });
 
+  it('transfers slider values when auto-switching focus', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 60,
+      ecoResources: 40,
+      shipResources: 0,
+      defenseResources: 0,
+      researchResources: 0,
+    });
+    const pl = { ...BASE_PLAYER, empire_focus: 'shipResources' };
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    expect(result.focus).toBe('shipResources');
+    // industryResources value (60) should transfer to shipResources
+    expect(result.shipResources).toBe(60);
+    expect(result.industryResources).toBe(0);
+    // Other sliders unchanged
+    expect(result.ecoResources).toBe(40);
+    expect(result.defenseResources).toBe(0);
+    expect(result.researchResources).toBe(0);
+  });
+
+  it('transfers slider values to existing non-zero target slider', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 50,
+      ecoResources: 30,
+      researchResources: 20,
+      shipResources: 0,
+      defenseResources: 0,
+    });
+    const pl = { ...BASE_PLAYER, empire_focus: 'researchResources' };
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    expect(result.focus).toBe('researchResources');
+    // industryResources (50) added to researchResources (20) = 70
+    expect(result.researchResources).toBe(70);
+    expect(result.industryResources).toBe(0);
+    expect(result.ecoResources).toBe(30);
+  });
+
   it('does not switch focus if focus is not industryResources at max industry', () => {
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     const p = planet({ industry: stats.max_industry, focus: 'ecoResources', ecoResources: 100, industryResources: 0 });
