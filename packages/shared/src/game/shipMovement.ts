@@ -126,3 +126,40 @@ export function redirectFTLTransit(ship: Ship, newDestStarId: number): Ship {
     transit_progress: 0,
   };
 }
+
+/**
+ * Compute which stars are reachable from the player's owned star systems
+ * within the given maximum range.
+ *
+ * A star is reachable if its distance to the nearest owned star is <= maxRange.
+ *
+ * @param allStars       All star systems in the galaxy.
+ * @param ownedStarIds   Star IDs the player owns at least one planet in.
+ * @param maxRange       Maximum travel range in map units (0–1 space).
+ * @returns              Set of star IDs that are within range.
+ */
+export function computeReachableStars(
+  allStars: Star[],
+  ownedStarIds: number[],
+  maxRange: number,
+): Set<number> {
+  if (ownedStarIds.length === 0) return new Set<number>();
+
+  const ownedById = new Map(ownedStarIds.map((id) => {
+    const star = allStars.find((s) => s.id === id);
+    return [id, star];
+  }));
+
+  const reachable = new Set<number>();
+
+  for (const star of allStars) {
+    for (const ownedStar of ownedById.values()) {
+      if (ownedStar && starDistance(star, ownedStar) <= maxRange) {
+        reachable.add(star.id);
+        break;
+      }
+    }
+  }
+
+  return reachable;
+}

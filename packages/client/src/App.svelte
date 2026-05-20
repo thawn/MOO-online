@@ -384,6 +384,7 @@
             onmovetostar={handleMoveToStar}
             onrightclickships={handleRightClickShips}
             ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
+            maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
           />
       </section>
 

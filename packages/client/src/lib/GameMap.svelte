@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted } from '@mooo/shared';
-  import { starDistance } from '@mooo/shared';
+  import { starDistance, computeReachableStars } from '@mooo/shared';
   import { onMount } from 'svelte';
   import {
     deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
@@ -24,6 +24,7 @@
     onmovetostar,
     onrightclickships,
     ftlSpeed = 0.01,
+    maxShipRange = 0.1,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
@@ -48,6 +49,8 @@
     onrightclickships?: (ships: Ship[], clientX: number, clientY: number) => void;
     /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
     ftlSpeed?: number;
+    /** Maximum ship travel range (map units). Stars beyond this range from owned systems are unreachable. */
+    maxShipRange?: number;
   } = $props();
 
   // Build a lookup: playerId → color
@@ -221,6 +224,18 @@
   /** Id of star being hovered in move mode (for ETA display). */
   let hoveredDestStarId = $state<number | null>(null);
 
+  /** Owned star system IDs (stars where the player owns at least one planet). */
+  const moveOwnedStarIds = $derived(
+    [...new Set(ownedPlanets.map((p) => p.star_id))]
+  );
+
+  /** Set of reachable star IDs during move mode based on maxShipRange. */
+  const reachableStarIds = $derived(
+    moveMode && maxShipRange > 0
+      ? computeReachableStars(stars, moveOwnedStarIds, maxShipRange)
+      : null
+  );
+
   /**
    * Compute ETA in turns from the moving ship to a destination star.
    * Returns null if not in move mode or origin/dest unknown.
@@ -363,6 +378,24 @@
       <rect width="1000" height="1000" fill="#000011" opacity="0.35" />
     {/if}
 
+    <!-- Range circles: rendered below star groups so they appear behind stars -->
+    {#if moveMode && reachableStarIds && moveOwnedStarIds.length > 0}
+      {#each moveOwnedStarIds as ownedStarId}
+        {@const rangeStar = starsById[ownedStarId]}
+        {#if rangeStar}
+          <circle
+            cx={rangeStar.x * 1000} cy={rangeStar.y * 1000}
+            r={maxShipRange * 1000}
+            fill="none"
+            stroke="#0088ff"
+            stroke-width="1.2"
+            stroke-dasharray="4 3"
+            opacity="0.25"
+          />
+        {/if}
+      {/each}
+    {/if}
+
     <!-- Transit route lines: rendered below star groups so they appear behind stars -->
     {#each ownTransit as ship (ship.id)}
       {@const originStar = starsById[ship.location_id]}
@@ -414,6 +447,7 @@
 
       {@const isOrigin = moveMode && star.id === moveOriginStarId}
       {@const isDestination = moveMode && star.id !== moveOriginStarId}
+      {@const inRange = reachableStarIds != null ? reachableStarIds.has(star.id) : true}
 
       <g
         class="star-group"
@@ -433,37 +467,40 @@
         onmouseleave={() => { if (hoveredDestStarId === star.id) hoveredDestStarId = null; }}
       >
         {#if isDestination}
-          <!-- Destination ring: animated dashed circle -->
+          <!-- Destination ring: reachable (blue) or unreachable (red, muted) -->
           <circle
             cx={cx} cy={cy} r="12"
             fill="none"
-            stroke="#1f6feb"
+            stroke={inRange ? '#1f6feb' : '#f85149'}
             stroke-width="1.5"
             stroke-dasharray="4 2"
-            opacity="0.8"
+            opacity={inRange ? 0.8 : 0.4}
             class="dest-ring"
+            class:dest-ring-unreachable={!inRange}
           />
           {#if hoveredDestStarId === star.id}
-            {@const eta = etaToStar(star.id)}
-            {#if eta !== null}
-              <!-- ETA badge -->
-              <rect
-                x={cx - 14} y={cy - 26}
-                width="28" height="12"
-                rx="3"
-                fill="#0d1f38"
-                stroke="#1f6feb"
-                stroke-width="0.8"
-                opacity="0.95"
-              />
-              <text
-                x={cx} y={cy - 20}
-                text-anchor="middle"
-                dominant-baseline="middle"
-                font-size="7"
-                font-family="monospace"
-                fill="#79c0ff"
-              >{eta} turn{eta === 1 ? '' : 's'}</text>
+            {#if inRange}
+              {@const eta = etaToStar(star.id)}
+              {#if eta !== null}
+                <!-- ETA badge -->
+                <rect
+                  x={cx - 14} y={cy - 26}
+                  width="28" height="12"
+                  rx="3"
+                  fill="#0d1f38"
+                  stroke="#1f6feb"
+                  stroke-width="0.8"
+                  opacity="0.95"
+                />
+                <text
+                  x={cx} y={cy - 20}
+                  text-anchor="middle"
+                  dominant-baseline="middle"
+                  font-size="7"
+                  font-family="monospace"
+                  fill="#79c0ff"
+                >{eta} turn{eta === 1 ? '' : 's'}</text>
+              {/if}
             {/if}
           {/if}
         {/if}
@@ -499,7 +536,7 @@
           fill={color}
           stroke={hasOwned ? '#ffffff' : 'none'}
           stroke-width="1"
-          opacity={moveMode && isOrigin ? 0.5 : 1}
+          opacity={moveMode && isOrigin ? 0.5 : moveMode && !inRange ? 0.25 : 1}
         />
 
         {#if hasOwned && owners.length === 1}

@@ -22,6 +22,22 @@ async function newGalaxy(request: APIRequestContext, opts?: { num_stars?: number
   return res.json();
 }
 
+function findStarWithinRange(originStar: StarRow, allStars: StarRow[], range: number): StarRow | null {
+  let closest: StarRow | null = null;
+  let closestDist = Infinity;
+  for (const s of allStars) {
+    if (s.id === originStar.id) continue;
+    const dx = s.x - originStar.x;
+    const dy = s.y - originStar.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist <= range && dist < closestDist) {
+      closest = s;
+      closestDist = dist;
+    }
+  }
+  return closest;
+}
+
 // ── Ship production completion ──────────────────────────────────────────────
 
 test.describe('Ship production completion', () => {
@@ -180,14 +196,17 @@ test.describe('Ship transit completion', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    // Pick the farthest star from the scout's origin
-    const originStarId = scout!.location_id;
-    const destStar = state.stars.find((s: StarRow) => s.id !== originStarId);
-    expect(destStar).toBeDefined();
+    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
+    expect(originStar).toBeDefined();
+    const destStar = findStarWithinRange(originStar, state.stars, 0.1);
+    if (!destStar) {
+      test.skip(true, 'No star within range of origin');
+      return;
+    }
 
     // Move ship into transit
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar.id },
     });
 
     // Advance turns until arrival
@@ -236,12 +255,17 @@ test.describe('Ship transit completion', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const destStar = state.stars.find((s: StarRow) => s.id !== scout!.location_id);
-    expect(destStar).toBeDefined();
+    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
+    expect(originStar).toBeDefined();
+    const destStar = findStarWithinRange(originStar, state.stars, 0.1);
+    if (!destStar) {
+      test.skip(true, 'No star within range of origin');
+      return;
+    }
 
     // Move into transit
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar.id },
     });
 
     // Read initial transit_progress

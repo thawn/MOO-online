@@ -24,6 +24,25 @@ async function newGalaxy(request: APIRequestContext, opts?: { num_stars?: number
   return res.json();
 }
 
+function findStarWithinRange(originStar: StarRow, allStars: StarRow[], range: number): StarRow | null {
+  const dxmax = range;
+  let closest: StarRow | null = null;
+  let closestDist = Infinity;
+  for (const s of allStars) {
+    if (s.id === originStar.id) continue;
+    const dx = Math.abs(s.x - originStar.x);
+    if (dx > range) continue;
+    const dy = Math.abs(s.y - originStar.y);
+    if (dy > range) continue;
+    const dist = Math.sqrt((s.x - originStar.x) ** 2 + (s.y - originStar.y) ** 2);
+    if (dist <= range && dist < closestDist) {
+      closest = s;
+      closestDist = dist;
+    }
+  }
+  return closest;
+}
+
 // ── Happy paths ──────────────────────────────────────────────────────────────
 
 test.describe('move_ship happy paths', () => {
@@ -41,10 +60,15 @@ test.describe('move_ship happy paths', () => {
     expect(scout!.location_type).toBe('star');
 
     const originStarId = scout!.location_id;
+    const originStar = state.stars.find((s: StarRow) => s.id === originStarId);
+    expect(originStar).toBeDefined();
 
-    // Pick a destination star different from origin
-    const destStar = state.stars.find((s: StarRow) => s.id !== originStarId);
-    expect(destStar).toBeDefined();
+    // Pick a destination star within range (<= 0.1 map units from nearest owned star)
+    const destStar = findStarWithinRange(originStar!, state.stars, 0.1);
+    if (!destStar) {
+      test.skip(true, 'No star within range of origin');
+      return;
+    }
 
     const res = await request.post(`${API}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar!.id },
@@ -230,12 +254,17 @@ test.describe('move_ship validation errors', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const destStar = state.stars.find((s: StarRow) => s.id !== scout!.location_id);
-    expect(destStar).toBeDefined();
+    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
+    expect(originStar).toBeDefined();
+    const destStar = findStarWithinRange(originStar!, state.stars, 0.1);
+    if (!destStar) {
+      test.skip(true, 'No star within range of origin');
+      return;
+    }
 
     // Move into transit
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar.id },
     });
 
     // Try intra-star move - should reject
@@ -291,25 +320,30 @@ test.describe('move_ship validation errors', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const stars = state.stars;
-    const destStarEntry = stars.find((s: StarRow) => s.id !== scout!.location_id);
-    expect(destStarEntry).toBeDefined();
-    const destStarId = destStarEntry!.id;
+    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
+    expect(originStar).toBeDefined();
+    const destStar = findStarWithinRange(originStar!, state.stars, 0.1);
+    if (!destStar) {
+      test.skip(true, 'No star within range of origin for initial move');
+      return;
+    }
+    const destStarId = destStar.id;
 
     // Move into transit
     await request.post(`${API}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStarId },
     });
 
-    // Now try redirect to yet another star
-    const newDest = stars.find((s: StarRow) => s.id !== scout!.location_id && s.id !== destStarId);
-    if (!newDest) {
-      test.skip(true, 'Not enough stars for redirect test');
+    // Now try redirect to yet another star within range
+    const newDest = findStarWithinRange(originStar!, state.stars, 0.1);
+    const newDestFiltered = newDest && newDest.id !== destStarId ? newDest : null;
+    if (!newDestFiltered) {
+      test.skip(true, 'No second star within range for redirect test');
       return;
     }
 
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: newDest.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: newDestFiltered.id },
     });
     expect(res.status()).toBe(403);
     const body = await res.json();

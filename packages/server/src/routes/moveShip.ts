@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasFTL, startFTLTransit, redirectFTLTransit, moveShipToPlanet } from '@mooo/shared';
+import { designHasFTL, startFTLTransit, redirectFTLTransit, moveShipToPlanet, computeReachableStars } from '@mooo/shared';
 import type { MoveShipRequest, MoveShipResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
@@ -46,10 +46,20 @@ export async function moveShipRoute(app: FastifyInstance) {
       if (!destStar) {
         return reply.status(404).send({ message: `Star ${dest_star_id} not found` });
       }
+      const player = await PlayersRepo.getById(currentPlayer);
+      if (!player) {
+        return reply.status(404).send({ message: `Player ${currentPlayer} not found` });
+      }
+      // Validate destination is within the player's max ship range
+      const ownedPlanets = await PlanetsRepo.getByOwner(currentPlayer);
+      const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
+      const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range);
+      if (!reachableStarIds.has(destStar.id)) {
+        return reply.status(400).send({ message: 'Destination star is beyond maximum ship range' });
+      }
       let updated;
       if (ship.location_type === 'transit') {
-        const player = await PlayersRepo.getById(currentPlayer);
-        if (!player || player.can_redirect_ships !== 1) {
+        if (player.can_redirect_ships !== 1) {
           return reply.status(403).send({ message: 'Player cannot redirect ships in transit' });
         }
         // Redirect already-transiting ship to new destination

@@ -10,6 +10,7 @@ import {
   redirectFTLTransit,
   moveShipToPlanet,
   moveShipToStar,
+  computeReachableStars,
 } from '../shipMovement.js';
 import type { Ship } from '../../types/ship.js';
 import type { Star } from '../../types/star.js';
@@ -133,5 +134,80 @@ describe('redirectFTLTransit', () => {
   it('throws if ship is not in transit', () => {
     const ship = makeShip({ location_type: 'star', location_id: 1 });
     expect(() => redirectFTLTransit(ship, 5)).toThrow('must be in transit');
+  });
+});
+
+describe('computeReachableStars', () => {
+  it('returns empty set when no owned stars', () => {
+    const stars = [makeStar(1, 0.5, 0.5)];
+    const result = computeReachableStars(stars, [], 0.1);
+    expect(result.size).toBe(0);
+  });
+
+  it('returns all stars within range of owned star', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),   // owned
+      makeStar(2, 0.5, 0.58),  // distance 0.08 from star 1 — within 0.1
+      makeStar(3, 0.5, 0.8),   // distance 0.3 from star 1 — beyond 0.1
+      makeStar(4, 0.2, 0.5),   // distance 0.3 from star 1 — beyond 0.1
+    ];
+    const result = computeReachableStars(stars, [1], 0.1);
+    expect(result.has(1)).toBe(true);   // owned star itself is reachable
+    expect(result.has(2)).toBe(true);   // within range
+    expect(result.has(3)).toBe(false);  // beyond range
+    expect(result.has(4)).toBe(false);  // beyond range
+  });
+
+  it('returns all stars as reachable when all within range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.5, 0.52), // distance 0.02
+    ];
+    const result = computeReachableStars(stars, [1], 0.1);
+    expect(result).toEqual(new Set([1, 2]));
+  });
+
+  it('returns no stars reachable when none within range', () => {
+    const stars = [
+      makeStar(1, 0, 0),
+      makeStar(2, 1, 1), // distance ~1.41
+    ];
+    const result = computeReachableStars(stars, [1], 0.1);
+    expect(result).toEqual(new Set([1])); // only self
+  });
+
+  it('uses nearest owned star for range check', () => {
+    const stars = [
+      makeStar(1, 0, 0),    // owned
+      makeStar(2, 1, 1),    // owned (far away)
+      makeStar(3, 0.95, 1), // very close to star 2 — within 0.1
+      makeStar(4, 0, 0.05), // close to star 1 — within 0.1
+      makeStar(5, 0.5, 0.5),// far from both
+    ];
+    const result = computeReachableStars(stars, [1, 2], 0.1);
+    expect(result.has(1)).toBe(true);  // owned
+    expect(result.has(2)).toBe(true);  // owned
+    expect(result.has(3)).toBe(true);  // near star 2
+    expect(result.has(4)).toBe(true);  // near star 1
+    expect(result.has(5)).toBe(false); // far from both
+  });
+
+  it('excludes owned star IDs that do not exist in allStars', () => {
+    const stars = [makeStar(2, 0.5, 0.5)];
+    // Owned star ID 1 doesn't exist in allStars, so no owned base
+    const result = computeReachableStars(stars, [1], 0.1);
+    expect(result.size).toBe(0);
+  });
+
+  it('returns only owned star itself when no other stars within range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),   // owned
+      makeStar(2, 0.6, 0.6),   // distance sqrt(0.01 + 0.01) = sqrt(0.02) ≈ 0.141 > 0.1
+      makeStar(3, 0.7, 0.7),   // distance sqrt(0.04 + 0.04) ≈ 0.283 > 0.1
+    ];
+    const result = computeReachableStars(stars, [1], 0.1);
+    expect(result.has(1)).toBe(true);
+    expect(result.has(2)).toBe(false);
+    expect(result.has(3)).toBe(false);
   });
 });

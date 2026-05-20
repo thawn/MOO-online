@@ -307,11 +307,12 @@ describe('POST /api/reorder_build_queue', () => {
 // POST /api/move_ship
 // ================================================================
 
-describe('POST /api/move_ship', () => {
+ describe('POST /api/move_ship', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let shipId: number;
   let star1Id: number;
   let star2Id: number;
+  let closeStarId: number;
 
   beforeEach(async () => {
     currentPool = createTestDb();
@@ -319,6 +320,9 @@ describe('POST /api/move_ship', () => {
     const { star1, star2 } = await seedMinimalGame();
     star1Id = star1.id;
     star2Id = star2.id;
+    // Close star within range of star1 (0.1, 0.1), distance ~0.058 < 0.1
+    const [closeStar] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Close', x: 0.14, y: 0.14 }]);
+    closeStarId = closeStar.id;
 
     // Get a predefined FTL-capable design
     const designs = await ShipDesignsRepo.getPredefined();
@@ -344,14 +348,14 @@ describe('POST /api/move_ship', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/move_ship',
-      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: closeStarId },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().message).toMatch(/accepted/i);
 
     const updated = await ShipsRepo.getById(shipId);
     expect(updated?.location_type).toBe('transit');
-    expect(updated?.dest_star_id).toBe(star2Id);
+    expect(updated?.dest_star_id).toBe(closeStarId);
   });
 
   it('rejects move of ship owned by another player', async () => {
@@ -385,11 +389,11 @@ describe('POST /api/move_ship', () => {
     const firstMove = await app.inject({
       method: 'POST',
       url: '/api/move_ship',
-      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: closeStarId },
     });
     expect(firstMove.statusCode).toBe(200);
 
-    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.6, y: 0.2 }]);
+    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.12, y: 0.12 }]);
     const redirect = await app.inject({
       method: 'POST',
       url: '/api/move_ship',
@@ -404,11 +408,11 @@ describe('POST /api/move_ship', () => {
     const firstMove = await app.inject({
       method: 'POST',
       url: '/api/move_ship',
-      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: closeStarId },
     });
     expect(firstMove.statusCode).toBe(200);
 
-    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.6, y: 0.2 }]);
+    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.12, y: 0.12 }]);
     const redirect = await app.inject({
       method: 'POST',
       url: '/api/move_ship',
@@ -449,6 +453,50 @@ describe('POST /api/move_ship', () => {
       payload: { currentPlayer: 1, ship_id: shipId, dest_planet_id: planetAtStar2.id },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects FTL move to star beyond max_ship_range', async () => {
+    // star2 is at (0.9, 0.9), player 1 owns star1 at (0.1, 0.1) — distance ~1.13, far beyond 0.1 range
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+    });
+    expect(res.statusCode).toBe(400);
+    const body = res.json();
+    expect(body.message).toMatch(/beyond maximum ship range/i);
+  });
+
+  it('allows FTL move to star within max_ship_range', async () => {
+    // closeStar is at (0.14, 0.14), distance ~0.057 from star1 at (0.1, 0.1) — within 0.1 range
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: closeStarId },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('rejects redirect to star beyond max_ship_range even with redirect capability', async () => {
+    await PlayersRepo.updateColumnForOwner(1, 1, 'can_redirect_ships', 1);
+
+    // First move to close star (within range)
+    const firstMove = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: closeStarId },
+    });
+    expect(firstMove.statusCode).toBe(200);
+
+    // Try to redirect to distant star2 (beyond range)
+    const redirect = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: star2Id },
+    });
+    expect(redirect.statusCode).toBe(400);
+    const body = redirect.json();
+    expect(body.message).toMatch(/beyond maximum ship range/i);
   });
 });
 
