@@ -4,45 +4,21 @@
  */
 
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
 type StarRow = { id: number; name: string; x: number; y: number; type: string };
 
-async function newGalaxy(request: APIRequestContext, opts?: { num_stars?: number }) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: {
-      currentPlayer: 1,
-      num_stars: opts?.num_stars ?? 20,
-      num_players: 2,
-    },
-  });
-  expect(res.status()).toBe(200);
-  return res.json();
-}
-
-function findStarWithinRange(originStar: StarRow, allStars: StarRow[], range: number): StarRow | null {
-  let closest: StarRow | null = null;
-  let closestDist = Infinity;
-  for (const s of allStars) {
-    if (s.id === originStar.id) continue;
-    const dx = s.x - originStar.x;
-    const dy = s.y - originStar.y;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist <= range && dist < closestDist) {
-      closest = s;
-      closestDist = dist;
-    }
-  }
-  return closest;
-}
-
 // ── Ship production completion ──────────────────────────────────────────────
 
 test.describe('Ship production completion', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
   test('ship completes after accumulating enough production points', async ({ request }) => {
-    await newGalaxy(request);
 
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
@@ -116,7 +92,6 @@ test.describe('Ship production completion', () => {
   });
 
   test('build queue shrinks after ship completes', async ({ request }) => {
-    await newGalaxy(request);
 
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
@@ -186,9 +161,11 @@ test.describe('Ship production completion', () => {
 // ── Ship transit arrival ────────────────────────────────────────────────────
 
 test.describe('Ship transit completion', () => {
-  test('ship arrives at destination after sufficient turns', async ({ request }) => {
-    await newGalaxy(request, { num_stars: 25 });
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
 
+  test('ship arrives at destination after sufficient turns', async ({ request }) => {
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -196,21 +173,13 @@ test.describe('Ship transit completion', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
-    expect(originStar).toBeDefined();
-    const destStar = findStarWithinRange(originStar, state.stars, 0.1);
-    if (!destStar) {
-      test.skip(true, 'No star within range of origin');
-      return;
-    }
-
     // Move ship into transit
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Advance turns until arrival
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 300; i++) {
       await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
 
       const gsNow = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
@@ -222,12 +191,12 @@ test.describe('Ship transit completion', () => {
         break;
       }
 
-      if (shipNow.location_type === 'star' && shipNow.location_id === destStar!.id) {
+      if (shipNow.location_type === 'star' && shipNow.location_id === STAR_WITHIN_RANGE) {
         // Arrived!
         break;
       }
 
-      if (i === 99) {
+      if (i === 299) {
         // Last iteration, check final state
         expect(shipNow).toBeDefined();
       }
@@ -241,13 +210,11 @@ test.describe('Ship transit completion', () => {
 
     // Should have arrived or be at destination star
     if (shipFinal!.location_type === 'star') {
-      expect(shipFinal!.location_id).toBe(destStar!.id);
+      expect(shipFinal!.location_id).toBe(STAR_WITHIN_RANGE);
     }
   });
 
   test('ship transit_progress increases each turn', async ({ request }) => {
-    await newGalaxy(request, { num_stars: 20 });
-
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -255,17 +222,9 @@ test.describe('Ship transit completion', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
-    expect(originStar).toBeDefined();
-    const destStar = findStarWithinRange(originStar, state.stars, 0.1);
-    if (!destStar) {
-      test.skip(true, 'No star within range of origin');
-      return;
-    }
-
     // Move into transit
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Read initial transit_progress

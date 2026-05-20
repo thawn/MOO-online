@@ -6,23 +6,18 @@
  */
 
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { seedTestGalaxy, P1_HOMEPLANET_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
 
-async function newGalaxy(request: APIRequestContext) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-  });
-  expect(res.status()).toBe(200);
-  return res.json();
-}
-
 test.describe('land_colonists happy path', () => {
-  test('landing colonists increases planet population and destroys pod ship', async ({ request }) => {
-    await newGalaxy(request);
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
 
+  test('landing colonists increases planet population and destroys pod ship', async ({ request }) => {
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -30,41 +25,26 @@ test.describe('land_colonists happy path', () => {
     const designRes = await request.post(`${API}/api/create_ship_design`, {
       data: {
         currentPlayer: 1,
-        name: 'Colony Pod',
+        name: 'Population Pod',
         hull_size: 'tiny',
         components: ['colony_pod'],
       },
     });
     expect(designRes.ok()).toBe(true);
-    const designId = (await designRes.json()).design.id as number;
 
-    // Get homeworld info
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number; population: number }>);
+    // Build pod ship
+    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number }>);
     const homeworldPlanet = ownedPlanets[0];
     const starId = homeworldPlanet.star_id;
-    const initialPop = homeworldPlanet.population;
 
-    // Set shipResources high for fast production
-    await request.post(`${API}/api/store_user_input`, {
-      data: {
-        currentPlayer: 1,
-        planets: {
-          [homeworldPlanet.id]: {
-            shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
-          },
-        },
-      },
+    const buildRes = await request.post(`${API}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: (await designRes.json()).design.id },
     });
+    expect(buildRes.ok()).toBe(true);
 
-    // Build a colony pod ship
-    await request.post(`${API}/api/build_ship`, {
-      data: { currentPlayer: 1, star_id: starId, design_id: designId },
-    });
-
-    // Advance turns until the pod ship completes production
+    // Advance turns until pod ship completes
     let podShipId: number | null = null;
     for (let i = 0; i < 50; i++) {
-      // Reset sliders for next turn
       await request.post(`${API}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
@@ -79,22 +59,30 @@ test.describe('land_colonists happy path', () => {
 
       const gsNow = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const nowState = await gsNow.json();
-      const ownShips = nowState.ships.own as ShipRow[];
-
-      // Look for the colony pod ship (by name)
-      const podShip = ownShips.find((s) => s.name === 'Colony Pod');
-      if (podShip) {
-        podShipId = podShip.id;
+      const pod = (nowState.ships.own as ShipRow[]).find((s) => s.name === 'Population Pod');
+      if (pod) {
+        podShipId = pod.id;
         break;
       }
     }
 
     if (podShipId === null) {
-      test.skip(true, 'Colony pod ship did not complete production in 50 turns');
+      test.skip(true, 'Population Pod did not complete production in 50 turns');
       return;
     }
 
-    // Land the colonists
+    // Record starting population
+    const gsBefore = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateBefore = await gsBefore.json();
+    const planetBefore = stateBefore.planets.owned[String(homeworldPlanet.id)] as { population: number } | undefined;
+    expect(planetBefore).toBeDefined();
+    const popBefore = planetBefore!.population;
+
+    // Record starting ship count
+    const shipsBefore = (stateBefore.ships.own as ShipRow[]).filter((s) => s.name === 'Population Pod');
+    expect(shipsBefore.length).toBeGreaterThan(0);
+
+    // Land colonists
     const landRes = await request.post(`${API}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
@@ -102,29 +90,23 @@ test.describe('land_colonists happy path', () => {
         ship_ids: [podShipId],
       },
     });
-    expect(landRes.ok()).toBe(true);
+    expect(landRes.status()).toBe(200);
     const landBody = await landRes.json();
-    expect(landBody.message).toMatch(/colonists landed/i);
-    expect(landBody.pop_added).toBeGreaterThanOrEqual(0);
+    expect(landBody.message).toBe('Colonists landed successfully');
+    expect(landBody.pop_added).toBeGreaterThan(0);
 
-    // Verify planet population changed
+    // Verify population increased
     const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const afterState = await gsAfter.json();
-    const planetAfter = afterState.planets.owned[homeworldPlanet.id] as { population: number } | undefined;
-    expect(planetAfter).toBeDefined();
+    const stateAfter = await gsAfter.json();
+    const planetAfter = stateAfter.planets.owned[String(homeworldPlanet.id)] as { population: number } | undefined;
+    expect(planetAfter!.population).toBeGreaterThan(popBefore);
 
-    // Population should be different (either increased from landing or it was clamped by max_pop)
-    expect(planetAfter!.population).not.toBe(initialPop);
-
-    // Pod ship should be destroyed
-    const ownShipsAfter = afterState.ships.own as ShipRow[];
-    const podShipStill = ownShipsAfter.find((s) => s.id === podShipId);
-    expect(podShipStill).toBeUndefined();
+    // Verify pod ship was destroyed
+    const shipsAfter = (stateAfter.ships.own as ShipRow[]).filter((s) => s.id === podShipId);
+    expect(shipsAfter.length).toBe(0);
   });
 
   test('returns 400 when ship is in transit', async ({ request }) => {
-    await newGalaxy(request);
-
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -139,58 +121,83 @@ test.describe('land_colonists happy path', () => {
     });
     expect(designRes.ok()).toBe(true);
 
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number }>);
-    const homeworldPlanet = ownedPlanets[0];
-
     const scout = (state.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    // Move scout to the destination star to get it in transit
-    const destStar = state.stars.find((s: { id: number }) => s.id !== scout!.location_id);
-    if (!destStar) {
-      test.skip(true, 'Only one star in galaxy');
-      return;
-    }
+    // Move scout to a star within range to get it in transit
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Try to land from the scout (which isn't a pod, but it's in transit)
     const res = await request.post(`${API}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
-        planet_id: homeworldPlanet.id,
+        planet_id: P1_HOMEPLANET_ID,
         ship_ids: [scout!.id],
       },
     });
     expect(res.status()).toBe(400);
     const body = await res.json();
     expect(body.message).toMatch(/transit/i);
+
+    void designRes;
+    void scout;
   });
 
   test('returns 400 when ship has no colony pods', async ({ request }) => {
-    await newGalaxy(request);
-
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number }>);
-    const homeworldPlanet = ownedPlanets[0];
-
+    // Get a scout ship (no colony pods)
     const scout = (state.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    // Scout has no colony pods
     const res = await request.post(`${API}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
-        planet_id: homeworldPlanet.id,
+        planet_id: P1_HOMEPLANET_ID,
         ship_ids: [scout!.id],
       },
     });
     expect(res.status()).toBe(400);
     const body = await res.json();
-    expect(body.message).toMatch(/colony pod/i);
+    expect(body.message).toMatch(/colony.*pod/i);
   });
 
+  test('returns 403 when planet not owned by currentPlayer', async ({ request }) => {
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    void state;
+
+    const scout = (state.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
+    expect(scout).toBeDefined();
+
+    // Try to land on P2 homeworld (planet 4)
+    const res = await request.post(`${API}/api/land_colonists`, {
+      data: {
+        currentPlayer: 1,
+        planet_id: 4,
+        ship_ids: [scout!.id],
+      },
+    });
+    expect(res.status()).toBe(403);
+    const body = await res.json();
+    expect(body.message).toMatch(/belong/i);
+  });
+
+  test('returns 400 when ship_ids array is empty', async ({ request }) => {
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    void state;
+
+    const res = await request.post(`${API}/api/land_colonists`, {
+      data: {
+        currentPlayer: 1,
+        planet_id: P1_HOMEPLANET_ID,
+        ship_ids: [],
+      },
+    });
+    expect(res.status()).toBe(400);
+  });
 });

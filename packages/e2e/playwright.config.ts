@@ -51,6 +51,7 @@ export default defineConfig({
       env: {
         SQLITE_FILE: 'mooo-e2e.db',
         PORT: '3000',
+        E2E: 'true',
       },
     },
     {

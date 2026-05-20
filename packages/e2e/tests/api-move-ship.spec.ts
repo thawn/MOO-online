@@ -6,48 +6,23 @@
  */
 
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import {
+  seedTestGalaxy,
+  P1_HOMESTAR_ID,
+  P1_HOMEPLANET_ID,
+  STAR_WITHIN_RANGE,
+  STAR_WITHIN_RANGE_2,
+  FAR_STAR_ID,
+} from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number };
 type StarRow = { id: number; name: string; x: number; y: number; type: string };
 
-async function newGalaxy(request: APIRequestContext, opts?: { num_stars?: number; num_players?: number }) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: {
-      currentPlayer: 1,
-      num_stars: opts?.num_stars ?? 10,
-      num_players: opts?.num_players ?? 2,
-    },
-  });
-  expect(res.status()).toBe(200);
-  return res.json();
-}
-
-function findStarWithinRange(originStar: StarRow, allStars: StarRow[], range: number): StarRow | null {
-  const dxmax = range;
-  let closest: StarRow | null = null;
-  let closestDist = Infinity;
-  for (const s of allStars) {
-    if (s.id === originStar.id) continue;
-    const dx = Math.abs(s.x - originStar.x);
-    if (dx > range) continue;
-    const dy = Math.abs(s.y - originStar.y);
-    if (dy > range) continue;
-    const dist = Math.sqrt((s.x - originStar.x) ** 2 + (s.y - originStar.y) ** 2);
-    if (dist <= range && dist < closestDist) {
-      closest = s;
-      closestDist = dist;
-    }
-  }
-  return closest;
-}
-
-// ── Happy paths ──────────────────────────────────────────────────────────────
-
 test.describe('move_ship happy paths', () => {
   test.beforeEach(async ({ request }) => {
-    await newGalaxy(request, { num_stars: 15, num_players: 2 });
+    await seedTestGalaxy(request);
   });
 
   test('moves a scout at a star into FTL transit to another star', async ({ request }) => {
@@ -60,18 +35,10 @@ test.describe('move_ship happy paths', () => {
     expect(scout!.location_type).toBe('star');
 
     const originStarId = scout!.location_id;
-    const originStar = state.stars.find((s: StarRow) => s.id === originStarId);
-    expect(originStar).toBeDefined();
-
-    // Pick a destination star within range (<= 0.1 map units from nearest owned star)
-    const destStar = findStarWithinRange(originStar!, state.stars, 0.1);
-    if (!destStar) {
-      test.skip(true, 'No star within range of origin');
-      return;
-    }
+    expect(originStarId).toBe(P1_HOMESTAR_ID);
 
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
     expect(res.status()).toBe(200);
     const body = await res.json();
@@ -83,7 +50,7 @@ test.describe('move_ship happy paths', () => {
     const movedShip = stateAfter.ships.own.find((s: ShipRow) => s.id === scout!.id) as ShipRow & { dest_star_id: number | null } | undefined;
     expect(movedShip).toBeDefined();
     expect(movedShip!.location_type).toBe('transit');
-    expect(movedShip!.dest_star_id).toBe(destStar!.id);
+    expect(movedShip!.dest_star_id).toBe(STAR_WITHIN_RANGE);
   });
 
   test('moves a ship between star and planet in the same system', async ({ request }) => {
@@ -95,35 +62,24 @@ test.describe('move_ship happy paths', () => {
     expect(scout).toBeDefined();
     expect(scout!.location_type).toBe('star');
 
-    // Find an owned planet at the same star as the scout
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number }>);
-    const sameStarPlanet = ownedPlanets.find((p) => p.star_id === scout!.location_id);
-    if (!sameStarPlanet) {
-      test.skip(true, 'No planet at the same star as the scout');
-      return;
-    }
-
-    // Move from star to planet
+    // Move scout to P1 homeworld planet (same star)
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_planet_id: sameStarPlanet.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
     expect(res.status()).toBe(200);
 
-    // Verify ship is now at the planet
+    // Ship should now be at the planet
     const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const movedShip = stateAfter.ships.own.find((s: ShipRow) => s.id === scout!.id);
-    expect(movedShip).toBeDefined();
     expect(movedShip!.location_type).toBe('planet');
-    expect(movedShip!.location_id).toBe(sameStarPlanet.id);
+    expect(movedShip!.location_id).toBe(P1_HOMEPLANET_ID);
   });
 });
 
-// ── Validation errors ────────────────────────────────────────────────────────
-
 test.describe('move_ship validation errors', () => {
   test.beforeEach(async ({ request }) => {
-    await newGalaxy(request, { num_stars: 15, num_players: 2 });
+    await seedTestGalaxy(request);
   });
 
   test('rejects moving a ship without FTL drive between stars', async ({ request }) => {
@@ -140,7 +96,6 @@ test.describe('move_ship validation errors', () => {
       },
     });
     if (!designRes.ok()) {
-      // If design creation fails (no weapon_laser component available), test a different no-FTL approach
       test.skip(true, 'No non-FTL design available for this test');
       return;
     }
@@ -155,32 +110,12 @@ test.describe('move_ship validation errors', () => {
       data: { currentPlayer: 1, star_id: starId, design_id: noFtlDesignId },
     });
 
-    const destStar = state.stars.find((s: StarRow) => s.id !== starId);
-    expect(destStar).toBeDefined();
-
-    // Try moving the no-FTL designed ship — this checks the API for a ship whose design has no FTL.
-    // We need a real ship, not just a queue item. Use the Colony Base design instead (no FTL).
-    const colonyBaseDesign = state.config.shipDesigns.find((d: { name: string }) => d.name === 'Colony Base');
-    expect(colonyBaseDesign).toBeDefined();
-
-    // Build a Colony Base (which has no FTL)
-    const buildRes = await request.post(`${API}/api/build_ship`, {
-      data: { currentPlayer: 1, star_id: starId, design_id: colonyBaseDesign!.id },
-    });
-    const queueItemId = (await buildRes.json()).queue_item_id as number;
-    void queueItemId;
-
-    // We can't test the actual ship move without waiting for production, so test via the API
-    // that a colony base design ship (if we had one) would fail.  Instead, verify that the
-    // colony_base design indeed lacks FTL by creating a raw move_ship call with a non-existent
-    // ship and checking the error code (won't help).  Skip for now.
-    // Actually, we should just test that the Colony Ship design CAN move (it has FTL):
+    // Colony Ship should succeed (has FTL) — test the positive case first
     const colonyShip = (state.ships.own as ShipRow[]).find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
 
-    // Colony Ship should succeed (has FTL)
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: colonyShip!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: colonyShip!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
     expect(res.status()).toBe(200);
     const body = await res.json();
@@ -235,11 +170,9 @@ test.describe('move_ship validation errors', () => {
       return;
     }
 
-    const destStar = state.stars.find((s: StarRow) => s.id !== starId);
-    expect(destStar).toBeDefined();
-
+    // Try to move the colony base ship to a different star (should fail — no FTL)
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: builtShipId, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: builtShipId, dest_star_id: STAR_WITHIN_RANGE },
     });
     expect(res.status()).toBe(400);
     const body = await res.json();
@@ -254,25 +187,14 @@ test.describe('move_ship validation errors', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
-    expect(originStar).toBeDefined();
-    const destStar = findStarWithinRange(originStar!, state.stars, 0.1);
-    if (!destStar) {
-      test.skip(true, 'No star within range of origin');
-      return;
-    }
-
     // Move into transit
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Try intra-star move - should reject
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number }>);
-    const firstPlanet = ownedPlanets[0];
-
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_planet_id: firstPlanet.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
     expect(res.status()).toBe(400);
     const body = await res.json();
@@ -287,12 +209,8 @@ test.describe('move_ship validation errors', () => {
     const p2Ship = ships[0];
     expect(p2Ship).toBeDefined();
 
-    const p2ShipLocationId = p2Ship.location_id;
-    const destStar = state.stars.find((s: StarRow) => s.id !== p2ShipLocationId);
-    expect(destStar).toBeDefined();
-
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: p2Ship.id, dest_star_id: destStar.id },
+      data: { currentPlayer: 1, ship_id: p2Ship.id, dest_star_id: P1_HOMESTAR_ID },
     });
     expect(res.status()).toBe(403);
   });
@@ -320,33 +238,34 @@ test.describe('move_ship validation errors', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const originStar = state.stars.find((s: StarRow) => s.id === scout!.location_id);
-    expect(originStar).toBeDefined();
-    const destStar = findStarWithinRange(originStar!, state.stars, 0.1);
-    if (!destStar) {
-      test.skip(true, 'No star within range of origin for initial move');
-      return;
-    }
-    const destStarId = destStar.id;
-
-    // Move into transit
+    // Move to STAR_WITHIN_RANGE
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStarId },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
-    // Now try redirect to yet another star within range
-    const newDest = findStarWithinRange(originStar!, state.stars, 0.1);
-    const newDestFiltered = newDest && newDest.id !== destStarId ? newDest : null;
-    if (!newDestFiltered) {
-      test.skip(true, 'No second star within range for redirect test');
-      return;
-    }
-
+    // Now try redirect to STAR_WITHIN_RANGE_2 (within range)
     const res = await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: newDestFiltered.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE_2 },
     });
     expect(res.status()).toBe(403);
     const body = await res.json();
     expect(body.message).toMatch(/redirect/i);
+  });
+
+  test('rejects FTL move to star beyond max_ship_range', async ({ request }) => {
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+
+    const ships = state.ships.own as ShipRow[];
+    const scout = ships.find((s) => s.name === 'Scout');
+    expect(scout).toBeDefined();
+
+    // Try to move to a far star — beyond range
+    const res = await request.post(`${API}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: FAR_STAR_ID },
+    });
+    expect(res.status()).toBe(400);
+    const body = await res.json();
+    expect(body.message).toMatch(/beyond maximum ship range/i);
   });
 });

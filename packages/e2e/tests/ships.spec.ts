@@ -6,6 +6,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
@@ -234,25 +235,13 @@ test.describe('UI: ship panel', () => {
   });
 
   test('move mode: clicking a destination star issues move order and ship enters transit', async ({ page, request }) => {
-    // Need at least 2 stars so we can pick a destination
-    const newState = await request.post(`${API}/api/new_galaxy`, {
-      data: { currentPlayer: 1, num_stars: 15, num_players: 2 },
-    });
-    expect(newState.ok()).toBe(true);
+    await seedTestGalaxy(request);
     await page.reload();
     await waitForReady(page);
 
-    // Get homeworld star ID from API
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const state = await gs.json();
-    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
-    expect(ownedPlanets.length).toBeGreaterThan(0);
-    const homeworldStarId = ownedPlanets[0].star_id;
-
-    // Click the homeworld star directly (use __selectStar test hook)
+    // Select P1 homeworld star — ships spawn there
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
-    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
-    // Wait for DOM update: hint disappears when a star is selected
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
@@ -261,8 +250,8 @@ test.describe('UI: ship panel', () => {
     await moveBtn.click();
     await expect(page.locator('svg.move-mode')).toBeVisible();
 
-    // Click the first destination star (non-origin — has class 'destination')
-    const destStar = page.locator('g.star-group.destination').first();
+    // Click the reachable destination star (has class 'destination' and data-star-id matching STAR_WITHIN_RANGE)
+    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('click');
 
@@ -281,39 +270,32 @@ test.describe('UI: ship panel', () => {
   });
 
   test('cancel dispatch: dispatched ship returns to the origin star (regression)', async ({ page, request }) => {
-    // Need enough stars to have a distinct destination
-    const newState = await request.post(`${API}/api/new_galaxy`, {
-      data: { currentPlayer: 1, num_stars: 15, num_players: 2 },
-    });
-    expect(newState.ok()).toBe(true);
+    await seedTestGalaxy(request);
     await page.reload();
     await waitForReady(page);
 
-    // Get homeworld star from API
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
-    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
-    const homeworldStarId = ownedPlanets[0].star_id;
     const shipsBefore = state.ships.own as { id: number; location_type: string; location_id: number }[];
     const countBefore = shipsBefore.length;
 
     // Select the homeworld star
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
-    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Click Move on a ship, then click a destination star to dispatch it
+    // Click Move on a ship, then click the reachable destination star
     const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
     await expect(moveBtn).toBeVisible({ timeout: 3000 });
     await moveBtn.click();
     await expect(page.locator('svg.move-mode')).toBeVisible();
-    const destStar = page.locator('g.star-group.destination').first();
+    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('click');
     await expect(page.locator('svg.move-mode')).toBeHidden({ timeout: 10_000 });
 
     // Re-select homeworld star so the transit section is visible
-    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
 
     // Cancel Dispatch button should be visible (ship has dispatched_this_turn = 1)
     const cancelBtn = page.locator('button.cancel-dispatch-btn').first();
@@ -334,7 +316,7 @@ test.describe('UI: ship panel', () => {
     const transitAfter = shipsAfter.filter((s) => s.location_type === 'transit');
     expect(transitAfter.length).toBe(0);
 
-    const atHomeworld = shipsAfter.filter((s) => s.location_type === 'star' && s.location_id === homeworldStarId);
+    const atHomeworld = shipsAfter.filter((s) => s.location_type === 'star' && s.location_id === P1_HOMESTAR_ID);
     expect(atHomeworld.length).toBe(countBefore); // all ships back at home star
   });
 });
