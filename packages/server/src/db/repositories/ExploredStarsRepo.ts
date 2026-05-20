@@ -1,5 +1,5 @@
-import type { RowDataPacket } from 'mysql2/promise';
-import { pool } from '../connection.js';
+import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import { pool, resetAutoIncrement } from '../connection.js';
 
 export const ExploredStarsRepo = {
   /**
@@ -25,5 +25,13 @@ export const ExploredStarsRepo = {
       [player_id],
     );
     return rows.map((r) => r.star_id as number);
+  },
+
+  /**
+   * Delete all explored star records.
+   */
+  async deleteAll(): Promise<void> {
+    await pool.execute('DELETE FROM explored_stars');
+    await resetAutoIncrement('explored_stars');
   },
 };

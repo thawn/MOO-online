@@ -266,6 +266,7 @@ describe('PlayersRepo', () => {
     expect(players[0].gdp).toBe(1);
     expect(players[0].pop_growth).toBeCloseTo(0.07);
     expect(players[0].ftl_speed).toBeGreaterThan(0);
+    expect(players[0].max_ship_range).toBe(0.1);
   });
 
   it('createPlayers copies ftl_speed from species', async () => {

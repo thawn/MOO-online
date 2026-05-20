@@ -6,31 +6,22 @@
  */
 
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { seedTestGalaxy, P1_HOMEPLANET_ID } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
 
-async function newGalaxy(request: APIRequestContext) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: { currentPlayer: 1, num_stars: 15, num_players: 2 },
-  });
-  expect(res.status()).toBe(200);
-  return res.json();
-}
-
 test.describe('Combat via next_turn', () => {
-  test('enemy ships at same star engage in combat at end turn', async ({ request }) => {
-    await newGalaxy(request);
+  test.beforeEach(async ({ request }: { request: APIRequestContext }) => {
+    await seedTestGalaxy(request);
+  });
 
+  test('enemy ships at same star engage in combat at end turn', async ({ request }) => {
     const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
 
-    // Find player 1's homeworld planet
-    const p1Planets = Object.values(state1.planets.owned as Record<string, { star_id: number; id: number }>);
-    const p1Planet = p1Planets[0];
-    const p1StarId = p1Planet.star_id;
-    void p1StarId;
+    const p1PlanetId = P1_HOMEPLANET_ID;
 
     // Find a player 1 scout
     const p1Scouts = (state1.ships.own as ShipRow[]).filter((s) => s.name === 'Scout');
@@ -46,10 +37,10 @@ test.describe('Combat via next_turn', () => {
 
     // Move both scouts to the same planet (P1 homeworld planet)
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 2, ship_id: scout2!.id, dest_planet_id: p1Planet.id },
+      data: { currentPlayer: 2, ship_id: scout2!.id, dest_planet_id: p1PlanetId },
     });
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout1!.id, dest_planet_id: p1Planet.id },
+      data: { currentPlayer: 1, ship_id: scout1!.id, dest_planet_id: p1PlanetId },
     });
 
     // Before end turn: record ship count
@@ -95,13 +86,8 @@ test.describe('Combat via next_turn', () => {
   });
 
   test('retreat flag causes ship to exit combat without being destroyed', async ({ request }) => {
-    await newGalaxy(request);
-
     const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
-
-    const p1PlanetsB = Object.values(state1.planets.owned as Record<string, { star_id: number; id: number }>);
-    const p1PlanetB = p1PlanetsB[0];
 
     const p1ScoutsB = (state1.ships.own as ShipRow[]).filter((s) => s.name === 'Scout');
     const scout1B = p1ScoutsB[0];
@@ -114,10 +100,10 @@ test.describe('Combat via next_turn', () => {
     expect(scout2B).toBeDefined();
 
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout1B!.id, dest_planet_id: p1PlanetB.id },
+      data: { currentPlayer: 1, ship_id: scout1B!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 2, ship_id: scout2B!.id, dest_planet_id: p1PlanetB.id },
+      data: { currentPlayer: 2, ship_id: scout2B!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
 
     const p1ScoutId = scout1B!.id;

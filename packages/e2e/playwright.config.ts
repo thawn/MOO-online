@@ -10,7 +10,13 @@ import { defineConfig, devices } from '@playwright/test';
  *    beforeEach to get a clean, known game state.
  *  - A dedicated test DB path (E2E_DB_PATH env var) is used so that e2e runs
  *    never corrupt a developer's local mooo.db.
+ *
+ * Web server log visibility:
+ *  - E2E_LOG_LEVEL=pipe   (default) — forward stdout/stderr to terminal
+ *  - E2E_LOG_LEVEL=ignore — silence all web server output
  */
+const logLevel: 'pipe' | 'ignore' = (process.env.E2E_LOG_LEVEL ?? 'pipe') as 'pipe' | 'ignore';
+
 export default defineConfig({
   testDir: './tests',
   // Serial — one SQLite file, one server process.
@@ -44,13 +50,13 @@ export default defineConfig({
       reuseExistingServer: true,
       // Give the server up to 15 s to be ready.
       timeout: 15_000,
-      // Forward stdout so failures are visible in CI logs.
-      stdout: 'pipe',
-      stderr: 'pipe',
+      stdout: logLevel,
+      stderr: logLevel,
       cwd: '../../',
       env: {
         SQLITE_FILE: 'mooo-e2e.db',
         PORT: '3000',
+        E2E: 'true',
       },
     },
     {
@@ -59,8 +65,8 @@ export default defineConfig({
       url: 'http://localhost:5173',
       reuseExistingServer: true,
       timeout: 15_000,
-      stdout: 'pipe',
-      stderr: 'pipe',
+      stdout: logLevel,
+      stderr: logLevel,
       cwd: '../../',
     },
   ],

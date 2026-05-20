@@ -6,23 +6,18 @@
  */
 
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { seedTestGalaxy, P1_HOMESTAR_ID, STAR_WITHIN_RANGE, P2_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number };
-type StarRow = { id: number; name: string; x: number; y: number; type: string };
-
-async function newGalaxy(request: APIRequestContext) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: { currentPlayer: 1, num_stars: 15, num_players: 2 },
-  });
-  expect(res.status()).toBe(200);
-  return res.json();
-}
 
 test.describe('cancel_ship_transit', () => {
-  /** Helper: move a scout into FTL transit, return the ship id + origin star. */
-  async function startTransit(request: APIRequestContext) {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
+  test('cancels transit and returns ship to origin star', async ({ request }) => {
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -30,32 +25,20 @@ test.describe('cancel_ship_transit', () => {
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const originStarId = scout!.location_id;
-    const destStar = state.stars.find((s: StarRow) => s.id !== originStarId);
-    expect(destStar).toBeDefined();
-
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
-
-    return { shipId: scout!.id, originStarId };
-  }
-
-  test('cancels transit and returns ship to origin star', async ({ request }) => {
-    await newGalaxy(request);
-
-    const { shipId, originStarId } = await startTransit(request);
 
     // Verify ship is in transit
     const gsBefore = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateBefore = await gsBefore.json();
-    const shipBefore = stateBefore.ships.own.find((s: ShipRow) => s.id === shipId);
+    const shipBefore = stateBefore.ships.own.find((s: ShipRow) => s.id === scout!.id);
     expect(shipBefore).toBeDefined();
     expect((shipBefore as ShipRow).location_type).toBe('transit');
 
     // Cancel transit
     const res = await request.post(`${API}/api/cancel_ship_transit`, {
-      data: { currentPlayer: 1, ship_id: shipId },
+      data: { currentPlayer: 1, ship_id: scout!.id },
     });
     expect(res.status()).toBe(200);
     const body = await res.json();
@@ -64,17 +47,15 @@ test.describe('cancel_ship_transit', () => {
     // Ship should be back at origin with location_type = 'star'
     const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
-    const shipAfter = stateAfter.ships.own.find((s: ShipRow) => s.id === shipId) as ShipRow & { dest_star_id: number | null; transit_progress: number } | undefined;
+    const shipAfter = stateAfter.ships.own.find((s: ShipRow) => s.id === scout!.id) as ShipRow & { dest_star_id: number | null; transit_progress: number } | undefined;
     expect(shipAfter).toBeDefined();
     expect(shipAfter!.location_type).toBe('star');
-    expect(shipAfter!.location_id).toBe(originStarId);
+    expect(shipAfter!.location_id).toBe(P1_HOMESTAR_ID);
     expect(shipAfter!.dest_star_id).toBeNull();
     expect(shipAfter!.transit_progress).toBe(0);
   });
 
   test('returns 400 for ship not in transit', async ({ request }) => {
-    await newGalaxy(request);
-
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -91,7 +72,7 @@ test.describe('cancel_ship_transit', () => {
   });
 
   test('returns 404 for non-existent ship', async ({ request }) => {
-    await newGalaxy(request);
+    await seedTestGalaxy(request);
 
     const res = await request.post(`${API}/api/cancel_ship_transit`, {
       data: { currentPlayer: 1, ship_id: 99999 },
@@ -100,8 +81,6 @@ test.describe('cancel_ship_transit', () => {
   });
 
   test('returns 403 for enemy ship', async ({ request }) => {
-    await newGalaxy(request);
-
     // Get a player 2 ship and put it in transit
     const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
@@ -109,13 +88,9 @@ test.describe('cancel_ship_transit', () => {
     const scout2 = ships2.find((s) => s.name === 'Scout');
     expect(scout2).toBeDefined();
 
-    // Move into transit (as player 2)
-    const originStarId = scout2!.location_id;
-    const destStar = state2.stars.find((s: StarRow) => s.id !== originStarId);
-    expect(destStar).toBeDefined();
-
+    // Move into transit (as player 2) — star 1 is within range of P2 homeworld (star 4)
     await request.post(`${API}/api/move_ship`, {
-      data: { currentPlayer: 2, ship_id: scout2!.id, dest_star_id: destStar!.id },
+      data: { currentPlayer: 2, ship_id: scout2!.id, dest_star_id: P1_HOMESTAR_ID },
     });
 
     // Try cancel transit as player 1

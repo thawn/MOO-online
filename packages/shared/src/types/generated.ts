@@ -35,6 +35,7 @@ export interface PlayersRow {
   'id': number;
   'industry_cost': number;
   'industry_per_capita': number;
+  'max_ship_range': number;
   'name': string;
   'optimal_env': string;
   'pop_growth': number;
@@ -99,6 +100,7 @@ export interface SpeciesRow {
   'id': number;
   'industry_cost': number;
   'industry_per_capita': number;
+  'max_ship_range': number;
   'name': string;
   'optimal_env': string;
   'planet_size': string;

@@ -81,7 +81,7 @@ const BASE_PLAYER = {
   pop_growth: 0.07, waste: 1, additional_pop_cost: 200, industry_cost: 10,
   waste_cost: 0.5, defense_cost: 1000,
   can_redirect_ships: 0, detection_range: 3, empire_focus: 'balanced',
-  ftl_speed: 0.01, ship_detection_range: 2,
+  ftl_speed: 0.01, ship_detection_range: 2, max_ship_range: 0.1,
 };
 
 function makeGameState(
