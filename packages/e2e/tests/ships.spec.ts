@@ -6,7 +6,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
+import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
@@ -324,29 +324,21 @@ test.describe('UI: ship panel', () => {
 // ── API: colonization ─────────────────────────────────────────────────────────
 
 test.describe('API: colonize', () => {
-  test('colony ship colonizes an unowned planet and is destroyed', async ({ request }) => {
-    const state = await newGalaxy(request);
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
 
-    // Find the colony ship
-    const ships = state.ships.own as { id: number; name: string; location_id: number; location_type: string }[];
+  test('colony ship colonizes an unowned planet and is destroyed', async ({ request }) => {
+    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gameState = await state.json();
+
+    const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
-
-    // Find an unowned planet at the same star as the colony ship
-    const homeworldStarId = colonyShip!.location_id;
-    const allPlanets = [
-      ...Object.values(state.planets.owned as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-      ...Object.values(state.planets.explored as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-    ] as { id: number; star_id: number; owner_id: number | null }[];
-    const unowned = allPlanets.find((p) => p.star_id === homeworldStarId && p.owner_id === null);
-
-    if (!unowned) {
-      test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); // no unowned planet at homeworld star — valid scenario, skip
-      return;
-    }
+    const colonyShipId = colonyShip!.id;
 
     const res = await request.post(`${API}/api/colonize`, {
-      data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: unowned.id },
+      data: { currentPlayer: 1, ship_id: colonyShipId, planet_id: P1_UNCOLONIZED_PLANET_ID },
     });
     expect(res.ok()).toBe(true);
     const body = await res.json();
@@ -356,45 +348,35 @@ test.describe('API: colonize', () => {
     const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
-    expect(ownedIds).toContain(unowned.id);
+    expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
 
     // Colony ship is destroyed
     const shipsAfter = stateAfter.ships.own as { id: number }[];
-    expect(shipsAfter.some((s) => s.id === colonyShip!.id)).toBe(false);
+    expect(shipsAfter.some((s) => s.id === colonyShipId)).toBe(false);
   });
 
   test('colonizing already-owned planet returns 400', async ({ request }) => {
-    const state = await newGalaxy(request);
-    const ships = state.ships.own as { id: number; name: string; location_id: number }[];
+    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gameState = await state.json();
+    const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
 
-    // Try to colonize an already-owned planet (player 1's homeworld)
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number; owner_id: number }>);
-    const homeworldPlanet = ownedPlanets.find((p) => p.star_id === colonyShip!.location_id);
-    expect(homeworldPlanet).toBeDefined();
-
     const res = await request.post(`${API}/api/colonize`, {
-      data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: homeworldPlanet!.id },
+      data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_HOMEPLANET_ID },
     });
     expect(res.status()).toBe(400);
   });
 
   test('non-colony ship cannot colonize', async ({ request }) => {
-    const state = await newGalaxy(request);
-    const ships = state.ships.own as { id: number; name: string; location_id: number }[];
+    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gameState = await state.json();
+    const ships = gameState.ships.own as { id: number; name: string }[];
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const allPlanets = [
-      ...Object.values(state.planets.owned as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-      ...Object.values(state.planets.explored as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-    ] as { id: number; star_id: number; owner_id: number | null }[];
-    const unowned = allPlanets.find((p) => p.star_id === scout!.location_id && p.owner_id === null);
-    if (!unowned) { test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); return; }
-
     const res = await request.post(`${API}/api/colonize`, {
-      data: { currentPlayer: 1, ship_id: scout!.id, planet_id: unowned.id },
+      data: { currentPlayer: 1, ship_id: scout!.id, planet_id: P1_UNCOLONIZED_PLANET_ID },
     });
     expect(res.status()).toBe(400);
   });
@@ -403,30 +385,18 @@ test.describe('API: colonize', () => {
 // ── UI: colonization ──────────────────────────────────────────────────────────
 
 test.describe('UI: colonization', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
   test('Colonize button appears on unowned planet at homeworld star', async ({ page, request }) => {
-    const state = await newGalaxy(request);
-    const ships = state.ships.own as { id: number; name: string; location_id: number }[];
-    const colonyShip = ships.find((s) => s.name === 'Colony Ship');
-    expect(colonyShip).toBeDefined();
-    const homeworldStarId = colonyShip!.location_id;
-
-    const allPlanets = [
-      ...Object.values(state.planets.owned as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-      ...Object.values(state.planets.explored as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-    ] as { id: number; star_id: number; owner_id: number | null }[];
-    const unowned = allPlanets.find((p) => p.star_id === homeworldStarId && p.owner_id === null);
-    if (!unowned) { test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); return; }
-
     await page.goto('/');
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
-    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Click the unowned planet tab
-    const planetTab = page.locator('.planet-tab', { hasText: new RegExp(`^${allPlanets.find(p => p.id === unowned.id) ? '' : ''}`) });
     // Switch to unowned planet by clicking its tab by locating the "Uncolonized" label
-    // We need to find the tab for the unowned planet — try clicking tabs until we see "Uncolonized"
     const tabs = page.locator('.planet-tab');
     const tabCount = await tabs.count();
     for (let i = 0; i < tabCount; i++) {
@@ -440,23 +410,10 @@ test.describe('UI: colonization', () => {
   });
 
   test('clicking Colonize button colonizes the planet', async ({ page, request }) => {
-    const state = await newGalaxy(request);
-    const ships = state.ships.own as { id: number; name: string; location_id: number }[];
-    const colonyShip = ships.find((s) => s.name === 'Colony Ship');
-    expect(colonyShip).toBeDefined();
-    const homeworldStarId = colonyShip!.location_id;
-
-    const allPlanets = [
-      ...Object.values(state.planets.owned as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-      ...Object.values(state.planets.explored as Record<string, { id: number; star_id: number; owner_id: number | null }>),
-    ] as { id: number; star_id: number; owner_id: number | null }[];
-    const unowned = allPlanets.find((p) => p.star_id === homeworldStarId && p.owner_id === null);
-    if (!unowned) { test.skip(true, "No unowned planet found at homeworld star. This is a valid scenario and may happen occasionally. Run the test again later."); return; }
-
     await page.goto('/');
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
-    await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Find and click the unowned planet tab
@@ -481,7 +438,7 @@ test.describe('UI: colonization', () => {
     const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
-    expect(ownedIds).toContain(unowned.id);
+    expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
   });
 });
 

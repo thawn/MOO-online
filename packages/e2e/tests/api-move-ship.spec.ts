@@ -95,10 +95,7 @@ test.describe('move_ship validation errors', () => {
         components: ['weapon_laser'],
       },
     });
-    if (!designRes.ok()) {
-      test.skip(true, 'No non-FTL design available for this test');
-      return;
-    }
+    expect(designRes.ok()).toBe(true);
     const noFtlDesignId = (await designRes.json()).design.id as number;
 
     // Find homeworld star to build on
