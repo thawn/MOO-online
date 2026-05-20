@@ -12,6 +12,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { seedTestGalaxy, P1_HOMESTAR_ID, P1_HOMEPLANET_ID } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
@@ -154,9 +155,7 @@ test.describe('Star selection', () => {
 
 test.describe('End Turn', () => {
   test.beforeEach(async ({ request, page }) => {
-    await request.post(`${API}/api/new_galaxy`, {
-      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-    });
+    await seedTestGalaxy(request);
     await page.goto('/');
     await waitForReady(page);
   });
@@ -332,9 +331,7 @@ test.describe('Next-turn projections', () => {
   }
 
   test.beforeEach(async ({ request, page }) => {
-    await request.post(`${API}/api/new_galaxy`, {
-      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-    });
+    await seedTestGalaxy(request);
     await page.goto('/');
     await waitForReady(page);
   });
@@ -623,9 +620,7 @@ test.describe('Slider value persistence', () => {
 
 test.describe('Planet image & special display', () => {
   test.beforeEach(async ({ request, page }) => {
-    await request.post(`${API}/api/new_galaxy`, {
-      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-    });
+    await seedTestGalaxy(request);
     await page.goto('/');
     await waitForReady(page);
   });
@@ -893,9 +888,7 @@ test.describe('Planet image & special display', () => {
 
 test.describe('Star panel', () => {
   test.beforeEach(async ({ request, page }) => {
-    await request.post(`${API}/api/new_galaxy`, {
-      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-    });
+    await seedTestGalaxy(request);
     await page.goto('/');
     await waitForReady(page);
   });
