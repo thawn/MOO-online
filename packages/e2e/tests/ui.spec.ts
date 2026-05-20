@@ -780,11 +780,11 @@ test.describe('Planet image & special display', () => {
     const classes = await planetImg.getAttribute('class');
     expect(classes).toContain(`planet-image-${planet.size ?? 'medium'}`);
 
-    // Verify the rendered width matches the expected size
-    const box = await planetImg.boundingBox();
-    expect(box).not.toBeNull();
-    // Allow 1px tolerance for browser rendering differences
-    expect(box!.width).toBeCloseTo(expectedWidth, 0);
+    // Verify the CSS width matches the expected size (not boundingBox which includes border)
+    const width = await planetImg.evaluate(
+      (el) => window.getComputedStyle(el).width,
+    );
+    expect(width).toBe(`${expectedWidth}px`);
   });
 
   test('uncolonized planet image has size-appropriate dimensions', async ({ page, request }) => {
@@ -832,9 +832,10 @@ test.describe('Planet image & special display', () => {
         const classes = await unownedImg.getAttribute('class');
         expect(classes).toContain(`planet-image-${uncolonized.size ?? 'medium'}`);
 
-        const box = await unownedImg.boundingBox();
-        expect(box).not.toBeNull();
-        expect(box!.width).toBeCloseTo(expectedWidth, 0);
+        const width = await unownedImg.evaluate(
+          (el) => window.getComputedStyle(el).width,
+        );
+        expect(width).toBe(`${expectedWidth}px`);
         found = true;
         break;
       }
