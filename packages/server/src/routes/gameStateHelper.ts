@@ -14,13 +14,14 @@ import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
  * Computes planet stats on the fly — never reads/writes a stats column.
  */
 export async function buildGameStateResponse(currentPlayerId: number): Promise<GameStateResponse> {
-  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, species, allShips, shipDesigns, hullSizes, shipComponents] =
+  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, allShips, shipDesigns, hullSizes, shipComponents] =
     await Promise.all([
       StarsRepo.getAll(),
       PlayersRepo.getKnownDataFor(currentPlayerId),
       PlanetsRepo.getByOwner(currentPlayerId),
       PlanetsRepo.getNotOwnedBy(currentPlayerId),
       GameConfigRepo.getPlanetSpecialBonuses(),
+      GameConfigRepo.getStarTypeConfigs(),
       GameConfigRepo.listSpeciesNames(),
       ShipsRepo.getAll(),
       ShipDesignsRepo.getForPlayer(currentPlayerId),
@@ -119,6 +120,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     config: {
       species,
       planetSpecials,
+      starTypes,
       shipDesigns,
       shipBuildQueues,
       hullSizes,

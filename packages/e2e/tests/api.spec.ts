@@ -78,6 +78,36 @@ test.describe('POST /api/new_galaxy', () => {
       expect(star).toHaveProperty('type');
     }
   });
+
+  test('config includes starTypes array with type and description fields', async ({ request }) => {
+    const body = await newGalaxy(request);
+    expect(Array.isArray(body.config.starTypes)).toBe(true);
+    expect(body.config.starTypes.length).toBeGreaterThan(0);
+    for (const starType of body.config.starTypes) {
+      expect(starType).toHaveProperty('type');
+      expect(starType).toHaveProperty('industry_bonus');
+      expect(starType).toHaveProperty('pop_growth_bonus');
+      expect(starType).toHaveProperty('research_bonus');
+      expect(starType).toHaveProperty('environment_bonus');
+      expect(starType).toHaveProperty('size_bonus');
+      expect(starType).toHaveProperty('description');
+      expect(typeof starType.description).toBe('string');
+      expect(starType.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  test('config includes planetSpecials with description field', async ({ request }) => {
+    const body = await newGalaxy(request);
+    expect(Array.isArray(body.config.planetSpecials)).toBe(true);
+    expect(body.config.planetSpecials.length).toBeGreaterThan(0);
+    for (const special of body.config.planetSpecials) {
+      expect(special).toHaveProperty('special');
+      expect(special).toHaveProperty('bonus_factor');
+      expect(special).toHaveProperty('applied_to');
+      expect(special).toHaveProperty('description');
+      expect(typeof special.description).toBe('string');
+    }
+  });
 });
 
 // ── POST /api/get_player_game_data ────────────────────────────────────────────
@@ -265,6 +295,64 @@ test.describe('POST /api/next_turn', () => {
       after.industry !== before.industry ||
       after.pollution !== before.pollution;
     expect(changed).toBe(true);
+  });
+});
+
+// ── Full game flow ────────────────────────────────────────────────────────────
+
+test.describe('Auto-refocus on max industry', () => {
+  test('auto-refocus transfers slider values when industry maxes out', async ({ request }) => {
+    // 1. Create a new galaxy
+    const galaxyBody = await newGalaxy(request);
+    const planetId = Number(Object.keys(galaxyBody.planets.owned)[0]);
+
+    // 2. Set empire focus to shipResources (not industry)
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        players: { 1: { empire_focus: 'shipResources' } },
+      },
+    });
+
+    // 3. Set planet to 80% industry, 20% eco to keep pollution manageable while maximizing industry
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 80,
+            ecoResources: 20,
+            researchResources: 0,
+          },
+        },
+      },
+    });
+
+    // 4. Advance turns until industry reaches max and auto-refocus triggers.
+    //    Use a bounded loop (up to 50 turns) to avoid infinite loops.
+    let autoRefocused = false;
+    for (let i = 0; i < 50; i++) {
+      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const planet = (await dataRes.json()).planets.owned[planetId] as Record<string, unknown>;
+
+      if (planet.focus === 'shipResources') {
+        autoRefocused = true;
+        // Focus switched to empire focus — verify slider transfer
+        expect(planet.industryResources).toBe(0);
+        // The 80 from industryResources should have been added to shipResources
+        expect(planet.shipResources).toBeCloseTo(80, 1);
+        // ecoResources should be unchanged
+        expect(planet.ecoResources).toBeCloseTo(20, 1);
+        break;
+      }
+    }
+    expect(autoRefocused).toBe(true);
   });
 });
 

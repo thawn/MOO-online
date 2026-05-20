@@ -406,4 +406,32 @@ describe('transferFocus', () => {
     const result = transferFocus(s, 'industryResources', 'industryResources');
     expect(result).toBe(s); // same reference — no new object
   });
+
+  it('preserves sum to 100 even when new focus ends up above 100', () => {
+    // industry=90, eco=10 → transfer industry to eco → eco=100, industry=0, sum=100
+    const s = sliders(90, 10);
+    const result = transferFocus(s, 'industryResources', 'ecoResources');
+    expect(result.industryResources).toBe(0);
+    expect(result.ecoResources).toBe(100);
+    expect(sum(result)).toBeCloseTo(100, 10);
+  });
+
+  it('does not mutate the original sliders object', () => {
+    const original = sliders(60, 20, 10, 10, 0);
+    transferFocus(original, 'industryResources', 'ecoResources');
+    expect(original.industryResources).toBe(60);
+    expect(original.ecoResources).toBe(20);
+  });
+
+  it('transfers across all slider pairs', () => {
+    const keys: SliderKey[] = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
+    for (const oldK of keys) {
+      for (const newK of keys) {
+        if (oldK === newK) continue;
+        const s = sliders(40, 30, 10, 10, 10);
+        const result = transferFocus(s, oldK, newK);
+        expect(sum(result), `transfer ${oldK} → ${newK}`).toBeCloseTo(100, 10);
+      }
+    }
+  });
 });

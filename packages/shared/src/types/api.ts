@@ -4,6 +4,16 @@ import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
 import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from './ship.js';
 
+export interface StarTypeConfig {
+  type: string;
+  industry_bonus: number;
+  pop_growth_bonus: number;
+  research_bonus: number;
+  environment_bonus: number;
+  size_bonus: number;
+  description: string;
+}
+
 // ---- Request types ----
 
 export interface NewGalaxyRequest {
@@ -120,6 +130,7 @@ export interface GameStateResponse {
   config: {
     species: string[];
     planetSpecials: PlanetSpecialBonus[];
+    starTypes: StarTypeConfig[];
     shipDesigns: ShipDesign[];
     shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
     hullSizes: ShipHullSize[];
