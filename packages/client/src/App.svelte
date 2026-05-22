@@ -326,13 +326,13 @@
    * The first own colony ship present at the selected star (or null).
    * Used to show the Colonize button on unowned planets.
    */
-  const colonyShipAtStar = $derived(
+   const colonyShipAtStar = $derived(
     (() => {
       if (selectedStar === null) return null;
       const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
       const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
       return $ownShips.find((s) => {
-        if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
+        if (!( s.location_type === 'star' || s.location_type === 'planet')) return false;
         const shipStarId = s.location_type === 'planet'
           ? planetsById.get(s.location_id)?.star_id ?? null
           : s.location_id;
@@ -340,6 +340,13 @@
           && $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d));
       }) ?? null;
     })()
+  );
+
+  /** Whether the selected planet's environment is colonizable by the current player */
+  const isColonizable = $derived(
+    selectedPlanet !== null && $currentPlayerData !== null
+      ? $currentPlayerData.colonizable_env.includes(selectedPlanet.environment)
+      : false
   );
 
   $effect(() => {
@@ -446,7 +453,7 @@
               {/if}
               {#if selectedPlanet.owner_id === null}
                 <p class="unowned-label">Uncolonized</p>
-                {#if colonyShipAtStar !== null}
+                {#if colonyShipAtStar !== null && isColonizable}
                   <button
                     class="primary colonize-btn"
                     onclick={() => handleColonize(selectedPlanet!.id, colonyShipAtStar!.id)}
@@ -455,6 +462,8 @@
                   >
                     Colonize
                   </button>
+                {:else if colonyShipAtStar !== null && !isColonizable}
+                  <p class="unowned-label" style="color: var(--text-muted);">Cannot colonize {selectedPlanet.environment} world</p>
                 {/if}
               {:else}
                 {@const owner = $opponents.find((o) => o.id === selectedPlanet?.owner_id)}

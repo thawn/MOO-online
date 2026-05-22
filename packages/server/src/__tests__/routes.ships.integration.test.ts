@@ -875,7 +875,7 @@ describe('POST /api/colonize', () => {
     // Planet owned by player 1 (homeworld) and an uncolonized planet
     await PlanetsRepo.insertMany([
       { star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
-      { star_id: star.id, name: 'Barren', environment: 'barren', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0 },
+      { star_id: star.id, name: 'Desert', environment: 'desert', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0 },
     ]);
     const planets = await PlanetsRepo.getByStarId(star.id);
     const unowned = planets.find((p) => p.owner_id === null)!;
@@ -975,6 +975,23 @@ describe('POST /api/colonize', () => {
       payload: { currentPlayer: 2, ship_id: colonyShipId, planet_id: unownedPlanetId },
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('rejects if planet environment is not colonizable', async () => {
+    // Insert a toxic planet which is not in the default colonizable list
+    await PlanetsRepo.insertMany([
+      { star_id: starId, name: 'Toxic World', environment: 'toxic', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0 },
+    ]);
+    const planets = await PlanetsRepo.getByStarId(starId);
+    const toxicPlanet = planets.find((p) => p.environment === 'toxic')!;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/colonize',
+      payload: { currentPlayer: 1, ship_id: colonyShipId, planet_id: toxicPlanet.id },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/cannot colonize/i);
   });
 });
 

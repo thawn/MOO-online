@@ -1,12 +1,14 @@
 import type { PlayersRow } from './generated.js';
 
 /**
- * Player as used in game logic. `species` and `homeworld_name` are narrowed
- * to non-null since they are always populated at runtime.
+ * Player as used in game logic. `species`, `homeworld_name` are narrowed
+ * to non-null since they are always populated at runtime. `colonizable_env`
+ * is parsed from the DB JSON string into a string array.
  */
-export interface Player extends Omit<PlayersRow, 'species' | 'homeworld_name'> {
+export interface Player extends Omit<PlayersRow, 'species' | 'homeworld_name' | 'colonizable_env'> {
   species: string;
   homeworld_name: string;
+  colonizable_env: string[];
 }
 
 /** Public info exposed to opponents */

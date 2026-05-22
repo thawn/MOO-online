@@ -75,8 +75,11 @@ export const P1_UNCOLONIZED_PLANET_ID = 2;
 /** Uncolonized planet at P1 homeworld with special trait. */
 export const P1_UNCOLONIZED_SPECIAL_ID = 3;
 
+/** Uncolonized toxic planet at P1 homeworld star — not colonizable by default. */
+export const P1_UNCOLONIZED_TOXIC_ID = 4;
+
 /** P2 homeworld planet (owned by P2, at star 4). */
-export const P2_HOMEPLANET_ID = 4;
+export const P2_HOMEPLANET_ID = 5;
 
 /** Far star with no planets — never explored by either player. */
 export const FAR_UNEXPLORED_STAR = 10;
