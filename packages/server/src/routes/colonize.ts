@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasColonyBase, designColonyBasePop } from '@mooo/shared';
+import { designHasColonyBase, designColonyBasePop, isEnvironmentColonizable } from '@mooo/shared';
 import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 export async function colonizeRoute(app: FastifyInstance) {
@@ -54,6 +55,15 @@ export async function colonizeRoute(app: FastifyInstance) {
     }
     if (planet.owner_id !== null) {
       return reply.status(400).send({ message: 'Planet is already colonized' });
+    }
+
+    // Check if the planet's environment is colonizable by this player
+    const player = await PlayersRepo.getById(currentPlayer);
+    if (!player) {
+      return reply.status(404).send({ message: `Player ${currentPlayer} not found` });
+    }
+    if (!isEnvironmentColonizable(planet.environment, player)) {
+      return reply.status(400).send({ message: `Cannot colonize environment '${planet.environment}'` });
     }
 
     // Ship must be at the planet's star (or at the planet itself)

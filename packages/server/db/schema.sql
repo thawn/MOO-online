@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS species (
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
   ftl_speed DOUBLE NOT NULL DEFAULT 0.01,
-  max_ship_range DOUBLE NOT NULL DEFAULT 0.1
+  max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
+  colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]'
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -50,7 +51,8 @@ CREATE TABLE IF NOT EXISTS players (
   ftl_speed DOUBLE NOT NULL DEFAULT 0.01,
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
   empire_focus TEXT NOT NULL DEFAULT 'shipResources',
-  can_redirect_ships INTEGER NOT NULL DEFAULT 0
+  can_redirect_ships INTEGER NOT NULL DEFAULT 0,
+  colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]'
 );
 
 CREATE TABLE IF NOT EXISTS tech (

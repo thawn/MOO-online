@@ -57,6 +57,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       { star_id: 1, name: 'Earth',      environment: 'terran',  size: 'medium', special: 'fertile', max_pop: 9.6, owner_id: 1, population: 2,    industry: 50 },
       { star_id: 1, name: 'New Eden',   environment: 'terran',  size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
       { star_id: 1, name: 'Richland',   environment: 'arid',    size: 'small',  special: 'rich', max_pop: 7.2, owner_id: null, population: 0, industry: 0 },
+      { star_id: 1, name: 'Venom',      environment: 'toxic',    size: 'small',  special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0 },
 
       { star_id: 4, name: 'Klark',      environment: 'terran',  size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2,    industry: 50 },
 

@@ -6,7 +6,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID } from './fixtures/galaxy.fixture.js';
+import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID, P1_UNCOLONIZED_TOXIC_ID } from './fixtures/galaxy.fixture.js';
 
 const API = 'http://localhost:3000';
 
@@ -380,6 +380,64 @@ test.describe('API: colonize', () => {
     });
     expect(res.status()).toBe(400);
   });
+
+  test('colonizing terran environment succeeds', async ({ request }) => {
+    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gameState = await state.json();
+    const ships = gameState.ships.own as { id: number; name: string }[];
+    const colonyShip = ships.find((s) => s.name === 'Colony Ship');
+    expect(colonyShip).toBeDefined();
+
+    const res = await request.post(`${API}/api/colonize`, {
+      data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_UNCOLONIZED_PLANET_ID },
+    });
+    expect(res.ok()).toBe(true);
+
+    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateAfter = await gsAfter.json();
+    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
+    expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
+  });
+
+  test('colonizing arid environment succeeds', async ({ request }) => {
+    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gameState = await state.json();
+    const ships = gameState.ships.own as { id: number; name: string }[];
+    const colonyShip = ships.find((s) => s.name === 'Colony Ship');
+    expect(colonyShip).toBeDefined();
+
+    const res = await request.post(`${API}/api/colonize`, {
+      data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_UNCOLONIZED_SPECIAL_ID },
+    });
+    expect(res.ok()).toBe(true);
+
+    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateAfter = await gsAfter.json();
+    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
+    expect(ownedIds).toContain(P1_UNCOLONIZED_SPECIAL_ID);
+  });
+
+  test('colonizing toxic environment is rejected', async ({ request }) => {
+    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gameState = await state.json();
+    const ships = gameState.ships.own as { id: number; name: string }[];
+    const colonyShip = ships.find((s) => s.name === 'Colony Ship');
+    expect(colonyShip).toBeDefined();
+
+    const res = await request.post(`${API}/api/colonize`, {
+      data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_UNCOLONIZED_TOXIC_ID },
+    });
+    expect(res.status()).toBe(400);
+    const body = await res.json();
+    expect(body.message).toMatch(/cannot colonize/i);
+    expect(body.message).toMatch(/toxic/i);
+
+    // Planet should remain unowned
+    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateAfter = await gsAfter.json();
+    const explored = stateAfter.planets.explored as Record<string, { owner_id: number | null }>;
+    expect(explored[String(P1_UNCOLONIZED_TOXIC_ID)]?.owner_id).toBe(null);
+  });
 });
 
 // ── UI: colonization ──────────────────────────────────────────────────────────
@@ -396,13 +454,15 @@ test.describe('UI: colonization', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Switch to unowned planet by clicking its tab by locating the "Uncolonized" label
+    // Click the New Eden tab — a terran (colonizable) unowned planet at star 1
     const tabs = page.locator('.planet-tab');
     const tabCount = await tabs.count();
     for (let i = 0; i < tabCount; i++) {
-      await tabs.nth(i).click();
-      const isUncolonized = await page.locator('.unowned-label', { hasText: 'Uncolonized' }).isVisible();
-      if (isUncolonized) break;
+      const name = await tabs.nth(i).textContent();
+      if (name === 'New Eden') {
+        await tabs.nth(i).click();
+        break;
+      }
     }
 
     await expect(page.locator('.unowned-label', { hasText: 'Uncolonized' })).toBeVisible({ timeout: 3_000 });
@@ -416,12 +476,15 @@ test.describe('UI: colonization', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Find and click the unowned planet tab
+    // Click the New Eden tab — a terran (colonizable) unowned planet
     const tabs = page.locator('.planet-tab');
     const tabCount = await tabs.count();
     for (let i = 0; i < tabCount; i++) {
-      await tabs.nth(i).click();
-      if (await page.locator('.unowned-label', { hasText: 'Uncolonized' }).isVisible()) break;
+      const name = await tabs.nth(i).textContent();
+      if (name === 'New Eden') {
+        await tabs.nth(i).click();
+        break;
+      }
     }
     await expect(page.locator('button.colonize-btn')).toBeVisible({ timeout: 3_000 });
     await page.locator('button.colonize-btn').click();
@@ -439,6 +502,32 @@ test.describe('UI: colonization', () => {
     const stateAfter = await gsAfter.json();
     const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
+  });
+
+  test('Colonize button hidden on toxic uncolonized planet', async ({ page, request }) => {
+    await page.goto('/');
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Click the Venom tab — a toxic (non-colonizable) unowned planet
+    const tabs = page.locator('.planet-tab');
+    const tabCount = await tabs.count();
+    for (let i = 0; i < tabCount; i++) {
+      const name = (await tabs.nth(i).textContent())?.trim();
+      if (name === 'Venom') {
+        await tabs.nth(i).click();
+        break;
+      }
+    }
+
+    // Wait for the planet panel to render
+    await expect(page.locator('.unowned-planet-name')).toHaveText('Venom', { timeout: 5_000 });
+
+    // Should see the environment restriction message, but no colonize button
+    await expect(page.locator('.unowned-label', { hasText: 'Cannot colonize toxic world' })).toBeVisible({ timeout: 3_000 });
+    await expect(page.locator('button.colonize-btn')).toBeHidden();
   });
 });
 

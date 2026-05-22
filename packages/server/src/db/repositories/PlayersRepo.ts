@@ -1,6 +1,7 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import crypto from 'node:crypto';
 import { pool, resetAutoIncrement } from '../connection.js';
+import { parseColonizableEnv } from '@mooo/shared';
 import type { Player, PlayerPublic } from '@mooo/shared';
 
 /**
@@ -29,10 +30,16 @@ export const PlayersRepo = {
       `SELECT id, name, color, species, homeworld_name, optimal_env,
                 gdp, research, industry_per_capita, pop_growth, waste,
                 additional_pop_cost, industry_cost, waste_cost, defense_cost,
-                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range
+                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range, colonizable_env
          FROM players`,
     );
-    return rows as Player[];
+    return rows.map((row) => {
+      const playerRow = row as Omit<Player, 'colonizable_env'> & { colonizable_env: string };
+      return {
+        ...playerRow,
+        colonizable_env: parseColonizableEnv(playerRow.colonizable_env),
+      };
+    });
   },
 
   async getById(id: number): Promise<Player | null> {
@@ -40,11 +47,16 @@ export const PlayersRepo = {
       `SELECT id, name, color, species, homeworld_name, optimal_env,
                 gdp, research, industry_per_capita, pop_growth, waste,
                 additional_pop_cost, industry_cost, waste_cost, defense_cost,
-                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range
+                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range, colonizable_env
          FROM players WHERE id = ?`,
       [id],
     );
-    return (rows[0] as Player) ?? null;
+    if (!rows[0]) return null;
+    const playerRow = rows[0] as Omit<Player, 'colonizable_env'> & { colonizable_env: string };
+    return {
+      ...playerRow,
+      colonizable_env: parseColonizableEnv(playerRow.colonizable_env),
+    };
   },
 
   async getOpponents(playerId: number): Promise<PlayerPublic[]> {
@@ -80,12 +92,12 @@ export const PlayersRepo = {
             name, color, species, homeworld_name, optimal_env,
             gdp, research, industry_per_capita, pop_growth, waste,
             additional_pop_cost, industry_cost, waste_cost, defense_cost,
-            detection_range, ship_detection_range, ftl_speed, max_ship_range
+            detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env
            )
           SELECT ?, ?, name, homeworld_name, optimal_env,
               gdp, research, industry_per_capita, pop_growth, waste,
               additional_pop_cost, industry_cost, waste_cost, defense_cost,
-              detection_range, ship_detection_range, ftl_speed, max_ship_range
+              detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env
            FROM species WHERE name LIKE ? LIMIT 1`,
         [name, color, selectedSpecies],
       );

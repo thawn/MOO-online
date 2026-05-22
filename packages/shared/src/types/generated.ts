@@ -25,6 +25,7 @@ export interface PlanetsRow {
 export interface PlayersRow {
   'additional_pop_cost': number;
   'can_redirect_ships': number;
+  'colonizable_env': string;
   'color': string;
   'defense_cost': number;
   'detection_range': number;
@@ -91,6 +92,7 @@ export interface ShipsRow {
 }
 export interface SpeciesRow {
   'additional_pop_cost': number;
+  'colonizable_env': string;
   'defense_cost': number;
   'description': string | null;
   'detection_range': number;

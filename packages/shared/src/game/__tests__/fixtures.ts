@@ -28,6 +28,7 @@ export const BASE_PLAYER: Player = {
   max_ship_range: 0.1,
   empire_focus: 'shipResources',
   can_redirect_ships: 0,
+  colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
 };
 
 /** A medium terran planet with no special, no pollution, balanced sliders */
