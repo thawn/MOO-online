@@ -25,6 +25,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // Generous timeout: server + vite cold-start can be slow.
   timeout: 30_000,
+  // Remove stale E2E SQLite DB before test run so schema changes take effect.
+  globalSetup: ['./global-setup.ts'],
 
   use: {
     baseURL: 'http://localhost:5173',

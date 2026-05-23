@@ -19,19 +19,22 @@ export function calculatePlanetStats(
   planet: Planet,
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
 ): PlanetStats {
+  const techBonus = (col: string) => techBonuses?.[col] ?? 1;
+
   const useable_industry = Math.min(
     planet.industry,
-    player.industry_per_capita * planet.population,
+    (player.industry_per_capita * techBonus('industry_per_capita')) * planet.population,
   );
-  const max_industry = planet.max_pop * player.industry_per_capita;
+  const max_industry = planet.max_pop * (player.industry_per_capita * techBonus('industry_per_capita'));
   const current_gdp = planet.population * 10 + useable_industry;
-  const clean_eco_cost = useable_industry * player.waste * player.waste_cost;
+  const clean_eco_cost = useable_industry * (player.waste * techBonus('waste')) * (player.waste_cost * techBonus('waste_cost'));
 
   const bonus = {
-    industry:   player.gdp,
-    research:   player.research,
-    pop_growth: player.pop_growth,
+    industry:   player.gdp * techBonus('gdp'),
+    research:   player.research * techBonus('research'),
+    pop_growth: player.pop_growth * techBonus('pop_growth'),
   };
 
   const specialsMap = Object.fromEntries(

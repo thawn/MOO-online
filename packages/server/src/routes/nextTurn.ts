@@ -6,6 +6,9 @@ import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import {
   applyTurnForPlayer,
   advanceBuildQueue,
@@ -14,9 +17,14 @@ import {
   computeShipHP,
   computeShipCost,
   calculatePlanetStats,
+  computeTechBonuses,
+  arePrerequisitesMet,
 } from '@mooo/shared';
 import type { Ship } from '@mooo/shared';
+import type { TechCategory } from '@mooo/shared';
+import { CATEGORY_CONFIG } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
+import { pool } from '../db/connection.js';
 
 export async function nextTurnRoute(app: FastifyInstance) {
   app.post<{ Body: { currentPlayer: number } }>('/api/next_turn', async (request, reply) => {
@@ -30,8 +38,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     // ── 1. Apply planet turns (population growth, industry, etc.) ───────────
+    let playerCompletedTechs: string[] = [];
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
+    const allTechs = await TechRepo.getAll();
     const [hullConfigs, componentConfigs] = await Promise.all([
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
@@ -41,9 +51,97 @@ export async function nextTurnRoute(app: FastifyInstance) {
     await ShipsRepo.clearDispatchedFlags();
 
     for (const player of players) {
+      const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
+      const researchedTechsForBonuses = allTechs.filter((t) => playerTechs.includes(t.id));
+      const techBonuses = computeTechBonuses(researchedTechsForBonuses);
+
       const planets = await PlanetsRepo.getByOwner(player.id);
-      const { planets: updatedPlanets } = applyTurnForPlayer(planets, player, planetSpecials);
+      const { planets: updatedPlanets, production } = applyTurnForPlayer(planets, player, planetSpecials, techBonuses);
       await PlanetsRepo.updateMany(updatedPlanets);
+
+        // Persist research points & process tech completion (non-deterministic)
+       if (production.research > 0) {
+         const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
+         const allTechs = await TechRepo.getAll();
+         const researchedTechs = allTechs.filter((t) => playerTechs.includes(t.id));
+         const techBonuses = computeTechBonuses(researchedTechs);
+         const researchBonus = techBonuses['research'] ?? 1;
+         const effectiveResearch = production.research * researchBonus;
+
+         await pool.execute(
+           'UPDATE players SET research_points = research_points + ? WHERE id = ?',
+           [effectiveResearch, player.id],
+         );
+
+         await PlayerResearchAllocationRepo.ensureExists(player.id);
+         const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
+         const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
+         const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
+         const completedTechNames: string[] = [];
+          const cats = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as TechCategory[];
+
+         for (const cat of cats) {
+           const techId = currentTechIds[cat];
+           if (!techId) continue;
+
+           const tech = await TechRepo.getById(techId);
+           if (!tech) continue;
+
+           const catPct = allocation[cat] / 100;
+           const catShare = effectiveResearch * catPct;
+
+           // Accumulate progress
+           progress[cat] += catShare;
+
+           // Check completion: P = 1 - exp(-progress / cost)
+           if (progress[cat] >= tech.cost) {
+             const completionChance = 1 - Math.exp(-progress[cat] / tech.cost);
+             if (Math.random() < completionChance) {
+               // Tech completed
+               completedTechNames.push(tech.name);
+
+               // Apply tech effects by operation
+               switch (tech.operation) {
+                 case 'set': {
+                   await pool.execute(
+                     `UPDATE players SET ${tech.target_column} = ? WHERE id = ?`,
+                     [tech.target_value, player.id],
+                   );
+                   break;
+                 }
+                 case 'append': {
+                   await pool.execute(
+                     `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
+                     [tech.target_value, player.id],
+                   );
+                   break;
+                 }
+                 // multiply and unmask are computed on-the-fly
+               }
+
+               // Mark as researched
+               await PlayerTechsRepo.addTech(player.id, techId);
+
+               // Clear current tech, reset progress
+               progress[cat] = 0;
+               const cfg = CATEGORY_CONFIG[cat];
+               await pool.execute(
+                 `UPDATE player_research_allocation SET ${cfg.currentKey} = NULL WHERE player_id = ?`,
+                 [player.id],
+               );
+             }
+             // On failure: progress stays, will retry next turn with higher probability
+           }
+
+           // Persist progress for this category
+           await PlayerResearchAllocationRepo.updateProgress(player.id, cat, progress[cat]);
+         }
+
+         // Store for later if this is the requesting player
+         if (player.id === currentPlayer) {
+           playerCompletedTechs = completedTechNames;
+         }
+      }
     }
 
     // ── 2. Ship production: advance build queues ─────────────────────────────
@@ -52,6 +150,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
 
     for (const player of players) {
+      const playerTechsProd = await PlayerTechsRepo.getPlayerTechs(player.id);
+      const techBonusesProd = computeTechBonuses(allTechs.filter((t) => playerTechsProd.includes(t.id)));
+
       const planets = await PlanetsRepo.getByOwner(player.id);
       // Group planets by star
       const planetsByStar = new Map<number, typeof planets>();
@@ -68,7 +169,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
         // Sum ship production output from all owned planets at this star (GDP-based)
         const totalShipOutput = starPlanets.reduce((sum, planet) => {
-          const stats = calculatePlanetStats(planet, player, planetSpecials);
+          const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
           return sum + ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
         }, 0);
         if (totalShipOutput <= 0) continue;
@@ -192,7 +293,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       }
     }
 
-    const data = await buildGameStateResponse(currentPlayer);
+    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs);
     return reply.send(data);
   });
 }

@@ -14,6 +14,7 @@ import { reorderBuildQueueRoute } from './routes/reorderBuildQueue.js';
 import { cancelShipTransitRoute } from './routes/cancelShipTransit.js';
 import { cancelDispatchedShipRoute } from './routes/cancelDispatchedShip.js';
 import { landColonistsRoute } from './routes/landColonists.js';
+import { storeResearchRoute } from './routes/storeResearch.js';
 import { seedTestGalaxyRoute } from './routes/seedTestGalaxy.js';
 
 const app = Fastify({ logger: true });
@@ -34,6 +35,7 @@ await app.register(reorderBuildQueueRoute);
 await app.register(cancelShipTransitRoute);
 await app.register(cancelDispatchedShipRoute);
 await app.register(landColonistsRoute);
+await app.register(storeResearchRoute);
 await app.register(seedTestGalaxyRoute);
 
 // Health check

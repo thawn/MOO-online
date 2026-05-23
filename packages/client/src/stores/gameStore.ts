@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -168,6 +168,30 @@ export const gameConfig = derived(gameStore, ($g): GameStateResponse['config'] =
 export const ownShips = derived(gameStore, ($g) => $g?.ships.own ?? []);
 export const detectedShips = derived(gameStore, ($g) => $g?.ships.detected ?? []);
 export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
+
+// ---- Research derived store ----
+
+const emptyResearch: ApiResearchState = {
+  points: 0,
+  researchPerTurn: 0,
+  allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry' as import('@mooo/shared').TechCategory, lockedCategories: '' },
+  progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+  currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+  researchedTechIds: [],
+  visibleTechs: [],
+  completedTechNames: [],
+};
+export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
+
+/** Ephemeral toast notifications for completed techs. One entry per completedTechNames string, auto-removed after game refresh. */
+interface Toast {
+  id: number;
+  message: string;
+}
+export const toasts = derived(gameStore, ($g): Toast[] => {
+  const names = $g?.research?.completedTechNames ?? [];
+  return names.map((name, i) => ({ id: i, message: `Research completed: ${name}` }));
+});
 
 // ---- Current player ID store (persisted across reloads) ----
 

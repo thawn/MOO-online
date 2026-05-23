@@ -3,6 +3,7 @@ import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
 import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from './ship.js';
+import type { Tech, TechWithPrereqs, PlayerResearchAllocation, PlayerCurrentTechs, PlayerResearchProgress, ResearchState } from './tech.js';
 
 export interface StarTypeConfig {
   type: string;
@@ -108,36 +109,6 @@ export interface LandColonistsRequest {
 
 // ---- Response types ----
 
-export interface GameStateResponse {
-  message: string;
-  stars: Star[];
-  planets: {
-    owned: Record<string, PlanetWithStats>;
-    explored: Record<string, PlanetWithStats>;
-  };
-  players: {
-    player: Record<string, Player>;
-    opponents: Record<string, PlayerPublic>;
-  };
-  ships: {
-    /** Player's own ships — full detail */
-    own: Ship[];
-    /** Enemy ships within full detection range — full detail */
-    detected: Ship[];
-    /** Enemy ships within 2× detection range only — limited detail */
-    spotted: ShipSpotted[];
-  };
-  config: {
-    species: string[];
-    planetSpecials: PlanetSpecialBonus[];
-    starTypes: StarTypeConfig[];
-    shipDesigns: ShipDesign[];
-    shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
-    hullSizes: ShipHullSize[];
-    shipComponents: ShipComponent[];
-  };
-}
-
 export interface StoreUserInputResponse {
   message: string;
   data?: number;
@@ -182,5 +153,70 @@ export interface LandColonistsResponse {
   message: string;
   /** Population added to the planet. */
   pop_added: number;
+}
+
+// ---- Research types ----
+
+export interface StoreResearchRequest {
+  currentPlayer: number;
+  /** Category to select tech for, e.g. 'industry'. */
+  category?: string;
+  /** Tech ID to research. Omit or null to deselect. */
+  tech_id?: number | null;
+  /** Allocation percentages per category, must sum to 100. */
+  allocation?: Record<string, number>;
+  /** Research focus category — absorbs remainder. */
+  research_focus?: string;
+  /** Comma-separated locked category names. */
+  locked_categories?: string;
+}
+
+export interface StoreResearchResponse {
+  message: string;
+  research?: ResearchState;
+}
+
+export interface ApiResearchState {
+  points: number;
+  /** Total research output this empire produces per turn (before allocation split). */
+  researchPerTurn: number;
+  allocation: PlayerResearchAllocation;
+  progress: PlayerResearchProgress;
+  currentTechs: PlayerCurrentTechs;
+  researchedTechIds: number[];
+  visibleTechs: TechWithPrereqs[];
+  /** Tech names completed this turn — used for toast notifications. Cleared on next game state refresh. */
+  completedTechNames: string[];
+}
+
+export interface GameStateResponse {
+  message: string;
+  stars: Star[];
+  planets: {
+    owned: Record<string, PlanetWithStats>;
+    explored: Record<string, PlanetWithStats>;
+  };
+  players: {
+    player: Record<string, Player>;
+    opponents: Record<string, PlayerPublic>;
+  };
+  ships: {
+    /** Player's own ships — full detail */
+    own: Ship[];
+    /** Enemy ships within full detection range — full detail */
+    detected: Ship[];
+    /** Enemy ships within 2× detection range only — limited detail */
+    spotted: ShipSpotted[];
+  };
+  research: ApiResearchState;
+  config: {
+    species: string[];
+    planetSpecials: PlanetSpecialBonus[];
+    starTypes: StarTypeConfig[];
+    shipDesigns: ShipDesign[];
+    shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
+    hullSizes: ShipHullSize[];
+    shipComponents: ShipComponent[];
+  };
 }
 

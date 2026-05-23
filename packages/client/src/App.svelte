@@ -9,6 +9,8 @@
     currentPlayerData,
     opponents,
     gameConfig,
+    researchState,
+    toasts,
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
@@ -22,7 +24,10 @@
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
-  import type { PlanetWithStats, Ship } from '@mooo/shared';
+  import Toast from './lib/Toast.svelte';
+import ResearchModal from './lib/ResearchModal.svelte';
+  import TechTreeModal from './lib/TechTreeModal.svelte';
+  import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
   import { designHasColonyBase, getPlanetSizeClass } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -51,6 +56,8 @@
   let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
   let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
+  let researchOpen = $state(false);
+  let techTreeCategory = $state<TechCategory | null>(null);
 
   /**
    * Ensure the selected-species array always matches current player-count settings.
@@ -352,15 +359,28 @@
   $effect(() => {
     ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
   });
+
+  $effect(() => {
+    if ($toasts.length > 0) {
+      researchOpen = true;
+    }
+  });
 </script>
 
 <main>
+  <div class="toast-container">
+    {#each $toasts as toast}
+      <Toast message={toast.message} />
+    {/each}
+  </div>
+
   <header>
     <h1>Master of Orion Online</h1>
     <div class="header-controls">
       <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
       <div class="buttons">
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
+        <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn
         </button>
@@ -621,6 +641,24 @@
       </div>
     </div>
   {/if}
+
+  {#if researchOpen && $currentPlayerData}
+    <ResearchModal
+      research={$researchState}
+      currentPlayer={$currentPlayerId!}
+      onClose={() => researchOpen = false}
+      onOpenTechTree={(cat: TechCategory) => { techTreeCategory = cat; }}
+    />
+  {/if}
+
+  {#if techTreeCategory && researchOpen && $currentPlayerData}
+    <TechTreeModal
+      research={$researchState}
+      currentPlayer={$currentPlayerId!}
+      category={techTreeCategory}
+      onClose={() => techTreeCategory = null}
+    />
+  {/if}
 </main>
 
 <style>
@@ -875,5 +913,16 @@
     margin-top: 0.5rem;
     font-size: 0.8rem;
     padding: 0.3rem 0.7rem;
+  }
+
+  .toast-container {
+    position: fixed;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    z-index: 2000;
+    pointer-events: none;
   }
 </style>
