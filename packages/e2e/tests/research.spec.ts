@@ -48,6 +48,10 @@ test.describe('POST /api/store_research', () => {
     expect(alloc.defense).toBe(10);
     expect(alloc.planetology).toBe(5);
     expect(alloc.diplomacy).toBe(5);
+    // Focus should be preserved from defaults
+    const allocFull = (researchFromStore as Record<string, unknown>).allocation as Record<string, unknown>;
+    expect(allocFull.focus).toBe('industry');
+    expect(allocFull.lockedCategories).toBe('');
   });
 
   test('selects a level-1 tech with no prerequisites', async ({ request }) => {
@@ -320,13 +324,159 @@ test.describe('Research UI', () => {
     await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 5_000 });
   });
 
-  test('Research modal shows research output and allocation sliders', async ({ page }) => {
+  test('Research modal shows research output, focus indicator, and lock buttons', async ({ page }) => {
     await page.getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     await expect(dialog.getByText('Research Output')).toBeVisible();
     const sliders = dialog.locator('input[type="range"]');
     expect(await sliders.count()).toBe(5);
+    // Focus label should have * suffix
+    const focusLabel = dialog.locator('.focus-label.is-focus');
+    expect(await focusLabel.count()).toBeGreaterThan(0);
+    const focusText = await focusLabel.first().textContent();
+    expect(focusText).toMatch(/\*$/);
+    // Lock buttons exist (hidden for focus key, but still rendered)
+    const lockBtns = dialog.locator('.lock-btn');
+    expect(await lockBtns.count()).toBe(5);
+  });
+
+  test('Slider change normalizes allocation (focus absorbs remainder)', async ({ page, request }) => {
+    await page.getByRole('button', { name: 'Research' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Research' });
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    // Default: all 20. Focus is industry (row 0). Move research slider (row 1) to 30.
+    // fixedSum = defense(20) + planetology(20) + diplomacy(20) = 60.
+    // research clamped = min(30, 100-60) = 30.
+    // industry (focus) = 100 - 30 - 60 = 10.
+    const allocFieldset = dialog.locator('fieldset.allocation');
+    const researchRange = allocFieldset.locator('.alloc-row').nth(1).locator('input[type="range"]');
+    await researchRange.evaluate((el: HTMLInputElement, v: number) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, 30);
+
+    // Wait debounce to fire
+    await page.waitForTimeout(400);
+
+    // Re-open fresh so we read from server
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Research' }).click();
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    // research = 30.0% (+10 from default), industry (focus) absorbed from 20→10
+    const researchPct = allocFieldset.locator('.pct').nth(1);
+    await expect(researchPct).toHaveText('30.0%');
+    const industryPct = allocFieldset.locator('.pct').nth(0);
+    await expect(industryPct).toHaveText('10.0%');
+    // Others untouched at 20
+    const defensePct = allocFieldset.locator('.pct').nth(2);
+    await expect(defensePct).toHaveText('20.0%');
+  });
+
+  test('Focus label is clickable and transfers values', async ({ page, request }) => {
+    await page.getByRole('button', { name: 'Research' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Research' });
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    const allocFieldset = dialog.locator('fieldset.allocation');
+    // Set industry to something non-default so we can see transfer
+    const industryRange = allocFieldset.locator('.alloc-row').nth(0).locator('input[type="range"]');
+    await industryRange.evaluate((el: HTMLInputElement, v: number) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, 70);
+    await page.waitForTimeout(400);
+
+    // Close and reopen
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Research' }).click();
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    // Focus is on 'Industry*' — verify
+    const focusLabel = allocFieldset.locator('.focus-label.is-focus');
+    expect((await focusLabel.first().textContent())?.endsWith('*')).toBe(true);
+
+    // Click 'Defense*' (row 2 focus label) — focus should transfer to it
+    const defenseFocusLabel = allocFieldset.locator('.focus-label').nth(2);
+    await defenseFocusLabel.click();
+    await page.waitForTimeout(400);
+
+    // Expect defense to now be focus (has *)
+    const newFocus = allocFieldset.locator('.focus-label.is-focus');
+    const focusText = await newFocus.first().textContent();
+    expect(focusText).toContain('Defense');
+    expect(focusText).toMatch(/\*$/);
+  });
+
+  test('Lock button toggles and protects a slider from focus changes', async ({ page, request }) => {
+    await page.getByRole('button', { name: 'Research' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Research' });
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    const allocFieldset = dialog.locator('fieldset.allocation');
+
+    // Lock planetology (row 3) — click its lock button
+    const planetologyLockBtn = allocFieldset.locator('.alloc-row').nth(3).locator('.lock-btn');
+    await planetologyLockBtn.click();
+    await page.waitForTimeout(400);
+
+    // Verify it shows locked
+    await expect(planetologyLockBtn.locator('text=🔒')).toBeVisible();
+
+    // Now drag the focus slider (Industry) down, which increases others
+    // But planetology should stay at 20 because it's locked
+    const industryRange = allocFieldset.locator('.alloc-row').nth(0).locator('input[type="range"]');
+    await industryRange.evaluate((el: HTMLInputElement, v: number) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, 10);
+    await page.waitForTimeout(400);
+
+    // Close and reopen to read from server
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Research' }).click();
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    // Industry should be 10.0%
+    await expect(allocFieldset.locator('.pct').nth(0)).toHaveText('10.0%');
+    // Planetology should still be 20.0% (locked)
+    await expect(allocFieldset.locator('.pct').nth(3)).toHaveText('20.0%');
+    // Remaining 70 should be split among 3 unlocked: research=23.3, defense=23.3, diplomacy=23.3
+    const researchPct = allocFieldset.locator('.pct').nth(1);
+    await expect(researchPct).toHaveText('23.3%');
+  });
+
+  test('Lock button hidden for focus category', async ({ page, request }) => {
+    await page.getByRole('button', { name: 'Research' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Research' });
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    const allocFieldset = dialog.locator('fieldset.allocation');
+    // Industry is focus by default. Its lock button should have the .hidden class
+    const industryRow = allocFieldset.locator('.alloc-row').nth(0);
+    const industryLockBtn = industryRow.locator('.lock-btn.hidden');
+    await expect(industryLockBtn).toBeVisible({ visible: false });
+    // Actually the element is hidden via CSS, so it should not be visible
+    expect(await industryLockBtn.isVisible()).toBe(false);
+  });
+
+  test('Changing focus unlocks a previously locked category', async ({ page, request }) => {
+    await page.getByRole('button', { name: 'Research' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Research' });
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    const allocFieldset = dialog.locator('fieldset.allocation');
+
+    // Lock research (row 1)
+    const researchLockBtn = allocFieldset.locator('.alloc-row').nth(1).locator('.lock-btn');
+    await researchLockBtn.click();
+    await page.waitForTimeout(400);
+    await expect(researchLockBtn.locator('text=🔒')).toBeVisible();
+
+    // Now click the research focus label — clicking an unlocked target should unlock it
+    const researchFocusLabel = allocFieldset.locator('.focus-label').nth(1);
+    await researchFocusLabel.click();
+    await page.waitForTimeout(400);
+
+    // Research should now be focus and unlocked
+    const newFocus = allocFieldset.locator('.focus-label.is-focus');
+    const focusText = await newFocus.first().textContent();
+    expect(focusText).toContain('Research');
+    // Lock button should show open padlock (unlocked)
+    await expect(researchLockBtn).not.toBeVisible(); // hidden because it's now the focus
   });
 
   test('Select button opens tech tree modal', async ({ page }) => {

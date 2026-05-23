@@ -20,6 +20,8 @@ interface ResearchAllocRow {
   defense_progress: number;
   planetology_progress: number;
   diplomacy_progress: number;
+  research_focus: string;
+  locked_categories: string;
 }
 
 function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
@@ -29,6 +31,8 @@ function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
     defense: row.defense_pct,
     planetology: row.planetology_pct,
     diplomacy: row.diplomacy_pct,
+    focus: row.research_focus as TechCategory,
+    lockedCategories: row.locked_categories ?? '',
   };
 }
 
@@ -49,7 +53,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId],
     );
     if (!rows[0]) {
-      return { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20 };
+      return { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20, focus: 'industry' as TechCategory, lockedCategories: '' };
     }
     return rowToAllocation(rows[0] as unknown as ResearchAllocRow);
   },
@@ -114,6 +118,20 @@ export const PlayerResearchAllocationRepo = {
     await pool.execute(
       `UPDATE player_research_allocation SET ${cfg.progressKey} = ? WHERE player_id = ?`,
       [value, playerId],
+    );
+  },
+
+  async updateResearchFocus(playerId: number, focus: TechCategory): Promise<void> {
+    await pool.execute(
+      'UPDATE player_research_allocation SET research_focus = ? WHERE player_id = ?',
+      [focus, playerId],
+    );
+  },
+
+  async updateLockedCategories(playerId: number, locked: string): Promise<void> {
+    await pool.execute(
+      'UPDATE player_research_allocation SET locked_categories = ? WHERE player_id = ?',
+      [locked, playerId],
     );
   },
 

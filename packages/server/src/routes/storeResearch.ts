@@ -12,7 +12,7 @@ export async function storeResearchRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, category, tech_id, allocation } = request.body;
+    const { currentPlayer, category, tech_id, allocation, research_focus, locked_categories } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
@@ -28,6 +28,18 @@ export async function storeResearchRoute(app: FastifyInstance) {
           await PlayerResearchAllocationRepo.updatePct(currentPlayer, cat as TechCategory, val);
         }
       }
+    }
+
+    // Update focus category
+    if (research_focus && typeof research_focus === 'string') {
+      await PlayerResearchAllocationRepo.ensureExists(currentPlayer);
+      await PlayerResearchAllocationRepo.updateResearchFocus(currentPlayer, research_focus as TechCategory);
+    }
+
+    // Update locked categories
+    if (locked_categories !== undefined && typeof locked_categories === 'string') {
+      await PlayerResearchAllocationRepo.ensureExists(currentPlayer);
+      await PlayerResearchAllocationRepo.updateLockedCategories(currentPlayer, locked_categories);
     }
 
     // Select/deselect current tech for a category

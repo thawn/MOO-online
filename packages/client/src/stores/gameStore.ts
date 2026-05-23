@@ -174,7 +174,7 @@ export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
 const emptyResearch: ApiResearchState = {
   points: 0,
   researchPerTurn: 0,
-  allocation: { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20 },
+  allocation: { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20, focus: 'industry' as import('@mooo/shared').TechCategory, lockedCategories: '' },
   progress: { industry: 0, research: 0, defense: 0, planetology: 0, diplomacy: 0 },
   currentTechs: { industry: null, research: null, defense: null, planetology: null, diplomacy: null },
   researchedTechIds: [],

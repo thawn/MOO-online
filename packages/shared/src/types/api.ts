@@ -165,6 +165,10 @@ export interface StoreResearchRequest {
   tech_id?: number | null;
   /** Allocation percentages per category, must sum to 100. */
   allocation?: Record<string, number>;
+  /** Research focus category — absorbs remainder. */
+  research_focus?: string;
+  /** Comma-separated locked category names. */
+  locked_categories?: string;
 }
 
 export interface StoreResearchResponse {

@@ -34,9 +34,11 @@ export interface PlayerResearchAllocationRow {
   'diplomacy_progress': number;
   'industry_pct': number;
   'industry_progress': number;
+  'locked_categories': string | null;
   'planetology_pct': number;
   'planetology_progress': number;
   'player_id': number;
+  'research_focus': string;
   'research_pct': number;
   'research_progress': number;
 }

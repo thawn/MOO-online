@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { Tech, TechCategory, ApiResearchState } from '@mooo/shared';
-  import { validateAllocation } from '@mooo/shared';
+  import {
+    applyResearchAllocationChange,
+    parseLockedCategories,
+    serializeLockedCategories,
+    transferResearchFocus,
+  } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
 
@@ -11,31 +16,71 @@
     onOpenTechTree = (() => {}) as (category: TechCategory) => void,
   } = $props();
 
+  /** Category labels for display */
+  const CATEGORY_LABELS: Record<TechCategory, string> = {
+    industry: 'Industry',
+    research: 'Research',
+    defense: 'Defense',
+    planetology: 'Planetology',
+    diplomacy: 'Diplomacy',
+  };
+
   let allocation = $state({ ...research.allocation });
-  let saving = $state(false);
+  let focus: TechCategory = $state(research.allocation.focus || 'industry');
+  let locked: Set<TechCategory> = $state(parseLockedCategories(research.allocation.lockedCategories));
   let error = $state('');
 
-  async function handleSave() {
-    if (!validateAllocation(allocation)) {
-      error = 'Allocation percentages must sum to 100';
-      return;
-    }
+  /** Sync local state whenever the research prop updates (e.g. after gameStore.load). */
+  $effect(() => {
+    allocation = { ...research.allocation };
+    focus = research.allocation.focus || 'industry';
+    locked = parseLockedCategories(research.allocation.lockedCategories);
+  });
+
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function saveAllocation() {
     error = '';
-    saving = true;
     try {
       await api.storeResearch({
         currentPlayer,
         allocation,
+        research_focus: focus,
+        locked_categories: serializeLockedCategories(locked),
       });
       await gameStore.load(currentPlayer);
-      onClose();
     } catch (e) {
       error = e instanceof Error ? e.message : 'Failed to save allocation';
-    } finally {
-      saving = false;
     }
   }
 
+  function handleAllocationChange(changedCat: TechCategory, newValue: number) {
+    allocation = applyResearchAllocationChange(allocation, changedCat, newValue, focus, locked);
+    clearTimeout(debounceTimer!);
+    debounceTimer = setTimeout(() => saveAllocation(), 200);
+  }
+
+  function handleFocusClick(newFocus: TechCategory) {
+    if (locked.has(newFocus)) {
+      locked = new Set(locked);
+      locked.delete(newFocus);
+    }
+    allocation = transferResearchFocus(allocation, focus, newFocus);
+    focus = newFocus;
+    clearTimeout(debounceTimer!);
+    debounceTimer = setTimeout(() => saveAllocation(), 200);
+  }
+
+  function handleLockClick(key: TechCategory) {
+    if (key === focus) return;
+    locked = new Set(locked);
+    if (locked.has(key)) {
+      locked.delete(key);
+    } else {
+      locked.add(key);
+    }
+    saveAllocation();
+  }
 
 </script>
 
@@ -62,28 +107,39 @@
       <legend>Research Allocation</legend>
       {#each ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as cat}
         <div class="alloc-row">
-          <label>{cat.charAt(0).toUpperCase() + cat.slice(1)}</label>
+          <button
+            class="focus-label"
+            class:is-focus={focus === cat}
+            onclick={() => handleFocusClick(cat)}
+            title="Click to set as focus (absorbs remainder)"
+          >{CATEGORY_LABELS[cat]}{focus === cat ? '*' : ''}</button>
           <input
             type="range"
             min="0"
             max="100"
             value={allocation[cat as keyof typeof allocation]}
-            oninput={(e: Event) => { allocation[cat as keyof typeof allocation] = Number((e.target as HTMLInputElement).value); error = ''; }}
+            oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value)); error = ''; }}
+            class:locked-track={locked.has(cat)}
           />
-          <span class="pct">{allocation[cat as keyof typeof allocation]}%</span>
+          <span class="pct">{allocation[cat as keyof typeof allocation].toFixed(1)}%</span>
+          <button
+            class="lock-btn"
+            class:is-locked={locked.has(cat)}
+            class:hidden={focus === cat}
+            onclick={() => handleLockClick(cat)}
+            title={locked.has(cat) ? 'Unlock slider' : 'Lock slider'}
+            aria-label={locked.has(cat) ? `Unlock ${CATEGORY_LABELS[cat]}` : `Lock ${CATEGORY_LABELS[cat]}`}
+            aria-pressed={locked.has(cat)}
+          >{locked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
         </div>
       {/each}
     </fieldset>
-
-    {#if Math.abs((Object.values(allocation) as number[]).reduce((a, b) => a + b, 0) - 100) > 0.01}
-      <div class="alloc-warning">Allocation must sum to 100%</div>
-    {/if}
 
     <div class="active-techs">
       <h3>Active Research</h3>
       {#each ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as cat}
         <div class="tech-row">
-          <span class="cat-label">{cat.charAt(0).toUpperCase() + cat.slice(1)}</span>
+          <span class="cat-label">{CATEGORY_LABELS[cat]}</span>
           <div class="tech-info">
             {#if research.currentTechs[cat as keyof typeof research.currentTechs]}
               <span class="tech-name">{research.currentTechs[cat as keyof typeof research.currentTechs]!.name}</span>
@@ -108,14 +164,7 @@
     </div>
 
     <div class="modal-actions">
-      <button onclick={onClose} disabled={saving}>Close</button>
-      <button
-        class="primary"
-        onclick={handleSave}
-        disabled={saving}
-      >
-        Save Allocation
-      </button>
+      <button onclick={onClose}>Close</button>
     </div>
   </div>
 </div>
@@ -189,34 +238,70 @@
   }
 
   .alloc-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: 90px 1fr 44px 18px;
     align-items: center;
     gap: 0.5rem;
     margin-bottom: 0.25rem;
+    font-size: 0.8rem;
   }
 
-  .alloc-row label {
-    min-width: 90px;
+  .focus-label {
+    background: none;
+    border: none;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
     font-size: 0.8rem;
+    padding: 0;
+    text-align: left;
+  }
+
+  .focus-label:hover {
     color: #c9d1d9;
   }
 
-  .alloc-row input[type="range"] {
-    flex: 1;
-    height: 4px;
+  .focus-label.is-focus {
+    color: #58a6ff;
   }
 
-  .alloc-row .pct {
-    min-width: 36px;
+  input[type="range"] {
+    flex: 1;
+    height: 4px;
+    accent-color: #58a6ff;
+  }
+
+  input[type="range"].locked-track {
+    accent-color: #8b949e;
+  }
+
+  .pct {
     text-align: right;
     font-size: 0.8rem;
     color: #58a6ff;
   }
 
-  .alloc-warning {
-    color: #d29922;
+  .lock-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
     font-size: 0.75rem;
-    margin-bottom: 0.5rem;
+    padding: 0;
+    line-height: 1;
+    opacity: 0.4;
+  }
+
+  .lock-btn:hover {
+    opacity: 0.8;
+  }
+
+  .lock-btn.is-locked {
+    opacity: 1;
+  }
+
+  .lock-btn.hidden {
+    visibility: hidden;
+    pointer-events: none;
   }
 
   .active-techs {
@@ -233,7 +318,7 @@
   }
 
   .cat-label {
-    min-width: 95px;
+    min-width: 90px;
     font-size: 0.75rem;
     color: #8b949e;
   }
@@ -294,12 +379,6 @@
     font-size: 0.75rem;
     cursor: pointer;
     font-family: inherit;
-  }
-
-  button.primary {
-    background: #1f6feb;
-    border-color: #1f6feb;
-    color: #fff;
   }
 
   button:disabled {

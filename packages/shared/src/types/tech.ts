@@ -19,6 +19,10 @@ export interface PlayerResearchAllocation {
   defense: number;
   planetology: number;
   diplomacy: number;
+  /** Focus category — absorbs remainder when other sliders change. */
+  focus: TechCategory;
+  /** Comma-separated locked category names (same format as planet lockedSliders). */
+  lockedCategories: string;
 }
 
 export interface PlayerResearchProgress {
