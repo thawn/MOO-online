@@ -15,7 +15,7 @@ import { defineConfig, devices } from '@playwright/test';
  *  - E2E_LOG_LEVEL=ignore   (default) — forward stdout/stderr to terminal
  *  - E2E_LOG_LEVEL=pipe — silence all web server output
  */
-const logLevel: 'ignore' | 'pipe' = (process.env.E2E_LOG_LEVEL ?? 'pipe') as 'pipe' | 'ignore';
+const logLevel: 'ignore' | 'pipe' = (process.env.E2E_LOG_LEVEL ?? 'ignore') as 'ignore' | 'pipe';
 
 export default defineConfig({
   testDir: './tests',

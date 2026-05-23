@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
  */
 export default async function globalSetup() {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const e2eDbPath = path.resolve(__dirname, '../server/mooo-e2e.db');
+  // The server's cwd is the repo root (../../ from e2e package), and
+  // SQLITE_FILE=mooo-e2e.db is relative, so the DB ends up at the repo root.
+  const e2eDbPath = path.resolve(__dirname, '../../mooo-e2e.db');
   try {
     fs.unlinkSync(e2eDbPath);
   } catch {
