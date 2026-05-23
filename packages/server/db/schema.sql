@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS species (
   optimal_env TEXT NOT NULL DEFAULT 'terran',
   gdp DOUBLE NOT NULL DEFAULT 1,
   research DOUBLE NOT NULL DEFAULT 1,
+  research_per_capita DOUBLE NOT NULL DEFAULT 1,
   industry_per_capita DOUBLE NOT NULL DEFAULT 10,
   pop_growth DOUBLE NOT NULL DEFAULT 0.07,
   waste DOUBLE NOT NULL DEFAULT 1,
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS players (
   optimal_env TEXT NOT NULL DEFAULT 'terran',
   gdp DOUBLE NOT NULL DEFAULT 1,
   research DOUBLE NOT NULL DEFAULT 1,
+  research_per_capita DOUBLE NOT NULL DEFAULT 1,
   industry_per_capita DOUBLE NOT NULL DEFAULT 10,
   pop_growth DOUBLE NOT NULL DEFAULT 0.07,
   waste DOUBLE NOT NULL DEFAULT 1,
@@ -249,8 +251,8 @@ CREATE TABLE IF NOT EXISTS ship_build_queue (
 );
 
 -- ── Add detection columns to species and players ──────────────────────────────
-INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range, ftl_speed, max_ship_range) VALUES
-  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01, 0.01, 0.1);
+INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range, ftl_speed, max_ship_range) VALUES
+  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01, 0.01, 0.1);
 
 INSERT IGNORE INTO planet_sizes (size, population) VALUES
   ('tiny', 6),

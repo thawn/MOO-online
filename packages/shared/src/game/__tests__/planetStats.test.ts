@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePlanetStats, computeMinEcoPct } from '../planetStats.js';
+import { calculatePlanetStats, calculateResearchOutput, computeMinEcoPct } from '../planetStats.js';
 import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet, player } from './fixtures.js';
 
 describe('calculatePlanetStats', () => {
@@ -134,6 +134,86 @@ describe('calculatePlanetStats', () => {
       expect(stats.bonus.industry).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
     });
+  });
+});
+
+// ── calculateResearchOutput ──────────────────────────────────────────────────
+
+describe('calculateResearchOutput', () => {
+  it('returns 0 when researchResources is 0', () => {
+    const p = planet({ researchResources: 0, industryResources: 100 });
+    expect(calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS)).toBe(0);
+  });
+
+  it('scales with population', () => {
+    const pLow = planet({ population: 2, researchResources: 100, industryResources: 0 });
+    const pHIGH = planet({ population: 10, researchResources: 100, industryResources: 0 });
+    const rLow = calculateResearchOutput(pLow, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const rHIGH = calculateResearchOutput(pHIGH, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(rHIGH).toBeCloseTo(rLow * 5);
+  });
+
+  it('returns 0 when population is 0', () => {
+    const p = planet({ population: 0, researchResources: 100 });
+    expect(calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS)).toBe(0);
+  });
+
+  it('scales with research_per_capita', () => {
+    const p = planet({ researchResources: 100, industryResources: 0 });
+    const pl1 = player({ research_per_capita: 1 });
+    const pl2 = player({ research_per_capita: 2 });
+    const r1 = calculateResearchOutput(p, pl1, DEFAULT_PLANET_SPECIALS);
+    const r2 = calculateResearchOutput(p, pl2, DEFAULT_PLANET_SPECIALS);
+    expect(r2).toBeCloseTo(r1 * 2);
+  });
+
+  it('scales with tech bonus on research_per_capita', () => {
+    const p = planet({ researchResources: 100, industryResources: 0 });
+    const techBonuses = { research_per_capita: 1.5 };
+    const rBase = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const rBonus = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, techBonuses);
+    expect(rBonus).toBeCloseTo(rBase * 1.5);
+  });
+
+  it('scales with species research bonus', () => {
+    const p = planet({ researchResources: 100, industryResources: 0 });
+    const pl = player({ research: 2 });
+    const r = calculateResearchOutput(p, pl, DEFAULT_PLANET_SPECIALS);
+    const rBase = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(r).toBeCloseTo(rBase * 2);
+  });
+
+  it('scales with research tech bonus', () => {
+    const p = planet({ researchResources: 100, industryResources: 0 });
+    const techBonuses = { research: 1.25 };
+    const rBase = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const rBonus = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, techBonuses);
+    expect(rBonus).toBeCloseTo(rBase * 1.25);
+  });
+
+  it('is unaffected by industry level', () => {
+    const pLow = planet({ researchResources: 100, industry: 0, industryResources: 0 });
+    const pHIGH = planet({ researchResources: 100, industry: 100, industryResources: 0 });
+    const rLow = calculateResearchOutput(pLow, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const rHIGH = calculateResearchOutput(pHIGH, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(rLow).toBeCloseTo(rHIGH);
+  });
+
+  it('applies planet special research bonus (artifacts)', () => {
+    const p = planet({ special: 'artifacts', researchResources: 100, industryResources: 0 });
+    const r = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const rBase = calculateResearchOutput(planet({ researchResources: 100, industryResources: 0 }), BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(r).toBeCloseTo(rBase * 2);
+  });
+
+  it('applies combined bonus: research_per_capita * research * special', () => {
+    const p = planet({ special: 'artifacts', researchResources: 100, population: 5, industryResources: 0 });
+    const pl = player({ research_per_capita: 2, research: 1.5 });
+    const techBonuses = { research: 1.25 };
+    const r = calculateResearchOutput(p, pl, DEFAULT_PLANET_SPECIALS, techBonuses);
+    // research_resources(1.0) * pop(5) * research_per_capita(2) * tech_research_per_capita(1)
+    // * player.research(1.5) * tech_research(1.25) * artifacts(2) = 1 * 5 * 2 * 1 * 1.5 * 1.25 * 2 = 37.5
+    expect(r).toBeCloseTo(37.5);
   });
 });
 

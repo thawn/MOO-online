@@ -65,6 +65,7 @@ export interface PlayersRow {
   'optimal_env': string;
   'pop_growth': number;
   'research': number;
+  'research_per_capita': number;
   'research_points': number;
   'ship_detection_range': number;
   'species': string | null;
@@ -137,6 +138,7 @@ export interface SpeciesRow {
   'planet_start_pop': number;
   'pop_growth': number;
   'research': number;
+  'research_per_capita': number;
   'ship_detection_range': number;
   'waste': number;
   'waste_cost': number;

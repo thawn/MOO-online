@@ -54,7 +54,29 @@ export function calculatePlanetStats(
 }
 
 /**
- * Returns the minimum eco slider percentage (0–100) required to avoid
+ * Calculate the research output for a single planet this turn.
+ * Research scales by population and research_per_capita (not by GDP/industry).
+ *
+ * Formula:
+ *   researchOutput = (researchResources / 100) * population * effectiveResearchPerCapita * bonus.research
+ *
+ * This is the single source of truth for research output computation. Both the
+ * turn simulation (applyTurnToPlanet) and the game state response display use this.
+ */
+export function calculateResearchOutput(
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
+): number {
+  const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
+  const techBonus = (col: string) => techBonuses?.[col] ?? 1;
+  const effectiveResearchPerCapita = player.research_per_capita * techBonus('research_per_capita');
+  return (planet.researchResources / 100) * planet.population * effectiveResearchPerCapita * stats.bonus.research;
+}
+
+/**
+ * Returns the minimum eco slider percentage (0-100) required to avoid
  * accumulating pollution this turn.  Returns 0 when current_gdp is 0.
  */
 export function computeMinEcoPct(stats: PlanetStats): number {
