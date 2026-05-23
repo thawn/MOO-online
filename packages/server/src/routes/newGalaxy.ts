@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { generateGalaxy } from '../galaxy/generator.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { isValidGalaxyAge } from '../galaxy/galaxyHelpers.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
@@ -64,7 +65,9 @@ export async function newGalaxyRoute(app: FastifyInstance) {
 
     const firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
 
-    // Initialize research allocation for all players
+    // Initialize research allocation for all players (clean old research state first)
+    await PlayerResearchAllocationRepo.deleteAll();
+    await PlayerTechsRepo.deleteAll();
     const allPlayers = await PlayersRepo.getAll();
     for (const pid of allPlayers) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);

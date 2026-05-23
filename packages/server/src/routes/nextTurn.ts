@@ -58,7 +58,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const { planets: updatedPlanets, production } = applyTurnForPlayer(planets, player, planetSpecials, techBonuses);
       await PlanetsRepo.updateMany(updatedPlanets);
 
-      // Persist research points
+       // Persist research points & process tech completion
       if (production.research > 0) {
         // Apply research tech bonuses to the raw research output
         const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
@@ -73,12 +73,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
           [effectiveResearch, player.id],
         );
 
-        // Process tech progress for this player
+        // Process tech completion: use total pool points against active tech cost
         await PlayerResearchAllocationRepo.ensureExists(player.id);
         const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
         const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
+        const playerRow = await PlayersRepo.getById(player.id);
+        if (!playerRow) continue;
 
-        const prereqMap = await TechRepo.getPrerequisites();
+        let pointsRemaining = playerRow.research_points;
         const cats = ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as TechCategory[];
 
         for (const cat of cats) {
@@ -89,14 +91,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
           if (!tech) continue;
 
           const catPct = allocation[cat] / 100;
-          const allocatedResearch = effectiveResearch * catPct;
+          const catShare = effectiveResearch * catPct;
 
-          // Check if research completes this tech
-          const playerRow = await PlayersRepo.getById(player.id);
-          if (!playerRow) continue;
-
-          const newPoints = playerRow.research_points + allocatedResearch;
-          if (newPoints >= tech.cost) {
+          if (pointsRemaining >= tech.cost) {
+            pointsRemaining -= tech.cost;
             // Apply tech effects by operation
             switch (tech.operation) {
               case 'set': {
@@ -119,12 +117,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
             // Mark as researched
             await PlayerTechsRepo.addTech(player.id, techId);
 
-            // Deduct cost from research points (add remaining back)
-            await pool.execute(
-              'UPDATE players SET research_points = research_points - ? WHERE id = ?',
-              [tech.cost, player.id],
-            );
-
             // Clear current tech for this category
             const cfg = CATEGORY_CONFIG[cat];
             await pool.execute(
@@ -132,6 +124,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
               [player.id],
             );
           }
+        }
+
+        // Persist remaining points after deductions
+        if (pointsRemaining !== playerRow.research_points) {
+          await pool.execute(
+            'UPDATE players SET research_points = ? WHERE id = ?',
+            [pointsRemaining, player.id],
+          );
         }
       }
     }
