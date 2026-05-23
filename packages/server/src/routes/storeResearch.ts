@@ -20,7 +20,7 @@ export async function storeResearchRoute(app: FastifyInstance) {
 
     // Update allocation percentages
     if (allocation && typeof allocation === 'object') {
-      const categories = ['industry', 'research', 'defense', 'planetology', 'diplomacy'];
+      const categories = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
       for (const cat of categories) {
         const val = allocation[cat];
         if (typeof val === 'number') {

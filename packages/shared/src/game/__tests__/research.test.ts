@@ -152,21 +152,21 @@ describe('computeVisibleTechIds', () => {
 
 describe('validateAllocation', () => {
   it('accepts valid allocation', () => {
-    expect(validateAllocation({ industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20 })).toBe(true);
+    expect(validateAllocation({ industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20 })).toBe(true);
   });
 
   it('rejects allocation not summing to 100', () => {
-    expect(validateAllocation({ industry: 100, research: 0, defense: 0, planetology: 0, diplomacy: 0 })).toBe(true);
+    expect(validateAllocation({ industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 })).toBe(true);
   });
 
   it('rejects allocation summing to 110', () => {
-    expect(validateAllocation({ industry: 50, research: 30, defense: 10, planetology: 10, diplomacy: 10 })).toBe(false);
+    expect(validateAllocation({ industry: 50, research: 30, defense: 10, planetology: 10, propulsion: 10 })).toBe(false);
   });
 });
 
 describe('applyResearchAllocationChange', () => {
   const baseAlloc: PlayerResearchAllocation = {
-    industry: 100, research: 0, defense: 0, planetology: 0, diplomacy: 0,
+    industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0,
     focus: 'industry', lockedCategories: '',
   };
 
@@ -182,7 +182,7 @@ describe('applyResearchAllocationChange', () => {
     expect(result.industry).toBe(70);
     expect(result.defense).toBe(0);
     expect(result.planetology).toBe(0);
-    expect(result.diplomacy).toBe(0);
+    expect(result.propulsion).toBe(0);
   });
 
   it('clamps changed key to not exceed 100 minus fixed sum', () => {
@@ -199,7 +199,7 @@ describe('applyResearchAllocationChange', () => {
 
   it('distributes delta equally among unlocked others when focus slider is moved', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20,
+      industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20,
       focus: 'industry', lockedCategories: '',
     };
     const result = applyResearchAllocationChange(
@@ -214,12 +214,12 @@ describe('applyResearchAllocationChange', () => {
     expect(result.research).toBe(5);
     expect(result.defense).toBe(5);
     expect(result.planetology).toBe(5);
-    expect(result.diplomacy).toBe(5);
+    expect(result.propulsion).toBe(5);
   });
 
   it('respects locked categories', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20,
+      industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20,
       focus: 'industry', lockedCategories: '',
     };
     const result = applyResearchAllocationChange(
@@ -234,7 +234,7 @@ describe('applyResearchAllocationChange', () => {
     // remaining = 0 / 3 others, each decreases by 20 to 0
     expect(result.research).toBeCloseTo(0, 0);
     expect(result.planetology).toBeCloseTo(0, 0);
-    expect(result.diplomacy).toBeCloseTo(0, 0);
+    expect(result.propulsion).toBeCloseTo(0, 0);
   });
 
   it('preserves focus and lockedCategories fields', () => {
@@ -253,7 +253,7 @@ describe('applyResearchAllocationChange', () => {
 describe('transferResearchFocus', () => {
   it('transfers old focus value to new focus', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 50, research: 30, defense: 10, planetology: 5, diplomacy: 5,
+      industry: 50, research: 30, defense: 10, planetology: 5, propulsion: 5,
       focus: 'industry', lockedCategories: '',
     };
     const result = transferResearchFocus(alloc, 'industry', 'research');
@@ -261,13 +261,13 @@ describe('transferResearchFocus', () => {
     expect(result.research).toBe(80);
     expect(result.defense).toBe(10);
     expect(result.planetology).toBe(5);
-    expect(result.diplomacy).toBe(5);
+    expect(result.propulsion).toBe(5);
     expect(result.focus).toBe('industry');
   });
 
   it('is a no-op when old and new focus are the same', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 50, research: 30, defense: 10, planetology: 5, diplomacy: 5,
+      industry: 50, research: 30, defense: 10, planetology: 5, propulsion: 5,
       focus: 'industry', lockedCategories: '',
     };
     const result = transferResearchFocus(alloc, 'industry', 'industry');
@@ -307,13 +307,13 @@ describe('parseLockedCategories / serializeLockedCategories', () => {
 describe('ensureAllocationSum', () => {
   it('throws when sum is not 100', () => {
     expect(() => ensureAllocationSum(
-      { industry: 50, research: 40, defense: 10, planetology: 10, diplomacy: 10, focus: 'industry', lockedCategories: '' }
+      { industry: 50, research: 40, defense: 10, planetology: 10, propulsion: 10, focus: 'industry', lockedCategories: '' }
     )).toThrow();
   });
 
   it('accepts sum of 100', () => {
     expect(() => ensureAllocationSum(
-      { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20, focus: 'industry', lockedCategories: '' }
+      { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }
     )).not.toThrow();
   });
 });

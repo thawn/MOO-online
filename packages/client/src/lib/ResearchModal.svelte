@@ -22,7 +22,7 @@
     research: 'Research',
     defense: 'Defense',
     planetology: 'Planetology',
-    diplomacy: 'Diplomacy',
+    propulsion: 'Propulsion',
   };
 
   let allocation = $state({ ...research.allocation });
@@ -105,7 +105,7 @@
 
     <fieldset class="allocation">
       <legend>Research Allocation</legend>
-      {#each ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as cat}
+      {#each ['industry', 'research', 'defense', 'planetology', 'propulsion'] as cat}
         <div class="alloc-row">
           <button
             class="focus-label"
@@ -137,7 +137,7 @@
 
     <div class="active-techs">
       <h3>Active Research</h3>
-      {#each ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as cat}
+      {#each ['industry', 'research', 'defense', 'planetology', 'propulsion'] as cat}
         <div class="tech-row">
           <span class="cat-label">{CATEGORY_LABELS[cat]}</span>
           <div class="tech-info">

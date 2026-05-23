@@ -78,7 +78,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
          const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
          const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
          const completedTechNames: string[] = [];
-         const cats = ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as TechCategory[];
+          const cats = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as TechCategory[];
 
          for (const cat of cats) {
            const techId = currentTechIds[cat];

@@ -17,9 +17,7 @@
   const categoryTechs: TechWithPrereqs[] = visibleTechs.filter((t: TechWithPrereqs) => t.category === category);
 
   // Compute tech levels for grouping
-  const levels = $derived([1, 2, 3].filter((lvl) =>
-    categoryTechs.some((t: TechWithPrereqs) => t.level === lvl)
-  ));
+  const levels = $derived(Array.from(new Set(categoryTechs.map((t: TechWithPrereqs) => t.level))).sort((a, b) => a - b));
 
   const techMap = new Map(visibleTechs.map((t: TechWithPrereqs) => [t.id, t]));
 
@@ -58,7 +56,7 @@
     research: '#58a6ff',
     defense: '#f85149',
     planetology: '#3fb950',
-    diplomacy: '#a371f7',
+    propulsion: '#a371f7',
   };
 </script>
 

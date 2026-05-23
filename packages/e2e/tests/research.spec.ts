@@ -35,7 +35,7 @@ test.describe('POST /api/store_research', () => {
     const res = await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: playerId,
-        allocation: { industry: 50, research: 30, defense: 10, planetology: 5, diplomacy: 5 },
+        allocation: { industry: 50, research: 30, defense: 10, planetology: 5, propulsion: 5 },
       },
     });
     expect(res.status()).toBe(200);
@@ -47,7 +47,7 @@ test.describe('POST /api/store_research', () => {
     expect(alloc.research).toBe(30);
     expect(alloc.defense).toBe(10);
     expect(alloc.planetology).toBe(5);
-    expect(alloc.diplomacy).toBe(5);
+    expect(alloc.propulsion).toBe(5);
     // Focus should be preserved from defaults
     const allocFull = (researchFromStore as Record<string, unknown>).allocation as Record<string, unknown>;
     expect(allocFull.focus).toBe('industry');
@@ -57,7 +57,7 @@ test.describe('POST /api/store_research', () => {
   test('selects a level-1 tech with no prerequisites', async ({ request }) => {
     // Ensure allocation row exists first
     await request.post(`${API}/api/store_research`, {
-      data: { currentPlayer: playerId, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20 } },
+      data: { currentPlayer: playerId, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20 } },
     });
 
     const res = await request.post(`${API}/api/store_research`, {
@@ -102,7 +102,7 @@ test.describe('POST /api/store_research', () => {
     await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: pid,
-        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, diplomacy: 0 },
+        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       },
     });
 
@@ -162,10 +162,10 @@ test.describe('Research state in game data', () => {
     expect(alloc.research).toBe(20);
     expect(alloc.defense).toBe(20);
     expect(alloc.planetology).toBe(20);
-    expect(alloc.diplomacy).toBe(20);
+    expect(alloc.propulsion).toBe(20);
 
     const currentTechs = (research as Record<string, unknown>).currentTechs as Record<string, unknown>;
-    for (const cat of ['industry', 'research', 'defense', 'planetology', 'diplomacy']) {
+    for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
       expect((currentTechs as Record<string, unknown>)[cat]).toBeNull();
     }
 
@@ -180,7 +180,7 @@ test.describe('Research state in game data', () => {
     expect(level1Categories).toContain('research');
     expect(level1Categories).toContain('defense');
     expect(level1Categories).toContain('planetology');
-    expect(level1Categories).toContain('diplomacy');
+    expect(level1Categories).toContain('propulsion');
   });
 
   test('research points accumulate after ending turns', async ({ request }) => {
@@ -232,7 +232,7 @@ test.describe('Research state in game data', () => {
     await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: playerId,
-        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, diplomacy: 0 },
+        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         category: 'industry',
         tech_id: 1,
       },
@@ -279,7 +279,7 @@ test.describe('Research state in game data', () => {
     await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: playerId,
-        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, diplomacy: 0 },
+        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         category: 'industry',
         tech_id: 6, // GDP Efficiency, cost=40
       },
@@ -347,7 +347,7 @@ test.describe('Research UI', () => {
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     // Default: all 20. Focus is industry (row 0). Move research slider (row 1) to 30.
-    // fixedSum = defense(20) + planetology(20) + diplomacy(20) = 60.
+    // fixedSum = defense(20) + planetology(20) + propulsion(20) = 60.
     // research clamped = min(30, 100-60) = 30.
     // industry (focus) = 100 - 30 - 60 = 10.
     const allocFieldset = dialog.locator('fieldset.allocation');
@@ -434,7 +434,7 @@ test.describe('Research UI', () => {
     await expect(allocFieldset.locator('.pct').nth(0)).toHaveText('10.0%');
     // Planetology should still be 20.0% (locked)
     await expect(allocFieldset.locator('.pct').nth(3)).toHaveText('20.0%');
-    // Remaining 70 should be split among 3 unlocked: research=23.3, defense=23.3, diplomacy=23.3
+    // Remaining 70 should be split among 3 unlocked: research=23.3, defense=23.3, propulsion=23.3
     const researchPct = allocFieldset.locator('.pct').nth(1);
     await expect(researchPct).toHaveText('23.3%');
   });
@@ -562,7 +562,7 @@ test.describe('Research completion toasts & auto-open', () => {
     await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: playerId,
-        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, diplomacy: 0 },
+        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         category: 'industry',
         tech_id: 1,
       },
@@ -613,7 +613,7 @@ test.describe('Research completion toasts & auto-open', () => {
     await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: playerId,
-        allocation: { industry: 10, research: 20, defense: 20, planetology: 25, diplomacy: 25 },
+        allocation: { industry: 10, research: 20, defense: 20, planetology: 25, propulsion: 25 },
         category: 'industry',
         tech_id: 1,
       },
@@ -680,7 +680,7 @@ test.describe('Research completion toasts & auto-open', () => {
     await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: playerId,
-        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, diplomacy: 0 },
+        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         category: 'industry',
         tech_id: 1,
       },
@@ -733,7 +733,7 @@ test.describe('Research completion toasts & auto-open', () => {
     await request.post(`${API}/api/store_research`, {
       data: {
         currentPlayer: playerId,
-        allocation: { industry: 10, research: 20, defense: 20, planetology: 25, diplomacy: 25 },
+        allocation: { industry: 10, research: 20, defense: 20, planetology: 25, propulsion: 25 },
         category: 'industry',
         tech_id: 1,
       },
