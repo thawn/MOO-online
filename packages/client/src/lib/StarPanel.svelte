@@ -22,9 +22,9 @@
   <div class="star-header">
     <ImageWithFallback
       className="star-image"
-      src="/images/stars/{star.type}.jpg"
+      src="/images/stars/{star.type}.png"
       alt="{star.type} star"
-      fallback="/images/stars/yellow.jpg"
+      fallback="/images/stars/yellow.png"
     />
     <div class="star-details">
       <h2 class="star-name">{star.name}</h2>

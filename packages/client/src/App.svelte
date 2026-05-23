@@ -433,9 +433,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
           <div class="star-tab" onclick={() => handleSelectStar(selectedStarData.id)}>
             <ImageWithFallback
               className="star-image star-image-tab"
-              src="/images/stars/{selectedStarData.type}.jpg"
+              src="/images/stars/{selectedStarData.type}.png"
               alt="{selectedStarData.type} star"
-              fallback="/images/stars/yellow.jpg"
+              fallback="/images/stars/yellow.png"
             />
             <div class="tab-label">
               <span class="tab-name"><InlineRename value={selectedStarData.name ?? ''} onSave={(n) => { if (selectedStarData) queueStarUpdate(selectedStarData.id, 'name', n); }} /></span>
