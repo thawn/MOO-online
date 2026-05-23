@@ -69,6 +69,7 @@ export interface PlayersRow {
   'research_points': number;
   'ship_detection_range': number;
   'species': string | null;
+  'turn': number;
   'waste': number;
   'waste_cost': number;
 }

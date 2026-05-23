@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS players (
   empire_focus TEXT NOT NULL DEFAULT 'shipResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
-  research_points DOUBLE NOT NULL DEFAULT 0
+  research_points DOUBLE NOT NULL DEFAULT 0,
+  turn INT NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS tech (

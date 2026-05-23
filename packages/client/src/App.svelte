@@ -17,6 +17,7 @@
     queueStarUpdate,
     queuePlanetUpdate,
     ownShips,
+    turn,
     detectedShips,
     spottedShips,
   } from './stores/gameStore.js';
@@ -397,7 +398,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
-          End Turn
+          End Turn (Turn {$turn})
         </button>
       </div>
     </div>

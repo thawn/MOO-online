@@ -160,6 +160,7 @@ export async function buildGameStateResponse(
 
   return {
     message: 'success',
+    turn: currentPlayer.turn,
     stars,
     planets: {
       owned: ownedWithStats,

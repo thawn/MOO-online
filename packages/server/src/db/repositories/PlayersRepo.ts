@@ -30,7 +30,7 @@ export const PlayersRepo = {
       `SELECT id, name, color, species, homeworld_name, optimal_env,
                 gdp, research, research_per_capita, industry_per_capita, pop_growth, waste,
                 additional_pop_cost, industry_cost, waste_cost, defense_cost,
-                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range, colonizable_env, research_points
+                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range, colonizable_env, research_points, turn
          FROM players`,
     );
     return rows.map((row) => {
@@ -47,7 +47,7 @@ export const PlayersRepo = {
       `SELECT id, name, color, species, homeworld_name, optimal_env,
                 gdp, research, research_per_capita, industry_per_capita, pop_growth, waste,
                 additional_pop_cost, industry_cost, waste_cost, defense_cost,
-                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range, colonizable_env, research_points
+                detection_range, ship_detection_range, empire_focus, can_redirect_ships, ftl_speed, max_ship_range, colonizable_env, research_points, turn
          FROM players WHERE id = ?`,
       [id],
     );
