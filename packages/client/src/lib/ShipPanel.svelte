@@ -4,7 +4,8 @@
   import type { SliderKey } from '@mooo/shared';
   import { untrack } from 'svelte';
   import { api } from '../api/client.js';
-  import { gameStore, currentPlayerId } from '../stores/gameStore.js';
+  import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
+  import InlineRename from './InlineRename.svelte';
 
   let {
     ships,
@@ -350,7 +351,7 @@
       {@const isMoving = movingShipId === ship.id}
       <div class="ship-row" class:moving={isMoving} class:selected={selectedShipId === ship.id}>
         <div class="ship-info">
-          <span class="ship-name">{ship.name}</span>
+          <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}</span>
           <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
         </div>
         <div class="ship-hp">
@@ -418,7 +419,7 @@
               }}
               title="Click to expand ship details"
             >
-              <span class="ship-name">{ship.name} <span class="expand-icon">{isExpanded ? '▴' : '▾'}</span></span>
+              <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if} <span class="expand-icon">{isExpanded ? '▴' : '▾'}</span></span>
               <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
             </div>
             <div class="ship-hp">

@@ -12,10 +12,10 @@ import { defineConfig, devices } from '@playwright/test';
  *    never corrupt a developer's local mooo.db.
  *
  * Web server log visibility:
- *  - E2E_LOG_LEVEL=pipe   (default) — forward stdout/stderr to terminal
- *  - E2E_LOG_LEVEL=ignore — silence all web server output
+ *  - E2E_LOG_LEVEL=ignore   (default) — forward stdout/stderr to terminal
+ *  - E2E_LOG_LEVEL=pipe — silence all web server output
  */
-const logLevel: 'pipe' | 'ignore' = (process.env.E2E_LOG_LEVEL ?? 'pipe') as 'pipe' | 'ignore';
+const logLevel: 'ignore' | 'pipe' = (process.env.E2E_LOG_LEVEL ?? 'pipe') as 'pipe' | 'ignore';
 
 export default defineConfig({
   testDir: './tests',
@@ -23,8 +23,8 @@ export default defineConfig({
   workers: 1,
   // Retry once on CI to tolerate flaky startup timing.
   retries: process.env.CI ? 1 : 0,
-  // Generous timeout: server + vite cold-start can be slow.
-  timeout: 30_000,
+  // Short timeout for fast feedback on test failures.
+  timeout: 10_000,
   // Remove stale E2E SQLite DB before test run so schema changes take effect.
   globalSetup: ['./global-setup.ts'],
 

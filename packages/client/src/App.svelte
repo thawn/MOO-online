@@ -14,21 +14,24 @@
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
+    queueStarUpdate,
+    queuePlanetUpdate,
     ownShips,
     detectedShips,
     spottedShips,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
-  import StarPanel from './lib/StarPanel.svelte';
+
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
+  import InlineRename from './lib/InlineRename.svelte';
   import Toast from './lib/Toast.svelte';
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, getPlanetSizeClass } from '@mooo/shared';
+  import { designHasColonyBase, getPlanetSizeClass, calculatePlanetStats } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -314,7 +317,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
 
   // Planets in the currently selected star system
   const starPlanets = $derived(selectedStar !== null
-    ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
+    ? [...$ownedPlanets, ...$exploredPlanets]
+        .filter((p) => p.star_id === selectedStar)
+        .sort((a, b) => a.id - b.id)
     : []);
 
   // Selected star object
@@ -354,6 +359,16 @@ import ResearchModal from './lib/ResearchModal.svelte';
     selectedPlanet !== null && $currentPlayerData !== null
       ? $currentPlayerData.colonizable_env.includes(selectedPlanet.environment)
       : false
+  );
+
+  /** Map player id -> empire color */
+  const playerColors = $derived(
+    (() => {
+      const map: Record<number, string> = {};
+      if ($currentPlayerData) map[$currentPlayerData.id] = $currentPlayerData.color;
+      for (const opp of $opponents) map[opp.id] = opp.color;
+      return map;
+    })()
   );
 
   $effect(() => {
@@ -417,101 +432,120 @@ import ResearchModal from './lib/ResearchModal.svelte';
 
       <aside class="sidebar">
         {#if selectedStarData !== null}
-          <StarPanel
-            star={selectedStarData}
-            starTypeConfig={$gameConfig.starTypes}
-            isExplored={starPlanets.length > 0}
-          />
+          <div class="star-tab" onclick={() => handleSelectStar(selectedStarData.id)}>
+            <ImageWithFallback
+              className="star-image star-image-tab"
+              src="/images/stars/{selectedStarData.type}.png"
+              alt="{selectedStarData.type} star"
+              fallback="/images/stars/yellow.png"
+            />
+            <div class="tab-label">
+              <span class="tab-name"><InlineRename value={selectedStarData.name ?? ''} onSave={(n) => { if (selectedStarData) queueStarUpdate(selectedStarData.id, 'name', n); }} /></span>
+              <span class="tab-type">{selectedStarData.type.replace("-", " ")}</span>
+            </div>
+          </div>
         {/if}
 
         {#if selectedStar !== null && starPlanets.length > 0}
-          <!-- Planet tabs -->
-          <div class="planet-tabs">
+          <div class="planet-entries">
             {#each starPlanets as p (p.id)}
-              <button
-                class="planet-tab"
-                class:active={selectedPlanet?.id === p.id}
-                onclick={() => handleSelectPlanet(p)}
-              >
-                {p.name}
-              </button>
+              {@const pOwnerColor = playerColors[p.owner_id ?? -1] ?? '#8b949e'}
+              {@const isActive = selectedPlanet?.id === p.id}
+              {@const pStats = $currentPlayerData ? calculatePlanetStats(p, $currentPlayerData, $gameConfig.planetSpecials) : null}
+              <div class="planet-entry" class:active={isActive} style="border-left-color: {pOwnerColor}"
+                   onclick={() => handleSelectPlanet(p)}>
+                <div class="planet-entry-header">
+                  <ImageWithFallback
+                     className="planet-image {getPlanetSizeClass(p.size)}"
+                    src="/images/planets/{p.environment}.jpg"
+                    alt="{p.environment} {p.size} planet"
+                    fallback="/images/planets/terran.jpg"
+                  />
+                  <div class="planet-entry-info">
+                    <span class="planet-entry-name">{#if p.owner_id === $currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()}>{p.name}</span>{/if}</span>
+                    <div class="planet-entry-meta">
+                      <span class="tag">{p.size}</span>
+                      <span class="tag">{p.environment}</span>
+                      {#if p.special !== 'none'}
+                        {#each p.special.split(',').map((s) => s.trim()) as sp}
+                          <span class="tag special" title={$gameConfig.planetSpecials.find((si) => si.special === sp)?.description ?? sp}>{sp}</span>
+                        {/each}
+                      {/if}
+                    </div>
+                    <div class="planet-entry-stats">
+                      <span class="mini-stat" title="Population / Max Pop">👤 {p.population.toFixed(1)} / {p.max_pop.toFixed(1)}</span>
+                      <span class="mini-stat" title="Industry">⚙️ {p.industry.toFixed(1)}</span>
+                      <span class="mini-stat" title="Defense">🛡️ {p.defense.toFixed(1)}</span>
+                      <span class="mini-stat" title="GDP">💰 {pStats ? pStats.current_gdp.toFixed(1) : '–'}</span>
+                      {#if p.pollution > 0}
+                        <span class="mini-stat warn" title="Pollution">☢️ {p.pollution.toFixed(2)}</span>
+                      {/if}
+                    </div>
+                  </div>
+                </div>
+                {#if isActive}
+                  {#if p.owner_id === $currentPlayerId && $currentPlayerData}
+                    <div class="planet-detail">
+                      <PlanetPanel
+                        planet={p}
+                        player={$currentPlayerData}
+                        planetSpecials={$gameConfig.planetSpecials}
+                        onsliderchange={(planetId, sliders) => {
+                          livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
+                        }}
+                      />
+                    </div>
+                  {:else}
+                    <div class="planet-detail unowned-detail">
+                      {#if p.max_pop != null}
+                        <p class="unowned-stat">Max Pop: {p.max_pop.toFixed(1)}</p>
+                      {/if}
+                      {#if p.owner_id === null}
+                        <p class="unowned-label">Uncolonized</p>
+                        {#if colonyShipAtStar !== null && isColonizable && selectedPlanet?.id === p.id}
+                          <button
+                            class="primary colonize-btn"
+                            onclick={(e) => { e.stopPropagation(); handleColonize(p.id, colonyShipAtStar!.id); }}
+                            disabled={loading}
+                            title="Use colony ship to colonize this planet"
+                          >
+                            Colonize
+                          </button>
+                        {:else if colonyShipAtStar !== null && !isColonizable && selectedPlanet?.id === p.id}
+                          <p class="unowned-label">Cannot colonize {p.environment} world</p>
+                        {/if}
+                      {:else}
+                        {@const owner = $opponents.find((o) => o.id === p.owner_id)}
+                        <p class="unowned-label">
+                          <span class="owner-dot" style="background: {pOwnerColor}"></span>
+                          {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
+                        </p>
+                      {/if}
+                    </div>
+                  {/if}
+                {/if}
+              </div>
             {/each}
           </div>
 
-          {#if selectedPlanet && $currentPlayerData && selectedPlanet.owner_id === $currentPlayerId}
-            <PlanetPanel
-              planet={selectedPlanet}
-              player={$currentPlayerData}
-              planetSpecials={$gameConfig.planetSpecials}
-              onsliderchange={(planetId, sliders) => {
-                livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
-              }}
-            />
-            {:else if selectedPlanet}
-            <div class="unowned-planet">
-              <h2 class="unowned-planet-name">{selectedPlanet.name}</h2>
-            <div class="unowned-planet-header">
-              <ImageWithFallback
-                className="unowned-planet-image {getPlanetSizeClass(selectedPlanet.size)}"
-                src="/images/planets/{selectedPlanet.environment}.jpg"
-                alt="{selectedPlanet.environment} {selectedPlanet.size} planet"
-                fallback="/images/planets/terran.jpg"
-              />
-                <div class="unowned-planet-meta">
-                  <span class="tag">{selectedPlanet.size}</span>
-                  <span class="tag">{selectedPlanet.environment}</span>
-                  {#if selectedPlanet.special !== 'none'}
-                    {#each selectedPlanet.special.split(',').map((s) => s.trim()) as selSpecial}
-                      {@const selSpecialInfo = $gameConfig.planetSpecials.find((s) => s.special === selSpecial)}
-                      <span class="tag special" title={selSpecialInfo?.description ?? selSpecial}>{selSpecial}</span>
-                    {/each}
-                  {/if}
-                </div>
-              </div>
-              {#if selectedPlanet.max_pop != null}
-                <p class="unowned-stat">Max Pop: {selectedPlanet.max_pop.toFixed(1)}</p>
-              {/if}
-              {#if selectedPlanet.owner_id === null}
-                <p class="unowned-label">Uncolonized</p>
-                {#if colonyShipAtStar !== null && isColonizable}
-                  <button
-                    class="primary colonize-btn"
-                    onclick={() => handleColonize(selectedPlanet!.id, colonyShipAtStar!.id)}
-                    disabled={loading}
-                    title="Use colony ship to colonize this planet"
-                  >
-                    Colonize
-                  </button>
-                {:else if colonyShipAtStar !== null && !isColonizable}
-                  <p class="unowned-label" style="color: var(--text-muted);">Cannot colonize {selectedPlanet.environment} world</p>
-                {/if}
-              {:else}
-                {@const owner = $opponents.find((o) => o.id === selectedPlanet?.owner_id)}
-                <p class="unowned-label">{owner ? `Owned by ${owner.name}` : `Owned by Player ${selectedPlanet.owner_id}`}</p>
-              {/if}
-            </div>
-          {/if}
-
-          {#if selectedStar !== null}
-            <ShipPanel
-              ships={$ownShips}
-              designs={$gameConfig.shipDesigns}
-              currentPlayer={$currentPlayerId}
-              starId={selectedStar}
-              stars={$stars}
-              starPlanets={starPlanets}
-              ownedStarPlanets={starPlanets.filter((p) => p.owner_id === $currentPlayerId)}
-              shipBuildQueues={$gameConfig.shipBuildQueues}
-              movingShipId={movingShip?.id ?? null}
-              player={$currentPlayerData}
-              selectedShipId={selectedShipId}
-              livePlanetSliders={livePlanetSliders}
-              hullSizes={$gameConfig.hullSizes}
-              shipComponents={$gameConfig.shipComponents}
-              onmovestart={handleMoveStart}
-              onmovecancel={handleMoveCancel}
-            />
-          {/if}
+          <ShipPanel
+            ships={$ownShips}
+            designs={$gameConfig.shipDesigns}
+            currentPlayer={$currentPlayerId}
+            starId={selectedStar}
+            stars={$stars}
+            starPlanets={starPlanets}
+            ownedStarPlanets={starPlanets.filter((p) => p.owner_id === $currentPlayerId)}
+            shipBuildQueues={$gameConfig.shipBuildQueues}
+            movingShipId={movingShip?.id ?? null}
+            player={$currentPlayerData}
+            selectedShipId={selectedShipId}
+            livePlanetSliders={livePlanetSliders}
+            hullSizes={$gameConfig.hullSizes}
+            shipComponents={$gameConfig.shipComponents}
+            onmovestart={handleMoveStart}
+            onmovecancel={handleMoveCancel}
+          />
         {:else if selectedStar !== null}
           {#if exploredStarIds.has(selectedStar)}
             <p class="no-planets">No planets in this system.</p>
@@ -823,27 +857,135 @@ import ResearchModal from './lib/ResearchModal.svelte';
 
   .sidebar {
     overflow-y: auto;
+    overflow-x: visible;
     padding: 0.75rem;
     border-left: 1px solid #30363d;
     background: #0d1117;
+    position: relative;
+    z-index: 1;
   }
 
-  .planet-tabs {
+  .planet-entries {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
+    flex-direction: column;
+    gap: 0.25rem;
     margin-bottom: 0.75rem;
   }
 
-  .planet-tab {
-    font-size: 0.75rem;
-    padding: 0.2rem 0.5rem;
+  .planet-entry {
+    border-left: 3px solid #30363d;
+    padding: 0.5rem 0.5rem 0.5rem 0.5rem;
+    border-radius: 0 4px 4px 0;
+    background: #161b22;
+    cursor: pointer;
+    transition: background 0.15s;
   }
 
-  .planet-tab.active {
-    background: #1f6feb;
-    border-color: #1f6feb;
-    color: #fff;
+  .planet-entry:hover {
+    background: #1c2129;
+  }
+
+  .planet-entry.active {
+    background: #1c2129;
+  }
+
+  .planet-entry-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+
+  .planet-entry-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .planet-entry-name {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #e6edf3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .planet-entry-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+  }
+
+  .planet-entry-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.6rem;
+  }
+
+  .mini-stat {
+    font-size: 0.7rem;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+
+  .mini-stat.warn {
+    color: #f85149;
+  }
+
+  .planet-detail {
+    padding-top: 0.5rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid #30363d;
+  }
+
+  .unowned-detail {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .owner-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 0.35rem;
+    vertical-align: middle;
+  }
+
+  .star-tab {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.5rem;
+    margin-bottom: 0.5rem;
+    border-left: 3px solid #d29922;
+    border-radius: 0 4px 4px 0;
+    background: #161b22;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .star-tab:hover {
+    background: #1c2129;
+  }
+
+
+  .tab-label {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tab-name {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #e6edf3;
+  }
+
+  .tab-type {
+    font-size: 0.75rem;
+    color: #8b949e;
+    text-transform: capitalize;
   }
 
   .hint,
@@ -857,32 +999,6 @@ import ResearchModal from './lib/ResearchModal.svelte';
   .no-planets.unexplored {
     color: #6e7681;
     font-style: italic;
-  }
-
-  .unowned-planet {
-    padding: 0.75rem;
-    background: #0d1117;
-    border: 1px solid #30363d;
-    border-radius: 4px;
-  }
-
-  .unowned-planet-name {
-    margin: 0 0 0.5rem;
-    font-size: 1.1rem;
-    color: #e6edf3;
-  }
-
-  .unowned-planet-header {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .unowned-planet-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
   }
 
   .tag {

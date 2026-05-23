@@ -467,6 +467,11 @@
         onmouseleave={() => { if (hoveredDestStarId === star.id) hoveredDestStarId = null; }}
       >
         {#if isDestination}
+          <!-- Invisible filled circle to make the entire dashed-ring area clickable -->
+          <circle
+            cx={cx} cy={cy} r="12"
+            fill="rgba(0,0,0,0.01)"
+          />
           <!-- Destination ring: reachable (blue) or unreachable (red, muted) -->
           <circle
             cx={cx} cy={cy} r="12"
@@ -477,6 +482,7 @@
             opacity={inRange ? 0.8 : 0.4}
             class="dest-ring"
             class:dest-ring-unreachable={!inRange}
+            pointer-events="none"
           />
           {#if hoveredDestStarId === star.id}
             {#if inRange}

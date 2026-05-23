@@ -12,11 +12,9 @@ import {
   ensureSliderSum,
   applyTurnToPlanet,
   SLIDER_KEYS,
-  getPlanetSizeClass,
 } from '@mooo/shared';
 import type { SliderKey } from '@mooo/shared';
-import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
-import ImageWithFallback from './ImageWithFallback.svelte';
+  import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
 
   let {
     planet,
@@ -183,27 +181,6 @@ import ImageWithFallback from './ImageWithFallback.svelte';
 </script>
 
 <div class="planet-panel">
-  <h2 class="planet-name">{planet.name}</h2>
-
-  <div class="planet-header-row">
-    <ImageWithFallback
-      className="planet-image {getPlanetSizeClass(planet.size)}"
-      src="/images/planets/{planet.environment}.jpg"
-      alt="{planet.environment} {planet.size} planet"
-      fallback="/images/planets/terran.jpg"
-    />
-    <div class="planet-meta">
-      <span class="tag">{planet.size}</span>
-      <span class="tag">{planet.environment}</span>
-      {#if planet.special !== 'none'}
-        {#each planet.special.split(',').map((s) => s.trim()) as singleSpecial}
-          {@const spInfo = planetSpecials.find((s) => s.special === singleSpecial)}
-          <span class="tag special" title={spInfo?.description ?? singleSpecial}>{singleSpecial}</span>
-        {/each}
-      {/if}
-    </div>
-  </div>
-
   <div class="stats-grid">
     <div class="stat">
       <span class="label">Population</span>
@@ -287,38 +264,6 @@ import ImageWithFallback from './ImageWithFallback.svelte';
     border-radius: 4px;
     color: #c9d1d9;
     font-family: monospace;
-  }
-
-  .planet-name {
-    margin: 0 0 0.5rem;
-    font-size: 1.1rem;
-    color: #e6edf3;
-  }
-
-  .planet-header-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .planet-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .tag {
-    background: #21262d;
-    border: 1px solid #30363d;
-    border-radius: 3px;
-    padding: 0.1rem 0.4rem;
-    font-size: 0.75rem;
-  }
-
-  .tag.special {
-    border-color: #d29922;
-    color: #d29922;
   }
 
   .stats-grid {
