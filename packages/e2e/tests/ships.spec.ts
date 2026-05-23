@@ -589,3 +589,96 @@ test.describe('UI: colonist transport', () => {
     await expect(page.locator('.land-colonists-section')).toBeHidden();
   });
 });
+
+// ── UI: auto-shift production display ─────────────────────────────────────────
+
+test.describe('UI: auto-shift production display', () => {
+  test('ship queue PP/turn updates after auto-shift from industry to ships', async ({ page, request }) => {
+    // 1. Create a fresh galaxy
+    const state = await newGalaxy(request);
+    const ownedPlanets = Object.values(state.planets.owned as Record<string, {
+      id: number; star_id: number; name: string; shipResources: number; industryResources: number;
+    }>);
+    const homePlanet = ownedPlanets[0];
+    const starId = homePlanet.star_id;
+    const planetId = homePlanet.id;
+
+    // 2. Set empire_focus to shipResources so auto-shift targets ships
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        players: { 1: { empire_focus: 'shipResources' } },
+      },
+    });
+
+    // 3. Set sliders: 80% industry, 20% eco (minimal ship production)
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources: 2,
+            defenseResources: 0,
+            industryResources: 78,
+            ecoResources: 20,
+            researchResources: 0,
+          },
+        },
+      },
+    });
+
+    // 4. Queue a ship build so the production queue is visible
+    const designId = state.config.shipDesigns[0].id;
+    await request.post(`${API}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: designId },
+    });
+
+    // 5. Open the UI and navigate to the homeworld star
+    await page.goto('/');
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Verify the queue header shows low PP/turn (only ~2% ships)
+    const queueOutput = page.locator('.queue-output');
+    await expect(queueOutput).toBeVisible({ timeout: 5_000 });
+    const ppBefore = await queueOutput.textContent();
+    expect(ppBefore).toMatch(/\d+ PP\/turn/);
+    const ppBeforeNum = parseInt(ppBefore ?? '0');
+
+    // 6. Advance turns until auto-shift triggers (focus changes to shipResources)
+    let autoRefocused = false;
+    for (let i = 0; i < 60; i++) {
+      // End turn via the UI button so that both the game state refreshes
+      // and the livePlanetSliders reactivity is exercised.
+      await page.getByRole('button', { name: 'End Turn' }).click();
+      await waitForReady(page);
+
+      // Re-select the star — end turn refreshes game state
+      await page.evaluate((id) => (window as any).__selectStar(id), starId);
+      await page.waitForTimeout(200);
+
+      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const planet = (await dataRes.json()).planets.owned[planetId] as Record<string, unknown>;
+
+      if (planet.focus === 'shipResources') {
+        autoRefocused = true;
+        break;
+      }
+    }
+    expect(autoRefocused).toBe(true);
+
+    // 7. After auto-shift, the queue PP/turn must reflect the increased shipResources.
+    //    The server reports shipResources ~80% now, so PP/turn should be significantly higher.
+    await expect(queueOutput).toBeVisible();
+    const ppAfter = await queueOutput.textContent();
+    expect(ppAfter).toMatch(/\d+ PP\/turn/);
+    const ppAfterNum = parseInt(ppAfter ?? '0');
+
+    // PP/turn after auto-shift must be at least 3x the value before (80% vs ~2%)
+    expect(ppAfterNum).toBeGreaterThan(ppBeforeNum * 3);
+  });
+});

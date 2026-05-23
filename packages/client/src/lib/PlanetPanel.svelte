@@ -14,7 +14,7 @@ import {
   SLIDER_KEYS,
 } from '@mooo/shared';
 import type { SliderKey } from '@mooo/shared';
-  import { queuePlanetUpdate, getPendingInput } from '../stores/gameStore.js';
+  import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';
 
   let {
     planet,
@@ -76,17 +76,28 @@ import type { SliderKey } from '@mooo/shared';
   let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
 
   let lastPlanetId = $state(planet.id);
+  let lastTurn = $state(0);
 
-  // Sync local controls from the planet prop only when switching to a different planet.
-  // This preserves user modifications when the same planet's data updates (e.g., after next turn).
+  // Sync local controls from the planet prop when switching to a different planet.
+  // Also re-sync after a turn change when there's no pending input — this picks up
+  // server-side slider changes (e.g. auto-shift from industry to empire_focus).
   $effect(() => {
     const currentPlanetId = planet.id;
+    const currentTurn = $turn;
+    const hasPending = !!getPendingInput().planets?.[currentPlanetId.toString()];
+
     if (currentPlanetId !== lastPlanetId) {
       sliders = sliderStateFromPlanet(planet);
       focus = focusFromPlanet(planet);
       const queuedLocked = getPendingInput().planets?.[currentPlanetId.toString()]?.lockedSliders;
       locked = queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
       lastPlanetId = currentPlanetId;
+      lastTurn = currentTurn;
+    } else if (currentTurn !== lastTurn && !hasPending) {
+      lastTurn = currentTurn;
+      sliders = sliderStateFromPlanet(planet);
+      focus = focusFromPlanet(planet);
+      locked = parseLockedSliders(planet.lockedSliders);
     }
   });
 

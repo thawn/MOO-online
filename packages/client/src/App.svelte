@@ -401,6 +401,16 @@ import ResearchModal from './lib/ResearchModal.svelte';
       researchOpen = true;
     }
   });
+
+  /** Reset livePlanetSliders when the turn advances so that ship production
+   * calculations use server slider values (which may have been auto-shifted). */
+  let prevTurn = $state(0);
+  $effect(() => {
+    if ($turn !== prevTurn) {
+      prevTurn = $turn;
+      livePlanetSliders = {};
+    }
+  });
 </script>
 
 <main>
