@@ -12,10 +12,10 @@ import { defineConfig, devices } from '@playwright/test';
  *    never corrupt a developer's local mooo.db.
  *
  * Web server log visibility:
- *  - E2E_LOG_LEVEL=pipe   (default) — forward stdout/stderr to terminal
- *  - E2E_LOG_LEVEL=ignore — silence all web server output
+ *  - E2E_LOG_LEVEL=ignore   (default) — forward stdout/stderr to terminal
+ *  - E2E_LOG_LEVEL=pipe — silence all web server output
  */
-const logLevel: 'pipe' | 'ignore' = (process.env.E2E_LOG_LEVEL ?? 'pipe') as 'pipe' | 'ignore';
+const logLevel: 'ignore' | 'pipe' = (process.env.E2E_LOG_LEVEL ?? 'pipe') as 'pipe' | 'ignore';
 
 export default defineConfig({
   testDir: './tests',
