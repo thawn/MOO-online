@@ -19,10 +19,11 @@ export function applyTurnToPlanet(
   planet: Planet,
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
 ): { planet: Planet; research: number } {
   ensureSliderSum(planet);
 
-  const stats = calculatePlanetStats(planet, player, planetSpecials);
+  const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   let p = { ...planet };
 
   // Defense accumulation
@@ -117,12 +118,13 @@ export function applyTurnForPlayer(
   planets: Planet[],
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
 ): { planets: Planet[]; production: TurnProduction } {
   let totalResearch = 0;
   const updatedPlanets: Planet[] = [];
 
   for (const planet of planets) {
-    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials);
+    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses);
     updatedPlanets.push(updated);
     totalResearch += research;
   }

@@ -20,6 +20,8 @@ import type {
   CancelDispatchedShipResponse,
   LandColonistsRequest,
   LandColonistsResponse,
+  StoreResearchRequest,
+  StoreResearchResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -102,5 +104,9 @@ export const api = {
 
   landColonists(data: LandColonistsRequest): Promise<LandColonistsResponse> {
     return post('/land_colonists', data);
+  },
+
+  storeResearch(data: StoreResearchRequest): Promise<StoreResearchResponse> {
+    return post('/store_research', data);
   },
 };

@@ -22,6 +22,23 @@ export interface PlanetsRow {
   'special': string | null;
   'star_id': number;
 }
+export interface PlayerResearchAllocationRow {
+  'current_defense_tech_id': number | null;
+  'current_diplomacy_tech_id': number | null;
+  'current_industry_tech_id': number | null;
+  'current_planetology_tech_id': number | null;
+  'current_research_tech_id': number | null;
+  'defense_pct': number;
+  'diplomacy_pct': number;
+  'industry_pct': number;
+  'planetology_pct': number;
+  'player_id': number;
+  'research_pct': number;
+}
+export interface PlayerTechsRow {
+  'player_id': number;
+  'tech_id': number;
+}
 export interface PlayersRow {
   'additional_pop_cost': number;
   'can_redirect_ships': number;
@@ -41,6 +58,7 @@ export interface PlayersRow {
   'optimal_env': string;
   'pop_growth': number;
   'research': number;
+  'research_points': number;
   'ship_detection_range': number;
   'species': string | null;
   'waste': number;
@@ -60,6 +78,7 @@ export interface ShipComponentsRow {
   'name': string;
   'production_cost': number;
   'slot_cost': number;
+  'tech_id': number | null;
 }
 export interface ShipDesignsRow {
   'components': string;
@@ -125,14 +144,19 @@ export interface StarsRow {
   'y': number;
 }
 export interface TechRow {
-  'affects_column': string;
-  'affects_table': string;
   'category': string;
   'cost': number;
   'description': string | null;
-  'effect': string | null;
-  'factor': number | null;
+  'effect': string;
   'id': number;
   'level': number;
   'name': string;
+  'operation': string;
+  'target_column': string;
+  'target_table': string;
+  'target_value': string | null;
+}
+export interface TechPrerequisitesRow {
+  'prerequisite_id': number;
+  'tech_id': number;
 }

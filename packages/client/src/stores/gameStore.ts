@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -168,6 +168,17 @@ export const gameConfig = derived(gameStore, ($g): GameStateResponse['config'] =
 export const ownShips = derived(gameStore, ($g) => $g?.ships.own ?? []);
 export const detectedShips = derived(gameStore, ($g) => $g?.ships.detected ?? []);
 export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
+
+// ---- Research derived store ----
+
+const emptyResearch: ApiResearchState = {
+  points: 0,
+  allocation: { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20 },
+  currentTechs: { industry: null, research: null, defense: null, planetology: null, diplomacy: null },
+  researchedTechIds: [],
+  visibleTechs: [],
+};
+export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
 
 // ---- Current player ID store (persisted across reloads) ----
 

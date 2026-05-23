@@ -30,8 +30,8 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
 
 /** Minimal component configs for tests — matches schema.sql seed data */
 const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
-  { id: 1, name: 'weapon_laser',  slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 } },
-  { id: 2, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 } },
+  { id: 1, name: 'weapon_laser',  slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 }, tech_id: null },
+  { id: 2, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 }, tech_id: null },
 ];
 
 // Deterministic RNG: always returns 0.5 (so attack = power * 1.0)

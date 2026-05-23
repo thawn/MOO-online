@@ -6,8 +6,13 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
-import { calculatePlanetStats, computeVisibleShips } from '@mooo/shared';
-import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { calculatePlanetStats, computeVisibleShips, computeTechBonuses, computeVisibleTechIds } from '@mooo/shared';
+import type { GameStateResponse, PlanetWithStats, ApiResearchState, TECH_CATEGORIES } from '@mooo/shared';
+import type { TechCategory } from '@mooo/shared';
+import { CATEGORY_CONFIG } from '@mooo/shared';
 
 /**
  * Build the full game state response for a given player.
@@ -26,11 +31,19 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
       ShipsRepo.getAll(),
       ShipDesignsRepo.getForPlayer(currentPlayerId),
       GameConfigRepo.getHullSizes(),
-      GameConfigRepo.getShipComponents(),
+      GameConfigRepo.getShipComponentsForPlayer(currentPlayerId),
     ]);
 
   // We need the current player's data to compute stats
   const currentPlayer = playerData.player[currentPlayerId];
+
+  // Compute tech bonuses early for use in planet stats
+  const [allTechs, researchedTechIds] = await Promise.all([
+    TechRepo.getAll(),
+    PlayerTechsRepo.getPlayerTechs(currentPlayerId),
+  ]);
+  const researchedTechsForBonuses = allTechs.filter((t) => researchedTechIds.includes(t.id));
+  const techBonuses = computeTechBonuses(researchedTechsForBonuses);
 
   const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -64,7 +77,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
   for (const planet of ownedPlanets) {
     ownedWithStats[planet.id] = {
       ...planet,
-      stats: calculatePlanetStats(planet, currentPlayer, planetSpecials),
+      stats: calculatePlanetStats(planet, currentPlayer, planetSpecials, techBonuses),
     };
   }
 
@@ -72,7 +85,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
   for (const planet of exploredPlanets) {
     exploredWithStats[planet.id] = {
       ...planet,
-      stats: calculatePlanetStats(planet, currentPlayer, planetSpecials),
+      stats: calculatePlanetStats(planet, currentPlayer, planetSpecials, techBonuses),
     };
   }
 
@@ -104,6 +117,40 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     }
   }
 
+  // ── Build research state ──────────────────────────────────────────────────
+  const [prereqs, currentTechIds, researchAllocation] = await Promise.all([
+    TechRepo.getPrerequisites(),
+    PlayerResearchAllocationRepo.getCurrentTechIds(currentPlayerId),
+    PlayerResearchAllocationRepo.getPlayerAllocation(currentPlayerId),
+  ]);
+
+  const techMap = new Map(allTechs.map((t) => [t.id, t]));
+
+  const researchedTechs = allTechs.filter((t) => researchedTechIds.includes(t.id));
+  const visibleTechIds = computeVisibleTechIds(allTechs, prereqs, researchedTechIds);
+  const visibleTechs = allTechs
+    .filter((t) => visibleTechIds.has(t.id))
+    .map((t) => ({
+      ...t,
+      prerequisiteIds: prereqs[t.id] || [],
+    }));
+
+  const currentTechs = {
+    industry: currentTechIds.industry ? techMap.get(currentTechIds.industry) ?? null : null,
+    research: currentTechIds.research ? techMap.get(currentTechIds.research) ?? null : null,
+    defense: currentTechIds.defense ? techMap.get(currentTechIds.defense) ?? null : null,
+    planetology: currentTechIds.planetology ? techMap.get(currentTechIds.planetology) ?? null : null,
+    diplomacy: currentTechIds.diplomacy ? techMap.get(currentTechIds.diplomacy) ?? null : null,
+  };
+
+  const researchState: ApiResearchState = {
+    points: currentPlayer.research_points,
+    allocation: researchAllocation,
+    currentTechs,
+    researchedTechIds,
+    visibleTechs,
+  };
+
   return {
     message: 'success',
     stars,
@@ -117,6 +164,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
       detected: visibility.detected,
       spotted: visibility.spotted,
     },
+    research: researchState,
     config: {
       species,
       planetSpecials,

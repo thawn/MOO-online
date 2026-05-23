@@ -9,6 +9,7 @@
     currentPlayerData,
     opponents,
     gameConfig,
+    researchState,
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
@@ -22,7 +23,9 @@
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
-  import type { PlanetWithStats, Ship } from '@mooo/shared';
+  import ResearchModal from './lib/ResearchModal.svelte';
+  import TechTreeModal from './lib/TechTreeModal.svelte';
+  import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
   import { designHasColonyBase, getPlanetSizeClass } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -51,6 +54,8 @@
   let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
   let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
+  let researchOpen = $state(false);
+  let techTreeCategory = $state<TechCategory | null>(null);
 
   /**
    * Ensure the selected-species array always matches current player-count settings.
@@ -361,6 +366,7 @@
       <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
       <div class="buttons">
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
+        <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn
         </button>
@@ -620,6 +626,24 @@
         {/each}
       </div>
     </div>
+  {/if}
+
+  {#if researchOpen && $currentPlayerData}
+    <ResearchModal
+      research={$researchState}
+      currentPlayer={$currentPlayerId!}
+      onClose={() => researchOpen = false}
+      onOpenTechTree={(cat: TechCategory) => { techTreeCategory = cat; }}
+    />
+  {/if}
+
+  {#if techTreeCategory && researchOpen && $currentPlayerData}
+    <TechTreeModal
+      research={$researchState}
+      currentPlayer={$currentPlayerId!}
+      category={techTreeCategory}
+      onClose={() => techTreeCategory = null}
+    />
   {/if}
 </main>
 
