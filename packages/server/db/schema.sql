@@ -441,6 +441,9 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
 
 -- FTL speed chain — Level 2 through 10 (L1 is tech 8)
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  (42, 'Improved Laboratories',   'Better facilities for scientific research.', 'research', 1,  35, 'multiply', 'players', 'research_per_capita', '1.25', '+25% research per capita'),
+  (43, 'Advanced Laboratories',   'State-of-the-art research facilities.',      'research', 2,  80, 'multiply', 'players', 'research_per_capita', '1.30', '+30% research per capita'),
+  (44, 'Hyper Laboratories',      'Quantum-enhanced research complexes.',       'research', 3, 150, 'multiply', 'players', 'research_per_capita', '1.50', '+50% research per capita'),
   (33, 'FTL Overclock',             'Push the FTL drive beyond nominal.',           'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.015',  '+50% FTL speed (0.015/turn)'),
   (34, 'Phase Drive Tuning',        'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.02',   '2x FTL speed (0.02/turn)'),
   (35, 'Quantum Slipstream',        'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.025',  '2.5x FTL speed (0.025/turn)'),
@@ -455,6 +458,7 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (9,  1),  (15, 9),
   (10, 2),  (16, 10),
+  (42, 2),  (43, 42), (44, 43),
   (11, 3),  (17, 11),
   (12, 4),  (18, 12),
   (13, 5),  (19, 13),
