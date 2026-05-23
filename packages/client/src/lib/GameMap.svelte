@@ -2,13 +2,13 @@
   import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted } from '@mooo/shared';
   import { starDistance, computeReachableStars } from '@mooo/shared';
   import { onMount } from 'svelte';
-  import {
-    deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
-    MAX_VW,
-    computeStarLabelPlacements,
-    starOwnerColors,
-    buildPieSegments,
-  } from './mapView.js';
+import {
+  deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
+  MAX_VW, MIN_VW, GALAXY_SIZE,
+  computeStarLabelPlacements,
+  starOwnerColors,
+  buildPieSegments,
+} from './mapView.js';
 
   let {
     stars = [],
@@ -251,9 +251,46 @@
 
   // ── Pan / zoom ────────────────────────────────────────────────────────────
 
+  const mapViewKey = 'mooo_map_view';
+
+  /** Restore persisted viewBox from localStorage or use defaults. */
+  function loadViewState(): { vx: number; vy: number; vw: number } {
+    try {
+      const raw = localStorage.getItem(mapViewKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          typeof parsed.vx === 'number' &&
+          typeof parsed.vy === 'number' &&
+          typeof parsed.vw === 'number'
+        ) {
+          return {
+            vx: Math.max(0, Math.min(GALAXY_SIZE, parsed.vx)),
+            vy: Math.max(0, Math.min(GALAXY_SIZE, parsed.vy)),
+            vw: Math.max(MIN_VW, Math.min(MAX_VW, parsed.vw)),
+          };
+        }
+      }
+    } catch { /* ignore */ }
+    return { vx: 0, vy: 0, vw: MAX_VW };
+  }
+
+  /** Persist viewBox to localStorage. */
+  function saveViewState(vx_: number, vy_: number, vw_: number) {
+    try {
+      localStorage.setItem(mapViewKey, JSON.stringify({ vx: vx_, vy: vy_, vw: vw_ }));
+    } catch { /* ignore */ }
+  }
+
   // viewBox state: origin (vx, vy) and viewport width (vw) in SVG-space units.
   // vh is derived from vw and the actual rendered aspect ratio of the SVG element.
-  let vx = $state(0), vy = $state(0), vw = $state(MAX_VW);
+  const savedView = loadViewState();
+  let vx = $state(savedView.vx), vy = $state(savedView.vy), vw = $state(savedView.vw);
+
+  // Persist whenever the view changes
+  $effect(() => {
+    saveViewState(vx, vy, vw);
+  });
 
   // Track the rendered size of the SVG element so we can derive vh
   let svgWidth = $state(0);
