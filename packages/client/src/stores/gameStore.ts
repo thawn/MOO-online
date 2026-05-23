@@ -188,7 +188,7 @@ interface Toast {
 }
 export const toasts = derived(gameStore, ($g): Toast[] => {
   const names = $g?.research?.completedTechNames ?? [];
-  return names.map((name, i) => ({ id: i, message: name }));
+  return names.map((name, i) => ({ id: i, message: `Research completed: ${name}` }));
 });
 
 // ---- Current player ID store (persisted across reloads) ----

@@ -359,6 +359,12 @@ import ResearchModal from './lib/ResearchModal.svelte';
   $effect(() => {
     ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
   });
+
+  $effect(() => {
+    if ($toasts.length > 0) {
+      researchOpen = true;
+    }
+  });
 </script>
 
 <main>
