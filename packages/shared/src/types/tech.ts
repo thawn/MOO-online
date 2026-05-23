@@ -21,6 +21,14 @@ export interface PlayerResearchAllocation {
   diplomacy: number;
 }
 
+export interface PlayerResearchProgress {
+  industry: number;
+  research: number;
+  defense: number;
+  planetology: number;
+  diplomacy: number;
+}
+
 export interface PlayerCurrentTechs {
   industry: Tech | null;
   research: Tech | null;
@@ -32,6 +40,7 @@ export interface PlayerCurrentTechs {
 export interface ResearchState {
   points: number;
   allocation: PlayerResearchAllocation;
+  progress: PlayerResearchProgress;
   currentTechs: PlayerCurrentTechs;
   researchedTechIds: number[];
   visibleTechs: TechWithPrereqs[];
@@ -40,9 +49,9 @@ export interface ResearchState {
 export const TECH_CATEGORIES: TechCategory[] = ['industry', 'research', 'defense', 'planetology', 'diplomacy'];
 
 export const CATEGORY_CONFIG = {
-  industry: { pctKey: 'industry_pct' as const, currentKey: 'current_industry_tech_id' as const },
-  research: { pctKey: 'research_pct' as const, currentKey: 'current_research_tech_id' as const },
-  defense: { pctKey: 'defense_pct' as const, currentKey: 'current_defense_tech_id' as const },
-  planetology: { pctKey: 'planetology_pct' as const, currentKey: 'current_planetology_tech_id' as const },
-  diplomacy: { pctKey: 'diplomacy_pct' as const, currentKey: 'current_diplomacy_tech_id' as const },
+  industry: { pctKey: 'industry_pct' as const, currentKey: 'current_industry_tech_id' as const, progressKey: 'industry_progress' as const },
+  research: { pctKey: 'research_pct' as const, currentKey: 'current_research_tech_id' as const, progressKey: 'research_progress' as const },
+  defense: { pctKey: 'defense_pct' as const, currentKey: 'current_defense_tech_id' as const, progressKey: 'defense_progress' as const },
+  planetology: { pctKey: 'planetology_pct' as const, currentKey: 'current_planetology_tech_id' as const, progressKey: 'planetology_progress' as const },
+  diplomacy: { pctKey: 'diplomacy_pct' as const, currentKey: 'current_diplomacy_tech_id' as const, progressKey: 'diplomacy_progress' as const },
 } as const;

@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest, ApiResearchState } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -174,6 +174,7 @@ export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
 const emptyResearch: ApiResearchState = {
   points: 0,
   allocation: { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20 },
+  progress: { industry: 0, research: 0, defense: 0, planetology: 0, diplomacy: 0 },
   currentTechs: { industry: null, research: null, defense: null, planetology: null, diplomacy: null },
   researchedTechIds: [],
   visibleTechs: [],

@@ -3,7 +3,7 @@ import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
 import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from './ship.js';
-import type { Tech, TechWithPrereqs, PlayerResearchAllocation, PlayerCurrentTechs, ResearchState } from './tech.js';
+import type { Tech, TechWithPrereqs, PlayerResearchAllocation, PlayerCurrentTechs, PlayerResearchProgress, ResearchState } from './tech.js';
 
 export interface StarTypeConfig {
   type: string;
@@ -175,6 +175,7 @@ export interface StoreResearchResponse {
 export interface ApiResearchState {
   points: number;
   allocation: PlayerResearchAllocation;
+  progress: PlayerResearchProgress;
   currentTechs: PlayerCurrentTechs;
   researchedTechIds: number[];
   visibleTechs: TechWithPrereqs[];

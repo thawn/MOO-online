@@ -36,22 +36,7 @@
     }
   }
 
-  async function handleSelectTech(category: TechCategory, techId: number | null) {
-    saving = true;
-    error = '';
-    try {
-      await api.storeResearch({
-        currentPlayer,
-        category,
-        tech_id: techId,
-      });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : 'Failed to select tech';
-    } finally {
-      saving = false;
-    }
-  }
+
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose}>
@@ -102,11 +87,21 @@
           <div class="tech-info">
             {#if research.currentTechs[cat as keyof typeof research.currentTechs]}
               <span class="tech-name">{research.currentTechs[cat as keyof typeof research.currentTechs]!.name}</span>
-              <button class="deselect" onclick={() => handleSelectTech(cat as TechCategory, null)}>Cancel</button>
+              <div class="progress-wrap">
+                <div
+                  class="progress-bar"
+                  style="width: {Math.min(
+                    (research.progress[cat as keyof typeof research.progress] / research.currentTechs[cat as keyof typeof research.currentTechs]!.cost) * 100,
+                    100
+                  ).toFixed(1)}%;"
+                ></div>
+                <span class="progress-label">{(research.progress[cat as keyof typeof research.progress]).toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}</span>
+              </div>
+              <button class="select ongoing" onclick={() => onOpenTechTree(cat as TechCategory)}>Change</button>
             {:else}
               <span class="no-tech">No project selected</span>
+              <button class="select available" onclick={() => onOpenTechTree(cat as TechCategory)}>Select</button>
             {/if}
-            <button class="select" onclick={() => onOpenTechTree(cat as TechCategory)}>Select</button>
           </div>
         </div>
       {/each}
@@ -245,9 +240,29 @@
 
   .tech-info {
     display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    flex: 1;
+  }
+
+  .progress-wrap {
+    display: flex;
     align-items: center;
     gap: 0.4rem;
-    flex: 1;
+  }
+
+  .progress-bar {
+    height: 4px;
+    background: #58a6ff;
+    border-radius: 2px;
+    flex-shrink: 0;
+    min-width: 2px;
+  }
+
+  .progress-label {
+    font-size: 0.7rem;
+    color: #8b949e;
+    white-space: nowrap;
   }
 
   .tech-name {
@@ -292,21 +307,20 @@
     cursor: not-allowed;
   }
 
-  button.select {
-    background: #1f6feb;
-    border-color: #1f6feb;
-    color: #fff;
+  button.select.available {
+    background: #d29922;
+    border-color: #d29922;
+    color: #0d1117;
   }
 
-  button.deselect {
+  button.select.ongoing {
     background: transparent;
-    color: #f85149;
-    border-color: #f8514933;
-    font-size: 0.7rem;
-    padding: 0.15rem 0.4rem;
+    border-color: #30363d;
+    color: #8b949e;
   }
 
-  button.deselect:hover {
-    background: #f851491a;
+  button.select.ongoing:hover {
+    background: #21262d;
+    color: #c9d1d9;
   }
 </style>

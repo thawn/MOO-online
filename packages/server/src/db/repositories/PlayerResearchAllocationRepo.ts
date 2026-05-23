@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../connection.js';
-import type { PlayerResearchAllocation as ResearchAlloc, TechCategory } from '@mooo/shared';
+import type { PlayerResearchAllocation as ResearchAlloc, PlayerResearchProgress, TechCategory } from '@mooo/shared';
 import { TECH_CATEGORIES, CATEGORY_CONFIG } from '@mooo/shared';
 
 interface ResearchAllocRow {
@@ -15,6 +15,11 @@ interface ResearchAllocRow {
   current_defense_tech_id: number | null;
   current_planetology_tech_id: number | null;
   current_diplomacy_tech_id: number | null;
+  industry_progress: number;
+  research_progress: number;
+  defense_progress: number;
+  planetology_progress: number;
+  diplomacy_progress: number;
 }
 
 function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
@@ -24,6 +29,16 @@ function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
     defense: row.defense_pct,
     planetology: row.planetology_pct,
     diplomacy: row.diplomacy_pct,
+  };
+}
+
+function rowToProgress(row: ResearchAllocRow): PlayerResearchProgress {
+  return {
+    industry: row.industry_progress ?? 0,
+    research: row.research_progress ?? 0,
+    defense: row.defense_progress ?? 0,
+    planetology: row.planetology_progress ?? 0,
+    diplomacy: row.diplomacy_progress ?? 0,
   };
 }
 
@@ -37,6 +52,17 @@ export const PlayerResearchAllocationRepo = {
       return { industry: 20, research: 20, defense: 20, planetology: 20, diplomacy: 20 };
     }
     return rowToAllocation(rows[0] as unknown as ResearchAllocRow);
+  },
+
+  async getPlayerProgress(playerId: number): Promise<PlayerResearchProgress> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT * FROM player_research_allocation WHERE player_id = ?',
+      [playerId],
+    );
+    if (!rows[0]) {
+      return { industry: 0, research: 0, defense: 0, planetology: 0, diplomacy: 0 };
+    }
+    return rowToProgress(rows[0] as unknown as ResearchAllocRow);
   },
 
   async ensureExists(playerId: number): Promise<void> {
@@ -80,6 +106,15 @@ export const PlayerResearchAllocationRepo = {
       result[cat] = row[cfg.currentKey] as number | null;
     }
     return result;
+  },
+
+  async updateProgress(playerId: number, category: TechCategory, value: number): Promise<void> {
+    const cfg = CATEGORY_CONFIG[category];
+    if (!cfg) throw new Error(`Unknown research category: ${category}`);
+    await pool.execute(
+      `UPDATE player_research_allocation SET ${cfg.progressKey} = ? WHERE player_id = ?`,
+      [value, playerId],
+    );
   },
 
   async deleteAll(): Promise<void> {

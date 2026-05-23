@@ -34,6 +34,7 @@ vi.mock('../galaxy/generator.js', () => ({
 const { generateGalaxy } = await import('../galaxy/generator.js');
 const { StarsRepo }   = await import('../db/repositories/StarsRepo.js');
 const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
+const { PlayerResearchAllocationRepo } = await import('../db/repositories/PlayerResearchAllocationRepo.js');
 const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
 
 // Route factories (imported after mock)
@@ -360,6 +361,44 @@ describe('POST /api/next_turn', () => {
     const body = res.json();
     const planet = Object.values(body.planets.owned)[0] as Record<string, unknown>;
     expect(planet).toHaveProperty('stats');
+  });
+
+  it('research progress accumulates when tech is selected and allocation >= 100%', async () => {
+    // Set up: planet produces research
+    const [p] = await PlanetsRepo.getAll();
+    await PlanetsRepo.updateMany([
+      { ...p, shipResources: 0, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 100, focus: 'researchResources' },
+    ]);
+
+    // Set up research allocation + select tech 1 (Basic Furnaces, cost=15)
+    await PlayerResearchAllocationRepo.ensureExists(1);
+    await PlayerResearchAllocationRepo.updatePct(1, 'industry', 100);
+    await PlayerResearchAllocationRepo.setCurrentTech(1, 'industry', 1);
+
+    // End one turn — progress should either be accumulated or tech completed
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    const research = body.research as Record<string, unknown>;
+    const progress = (research as Record<string, unknown>).progress as Record<string, number>;
+    const currentTechsField = (research as Record<string, unknown>).currentTechs as Record<string, unknown>;
+    const researchedIds = (research as Record<string, unknown>).researchedTechIds as number[];
+
+    // Either tech completed (progress reset to 0, tech in researched) or progress accumulated
+    const techCompleted = researchedIds.includes(1);
+    const techActive = currentTechsField.industry !== null;
+    if (!techCompleted && techActive) {
+      // Tech still active — progress should have accumulated
+      expect(progress.industry).toBeGreaterThan(0);
+    } else if (techCompleted) {
+      // Tech completed — progress is 0 (reset on completion), researched includes tech
+      expect(progress.industry).toBe(0);
+      expect(currentTechsField.industry).toBeNull();
+    }
   });
 });
 

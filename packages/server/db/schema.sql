@@ -96,7 +96,12 @@ CREATE TABLE IF NOT EXISTS player_research_allocation (
   current_research_tech_id INT,
   current_defense_tech_id INT,
   current_planetology_tech_id INT,
-  current_diplomacy_tech_id INT
+  current_diplomacy_tech_id INT,
+  industry_progress DOUBLE NOT NULL DEFAULT 0,
+  research_progress DOUBLE NOT NULL DEFAULT 0,
+  defense_progress DOUBLE NOT NULL DEFAULT 0,
+  planetology_progress DOUBLE NOT NULL DEFAULT 0,
+  diplomacy_progress DOUBLE NOT NULL DEFAULT 0
 );
 
 -- stats column removed: planet stats are computed on the fly in packages/shared/src/game/planetStats.ts

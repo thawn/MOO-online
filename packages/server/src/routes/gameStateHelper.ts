@@ -121,10 +121,11 @@ export async function buildGameStateResponse(
   }
 
   // ── Build research state ──────────────────────────────────────────────────
-  const [prereqs, currentTechIds, researchAllocation] = await Promise.all([
+  const [prereqs, currentTechIds, researchAllocation, researchProgress] = await Promise.all([
     TechRepo.getPrerequisites(),
     PlayerResearchAllocationRepo.getCurrentTechIds(currentPlayerId),
     PlayerResearchAllocationRepo.getPlayerAllocation(currentPlayerId),
+    PlayerResearchAllocationRepo.getPlayerProgress(currentPlayerId),
   ]);
 
   const techMap = new Map(allTechs.map((t) => [t.id, t]));
@@ -149,6 +150,7 @@ export async function buildGameStateResponse(
   const researchState: ApiResearchState = {
     points: currentPlayer.research_points,
     allocation: researchAllocation,
+    progress: researchProgress,
     currentTechs,
     researchedTechIds,
     visibleTechs,

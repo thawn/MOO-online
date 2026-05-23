@@ -59,89 +59,88 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const { planets: updatedPlanets, production } = applyTurnForPlayer(planets, player, planetSpecials, techBonuses);
       await PlanetsRepo.updateMany(updatedPlanets);
 
-       // Persist research points & process tech completion
-      if (production.research > 0) {
-        // Apply research tech bonuses to the raw research output
-        const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
-        const allTechs = await TechRepo.getAll();
-        const researchedTechs = allTechs.filter((t) => playerTechs.includes(t.id));
-        const techBonuses = computeTechBonuses(researchedTechs);
-        const researchBonus = techBonuses['research'] ?? 1;
-        const effectiveResearch = production.research * researchBonus;
+        // Persist research points & process tech completion (non-deterministic)
+       if (production.research > 0) {
+         const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
+         const allTechs = await TechRepo.getAll();
+         const researchedTechs = allTechs.filter((t) => playerTechs.includes(t.id));
+         const techBonuses = computeTechBonuses(researchedTechs);
+         const researchBonus = techBonuses['research'] ?? 1;
+         const effectiveResearch = production.research * researchBonus;
 
-        await pool.execute(
-          'UPDATE players SET research_points = research_points + ? WHERE id = ?',
-          [effectiveResearch, player.id],
-        );
+         await pool.execute(
+           'UPDATE players SET research_points = research_points + ? WHERE id = ?',
+           [effectiveResearch, player.id],
+         );
 
-        // Process tech completion: use total pool points against active tech cost
-        await PlayerResearchAllocationRepo.ensureExists(player.id);
-        const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
-        const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
-        const playerRow = await PlayersRepo.getById(player.id);
-        if (!playerRow) continue;
+         await PlayerResearchAllocationRepo.ensureExists(player.id);
+         const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
+         const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
+         const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
+         const completedTechNames: string[] = [];
+         const cats = ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as TechCategory[];
 
-        let pointsRemaining = playerRow.research_points;
-        const completedTechNames: string[] = [];
-        const cats = ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as TechCategory[];
+         for (const cat of cats) {
+           const techId = currentTechIds[cat];
+           if (!techId) continue;
 
-        for (const cat of cats) {
-          const techId = currentTechIds[cat];
-          if (!techId) continue;
+           const tech = await TechRepo.getById(techId);
+           if (!tech) continue;
 
-          const tech = await TechRepo.getById(techId);
-          if (!tech) continue;
+           const catPct = allocation[cat] / 100;
+           const catShare = effectiveResearch * catPct;
 
-          const catPct = allocation[cat] / 100;
-          const catShare = effectiveResearch * catPct;
+           // Accumulate progress
+           progress[cat] += catShare;
 
-          if (pointsRemaining >= tech.cost) {
-            pointsRemaining -= tech.cost;
-            completedTechNames.push(tech.name);
+           // Check completion: P = 1 - exp(-progress / cost)
+           if (progress[cat] >= tech.cost) {
+             const completionChance = 1 - Math.exp(-progress[cat] / tech.cost);
+             if (Math.random() < completionChance) {
+               // Tech completed
+               completedTechNames.push(tech.name);
 
-            // Apply tech effects by operation
-            switch (tech.operation) {
-              case 'set': {
-                await pool.execute(
-                  `UPDATE players SET ${tech.target_column} = ? WHERE id = ?`,
-                  [tech.target_value, player.id],
-                );
-                break;
-              }
-              case 'append': {
-                await pool.execute(
-                  `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
-                  [tech.target_value, player.id],
-                );
-                break;
-              }
-              // multiply and unmask are computed on-the-fly
-            }
+               // Apply tech effects by operation
+               switch (tech.operation) {
+                 case 'set': {
+                   await pool.execute(
+                     `UPDATE players SET ${tech.target_column} = ? WHERE id = ?`,
+                     [tech.target_value, player.id],
+                   );
+                   break;
+                 }
+                 case 'append': {
+                   await pool.execute(
+                     `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
+                     [tech.target_value, player.id],
+                   );
+                   break;
+                 }
+                 // multiply and unmask are computed on-the-fly
+               }
 
-            // Mark as researched
-            await PlayerTechsRepo.addTech(player.id, techId);
+               // Mark as researched
+               await PlayerTechsRepo.addTech(player.id, techId);
 
-            // Clear current tech for this category
-            const cfg = CATEGORY_CONFIG[cat];
-            await pool.execute(
-              `UPDATE player_research_allocation SET ${cfg.currentKey} = NULL WHERE player_id = ?`,
-              [player.id],
-            );
-          }
-        }
+               // Clear current tech, reset progress
+               progress[cat] = 0;
+               const cfg = CATEGORY_CONFIG[cat];
+               await pool.execute(
+                 `UPDATE player_research_allocation SET ${cfg.currentKey} = NULL WHERE player_id = ?`,
+                 [player.id],
+               );
+             }
+             // On failure: progress stays, will retry next turn with higher probability
+           }
 
-        // Persist remaining points after deductions
-        if (pointsRemaining !== playerRow.research_points) {
-          await pool.execute(
-            'UPDATE players SET research_points = ? WHERE id = ?',
-            [pointsRemaining, player.id],
-          );
-        }
+           // Persist progress for this category
+           await PlayerResearchAllocationRepo.updateProgress(player.id, cat, progress[cat]);
+         }
 
-        // Store for later if this is the requesting player
-        if (player.id === currentPlayer) {
-          playerCompletedTechs = completedTechNames;
-        }
+         // Store for later if this is the requesting player
+         if (player.id === currentPlayer) {
+           playerCompletedTechs = completedTechNames;
+         }
       }
     }
 

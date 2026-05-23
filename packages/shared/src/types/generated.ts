@@ -29,11 +29,16 @@ export interface PlayerResearchAllocationRow {
   'current_planetology_tech_id': number | null;
   'current_research_tech_id': number | null;
   'defense_pct': number;
+  'defense_progress': number;
   'diplomacy_pct': number;
+  'diplomacy_progress': number;
   'industry_pct': number;
+  'industry_progress': number;
   'planetology_pct': number;
+  'planetology_progress': number;
   'player_id': number;
   'research_pct': number;
+  'research_progress': number;
 }
 export interface PlayerTechsRow {
   'player_id': number;
