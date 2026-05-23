@@ -38,6 +38,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     // ── 1. Apply planet turns (population growth, industry, etc.) ───────────
+    let playerCompletedTechs: string[] = [];
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
     const allTechs = await TechRepo.getAll();
@@ -81,6 +82,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         if (!playerRow) continue;
 
         let pointsRemaining = playerRow.research_points;
+        const completedTechNames: string[] = [];
         const cats = ['industry', 'research', 'defense', 'planetology', 'diplomacy'] as TechCategory[];
 
         for (const cat of cats) {
@@ -95,6 +97,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           if (pointsRemaining >= tech.cost) {
             pointsRemaining -= tech.cost;
+            completedTechNames.push(tech.name);
+
             // Apply tech effects by operation
             switch (tech.operation) {
               case 'set': {
@@ -111,7 +115,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 );
                 break;
               }
-              // multiply and unmask are computed on-the-fly, no DB mutation needed
+              // multiply and unmask are computed on-the-fly
             }
 
             // Mark as researched
@@ -132,6 +136,11 @@ export async function nextTurnRoute(app: FastifyInstance) {
             'UPDATE players SET research_points = ? WHERE id = ?',
             [pointsRemaining, player.id],
           );
+        }
+
+        // Store for later if this is the requesting player
+        if (player.id === currentPlayer) {
+          playerCompletedTechs = completedTechNames;
         }
       }
     }
@@ -285,7 +294,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       }
     }
 
-    const data = await buildGameStateResponse(currentPlayer);
+    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs);
     return reply.send(data);
   });
 }

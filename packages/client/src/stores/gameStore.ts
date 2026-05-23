@@ -177,8 +177,19 @@ const emptyResearch: ApiResearchState = {
   currentTechs: { industry: null, research: null, defense: null, planetology: null, diplomacy: null },
   researchedTechIds: [],
   visibleTechs: [],
+  completedTechNames: [],
 };
 export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
+
+/** Ephemeral toast notifications for completed techs. One entry per completedTechNames string, auto-removed after game refresh. */
+interface Toast {
+  id: number;
+  message: string;
+}
+export const toasts = derived(gameStore, ($g): Toast[] => {
+  const names = $g?.research?.completedTechNames ?? [];
+  return names.map((name, i) => ({ id: i, message: name }));
+});
 
 // ---- Current player ID store (persisted across reloads) ----
 

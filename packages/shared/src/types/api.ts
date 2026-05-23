@@ -178,6 +178,8 @@ export interface ApiResearchState {
   currentTechs: PlayerCurrentTechs;
   researchedTechIds: number[];
   visibleTechs: TechWithPrereqs[];
+  /** Tech names completed this turn — used for toast notifications. Cleared on next game state refresh. */
+  completedTechNames: string[];
 }
 
 export interface GameStateResponse {

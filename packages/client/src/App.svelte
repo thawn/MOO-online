@@ -10,6 +10,7 @@
     opponents,
     gameConfig,
     researchState,
+    toasts,
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
@@ -23,7 +24,8 @@
   import ShipPanel from './lib/ShipPanel.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
-  import ResearchModal from './lib/ResearchModal.svelte';
+  import Toast from './lib/Toast.svelte';
+import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
   import { designHasColonyBase, getPlanetSizeClass } from '@mooo/shared';
@@ -360,6 +362,12 @@
 </script>
 
 <main>
+  <div class="toast-container">
+    {#each $toasts as toast}
+      <Toast message={toast.message} />
+    {/each}
+  </div>
+
   <header>
     <h1>Master of Orion Online</h1>
     <div class="header-controls">
@@ -899,5 +907,16 @@
     margin-top: 0.5rem;
     font-size: 0.8rem;
     padding: 0.3rem 0.7rem;
+  }
+
+  .toast-container {
+    position: fixed;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    z-index: 2000;
+    pointer-events: none;
   }
 </style>

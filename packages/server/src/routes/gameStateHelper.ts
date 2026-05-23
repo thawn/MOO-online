@@ -18,7 +18,10 @@ import { CATEGORY_CONFIG } from '@mooo/shared';
  * Build the full game state response for a given player.
  * Computes planet stats on the fly — never reads/writes a stats column.
  */
-export async function buildGameStateResponse(currentPlayerId: number): Promise<GameStateResponse> {
+export async function buildGameStateResponse(
+  currentPlayerId: number,
+  completedTechNames: string[] = [],
+): Promise<GameStateResponse> {
   const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, allShips, shipDesigns, hullSizes, shipComponents] =
     await Promise.all([
       StarsRepo.getAll(),
@@ -149,6 +152,7 @@ export async function buildGameStateResponse(currentPlayerId: number): Promise<G
     currentTechs,
     researchedTechIds,
     visibleTechs,
+    completedTechNames,
   };
 
   return {
