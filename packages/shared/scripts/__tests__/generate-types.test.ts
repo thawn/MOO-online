@@ -81,7 +81,7 @@ describe('generateTypes', () => {
     it('includes all expected columns', () => {
       const cols = [
         'id', 'name', 'color', 'species', 'homeworld_name', 'optimal_env',
-        'gdp', 'research', 'industry_per_capita', 'pop_growth', 'waste',
+        'gdp', 'research', 'research_per_capita', 'industry_per_capita', 'pop_growth', 'waste',
         'additional_pop_cost', 'industry_cost', 'waste_cost', 'defense_cost',
       ];
       for (const col of cols) {

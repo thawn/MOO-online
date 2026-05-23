@@ -15,6 +15,7 @@ export const BASE_PLAYER: Player = {
   optimal_env: 'terran',
   gdp: 1,
   research: 1,
+  research_per_capita: 1,
   industry_per_capita: 10,
   pop_growth: 0.07,
   waste: 1,
@@ -30,6 +31,7 @@ export const BASE_PLAYER: Player = {
   can_redirect_ships: 0,
   colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
   research_points: 0,
+  turn: 0,
 };
 
 /** A medium terran planet with no special, no pollution, balanced sliders */

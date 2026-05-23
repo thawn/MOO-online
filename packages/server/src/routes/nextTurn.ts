@@ -293,6 +293,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
       }
     }
 
+    // Increment turn counter for all players
+    await pool.execute('UPDATE players SET turn = turn + 1');
+
     const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs);
     return reply.send(data);
   });

@@ -9,7 +9,7 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { calculatePlanetStats, computeVisibleShips, computeTechBonuses, computeVisibleTechIds } from '@mooo/shared';
+import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds } from '@mooo/shared';
 import type { GameStateResponse, PlanetWithStats, ApiResearchState, TECH_CATEGORIES } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
@@ -79,9 +79,9 @@ export async function buildGameStateResponse(
   const ownedWithStats: Record<string, PlanetWithStats> = {};
   let researchPerTurn = 0;
   for (const planet of ownedPlanets) {
+    researchPerTurn += calculateResearchOutput(planet, currentPlayer, planetSpecials, techBonuses);
     const stats = calculatePlanetStats(planet, currentPlayer, planetSpecials, techBonuses);
     ownedWithStats[planet.id] = { ...planet, stats };
-    researchPerTurn += (planet.researchResources / 100) * stats.current_gdp * stats.bonus.research;
   }
 
   const exploredWithStats: Record<string, PlanetWithStats> = {};
@@ -160,6 +160,7 @@ export async function buildGameStateResponse(
 
   return {
     message: 'success',
+    turn: currentPlayer.turn,
     stars,
     planets: {
       owned: ownedWithStats,

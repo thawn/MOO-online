@@ -1,6 +1,6 @@
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
-import { calculatePlanetStats, type PlanetSpecialBonus } from './planetStats.js';
+import { calculatePlanetStats, calculateResearchOutput, type PlanetSpecialBonus } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
 import { ensureSliderSum, transferFocus, SLIDER_KEYS, type SliderKey } from './sliders.js';
 
@@ -103,9 +103,8 @@ export function applyTurnToPlanet(
     }
   }
 
-  // Research output (not yet persisted to player — TODO)
-  const research =
-    (p.researchResources / 100) * stats.current_gdp * stats.bonus.research;
+  // Research output
+  const research = calculateResearchOutput(p, player, planetSpecials, techBonuses);
 
   return { planet: p, research };
 }

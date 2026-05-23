@@ -165,6 +165,7 @@ export const gameConfig = derived(gameStore, ($g): GameStateResponse['config'] =
 
 // ---- Ship derived stores ----
 
+export const turn = derived(gameStore, ($g) => $g?.turn ?? 0);
 export const ownShips = derived(gameStore, ($g) => $g?.ships.own ?? []);
 export const detectedShips = derived(gameStore, ($g) => $g?.ships.detected ?? []);
 export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);

@@ -120,6 +120,15 @@ describe('applyTurnToPlanet', () => {
       const { research: r100 } = applyTurnToPlanet(p100, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(r100).toBeGreaterThan(r50);
     });
+
+    it('research depends on population, not industry', () => {
+      // Low industry, same pop → same research
+      const pLowInd = planet({ researchResources: 100, industry: 0, population: 5, industryResources: 0 });
+      const pHIGHInd = planet({ researchResources: 100, industry: 100, population: 5, industryResources: 0 });
+      const { research: rLow } = applyTurnToPlanet(pLowInd, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      const { research: rHIGH } = applyTurnToPlanet(pHIGHInd, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(rLow).toBeCloseTo(rHIGH);
+    });
   });
 
   describe('planet is returned as a new object (immutability)', () => {

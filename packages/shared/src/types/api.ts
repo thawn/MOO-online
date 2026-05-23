@@ -191,6 +191,7 @@ export interface ApiResearchState {
 
 export interface GameStateResponse {
   message: string;
+  turn: number;
   stars: Star[];
   planets: {
     owned: Record<string, PlanetWithStats>;
