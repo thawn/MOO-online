@@ -32,7 +32,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, getPlanetSizeClass, calculatePlanetStats } from '@mooo/shared';
+  import { designHasColonyBase, getPlanetSizeClass, calculatePlanetStats, calculateResearchOutput, computeTechBonuses } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -362,6 +362,26 @@ import ResearchModal from './lib/ResearchModal.svelte';
       : false
   );
 
+  /** Live research output incorporating local slider overrides */
+  const liveResearchPerTurn = $derived(
+    (() => {
+      if (!$currentPlayerData) return 0;
+      const studiedTechs = $researchState.visibleTechs.filter(
+        (t) => $researchState.researchedTechIds.includes(t.id),
+      );
+      const techBonuses = computeTechBonuses(studiedTechs);
+      let total = 0;
+      for (const planet of $ownedPlanets) {
+        const overrides = livePlanetSliders[planet.id];
+        const effective = overrides
+          ? { ...planet, researchResources: overrides.researchResources }
+          : planet;
+        total += calculateResearchOutput(effective, $currentPlayerData, $gameConfig.planetSpecials, techBonuses);
+      }
+      return total;
+    })()
+  );
+
   /** Map player id -> empire color */
   const playerColors = $derived(
     (() => {
@@ -680,6 +700,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
   {#if researchOpen && $currentPlayerData}
     <ResearchModal
       research={$researchState}
+      liveResearchPerTurn={liveResearchPerTurn}
       currentPlayer={$currentPlayerId!}
       onClose={() => researchOpen = false}
       onOpenTechTree={(cat: TechCategory) => { techTreeCategory = cat; }}

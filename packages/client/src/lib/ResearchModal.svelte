@@ -12,8 +12,15 @@
   let {
     research,
     currentPlayer,
+    liveResearchPerTurn,
     onClose = (() => {}) as () => void,
     onOpenTechTree = (() => {}) as (category: TechCategory) => void,
+  }: {
+    research: ApiResearchState;
+    currentPlayer: number;
+    liveResearchPerTurn?: number;
+    onClose: () => void;
+    onOpenTechTree: (category: TechCategory) => void;
   } = $props();
 
   /** Category labels for display */
@@ -96,7 +103,7 @@
     <h2>Research</h2>
 
     <div class="research-points">
-      Research Output: <span class="value">{research.researchPerTurn.toFixed(1)}/turn</span>
+      Research Output: <span class="value">{(liveResearchPerTurn ?? research.researchPerTurn).toFixed(1)}/turn</span>
     </div>
 
     {#if error}
