@@ -31,7 +31,7 @@ async function clickFirstPlanetEntry(page: import('@playwright/test').Page) {
   const entries = page.locator('.planet-entry');
   await entries.first().waitFor({ state: 'visible', timeout: 5000 });
   await entries.first().click();
-  await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+  await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 }
 
 /**
@@ -232,7 +232,7 @@ test.describe('End Turn', () => {
     await entries.first().waitFor({ state: 'visible', timeout: 5000 });
     await entries.first().click();
     try {
-      await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
       foundPlanet = true;
     } catch {
       // planet panel not visible — check if unowned
@@ -274,18 +274,20 @@ test.describe('Slider display', () => {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();
-    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number; owner_id: number }[];
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number; owner_id: number; name: string }[];
     const homeworldStarId = ownedPlanets[0].star_id;
+    const homeworldName = ownedPlanets[0].name!;
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Click first planet entry to open panel
     const entries = page.locator('.planet-entry');
     await entries.first().waitFor({ state: 'visible', timeout: 5000 });
-    await entries.first().click();
-    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+    const planetTab = page.locator('.planet-entry-name', { hasText: homeworldName });
+    await expect(planetTab).toBeVisible({ timeout: 5000 });
+    await planetTab.click();
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 
     // Find the first slider and its % label
     const sliderRow = page.locator('.slider-row').first();
@@ -347,7 +349,7 @@ test.describe('Next-turn projections', () => {
     const tabs = page.locator('.planet-entry');
     await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
     await tabs.first().click();
-    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
     return starId;
   }
 
@@ -368,7 +370,7 @@ test.describe('Next-turn projections', () => {
       await expect(statBlock).toBeVisible();
 
       const nextTurn = statBlock.locator('.next-turn');
-      await expect(nextTurn).toBeVisible({ timeout: 3000 });
+      await expect(nextTurn).toBeVisible({ timeout: 1000 });
 
       const text = await nextTurn.textContent();
       // Should start with '→' and contain a number
@@ -421,7 +423,7 @@ test.describe('Slider value persistence', () => {
 
   async function changeSliderAndVerify(page: import('@playwright/test').Page, planetTab: any, sliderIndex: number, targetValue: number) {
     await planetTab.click();
-    await page.locator('.planet-panel, .unowned-detail').waitFor({ state: 'visible', timeout: 3000 });
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 
     const sliderRow = page.locator('.slider-row').nth(sliderIndex);
     const slider = sliderRow.locator('input[type="range"]');
@@ -437,7 +439,7 @@ test.describe('Slider value persistence', () => {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();
-    const ownedPlanets = Object.values(state.planets.owned) as { id: number; star_id: number }[];
+    const ownedPlanets = Object.values(state.planets.owned) as { id: number; star_id: number; name: string }[];
     const homeworldStarId = ownedPlanets[0].star_id;
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -446,23 +448,25 @@ test.describe('Slider value persistence', () => {
 
     const tabs = page.locator('.planet-entry');
     await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
-    
-    // Get first planet's name for verification
-    const firstPlanetName = await page.locator('.planet-entry-name .rename-display').textContent();
 
-    await changeSliderAndVerify(page, tabs.first(), 0, 30);
+    // Find owned planet entry by name from API data
+    const homeworldName = ownedPlanets[0].name!;
+    const firstTab = page.locator('.planet-entry-name', { hasText: homeworldName });
+    await expect(firstTab).toBeVisible({ timeout: 5000 });
+
+    await changeSliderAndVerify(page, firstTab, 0, 30);
 
     const secondTab = tabs.nth(1);
     if (await secondTab.count() > 0 && (await secondTab.count()) >= 2) {
       await secondTab.click();
-      await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 
       await changeSliderAndVerify(page, secondTab, 1, 80);
 
-      await tabs.first().click();
+    await firstTab.click();
       
       // Wait for correct planet to be displayed
-      await expect(page.locator('.planet-entry-name .rename-display')).toHaveText(firstPlanetName!, { timeout: 5000 });
+      await expect(firstTab.locator('.rename-display')).toHaveText(homeworldName, { timeout: 5000 });
       
       // Wait for slider value to show 30%
       const sliderRow = page.locator('.slider-row').nth(0);
@@ -487,9 +491,10 @@ test.describe('Slider value persistence', () => {
     // Use API to get star IDs — avoids stale SVG references after re-render
     const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await gs.json();
-    const ownedPlanets = Object.values(gameState.planets.owned) as { star_id: number }[];
+    const ownedPlanets = Object.values(gameState.planets.owned) as { star_id: number; name: string }[];
     expect(ownedPlanets.length).toBeGreaterThan(0);
     const homeworldStarId = ownedPlanets[0].star_id;
+    const homeworldName = ownedPlanets[0].name!;
     const secondStar = gameState.stars.find((s: { id: number }) => s.id !== homeworldStarId);
     expect(secondStar).toBeDefined();
 
@@ -498,8 +503,10 @@ test.describe('Slider value persistence', () => {
     await page.waitForTimeout(200);
     const tabs1 = page.locator('.planet-entry');
     await tabs1.first().waitFor({ state: 'visible', timeout: 5000 });
+    const firstTab = page.locator('.planet-entry-name', { hasText: homeworldName });
+    await expect(firstTab).toBeVisible({ timeout: 5000 });
     const firstPlanetName = await page.locator('.planet-entry-name .rename-display').textContent();
-    await changeSliderAndVerify(page, tabs1.first(), 0, 30);
+    await changeSliderAndVerify(page, firstTab, 0, 30);
 
     // Switch to second star
     await page.evaluate((id: number) => (window as any).__selectStar(id), secondStar.id);
@@ -512,10 +519,12 @@ test.describe('Slider value persistence', () => {
     await page.waitForTimeout(200);
     const tabsBack = page.locator('.planet-entry');
     if (await tabsBack.count() > 0) {
-      await tabsBack.first().click();
-      await page.locator('.planet-panel, .unowned-detail').waitFor({ state: 'visible', timeout: 3000 });
+      // Click the homeworld planet tab by name, not just the first entry (which could be unowned)
+      const homeworldTab = page.locator('.planet-entry-name', { hasText: homeworldName });
+      await expect(homeworldTab).toBeVisible({ timeout: 5000 });
+      await homeworldTab.click();
+      await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 5000 });
 
-      await expect(page.locator('.planet-entry-name .rename-display')).toHaveText(firstPlanetName!, { timeout: 5000 });
       const sliderRow = page.locator('.slider-row').nth(0);
       const label = sliderRow.locator('.slider-value');
       await expect(label).toHaveText('30.0%', { timeout: 5000 });
@@ -530,38 +539,33 @@ test.describe('Slider value persistence', () => {
     await waitForReady(page);
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
-    
-    // Select star with owned planet
-    const stars = page.locator('g.star-group');
-    const starCount = await stars.count();
-    let starId: number | null = null;
-    let planetName: string | null = null;
 
-    for (let i = 0; i < starCount; i++) {
-      const id = await stars.nth(i).getAttribute('data-star-id');
-      if (id) {
-        starId = Number(id);
-        await page.evaluate((sid) => (window as any).__selectStar(sid), starId);
-        await page.waitForTimeout(200);
-        const tabs = page.locator('.planet-entry');
-        if (await tabs.count() > 0) {
-          planetName = await page.locator('.planet-entry-name .rename-display').textContent();
-          await changeSliderAndVerify(page, tabs.first(), 0, 25);
-          break;
-        }
-      }
-    }
+    // Use API to find owned homeworld star + planet
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    const ownedPlanets = Object.values(state.planets.owned) as { star_id: number; name: string }[];
+    const homeworldStarId = ownedPlanets[0].star_id;
+    const homeworldName = ownedPlanets[0].name!;
+
+    await page.evaluate((sid) => (window as any).__selectStar(sid), homeworldStarId);
+    await page.waitForTimeout(200);
+    const tabs = page.locator('.planet-entry');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+
+    const planetTab = page.locator('.planet-entry-name', { hasText: homeworldName });
+    await expect(planetTab).toBeVisible({ timeout: 5000 });
+    await changeSliderAndVerify(page, planetTab, 0, 25);
 
     // Build a ship via API to trigger game state update
     await request.post(`${API}/api/build_ship`, {
-      data: { star_id: starId, design_id: 1 },
+      data: { star_id: homeworldStarId, design_id: 1 },
     });
 
     // Wait for UI to settle after state update
     await page.waitForTimeout(500);
 
     // Verify slider value persisted after ship build
-    await expect(page.locator('.planet-entry-name .rename-display')).toHaveText(planetName!, { timeout: 5000 });
+    await expect(planetTab.locator('.rename-display')).toHaveText(homeworldName, { timeout: 5000 });
     const sliderRow = page.locator('.slider-row').nth(0);
     const label = sliderRow.locator('.slider-value');
     await expect(label).toHaveText('25.0%', { timeout: 5000 });
@@ -575,27 +579,22 @@ test.describe('Slider value persistence', () => {
     await waitForReady(page);
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
-    
-    // Select star with owned planet
-    const stars = page.locator('g.star-group');
-    const starCount = await stars.count();
-    let starId: number | null = null;
-    let planetName: string | null = null;
 
-    for (let i = 0; i < starCount; i++) {
-      const id = await stars.nth(i).getAttribute('data-star-id');
-      if (id) {
-        starId = Number(id);
-        await page.evaluate((sid) => (window as any).__selectStar(sid), starId);
-        await page.waitForTimeout(200);
-        const tabs = page.locator('.planet-entry');
-        if (await tabs.count() > 0) {
-          planetName = await page.locator('.planet-entry-name .rename-display').textContent();
-          await changeSliderAndVerify(page, tabs.first(), 0, 35);
-          break;
-        }
-      }
-    }
+    // Use API to find owned homeworld star + planet
+    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const st = await gs.json();
+    const ownedPlanets = Object.values(st.planets.owned) as { star_id: number; name: string }[];
+    const homeworldStarId = ownedPlanets[0].star_id;
+    const homeworldName = ownedPlanets[0].name!;
+
+    await page.evaluate((sid) => (window as any).__selectStar(sid), homeworldStarId);
+    await page.waitForTimeout(200);
+    const tabs = page.locator('.planet-entry');
+    await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
+
+    const planetTab = page.locator('.planet-entry-name', { hasText: homeworldName });
+    await expect(planetTab).toBeVisible({ timeout: 5000 });
+    await changeSliderAndVerify(page, planetTab, 0, 35);
 
     // Add multiple ships to queue
     const designBtns = await page.locator('.ship-design-btn');
@@ -626,7 +625,7 @@ test.describe('Slider value persistence', () => {
       await page.waitForTimeout(300);
 
       // Verify slider value persisted after queue reorder
-      await expect(page.locator('.planet-entry-name .rename-display')).toHaveText(planetName!, { timeout: 5000 });
+      await expect(page.locator('.planet-entry-name .rename-display')).toHaveText(homeworldName!, { timeout: 5000 });
       const sliderRow = page.locator('.slider-row').nth(0);
       const label = sliderRow.locator('.slider-value');
       await expect(label).toHaveText('35.0%', { timeout: 5000 });
@@ -659,7 +658,7 @@ test.describe('Planet image & special display', () => {
     const tabs = page.locator('.planet-entry');
     await tabs.first().waitFor({ state: 'visible', timeout: 5000 });
     await tabs.first().click();
-    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 
     const planetImage = page.locator('.planet-entry.active .planet-image');
     await expect(planetImage).toBeVisible({ timeout: 5_000 });
@@ -680,7 +679,7 @@ test.describe('Planet image & special display', () => {
 
     // Ensure planet panel is visible (homeworld planet is the first tab)
     await tabs.first().click();
-    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 
     const specialTag = page.locator('.planet-entry.active .tag.special');
     await expect(specialTag.first()).toBeVisible({ timeout: 5_000 });
@@ -736,7 +735,7 @@ test.describe('Planet image & special display', () => {
     } else {
       await page.locator('.planet-entry').first().click();
     }
-    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 3000 });
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 
     const planetImg = page.locator('.planet-entry.active .planet-image');
     await expect(planetImg).toBeVisible({ timeout: 5_000 });
@@ -822,7 +821,7 @@ test.describe('Star panel', () => {
     const starImage = starPanel.locator('.star-image');
     await expect(starImage).toBeVisible();
     const src = await starImage.getAttribute('src');
-    expect(src).toMatch(/^\/images\/stars\/[^/]+\.jpg$/);
+    expect(src).toMatch(/^\/images\/stars\/[^/]+\.png$/);
 
     const starType = starPanel.locator('.tab-type');
     await expect(starType).toBeVisible();

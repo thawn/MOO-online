@@ -218,7 +218,7 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
-    await expect(moveBtn).toBeVisible({ timeout: 3000 });
+    await expect(moveBtn).toBeVisible({ timeout: 1000 });
     expect(moveBtn).not.toBeNull();
 
     // Click Move — move prompt should appear
@@ -245,7 +245,7 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
-    await expect(moveBtn).toBeVisible({ timeout: 3000 });
+    await expect(moveBtn).toBeVisible({ timeout: 1000 });
 
     await moveBtn.click();
     await expect(page.locator('svg.move-mode')).toBeVisible();
@@ -286,7 +286,7 @@ test.describe('UI: ship panel', () => {
 
     // Click Move on a ship, then click the reachable destination star
     const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
-    await expect(moveBtn).toBeVisible({ timeout: 3000 });
+    await expect(moveBtn).toBeVisible({ timeout: 1000 });
     await moveBtn.click();
     await expect(page.locator('svg.move-mode')).toBeVisible();
     const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
@@ -459,7 +459,7 @@ test.describe('UI: colonization', () => {
     await expect(entry).toBeVisible({ timeout: 5_000 });
     await entry.click();
 
-    await expect(page.locator('.unowned-label', { hasText: 'Uncolonized' })).toBeVisible({ timeout: 3_000 });
+    await expect(page.locator('.unowned-label', { hasText: 'Uncolonized' })).toBeVisible({ timeout: 1_000 });
     await expect(page.locator('button.colonize-btn')).toBeVisible();
   });
 
@@ -474,7 +474,7 @@ test.describe('UI: colonization', () => {
     const entry = page.locator('.planet-entry-name', { hasText: 'New Eden' });
     await expect(entry).toBeVisible({ timeout: 5_000 });
     await entry.click();
-    await expect(page.locator('button.colonize-btn')).toBeVisible({ timeout: 3_000 });
+    await expect(page.locator('button.colonize-btn')).toBeVisible({ timeout: 1_000 });
     await page.locator('button.colonize-btn').click();
 
     // Loading should clear and no error
@@ -508,7 +508,7 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('.unowned-detail')).toBeVisible({ timeout: 5_000 });
 
     // Should see the environment restriction message, but no colonize button
-    await expect(page.locator('.unowned-label', { hasText: 'Cannot colonize toxic world' })).toBeVisible({ timeout: 3_000 });
+    await expect(page.locator('.unowned-label', { hasText: 'Cannot colonize toxic world' })).toBeVisible({ timeout: 1_000 });
     await expect(page.locator('button.colonize-btn')).toBeHidden();
   });
 });

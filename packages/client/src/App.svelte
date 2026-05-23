@@ -317,7 +317,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
 
   // Planets in the currently selected star system
   const starPlanets = $derived(selectedStar !== null
-    ? [...$ownedPlanets, ...$exploredPlanets].filter((p) => p.star_id === selectedStar)
+    ? [...$ownedPlanets, ...$exploredPlanets]
+        .filter((p) => p.star_id === selectedStar)
+        .sort((a, b) => a.id - b.id)
     : []);
 
   // Selected star object

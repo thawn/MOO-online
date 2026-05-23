@@ -23,8 +23,8 @@ export default defineConfig({
   workers: 1,
   // Retry once on CI to tolerate flaky startup timing.
   retries: process.env.CI ? 1 : 0,
-  // Generous timeout: server + vite cold-start can be slow.
-  timeout: 30_000,
+  // Short timeout for fast feedback on test failures.
+  timeout: 10_000,
   // Remove stale E2E SQLite DB before test run so schema changes take effect.
   globalSetup: ['./global-setup.ts'],
 
