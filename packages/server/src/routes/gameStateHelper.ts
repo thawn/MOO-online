@@ -77,11 +77,11 @@ export async function buildGameStateResponse(
   const exploredPlanets = allNonOwnedPlanets.filter((p) => exploredStarIds.has(p.star_id));
 
   const ownedWithStats: Record<string, PlanetWithStats> = {};
+  let researchPerTurn = 0;
   for (const planet of ownedPlanets) {
-    ownedWithStats[planet.id] = {
-      ...planet,
-      stats: calculatePlanetStats(planet, currentPlayer, planetSpecials, techBonuses),
-    };
+    const stats = calculatePlanetStats(planet, currentPlayer, planetSpecials, techBonuses);
+    ownedWithStats[planet.id] = { ...planet, stats };
+    researchPerTurn += (planet.researchResources / 100) * stats.current_gdp * stats.bonus.research;
   }
 
   const exploredWithStats: Record<string, PlanetWithStats> = {};
@@ -149,6 +149,7 @@ export async function buildGameStateResponse(
 
   const researchState: ApiResearchState = {
     points: currentPlayer.research_points,
+    researchPerTurn,
     allocation: researchAllocation,
     progress: researchProgress,
     currentTechs,

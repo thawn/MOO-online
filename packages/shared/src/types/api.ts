@@ -174,6 +174,8 @@ export interface StoreResearchResponse {
 
 export interface ApiResearchState {
   points: number;
+  /** Total research output this empire produces per turn (before allocation split). */
+  researchPerTurn: number;
   allocation: PlayerResearchAllocation;
   progress: PlayerResearchProgress;
   currentTechs: PlayerCurrentTechs;

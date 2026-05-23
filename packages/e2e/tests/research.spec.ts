@@ -151,6 +151,7 @@ test.describe('Research state in game data', () => {
     const research = (gs as Record<string, unknown>).research as Record<string, unknown>;
 
     expect(research.points).toBe(0);
+    expect(research.researchPerTurn).toBe(0); // No research allocated initially
 
     const alloc = (research as Record<string, unknown>).allocation as Record<string, number>;
     expect(alloc.industry).toBe(20);
@@ -199,8 +200,11 @@ test.describe('Research state in game data', () => {
 
     const turnRes = await request.post(`${API}/api/next_turn`, { data: { currentPlayer: playerId } });
     const turnGs = await turnRes.json();
-    const points = ((turnGs as Record<string, unknown>).research as Record<string, unknown>).points as number;
+    const turnResearch = (turnGs as Record<string, unknown>).research as Record<string, unknown>;
+    const points = turnResearch.points as number;
+    const rPerTurn = turnResearch.researchPerTurn as number;
     expect(points).toBeGreaterThan(0);
+    expect(rPerTurn).toBeGreaterThan(0);
   });
 
   test('tech completes after enough turns — researched, slot cleared', async ({ request }) => {
@@ -316,11 +320,11 @@ test.describe('Research UI', () => {
     await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 5_000 });
   });
 
-  test('Research modal shows research points and allocation sliders', async ({ page }) => {
+  test('Research modal shows research output and allocation sliders', async ({ page }) => {
     await page.getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
-    await expect(dialog.getByText('Research Points')).toBeVisible();
+    await expect(dialog.getByText('Research Output')).toBeVisible();
     const sliders = dialog.locator('input[type="range"]');
     expect(await sliders.count()).toBe(5);
   });

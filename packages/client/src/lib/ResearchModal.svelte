@@ -51,7 +51,7 @@
     <h2>Research</h2>
 
     <div class="research-points">
-      Research Points: <span class="value">{Math.floor(research.points)}</span>
+      Research Output: <span class="value">{research.researchPerTurn.toFixed(1)}/turn</span>
     </div>
 
     {#if error}
