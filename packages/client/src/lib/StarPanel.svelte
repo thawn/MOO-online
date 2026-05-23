@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Star, StarTypeConfig } from "@mooo/shared";
   import ImageWithFallback from './ImageWithFallback.svelte';
+  import InlineRename from './InlineRename.svelte';
 
   let {
     star,

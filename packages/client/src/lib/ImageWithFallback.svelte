@@ -84,4 +84,10 @@
     width: auto;
     height: 100px;
   }
+
+  :global(.star-image-tab) {
+    width: 96px;
+    height: 48px;
+    object-fit: contain;
+  }
 </style>

@@ -455,15 +455,9 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Click the New Eden tab — a terran (colonizable) unowned planet at star 1
-    const tabs = page.locator('.planet-tab');
-    const tabCount = await tabs.count();
-    for (let i = 0; i < tabCount; i++) {
-      const name = await tabs.nth(i).textContent();
-      if (name === 'New Eden') {
-        await tabs.nth(i).click();
-        break;
-      }
-    }
+    const entry = page.locator('.planet-entry-name', { hasText: 'New Eden' });
+    await expect(entry).toBeVisible({ timeout: 5_000 });
+    await entry.click();
 
     await expect(page.locator('.unowned-label', { hasText: 'Uncolonized' })).toBeVisible({ timeout: 3_000 });
     await expect(page.locator('button.colonize-btn')).toBeVisible();
@@ -477,15 +471,9 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Click the New Eden tab — a terran (colonizable) unowned planet
-    const tabs = page.locator('.planet-tab');
-    const tabCount = await tabs.count();
-    for (let i = 0; i < tabCount; i++) {
-      const name = await tabs.nth(i).textContent();
-      if (name === 'New Eden') {
-        await tabs.nth(i).click();
-        break;
-      }
-    }
+    const entry = page.locator('.planet-entry-name', { hasText: 'New Eden' });
+    await expect(entry).toBeVisible({ timeout: 5_000 });
+    await entry.click();
     await expect(page.locator('button.colonize-btn')).toBeVisible({ timeout: 3_000 });
     await page.locator('button.colonize-btn').click();
 
@@ -512,18 +500,12 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Click the Venom tab — a toxic (non-colonizable) unowned planet
-    const tabs = page.locator('.planet-tab');
-    const tabCount = await tabs.count();
-    for (let i = 0; i < tabCount; i++) {
-      const name = (await tabs.nth(i).textContent())?.trim();
-      if (name === 'Venom') {
-        await tabs.nth(i).click();
-        break;
-      }
-    }
+    const entry = page.locator('.planet-entry-name', { hasText: 'Venom' });
+    await expect(entry).toBeVisible({ timeout: 5_000 });
+    await entry.click();
 
-    // Wait for the planet panel to render
-    await expect(page.locator('.unowned-planet-name')).toHaveText('Venom', { timeout: 5_000 });
+    // Wait for the planet detail to render
+    await expect(page.locator('.unowned-detail')).toBeVisible({ timeout: 5_000 });
 
     // Should see the environment restriction message, but no colonize button
     await expect(page.locator('.unowned-label', { hasText: 'Cannot colonize toxic world' })).toBeVisible({ timeout: 3_000 });
