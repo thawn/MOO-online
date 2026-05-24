@@ -1,0 +1,29 @@
+{
+  "entryPoints": ["src/index.ts"],
+  "entryPointStrategy": "expand",
+  "tsconfig": "tsconfig.json",
+  "out": "../../docs/_api/ai",
+  "plugin": ["typedoc-plugin-markdown"],
+  "readme": "none",
+  "name": "@mooo/ai",
+  "includeVersion": false,
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "categorizeByGroup": true,
+  "hideGenerator": true,
+  "outputFileStrategy": "modules",
+  "flattenOutputFiles": false,
+  "useCodeBlocks": true,
+  "parametersFormat": "table",
+  "propertiesFormat": "table",
+  "enumMembersFormat": "table",
+  "typeDeclarationFormat": "table",
+  "indexFormat": "table",
+  "expandObjects": false,
+  "tableColumnSettings": {
+    "hideDefaults": false,
+    "hideInherited": false,
+    "hideSources": true
+  }
+}

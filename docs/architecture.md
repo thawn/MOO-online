@@ -6,6 +6,8 @@
 MOO-online/
 ├── packages/
 │   ├── shared/     # @mooo/shared — pure game logic, types, config
+│   ├── ai/         # @mooo/ai — deterministic heuristic AI (scoring-based)
+│   ├── ai-rl/      # @mooo/ai-rl — reinforcement learning AI (Python/PyTorch)
 │   ├── server/     # @mooo/server — Fastify API + SQLite/MySQL repositories
 │   └── client/     # @mooo/client — Svelte + Vite frontend
 ├── assets/         # Static assets (galaxy map PNGs, CSS)
@@ -69,6 +71,39 @@ and the client's real-time projected stats.
 | `lib/PlayerInfo.svelte` | Player status bar |
 | `stores/gameStore.ts` | Svelte writable stores + `localStorage` pending-input queue |
 
+### `@mooo/ai`
+
+Pure TypeScript heuristic AI — no server or DB dependencies. Plugged into the
+server via the `AiStrategy` interface (`HeuristicStrategy`). Three independent
+strategies run in sequence:
+
+| Module | Purpose |
+|--------|---------|
+| `types.ts` | `AiGameState` (fog-of-war-limited state snapshot), `AiAction` union (8 action types) |
+| `scoring.ts` | Distance, adjacency, and aggregate helper functions |
+| `planetStrategy.ts` | `getPlanetSliderActions()` — grid-search slider allocation optimizer per planet |
+| `researchStrategy.ts` | `getResearchActions()` — tech scoring, allocation, focus selection |
+| `shipStrategy.ts` | `getShipActions()` — design creation, build queue, movement, colonization |
+| `index.ts` | `runAITurn(state) → AiAction[]` — orchestrates all strategies |
+
+### `@mooo/ai-rl`
+
+Python/PyTorch RL client. Communicates with the server over HTTP. The server's
+`RlStrategy` posts `AiGameState` to a Flask endpoint (`POST /api/ai_turn`) and
+receives `AiAction[]` back. Only controls planet sliders; research/ships fall
+through to the heuristic strategy.
+
+| Module | Purpose |
+|--------|---------|
+| `state_encoder.py` | `AiGameState` JSON → fixed-size tensor (per-planet features, player aggregates, enemy summary) |
+| `model.py` | `SliderModel` — transformer encoder over planet tokens, outputs per-planet slider logits |
+| `action_decoder.py` | Model logits → `AiAction[]` JSON (simplex projection, slider sum=100) |
+| `reward.py` | Shaped reward: empire strength delta + expansion bonus − pollution penalty |
+| `ml_server.py` | Flask HTTP server, `POST /api/ai_turn` endpoint |
+| `game_env.py` | Gymnasium-compatible environment wrapping the game server |
+| `train.py` | PPO self-play training loop |
+| `eval.py` | Evaluation: play N games vs heuristic AI |
+
 ## Data flow
 
 ```
@@ -78,6 +113,9 @@ Client (Svelte)
   │  POST /api/get_player_game_data
   ▼
 Fastify routes
+  │  resolveStrategy(playerId)    (AiStrategy interface)
+  │    → HeuristicStrategy: @mooo/ai runAITurn()
+  │    → RlStrategy: POST http://localhost:8080/api/ai_turn
   │  buildGameStateResponse()     (assembles response, calls calculatePlanetStats inline)
   │  applyTurnForPlayer()         (from @mooo/shared)
   ▼

@@ -1,0 +1,11 @@
+{
+  "name": "@mooo/ai-rl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reinforcement learning AI client for MOO-online",
+  "scripts": {
+    "serve": "python src/ml_server.py",
+    "train": "python src/train.py",
+    "eval": "python src/eval.py"
+  }
+}

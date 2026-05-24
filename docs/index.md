@@ -9,6 +9,7 @@ frontend, and a shared TypeScript game-logic library.
 
 setup
 architecture
+ai
 ```
 
 ```{toctree}

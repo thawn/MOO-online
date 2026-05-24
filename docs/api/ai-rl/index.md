@@ -1,0 +1,76 @@
+# @mooo/ai-rl
+
+Reinforcement learning AI client. Python/PyTorch, communicates with the server
+over HTTP. Trained via self-play against the deterministic heuristic AI.
+
+## Architecture
+
+The RL agent controls **planet slider allocation** only (the five resource
+sliders: `shipResources`, `defenseResources`, `industryResources`,
+`ecoResources`, `researchResources`). Research and ship management remain
+controlled by the deterministic `@mooo/ai` heuristic.
+
+```
+@mooo/server (NextTurn route)
+  │  AI_STRATEGY=rl
+  │  RlStrategy.chooseActions(state)
+  │  POST /api/ai_turn → http://localhost:8080
+  ▼
+Flask (ml_server.py)
+  │  encode_state(state) → tensor
+  │  model(tensor) → slider_logits
+  │  decode_actions(logits) → AiAction[]
+  ▼
+JSON response → server applies actions to DB
+```
+
+## Python Modules
+
+| Module | Purpose |
+|--------|---------|
+| `config.py` | Hyperparameters: model dimensions, training params, server URLs |
+| `state_encoder.py` | `encode_state()` — `AiGameState` JSON → fixed-size tensor (per-planet features, player aggregates, enemy summary) |
+| `model.py` | `SliderModel` — Transformer encoder over planet tokens, outputs per-planet slider logits + value estimate for PPO |
+| `action_decoder.py` | `decode_actions()` — model logits → `AiAction[]` JSON, simplex projection ensures slider sum=100 |
+| `reward.py` | `compute_reward()` — shaped reward: empire strength delta + expansion bonus − pollution penalty |
+| `ml_server.py` | Flask HTTP server, `POST /api/ai_turn` endpoint, loads model checkpoint |
+| `game_env.py` | Gymnasium-compatible environment wrapping the game server API |
+| `train.py` | PPO training loop: collect trajectories, GAE advantage, policy gradient update, TensorBoard logging |
+| `eval.py` | Evaluation: play N games vs heuristic AI, report win rate, avg planets, avg turns |
+
+## Model
+
+Transformer encoder with planet-level attention:
+
+- **Input:** per-planet feature vector (slider values, population, industry, pollution, GDP, stats, environment/size/special encoding)
+- **Positional encoding:** sinusoidal, per-planet
+- **Encoder:** 2-layer transformer, 4 attention heads, 128d hidden
+- **Output:** 5-way slider logits per planet, projected onto simplex
+- **Value head:** mean-pool over planets → scalar value (used by PPO)
+
+## Usage
+
+```bash
+cd packages/ai-rl
+pip install -r requirements.txt
+
+# Serve the model (inference server)
+python src/ml_server.py                          # port 8080
+RL_MODEL_CHECKPOINT=models/checkpoint_epoch_50.pt python src/ml_server.py
+
+# Train (requires game server running on :3000)
+python src/train.py
+
+# Evaluate
+python src/eval.py --games 20
+```
+
+## Configuration
+
+| Environment variable | Default | Description |
+|---------------------|---------|-------------|
+| `AI_RL_URL` | `http://localhost:8080` | URL of the RL server (used by `RlStrategy` in server) |
+| `AI_STRATEGY` | `heuristic` | Set to `rl` to use the RL agent for AI opponents |
+| `AI_RL_PORT` | `8080` | Port for the Flask inference server |
+| `RL_MODEL_CHECKPOINT` | (latest in `models/`) | Specific checkpoint to load |
+| `GAME_SERVER_URL` | `http://localhost:3000` | URL of the game server (used by training/eval) |
