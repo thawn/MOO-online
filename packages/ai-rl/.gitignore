@@ -4,6 +4,7 @@
 # RL model checkpoints and training logs
 models/
 logs/
+training_dbs/
 
 # Python cache
 __pycache__/

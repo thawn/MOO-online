@@ -79,8 +79,11 @@ class GameEnv(gym.Env):
         # Apply actions and advance turn via server
         try:
             curr_state = _apply_and_advance_turn(self.server_url, self.player_id, actions)
-        except (ConnectionError, Exception) as e:
-            print(f"Game server error: {e}")
+        except ConnectionError as e:
+            print(f"[{self.server_url}] Connection error: {e}")
+            return self._observe(), -10.0, True, False, {'error': str(e)}
+        except Exception as e:
+            print(f"[{self.server_url}] Game server error: {e}")
             return self._observe(), -10.0, True, False, {'error': str(e)}
 
         # Compute reward
