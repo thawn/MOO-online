@@ -8,10 +8,15 @@ Architecture:
   → Per-planet linear head → slider logits
 """
 
+import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from typing import Tuple
+import warnings
+
+warnings.filterwarnings("ignore", message="enable_nested_tensor")
+os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
 
 from .config import EMBED_DIM, HIDDEN_DIM, NUM_HEADS, NUM_LAYERS, MAX_PLANETS
 
@@ -97,7 +102,7 @@ class SliderModel(nn.Module):
 
         # Project to hidden dim and encode
         x = self.encoder_proj(x)
-        x = self.encoder(x, key_padding_mask=key_padding_mask)
+        x = self.encoder(x, src_key_padding_mask=key_padding_mask)
 
         # Per-planet slider logits
         slider_logits = self.slider_head(x)  # (batch, MAX_PLANETS, 5)

@@ -28,11 +28,13 @@ FOCUS_MAP = {
 FOCUS_DIM = len(FOCUS_MAP)
 
 # Planet feature vector dimension
-# [shipR, defR, indR, ecoR, resR, pop, industry, defense, pollution, max_pop,
-#  current_gdp, useable_ind, max_ind, clean_eco_cost, bonus_ind, bonus_res, bonus_pop,
+# [shipR, defR, indR, ecoR, resR,
+#  pop/max_pop, ind/max_ind, def/1000, pollution/max_pop,
+#  max_pop_indicator, gdp/pop, useable_ind/max_ind, max_ind_indicator,
+#  clean_eco, bonus_ind, bonus_res, bonus_pop,
 #  env_one_hot(13), size_one_hot(5), special_bits(10), focus_one_hot(5),
 #  owned(1)]
-PLANET_FEAT_DIM = 5 + 17 + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM + 1
+PLANET_FEAT_DIM = 5 + 12 + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM + 1
 
 
 def _one_hot(value: str, mapping: Dict[str, int]) -> np.ndarray:

@@ -169,7 +169,7 @@ def train_step(agent, states, actions, advantages, returns, num_planets_list, de
 
             # Policy loss: cross-entropy on the action distribution
             log_probs = torch.log_softmax(logits, dim=-1)
-            action_log_probs = torch.sum(log_probs * torch.tensor(action_probs, device=device))
+            action_log_probs = torch.sum(log_probs * torch.tensor(action_probs).to(device))
             entropy = torch.sum(-torch.softmax(logits, dim=-1) * torch.log_softmax(logits, dim=-1), dim=-1).mean()
 
             adv = torch.tensor(advantages[ep_i][t], device=device)
@@ -192,7 +192,7 @@ def train_step(agent, states, actions, advantages, returns, num_planets_list, de
 
 
 def main():
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = 'mps' if torch.backends.mps.is_available() else ('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Training on device: {device}")
 
     os.makedirs(MODEL_DIR, exist_ok=True)
