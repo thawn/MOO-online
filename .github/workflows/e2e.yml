@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - 'packages/e2e/**'
+      - 'packages/ai/**'
       - 'packages/client/**'
       - 'packages/server/**'
       - 'packages/shared/**'
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - 'packages/e2e/**'
+      - 'packages/ai/**'
       - 'packages/client/**'
       - 'packages/server/**'
       - 'packages/shared/**'
@@ -50,8 +52,8 @@ jobs:
         run: npx playwright install --with-deps chromium
         working-directory: packages/e2e
 
-      - name: Build shared package
-        run: npm run build -w packages/shared
+      - name: Build
+        run: npm run build
 
       - name: Run e2e tests
         run: npm run e2e

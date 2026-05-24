@@ -52,3 +52,6 @@ coverage-reports
 coverage/
 spec-reports
 test-reports
+
+# docs Python venv
+docs/.venv/

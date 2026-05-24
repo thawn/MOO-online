@@ -16,3 +16,17 @@ shared/index
 
 server/index
 ```
+
+```{toctree}
+:maxdepth: 2
+:caption: @mooo/ai
+
+ai/index
+```
+
+```{toctree}
+:maxdepth: 2
+:caption: @mooo/ai-rl
+
+ai-rl/index
+```

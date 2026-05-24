@@ -11,7 +11,7 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { applyAiActions } from '../ai/applier.js';
-import { runAITurn } from '@mooo/ai';
+import { resolveStrategy } from '../ai/strategies.js';
 import type { AiGameState } from '@mooo/ai';
 import {
   applyTurnForPlayer,
@@ -159,7 +159,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
       };
 
       try {
-        const aiActions = runAITurn(aiGameState);
+        const strategy = resolveStrategy(aiPlayer.id);
+        const aiActions = await strategy.chooseActions(aiGameState);
         if (aiActions.length > 0) {
           await applyAiActions(aiPlayer.id, aiActions);
         }

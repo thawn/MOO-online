@@ -2,9 +2,11 @@
 
 ## Project overview
 
-Master of Orion Online — a browser-based 4X space strategy game. The stack is an **npm workspaces monorepo** with three packages:
+Master of Orion Online — a browser-based 4X space strategy game. The stack is an **npm workspaces monorepo** with packages:
 
 - `packages/shared` — `@mooo/shared`: pure TypeScript game logic, types, and config (no runtime deps)
+- `packages/ai` — `@mooo/ai`: deterministic heuristic AI for computer opponents
+- `packages/ai-rl` — `@mooo/ai-rl`: reinforcement learning AI client (Python, self-play trained)
 - `packages/server` — `@mooo/server`: Fastify HTTP API + SQLite (default) or MySQL repositories
 - `packages/client` — `@mooo/client`: Svelte + Vite single-page application
 
@@ -15,6 +17,8 @@ The PHP/Jekyll/Grunt/jQuery codebase has been fully replaced.
 ```
 packages/
   shared/   TypeScript game logic shared between server and client
+  ai/       Pure TS heuristic AI decision engine (scoring-based)
+  ai-rl/    Python RL AI client (PyTorch, self-play, HTTP server)
   server/   Fastify server, SQLite/MySQL repos, galaxy generator
     db/schema.sql  Single source of truth for all configuration (MySQL-compatible DDL)
   client/   Svelte + Vite frontend
@@ -197,11 +201,13 @@ npm run docs:api      # TypeDoc only
 npm run docs:html     # Sphinx only (faster rebuild if source .md files changed)
 ```
 
-Requires Sphinx, MyST-Parser, and Furo installed via the `sphinx-doc` Homebrew formula:
+Requires `uv` to manage the Python docs environment. Install from
+https://astral.sh/uv or your package manager (`brew install uv`).
+
+Sync the docs venv:
 
 ```bash
-brew install sphinx-doc
-/opt/homebrew/opt/sphinx-doc/libexec/bin/python3 -m pip install myst-parser furo
+cd docs && uv sync
 ```
 
 TypeDoc configs: `packages/shared/typedoc.json`, `packages/server/typedoc.json`.  

@@ -7,9 +7,11 @@ on:
       - 'docs/**'
       - 'packages/shared/src/**'
       - 'packages/server/src/**'
+      - 'packages/ai/src/**'
       - 'packages/shared/typedoc.json'
       - 'packages/server/typedoc.json'
-      - 'packages/server/tsconfig.json'
+      - 'packages/ai/typedoc.json'
+      - 'packages/*/tsconfig.json'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/docs.yml'
@@ -18,9 +20,11 @@ on:
       - 'docs/**'
       - 'packages/shared/src/**'
       - 'packages/server/src/**'
+      - 'packages/ai/src/**'
       - 'packages/shared/typedoc.json'
       - 'packages/server/typedoc.json'
-      - 'packages/server/tsconfig.json'
+      - 'packages/ai/typedoc.json'
+      - 'packages/*/tsconfig.json'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/docs.yml'
@@ -41,19 +45,20 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "docs/uv.lock"
 
-      - name: Install Sphinx and plugins
-        run: pip install sphinx myst-parser furo
+      - name: Sync docs dependencies
+        run: uv sync --directory docs
 
       - name: Generate TypeDoc API Markdown
         run: npm run docs:api
 
       - name: Build Sphinx HTML
-        run: sphinx-build -W -b html docs docs/_build/html
+        run: docs/.venv/bin/sphinx-build -W -b html docs docs/_build/html
 
       - name: Upload docs artifact
         uses: actions/upload-artifact@v4

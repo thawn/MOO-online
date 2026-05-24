@@ -1,0 +1,41 @@
+# Python virtual environment
+.venv/
+
+# RL model checkpoints and training logs
+models/
+logs/
+training_dbs/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# MyPy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pytype
+.pytype/
+
+# Coverage
+.coverage
+coverage.html
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Jupyter
+.ipynb_checkpoints
+
+# Hatch build
+*.egg-info/
+.hatch/
