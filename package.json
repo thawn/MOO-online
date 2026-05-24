@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "concurrently \"npm run dev -w packages/server\" \"npm run dev -w packages/client\"",
     "build": "npm run build -w packages/shared && npm run build -w packages/ai && npm run build -w packages/server && npm run build -w packages/client",
-    "test": "npm run test -w packages/shared && npm run test -w packages/ai && npm run test -w packages/server && npm run test -w packages/client",
+    "test": "npm run build -w packages/shared && npm run build -w packages/ai && npm run test -w packages/shared && npm run test -w packages/ai && npm run test -w packages/server && npm run test -w packages/client",
     "e2e": "npm run test -w packages/e2e",
     "docs:api": "npm run build -w packages/shared && npx typedoc --options packages/shared/typedoc.json && npx typedoc --options packages/ai/typedoc.json && npx typedoc --options packages/server/typedoc.json",
     "docs:html": "sphinx-build -b html docs docs/_build/html",
