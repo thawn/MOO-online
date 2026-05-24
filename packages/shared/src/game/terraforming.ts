@@ -101,7 +101,12 @@ export function canTerraform(currentEnv: string, terraformLevel: number): boolea
   const currentIdx = getEnvIndex(currentEnv);
   const worstIdx = getEnvIndex(worstEnv);
   // currentEnv must be >= worstEnv (i.e., same index or better = higher index)
-  return currentIdx >= worstIdx;
+  if (currentIdx < worstIdx) return false;
+
+  // Advancing to gaia requires terraform level 8 (Gaia Terraforming tech)
+  if (currentEnv === 'terran' && terraformLevel < 8) return false;
+
+  return true;
 }
 
 import type { Planet } from '../types/planet.js';
@@ -150,6 +155,7 @@ export function estimateTerraformingTurns(
 /**
  * Apply terraforming accumulation to a planet's environment.
  * Called with the ECO surplus after pollution cleanup when pop >= 80% max_pop.
+ * The final terran→gaia step requires terraform level 8.
  *
  * Returns the updated environment, terraform_progress, and terraform_count,
  * along with whether an advancement occurred.
@@ -159,6 +165,7 @@ export function applyTerraforming(
   currentProgress: number,
   currentCount: number,
   surplusEco: number,
+  terraformLevel = 0,
 ): {
   environment: string;
   terraformProgress: number;
@@ -171,6 +178,9 @@ export function applyTerraforming(
   let advanced = false;
 
   while (env !== 'gaia') {
+    // Gaia step requires level 8
+    if (env === 'terran' && terraformLevel < 8) break;
+
     const cost = getTerraformCost(count);
     if (progress < cost) break;
 

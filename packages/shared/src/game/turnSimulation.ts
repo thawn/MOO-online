@@ -100,6 +100,7 @@ export function applyTurnToPlanet(
         p.terraform_progress ?? tf.terraformProgress,
         p.terraform_count ?? tf.terraformCount,
         popgrowth_eco,
+        tf.terraformLevel,
       );
 
       p.terraform_progress = result.terraformProgress;

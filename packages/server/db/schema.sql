@@ -474,7 +474,8 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (53, 'Terraforming IV',          'Terraform dead worlds.',              'planetology', 5, 350, 'set', 'players', 'terraform_level', '4', 'Enable terraforming from dead+'),
   (54, 'Terraforming V',           'Terraform inferno worlds.',           'planetology', 6, 500, 'set', 'players', 'terraform_level', '5', 'Enable terraforming from inferno+'),
   (55, 'Terraforming VI',          'Terraform toxic worlds.',             'planetology', 7, 700, 'set', 'players', 'terraform_level', '6', 'Enable terraforming from toxic+'),
-  (56, 'Terraforming VII',         'Terraform radiated worlds.',          'planetology', 8, 1000,'set', 'players', 'terraform_level', '7', 'Enable terraforming from radiated+');
+  (56, 'Terraforming VII',         'Terraform radiated worlds.',          'planetology', 8,  1000,'set', 'players', 'terraform_level', '7', 'Enable terraforming from radiated+'),
+  (57, 'Gaia Terraforming',        'Transform planets into full Gaia worlds.', 'planetology', 9, 1500,'set', 'players', 'terraform_level', '8', 'Unlock terraforming terran to gaia');
 
 -- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
@@ -489,7 +490,7 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (24, 23), (25, 24), (26, 25), (27, 26), (28, 27), (29, 28), (30, 29), (31, 30), (32, 31),
   (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40),
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
-  (52, 47), (53, 48), (54, 49), (55, 50), (56, 51);
+  (52, 47), (53, 48), (54, 49), (55, 50), (56, 51), (57, 56);
 
 -- New ship components gated behind tech
 INSERT IGNORE INTO ship_components (id, name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES

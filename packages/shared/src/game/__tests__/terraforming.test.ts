@@ -105,7 +105,14 @@ describe('canTerraform', () => {
 
   it('returns true when env is better than the level', () => {
     expect(canTerraform('desert', 1)).toBe(true);
-    expect(canTerraform('terran', 2)).toBe(true);
+    expect(canTerraform('terran', 8)).toBe(true);
+  });
+
+  it('returns false for terran without gaia tech (level < 8)', () => {
+    expect(canTerraform('terran', 0)).toBe(false);
+    expect(canTerraform('terran', 1)).toBe(false);
+    expect(canTerraform('terran', 7)).toBe(false);
+    expect(canTerraform('terran', 8)).toBe(true);
   });
 
   it('returns false when env is worse than the level', () => {
@@ -168,11 +175,18 @@ describe('applyTerraforming', () => {
     expect(result.advanced).toBe(false);
   });
 
-  it('stops when reaching gaia mid-advance', () => {
-    const result = applyTerraforming('terran', 0, 0, 1000);
+  it('advances terran to gaia with gaia tech (level 8)', () => {
+    const result = applyTerraforming('terran', 0, 0, 1000, 8);
     expect(result.environment).toBe('gaia');
     expect(result.advanced).toBe(true);
     expect(result.terraformProgress).toBe(600);
+  });
+
+  it('stops at terran without gaia tech (level < 8)', () => {
+    const result = applyTerraforming('terran', 0, 0, 1000, 7);
+    expect(result.environment).toBe('terran');
+    expect(result.advanced).toBe(false);
+    expect(result.terraformProgress).toBe(1000);
   });
 
   it('can advance multiple steps if surplus is large enough', () => {
