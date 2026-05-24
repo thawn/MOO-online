@@ -3,7 +3,7 @@
 import numpy as np
 from typing import Dict, Any, List
 
-from config import SLIDER_BUCKETS
+from .config import SLIDER_BUCKETS
 
 
 def project_simplex(vec: np.ndarray) -> np.ndarray:

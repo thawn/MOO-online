@@ -16,7 +16,7 @@ import time
 import urllib.request
 import urllib.error
 
-from config import MODEL_DIR, GAME_SERVER_URL
+from .config import MODEL_DIR, GAME_SERVER_URL
 
 
 def query_health(server_url, timeout=1):
@@ -131,7 +131,7 @@ def main():
     env['AI_RL_URL'] = f'http://localhost:{args.rl_port}'
 
     proc = subprocess.Popen(
-        ['python', os.path.join(os.path.dirname(__file__), 'ml_server.py')],
+        [sys.executable, '-m', 'src.ml_server'],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

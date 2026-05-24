@@ -52,17 +52,27 @@ Transformer encoder with planet-level attention:
 
 ```bash
 cd packages/ai-rl
-pip install -r requirements.txt
 
-# Serve the model (inference server)
-python src/ml_server.py                          # port 8080
-RL_MODEL_CHECKPOINT=models/checkpoint_epoch_50.pt python src/ml_server.py
+# Install dependencies and create venv
+uv sync
+
+# Entry points (installed by uv sync)
+mooo-rl-serve                                     # port 8080
+RL_MODEL_CHECKPOINT=models/checkpoint_epoch_50.pt mooo-rl-serve
 
 # Train (requires game server running on :3000)
-python src/train.py
+mooo-rl-train
 
 # Evaluate
-python src/eval.py --games 20
+mooo-rl-eval --games 20
+```
+
+Alternatively, run without installing:
+
+```bash
+uv run python -m src.ml_server
+uv run python -m src.train
+uv run python -m src.eval --games 20
 ```
 
 ## Configuration

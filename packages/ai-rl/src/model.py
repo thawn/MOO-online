@@ -13,7 +13,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from typing import Tuple
 
-from config import EMBED_DIM, HIDDEN_DIM, NUM_HEADS, NUM_LAYERS, MAX_PLANETS
+from .config import EMBED_DIM, HIDDEN_DIM, NUM_HEADS, NUM_LAYERS, MAX_PLANETS
 
 
 class PositionalEncoding(nn.Module):

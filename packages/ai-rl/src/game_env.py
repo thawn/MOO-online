@@ -17,11 +17,12 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from config import MAX_PLANETS
+from .config import MAX_PLANETS
 
 
 # Import after config
-from state_encoder import PLANET_FEAT_DIM
+from .state_encoder import PLANET_FEAT_DIM
+from .reward import compute_reward, compute_termination, compute_empire_strength
 
 
 class GameEnv(gym.Env):
@@ -82,24 +83,19 @@ class GameEnv(gym.Env):
             return self._observe(), -10.0, True, False, {'error': str(e)}
 
         # Compute reward
-        import importlib, sys
-        if 'reward' not in sys.modules:
-            reward_mod = importlib.import_module('reward')
-        else:
-            reward_mod = sys.modules['reward']
-        reward = reward_mod.compute_reward(self.prev_state, curr_state)
+        reward = compute_reward(self.prev_state, curr_state)
 
-        terminated = reward_mod.compute_termination(curr_state)
+        terminated = compute_termination(curr_state)
         truncated = curr_state.get('turn', 0) >= 200
 
         self.prev_state = curr_state
         return self._observe(), reward, terminated, truncated, {
             'turn': curr_state.get('turn', 0),
-            'strength': reward_mod.compute_empire_strength(curr_state),
+            'strength': compute_empire_strength(curr_state),
         }
 
     def _observe(self):
-        from state_encoder import encode_state
+        from .state_encoder import encode_state
         return encode_state(self.prev_state)
 
 
@@ -169,7 +165,7 @@ def _apply_and_advance_turn(server_url: str, player_id: int, actions: list) -> D
 
 def _decode_action(action: np.ndarray, state: Dict) -> list:
     """Convert action tensor to AiAction[]."""
-    from action_decoder import decode_slider_logits
+    from .action_decoder import decode_slider_logits
     return decode_slider_logits(action[:len(state.get('planets', {}))], state.get('planets', {}))
 
 

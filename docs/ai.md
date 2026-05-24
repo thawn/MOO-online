@@ -47,7 +47,7 @@ To enable:
 
 ```bash
 # Start the RL inference server
-cd packages/ai-rl && python src/ml_server.py
+cd packages/ai-rl && uv sync && mooo-rl-serve
 
 # Set the server to use RL (or export in the server's env)
 AI_STRATEGY=rl npm run dev -w packages/server
@@ -57,7 +57,7 @@ Train against the heuristic:
 
 ```bash
 # With the game server running on :3000 and RL server on :8080
-python src/train.py
+mooo-rl-train
 ```
 
 ## Pluggable architecture

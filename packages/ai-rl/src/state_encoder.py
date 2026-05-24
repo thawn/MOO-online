@@ -3,7 +3,7 @@
 import numpy as np
 from typing import Dict, Any, Tuple
 
-from config import EMBED_DIM, MAX_PLANETS
+from .config import EMBED_DIM, MAX_PLANETS
 
 # One-hot encoding maps
 ENV_MAP = {

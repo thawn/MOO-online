@@ -13,7 +13,6 @@ Training flow:
 """
 
 import os
-import sys
 import time
 
 import torch
@@ -23,17 +22,15 @@ import torch.optim as optim
 from torch.utils.tensorboard import SummaryWriter
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from config import (
+from .config import (
     EMBED_DIM, HIDDEN_DIM, NUM_HEADS, NUM_LAYERS, MAX_PLANETS,
     LEARNING_RATE, BATCH_SIZE, GAMES_PER_EPOCH, MAX_EPOCHS,
     GAMMA, ENTROPY_COEFF, VALUE_COEFF, MAX_GRAD_NORM, MODEL_DIR,
 )
-from state_encoder import encode_state, PLANET_FEAT_DIM
-from action_decoder import decode_actions
-from model import SliderModel
-from game_env import GameEnv
+from .state_encoder import encode_state, PLANET_FEAT_DIM
+from .action_decoder import decode_actions
+from .model import SliderModel
+from .game_env import GameEnv
 
 
 class PPOAgent:
@@ -98,7 +95,7 @@ def collect_trajectories(agent: PPOAgent, env, num_games: int, device='cpu'):
             episode_values.append(value.item())
 
             # Convert to valid slider actions for decode
-            from action_decoder import project_simplex
+            from .action_decoder import project_simplex
             valid_actions = []
             for i in range(num_planets):
                 a = project_simplex(actions_np[i]) * 100

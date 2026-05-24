@@ -11,13 +11,10 @@ import sys
 import torch
 from flask import Flask, request, jsonify
 
-# Add src to path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from config import MODEL_DIR
-from state_encoder import encode_state, PLANET_FEAT_DIM
-from action_decoder import decode_actions
-from model import SliderModel
+from .config import MODEL_DIR
+from .state_encoder import encode_state, PLANET_FEAT_DIM
+from .action_decoder import decode_actions
+from .model import SliderModel
 
 
 app = Flask(__name__)
@@ -93,9 +90,14 @@ def health():
     return jsonify({'status': 'ok', 'device': device}), 200
 
 
-if __name__ == '__main__':
+def cli():
+    """Entry point for mooo-rl-serve."""
     checkpoint = os.environ.get('RL_MODEL_CHECKPOINT')
     load_model(checkpoint)
     port = int(os.environ.get('AI_RL_PORT', 8080))
     print(f"RL server starting on port {port} (device: {device})")
     app.run(host='0.0.0.0', port=port)
+
+
+if __name__ == '__main__':
+    cli()
