@@ -1,0 +1,118 @@
+import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
+import type { AiGameState } from './types.js';
+
+/** Euclidean distance between two stars */
+export function starDistance(a: Star, b: Star): number {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+/** Get all stars, keyed by id */
+export function getStarsById(state: AiGameState): Map<number, Star> {
+  return new Map(state.stars.map((s) => [s.id, s]));
+}
+
+/** Get adjacent (within range) stars to a given star */
+export function getAdjacentStars(star: Star, allStars: Star[], range: number): Star[] {
+  return allStars.filter(
+    (s) => s.id !== star.id && starDistance(star, s) <= range,
+  );
+}
+
+/** Get the player's owned star IDs */
+export function getOwnedStarIds(state: AiGameState): Set<number> {
+  const ids = new Set<number>();
+  for (const p of Object.values(state.planets)) {
+    ids.add(p.star_id);
+  }
+  return ids;
+}
+
+/** Get explored but unowned planet info */
+export function getUnownedPlanetsAt(state: AiGameState, starId: number): Record<string, PlanetWithStats> {
+  const result: Record<string, PlanetWithStats> = {};
+  for (const [id, p] of Object.entries(state.exploredPlanets)) {
+    if (p.star_id === starId) {
+      result[id] = p;
+    }
+  }
+  return result;
+}
+
+/** Get build queue for a star */
+export function getBuildQueueForStar(state: AiGameState, starId: number) {
+  return state.shipBuildQueues[String(starId)] ?? [];
+}
+
+/** Check if a design already exists by name */
+export function designExists(state: AiGameState, name: string): boolean {
+  return state.shipDesigns.some((d) => d.name === name);
+}
+
+/** Get ships at a given star (not in transit, not at a planet) */
+export function getShipsAtStar(state: AiGameState, starId: number): Ship[] {
+  return state.ships.filter(
+    (s) => s.location_type === 'star' && s.location_id === starId,
+  );
+}
+
+/** Get ships at a given planet */
+export function getShipsAtPlanet(state: AiGameState, planetId: number): Ship[] {
+  return state.ships.filter(
+    (s) => s.location_type === 'planet' && s.location_id === planetId,
+  );
+}
+
+/** Get in-transit ships */
+export function getTransitShips(state: AiGameState): Ship[] {
+  return state.ships.filter((s) => s.location_type === 'transit');
+}
+
+/** Get the player's homeworld */
+export function getHomeworld(state: AiGameState): PlanetWithStats | null {
+  for (const p of Object.values(state.planets)) {
+    if (p.owner_id === state.player.id) {
+      return p;
+    }
+  }
+  return null;
+}
+
+/** Total population across owned planets */
+export function getTotalPopulation(state: AiGameState): number {
+  let total = 0;
+  for (const p of Object.values(state.planets)) {
+    if (p.owner_id === state.player.id) {
+      total += p.population;
+    }
+  }
+  return total;
+}
+
+/** Total industry across owned planets */
+export function getTotalIndustry(state: AiGameState): number {
+  let total = 0;
+  for (const p of Object.values(state.planets)) {
+    if (p.owner_id === state.player.id) {
+      total += p.industry;
+    }
+  }
+  return total;
+}
+
+/** Count of owned planets */
+export function getOwnedPlanetCount(state: AiGameState): number {
+  let count = 0;
+  for (const p of Object.values(state.planets)) {
+    if (p.owner_id === state.player.id) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/** Get the player's detection range */
+export function getDetectionRange(state: AiGameState): number {
+  return state.player.detection_range;
+}

@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@mooo/ai": "*",
     "@mooo/shared": "*",
     "fastify": "^4.26.0",
     "@fastify/cors": "^9.0.1",

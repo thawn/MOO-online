@@ -9,6 +9,10 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
+import { applyAiActions } from '../ai/applier.js';
+import { runAITurn } from '@mooo/ai';
+import type { AiGameState } from '@mooo/ai';
 import {
   applyTurnForPlayer,
   advanceBuildQueue,
@@ -19,6 +23,7 @@ import {
   calculatePlanetStats,
   computeTechBonuses,
   arePrerequisitesMet,
+  computeVisibleTechIds,
 } from '@mooo/shared';
 import type { Ship } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
@@ -42,13 +47,126 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
     const allTechs = await TechRepo.getAll();
-    const [hullConfigs, componentConfigs] = await Promise.all([
+    const [hullConfigs, componentConfigs, starTypes] = await Promise.all([
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
+      GameConfigRepo.getStarTypeConfigs(),
     ]);
+
+    const stars = await StarsRepo.getAll();
 
     // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
     await ShipsRepo.clearDispatchedFlags();
+
+    // ── 0. Run AI for non-current (opponent) players ─────────────────────────
+    const aiPlayers = players.filter((p) => p.id !== currentPlayer);
+    for (const aiPlayer of aiPlayers) {
+      const aiPlanets = await PlanetsRepo.getByOwner(aiPlayer.id);
+      const aiNonOwnedPlanets = await PlanetsRepo.getNotOwnedBy(aiPlayer.id);
+      const aiShips = await ShipsRepo.getByOwner(aiPlayer.id);
+      const aiDetected = await ShipsRepo.getNotOwnedBy(aiPlayer.id);
+      const exploredStarIds = await ExploredStarsRepo.getByPlayer(aiPlayer.id);
+
+      // Build AI game state snapshot
+      const aiPlanetsMap: AiGameState['planets'] = {};
+      for (const p of aiPlanets) {
+        const stats = calculatePlanetStats(p, aiPlayer, planetSpecials);
+        aiPlanetsMap[String(p.id)] = { ...p, stats };
+      }
+      const aiExploredMap: AiGameState['exploredPlanets'] = {};
+      for (const p of aiNonOwnedPlanets) {
+        if (exploredStarIds.includes(p.star_id)) {
+          const stats = calculatePlanetStats(p, aiPlayer, planetSpecials);
+          aiExploredMap[String(p.id)] = { ...p, stats };
+        }
+      }
+
+      const opponents = await PlayersRepo.getOpponents(aiPlayer.id);
+
+      const [aiDesigns, aiResearch, aiHullSizes, aiComponents, aiVisibleTechs, aiCurrentTechIds, aiProgress] = await Promise.all([
+        ShipDesignsRepo.getForPlayer(aiPlayer.id),
+        PlayerTechsRepo.getPlayerTechs(aiPlayer.id),
+        GameConfigRepo.getHullSizes(),
+        GameConfigRepo.getShipComponents(),
+        TechRepo.getAll(),
+        PlayerResearchAllocationRepo.getCurrentTechIds(aiPlayer.id),
+        PlayerResearchAllocationRepo.getPlayerProgress(aiPlayer.id),
+      ]);
+      const aiAllocation = await PlayerResearchAllocationRepo.getPlayerAllocation(aiPlayer.id);
+      const aiPlayerTechs = await PlayerTechsRepo.getPlayerTechs(aiPlayer.id);
+      const aiTechBonuses = computeTechBonuses(allTechs.filter((t) => aiPlayerTechs.includes(t.id)));
+      let aiResearchPerTurn = 0;
+      for (const p of aiPlanets) {
+        const stats = calculatePlanetStats(p, aiPlayer, planetSpecials, aiTechBonuses);
+        const techBonus = (col: string) => aiTechBonuses?.[col] ?? 1;
+        const effectiveResearchPerCapita = aiPlayer.research_per_capita * techBonus('research_per_capita');
+        aiResearchPerTurn += (p.researchResources / 100) * p.population * effectiveResearchPerCapita * stats.bonus.research;
+      }
+
+      const prereqMap = await TechRepo.getPrerequisites();
+      const visibleIds = computeVisibleTechIds(allTechs, prereqMap, aiPlayerTechs);
+      const visibleTechList = allTechs
+        .filter((t) => visibleIds.has(t.id))
+        .map((t) => ({ ...t, prerequisiteIds: prereqMap[t.id] || [] }));
+
+      const techMap = new Map(allTechs.map((t) => [t.id, t]));
+      const currentTechsObj = {
+        industry: aiCurrentTechIds.industry ? techMap.get(aiCurrentTechIds.industry) ?? null : null,
+        research: aiCurrentTechIds.research ? techMap.get(aiCurrentTechIds.research) ?? null : null,
+        defense: aiCurrentTechIds.defense ? techMap.get(aiCurrentTechIds.defense) ?? null : null,
+        planetology: aiCurrentTechIds.planetology ? techMap.get(aiCurrentTechIds.planetology) ?? null : null,
+        propulsion: aiCurrentTechIds.propulsion ? techMap.get(aiCurrentTechIds.propulsion) ?? null : null,
+      };
+
+      const aiBuildQueues: AiGameState['shipBuildQueues'] = {};
+      const aiOwnedStarIds = [...new Set(aiPlanets.map((p) => p.star_id))];
+      for (const starId of aiOwnedStarIds) {
+        const items = await ShipBuildQueueRepo.getByStar(starId, aiPlayer.id);
+        if (items.length > 0) {
+          aiBuildQueues[String(starId)] = items;
+        }
+      }
+
+      const aiGameState: AiGameState = {
+        turn: aiPlayer.turn,
+        player: aiPlayer,
+        opponents: Object.fromEntries(opponents.map((o) => [o.id, o])),
+        stars: stars,
+        planets: aiPlanetsMap,
+        exploredPlanets: aiExploredMap,
+        ships: aiShips.map((s) => ({
+          ...s,
+          design: aiDesigns.find((d) => d.id === s.design_id),
+        })),
+        detectedEnemyShips: aiDetected,
+        spottedEnemyShips: [],
+        research: {
+          points: aiPlayer.research_points,
+          researchPerTurn: aiResearchPerTurn,
+          allocation: aiAllocation,
+          progress: aiProgress,
+          currentTechs: currentTechsObj,
+          researchedTechIds: aiPlayerTechs,
+          visibleTechs: visibleTechList,
+          completedTechNames: [],
+        },
+        shipDesigns: aiDesigns,
+        shipBuildQueues: aiBuildQueues,
+        hullSizes: aiHullSizes,
+        shipComponents: aiComponents,
+        planetSpecials,
+        starTypes,
+      };
+
+      try {
+        const aiActions = runAITurn(aiGameState);
+        if (aiActions.length > 0) {
+          await applyAiActions(aiPlayer.id, aiActions);
+        }
+      } catch {
+        // Silently skip AI errors — don't break the turn
+      }
+    }
 
     for (const player of players) {
       const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
@@ -145,7 +263,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     // ── 2. Ship production: advance build queues ─────────────────────────────
-    const stars = await StarsRepo.getAll();
     const allDesigns = await ShipDesignsRepo.getAll(); // for lookup by id
     const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
 
