@@ -108,7 +108,7 @@ export function createSqlitePool(
       const appendValue = params[params.length - whereCount - 1];
       const whereParams = params.slice(params.length - whereCount);
       const selectResult = runSql(
-        `SELECT ${colName} FROM ${tableName} WHERE ${whereClause}`,
+        `SELECT ${colName} FROM ${tableName} ${whereClause}`,
         whereParams,
       ) as unknown as [Record<string, string>[], null];
       const rows = selectResult[0];
@@ -118,7 +118,7 @@ export function createSqlitePool(
           current.push(appendValue);
         }
         runSql(
-          `UPDATE ${tableName} SET ${colName} = ? WHERE ${whereClause}`,
+          `UPDATE ${tableName} SET ${colName} = ? ${whereClause}`,
           [JSON.stringify(current), ...whereParams],
         );
       }

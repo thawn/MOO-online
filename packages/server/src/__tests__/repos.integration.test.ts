@@ -377,3 +377,43 @@ describe('PlayersRepo', () => {
     expect(players[1].id).toBe(2);
   });
 });
+
+// ================================================================
+// SQLite JSON_ARRAY_APPEND translation regression
+// ================================================================
+
+describe('SQLite JSON_ARRAY_APPEND translation', () => {
+  beforeEach(() => { currentPool = createTestDb(); });
+
+  it('JSON_ARRAY_APPEND appends a value without producing double WHERE', async () => {
+    await PlayersRepo.createPlayers(1);
+    const before = await PlayersRepo.getById(1);
+    expect(before!.colonizable_env).not.toContain('toxic');
+
+    // This SQL would produce "WHERE WHERE id = ?" if the whereClause
+    // already containing "WHERE" gets prefixed with another "WHERE".
+    await currentPool.execute(
+      `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
+      ['toxic', 1],
+    );
+
+    const after = await PlayersRepo.getById(1);
+    expect(after!.colonizable_env).toContain('toxic');
+  });
+
+  it('JSON_ARRAY_APPEND does not duplicate existing values', async () => {
+    await PlayersRepo.createPlayers(1);
+    await currentPool.execute(
+      `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
+      ['barren', 1],
+    );
+    await currentPool.execute(
+      `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
+      ['barren', 1],
+    );
+
+    const after = await PlayersRepo.getById(1);
+    const count = after!.colonizable_env.filter((e: string) => e === 'barren').length;
+    expect(count).toBe(1);
+  });
+});
