@@ -65,6 +65,7 @@ export function applyTurnToPlanet(
   const tf = terraforming ?? DEFAULT_TERRAFORMING;
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   let terraformingGdp = 0;
+  let advancedToGaia = false;
   let p = { ...planet };
 
   // Defense accumulation
@@ -109,6 +110,9 @@ export function applyTurnToPlanet(
       if (result.advanced) {
         p.environment = result.environment;
         p.max_pop = recalculateMaxPop(tf.sizePopulation, p.environment, tf.populationFactors);
+        if (result.environment === 'gaia') {
+          advancedToGaia = true;
+        }
       }
     } else {
       p.population += popgrowth_eco / player.additional_pop_cost;
@@ -159,6 +163,34 @@ export function applyTurnToPlanet(
         researchResources: p.researchResources,
       };
       const transferred = transferFocus(oldSliders, 'industryResources', empireFocus);
+      p = {
+        ...p,
+        focus: empireFocus,
+        shipResources: transferred.shipResources,
+        defenseResources: transferred.defenseResources,
+        industryResources: transferred.industryResources,
+        ecoResources: transferred.ecoResources,
+        researchResources: transferred.researchResources,
+      };
+    }
+  }
+
+  // Auto-switch focus from eco to empire focus when terraforming is essentially done:
+  // - planet advanced to gaia, or
+  // - planet is terran and player has terraforming (terran is the limit without gaia tech)
+  const terraformDone = advancedToGaia
+    || (p.environment === 'terran' && tf.terraformLevel > 0);
+  if (terraformDone && p.focus === 'ecoResources') {
+    const empireFocus = player.empire_focus as SliderKey;
+    if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'ecoResources') {
+      const oldSliders = {
+        shipResources: p.shipResources,
+        defenseResources: p.defenseResources,
+        industryResources: p.industryResources,
+        ecoResources: p.ecoResources,
+        researchResources: p.researchResources,
+      };
+      const transferred = transferFocus(oldSliders, 'ecoResources', empireFocus);
       p = {
         ...p,
         focus: empireFocus,
