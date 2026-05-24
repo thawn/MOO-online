@@ -234,6 +234,60 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('svg.move-mode')).toBeHidden();
   });
 
+  test('move mode: ESC key cancels move mode', async ({ page, request }) => {
+    await seedTestGalaxy(request);
+    await page.reload();
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
+    await expect(moveBtn).toBeVisible({ timeout: 1000 });
+
+    await moveBtn.click();
+    await expect(page.locator('svg.move-mode')).toBeVisible();
+
+    // Press ESC on the galaxy map SVG
+    await page.locator('svg.galaxy-map').press('Escape');
+
+    await expect(page.locator('.move-prompt')).toBeHidden();
+    await expect(page.locator('svg.move-mode')).toBeHidden();
+  });
+
+  test('move mode: clicking empty space on map cancels move mode', async ({ page, request }) => {
+    await seedTestGalaxy(request);
+    await page.reload();
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const moveBtn = page.locator('.ship-row button', { hasText: 'Move' }).first();
+    await expect(moveBtn).toBeVisible({ timeout: 1000 });
+
+    await moveBtn.click();
+    await expect(page.locator('svg.move-mode')).toBeVisible();
+
+    // Click on empty space on the map (the dim overlay rect rendered in move mode)
+    await page.evaluate(() => {
+      const svg = document.querySelector('svg.galaxy-map') as SVGSVGElement;
+      const rects = svg.querySelectorAll('rect');
+      for (const rect of rects) {
+        const fill = rect.getAttribute('fill');
+        if (fill === '#000011') {
+          rect.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          break;
+        }
+      }
+    });
+
+    await expect(page.locator('.move-prompt')).toBeHidden();
+    await expect(page.locator('svg.move-mode')).toBeHidden();
+  });
+
   test('move mode: clicking a destination star issues move order and ship enters transit', async ({ page, request }) => {
     await seedTestGalaxy(request);
     await page.reload();

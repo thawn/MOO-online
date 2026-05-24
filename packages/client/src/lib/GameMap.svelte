@@ -22,6 +22,7 @@ import {
     onselectstar,
     onselectship,
     onmovetostar,
+    onmovecancel,
     onrightclickships,
     ftlSpeed = 0.01,
     maxShipRange = 0.1,
@@ -41,6 +42,8 @@ import {
     onselectship?: (shipId: number) => void;
     /** Called when the player picks a destination star during move mode. */
     onmovetostar?: (starId: number) => void;
+    /** Called to cancel move mode (ESC key or clicking empty space). */
+    onmovecancel?: () => void;
     /**
      * Called when the player right-clicks the own-ship diamond at a star.
      * Receives the list of ships at that star plus the pointer position so
@@ -367,12 +370,37 @@ import {
   }
 
   /**
-   * Apply wheel zoom around current cursor location.
-   *
-   * @param e - Wheel event from SVG map.
-   * @returns {void}.
-   */
-  function onWheel(e: WheelEvent) {
+    * Handle keyboard events on the map (ESC to cancel move mode).
+    *
+    * @param e - Keyboard event from SVG map.
+    * @returns {void}.
+    */
+   function handleMapKeydown(e: KeyboardEvent) {
+     if (e.key === 'Escape' && movingShip) {
+       e.preventDefault();
+       onmovecancel?.();
+     }
+   }
+
+  /**
+    * Cancel move mode when the player clicks empty space on the map.
+    *
+    * @param e - Click event from the map background.
+    * @returns {void}.
+    */
+   function handleBackgroundClick(e: MouseEvent) {
+     if (movingShip && !dragging) {
+       onmovecancel?.();
+     }
+   }
+
+  /**
+    * Apply wheel zoom around current cursor location.
+    *
+    * @param e - Wheel event from SVG map.
+    * @returns {void}.
+    */
+   function onWheel(e: WheelEvent) {
     e.preventDefault();
     const rect = svgEl.getBoundingClientRect();
     const cursor = pixelToSvg({ vx, vy, vw }, e.clientX - rect.left, e.clientY - rect.top, svgWidth, svgHeight);
@@ -399,6 +427,7 @@ import {
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
     onpointercancel={onPointerUp}
+    onkeydown={handleMapKeydown}
     onwheel={onWheel}
   >
     <!-- Background image -->
@@ -412,7 +441,8 @@ import {
     <rect width="1000" height="1000" fill="#05050f" opacity="0.55" />
     <!-- Extra dim overlay in move mode so destination stars pop -->
     {#if moveMode}
-      <rect width="1000" height="1000" fill="#000011" opacity="0.35" />
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <rect width="1000" height="1000" fill="#000011" opacity="0.35" onclick={handleBackgroundClick} />
     {/if}
 
     <!-- Range circles: rendered below star groups so they appear behind stars -->

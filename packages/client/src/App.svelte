@@ -411,6 +411,17 @@ import ResearchModal from './lib/ResearchModal.svelte';
       livePlanetSliders = {};
     }
   });
+
+  $effect(() => {
+    function onEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape' && movingShip && !settingsOpen && !researchOpen) {
+        e.preventDefault();
+        handleMoveCancel();
+      }
+    }
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  });
 </script>
 
 <main>
@@ -455,6 +466,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
             onselectstar={handleSelectStar}
             onselectship={handleSelectShip}
             onmovetostar={handleMoveToStar}
+            onmovecancel={handleMoveCancel}
             onrightclickships={handleRightClickShips}
             ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
             maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
