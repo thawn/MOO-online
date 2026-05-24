@@ -122,13 +122,13 @@ export const PlanetsRepo = {
             name=?, environment=?, size=?, special=?, max_pop=?,
             owner_id=?, industry=?, population=?, defense=?, pollution=?,
             focus=?, lockedSliders=?, shipResources=?, defenseResources=?, industryResources=?,
-            ecoResources=?, researchResources=?
+            ecoResources=?, researchResources=?, terraform_progress=?, terraform_count=?
            WHERE id=?`,
           [
             p.name, p.environment, p.size, p.special, p.max_pop,
             p.owner_id, p.industry, p.population, p.defense, p.pollution,
             p.focus, p.lockedSliders, p.shipResources, p.defenseResources, p.industryResources,
-            p.ecoResources, p.researchResources,
+            p.ecoResources, p.researchResources, p.terraform_progress, p.terraform_count,
             p.id,
           ],
         );

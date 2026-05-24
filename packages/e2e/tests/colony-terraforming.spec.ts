@@ -148,4 +148,46 @@ test.describe('Terraforming', () => {
     const player = state.players.player['1'] as any;
     expect(Number(player.terraform_level)).toBe(1);
   });
+
+  test('terraforming progresses and advances planet environment', async ({ request }) => {
+    // Grant colony tech chain + terraforming: 4→45 (minimal)→12 (Basic Terraforming)
+    await seedWithTechs(request, [4, 45, 12], { terraformPlanetId: 1 });
+    const state = await getGameState(request);
+    const player = state.players.player['1'] as any;
+    expect(Number(player.terraform_level)).toBe(1);
+
+    // Set sliders to 100% eco on Earth (planet 1) so surplus goes to terraforming
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        inputs: [
+          { planet_id: 1, key: 'ecoResources', value: 100 },
+          { planet_id: 1, key: 'industryResources', value: 0 },
+          { planet_id: 1, key: 'shipResources', value: 0 },
+          { planet_id: 1, key: 'defenseResources', value: 0 },
+          { planet_id: 1, key: 'researchResources', value: 0 },
+        ],
+      },
+    });
+
+    // Earth starts as terran. First terraform cost is 400.
+    const beforeState = await getGameState(request);
+    const beforePlanet = beforeState.planets.owned['1'] as any;
+    expect(beforePlanet.environment).toBe('terran');
+    expect(beforePlanet.terraform_progress).toBe(0);
+    expect(beforePlanet.terraform_count).toBe(0);
+
+    // Run turns until terraforming advances (terran → gaia)
+    for (let i = 0; i < 10; i++) {
+      await nextTurn(request);
+    }
+
+    const afterState = await getGameState(request);
+    const afterPlanet = afterState.planets.owned['1'] as any;
+
+    // With 100% eco, pop near max, and no pollution, surplus should accumulate ~135/turn
+    // Cost is 400, so after ~4 turns it should advance terran → gaia
+    expect(afterPlanet.environment).toBe('gaia');
+    expect(afterPlanet.terraform_count).toBeGreaterThanOrEqual(1);
+  });
 });

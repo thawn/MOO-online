@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { PlanetWithStats, Player, PlanetSpecialBonus, UserWritableTable } from '@mooo/shared';
+import type { PlanetWithStats, Player, PlanetSpecialBonus, UserWritableTable, ApiPlanetEnvironment, ApiPlanetSize } from '@mooo/shared';
 import {
   calculatePlanetStats,
   applySliderChange,
@@ -12,6 +12,10 @@ import {
   ensureSliderSum,
   applyTurnToPlanet,
   SLIDER_KEYS,
+  getNextEnvironment,
+  getTerraformCost,
+  canTerraform,
+  estimateTerraformingTurns,
 } from '@mooo/shared';
 import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';
@@ -20,11 +24,15 @@ import type { SliderKey } from '@mooo/shared';
     planet,
     player,
     planetSpecials,
+    planetEnvironments,
+    planetSizes,
     onsliderchange,
   }: {
     planet: PlanetWithStats;
     player: Player;
     planetSpecials: PlanetSpecialBonus[];
+    planetEnvironments: ApiPlanetEnvironment[];
+    planetSizes: ApiPlanetSize[];
     /** Called whenever slider values change, with the planet id and current slider state. */
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
   } = $props();
@@ -110,10 +118,45 @@ import type { SliderKey } from '@mooo/shared';
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
 
-  // Estimated planet state after one turn given current slider positions
-  const nextTurnPlanet = $derived(
-    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials).planet,
+  // Terraforming projection helpers
+  const popFactors = $derived(
+    Object.fromEntries(planetEnvironments.map((e) => [e.environment, e.population_factor])),
   );
+  const sizePop = $derived(
+    planetSizes.find((s) => s.size === planet.size)?.population ?? 8,
+  );
+  const tfParams = $derived({
+    terraformLevel: player.terraform_level,
+    populationFactors: popFactors,
+    sizePopulation: sizePop,
+    terraformProgress: planet.terraform_progress,
+    terraformCount: planet.terraform_count,
+  });
+  const isTerraforming = $derived(
+    tfParams.terraformLevel > 0 && canTerraform(planet.environment, tfParams.terraformLevel)
+    && (planet.terraform_progress > 0 || planet.population >= 0.8 * planet.max_pop),
+  );
+  const nextEnv = $derived(getNextEnvironment(planet.environment));
+  const tfCost = $derived(getTerraformCost(planet.terraform_count));
+  const tfRemainingTurns = $derived(
+    isTerraforming
+      ? estimateTerraformingTurns(
+          { ...planet, ...sliders },
+          player,
+          planetSpecials,
+          popFactors,
+          sizePop,
+          tfParams.terraformLevel,
+        )
+      : 0,
+  );
+
+  // Estimated planet state after one turn given current slider positions
+  const nextTurnResult = $derived(
+    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials, undefined, tfParams),
+  );
+  const nextTurnPlanet = $derived(nextTurnResult.planet);
+  const nextTurnTerraformingGdp = $derived(nextTurnResult.terraformingGdp);
 
   // Stats for the projected next-turn planet (used for GDP projection)
   const nextTurnStats = $derived(calculatePlanetStats(nextTurnPlanet, player, planetSpecials));
@@ -220,6 +263,17 @@ import type { SliderKey } from '@mooo/shared';
         <span class="next-turn" class:warn={nextTurnPlanet.pollution > planet.pollution}>→ {nextTurnPlanet.pollution.toFixed(2)}</span>
       </div>
     {/if}
+    {#if isTerraforming}
+      <div class="stat terraforming">
+        <span class="label">Terraforming</span>
+        <span class="value">{planet.environment} → {nextEnv}</span>
+        <span class="next-turn progress">{planet.terraform_progress.toFixed(0)} / {tfCost}
+          {#if tfRemainingTurns > 0 && tfRemainingTurns <= 100} (~{tfRemainingTurns} turns){/if}
+          {#if tfRemainingTurns === -1} (100+){/if}
+        </span>
+        <span class="next-turn" title="GDP per turn going into terraforming">+{nextTurnTerraformingGdp.toFixed(1)} GDP</span>
+      </div>
+    {/if}
   </div>
 
   <div class="sliders">
@@ -291,6 +345,11 @@ import type { SliderKey } from '@mooo/shared';
 
   .stat.warn .value {
     color: #f85149;
+  }
+
+  .stat.terraforming .value,
+  .stat.terraforming .next-turn {
+    color: #3fb950;
   }
 
   .label {

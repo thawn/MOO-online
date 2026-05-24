@@ -533,6 +533,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
                       {#if p.pollution > 0}
                         <span class="mini-stat warn" title="Pollution">☢️ {p.pollution.toFixed(2)}</span>
                       {/if}
+                      {#if p.terraform_progress != null && p.terraform_progress > 0}
+                        <span class="mini-stat" title="Terraforming in progress">🌱</span>
+                      {/if}
                     </div>
                   </div>
                 </div>
@@ -543,6 +546,8 @@ import ResearchModal from './lib/ResearchModal.svelte';
                         planet={p}
                         player={$currentPlayerData}
                         planetSpecials={$gameConfig.planetSpecials}
+                        planetEnvironments={$gameConfig.planetEnvironments}
+                        planetSizes={$gameConfig.planetSizes}
                         onsliderchange={(planetId, sliders) => {
                           livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
                         }}

@@ -59,11 +59,12 @@ export function applyTurnToPlanet(
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
   terraforming?: TurnTerraformingParams,
-): { planet: Planet; research: number } {
+): { planet: Planet; research: number; terraformingGdp: number } {
   ensureSliderSum(planet);
 
   const tf = terraforming ?? DEFAULT_TERRAFORMING;
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
+  let terraformingGdp = 0;
   let p = { ...planet };
 
   // Defense accumulation
@@ -93,6 +94,7 @@ export function applyTurnToPlanet(
       canTerraform(p.environment, tf.terraformLevel) &&
       popgrowth_eco > 0
     ) {
+      terraformingGdp = popgrowth_eco;
       const result = applyTerraforming(
         p.environment,
         p.terraform_progress ?? tf.terraformProgress,
@@ -171,7 +173,7 @@ export function applyTurnToPlanet(
   // Research output
   const research = calculateResearchOutput(p, player, planetSpecials, techBonuses);
 
-  return { planet: p, research };
+  return { planet: p, research, terraformingGdp };
 }
 
 /**
