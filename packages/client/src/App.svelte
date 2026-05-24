@@ -32,7 +32,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, getPlanetSizeClass, calculatePlanetStats, calculateResearchOutput, computeTechBonuses } from '@mooo/shared';
+  import { designHasAnyColonyBase, designHasColonyBaseForEnv, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -350,7 +350,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
           ? planetsById.get(s.location_id)?.star_id ?? null
           : s.location_id;
         return shipStarId === selectedStar
-          && $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d));
+          && $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasAnyColonyBase(d));
       }) ?? null;
     })()
   );
@@ -358,8 +358,24 @@ import ResearchModal from './lib/ResearchModal.svelte';
   /** Whether the selected planet's environment is colonizable by the current player */
   const isColonizable = $derived(
     selectedPlanet !== null && $currentPlayerData !== null
-      ? $currentPlayerData.colonizable_env.includes(selectedPlanet.environment)
+      ? (() => {
+          const env = selectedPlanet.environment;
+          const safe = ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'];
+          if (safe.includes(env)) return true;
+          return $currentPlayerData.colonizable_env.includes(env);
+        })()
       : false
+  );
+
+  /** Colony ship with correct base for the selected planet */
+  const colonyShipForPlanet = $derived(
+    (() => {
+      if (colonyShipAtStar === null || selectedPlanet === null) return null;
+      const design = $gameConfig.shipDesigns.find((d) => d.id === colonyShipAtStar.design_id);
+      if (!design) return null;
+      if (!designHasColonyBaseForEnv(design, selectedPlanet.environment)) return null;
+      return colonyShipAtStar;
+    })()
   );
 
   /** Live research output incorporating local slider overrides */
@@ -508,7 +524,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
                     <span class="planet-entry-name">{#if p.owner_id === $currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()}>{p.name}</span>{/if}</span>
                     <div class="planet-entry-meta">
                       <span class="tag">{p.size}</span>
-                      <span class="tag">{p.environment}</span>
+                      <span class="tag env-{getEnvironmentTier(p.environment)}">{p.environment}</span>
                       {#if p.special !== 'none'}
                         {#each p.special.split(',').map((s) => s.trim()) as sp}
                           <span class="tag special" title={$gameConfig.planetSpecials.find((si) => si.special === sp)?.description ?? sp}>{sp}</span>
@@ -543,17 +559,19 @@ import ResearchModal from './lib/ResearchModal.svelte';
                       {#if p.max_pop != null}
                         <p class="unowned-stat">Max Pop: {p.max_pop.toFixed(1)}</p>
                       {/if}
-                      {#if p.owner_id === null}
+                        {#if p.owner_id === null}
                         <p class="unowned-label">Uncolonized</p>
-                        {#if colonyShipAtStar !== null && isColonizable && selectedPlanet?.id === p.id}
+                        {#if colonyShipForPlanet !== null && isColonizable && selectedPlanet?.id === p.id}
                           <button
                             class="primary colonize-btn"
-                            onclick={(e) => { e.stopPropagation(); handleColonize(p.id, colonyShipAtStar!.id); }}
+                            onclick={(e) => { e.stopPropagation(); handleColonize(p.id, colonyShipForPlanet!.id); }}
                             disabled={loading}
                             title="Use colony ship to colonize this planet"
                           >
                             Colonize
                           </button>
+                        {:else if colonyShipAtStar !== null && colonyShipForPlanet === null && selectedPlanet?.id === p.id}
+                          <p class="unowned-label">Wrong colony base for {p.environment} world</p>
                         {:else if colonyShipAtStar !== null && !isColonizable && selectedPlanet?.id === p.id}
                           <p class="unowned-label">Cannot colonize {p.environment} world</p>
                         {/if}
@@ -1043,6 +1061,21 @@ import ResearchModal from './lib/ResearchModal.svelte';
   .no-planets.unexplored {
     color: #6e7681;
     font-style: italic;
+  }
+
+  .tag.env-safe {
+    border-color: #3fb950;
+    color: #3fb950;
+  }
+
+  .tag.env-marginal {
+    border-color: #d29922;
+    color: #d29922;
+  }
+
+  .tag.env-harsh {
+    border-color: #f85149;
+    color: #f85149;
   }
 
   .tag {

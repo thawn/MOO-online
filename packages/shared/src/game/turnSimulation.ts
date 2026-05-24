@@ -3,9 +3,47 @@ import type { Player } from '../types/player.js';
 import { calculatePlanetStats, calculateResearchOutput, type PlanetSpecialBonus } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
 import { ensureSliderSum, transferFocus, SLIDER_KEYS, type SliderKey } from './sliders.js';
+import { applyTerraforming, canTerraform } from './terraforming.js';
 
 export interface TurnProduction {
   research: number;
+}
+
+/** Population factor map: environment name → factor (from planet_environments). */
+export type PopulationFactorMap = Record<string, number>;
+
+export interface TurnTerraformingParams {
+  /** Player's terraform level (0 = disabled). */
+  terraformLevel: number;
+  /** Maps environment name → population_factor. */
+  populationFactors: PopulationFactorMap;
+  /** The planet's size population base (from planet_sizes). */
+  sizePopulation: number;
+  /** Current terraform progress on the planet. */
+  terraformProgress: number;
+  /** How many times this planet has been terraformed. */
+  terraformCount: number;
+}
+
+/** Default params when terraforming is not applicable. */
+const DEFAULT_TERRAFORMING: TurnTerraformingParams = {
+  terraformLevel: 0,
+  populationFactors: {},
+  sizePopulation: 0,
+  terraformProgress: 0,
+  terraformCount: 0,
+};
+
+/**
+ * Recalculate max_pop for a planet based on its size and environment.
+ */
+function recalculateMaxPop(
+  sizePopulation: number,
+  environment: string,
+  populationFactors: PopulationFactorMap,
+): number {
+  const factor = populationFactors[environment] ?? 1;
+  return Math.round(sizePopulation * factor);
 }
 
 /**
@@ -20,9 +58,11 @@ export function applyTurnToPlanet(
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
+  terraforming?: TurnTerraformingParams,
 ): { planet: Planet; research: number } {
   ensureSliderSum(planet);
 
+  const tf = terraforming ?? DEFAULT_TERRAFORMING;
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   let p = { ...planet };
 
@@ -44,7 +84,32 @@ export function applyTurnToPlanet(
       p.pollution -= surplus_eco / player.waste_cost;
       if (p.pollution < 0) p.pollution = 0;
     }
-    p.population += popgrowth_eco / player.additional_pop_cost;
+
+    // Terraforming: when pop >= 80% max_pop and terraforming is possible,
+    // surplus_eco goes toward terraform progress instead of population growth.
+    if (
+      p.population >= 0.8 * p.max_pop &&
+      tf.terraformLevel > 0 &&
+      canTerraform(p.environment, tf.terraformLevel) &&
+      popgrowth_eco > 0
+    ) {
+      const result = applyTerraforming(
+        p.environment,
+        p.terraform_progress ?? tf.terraformProgress,
+        p.terraform_count ?? tf.terraformCount,
+        popgrowth_eco,
+      );
+
+      p.terraform_progress = result.terraformProgress;
+      p.terraform_count = result.terraformCount;
+
+      if (result.advanced) {
+        p.environment = result.environment;
+        p.max_pop = recalculateMaxPop(tf.sizePopulation, p.environment, tf.populationFactors);
+      }
+    } else {
+      p.population += popgrowth_eco / player.additional_pop_cost;
+    }
   } else {
     p.pollution += Math.abs(surplus_eco) * player.waste;
   }
@@ -118,12 +183,18 @@ export function applyTurnForPlayer(
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
+  terraforming?: TurnTerraformingParams,
 ): { planets: Planet[]; production: TurnProduction } {
   let totalResearch = 0;
   const updatedPlanets: Planet[] = [];
 
   for (const planet of planets) {
-    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses);
+    // Derive per-planet sizePopulation from max_pop / population_factor of current environment
+    const factor = terraforming?.populationFactors[planet.environment] ?? 1;
+    const planetTf = terraforming
+      ? { ...terraforming, sizePopulation: terraforming.sizePopulation || (planet.max_pop / factor) }
+      : undefined;
+    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses, planetTf);
     updatedPlanets.push(updated);
     totalResearch += research;
   }

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasColonyBase, designColonyBasePop, isEnvironmentColonizable } from '@mooo/shared';
+import { designHasColonyBaseForEnv, isEnvironmentColonizable, getColonyBaseComponent } from '@mooo/shared';
 import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
+import type { ShipComponent } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
@@ -38,16 +39,6 @@ export async function colonizeRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Cannot colonize while ship is in FTL transit' });
     }
 
-    // Ship must have colony_base component
-    const design = await ShipDesignsRepo.getById(ship.design_id);
-    if (!design || !designHasColonyBase(design)) {
-      return reply.status(400).send({ message: 'Ship does not have a colony base' });
-    }
-
-    // Resolve colony_base component config for pop/factories values
-    const componentConfigs = await GameConfigRepo.getShipComponents();
-    const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(componentConfigs);
-
     // Verify planet exists and is uncolonized
     const planet = await PlanetsRepo.getById(planet_id);
     if (!planet) {
@@ -55,6 +46,15 @@ export async function colonizeRoute(app: FastifyInstance) {
     }
     if (planet.owner_id !== null) {
       return reply.status(400).send({ message: 'Planet is already colonized' });
+    }
+
+    // Ship must have the right colony base for this planet's environment
+    const design = await ShipDesignsRepo.getById(ship.design_id);
+    if (!design) {
+      return reply.status(400).send({ message: 'Ship design not found' });
+    }
+    if (!designHasColonyBaseForEnv(design, planet.environment)) {
+      return reply.status(400).send({ message: `Cannot colonize — ship lacks colony base for ${planet.environment} worlds` });
     }
 
     // Check if the planet's environment is colonizable by this player
@@ -73,6 +73,14 @@ export async function colonizeRoute(app: FastifyInstance) {
     if (!shipAtStar) {
       return reply.status(400).send({ message: 'Ship is not at the planet\'s star system' });
     }
+
+    // Resolve colony base component config for pop/factories values
+    const componentConfigs = await GameConfigRepo.getShipComponents();
+    const colonyBaseName = getColonyBaseComponent(planet.environment);
+    const compMap = new Map(componentConfigs.map((c: ShipComponent) => [c.name, c]));
+    const colonyComp = colonyBaseName ? compMap.get(colonyBaseName) : compMap.get('colony_base');
+    const colonizePop = (colonyComp?.effects as { pop?: number })?.pop ?? 0.1;
+    const colonizeFactories = (colonyComp?.effects as { factories?: number })?.factories ?? 0.2;
 
     // Colonize: claim planet, seed population and factories, consume the colony ship
     await PlanetsRepo.update({

@@ -70,6 +70,8 @@ function makePlanet(id: number, population: number, extra: Partial<PlanetWithSta
     industryResources: 100,
     ecoResources: 0,
     researchResources: 0,
+    terraform_progress: 0,
+    terraform_count: 0,
     stats: STATS,
     ...extra,
   };
@@ -83,7 +85,9 @@ const BASE_PLAYER = {
   can_redirect_ships: 0, detection_range: 3, empire_focus: 'balanced',
   ftl_speed: 0.01, ship_detection_range: 2, max_ship_range: 0.1,
   colonizable_env: ['desert', 'terran', 'gaia'],
+  terraform_level: 0,
   research_points: 0,
+  turn: 0,
 };
 
 function makeGameState(
@@ -98,6 +102,7 @@ function makeGameState(
     ships: { own: [], detected: [], spotted: [] },
     research: { points: 0, researchPerTurn: 0, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }, progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null }, researchedTechIds: [], visibleTechs: [], completedTechNames: [] },
     config: { species: ['Human'], planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [] },
+    turn: 0,
   };
 }
 

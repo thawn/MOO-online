@@ -30,6 +30,7 @@ export const BASE_PLAYER: Player = {
   empire_focus: 'shipResources',
   can_redirect_ships: 0,
   colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
+  terraform_level: 0,
   research_points: 0,
   turn: 0,
 };
@@ -55,6 +56,8 @@ export const BASE_PLANET: Planet = {
   industryResources: 100,
   ecoResources: 0,
   researchResources: 0,
+  terraform_progress: 0,
+  terraform_count: 0,
 };
 
 /** Helper: override any subset of BASE_PLANET fields */

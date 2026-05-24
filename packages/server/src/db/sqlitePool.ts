@@ -94,10 +94,39 @@ export function createSqlitePool(
   // ── SQL translation ──────────────────────────────────────────────────────
 
   function runSql(sql: string, params: unknown[] = []): SqliteExecuteResult {
-    // Strip MySQL backtick quoting — SQLite accepts bare identifiers
     let normalised = sql.replace(/`([^`]+)`/g, '$1');
-    // Translate MySQL INSERT IGNORE → SQLite INSERT OR IGNORE
     normalised = normalised.replace(/\bINSERT\s+IGNORE\s+INTO\b/gi, 'INSERT OR IGNORE INTO');
+
+    // Handle MySQL JSON_ARRAY_APPEND(col, '$', ?) since SQLite lacks this function.
+    // We intercept it at the pool level and perform the append in Node.js.
+    const jsonAppendMatch = sql.match(
+      /(UPDATE)\s+(\w+)\s+SET\s+(\w+)\s*=\s*(JSON_ARRAY_APPEND\([^)]+\))\s+(WHERE\s+.*)/i,
+    );
+    if (jsonAppendMatch) {
+      const [, , tableName, colName, , whereClause] = jsonAppendMatch;
+      const whereCount = (whereClause.match(/\?/g) || []).length;
+      const appendValue = params[params.length - whereCount - 1];
+      const whereParams = params.slice(params.length - whereCount);
+      const selectResult = runSql(
+        `SELECT ${colName} FROM ${tableName} WHERE ${whereClause}`,
+        whereParams,
+      ) as unknown as [Record<string, string>[], null];
+      const rows = selectResult[0];
+      if (rows.length > 0) {
+        const current = JSON.parse(rows[0][colName]);
+        if (!current.includes(appendValue)) {
+          current.push(appendValue);
+        }
+        runSql(
+          `UPDATE ${tableName} SET ${colName} = ? WHERE ${whereClause}`,
+          [JSON.stringify(current), ...whereParams],
+        );
+      }
+      return [
+        { insertId: 0, affectedRows: rows.length },
+        null,
+      ] as [SqliteResultSetHeader, null];
+    }
 
     const stmt = db.prepare(normalised);
     if (stmt.reader) {

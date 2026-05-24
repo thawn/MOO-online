@@ -129,6 +129,31 @@ export function designHasColonyBase(design: ShipDesign): boolean {
   return design.components.includes('colony_base');
 }
 
+/**
+ * Returns true if the design has either a standard colony_base or an
+ * environment-specific colony base component (colony_base_*).
+ */
+export function designHasAnyColonyBase(design: ShipDesign): boolean {
+  return design.components.some((c) => c === 'colony_base' || c.startsWith('colony_base_'));
+}
+
+/**
+ * Returns true if the design has the correct colony base component for the
+ * given planet environment. Safe environments (population_factor >= 0.8)
+ * require the standard colony_base. Others require their specific variant.
+ */
+export function designHasColonyBaseForEnv(
+  design: ShipDesign,
+  environment: string,
+): boolean {
+  const SAFE_ENVS = new Set(['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia']);
+  if (SAFE_ENVS.has(environment)) {
+    return design.components.includes('colony_base');
+  }
+  const needed = `colony_base_${environment}`;
+  return design.components.includes(needed);
+}
+
 /** Returns total colony pod population capacity */
 export function designColonyPodPop(design: ShipDesign, componentConfigs: ShipComponent[]): number {
   const count = design.components.filter((c) => c === 'colony_pod').length;

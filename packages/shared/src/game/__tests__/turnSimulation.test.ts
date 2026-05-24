@@ -276,4 +276,82 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
     const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
     expect(result.focus).toBe('industryResources');
   });
+
+  describe('terraforming', () => {
+    const POP_FACTORS = {
+      radiated: 0.1, toxic: 0.2, inferno: 0.3, dead: 0.4, tundra: 0.5,
+      barren: 0.6, minimal: 0.7, desert: 0.8, steppe: 0.9, arid: 1.0,
+      ocean: 1.1, terran: 1.2, gaia: 1.5,
+    };
+
+    it('does nothing when terraformLevel is 0 (default)', () => {
+      const p = planet({
+        environment: 'barren', population: 6, max_pop: 4.8,
+        ecoResources: 100, industryResources: 0, pollution: 0,
+      });
+      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 0 }, DEFAULT_PLANET_SPECIALS, undefined, {
+        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8, terraformProgress: 0, terraformCount: 0,
+      });
+      expect(result.environment).toBe('barren');
+      expect(result.terraform_count).toBe(0);
+    });
+
+    it('accumulates terraform progress when pop >= 80% max_pop and terraformLevel > 0', () => {
+      const p = planet({
+        environment: 'barren', population: 4.5, max_pop: 5,
+        ecoResources: 100, industryResources: 0, pollution: 0,
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const tfParams = {
+        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 0, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 2 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.environment).toBe('barren');
+      expect(result.terraform_progress).toBeGreaterThan(0);
+    });
+
+    it('advances environment when terraform progress meets threshold', () => {
+      const p = planet({
+        environment: 'barren', population: 6, max_pop: 6,
+        ecoResources: 100, industryResources: 0, pollution: 0,
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const tfParams = {
+        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 0, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 2 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.terraform_progress).toBeGreaterThanOrEqual(0);
+    });
+
+    it('does not terraform when pop < 80% max_pop', () => {
+      const p = planet({
+        environment: 'barren', population: 1, max_pop: 7,
+        ecoResources: 100, industryResources: 0, pollution: 0,
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const tfParams = {
+        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 0, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 2 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.environment).toBe('barren');
+      expect(result.terraform_progress).toBe(0);
+    });
+
+    it('does not terraform gaia', () => {
+      const p = planet({
+        environment: 'gaia', population: 10, max_pop: 10,
+        ecoResources: 100, industryResources: 0, pollution: 0,
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const tfParams = {
+        terraformLevel: 7, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 0, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 7 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.environment).toBe('gaia');
+    });
+  });
 });

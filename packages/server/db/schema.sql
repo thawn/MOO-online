@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS players (
   empire_focus TEXT NOT NULL DEFAULT 'shipResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
+  terraform_level INT NOT NULL DEFAULT 0,
   research_points DOUBLE NOT NULL DEFAULT 0,
   turn INT NOT NULL DEFAULT 0
 );
@@ -129,7 +130,9 @@ CREATE TABLE IF NOT EXISTS planets (
   defenseResources DOUBLE DEFAULT 0,
   industryResources DOUBLE DEFAULT 50,
   ecoResources DOUBLE DEFAULT 50,
-  researchResources DOUBLE DEFAULT 0
+  researchResources DOUBLE DEFAULT 0,
+  terraform_progress DOUBLE DEFAULT 0,
+  terraform_count INT DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS planet_sizes (
@@ -413,7 +416,7 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (9,  'Mass Production',      'Industrial scale manufacturing.',       'industry',    2, 80, 'multiply', 'players', 'industry_cost',     '0.8',  '-20% industry cost'),
   (10, 'Data Storage',         'Massive data processing arrays.',       'research',    2, 80, 'multiply', 'players', 'research',          '1.2',  '+20% research output'),
   (11, 'Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost'),
-  (12, 'Terraforming',         'Atmospheric reshaping of planets.',     'planetology', 2, 100,'append',   'players', 'colonizable_env',   'toxic',  'Unlock toxic planet colonization'),
+  (12, 'Basic Terraforming',   'Terraform minimal worlds.',             'planetology', 2, 100,'set',      'players', 'terraform_level',  '1',      'Enable terraforming from minimal+'),
   (13, 'Subpropulsion Comms',  'Intercept and decode signals.',         'propulsion',   2, 60, 'multiply', 'players', 'ship_detection_range','1.5',  '+50% ship detection range'),
   (14, 'Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_id',  '14',   'Unlock missile weapon component');
 
@@ -422,7 +425,7 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (15, 'Advanced Furnaces',    'Next generation production.',           'industry',    3, 150,'multiply', 'players', 'industry_per_capita', '1.2',  '+20% industry output'),
   (16, 'Quantum Computing',    'Breakthrough computational methods.',   'research',    3, 150,'multiply', 'players', 'research',            '1.3',  '+30% research output'),
   (17, 'Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_id',  '17',   'Unlock plasma weapon component'),
-  (18, 'Environmental Control','Full planetary climate mastery.',       'planetology', 3, 180,'append',   'players', 'colonizable_env',   'inferno', 'Unlock inferno planet colonization'),
+  (18, 'Environmental Control','Terraform barren worlds.',              'planetology', 3, 180,'set',      'players', 'terraform_level',  '2',      'Enable terraforming from barren+'),
   (19, 'Remote Redirect',      'Redirect ships across sectors.',        'propulsion',   3, 120,'set',      'players', 'can_redirect_ships',  '1',    'Enable remote ship redirection'),
   (21, 'Pop Cost Reduction',   'Lower resource needs per capita.',      'planetology', 3, 130,'multiply', 'players', 'additional_pop_cost', '0.75', '-25% population cost'),
   (22, 'Waste Cleanup',        'Advanced pollution remediation.',       'planetology', 2,  80,'multiply', 'players', 'waste_cost',        '0.7',  '-30% waste cleanup cost');
@@ -455,20 +458,47 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (40, 'Singularity Accelerator',   'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.1',    '10x FTL speed (0.1/turn)'),
   (41, 'Instantaneous Drive',       'Near-instantaneous hyperspace travel.',        'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.0',    'Instant FTL travel (1.0/turn)');
 
+-- Colony base techs for uncolonizable environments
+INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  (45, 'Colony: Minimal World',    'Outpost for minimal worlds.',         'planetology', 2, 120, 'append', 'players', 'colonizable_env', 'minimal', 'Unlock minimal colony base + colonize minimal worlds'),
+  (46, 'Colony: Barren World',     'Outpost for barren worlds.',          'planetology', 3, 150, 'append', 'players', 'colonizable_env', 'barren', 'Unlock barren colony base + colonize barren worlds'),
+  (47, 'Colony: Tundra World',     'Outpost for tundra worlds.',          'planetology', 4, 200, 'append', 'players', 'colonizable_env', 'tundra', 'Unlock tundra colony base + colonize tundra worlds'),
+  (48, 'Colony: Dead World',       'Outpost for dead worlds.',            'planetology', 5, 250, 'append', 'players', 'colonizable_env', 'dead', 'Unlock dead colony base + colonize dead worlds'),
+  (49, 'Colony: Inferno World',    'Outpost for inferno worlds.',         'planetology', 6, 300, 'append', 'players', 'colonizable_env', 'inferno', 'Unlock inferno colony base + colonize inferno worlds'),
+  (50, 'Colony: Toxic World',      'Outpost for toxic worlds.',           'planetology', 7, 400, 'append', 'players', 'colonizable_env', 'toxic', 'Unlock toxic colony base + colonize toxic worlds'),
+  (51, 'Colony: Radiated World',   'Outpost for radiated worlds.',        'planetology', 8, 500, 'append', 'players', 'colonizable_env', 'radiated', 'Unlock radiated colony base + colonize radiated worlds');
+
+-- Terraforming techs to improve planet environments (depend on respective colony base)
+INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  (52, 'Terraforming III',         'Terraform tundra worlds.',            'planetology', 4, 250, 'set', 'players', 'terraform_level', '3', 'Enable terraforming from tundra+'),
+  (53, 'Terraforming IV',          'Terraform dead worlds.',              'planetology', 5, 350, 'set', 'players', 'terraform_level', '4', 'Enable terraforming from dead+'),
+  (54, 'Terraforming V',           'Terraform inferno worlds.',           'planetology', 6, 500, 'set', 'players', 'terraform_level', '5', 'Enable terraforming from inferno+'),
+  (55, 'Terraforming VI',          'Terraform toxic worlds.',             'planetology', 7, 700, 'set', 'players', 'terraform_level', '6', 'Enable terraforming from toxic+'),
+  (56, 'Terraforming VII',         'Terraform radiated worlds.',          'planetology', 8, 1000,'set', 'players', 'terraform_level', '7', 'Enable terraforming from radiated+');
+
 -- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (9,  1),  (15, 9),
   (10, 2),  (16, 10),
   (42, 2),  (43, 42), (44, 43),
   (11, 3),  (17, 11),
-  (12, 4),  (18, 12),
+  (12, 45), (18, 12),
   (13, 5),  (19, 13),
   (22, 7),
   (14, 11),
   (24, 23), (25, 24), (26, 25), (27, 26), (28, 27), (29, 28), (30, 29), (31, 30), (32, 31),
-  (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40);
+  (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40),
+  (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
+  (52, 47), (53, 48), (54, 49), (55, 50), (56, 51);
 
 -- New ship components gated behind tech
 INSERT IGNORE INTO ship_components (id, name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
-  (6, 'weapon_missile',  2, 55, NULL, '{"attack":4}',   14),
-  (7, 'weapon_plasma',   2, 70, 'medium', '{"attack":6}', 17);
+  (6, 'weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   14),
+  (7, 'weapon_plasma',          2, 70,  'medium', '{"attack":6}',                   17),
+  (40, 'colony_base_minimal',   3, 120, 'tiny',   '{"colonize":true,"pop":0.08,"factories":0.15}', 45),
+  (41, 'colony_base_barren',    3, 130, 'tiny',   '{"colonize":true,"pop":0.07,"factories":0.13}', 46),
+  (42, 'colony_base_tundra',    3, 140, 'tiny',   '{"colonize":true,"pop":0.06,"factories":0.12}', 47),
+  (43, 'colony_base_dead',      3, 150, 'tiny',   '{"colonize":true,"pop":0.05,"factories":0.10}', 48),
+  (44, 'colony_base_inferno',   3, 180, 'tiny',   '{"colonize":true,"pop":0.04,"factories":0.08}', 49),
+  (45, 'colony_base_toxic',     3, 200, 'tiny',   '{"colonize":true,"pop":0.03,"factories":0.06}', 50),
+  (46, 'colony_base_radiated',  3, 250, 'tiny',   '{"colonize":true,"pop":0.02,"factories":0.04}', 51);

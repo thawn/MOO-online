@@ -30,6 +30,7 @@ const BASE_PLAYER: Player = {
   empire_focus: 'shipResources',
   can_redirect_ships: 0,
   colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
+  terraform_level: 0,
   research_points: 0,
   turn: 0,
 };
@@ -67,6 +68,8 @@ function makePlanet(overrides: Partial<Planet> = {}): Planet {
     industryResources: 50,
     ecoResources: 50,
     researchResources: 0,
+    terraform_progress: 0,
+    terraform_count: 0,
     ...overrides,
   };
 }

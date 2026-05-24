@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { pool } from '../db/connection.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
@@ -14,27 +15,83 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { computeShipHP } from '@mooo/shared';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 export async function seedTestGalaxyRoute(app: FastifyInstance) {
-  app.post('/api/seed_test_galaxy', async (_request, reply) => {
+  app.post('/api/seed_test_galaxy', async (request, reply) => {
     // Only active during E2E
     if (process.env.E2E !== 'true') {
       return reply.status(404).send({ message: 'Seed endpoint only available during E2E testing' });
     }
 
     // ── Clear runtime data ──────────────────────────────────────────
+    await PlayerTechsRepo.deleteAll();
     await ShipsRepo.deleteAll();
+    await ShipDesignsRepo.deleteAll();
     await ExploredStarsRepo.deleteAll();
     await ShipBuildQueueRepo.deleteAll();
+    await PlayerResearchAllocationRepo.deleteAll();
     await PlanetsRepo.deleteAll();
     await StarsRepo.deleteAll();
     await PlayersRepo.deleteAll();
 
     // ── Players ─────────────────────────────────────────────────────
     await PlayersRepo.createPlayers(2);
+
+    // ── Optional: grant specific techs to players ────────────────────
+    // Body may contain { grant_techs: { "1": [45, 50], ... } }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const grantTechs = body.grant_techs as Record<string, number[]> | undefined;
+    if (grantTechs && typeof grantTechs === 'object') {
+      const techs = await TechRepo.getAll();
+      const techMap = new Map(techs.map((t) => [t.id, t]));
+      const componentConfigs = await GameConfigRepo.getShipComponents();
+      for (const [pidStr, techIds] of Object.entries(grantTechs)) {
+        const pid = Number(pidStr);
+        if (!Number.isInteger(pid) || !Array.isArray(techIds)) continue;
+        for (const techId of techIds) {
+          const tech = techMap.get(techId);
+          if (!tech) continue;
+          await PlayerTechsRepo.addTech(pid, techId);
+
+          // Apply tech effect immediately
+          if (tech.operation === 'set' && tech.target_table === 'players' && tech.target_column) {
+            await pool.execute(
+              `UPDATE players SET ${tech.target_column} = ? WHERE id = ?`,
+              [tech.target_value, pid],
+            );
+          }
+
+          // Colony base techs also need to add their environment to colonizable_env.
+          // Look up the matching ship component to derive the environment name.
+          const comp = componentConfigs.find((c) => c.tech_id === techId);
+          if (comp && comp.name?.startsWith('colony_base_')) {
+            const env = comp.name.substring('colony_base_'.length);
+            const envResult = await pool.execute(
+              'SELECT colonizable_env FROM players WHERE id = ?',
+              [pid],
+            ) as unknown;
+            const rows = (envResult as [Array<Record<string, unknown>>])[0];
+            if (rows.length > 0) {
+              const raw = String(rows[0].colonizable_env);
+              const currentEnv: string[] = JSON.parse(raw);
+              if (!currentEnv.includes(env)) {
+                currentEnv.push(env);
+                await pool.execute(
+                  'UPDATE players SET colonizable_env = ? WHERE id = ?',
+                  [JSON.stringify(currentEnv), pid],
+                );
+              }
+            }
+          }
+        }
+      }
+    }
 
     // ── Stars ───────────────────────────────────────────────────────
     // Cluster near (0.1-x, 0.1-y) for range testing, far stars for general testing
@@ -69,6 +126,16 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       { star_id: 9, name: 'Luna',       environment: 'dead',    size: 'tiny',   special: 'ultra-rich', max_pop: 4.8, owner_id: null, population: 0, industry: 0 },
     ];
     await PlanetsRepo.insertMany(planetDefs);
+
+    // ── Optional: override a planet's industry/population for terraforming tests
+    const terraformPlanetId = body.terraform_planet_id;
+    if (typeof terraformPlanetId === 'number' && terraformPlanetId > 0) {
+      // Set population near max (80%+) so ECO surplus feeds terraforming instead of pop growth
+      await pool.execute(
+        `UPDATE planets SET industry = 100, population = ?, max_pop = ? WHERE id = ?`,
+        [9.5, 10, terraformPlanetId],
+      );
+    }
 
     // Mark P1's homeworld star and adjacent stars as explored by each player
     // (same as what buildGameStateResponse would do at first load)

@@ -50,6 +50,8 @@ function makePlanet(id: number, starId: number, ownerId: number): Planet {
     industryResources: 50,
     ecoResources: 50,
     researchResources: 0,
+    terraform_progress: 0,
+    terraform_count: 0,
   };
 }
 

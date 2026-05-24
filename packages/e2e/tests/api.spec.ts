@@ -20,7 +20,10 @@ async function newGalaxy(request: APIRequestContext) {
   const res = await request.post(`${API}/api/new_galaxy`, {
     data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
   });
-  expect(res.status()).toBe(200);
+  if (res.status() !== 200) {
+    const body = await res.text();
+    throw new Error(`new_galaxy failed with ${res.status()}: ${body}`);
+  }
   return res.json();
 }
 

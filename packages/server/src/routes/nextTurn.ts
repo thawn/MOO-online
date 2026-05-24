@@ -46,6 +46,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
     let playerCompletedTechs: string[] = [];
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
+    const planetEnvironments = await GameConfigRepo.getPlanetEnvironments();
+    const popFactorMap: Record<string, number> = Object.fromEntries(
+      planetEnvironments.map((e) => [e.environment, e.population_factor]),
+    );
     const allTechs = await TechRepo.getAll();
     const [hullConfigs, componentConfigs, starTypes] = await Promise.all([
       GameConfigRepo.getHullSizes(),
@@ -175,7 +179,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const techBonuses = computeTechBonuses(researchedTechsForBonuses);
 
       const planets = await PlanetsRepo.getByOwner(player.id);
-      const { planets: updatedPlanets, production } = applyTurnForPlayer(planets, player, planetSpecials, techBonuses);
+      const terraformingParams = {
+        terraformLevel: player.terraform_level,
+        populationFactors: popFactorMap,
+        sizePopulation: 0,
+        terraformProgress: 0,
+        terraformCount: 0,
+      };
+      const { planets: updatedPlanets, production } = applyTurnForPlayer(
+        planets, player, planetSpecials, techBonuses, terraformingParams,
+      );
       await PlanetsRepo.updateMany(updatedPlanets);
 
         // Persist research points & process tech completion (non-deterministic)
