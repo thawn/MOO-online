@@ -1,8 +1,8 @@
 /**
- * E2E tests for colony bases and terraforming.
+ * E2E tests for colony base techs and terraforming.
  *
- * Colony base tests verify that harsh/marginal environments require the correct
- * colony base component and that colonization is rejected without them.
+ * Colony base tech tests verify that researching colony techs unlocks environments
+ * (via colonizable_env) and that the standard Colony Ship can colonize them.
  *
  * Terraforming tests verify that planet environments improve over turns when
  * the player has terraforming tech, population is high enough, and ECO surplus
@@ -44,14 +44,14 @@ async function getGameState(request: import('@playwright/test').APIRequestContex
   return res.json();
 }
 
-// ── Colony base: API-level tests ──────────────────────────────────────────────
+// ── Colony base techs: API-level tests ───────────────────────────────────────
 
-test.describe('Colony base API tests', () => {
+test.describe('Colony base tech tests', () => {
   test.beforeEach(async ({ request }) => {
     await seedTestGalaxy(request);
   });
 
-  test('standard colony ship cannot colonize barren world', async ({ request }) => {
+  test('standard colony ship cannot colonize barren world without tech', async ({ request }) => {
     const state = await getGameState(request);
     const colonyShip = state.ships.own.find((s: any) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
@@ -64,7 +64,7 @@ test.describe('Colony base API tests', () => {
     expect(res.status()).toBe(400);
   });
 
-  test('standard colony ship cannot colonize toxic world', async ({ request }) => {
+  test('standard colony ship cannot colonize toxic world without tech', async ({ request }) => {
     const state = await getGameState(request);
     const colonyShip = state.ships.own.find((s: any) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
@@ -75,7 +75,7 @@ test.describe('Colony base API tests', () => {
     });
     expect(res.status()).toBe(400);
     const body = await res.json();
-    expect(body.message).toMatch(/colony base.*toxic|toxic.*colony base/i);
+    expect(body.message).toMatch(/toxic/i);
   });
 
   test('standard colony ship CAN colonize safe environment', async ({ request }) => {
@@ -90,38 +90,18 @@ test.describe('Colony base API tests', () => {
     expect(res.ok()).toBe(true);
   });
 
-  test('ship design with colony_base_barren component is accepted', async ({ request }) => {
-    // Grant colony base chain for barren
-    await seedWithTechs(request, [4, 5, 6, 7, 45, 46]);
-
-    const designRes = await request.post(`${API}/api/create_ship_design`, {
-      data: {
-        currentPlayer: 1,
-        name: 'Barren Colony Ship',
-        hull_size: 'medium',
-        components: ['ftl_drive', 'colony_base_barren'],
-      },
-    });
-    expect(designRes.ok()).toBe(true);
-    const body = await designRes.json();
-    expect(body.design.components).toContain('colony_base_barren');
-  });
-
-  test('ship design with colony_base_toxic component is accepted', async ({ request }) => {
-    // Grant full chain for toxic
+  test('colony ship CAN colonize toxic world after researching chain of colony techs', async ({ request }) => {
+    // Grant full chain for toxic: 4, 5, 6, 7, 45-50
     await seedWithTechs(request, [4, 5, 6, 7, 45, 46, 47, 48, 49, 50]);
+    const state = await getGameState(request);
+    const colonyShip = state.ships.own.find((s: any) => s.name === 'Colony Ship');
+    expect(colonyShip).toBeDefined();
 
-    const designRes = await request.post(`${API}/api/create_ship_design`, {
-      data: {
-        currentPlayer: 1,
-        name: 'Toxic Colony Ship',
-        hull_size: 'medium',
-        components: ['ftl_drive', 'colony_base_toxic'],
-      },
+    // Venom (planet 4) is toxic, at star 1. Colonize should succeed now.
+    const res = await request.post(`${API}/api/colonize`, {
+      data: { currentPlayer: 1, ship_id: colonyShip.id, planet_id: 4 },
     });
-    expect(designRes.ok()).toBe(true);
-    const body = await designRes.json();
-    expect(body.design.components).toContain('colony_base_toxic');
+    expect(res.ok()).toBe(true);
   });
 
   test('colonizable_env includes toxic after granting toxic colony tech', async ({ request }) => {

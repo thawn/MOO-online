@@ -1,6 +1,6 @@
 import type { Player } from '../types/player.js';
 
-/** Environment tiers for UI color-coding and colony base targeting. */
+/** Environment tiers for UI color-coding. */
 export type EnvironmentTier = 'safe' | 'marginal' | 'harsh';
 
 /** Safe: default colonizable environments. */
@@ -16,23 +16,6 @@ export function getEnvironmentTier(env: string): EnvironmentTier {
   if (MARGINAL_ENVS.has(env)) return 'marginal';
   if (HARSH_ENVS.has(env)) return 'harsh';
   return 'marginal'; // fallback for unknown
-}
-
-/**
- * Returns the colony base component name for an uncolonizable environment,
- * or null if it's a safe environment (uses the standard colony_base).
- */
-export function getColonyBaseComponent(env: string): string | null {
-  const componentMap: Record<string, string> = {
-    'minimal': 'colony_base_minimal',
-    'barren': 'colony_base_barren',
-    'tundra': 'colony_base_tundra',
-    'dead': 'colony_base_dead',
-    'inferno': 'colony_base_inferno',
-    'toxic': 'colony_base_toxic',
-    'radiated': 'colony_base_radiated',
-  };
-  return componentMap[env] ?? null;
 }
 
 /**

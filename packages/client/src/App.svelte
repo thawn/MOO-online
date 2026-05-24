@@ -32,7 +32,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasAnyColonyBase, designHasColonyBaseForEnv, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses } from '@mooo/shared';
+  import { designHasColonyBase, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -350,7 +350,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
           ? planetsById.get(s.location_id)?.star_id ?? null
           : s.location_id;
         return shipStarId === selectedStar
-          && $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasAnyColonyBase(d));
+          && $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d));
       }) ?? null;
     })()
   );
@@ -367,15 +367,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
       : false
   );
 
-  /** Colony ship with correct base for the selected planet */
+  /** Colony ship at the selected star that has a colony base */
   const colonyShipForPlanet = $derived(
-    (() => {
-      if (colonyShipAtStar === null || selectedPlanet === null) return null;
-      const design = $gameConfig.shipDesigns.find((d) => d.id === colonyShipAtStar.design_id);
-      if (!design) return null;
-      if (!designHasColonyBaseForEnv(design, selectedPlanet.environment)) return null;
-      return colonyShipAtStar;
-    })()
+    colonyShipAtStar
   );
 
   /** Live research output incorporating local slider overrides */
@@ -570,8 +564,6 @@ import ResearchModal from './lib/ResearchModal.svelte';
                           >
                             Colonize
                           </button>
-                        {:else if colonyShipAtStar !== null && colonyShipForPlanet === null && selectedPlanet?.id === p.id}
-                          <p class="unowned-label">Wrong colony base for {p.environment} world</p>
                         {:else if colonyShipAtStar !== null && !isColonizable && selectedPlanet?.id === p.id}
                           <p class="unowned-label">Cannot colonize {p.environment} world</p>
                         {/if}

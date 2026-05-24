@@ -50,7 +50,6 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     if (grantTechs && typeof grantTechs === 'object') {
       const techs = await TechRepo.getAll();
       const techMap = new Map(techs.map((t) => [t.id, t]));
-      const componentConfigs = await GameConfigRepo.getShipComponents();
       for (const [pidStr, techIds] of Object.entries(grantTechs)) {
         const pid = Number(pidStr);
         if (!Number.isInteger(pid) || !Array.isArray(techIds)) continue;
@@ -67,27 +66,12 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
             );
           }
 
-          // Colony base techs also need to add their environment to colonizable_env.
-          // Look up the matching ship component to derive the environment name.
-          const comp = componentConfigs.find((c) => c.tech_id === techId);
-          if (comp && comp.name?.startsWith('colony_base_')) {
-            const env = comp.name.substring('colony_base_'.length);
-            const envResult = await pool.execute(
-              'SELECT colonizable_env FROM players WHERE id = ?',
-              [pid],
-            ) as unknown;
-            const rows = (envResult as [Array<Record<string, unknown>>])[0];
-            if (rows.length > 0) {
-              const raw = String(rows[0].colonizable_env);
-              const currentEnv: string[] = JSON.parse(raw);
-              if (!currentEnv.includes(env)) {
-                currentEnv.push(env);
-                await pool.execute(
-                  'UPDATE players SET colonizable_env = ? WHERE id = ?',
-                  [JSON.stringify(currentEnv), pid],
-                );
-              }
-            }
+          // Apply append operation (e.g., colony base techs adding to colonizable_env)
+          if (tech.operation === 'append' && tech.target_table === 'players' && tech.target_column) {
+            await pool.execute(
+              `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
+              [tech.target_value, pid],
+            );
           }
         }
       }

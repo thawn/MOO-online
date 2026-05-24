@@ -494,11 +494,4 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
 -- New ship components gated behind tech
 INSERT IGNORE INTO ship_components (id, name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
   (6, 'weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   14),
-  (7, 'weapon_plasma',          2, 70,  'medium', '{"attack":6}',                   17),
-  (40, 'colony_base_minimal',   3, 120, 'tiny',   '{"colonize":true,"pop":0.08,"factories":0.15}', 45),
-  (41, 'colony_base_barren',    3, 130, 'tiny',   '{"colonize":true,"pop":0.07,"factories":0.13}', 46),
-  (42, 'colony_base_tundra',    3, 140, 'tiny',   '{"colonize":true,"pop":0.06,"factories":0.12}', 47),
-  (43, 'colony_base_dead',      3, 150, 'tiny',   '{"colonize":true,"pop":0.05,"factories":0.10}', 48),
-  (44, 'colony_base_inferno',   3, 180, 'tiny',   '{"colonize":true,"pop":0.04,"factories":0.08}', 49),
-  (45, 'colony_base_toxic',     3, 200, 'tiny',   '{"colonize":true,"pop":0.03,"factories":0.06}', 50),
-  (46, 'colony_base_radiated',  3, 250, 'tiny',   '{"colonize":true,"pop":0.02,"factories":0.04}', 51);
+  (7, 'weapon_plasma',          2, 70,  'medium', '{"attack":6}',                   17);

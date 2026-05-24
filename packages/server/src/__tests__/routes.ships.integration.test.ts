@@ -991,7 +991,7 @@ describe('POST /api/colonize', () => {
       payload: { currentPlayer: 1, ship_id: colonyShipId, planet_id: toxicPlanet.id },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toMatch(/colony base for toxic/i);
+    expect(res.json().message).toMatch(/toxic/i);
   });
 });
 

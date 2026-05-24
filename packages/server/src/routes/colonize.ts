@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasColonyBaseForEnv, isEnvironmentColonizable, getColonyBaseComponent } from '@mooo/shared';
+import { designHasColonyBase, isEnvironmentColonizable } from '@mooo/shared';
 import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
-import type { ShipComponent } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
@@ -48,16 +47,16 @@ export async function colonizeRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Planet is already colonized' });
     }
 
-    // Ship must have the right colony base for this planet's environment
+    // Ship must have a colony base component
     const design = await ShipDesignsRepo.getById(ship.design_id);
     if (!design) {
       return reply.status(400).send({ message: 'Ship design not found' });
     }
-    if (!designHasColonyBaseForEnv(design, planet.environment)) {
-      return reply.status(400).send({ message: `Cannot colonize — ship lacks colony base for ${planet.environment} worlds` });
+    if (!designHasColonyBase(design)) {
+      return reply.status(400).send({ message: 'Cannot colonize — ship does not have a colony base' });
     }
 
-    // Check if the planet's environment is colonizable by this player
+    // Check if the player can colonize this planet's environment
     const player = await PlayersRepo.getById(currentPlayer);
     if (!player) {
       return reply.status(404).send({ message: `Player ${currentPlayer} not found` });
@@ -76,11 +75,10 @@ export async function colonizeRoute(app: FastifyInstance) {
 
     // Resolve colony base component config for pop/factories values
     const componentConfigs = await GameConfigRepo.getShipComponents();
-    const colonyBaseName = getColonyBaseComponent(planet.environment);
-    const compMap = new Map(componentConfigs.map((c: ShipComponent) => [c.name, c]));
-    const colonyComp = colonyBaseName ? compMap.get(colonyBaseName) : compMap.get('colony_base');
-    const colonizePop = (colonyComp?.effects as { pop?: number })?.pop ?? 0.1;
-    const colonizeFactories = (colonyComp?.effects as { factories?: number })?.factories ?? 0.2;
+    const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
+    const colonyComp = compMap.get('colony_base');
+    const colonizePop = colonyComp ? (colonyComp.effects as { pop?: number })?.pop ?? 0.1 : 0.1;
+    const colonizeFactories = colonyComp ? (colonyComp.effects as { factories?: number })?.factories ?? 0.2 : 0.2;
 
     // Colonize: claim planet, seed population and factories, consume the colony ship
     await PlanetsRepo.update({

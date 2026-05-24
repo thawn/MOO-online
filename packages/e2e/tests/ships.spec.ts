@@ -562,7 +562,7 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('.unowned-detail')).toBeVisible({ timeout: 5_000 });
 
     // Should see the environment restriction message, but no colonize button
-    await expect(page.locator('.unowned-label', { hasText: 'Wrong colony base for toxic world' })).toBeVisible({ timeout: 1_000 });
+    await expect(page.locator('.unowned-label', { hasText: 'Cannot colonize toxic world' })).toBeVisible({ timeout: 1_000 });
     await expect(page.locator('button.colonize-btn')).toBeHidden();
   });
 });
