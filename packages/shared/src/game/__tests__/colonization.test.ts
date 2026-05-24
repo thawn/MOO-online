@@ -68,6 +68,12 @@ describe('getEnvironmentTier', () => {
       expect(getEnvironmentTier(env)).toBe('harsh');
     }
   });
+
+  it('classifies as safe when colonizableEnv includes the environment', () => {
+    expect(getEnvironmentTier('toxic', ['toxic'])).toBe('safe');
+    expect(getEnvironmentTier('barren', ['barren', 'minimal'])).toBe('safe');
+    expect(getEnvironmentTier('radiated', ['radiated'])).toBe('safe');
+  });
 });
 
 

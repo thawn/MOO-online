@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS species (
   planet_start_industry DOUBLE NOT NULL DEFAULT 20,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
-  ftl_speed DOUBLE NOT NULL DEFAULT 0.01,
+  ftl_speed DOUBLE NOT NULL DEFAULT 0.0125,
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]'
 );
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS players (
   defense_cost DOUBLE NOT NULL DEFAULT 1000,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
-  ftl_speed DOUBLE NOT NULL DEFAULT 0.01,
+  ftl_speed DOUBLE NOT NULL DEFAULT 0.0125,
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
   empire_focus TEXT NOT NULL DEFAULT 'shipResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0,
@@ -256,7 +256,7 @@ CREATE TABLE IF NOT EXISTS ship_build_queue (
 
 -- ── Add detection columns to species and players ──────────────────────────────
 INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range, ftl_speed, max_ship_range) VALUES
-  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01, 0.01, 0.1);
+  ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01, 0.0125, 0.1);
 
 INSERT IGNORE INTO planet_sizes (size, population) VALUES
   ('tiny', 6),
@@ -385,13 +385,13 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
 
 -- Predefined ship designs (owner_id NULL = available to all)
 INSERT IGNORE INTO ship_designs (name, hull_size, components, is_predefined, owner_id) VALUES
-  ('Scout',           'small',    '["ftl_drive"]',                                         1, NULL),
+  ('Colony Base',     'small',   '["colony_base"]',                                       1, NULL),
+  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]',                           1, NULL),
   ('Colonist Transport', 'tiny', '["colony_pod"]',                            1, NULL),
   ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]',                            1, NULL),
+  ('Scout',           'small',    '["ftl_drive"]',                                         1, NULL),
   ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]',                          1, NULL),
   ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',          1, NULL),
-  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]',                           1, NULL),
-  ('Colony Base',     'small',   '["colony_base"]',                                       1, NULL),
   ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]',                         1, NULL),
   ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]', 1, NULL),
   ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]', 1, NULL);
@@ -409,7 +409,7 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (5,  'Long Range Sensors',   'Enhanced deep space detection.',        'propulsion',   1, 35, 'multiply', 'players', 'detection_range',     '1.25', '+25% detection range'),
   (6,  'GDP Efficiency',       'Optimize economic output per capita.',  'industry',    1, 40, 'multiply', 'players', 'gdp',              '1.1',  '+10% GDP per capita'),
   (7,  'Waste Reduction',      'Clean production methods.',             'planetology', 1, 35, 'multiply', 'players', 'waste',            '0.75', '-25% waste production'),
-  (8,  'FTL Boost',            'Increased hyperlane velocity.',         'propulsion',   1, 45, 'set',      'players', 'ftl_speed',      '0.0125', '+25% FTL speed (0.0125/turn)');
+  (8,  'FTL Boost',            'Increased hyperlane velocity.',         'propulsion',   1, 45, 'set',      'players', 'ftl_speed',      '0.0175', '+40% FTL speed (0.0125/turn)');
 
 -- Level 2 (unlocked after level 1 in category)
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
@@ -448,15 +448,15 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (42, 'Improved Laboratories',   'Better facilities for scientific research.', 'research', 1,  35, 'multiply', 'players', 'research_per_capita', '1.25', '+25% research per capita'),
   (43, 'Advanced Laboratories',   'State-of-the-art research facilities.',      'research', 2,  80, 'multiply', 'players', 'research_per_capita', '1.30', '+30% research per capita'),
   (44, 'Hyper Laboratories',      'Quantum-enhanced research complexes.',       'research', 3, 150, 'multiply', 'players', 'research_per_capita', '1.50', '+50% research per capita'),
-  (33, 'FTL Overclock',             'Push the FTL drive beyond nominal.',           'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.015',  '+50% FTL speed (0.015/turn)'),
-  (34, 'Phase Drive Tuning',        'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.02',   '2x FTL speed (0.02/turn)'),
-  (35, 'Quantum Slipstream',        'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.025',  '2.5x FTL speed (0.025/turn)'),
-  (36, 'Warp Core Acceleration',    'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.03',   '3x FTL speed (0.03/turn)'),
-  (37, 'Hyper Drive Overdrive',     'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.04',   '4x FTL speed (0.04/turn)'),
-  (38, 'Dark Energy Propulsion',    'Dark energy accelerates FTL transit.',         'propulsion', 7, 200, 'set', 'players', 'ftl_speed', '0.05',   '5x FTL speed (0.05/turn)'),
-  (39, 'Void Drive Boost',          'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.07',   '7x FTL speed (0.07/turn)'),
-  (40, 'Singularity Accelerator',   'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.1',    '10x FTL speed (0.1/turn)'),
-  (41, 'Instantaneous Drive',       'Near-instantaneous hyperspace travel.',        'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.0',    'Instant FTL travel (1.0/turn)');
+  (33, 'FTL Overclock',             'Push the FTL drive beyond nominal.',           'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.025',  '2x% FTL speed (2.5kpc/turn)'),
+  (34, 'Phase Drive Tuning',        'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.0375',   '3x FTL speed (3.75kpc/turn)'),
+  (35, 'Quantum Slipstream',        'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.05',  '4x FTL speed (5kpc/turn)'),
+  (36, 'Warp Core Acceleration',    'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.075',   '6x FTL speed (7.5kpc/turn)'),
+  (37, 'Hyper Drive Overdrive',     'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.1',   '8x FTL speed (10kpc/turn)'),
+  (38, 'Dark Energy Propulsion',    'Dark energy accelerates FTL transit.',         'propulsion', 7, 200, 'set', 'players', 'ftl_speed', '0.15',   '12x FTL speed (15kpc/turn)'),
+  (39, 'Void Drive Boost',          'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.2',   '16x FTL speed (20kpc/turn)'),
+  (40, 'Singularity Accelerator',   'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.4',    '32x FTL speed (40kpc/turn)'),
+  (41, 'Instantaneous Drive',       'Near-instantaneous hyperspace travel.',        'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',    'Instant FTL travel (150kpc/turn)');
 
 -- Colony base techs for uncolonizable environments
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES

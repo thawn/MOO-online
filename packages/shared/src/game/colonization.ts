@@ -10,9 +10,10 @@ const MARGINAL_ENVS = new Set(['dead', 'tundra', 'barren', 'minimal']);
 /** Harsh: need colony_base_harsh tier components. */
 const HARSH_ENVS = new Set(['radiated', 'toxic', 'inferno']);
 
-/** Returns the tier for a given environment. */
-export function getEnvironmentTier(env: string): EnvironmentTier {
+/** Returns the tier for a given environment. If colonizableEnv includes the environment, returns 'safe'. */
+export function getEnvironmentTier(env: string, colonizableEnv?: string[]): EnvironmentTier {
   if (SAFE_ENVS.has(env)) return 'safe';
+  if (colonizableEnv?.includes(env)) return 'safe';
   if (MARGINAL_ENVS.has(env)) return 'marginal';
   if (HARSH_ENVS.has(env)) return 'harsh';
   return 'marginal'; // fallback for unknown

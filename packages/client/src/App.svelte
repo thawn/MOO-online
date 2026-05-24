@@ -518,7 +518,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
                     <span class="planet-entry-name">{#if p.owner_id === $currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()}>{p.name}</span>{/if}</span>
                     <div class="planet-entry-meta">
                       <span class="tag">{p.size}</span>
-                      <span class="tag env-{getEnvironmentTier(p.environment)}">{p.environment}</span>
+                       <span class="tag env-{getEnvironmentTier(p.environment, $currentPlayerData?.colonizable_env)}">{p.environment}</span>
                       {#if p.special !== 'none'}
                         {#each p.special.split(',').map((s) => s.trim()) as sp}
                           <span class="tag special" title={$gameConfig.planetSpecials.find((si) => si.special === sp)?.description ?? sp}>{sp}</span>
