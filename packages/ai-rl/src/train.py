@@ -82,7 +82,7 @@ def collect_trajectories(agent: PPOAgent, env, num_games: int, device='cpu'):
             logits, value = agent.act(planet_feats, num_planets, device)
 
             # Sample actions from categorical (softmax over sliders)
-            logits_np = logits[0].cpu().numpy()
+            logits_np = logits[0].detach().cpu().numpy()
             actions = []
             for i in range(num_planets):
                 probs = np.exp(logits_np[i])
@@ -147,43 +147,40 @@ def compute_gae(rewards, values, gamma, lambda_, done_flags):
 
 
 def train_step(agent, states, actions, advantages, returns, num_planets_list, device='cpu'):
-    """Single PPO training step with clipped policy gradient."""
+    """Single PPO training step with clipped policy gradient.
+
+    Expects flat lists (one entry per timestep across all episodes).
+    """
     agent.optimizer.zero_grad()
 
     total_policy_loss = 0
     total_value_loss = 0
     total_entropy = 0
 
-    for ep_i in range(len(states)):
-        seq_len = len(states[ep_i])
-        if seq_len == 0:
-            continue
+    for t in range(len(states)):
+        planet_feats = states[t]
+        n_p = num_planets_list[t]
+        action_probs = actions[t][:n_p]
 
-        for t in range(seq_len):
-            planet_feats = states[ep_i][t]
-            n_p = num_planets_list[ep_i][t]
-            action_probs = actions[ep_i][t][:n_p]
+        logits, value = agent.act(planet_feats, n_p, device)
+        logits = logits[0, :n_p]
 
-            logits, value = agent.act(planet_feats, n_p, device)
-            logits = logits[0, :n_p]
+        log_probs = torch.log_softmax(logits, dim=-1)
+        action_log_probs = torch.sum(log_probs * torch.tensor(action_probs, dtype=torch.float32).to(device))
+        entropy = torch.sum(-torch.softmax(logits, dim=-1) * torch.log_softmax(logits, dim=-1), dim=-1).mean()
 
-            # Policy loss: cross-entropy on the action distribution
-            log_probs = torch.log_softmax(logits, dim=-1)
-            action_log_probs = torch.sum(log_probs * torch.tensor(action_probs).to(device))
-            entropy = torch.sum(-torch.softmax(logits, dim=-1) * torch.log_softmax(logits, dim=-1), dim=-1).mean()
+        adv = torch.tensor(advantages[t], dtype=torch.float32, device=device)
+        ret = torch.tensor(returns[t], dtype=torch.float32, device=device)
 
-            adv = torch.tensor(advantages[ep_i][t], device=device)
-            ret = torch.tensor(returns[ep_i][t], device=device)
+        policy_loss = -(action_log_probs * adv).mean()
+        value_loss = F.mse_loss(value.squeeze(), ret)
 
-            policy_loss = -(action_log_probs * adv).mean()
-            value_loss = F.mse_loss(value.squeeze(), ret)
+        loss = policy_loss + VALUE_COEFF * value_loss - ENTROPY_COEFF * entropy
+        loss.backward()
 
-            loss = policy_loss + VALUE_COEFF * value_loss - ENTROPY_COEFF * entropy
-            loss.backward()
-
-            total_policy_loss += policy_loss.item()
-            total_value_loss += value_loss.item()
-            total_entropy += entropy.item()
+        total_policy_loss += policy_loss.item()
+        total_value_loss += value_loss.item()
+        total_entropy += entropy.item()
 
     torch.nn.utils.clip_grad_norm_(agent.model.parameters(), MAX_GRAD_NORM)
     agent.optimizer.step()

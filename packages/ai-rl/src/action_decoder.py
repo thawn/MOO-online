@@ -23,7 +23,8 @@ def decode_slider_logits(logits: np.ndarray, state_planets: Dict) -> List[Dict[s
     logits: (num_planets, 5) — raw scores for each of 5 slider categories
     state_planets: the planets dict from AiGameState
 
-    Returns list of AiAction dicts.
+    Returns list of AiAction dicts. Guarantee: all slider values are integers
+    summing to exactly 100.
     """
     actions = []
     planet_ids = list(state_planets.keys())
@@ -34,20 +35,16 @@ def decode_slider_logits(logits: np.ndarray, state_planets: Dict) -> List[Dict[s
 
         raw = logits[i]
         probs = project_simplex(raw)
-        slider_values = np.round(probs * 100).astype(float)
+        slider_values = np.round(probs * 100).astype(int)
 
-        total = slider_values.sum()
-        if abs(total - 100) > 0.01:
-            # Adjust to sum to exactly 100
-            diff = 100 - total
-            if diff > 0:
-                idx = np.argmax(slider_values)
-            else:
-                idx = np.argmin(slider_values)
+        total = int(slider_values.sum())
+        diff = 100 - total
+        if diff != 0:
+            # Greedy adjustment: add/subtract 1 from the largest slider
+            idx = np.argmax(slider_values)
             slider_values[idx] += diff
 
         planet = state_planets[pid]
-        # Skip if not meaningfully different
         current = np.array([
             planet.get('shipResources', 0),
             planet.get('defenseResources', 0),
@@ -58,7 +55,6 @@ def decode_slider_logits(logits: np.ndarray, state_planets: Dict) -> List[Dict[s
         if np.abs(slider_values - current).max() < 1.0:
             continue
 
-        # Determine focus as the slider with highest value
         focus_idx = int(np.argmax(slider_values))
         focus_keys = ['shipResources', 'defenseResources', 'industryResources',
                        'ecoResources', 'researchResources']
@@ -67,11 +63,11 @@ def decode_slider_logits(logits: np.ndarray, state_planets: Dict) -> List[Dict[s
         actions.append({
             'type': 'setPlanetSliders',
             'planetId': int(pid),
-            'shipResources': float(slider_values[0]),
-            'defenseResources': float(slider_values[1]),
-            'industryResources': float(slider_values[2]),
-            'ecoResources': float(slider_values[3]),
-            'researchResources': float(slider_values[4]),
+            'shipResources': int(slider_values[0]),
+            'defenseResources': int(slider_values[1]),
+            'industryResources': int(slider_values[2]),
+            'ecoResources': int(slider_values[3]),
+            'researchResources': int(slider_values[4]),
             'focus': focus,
         })
 

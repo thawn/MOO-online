@@ -61,9 +61,10 @@ class GameEnv(gym.Env):
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
-        # Start a new galaxy, the RL agent is player 2
+        # The RL agent is currentPlayer (player 1). AI opponents play automatically
+        # during next_turn.
         self.prev_state = _start_new_game(self.server_url, self.num_players)
-        self.player_id = 2
+        self.player_id = 1
         return self._observe(), {}
 
     def step(self, action: np.ndarray):
@@ -103,7 +104,7 @@ def _start_new_game(server_url: str, num_players: int = 2) -> Dict[str, Any]:
     """POST /api/new_galaxy, return AiGameState for player 2."""
     import urllib.request
     body = json.dumps({
-        'currentPlayer': 2,
+        'currentPlayer': 1,
         'num_stars': 50,
         'num_players': num_players,
     }).encode()
@@ -177,9 +178,14 @@ def _to_ai_state(game_data: Dict) -> Dict:
     explored = {}
     for pid, p in game_data.get('planets', {}).get('explored', {}).items():
         explored[pid] = p
+
+    # game_data is always from the perspective of currentPlayer (player 1).
+    # The 'player' key contains currentPlayer's data; 'opponents' has the rest.
+    player_data = game_data.get('players', {}).get('player', {})
+
     return {
         'turn': game_data.get('turn', 0),
-        'player': game_data.get('players', {}).get('player', {}).get(str(2), {}),
+        'player': {pid: v for pid, v in player_data.items()},
         'opponents': {str(k): v for k, v in game_data.get('players', {}).get('opponents', {}).items()},
         'stars': game_data.get('stars', []),
         'planets': planets,
