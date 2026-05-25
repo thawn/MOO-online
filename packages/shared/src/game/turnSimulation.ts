@@ -210,6 +210,50 @@ export function applyTurnToPlanet(
     autoSwitch(player.empire_focus as SliderKey);
   }
 
+  // Drain excess eco when population is near max, no pollution, and no terraforming possible.
+  // Moves surplus eco to the planet's production focus. If focus is eco, switches to empire_focus.
+  if (
+    p.population >= 0.95 * p.max_pop &&
+    p.pollution <= 0.001 &&
+    !canTerraform(p.environment, tf.terraformLevel)
+  ) {
+    const minEcoDrain = getMinEcoPct(
+      p.max_pop,
+      player.industry_per_capita,
+      player.waste,
+      player.waste_cost,
+      techBonuses,
+    );
+    if (p.ecoResources > minEcoDrain) {
+      let targetFocus: SliderKey | null = null;
+      if (p.focus === 'ecoResources') {
+        const empireFocus = player.empire_focus as SliderKey;
+        if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'ecoResources') {
+          targetFocus = empireFocus;
+        }
+      }
+      if (!targetFocus) {
+        const currentFocus = p.focus as SliderKey;
+        if (currentFocus !== 'ecoResources' && SLIDER_KEYS.includes(currentFocus)) {
+          targetFocus = currentFocus;
+        }
+      }
+      if (targetFocus) {
+        if (p.focus === 'ecoResources') {
+          autoSwitch(targetFocus);
+        } else {
+          const surplus = p.ecoResources - minEcoDrain;
+          const target = targetFocus;
+          p = {
+            ...p,
+            ecoResources: minEcoDrain,
+            [target]: p[target] + surplus,
+          };
+        }
+      }
+    }
+  }
+
   // Research output
   const research = calculateResearchOutput(p, player, planetSpecials, techBonuses);
 
