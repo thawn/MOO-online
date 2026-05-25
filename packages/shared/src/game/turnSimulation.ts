@@ -68,6 +68,9 @@ export function applyTurnToPlanet(
   let advancedToGaia = false;
   let p = { ...planet };
 
+  // Track pollution state before eco processing (for auto-switch detection)
+  const wasPolluted = p.pollution > 0;
+
   // Defense accumulation
   p.defense +=
     (p.defenseResources / 100) *
@@ -80,42 +83,53 @@ export function applyTurnToPlanet(
   const surplus_eco = eco_allocation - stats.clean_eco_cost;
 
   if (surplus_eco > 0) {
-    let popgrowth_eco = surplus_eco;
+    let remaining = surplus_eco;
+
+    // 1. Pollution cleanup first — each pollution unit costs waste_cost GDP to remove
     if (p.pollution > 0) {
-      popgrowth_eco = Math.max(0, surplus_eco - p.pollution);
-      p.pollution -= surplus_eco / player.waste_cost;
-      if (p.pollution < 0) p.pollution = 0;
+      const cleanupGDP = p.pollution * player.waste_cost;
+      if (remaining >= cleanupGDP) {
+        p.pollution = 0;
+        remaining -= cleanupGDP;
+      } else {
+        // Not enough for full cleanup — use all surplus
+        p.pollution -= remaining / player.waste_cost;
+        if (p.pollution < 0) p.pollution = 0;
+        remaining = 0;
+      }
     }
 
-    // Terraforming: when pop >= 80% max_pop and terraforming is possible,
-    // surplus_eco goes toward terraform progress instead of population growth.
-    if (
-      p.population >= 0.8 * p.max_pop &&
-      tf.terraformLevel > 0 &&
-      canTerraform(p.environment, tf.terraformLevel) &&
-      popgrowth_eco > 0
-    ) {
-      terraformingGdp = popgrowth_eco;
-      const result = applyTerraforming(
-        p.environment,
-        p.terraform_progress ?? tf.terraformProgress,
-        p.terraform_count ?? tf.terraformCount,
-        popgrowth_eco,
-        tf.terraformLevel,
-      );
+    // 2. Remaining surplus goes to terraforming or pop growth
+    if (remaining > 0) {
+      // Terraforming: when pop >= 80% max_pop and terraforming is possible,
+      // surplus_eco goes toward terraform progress instead of population growth.
+      if (
+        p.population >= 0.8 * p.max_pop &&
+        tf.terraformLevel > 0 &&
+        canTerraform(p.environment, tf.terraformLevel)
+      ) {
+        terraformingGdp = remaining;
+        const result = applyTerraforming(
+          p.environment,
+          p.terraform_progress ?? tf.terraformProgress,
+          p.terraform_count ?? tf.terraformCount,
+          remaining,
+          tf.terraformLevel,
+        );
 
-      p.terraform_progress = result.terraformProgress;
-      p.terraform_count = result.terraformCount;
+        p.terraform_progress = result.terraformProgress;
+        p.terraform_count = result.terraformCount;
 
-      if (result.advanced) {
-        p.environment = result.environment;
-        p.max_pop = recalculateMaxPop(tf.sizePopulation, p.environment, tf.populationFactors);
-        if (result.environment === 'gaia') {
-          advancedToGaia = true;
+        if (result.advanced) {
+          p.environment = result.environment;
+          p.max_pop = recalculateMaxPop(tf.sizePopulation, p.environment, tf.populationFactors);
+          if (result.environment === 'gaia') {
+            advancedToGaia = true;
+          }
         }
+      } else {
+        p.population += remaining / player.additional_pop_cost;
       }
-    } else {
-      p.population += popgrowth_eco / player.additional_pop_cost;
     }
   } else {
     p.pollution += Math.abs(surplus_eco) * player.waste;
@@ -175,31 +189,52 @@ export function applyTurnToPlanet(
     }
   }
 
-  // Auto-switch focus from eco to empire focus when terraforming is essentially done:
-  // - planet advanced to gaia, or
-  // - planet is terran and player has terraforming (terran is the limit without gaia tech)
+  // Auto-switch focus from eco to empire focus when terraforming is done
+  // or pollution has been cleaned — but keep enough eco to stay clean.
+  // - terraforming done: planet advanced to gaia, or planet is terran with terraforming active
+  // - pollution cleaned: was polluted at start of turn, now clean
   const terraformDone = advancedToGaia
     || (p.environment === 'terran' && tf.terraformLevel > 0);
-  if (terraformDone && p.focus === 'ecoResources') {
+  const pollutionCleaned = wasPolluted && p.pollution <= 0.001;
+
+  if ((terraformDone || pollutionCleaned) && p.focus === 'ecoResources') {
     const empireFocus = player.empire_focus as SliderKey;
     if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'ecoResources') {
-      const oldSliders = {
-        shipResources: p.shipResources,
-        defenseResources: p.defenseResources,
-        industryResources: p.industryResources,
-        ecoResources: p.ecoResources,
-        researchResources: p.researchResources,
-      };
-      const transferred = transferFocus(oldSliders, 'ecoResources', empireFocus);
-      p = {
-        ...p,
-        focus: empireFocus,
-        shipResources: transferred.shipResources,
-        defenseResources: transferred.defenseResources,
-        industryResources: transferred.industryResources,
-        ecoResources: transferred.ecoResources,
-        researchResources: transferred.researchResources,
-      };
+      // Calculate minimum eco needed to stay clean, using updated stats (environment may have changed)
+      const updatedStats = calculatePlanetStats(p, player, planetSpecials, techBonuses);
+      const minEcoPct = updatedStats.current_gdp > 0
+        ? (updatedStats.clean_eco_cost / updatedStats.current_gdp) * 100
+        : 0;
+
+      // If pollution still exists, add 10% safety margin
+      const maintenanceEco = p.pollution > 0.001
+        ? Math.min(100, minEcoPct * 1.1)
+        : minEcoPct;
+
+      // Only switch if there's enough surplus eco to free up
+      if (p.ecoResources > maintenanceEco + 0.01 && maintenanceEco < 100) {
+        // Subtract maintenance eco from sliders, transfer the rest, then restore maintenance
+        const transferable = p.ecoResources - maintenanceEco;
+        const oldSliders = {
+          shipResources: p.shipResources,
+          defenseResources: p.defenseResources,
+          industryResources: p.industryResources,
+          ecoResources: transferable,
+          researchResources: p.researchResources,
+        };
+        const transferred = transferFocus(oldSliders, 'ecoResources', empireFocus);
+        // transferred.ecoResources is 0; the target slider got +transferable
+        // Restore maintenance eco
+        p = {
+          ...p,
+          focus: empireFocus,
+          shipResources: transferred.shipResources,
+          defenseResources: transferred.defenseResources,
+          industryResources: transferred.industryResources,
+          ecoResources: maintenanceEco,
+          researchResources: transferred.researchResources,
+        };
+      }
     }
   }
 

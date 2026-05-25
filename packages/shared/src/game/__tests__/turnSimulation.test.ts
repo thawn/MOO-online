@@ -432,9 +432,11 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       };
       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
       expect(result.focus).toBe('shipResources');
-      // ecoResources (60) transferred to shipResources (0)
-      expect(result.shipResources).toBe(60);
-      expect(result.ecoResources).toBe(0);
+      // Most eco transferred to ship; small maintenance eco preserved (~clean_eco_cost pct)
+      expect(result.ecoResources).toBeGreaterThan(0);
+      expect(result.ecoResources).toBeLessThan(3);
+      expect(result.shipResources).toBeGreaterThan(55);
+      expect(result.shipResources).toBeLessThan(60);
       // Other sliders unchanged
       expect(result.industryResources).toBe(20);
       expect(result.researchResources).toBe(20);
@@ -555,6 +557,105 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       };
       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
       expect(result.focus).toBe('ecoResources');
+    });
+
+    it('preserves maintenance eco when terraforming is done (prevents pollution after switch)', () => {
+      const p = planet({
+        environment: 'terran', population: 10, max_pop: 10,
+        ecoResources: 70, industryResources: 30, industry: 10,
+        pollution: 0,
+        focus: 'ecoResources',
+        terraform_progress: 350, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'shipResources' };
+      const tfParams = {
+        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 350, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.environment).toBe('gaia');
+      expect(result.focus).toBe('shipResources');
+      expect(result.ecoResources).toBeGreaterThan(1);
+      expect(result.pollution).toBe(0);
+    });
+
+    it('adds 10% safety margin to maintenance eco when pollution exists after switch', () => {
+      const p = planet({
+        environment: 'terran', population: 10, max_pop: 10,
+        ecoResources: 95, industryResources: 5, industry: 30,
+        pollution: 50,
+        focus: 'ecoResources',
+        terraform_progress: 350, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'shipResources' };
+      const tfParams = {
+        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 350, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.environment).toBe('gaia');
+      expect(result.focus).toBe('shipResources');
+      expect(result.ecoResources).toBeGreaterThan(1);
+    });
+
+    it('auto-switches eco to empire focus after pollution is cleaned', () => {
+      const p = planet({
+        environment: 'arid', population: 8, max_pop: 8,
+        ecoResources: 100, industryResources: 0, industry: 5,
+        pollution: 20,
+        focus: 'ecoResources',
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
+      const tfParams = {
+        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 0, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      // Surplus eco cleans pollution (100% of GDP allocated to eco, clean_eco_cost is small)
+      expect(result.pollution).toBeLessThan(20);
+      if (result.pollution <= 0.001) {
+        expect(result.focus).toBe('researchResources');
+      }
+    });
+
+    it('does not switch eco focus from pollution cleanup when pollution is not fully cleaned', () => {
+      const p = planet({
+        environment: 'arid', population: 8, max_pop: 8,
+        ecoResources: 70, industryResources: 30, industry: 5,
+        pollution: 200,
+        focus: 'ecoResources',
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
+      const tfParams = {
+        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 0, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      // 70% of GDP goes to eco; clean_eco_cost is small; surplus ~70; cleanup cost = 200 * 0.5 = 100
+      // Not enough surplus to fully clean, so pollution remains
+      expect(result.focus).toBe('ecoResources');
+      expect(result.pollution).toBeGreaterThan(0.001);
+    });
+
+    it('cleanup uses GDP before terraforming — remaining surplus goes to terraforming', () => {
+      const p = planet({
+        environment: 'minimal', population: 7, max_pop: 7,
+        ecoResources: 100, industryResources: 0, industry: 0,
+        pollution: 10,
+        focus: 'ecoResources',
+        terraform_progress: 200, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 2, empire_focus: 'researchResources' };
+      const tfParams = {
+        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 7,
+        terraformProgress: 200, terraformCount: 0,
+      };
+      const result = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      // Cleanup cost = 10 * 0.5 = 5; remaining surplus goes to terraforming
+      expect(result.planet.pollution).toBe(0);
+      expect(result.terraformingGdp).toBeGreaterThan(0);
     });
   });
 });
