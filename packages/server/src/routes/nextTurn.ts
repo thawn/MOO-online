@@ -20,6 +20,7 @@ import {
   resolveLocationCombat,
   computeShipHP,
   computeShipCost,
+  designColonyShipPopDeduction,
   calculatePlanetStats,
   computeTechBonuses,
   arePrerequisitesMet,
@@ -293,16 +294,24 @@ export async function nextTurnRoute(app: FastifyInstance) {
         planetsByStar.set(planet.star_id, group);
       }
 
-      for (const [starId, starPlanets] of planetsByStar) {
+       for (const [starId, starPlanets] of planetsByStar) {
         // Combined build queue for this star system
         const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
         if (queue.length === 0) continue;
 
-        // Sum ship production output from all owned planets at this star (GDP-based)
-        const totalShipOutput = starPlanets.reduce((sum, planet) => {
+        // Compute per-planet ship resource contribution (GDP * shipResources / 100)
+        const planetContributions: Array<{ id: number; population: number; contribution: number }> = [];
+        let totalShipOutput = 0;
+        for (const planet of starPlanets) {
           const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
-          return sum + ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
-        }, 0);
+          const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
+          totalShipOutput += contribution;
+          planetContributions.push({
+            id: planet.id,
+            population: planet.population ?? 0,
+            contribution,
+          });
+        }
         if (totalShipOutput <= 0) continue;
 
         // Enrich queue items with design + cost
@@ -323,7 +332,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
         }
 
-        // Completed: delete from queue, spawn ships at this star
+        // Completed: delete from queue, spawn ships at this star, deduct population proportionally
         const updatedIds = new Set(result.updated.map((u) => u.id));
         const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
         for (const item of queue) {
@@ -346,17 +355,35 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 is_retreating: false,
               });
 
-              // Colony pods: reduce population of the most-populated owned planet at this star.
-              // Re-select most-populated each time so that multiple completions in one turn
-              // each deduct from the current (already-updated) population, not a stale snapshot.
-              const colonyPodCount = design.components.filter((c) => c === 'colony_pod').length;
-              if (colonyPodCount > 0) {
-                const mostPopulated = starPlanets.reduce((best, p) =>
-                  (p.population ?? 0) > (best.population ?? 0) ? p : best,
-                );
-                const newPop = Math.max(0, (mostPopulated.population ?? 0) - 0.1 * colonyPodCount);
-                mostPopulated.population = newPop; // keep in-memory snapshot current for subsequent completions
-                await PlanetsRepo.updateColumn(mostPopulated.id, 'population', newPop);
+               // Deduct population proportionally from contributing planets
+               const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+               const popToDeduct = designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult);
+              if (popToDeduct > 0) {
+                let remaining = popToDeduct;
+                while (remaining > 0 && planetContributions.some((p) => p.population > 0)) {
+                  const activeTotal = planetContributions.reduce((s, p) => s + (p.population > 0 ? p.contribution : 0), 0);
+                  if (activeTotal <= 0) break;
+
+                  let didDeduct = false;
+                  for (const pc of planetContributions) {
+                    if (pc.population <= 0 || remaining <= 0) continue;
+                    const share = (pc.contribution / activeTotal) * remaining;
+                    const deducted = Math.min(share, pc.population);
+                    pc.population -= deducted;
+                    remaining -= deducted;
+                    didDeduct = true;
+                  }
+                  if (!didDeduct) break;
+                }
+
+                // Batch persist population updates
+                for (const pc of planetContributions) {
+                  const existing = starPlanets.find((p) => p.id === pc.id);
+                  if (existing && (existing.population ?? 0) !== pc.population) {
+                    existing.population = pc.population;
+                    await PlanetsRepo.updateColumn(pc.id, 'population', pc.population);
+                  }
+                }
               }
             }
           }
@@ -368,7 +395,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const starsById = new Map(stars.map((s) => [s.id, s]));
     const playersById = new Map(players.map((p) => [p.id, p]));
     const allShips = await ShipsRepo.getAll();
-
     for (const ship of allShips) {
       if (ship.location_type !== 'transit') continue;
       const originStar = starsById.get(ship.location_id);

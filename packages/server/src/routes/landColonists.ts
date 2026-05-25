@@ -2,6 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import type { LandColonistsRequest, LandColonistsResponse } from '@mooo/shared';
 import { designColonyPodPop } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { computeTechBonuses } from '@mooo/shared';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
@@ -32,6 +36,13 @@ export async function landColonistsRoute(app: FastifyInstance) {
       return reply.status(403).send({ message: `Planet ${planet_id} does not belong to player ${currentPlayer}` });
     }
 
+    // Get player for colony_multiplier
+    const player = await PlayersRepo.getById(currentPlayer);
+    const playerTechs = await PlayerTechsRepo.getPlayerTechs(currentPlayer);
+    const allTechs = await TechRepo.getAll();
+    const techBonuses = computeTechBonuses(allTechs.filter((t) => playerTechs.includes(t.id)));
+    const colonyMultiplier = (player?.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
+
     // Validate all ships and accumulate pop
     let popToAdd = 0;
     const shipsToDelete: number[] = [];
@@ -59,7 +70,7 @@ export async function landColonistsRoute(app: FastifyInstance) {
       if (!design) {
         return reply.status(400).send({ message: `Design for ship ${ship_id} not found` });
       }
-      const podPop = designColonyPodPop(design, componentConfigs);
+      const podPop = designColonyPodPop(design, componentConfigs, colonyMultiplier);
       if (podPop <= 0) {
         return reply.status(400).send({ message: `Ship ${ship_id} has no colony pods` });
       }

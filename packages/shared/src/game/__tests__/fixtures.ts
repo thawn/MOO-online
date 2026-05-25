@@ -32,6 +32,7 @@ export const BASE_PLAYER: Player = {
   colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
   terraform_level: 0,
   research_points: 0,
+  colony_multiplier: 1,
   turn: 0,
 };
 

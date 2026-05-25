@@ -2,6 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { designHasColonyBase, isEnvironmentColonizable } from '@mooo/shared';
 import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { computeTechBonuses } from '@mooo/shared';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
@@ -75,10 +78,12 @@ export async function colonizeRoute(app: FastifyInstance) {
 
     // Resolve colony base component config for pop/factories values
     const componentConfigs = await GameConfigRepo.getShipComponents();
-    const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-    const colonyComp = compMap.get('colony_base');
-    const colonizePop = colonyComp ? (colonyComp.effects as { pop?: number })?.pop ?? 0.1 : 0.1;
-    const colonizeFactories = colonyComp ? (colonyComp.effects as { factories?: number })?.factories ?? 0.2 : 0.2;
+    const { designColonyBasePop } = await import('@mooo/shared');
+    const playerTechs = await PlayerTechsRepo.getPlayerTechs(currentPlayer);
+    const allTechs = await TechRepo.getAll();
+    const techBonuses = computeTechBonuses(allTechs.filter((t) => playerTechs.includes(t.id)));
+    const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
+    const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(componentConfigs, effectiveColonyMult);
 
     // Colonize: claim planet, seed population and factories, consume the colony ship
     await PlanetsRepo.update({

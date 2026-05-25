@@ -18,6 +18,7 @@ import {
   startFTLTransit,
   computeReachableStars,
   arePrerequisitesMet,
+  computeTechBonuses,
 } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 
@@ -177,12 +178,16 @@ async function applyColonize(playerId: number, action: Extract<AiAction, { type:
   if (ship.location_type === 'transit') return;
   const design = await ShipDesignsRepo.getById(ship.design_id);
   if (!design || !designHasColonyBase(design)) return;
-  const componentConfigs = await GameConfigRepo.getShipComponents();
-  const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(componentConfigs);
-  const planet = await PlanetsRepo.getById(action.planetId);
-  if (!planet || planet.owner_id !== null) return;
   const player = await PlayersRepo.getById(playerId);
   if (!player) return;
+  const playerTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
+  const allTechs = await TechRepo.getAll();
+  const techBonuses = computeTechBonuses(allTechs.filter((t) => playerTechs.includes(t.id)));
+  const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
+  const componentConfigs = await GameConfigRepo.getShipComponents();
+  const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(componentConfigs, effectiveColonyMult);
+  const planet = await PlanetsRepo.getById(action.planetId);
+  if (!planet || planet.owner_id !== null) return;
   if (!isEnvironmentColonizable(planet.environment, player)) return;
   const shipAtStar =
     (ship.location_type === 'star' && ship.location_id === planet.star_id) ||
@@ -200,6 +205,11 @@ async function applyLandColonists(playerId: number, action: Extract<AiAction, { 
   let popToAdd = 0;
   const shipsToDelete: number[] = [];
   const componentConfigs = await GameConfigRepo.getShipComponents();
+  const aiPlayer = await PlayersRepo.getById(playerId);
+  const aiTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
+  const aiAllTechs = await TechRepo.getAll();
+  const aiTechBonuses = computeTechBonuses(aiAllTechs.filter((t) => aiTechs.includes(t.id)));
+  const colonyMult = (aiPlayer?.colony_multiplier ?? 1) * (aiTechBonuses['colony_multiplier'] ?? 1);
   for (const shipId of action.shipIds) {
     const ship = await ShipsRepo.getById(shipId);
     if (!ship || ship.owner_id !== playerId) continue;
@@ -210,7 +220,7 @@ async function applyLandColonists(playerId: number, action: Extract<AiAction, { 
     if (!shipAtStar) continue;
     const design = await ShipDesignsRepo.getById(ship.design_id);
     if (!design) continue;
-    const podPop = designColonyPodPop(design, componentConfigs);
+    const podPop = designColonyPodPop(design, componentConfigs, colonyMult);
     if (podPop <= 0) continue;
     popToAdd += podPop;
     shipsToDelete.push(shipId);

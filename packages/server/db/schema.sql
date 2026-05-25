@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS players (
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
   terraform_level INT NOT NULL DEFAULT 0,
   research_points DOUBLE NOT NULL DEFAULT 0,
+  colony_multiplier DOUBLE NOT NULL DEFAULT 1,
   turn INT NOT NULL DEFAULT 0
 );
 
@@ -477,6 +478,13 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (56, 'Terraforming VII',         'Terraform radiated worlds.',          'planetology', 8,  1000,'set', 'players', 'terraform_level', '7', 'Enable terraforming from radiated+'),
   (57, 'Gaia Terraforming',        'Transform planets into full Gaia worlds.', 'planetology', 9, 1500,'set', 'players', 'terraform_level', '8', 'Unlock terraforming terran to gaia');
 
+-- Improved colonization techs (planetology, no prerequisites, double capacity each level)
+INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  (58, 'Improved Colonization I',  'Enhanced colonization vessel capacity.',  'planetology', 1, 50,  'multiply', 'players', 'colony_multiplier', '2', '2x colonization capacity'),
+  (59, 'Improved Colonization II', 'Enhanced colonization vessel capacity.',  'planetology', 2, 100, 'multiply', 'players', 'colony_multiplier', '2', '4x colonization capacity'),
+  (60, 'Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 3, 200, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
+  (61, 'Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 4, 350, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
+
 -- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (9,  1),  (15, 9),
@@ -490,7 +498,8 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (24, 23), (25, 24), (26, 25), (27, 26), (28, 27), (29, 28), (30, 29), (31, 30), (32, 31),
   (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40),
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
-  (52, 47), (53, 48), (54, 49), (55, 50), (56, 51), (57, 56);
+  (52, 47), (53, 48), (54, 49), (55, 50), (56, 51), (57, 56),
+  (59, 58), (60, 59), (61, 60);
 
 -- New ship components gated behind tech
 INSERT IGNORE INTO ship_components (id, name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
