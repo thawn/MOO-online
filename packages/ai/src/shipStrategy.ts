@@ -152,10 +152,17 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
         : null;
     if (!shipStarId) continue;
 
-    // Find best target in a reachable star, excluding already-owned stars
-    const bestTarget = targets.find((t) =>
+    // Find best target in a reachable star — prefer completely uncolonized stars
+    // (stars where AI has no planets at all) over partially-owned stars.
+    let bestTarget = targets.find((t) =>
       reachableStarIds.has(t.starId) && !ownedStarIds.has(t.starId),
     );
+    // Fallback: if no fully unowned stars, try partially-owned stars with uncolonized planets
+    if (!bestTarget) {
+      bestTarget = targets.find((t) =>
+        reachableStarIds.has(t.starId),
+      );
+    }
     if (bestTarget) {
       // If same star, move to planet; else move to star
       if (bestTarget.starId === shipStarId) {
@@ -351,65 +358,84 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     }
   }
 
-  // Get colonizable planets in home star system
-  let colonizableHomePlanets: Array<{ id: number; max_pop: number }> = [];
-  if (homeworldStarId) {
-    colonizableHomePlanets = getColonizablePlanetsAtStar(state, homeworldStarId);
-  }
-
-  // Count reachable colonizable targets (excluding home star)
+  // Count reachable colonizable targets at external (unowned) stars
   const reachableTargets = getColonizableTargets(state).filter(
     (t) => reachableStarIds.has(t.starId) && t.starId !== homeworldStarId,
   );
 
   // ── Build phase priority (highest to lowest) ──
-  // 1. Colony bases (stationary, cheapest) for home star planets
+  // 1. Colony bases (stationary, cheapest) for planets at owned stars
   // 2. Colony ships (FTL) for external expansion targets
   // 3. Transports for pop boosting
-  // Colony bases are the #1 priority — cheaper, enable immediate GDP growth.
-  // Colony ships fill remaining queue capacity for external targets.
-  const hasReachableTargets = reachableTargets.length > 0;
+  // Colony bases are #1 — cheaper, enable immediate GDP growth.
+  // Stops per-star when all colonizable planets in that system are colonized.
+  // Colony ships are primarily for completely uncolonized star systems.
 
-  // ── Colony bases (stationary, home star) — highest priority colonization ──
-  if (homeworldStarId && colonizableHomePlanets.length > 0) {
-    const neededColonyBases = colonizableHomePlanets.length;
-    const activeColonyBases = state.ships.filter((s) => {
-      const design = s.design as { components: string[] } | undefined;
-      return design?.components.includes('colony_base') &&
-             !design?.components.includes('ftl_drive') &&
-             s.location_type !== 'transit';
-    }).length;
+  // Count total colonizable at owned stars and at reachable external stars
+  const colonizableAtOwnedStars = [...ownedStarIds].reduce((sum: number, sid: number) => {
+    return sum + getColonizablePlanetsAtStar(state, sid).length;
+  }, 0);
+  const hasColonizationNeeds = reachableTargets.length > 0 || colonizableAtOwnedStars > 0;
 
-    const toBuild = neededColonyBases - activeColonyBases;
-    if (toBuild > 0 && colonyBaseDesign) {
-      for (let i = 0; i < toBuild; i++) {
-        if (buildAtStar.get(homeworldStarId) ?? 0 >= maxQueueItems) {
-          const nextStar = [...ownedStarIds].find(
-            (sid) => (buildAtStar.get(sid) ?? 0) < maxQueueItems,
-          );
-          if (!nextStar) break;
-          actions.push({
-            type: 'buildShip',
-            starId: nextStar,
-            designId: colonyBaseDesign.id,
-          });
-          buildAtStar.set(nextStar, (buildAtStar.get(nextStar) ?? 0) + 1);
-        } else {
-          actions.push({
-            type: 'buildShip',
-            starId: homeworldStarId,
-            designId: colonyBaseDesign.id,
-          });
-          buildAtStar.set(homeworldStarId, (buildAtStar.get(homeworldStarId) ?? 0) + 1);
+  // ── Colony bases (stationary, per owned star) — highest priority ──
+  // Colony bases can't travel between stars, so count capacity per-star.
+  for (const ownedStarId of ownedStarIds) {
+    const colonizableAtStar = getColonizablePlanetsAtStar(state, ownedStarId);
+    if (colonizableAtStar.length === 0) continue;
+
+    // Count active colony bases at this star
+    let activeAtStar = 0;
+    for (const ship of state.ships) {
+      const design = ship.design as { components: string[] } | undefined;
+      if (design?.components.includes('colony_base') && !design?.components.includes('ftl_drive') &&
+          ship.location_type !== 'transit') {
+        if (ship.location_type === 'star' && ship.location_id === ownedStarId) {
+          activeAtStar++;
+        } else if (ship.location_type === 'planet') {
+          const planet = state.planets[String(ship.location_id)] ||
+                         Object.values(state.exploredPlanets).find(p => p.id === ship.location_id);
+          if (planet?.star_id === ownedStarId) activeAtStar++;
         }
       }
     }
+
+    // Count queued colony bases at this star
+    let queuedAtStar = getBuildQueueForStar(state, ownedStarId)
+      .filter(item => colonyBaseDesign?.id === item.design_id).length;
+
+    let capacityAtStar = activeAtStar + queuedAtStar;
+    // Need one colony base per uncolonized planet at this star
+    while (capacityAtStar < colonizableAtStar.length) {
+      if (buildAtStar.get(ownedStarId) ?? 0 >= maxQueueItems) {
+        const nextStar = [...ownedStarIds].find(
+          (sid) => (buildAtStar.get(sid) ?? 0) < maxQueueItems,
+        );
+        if (!nextStar) break;
+        actions.push({
+          type: 'buildShip',
+          starId: nextStar,
+          designId: colonyBaseDesign!.id,
+        });
+        buildAtStar.set(nextStar, (buildAtStar.get(nextStar) ?? 0) + 1);
+      } else {
+        actions.push({
+          type: 'buildShip',
+          starId: ownedStarId,
+          designId: colonyBaseDesign!.id,
+        });
+        buildAtStar.set(ownedStarId, (buildAtStar.get(ownedStarId) ?? 0) + 1);
+      }
+capacityAtStar++;
+    }
+    if (!colonyBaseDesign) break;
   }
 
   // ── Colony ships (FTL) for external expansion — fill remaining queue capacity ──
   let totalColonyCapacity = activeColonyShips + queuedColonyShips;
-  const neededColonyShips = Math.max(reachableTargets.length * 2, 1);
-  if (hasReachableTargets || (homeworldGDP >= HOMELAND_GDP_TARGET && colonizableHomePlanets.length > 0)) {
+  // Prefer: one colony ship per colonizable target at external, uncolonized stars.
+  // Also maintain spares for partially-owned stars that still need colonizing.
+  const neededColonyShips = Math.max(reachableTargets.length * 2, colonizableAtOwnedStars, 1);
+  if (hasColonizationNeeds) {
     const colonyDesign = colonyDesigns[0];
     if (colonyDesign && totalColonyCapacity < neededColonyShips) {
       for (const starId of ownedStarIds) {
@@ -426,8 +452,8 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     }
   }
 
-  // If reachable targets exist, skip all non-colony builds
-  if (hasReachableTargets) {
+  // If colonization needs exist (external or owned-star targets), skip all non-colony builds
+  if (hasColonizationNeeds) {
     return actions;
   }
 
