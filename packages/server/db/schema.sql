@@ -120,6 +120,14 @@ CREATE TABLE IF NOT EXISTS game_config (
 INSERT IGNORE INTO game_config (key, value) VALUES
   ('galaxy_scale', 100);
 
+INSERT IGNORE INTO game_config (key, value) VALUES
+  ('max_stars', 200),
+  ('min_players', 2),
+  ('max_players', 8),
+  ('min_avg_planets', 1),
+  ('max_avg_planets', 10),
+  ('min_stars_per_player', 5);
+
 -- stats column removed: planet stats are computed on the fly in packages/shared/src/game/planetStats.ts
 CREATE TABLE IF NOT EXISTS planets (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -154,7 +162,9 @@ CREATE TABLE IF NOT EXISTS planet_sizes (
 CREATE TABLE IF NOT EXISTS planet_environments (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   environment TEXT NOT NULL UNIQUE,
-  population_factor DOUBLE NOT NULL
+  population_factor DOUBLE NOT NULL,
+  tier TEXT NOT NULL DEFAULT 'safe',
+  terraform_order INT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS planet_specials (
@@ -275,20 +285,20 @@ INSERT IGNORE INTO planet_sizes (size, population) VALUES
   ('large', 9),
   ('huge', 10);
 
-INSERT IGNORE INTO planet_environments (environment, population_factor) VALUES
-  ('radiated', 0.1),
-  ('toxic',    0.2),
-  ('inferno',  0.3),
-  ('dead',     0.4),
-  ('tundra',   0.5),
-  ('barren',   0.6),
-  ('minimal',  0.7),
-  ('desert',   0.8),
-  ('steppe',   0.9),
-  ('arid',     1.0),
-  ('ocean',    1.1),
-  ('terran',   1.2),
-  ('gaia',     1.5);
+INSERT IGNORE INTO planet_environments (environment, population_factor, tier, terraform_order) VALUES
+  ('radiated', 0.1, 'harsh', 1),
+  ('toxic',    0.2, 'harsh', 2),
+  ('inferno',  0.3, 'harsh', 3),
+  ('dead',     0.4, 'marginal', 4),
+  ('tundra',   0.5, 'marginal', 5),
+  ('barren',   0.6, 'marginal', 6),
+  ('minimal',  0.7, 'marginal', 7),
+  ('desert',   0.8, 'safe', 8),
+  ('steppe',   0.9, 'safe', 9),
+  ('arid',     1.0, 'safe', 10),
+  ('ocean',    1.1, 'safe', 11),
+  ('terran',   1.2, 'safe', 12),
+  ('gaia',     1.5, 'safe', 13);
 
 INSERT IGNORE INTO planet_specials (special, bonus_factor, applied_to, prob_cutoff, description) VALUES
    ('none',          1,    'gdp',   100, 'No special traits.'),

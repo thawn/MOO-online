@@ -98,8 +98,10 @@ def compute_reward(
 
 def compute_termination(state: Dict[str, Any]) -> bool:
     """Check if the game is over (no planets left or too many turns)."""
+    from .config import TRUNCATION_TURNS
+
     planets = state.get('planets', {})
     turn = state.get('turn', 0)
-    if not planets or turn >= 200:
+    if not planets or turn >= TRUNCATION_TURNS:
         return True
     return False

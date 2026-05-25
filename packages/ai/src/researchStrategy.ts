@@ -121,7 +121,7 @@ function buildAllocation(state: AiGameState): Record<string, number> {
   // Boost categories with work to do
   const totalAvailable = Object.values(catTechCounts).reduce((a, b) => a + b, 0);
   if (totalAvailable > 0) {
-    for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion'] as TechCategory[]) {
+    for (const cat of TECH_CATEGORIES as TechCategory[]) {
       if (catTechCounts[cat] > 0) {
         const boost = (catTechCounts[cat] / totalAvailable) * 40;
         allocation[cat] = 10 + boost + CATEGORY_PRIORITY[cat] * 3;
@@ -184,7 +184,7 @@ export function getResearchActions(state: AiGameState): SetResearchAction[] {
   });
 
   // Select best tech for each category
-  const cats = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as TechCategory[];
+  const cats = TECH_CATEGORIES as TechCategory[];
   for (const cat of cats) {
     const bestTechId = selectBestTechForCategory(state, cat);
 

@@ -21,39 +21,11 @@
  * and progress keeps its overflow.
  */
 
-/** Ordered worst → best. Index 0 = worst (radiated), 12 = best (gaia). */
-export const ENVIRONMENTS = [
-  'radiated',
-  'toxic',
-  'inferno',
-  'dead',
-  'tundra',
-  'barren',
-  'minimal',
-  'desert',
-  'steppe',
-  'arid',
-  'ocean',
-  'terran',
-  'gaia',
-] as const;
+import { ENVIRONMENTS, TERRAFORM_LEVEL_WORST_ENV, TERRAFORM_POP_THRESHOLD, type Environment } from '../config/generatedConstants.js';
+/** Ordered worst -> best. Derived from planet_environments.terraform_order */
+export type { Environment } from '../config/generatedConstants.js';
+export { ENVIRONMENTS, TERRAFORM_POP_THRESHOLD };
 
-export type Environment = typeof ENVIRONMENTS[number];
-
-/**
- * Worst-terraformable environment per terraform_level.
- * Index = level. Index 0 = no terraforming.
- */
-const TERRAFORM_LEVEL_WORST_ENV: string[] = [
-  '',            // level 0: none
-  'minimal',     // level 1: can terraform minimal and better
-  'barren',      // level 2: can terraform barren and better
-  'tundra',      // level 3: can terraform tundra and better
-  'dead',        // level 4: can terraform dead and better
-  'inferno',     // level 5: can terraform inferno and better
-  'toxic',       // level 6: can terraform toxic and better
-  'radiated',    // level 7: can terraform radiated and better
-];
 
 /** Returns the index of the environment in ENVIRONMENTS. */
 export function getEnvIndex(env: string): number {
@@ -80,8 +52,8 @@ export function getTerraformCost(terraformCount: number): number {
  */
 export function getWorstTerraformableEnv(terraformLevel: number): string {
   if (terraformLevel <= 0) return '';
-  if (terraformLevel >= TERRAFORM_LEVEL_WORST_ENV.length) return 'radiated';
-  return TERRAFORM_LEVEL_WORST_ENV[terraformLevel];
+  if (terraformLevel >= 8) return 'radiated';
+  return TERRAFORM_LEVEL_WORST_ENV[terraformLevel] || 'radiated';
 }
 
 /**

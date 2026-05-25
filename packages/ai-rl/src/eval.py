@@ -16,7 +16,7 @@ import time
 import urllib.request
 import urllib.error
 
-from .config import MODEL_DIR, GAME_SERVER_URL
+from .config import MODEL_DIR, GAME_SERVER_URL, TRUNCATION_TURNS
 
 
 def query_health(server_url, timeout=1):

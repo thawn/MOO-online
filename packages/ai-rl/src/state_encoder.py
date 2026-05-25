@@ -5,21 +5,59 @@ from typing import Dict, Any, Tuple
 
 from .config import EMBED_DIM, MAX_PLANETS
 
-# One-hot encoding maps
-ENV_MAP = {
-    'radiated': 0, 'barren': 1, 'desert': 2, 'steppe': 3, 'arid': 4,
-    'ocean': 5, 'terran': 6, 'jovian': 7, 'hell': 8, 'tropical': 9,
-    'gaia': 10, 'frost': 11, 'unknown': 12,
-}
-ENV_DIM = len(ENV_MAP)
+# One-hot encoding maps — derived dynamically from game state config at init time.
+# These are the correct values matching schema.sql planet_environments, planet_sizes, planet_specials.
 
-SIZE_MAP = {'tiny': 0, 'small': 1, 'medium': 2, 'large': 3, 'huge': 4}
-SIZE_DIM = len(SIZE_MAP)
+# Base environment ordering from schema.sql planet_environments (terraform_order)
+DEFAULT_ENV_ORDER = [
+    'radiated', 'toxic', 'inferno', 'dead', 'tundra', 'barren', 'minimal',
+    'desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia',
+]
+DEFAULT_SIZE_ORDER = ['tiny', 'small', 'medium', 'large', 'huge']
+DEFAULT_SPECIAL_ORDER = ['none', 'ultra-poor', 'poor', 'rich', 'ultra-rich',
+                         'artifacts', 'orion', 'hostile', 'fertile', 'gaia']
 
-SPECIAL_SET = {'none', 'ultra-poor', 'poor', 'rich', 'ultra-rich',
-               'artifacts', 'orion', 'hostile', 'fertile', 'gaia'}
-SPECIAL_DIM = len(SPECIAL_SET)
-SPECIAL_ORDER = list(SPECIAL_SET)
+ENV_MAP: Dict[str, int] = {}
+ENV_DIM = 0
+SIZE_MAP: Dict[str, int] = {}
+SIZE_DIM = 0
+SPECIAL_SET: set = set()
+SPECIAL_DIM = 0
+SPECIAL_ORDER: list = []
+
+def _ensure_init(state: Dict):
+    """Ensure encoding maps are initialized from game state config or defaults."""
+    global ENV_MAP, ENV_DIM, SIZE_MAP, SIZE_DIM, SPECIAL_SET, SPECIAL_DIM, SPECIAL_ORDER
+
+    if ENV_MAP:  # already initialized
+        return
+
+    # Try to derive from game state config
+    envs = state.get('planetEnvironments', [])
+    if envs and isinstance(envs, list):
+        env_names = [e['environment'] for e in envs]
+        ENV_MAP = {name: i for i, name in enumerate(env_names)}
+    else:
+        ENV_MAP = {name: i for i, name in enumerate(DEFAULT_ENV_ORDER)}
+    ENV_DIM = len(ENV_MAP)
+
+    sizes = state.get('planetSizes', [])
+    if sizes and isinstance(sizes, list):
+        size_names = [s['size'] for s in sizes]
+        SIZE_MAP = {name: i for i, name in enumerate(size_names)}
+    else:
+        SIZE_MAP = {name: i for i, name in enumerate(DEFAULT_SIZE_ORDER)}
+    SIZE_DIM = len(SIZE_MAP)
+
+    specials = state.get('planetSpecials', [])
+    if specials and isinstance(specials, list):
+        special_names = [s['special'] for s in specials]
+        SPECIAL_SET = set(special_names)
+        SPECIAL_ORDER = list(SPECIAL_SET)
+    else:
+        SPECIAL_SET = set(DEFAULT_SPECIAL_ORDER)
+        SPECIAL_ORDER = list(DEFAULT_SPECIAL_ORDER)
+    SPECIAL_DIM = len(SPECIAL_SET)
 
 FOCUS_MAP = {
     'shipResources': 0, 'defenseResources': 1, 'industryResources': 2,
@@ -27,14 +65,15 @@ FOCUS_MAP = {
 }
 FOCUS_DIM = len(FOCUS_MAP)
 
-# Planet feature vector dimension
+# Planet feature vector dimension (dynamic, computed after _ensure_init):
 # [shipR, defR, indR, ecoR, resR,
 #  pop/max_pop, ind/max_ind, def/1000, pollution/max_pop,
 #  max_pop_indicator, gdp/pop, useable_ind/max_ind, max_ind_indicator,
 #  clean_eco, bonus_ind, bonus_res, bonus_pop,
-#  env_one_hot(13), size_one_hot(5), special_bits(10), focus_one_hot(5),
+#  env_one_hot, size_one_hot, special_bits, focus_one_hot,
 #  owned(1)]
-PLANET_FEAT_DIM = 5 + 12 + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM + 1
+# Total = 5 + 12 + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM + 1
+PLANET_FEAT_BASE = 18  # 5 + 12 + 1
 
 
 def _one_hot(value: str, mapping: Dict[str, int]) -> np.ndarray:
@@ -212,13 +251,15 @@ def encode_state(state: Dict) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
         enemy_feats: (ENEMY_FEAT_DIM,) enemy summary
         num_planets: actual number of owned planets (for attention mask)
     """
+    _ensure_init(state)
+    PLAYER_FEAT_DIM = len(encode_player_features(state))
     player_raw = encode_player_features(state)
     player_feats = _normalize_player_feats(player_raw)
 
     planets = list(state.get('planets', {}).values())
     num_planets = min(len(planets), MAX_PLANETS)
 
-    planet_feats = np.zeros((MAX_PLANETS, PLANET_FEAT_DIM), dtype=np.float32)
+    planet_feats = np.zeros((MAX_PLANETS, PLANET_FEAT_BASE + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM), dtype=np.float32)
     for i, p in enumerate(planets[:MAX_PLANETS]):
         planet_feats[i] = encode_planet(p, True)
 

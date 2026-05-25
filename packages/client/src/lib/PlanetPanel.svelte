@@ -18,6 +18,8 @@ import {
   getTerraformCost,
   canTerraform,
   estimateTerraformingTurns,
+  effectiveMaxPop,
+  TERRAFORM_POP_THRESHOLD,
 } from '@mooo/shared';
 import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';
@@ -121,7 +123,7 @@ import type { SliderKey } from '@mooo/shared';
     techBonuses,
   ));
 
-  const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
+  const effectiveMaxPopVal = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
 
   // Terraforming projection helpers
   const popFactors = $derived(
@@ -139,7 +141,7 @@ import type { SliderKey } from '@mooo/shared';
   });
   const isTerraforming = $derived(
     tfParams.terraformLevel > 0 && canTerraform(planet.environment, tfParams.terraformLevel)
-    && (planet.terraform_progress > 0 || planet.population >= 0.8 * planet.max_pop),
+    && (planet.terraform_progress > 0 || planet.population >= TERRAFORM_POP_THRESHOLD * planet.max_pop),
   );
   const nextEnv = $derived(getNextEnvironment(planet.environment));
   const tfCost = $derived(getTerraformCost(planet.terraform_count));

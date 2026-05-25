@@ -19,6 +19,9 @@ import {
   computeReachableStars,
   arePrerequisitesMet,
   computeTechBonuses,
+  ensureSliderSum,
+  TECH_CATEGORIES,
+  effectiveMaxPop,
 } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 
@@ -63,11 +66,20 @@ export async function applyAiActions(playerId: number, actions: AiAction[]): Pro
 }
 
 async function applySetPlanetSliders(action: Extract<AiAction, { type: 'setPlanetSliders' }>): Promise<void> {
-  await PlanetsRepo.updateColumn(action.planetId, 'shipResources', action.shipResources);
-  await PlanetsRepo.updateColumn(action.planetId, 'defenseResources', action.defenseResources);
-  await PlanetsRepo.updateColumn(action.planetId, 'industryResources', action.industryResources);
-  await PlanetsRepo.updateColumn(action.planetId, 'ecoResources', action.ecoResources);
-  await PlanetsRepo.updateColumn(action.planetId, 'researchResources', action.researchResources);
+  // Validate slider sum matches 100
+  const sliderValues = {
+    shipResources: action.shipResources,
+    defenseResources: action.defenseResources,
+    industryResources: action.industryResources,
+    ecoResources: action.ecoResources,
+    researchResources: action.researchResources,
+  };
+  ensureSliderSum(sliderValues);
+  await PlanetsRepo.updateColumn(action.planetId, 'shipResources', sliderValues.shipResources);
+  await PlanetsRepo.updateColumn(action.planetId, 'defenseResources', sliderValues.defenseResources);
+  await PlanetsRepo.updateColumn(action.planetId, 'industryResources', sliderValues.industryResources);
+  await PlanetsRepo.updateColumn(action.planetId, 'ecoResources', sliderValues.ecoResources);
+  await PlanetsRepo.updateColumn(action.planetId, 'researchResources', sliderValues.researchResources);
   if (action.focus) {
     await PlanetsRepo.updateColumn(action.planetId, 'focus', action.focus);
   }
@@ -77,7 +89,7 @@ async function applySetResearch(playerId: number, action: Extract<AiAction, { ty
   await PlayerResearchAllocationRepo.ensureExists(playerId);
 
   if (action.allocation) {
-    const categories = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
+    const categories = TECH_CATEGORIES as TechCategory[];
     for (const cat of categories) {
       const val = action.allocation[cat];
       if (typeof val === 'number') {
@@ -227,8 +239,8 @@ async function applyLandColonists(playerId: number, action: Extract<AiAction, { 
   }
   if (popToAdd <= 0 || shipsToDelete.length === 0) return;
   const newPop = (planet.population ?? 0) + popToAdd;
-  const effectiveMaxPop = Math.max(0.1, (planet.max_pop ?? 0) - (planet.pollution ?? 0) / 10);
-  const clampedPop = Math.min(newPop, effectiveMaxPop);
+  const effMaxPop = effectiveMaxPop(planet);
+  const clampedPop = Math.min(newPop, effMaxPop);
   await PlanetsRepo.updateColumn(action.planetId, 'population', clampedPop);
   await ShipsRepo.deleteMany(shipsToDelete);
 }

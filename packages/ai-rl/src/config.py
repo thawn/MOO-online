@@ -1,5 +1,7 @@
 """Hyperparameters and configuration for the RL agent."""
 
+import os
+
 # -- Architecture --
 EMBED_DIM: int = 64       # Input embedding per planet token
 HIDDEN_DIM: int = 128     # Transformer hidden dimension
@@ -22,9 +24,12 @@ VALUE_COEFF: float = 0.5
 MAX_GRAD_NORM: float = 0.5
 TRAINING_WORKERS: int = 10
 TRAINING_BASE_PORT: int = 4000
+MAX_TURNS: int = 50       # Training episodes
 
 # -- Environment --
-MAX_TURNS: int = 50
+GAME_SERVER_URL: str = os.environ.get("GAME_SERVER_URL", "http://localhost:3000")
+TRUNCATION_TURNS: int = 200  # Game env truncation boundary (distinct from training MAX_TURNS)
+DEFAULT_NUM_STARS: int = 50
 
 # -- Model persistence --
 MODEL_DIR: str = "models"
