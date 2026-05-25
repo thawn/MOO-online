@@ -548,6 +548,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
                         planetSpecials={$gameConfig.planetSpecials}
                         planetEnvironments={$gameConfig.planetEnvironments}
                         planetSizes={$gameConfig.planetSizes}
+                        techBonuses={$gameConfig.techBonuses}
                         onsliderchange={(planetId, sliders) => {
                           livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
                         }}

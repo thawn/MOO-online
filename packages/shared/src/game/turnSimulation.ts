@@ -190,7 +190,8 @@ export function applyTurnToPlanet(
   }
 
   // Auto-switch focus from eco to empire focus when terraforming is done
-  // or pollution has been cleaned — but keep enough eco to stay clean.
+  // or pollution has been cleaned — but keep enough eco to stay clean
+  // LONG TERM (at max population and max industry, where waste is highest).
   // - terraforming done: planet advanced to gaia, or planet is terran with terraforming active
   // - pollution cleaned: was polluted at start of turn, now clean
   const terraformDone = advancedToGaia
@@ -200,11 +201,18 @@ export function applyTurnToPlanet(
   if ((terraformDone || pollutionCleaned) && p.focus === 'ecoResources') {
     const empireFocus = player.empire_focus as SliderKey;
     if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'ecoResources') {
-      // Calculate minimum eco needed to stay clean, using updated stats (environment may have changed)
-      const updatedStats = calculatePlanetStats(p, player, planetSpecials, techBonuses);
-      const minEcoPct = updatedStats.current_gdp > 0
-        ? (updatedStats.clean_eco_cost / updatedStats.current_gdp) * 100
-        : 0;
+      // Calculate eco needed at MAX capacity — worst case where both population
+      // and industry are at max, producing the most waste relative to GDP.
+      const ipc = player.industry_per_capita * (techBonuses?.['industry_per_capita'] ?? 1);
+      const w = player.waste * (techBonuses?.['waste'] ?? 1);
+      const wc = player.waste_cost * (techBonuses?.['waste_cost'] ?? 1);
+
+      const maxPop = p.max_pop;
+      const maxInd = maxPop * ipc;
+      const maxGdp = maxPop * 10 + maxInd;
+      const maxCleanCost = maxInd * w * wc;
+
+      const minEcoPct = maxGdp > 0 ? (maxCleanCost / maxGdp) * 100 : 0;
 
       // If pollution still exists, add 10% safety margin
       const maintenanceEco = p.pollution > 0.001

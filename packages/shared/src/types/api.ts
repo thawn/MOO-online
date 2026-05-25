@@ -232,6 +232,8 @@ export interface GameStateResponse {
     planetEnvironments: ApiPlanetEnvironment[];
     /** Size → population base mapping (used for terraforming max_pop recalc). */
     planetSizes: ApiPlanetSize[];
+    /** Tech-derived multiply bonuses (e.g. { waste: 0.75, waste_cost: 0.7 }). */
+    techBonuses: Record<string, number>;
   };
 }
 

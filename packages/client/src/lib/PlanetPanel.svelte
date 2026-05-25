@@ -20,12 +20,13 @@ import {
 import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';
 
-  let {
+   let {
     planet,
     player,
     planetSpecials,
     planetEnvironments,
     planetSizes,
+    techBonuses,
     onsliderchange,
   }: {
     planet: PlanetWithStats;
@@ -33,6 +34,7 @@ import type { SliderKey } from '@mooo/shared';
     planetSpecials: PlanetSpecialBonus[];
     planetEnvironments: ApiPlanetEnvironment[];
     planetSizes: ApiPlanetSize[];
+    techBonuses: Record<string, number>;
     /** Called whenever slider values change, with the planet id and current slider state. */
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
   } = $props();
@@ -114,6 +116,7 @@ import type { SliderKey } from '@mooo/shared';
     { ...planet, ...sliders },
     player,
     planetSpecials,
+    techBonuses,
   ));
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
@@ -153,13 +156,13 @@ import type { SliderKey } from '@mooo/shared';
 
   // Estimated planet state after one turn given current slider positions
   const nextTurnResult = $derived(
-    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials, undefined, tfParams),
+    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials, techBonuses, tfParams),
   );
   const nextTurnPlanet = $derived(nextTurnResult.planet);
   const nextTurnTerraformingGdp = $derived(nextTurnResult.terraformingGdp);
 
   // Stats for the projected next-turn planet (used for GDP projection)
-  const nextTurnStats = $derived(calculatePlanetStats(nextTurnPlanet, player, planetSpecials));
+  const nextTurnStats = $derived(calculatePlanetStats(nextTurnPlanet, player, planetSpecials, techBonuses));
 
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));

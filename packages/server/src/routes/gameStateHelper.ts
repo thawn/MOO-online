@@ -185,6 +185,7 @@ export async function buildGameStateResponse(
       shipComponents,
       planetEnvironments,
       planetSizes,
+      techBonuses,
     },
   };
 }

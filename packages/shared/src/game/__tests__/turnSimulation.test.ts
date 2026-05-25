@@ -432,10 +432,10 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       };
       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
       expect(result.focus).toBe('shipResources');
-      // Most eco transferred to ship; small maintenance eco preserved (~clean_eco_cost pct)
+      // Most eco transferred to ship; maintenance eco preserved at worst-case (max_pop/max_industry) level
       expect(result.ecoResources).toBeGreaterThan(0);
-      expect(result.ecoResources).toBeLessThan(3);
-      expect(result.shipResources).toBeGreaterThan(55);
+      expect(result.ecoResources).toBeGreaterThan(3);
+      expect(result.shipResources).toBeGreaterThan(30);
       expect(result.shipResources).toBeLessThan(60);
       // Other sliders unchanged
       expect(result.industryResources).toBe(20);
