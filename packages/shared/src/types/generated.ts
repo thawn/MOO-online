@@ -52,6 +52,7 @@ export interface PlayersRow {
   'additional_pop_cost': number;
   'can_redirect_ships': number;
   'colonizable_env': string;
+  'colony_multiplier': number;
   'color': string;
   'defense_cost': number;
   'detection_range': number;

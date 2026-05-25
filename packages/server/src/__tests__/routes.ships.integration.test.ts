@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { calculatePopulationGrowth } from '@mooo/shared';
 import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 
@@ -1379,10 +1380,12 @@ describe('next_turn colony pod population deduction', () => {
     }
   });
 
-  it('deducts 0.1 pop per colony_pod from the most-populated planet when a colony pod ship completes', async () => {
+  it('deducts 0.1 pop per colony_pod proportionally from contributing planets when a colony pod ship completes', async () => {
     // Colony pod design (tiny hull, single colony_pod) costs 50 (hull) + 30 (pod) = 80 PP
     // Earth gdp = 5*10 + min(200, 10*5) = 50+50 = 100; Mars gdp = 2*10 + min(50, 20) = 20+20 = 40; total = 140 PP/turn → completes in 1 turn
-    // pop_growth=0.07; Earth grows: 5 + 5*0.07 = 5.35; after deduction: 5.35 - 0.1 = 5.25
+    // 0.1 pop deducted proportionally across both planets by GDP contribution
+    const beforePopEarth = calculatePopulationGrowth(5, 0.07, 9.6);
+    const beforePopMars = calculatePopulationGrowth(2, 0.07, 4);
     const design = await ShipDesignsRepo.create('Test Colony Pod', 'tiny', ['colony_pod'], 1);
     await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
 
@@ -1393,14 +1396,21 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.length).toBeGreaterThan(0);
 
-    // Earth grew from 5 to 5.35 (pop_growth=0.07), then deduction: 5.35 - 0.1 = 5.25
+    // Earth grew, then proportionate deduction by GDP share
     const afterEarth = await PlanetsRepo.getById(planet1Id);
-    expect(afterEarth?.population).toBeCloseTo(5.25, 4);
+    expect(afterEarth?.population).toBeLessThan(beforePopEarth);
 
-    // Mars grew from 2 to 2 + 2*0.07 = 2.14 — no deduction applied (lower pop than Earth)
+    // Mars grew, then proportionate deduction by GDP share
     const afterMars = await PlanetsRepo.getById(planet2Id);
-    expect(afterMars?.population).toBeGreaterThan(2);
-    expect(afterMars?.population).toBeLessThan(2.5);
+    expect(afterMars?.population).toBeLessThan(beforePopMars);
+
+    // Total deduction across both planets should equal 0.1
+    const totalDeduction = (beforePopEarth - (afterEarth?.population ?? 0)) + (beforePopMars - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.1, 4);
+
+    // Earth bears larger share since it contributes more GDP
+    const earthShare = beforePopEarth - (afterEarth?.population ?? 0);
+    expect(earthShare).toBeGreaterThan(0.05);
   });
 
   it('does not deduct population when the completed ship has no colony_pod component', async () => {
@@ -1420,7 +1430,7 @@ describe('next_turn colony pod population deduction', () => {
     expect(afterEarth?.population).toBeCloseTo(5.35, 4);
   });
 
-  it('deducts 0.2 pop when two colony pod ships complete in the same turn', async () => {
+  it('deducts 0.2 pop proportionally when two colony pod ships complete in the same turn', async () => {
     // Two colony pod designs (80 PP each = 160 PP total), but we have 140 PP/turn
     // So only 1 completes in turn 1. Let's give enough PP: set Earth shipResources=100 and give
     // very high industry so GDP is huge.
@@ -1444,15 +1454,27 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.filter((s) => [design.id, design2.id].includes(s.design_id)).length).toBe(2);
 
-    // Earth grows 10 → 10 + 10*0.07 = 10.7, then deducted 0.1 twice → 10.7 - 0.2 = 10.5
+    // Earth grows 10 → 10.7, Mars grows 2 → 2.14
+    // 0.2 pop deducted proportionally across both planets by GDP contribution
+    const beforePopEarth = calculatePopulationGrowth(10, 0.07, 20);
+    const beforePopMars = calculatePopulationGrowth(2, 0.07, 4);
     const afterEarth = await PlanetsRepo.getById(planet1Id);
-    expect(afterEarth?.population).toBeCloseTo(10.5, 4);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+
+    // Total deduction should equal 0.2
+    const totalDeduction = (beforePopEarth - (afterEarth?.population ?? 0)) + (beforePopMars - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.2, 4);
+    // Earth bears the larger share since it contributes more GDP
+    const earthShare = beforePopEarth - (afterEarth?.population ?? 0);
+    expect(earthShare).toBeGreaterThan(0.1);
+    expect(earthShare).toBeCloseTo(0.2 * (200 / 240), 1);
   });
 
   it('deducts population when a predefined colony pod design is queued via /api/build_ship', async () => {
     // Use the predefined "Colonist Transport" design (tiny hull + colony_pod = 80 PP)
     // Total PP = 140/turn → completes in 1 turn
-    // Earth grows 5→5.35, then deduction: 5.35 - 0.1 = 5.25
+    // Earth grows 5→5.35, Mars grows 2→2.14
+    // 0.1 pop deducted proportionally: Earth pays 100/140*0.1 = 0.07143; Mars pays 40/140*0.1 = 0.02857
     const designs = await ShipDesignsRepo.getPredefined();
     const colonistTransport = designs.find((d) => d.name === 'Colonist Transport');
     expect(colonistTransport).toBeDefined();
@@ -1470,8 +1492,73 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.some((s) => s.design_id === colonistTransport!.id)).toBe(true);
 
-    // Earth should have grown then had 0.1 pop deducted
+    // Total deduction across both planets should equal 0.1
     const afterEarth = await PlanetsRepo.getById(planet1Id);
-    expect(afterEarth?.population).toBeCloseTo(5.25, 4);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+    const totalDeduction = (5.35 - (afterEarth?.population ?? 0)) + (2.14 - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.1, 4);
+    // Earth bears the larger share
+    expect(afterEarth!.population).toBeLessThan(5.35);
+    expect(afterMars!.population).toBeLessThan(2.14);
+  });
+
+  it('applies colony_multiplier to population deduction', async () => {
+    // Grant Improved Colonization II (tech 59) which doubles colony capacity twice = 4x
+    // Need to insert tech 58 and 59 into player_techs
+    await currentPool.execute('INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [58, 'Improved Colonization I', 'Enhanced colonization vessel capacity.', 'planetology', 1, 50, 'multiply', 'players', 'colony_multiplier', '2', '2x']);
+    await currentPool.execute('INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [59, 'Improved Colonization II', 'Enhanced colonization vessel capacity.', 'planetology', 2, 100, 'multiply', 'players', 'colony_multiplier', '2', '4x']);
+    await currentPool.execute('INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES (?, ?)', [59, 58]);
+    await currentPool.execute('INSERT OR IGNORE INTO player_techs (player_id, tech_id) VALUES (1, 58)');
+    await currentPool.execute('INSERT OR IGNORE INTO player_techs (player_id, tech_id) VALUES (1, 59)');
+
+    const design = await ShipDesignsRepo.create('Test Colony Pod Mult', 'tiny', ['colony_pod'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+
+    const res = await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.length).toBeGreaterThan(0);
+
+    // Pop deduction should be 0.1 * 4 = 0.4, distributed proportionally
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+    const pop1 = calculatePopulationGrowth(5, 0.07, 9.6);
+    const pop2 = calculatePopulationGrowth(2, 0.07, 4);
+    const totalDeduction = (pop1 - (afterEarth?.population ?? 0)) + (pop2 - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.4, 3);
+  });
+
+  it('applies colony_multiplier to colony_base population deduction', async () => {
+    // Grant Improved Colonization I (tech 58) which doubles colony capacity = 2x
+    await currentPool.execute('INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [58, 'Improved Colonization I', 'Enhanced colonization vessel capacity.', 'planetology', 1, 50, 'multiply', 'players', 'colony_multiplier', '2', '2x']);
+    await currentPool.execute('INSERT OR IGNORE INTO player_techs (player_id, tech_id) VALUES (1, 58)');
+
+    // Build a Colony Base design (small hull + colony_base = 100 + 150 = 250 PP)
+    // Need enough production: Earth pop=10, ind=1000, max_pop=20 → gdp=200, Mars→40, total=240
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 10);
+    await PlanetsRepo.updateColumn(planet1Id, 'industry', 1000);
+    await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 20);
+
+    const design = await ShipDesignsRepo.create('Test Colony Base Mult', 'small', ['colony_base'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+
+    const res = await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.some((s) => s.design_id === design.id)).toBe(true);
+
+    // colony_base pop = 0.1 * 2 = 0.2, distributed proportionally
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+    // Earth before deduction ≈ 10.7 (pop grew), Mars ≈ 2.14
+    const pop1 = 10 + 10 * 0.07;
+    const pop2 = 2 + 2 * 0.07;
+    const totalDeduction = (pop1 - (afterEarth?.population ?? 0)) + (pop2 - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.2, 3);
   });
 });

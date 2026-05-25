@@ -131,20 +131,36 @@ export function designHasColonyBase(design: ShipDesign): boolean {
 
 
 
-/** Returns total colony pod population capacity */
-export function designColonyPodPop(design: ShipDesign, componentConfigs: ShipComponent[]): number {
+/** Returns total colony pod population capacity (applies player colony_multiplier) */
+export function designColonyPodPop(design: ShipDesign, componentConfigs: ShipComponent[], colonyMultiplier: number = 1): number {
   const count = design.components.filter((c) => c === 'colony_pod').length;
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
   const transportPop = (compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0.1;
-  return count * transportPop;
+  return count * transportPop * colonyMultiplier;
 }
 
-/** Returns colony base pop and factories values from component config */
-export function designColonyBasePop(componentConfigs: ShipComponent[]): { pop: number; factories: number } {
+/** Returns colony base pop and factories values from component config (applies player colony_multiplier) */
+export function designColonyBasePop(componentConfigs: ShipComponent[], colonyMultiplier: number = 1): { pop: number; factories: number } {
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
   const effects = compMap.get('colony_base')?.effects as ComponentEffects | undefined;
   return {
-    pop: effects?.pop ?? 0.1,
-    factories: effects?.factories ?? 0.2,
+    pop: (effects?.pop ?? 0.1) * colonyMultiplier,
+    factories: (effects?.factories ?? 0.2) * colonyMultiplier,
   };
+}
+
+/**
+ * Returns total population to deduct from source planets when a colony ship
+ * completes. Sums colony_pod transport_pop and colony_base pop, multiplied
+ * by the player's colony_multiplier.
+ */
+export function designColonyShipPopDeduction(design: ShipDesign, componentConfigs: ShipComponent[], colonyMultiplier: number = 1): number {
+  const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
+  const podCount = design.components.filter((c) => c === 'colony_pod').length;
+  const baseCount = design.components.filter((c) => c === 'colony_base').length;
+
+  const transportPop = (compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0.1;
+  const basePop = (compMap.get('colony_base')?.effects as ComponentEffects)?.pop ?? 0.1;
+
+  return (podCount * transportPop + baseCount * basePop) * colonyMultiplier;
 }

@@ -40,7 +40,7 @@ const basePlayer: Player = {
   waste_cost: 0.5, defense_cost: 1000, can_redirect_ships: 0,
   detection_range: 0.05, ship_detection_range: 0.01, ftl_speed: 0.01,
   max_ship_range: 0.1, empire_focus: 'shipResources',
-  colonizable_env: ['terran'], terraform_level: 0, research_points: 0, turn: 0,
+  colonizable_env: ['terran'], terraform_level: 0, research_points: 0, colony_multiplier: 1, turn: 0,
 };
 
 describe('arePrerequisitesMet', () => {
@@ -88,6 +88,26 @@ describe('computeTechBonuses', () => {
       makeTech({ id: 1, operation: 'append', target_column: 'colonizable_env', target_value: 'toxic' }),
     ];
     expect(computeTechBonuses(techs)).toEqual({});
+  });
+
+  it('computes colony_multiplier from Improved Colonization chain', () => {
+    const techs = [
+      makeTech({ id: 58, target_column: 'colony_multiplier', target_value: '2' }), // I
+      makeTech({ id: 59, target_column: 'colony_multiplier', target_value: '2' }), // II
+    ];
+    const bonuses = computeTechBonuses(techs);
+    expect(bonuses.colony_multiplier).toBeCloseTo(4); // 2 * 2
+  });
+
+  it('computes full 16x colony_multiplier from all four levels', () => {
+    const techs = [
+      makeTech({ id: 58, target_column: 'colony_multiplier', target_value: '2' }),
+      makeTech({ id: 59, target_column: 'colony_multiplier', target_value: '2' }),
+      makeTech({ id: 60, target_column: 'colony_multiplier', target_value: '2' }),
+      makeTech({ id: 61, target_column: 'colony_multiplier', target_value: '2' }),
+    ];
+    const bonuses = computeTechBonuses(techs);
+    expect(bonuses.colony_multiplier).toBeCloseTo(16);
   });
 });
 
