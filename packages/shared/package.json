@@ -25,7 +25,8 @@
     "codegen": "tsx scripts/generate-types.ts",
     "build": "npm run codegen && tsc -b",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
     "@rmp135/sql-ts": "^2.2.0",
