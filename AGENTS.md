@@ -165,10 +165,14 @@ Validation functions live in `packages/shared/` and are reused in both server an
 
 ## Suggest commit message
 
-```
-[type]: Short description
+**Whenever code is changed, suggest a commit message** after the changes are done. Use the format:
 
-[optional body]
+```
+commit message:
+
+[type]: Short description of reason for change (max 50 chars)
+
+[body with detailed explanation of what was changed and why, wrapped at 72 chars.]
 ```
 
 Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
