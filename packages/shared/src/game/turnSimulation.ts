@@ -203,10 +203,10 @@ export function applyTurnToPlanet(
   // - terraforming done: planet advanced to gaia, or planet is terran with terraforming active
   // - pollution cleaned: was polluted at start of turn, now clean
   const terraformDone = advancedToGaia
-    || (p.environment === 'terran' && tf.terraformLevel > 0);
+    || (p.environment === 'terran' && p.terraform_count > 0 && !canTerraform('terran', tf.terraformLevel));
   const pollutionCleaned = wasPolluted && p.pollution <= 0.001;
 
-  if ((terraformDone || pollutionCleaned) && p.focus === 'ecoResources') {
+  if ((terraformDone || (pollutionCleaned && !canTerraform(p.environment, tf.terraformLevel))) && p.focus === 'ecoResources') {
     autoSwitch(player.empire_focus as SliderKey);
   }
 
