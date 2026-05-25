@@ -303,6 +303,232 @@ test.describe('POST /api/next_turn', () => {
 
 // ── Full game flow ────────────────────────────────────────────────────────────
 
+// ── Auto eco-drain at max population ──────────────────────────────────────────
+
+test.describe('Auto eco-drain at max population', () => {
+  let planetId: number;
+
+  test.beforeEach(async ({ request }) => {
+    const body = await newGalaxy(request);
+    planetId = Number(Object.keys(body.planets.owned)[0]);
+  });
+
+  test('drains excess eco to production focus when planet reaches max population', async ({ request }) => {
+    // 1. Grow population to max with 100% eco
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        players: { 1: { empire_focus: 'shipResources' } },
+        planets: {
+          [planetId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 100,
+            researchResources: 0,
+            focus: 'ecoResources',
+          },
+        },
+      },
+    });
+
+    // Grow to max pop, then continue advancing with high eco until pollution
+    // is 0 (to satisfy drain precondition).
+    let cleanAndMaxPop = false;
+    for (let i = 0; i < 80; i++) {
+      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const body = await dataRes.json();
+      const planet = body.planets.owned[planetId] as Record<string, unknown>;
+      const pop = planet.population as number;
+      const maxPop = planet.max_pop as number;
+      const pollution = planet.pollution as number;
+      if (pop >= maxPop * 0.95 && pollution <= 0.001) {
+        cleanAndMaxPop = true;
+        break;
+      }
+    }
+    expect(cleanAndMaxPop).toBe(true);
+
+    // 2. Set excess eco with non-eco production focus
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 70,
+            researchResources: 30,
+            focus: 'researchResources',
+          },
+        },
+      },
+    });
+
+    // 3. Advance for eco drain to kick in
+    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+    // 4. Verify eco was drained to production focus
+    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const body = await dataRes.json();
+    const planet = body.planets.owned[planetId] as Record<string, unknown>;
+
+    expect(planet.focus).toBe('researchResources');
+    expect(planet.ecoResources as number).toBeLessThan(70);
+    expect(planet.ecoResources as number).toBeGreaterThan(0);
+    // Sum must still be 100
+    const sum =
+      (planet.shipResources as number) +
+      (planet.defenseResources as number) +
+      (planet.industryResources as number) +
+      (planet.ecoResources as number) +
+      (planet.researchResources as number);
+    expect(Math.abs(sum - 100)).toBeLessThan(0.1);
+  });
+
+  test('switches focus to empire_focus when focus is eco and excess eco drain triggers at max pop', async ({ request }) => {
+    // 1. Grow population to max with 100% eco
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        players: { 1: { empire_focus: 'shipResources' } },
+        planets: {
+          [planetId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 100,
+            researchResources: 0,
+            focus: 'ecoResources',
+          },
+        },
+      },
+    });
+
+    // Grow to max pop with clean planet
+    let cleanAndMaxPop = false;
+    for (let i = 0; i < 80; i++) {
+      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const body = await dataRes.json();
+      const planet = body.planets.owned[planetId] as Record<string, unknown>;
+      const pop = planet.population as number;
+      const maxPop = planet.max_pop as number;
+      const pollution = planet.pollution as number;
+      if (pop >= maxPop * 0.95 && pollution <= 0.001) {
+        cleanAndMaxPop = true;
+        break;
+      }
+    }
+    expect(cleanAndMaxPop).toBe(true);
+
+    // 2. Keep focus on eco with excess eco allocated
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 20,
+            ecoResources: 80,
+            researchResources: 0,
+            focus: 'ecoResources',
+          },
+        },
+      },
+    });
+
+    // 3. Advance for eco drain to kick in
+    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+    // 4. Verify focus switched to empire_focus and eco was reduced
+    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const body = await dataRes.json();
+    const planet = body.planets.owned[planetId] as Record<string, unknown>;
+
+    expect(planet.focus).toBe('shipResources');
+    expect(planet.ecoResources as number).toBeLessThan(80);
+    expect(planet.ecoResources as number).toBeGreaterThan(0);
+    // Ship resources should have received the transferred surplus
+    expect(planet.shipResources as number).toBeGreaterThan(0);
+  });
+
+  test('does not drain eco when terraforming is possible', async ({ request }) => {
+    // Tech 57 (Gaia Terraforming) sets terraform_level to 8, enabling
+    // terraforming from terran → gaia.  Seed a galaxy with this tech so
+    // terraforming is possible on the default terran homeworld.
+    const galaxyRes = await request.post(`${API}/api/seed_test_galaxy`, {
+      data: { grant_techs: { '1': [57] } },
+    });
+    const galaxyBody = await galaxyRes.json();
+    const terranId = Number(Object.keys(galaxyBody.planets.owned)[0]);
+
+    // Set sliders with excess eco and non-eco focus, plus empire focus
+    await request.post(`${API}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        players: { 1: { empire_focus: 'shipResources' } },
+        planets: {
+          [terranId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 70,
+            researchResources: 30,
+            focus: 'researchResources',
+          },
+        },
+      },
+    });
+
+    // Grow population to near max with current eco allocation
+    let reachedMax = false;
+    for (let i = 0; i < 50; i++) {
+      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const body = await dataRes.json();
+      const p = body.planets.owned[terranId] as Record<string, unknown>;
+      if ((p.population as number) >= (p.max_pop as number) * 0.95) {
+        reachedMax = true;
+        break;
+      }
+    }
+    expect(reachedMax).toBe(true);
+
+    // Advance a few more turns — drain should NOT fire because terraforming
+    // (terran → gaia) is possible at terraform_level 8.
+    for (let i = 0; i < 5; i++) {
+      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    }
+
+    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const body = await dataRes.json();
+    const planet = body.planets.owned[terranId] as Record<string, unknown>;
+
+    // Eco must remain untouched — drain must NOT trigger
+    expect(planet.ecoResources as number).toBeCloseTo(70, 0);
+    expect(planet.researchResources as number).toBeCloseTo(30, 0);
+    expect(planet.focus).toBe('researchResources');
+  });
+});
+
+// ── Full game flow ────────────────────────────────────────────────────────────
+
 test.describe('Auto-refocus on max industry', () => {
   test('auto-refocus transfers slider values when industry maxes out', async ({ request }) => {
     // 1. Create a new galaxy

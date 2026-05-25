@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { applyTurnToPlanet, applyTurnForPlayer } from '../turnSimulation.js';
 import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet } from './fixtures.js';
 import { calculatePlanetStats } from '../planetStats.js';
+import { getMinEcoPct } from '../sliders.js';
 
 describe('applyTurnToPlanet', () => {
   describe('defense accumulation', () => {
@@ -476,7 +477,7 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       expect(result.environment).toBe('terran');
     });
 
-    it('does not switch focus from eco when already at gaia (no advancement)', () => {
+    it('switches focus from eco on gaia at max pop via eco drain (no advancement needed)', () => {
       const p = planet({
         environment: 'gaia', population: 10, max_pop: 10,
         ecoResources: 100, industryResources: 0, pollution: 0,
@@ -489,8 +490,10 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
         terraformProgress: 0, terraformCount: 1,
       };
       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
-      expect(result.focus).toBe('ecoResources');
+      // Eco drain triggers: at max pop, clean, can't terraform gaia
+      expect(result.focus).toBe('researchResources');
       expect(result.environment).toBe('gaia');
+      expect(result.ecoResources).toBeLessThan(100);
     });
 
     it('does not switch focus from eco when focus is not ecoResources', () => {
@@ -526,9 +529,9 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       expect(result.focus).toBe('researchResources');
     });
 
-    it('does not switch focus on terran when terraformLevel is 0', () => {
+    it('does not switch focus on terran when terraformLevel is 0 and pop below 95%', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
+        environment: 'terran', population: 4, max_pop: 10,
         ecoResources: 100, industryResources: 0, pollution: 0,
         focus: 'ecoResources',
         terraform_progress: 0, terraform_count: 0,
@@ -541,6 +544,20 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
       expect(result.environment).toBe('terran');
       expect(result.focus).toBe('ecoResources');
+    });
+
+    it('switches focus from eco on terran when terraformLevel is 0 and at max pop (eco drain)', () => {
+      const p = planet({
+        environment: 'terran', population: 10, max_pop: 10,
+        ecoResources: 100, industryResources: 0, pollution: 0,
+        focus: 'ecoResources',
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      expect(result.environment).toBe('terran');
+      expect(result.focus).toBe('researchResources');
+      expect(result.ecoResources).toBeLessThan(100);
     });
 
     it('does not switch focus when empire_focus equals ecoResources', () => {
@@ -656,6 +673,143 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       // Cleanup cost = 10 * 0.5 = 5; remaining surplus goes to terraforming
       expect(result.planet.pollution).toBe(0);
       expect(result.terraformingGdp).toBeGreaterThan(0);
+    });
+  });
+
+  describe('excess eco drain at max population', () => {
+    const POP_FACTORS = {
+      radiated: 0.1, toxic: 0.2, inferno: 0.3, dead: 0.4, tundra: 0.5,
+      barren: 0.6, minimal: 0.7, desert: 0.8, steppe: 0.9, arid: 1.0,
+      ocean: 1.1, terran: 1.2, gaia: 1.5,
+    };
+
+    it('drains excess eco to production focus when pop >= 95% max, no pollution, no terraforming', () => {
+      const p = planet({
+        population: 9, max_pop: 9,
+        pollution: 0,
+        ecoResources: 50, industryResources: 50,
+        focus: 'industryResources',
+        industry: 10,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0 };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      const minEco = getMinEcoPct(p.max_pop, pl.industry_per_capita, pl.waste, pl.waste_cost);
+      expect(result.ecoResources).toBeLessThan(50);
+      expect(result.ecoResources).toBeGreaterThanOrEqual(minEco);
+      expect(result.industryResources).toBeGreaterThan(50);
+    });
+
+    it('switches focus to empire_focus when focus is eco and excess eco drain triggers', () => {
+      const p = planet({
+        population: 10, max_pop: 10,
+        pollution: 0,
+        ecoResources: 80, industryResources: 20,
+        focus: 'ecoResources',
+        industry: 10,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'shipResources' };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      const minEco = getMinEcoPct(p.max_pop, pl.industry_per_capita, pl.waste, pl.waste_cost);
+      expect(result.focus).toBe('shipResources');
+      expect(result.ecoResources).toBeGreaterThanOrEqual(minEco);
+      expect(result.ecoResources).toBeLessThan(80);
+      expect(result.shipResources).toBeGreaterThan(0);
+    });
+
+    it('does nothing when empire_focus is also ecoResources', () => {
+      const p = planet({
+        population: 10, max_pop: 10,
+        pollution: 0,
+        ecoResources: 80, industryResources: 20,
+        focus: 'ecoResources',
+        industry: 10,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'ecoResources' };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      expect(result.focus).toBe('ecoResources');
+      expect(result.ecoResources).toBe(80);
+    });
+
+    it('does not trigger when population is below 95% of max', () => {
+      const p = planet({
+        population: 8, max_pop: 10,
+        pollution: 0,
+        ecoResources: 60, industryResources: 40,
+        focus: 'industryResources',
+        industry: 10,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0 };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      expect(result.ecoResources).toBe(60);
+      expect(result.focus).toBe('industryResources');
+    });
+
+    it('does not trigger when pollution is present', () => {
+      const p = planet({
+        population: 10, max_pop: 10,
+        pollution: 5,
+        ecoResources: 60, industryResources: 40,
+        focus: 'industryResources',
+        industry: 10,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0 };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      expect(result.focus).toBe('industryResources');
+    });
+
+    it('does not trigger when terraforming is possible', () => {
+      const p = planet({
+        environment: 'terran', population: 10, max_pop: 10,
+        pollution: 0,
+        ecoResources: 60, industryResources: 40,
+        focus: 'industryResources',
+        industry: 10,
+        terraform_progress: 0, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 8 };
+      const tfParams = {
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.focus).toBe('industryResources');
+    });
+
+    it('no change when eco is already at minimum', () => {
+      const minEco = getMinEcoPct(10, 10, 1, 0.5);
+      const p = planet({
+        population: 10, max_pop: 10,
+        pollution: 0,
+        ecoResources: minEco,
+        industryResources: 100 - minEco,
+        focus: 'industryResources',
+        industry: 10,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0 };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      expect(result.ecoResources).toBeCloseTo(minEco);
+      expect(result.industryResources).toBeCloseTo(100 - minEco);
+    });
+
+    it('surplus eco moves to non-eco focus without changing focus', () => {
+      const p = planet({
+        population: 10, max_pop: 10,
+        pollution: 0,
+        ecoResources: 70,
+        researchResources: 30,
+        industryResources: 0,
+        focus: 'researchResources',
+        industry: 10,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'shipResources' };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+      const minEco = getMinEcoPct(p.max_pop, pl.industry_per_capita, pl.waste, pl.waste_cost);
+      expect(result.focus).toBe('researchResources');
+      expect(result.ecoResources).toBeGreaterThanOrEqual(minEco);
+      expect(result.ecoResources).toBeLessThan(70);
     });
   });
 });
