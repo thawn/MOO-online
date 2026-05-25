@@ -118,6 +118,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       await gameStore.loadSnapshot(snapshots[0], firstPlayerId);
       // Persist new player ID
       currentPlayerId.set(firstPlayerId);
+      // Close Settings modal so replay overlay is visible
+      settingsOpen = false;
     } catch (err) {
       error = 'Failed to load replay: ' + (err instanceof Error ? err.message : String(err));
     }
