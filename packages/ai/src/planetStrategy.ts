@@ -115,9 +115,9 @@ function scoreAllocation(
     score += defensePct * 0.5;
   }
 
-  // Research: zero when colonize is urgent; otherwise valuable, more so later
+  // Research: reduced but still active when colonize is urgent
   if (colonizeUrgent) {
-    score += researchPct * 0;
+    score += researchPct * 0.5;
   } else {
     score += researchPct * (0.5 + turn * 0.05);
   }

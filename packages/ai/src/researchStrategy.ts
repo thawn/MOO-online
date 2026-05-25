@@ -233,14 +233,16 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     }
   }
 
-  // When reachable colonizable planets exist, stop research — redistribute to industry
-  // so planet GDP goes into ship production, not research output
+  // When reachable colonizable planets exist, reduce defense allocation
+  // so planet GDP goes into ship production. Keep propulsion active to expand range,
+  // and keep planetology for harsh worlds. This ensures the AI still researches techs
+  // and progresses over a long game.
   if (hasReachableColonizablePlanets(state)) {
     allocation.defense = 0;
-    allocation.planetology = 0;
-    allocation.propulsion = 0;
-    allocation.research = 0;
-    allocation.industry = 100;
+    allocation.research = 20;
+    allocation.planetology = 20;
+    allocation.propulsion = 40;
+    allocation.industry = 20;
     return allocation;
   }
 
@@ -254,11 +256,6 @@ function determineResearchFocus(state: AiGameState): TechCategory {
   const ownedStarCount = getOwnedStarIds(state).size;
   const noDefense = isExpansionPhase(state) || ownedStarCount < 3;
 
-  // When reachable colonizable planets exist, nothing matters but colonization
-  if (hasReachableColonizablePlanets(state)) {
-    return 'propulsion';
-  }
-
   const threatLevel = state.detectedEnemyShips.length > 0;
 
   // If threats detected and not in expansion phase, focus on defense
@@ -266,26 +263,12 @@ function determineResearchFocus(state: AiGameState): TechCategory {
     return 'defense';
   }
 
-  // If harsh environment planets detected, focus on planetology
+  // If harsh environment planets detected, focus on planetology to make them colonizable
   if (hasHarshEnvironmentPlanets(state)) {
     return 'planetology';
   }
 
-  // If no colonizable targets in range, focus on propulsion for fuel range
-  if (!hasReachableColonizablePlanets(state)) {
-    return 'propulsion';
-  }
-
-  // Check if propulsion has available techs (expansion priority)
-  for (const tech of state.research.visibleTechs) {
-    if (tech.category === 'propulsion' &&
-        !state.research.researchedTechIds.includes(tech.id) &&
-        tech.prerequisiteIds.every((pid) => state.research.researchedTechIds.includes(pid))) {
-      return 'propulsion';
-    }
-  }
-
-  // Default to propulsion for expansion
+  // Always default to propulsion for expansion
   return 'propulsion';
 }
 
@@ -294,10 +277,6 @@ function determineResearchFocus(state: AiGameState): TechCategory {
  */
 export function getResearchActions(state: AiGameState): SetResearchAction[] {
   const actions: SetResearchAction[] = [];
-
-  // When reachable colonizable planets exist, stop research entirely —
-  // all GDP and production should go into building and deploying colony ships.
-  const reachableTargetsExist = hasReachableColonizablePlanets(state);
 
   const allocation = buildAllocation(state);
   const focus = determineResearchFocus(state);
@@ -308,8 +287,6 @@ export function getResearchActions(state: AiGameState): SetResearchAction[] {
     allocation,
     researchFocus: focus,
   });
-
-  if (reachableTargetsExist) return actions;
 
   // Select best tech for each category
   const cats = TECH_CATEGORIES as TechCategory[];
