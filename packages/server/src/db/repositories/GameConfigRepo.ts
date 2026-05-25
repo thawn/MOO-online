@@ -1,6 +1,7 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import type { PlanetSpecialBonus, StarTypeConfig } from '@mooo/shared';
 import type { ShipHullSize, ShipComponent, ComponentEffects } from '@mooo/shared';
+import { GALAXY_SCALE } from '@mooo/shared';
 import { pool } from '../connection.js';
 import type {
   StarTypeData,
@@ -93,6 +94,26 @@ export const GameConfigRepo = {
       ...r,
       effects: JSON.parse(r.effects) as ComponentEffects,
     }));
+  },
+
+  async getGameConfig(key: string): Promise<number> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT value FROM game_config WHERE key = ?',
+      [key],
+    );
+    return (rows[0] as Record<string, unknown> | undefined)?.value as number ?? GALAXY_SCALE;
+  },
+
+  async getSpeciesBaseValues(speciesName: string): Promise<{ detectionRange: number; shipDetectionRange: number }> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT detection_range, ship_detection_range FROM species WHERE name = ?',
+      [speciesName],
+    );
+    const row = rows[0] as Record<string, unknown> | undefined;
+    return {
+      detectionRange: row?.detection_range as number ?? 0.05,
+      shipDetectionRange: row?.ship_detection_range as number ?? 0.01,
+    };
   },
 
   /** Return ship components available to a player (excludes tech-gated ones they haven't researched) */
