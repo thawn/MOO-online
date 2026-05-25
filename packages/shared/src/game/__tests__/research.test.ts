@@ -5,6 +5,7 @@ import {
   computeTechBonuses,
   applyTechBonuses,
   validateAllocation,
+  getAllocationPctKey,
 } from '../research.js';
 import {
   applyResearchAllocationChange,
@@ -335,5 +336,39 @@ describe('ensureAllocationSum', () => {
     expect(() => ensureAllocationSum(
       { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }
     )).not.toThrow();
+  });
+});
+
+describe('validateAllocation', () => {
+  it('returns true when sum is 100', () => {
+    expect(validateAllocation({ industry: 100 })).toBe(true);
+  });
+
+  it('returns false when sum is not 100', () => {
+    expect(validateAllocation({ industry: 50 })).toBe(false);
+  });
+
+  it('tolerates tiny floating point difference', () => {
+    expect(validateAllocation({ industry: 33.34, research: 33.33, defense: 33.33 })).toBe(true);
+  });
+});
+
+describe('getAllocationPctKey', () => {
+  it('returns the key for a category', () => {
+    expect(getAllocationPctKey('industry')).toBe('industry_pct');
+    expect(getAllocationPctKey('research')).toBe('research_pct');
+  });
+});
+
+describe('applyTechBonuses', () => {
+  it('applies bonuses to player values', () => {
+    const p: Player = { ...basePlayer, gdp: 2 };
+    const effective = applyTechBonuses(p, { gdp: 1.5 });
+    expect(effective.gdp).toBe(3);
+  });
+
+  it('returns empty for unknown column', () => {
+    const effective = applyTechBonuses(basePlayer, { nonexistent: 2 });
+    expect(Object.keys(effective)).toHaveLength(0);
   });
 });

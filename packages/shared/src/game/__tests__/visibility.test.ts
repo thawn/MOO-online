@@ -148,4 +148,59 @@ describe('computeVisibleShips', () => {
     expect(result.detected).toHaveLength(1);
     expect(result.detected[0].id).toBe(enemyShipAtPlanet.id);
   });
+
+  it('interpolates transit ship position for visibility', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.58, 0.5),  // 0.08 away from star 1
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    // Enemy ship in transit from star 1 to star 2 at 25% progress
+    // Interpolated position = (0.52, 0.5) — 0.02 from star 1, within detection range
+    const transitShip: Ship = {
+      id: 99,
+      owner_id: 2,
+      design_id: 1,
+      name: 'TransitShip',
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.25,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      dispatched_this_turn: 0,
+    };
+    const allPlanets: Planet[] = [ownPlanet];
+    const result = computeVisibleShips(1, [transitShip], [ownPlanet], allPlanets, stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(1);
+    expect(result.detected[0].id).toBe(99);
+  });
+
+  it('transit ship beyond detection is spotted within 2x range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.7, 0.5),
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const transitShip: Ship = {
+      id: 99,
+      owner_id: 2,
+      design_id: 1,
+      name: 'TransitShip',
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.5,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      dispatched_this_turn: 0,
+    };
+    // interpolated position (0.6, 0.5) is 0.1 from star 1 — beyond 0.05 but within 0.10
+    const allPlanets: Planet[] = [ownPlanet];
+    const result = computeVisibleShips(1, [transitShip], [ownPlanet], allPlanets, stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(0);
+    expect(result.spotted).toHaveLength(1);
+  });
 });

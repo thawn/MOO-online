@@ -1,0 +1,28 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    globals: false,
+    include: ['src/**/*.test.ts'],
+    exclude: ['node_modules', 'dist'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov', 'json'],
+      include: ['src/**/*.ts'],
+      exclude: [
+        'src/**/*.test.ts',
+        'src/**/*.spec.ts',
+        'src/**/__tests__/**',
+        'src/**/fixtures/**',
+        'src/index.ts',
+        'src/config.ts',
+        'src/db/connection.ts',
+        'src/db/sqlitePool.ts',
+        'src/galaxy/generator.ts',
+        'src/routes/seedTestGalaxy.ts',
+        'src/ai/applier.ts',
+        'src/ai/strategies.ts',
+      ],
+    },
+  },
+});

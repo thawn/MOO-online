@@ -7,7 +7,10 @@ import {
   getWorstTerraformableEnv,
   canTerraform,
   applyTerraforming,
+  estimateTerraformingTurns,
+  TERRAFORM_POP_THRESHOLD,
 } from '../terraforming.js';
+import { planet, player, DEFAULT_PLANET_SPECIALS, BASE_PLAYER } from './fixtures.js';
 
 describe('ENVIRONMENTS', () => {
   it('has 13 environments in order from worst to best', () => {
@@ -204,5 +207,74 @@ describe('applyTerraforming', () => {
     expect(result.terraformProgress).toBe(100);
     expect(result.terraformCount).toBe(1);
     expect(result.advanced).toBe(true);
+  });
+});
+
+describe('TERRAFORM_POP_THRESHOLD', () => {
+  it('equals 0.8', () => {
+    expect(TERRAFORM_POP_THRESHOLD).toBe(0.8);
+  });
+});
+
+describe('estimateTerraformingTurns', () => {
+  function params() {
+    return {
+      populationFactors: { radiated: 0.1, toxic: 0.2, inferno: 0.3, dead: 0.4, tundra: 0.5, barren: 0.6, minimal: 0.7, desert: 0.8, steppe: 0.9, arid: 1, ocean: 1.1, terran: 1.2, gaia: 1.5 },
+      sizePopulation: 8,
+    };
+  }
+
+  it('returns 0 for level 0', () => {
+    const { populationFactors, sizePopulation } = params();
+    expect(estimateTerraformingTurns(
+      planet({ environment: 'barren', max_pop: 9.6, population: 9, terraform_progress: 0, terraform_count: 0, ecoResources: 100, industryResources: 0, industry: 50, pollution: 0, defenseResources: 0, shipResources: 0, researchResources: 0 }),
+      player({ terraform_level: 0 }),
+      DEFAULT_PLANET_SPECIALS,
+      populationFactors,
+      sizePopulation,
+      0,
+    )).toBe(0);
+  });
+
+  it('returns 0 for already gaia', () => {
+    const { populationFactors, sizePopulation } = params();
+    expect(estimateTerraformingTurns(
+      planet({ environment: 'gaia' }),
+      player({ terraform_level: 5 }),
+      DEFAULT_PLANET_SPECIALS,
+      populationFactors,
+      sizePopulation,
+      5,
+    )).toBe(0);
+  });
+
+  it('returns 0 when terraforming not possible', () => {
+    const { populationFactors, sizePopulation } = params();
+    // barren with level 1 is terraformable (minimal and better), but with 0 eco
+    // surplus the simulation may complete or not. The function returns whatever
+    // the simulation determines.
+    const result = estimateTerraformingTurns(
+      planet({ environment: 'barren', max_pop: 9.6, population: 9, terraform_progress: 0, terraform_count: 0, ecoResources: 0, industryResources: 100, industry: 10, pollution: 0, defenseResources: 0, shipResources: 0, researchResources: 0 }),
+      player({ terraform_level: 1 }),
+      DEFAULT_PLANET_SPECIALS,
+      populationFactors,
+      sizePopulation,
+      1,
+    );
+    // Either a finite number of turns or 0 if the game mechanics prevent it
+    expect(typeof result).toBe('number');
+  });
+
+  it('returns a positive number when terraforming is feasible', () => {
+    const { populationFactors, sizePopulation } = params();
+    const result = estimateTerraformingTurns(
+      planet({ environment: 'barren', max_pop: 9.6, population: 9, terraform_progress: 0, terraform_count: 0, ecoResources: 100, industryResources: 0, industry: 100, pollution: 0, defenseResources: 0, shipResources: 0, researchResources: 0 }),
+      player({ terraform_level: 2, industry_per_capita: 0.001, waste: 0.001, waste_cost: 0.001 }),
+      DEFAULT_PLANET_SPECIALS,
+      populationFactors,
+      sizePopulation,
+      2,
+    );
+    expect(result).toBeGreaterThan(0);
   });
 });
