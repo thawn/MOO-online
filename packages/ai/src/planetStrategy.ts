@@ -1,7 +1,7 @@
 import type { SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
 import type { Ship, ShipComponent } from '@mooo/shared';
-import { computeMinEcoPct } from '@mooo/shared';
+import { computeMinEcoPct, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
 import {
   getOwnedStarIds,
@@ -9,7 +9,26 @@ import {
   starDistance,
   getAdjacentStars,
   isExpansionPhase,
+  getReachableStarIds,
 } from './scoring.js';
+
+/**
+ * Check if there are colonizable planets at reachable stars that are not yet owned.
+ */
+function hasReachableColonizablePlanets(state: AiGameState): boolean {
+  const reachableStarIds = getReachableStarIds(state);
+  const ownedStarIds = getOwnedStarIds(state);
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    if (planet.owner_id === null &&
+        reachableStarIds.has(planet.star_id) &&
+        !ownedStarIds.has(planet.star_id)) {
+      if (isEnvironmentColonizable(planet.environment, state.player)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /**
  * Determine if there are threats detected near the player's territory.
@@ -66,6 +85,7 @@ function scoreAllocation(
   turn: number,
   threatLevel: number,
   noDefense: boolean,
+  colonizeUrgent: boolean,
 ): number {
   let score = 0;
 
@@ -95,12 +115,17 @@ function scoreAllocation(
     score += defensePct * 0.5;
   }
 
-  // Research: always valuable, more so later in game
-  score += researchPct * (0.5 + turn * 0.05);
+  // Research: zero when colonize is urgent; otherwise valuable, more so later
+  if (colonizeUrgent) {
+    score += researchPct * 0;
+  } else {
+    score += researchPct * (0.5 + turn * 0.05);
+  }
 
-  // Ship production: valuable for expansion and war
-  const expansionPhase = turn < 15;
-  if (expansionPhase) {
+  // Ship production: very high when colonize is urgent; also good for expansion/war
+  if (colonizeUrgent) {
+    score += shipPct * 5;
+  } else if (turn < 15) {
     score += shipPct * 2;
   }
 
@@ -124,6 +149,7 @@ function optimizePlanetSliders(
   const turn = state.turn;
   const planetMinEco = Math.ceil(minEco);
   const noDefense = isExpansionPhase(state) || getOwnedStarIds(state).size < 3;
+  const colonizeUrgent = hasReachableColonizablePlanets(state);
 
   // Early game priority order: industry > research > defense/ship
   // Mid game: research/ship depending on threats
@@ -160,7 +186,7 @@ function optimizePlanetSliders(
           const s = scoreAllocation(
             planet, player,
             ship, def, ind, eco, research,
-            turn, threatLevel, noDefense,
+            turn, threatLevel, noDefense, colonizeUrgent,
           );
           if (s > bestScore) {
             bestScore = s;
