@@ -32,7 +32,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses } from '@mooo/shared';
+  import { designHasColonyBase, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -361,6 +361,23 @@ import ResearchModal from './lib/ResearchModal.svelte';
     selectedStar !== null ? ($stars.find((s) => s.id === selectedStar) ?? null) : null
   );
 
+  // Owned star ids (where current player has at least one planet)
+  const ownedStarIds = $derived(new Set($ownedPlanets.map((p) => p.star_id)));
+
+  // Distance to nearest owned star system, in kpc. Null if selected star IS owned by current player.
+  const nearestOwnedDistStr = $derived.by(() => {
+    if (selectedStarData === null) return null;
+    if (ownedStarIds.has(selectedStarData.id)) return null;
+    const ownedStars = $stars.filter((s) => ownedStarIds.has(s.id));
+    if (ownedStars.length === 0) return null;
+    let minDist = Infinity;
+    for (const star of ownedStars) {
+      const d = starDistance(selectedStarData, star);
+      if (d < minDist) minDist = d;
+    }
+    return minDist === Infinity ? null : formatKpc(minDist, $gameConfig.galaxyScale);
+  });
+
   // Always the live/fresh planet object from the store — auto-updates after end turn
   const selectedPlanet = $derived(
     selectedPlanetId !== null
@@ -529,6 +546,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
             <div class="tab-label">
               <span class="tab-name"><InlineRename value={selectedStarData.name ?? ''} onSave={(n) => { if (selectedStarData) queueStarUpdate(selectedStarData.id, 'name', n); }} /></span>
               <span class="tab-type">{selectedStarData.type.replace("-", " ")}</span>
+              {#if nearestOwnedDistStr}
+                <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
+              {/if}
             </div>
           </div>
         {/if}
@@ -1080,6 +1100,11 @@ import ResearchModal from './lib/ResearchModal.svelte';
     font-size: 0.75rem;
     color: #8b949e;
     text-transform: capitalize;
+  }
+
+  .tab-distance {
+    font-size: 0.68rem;
+    color: #7d8590;
   }
 
   .hint,

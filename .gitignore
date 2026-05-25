@@ -55,3 +55,7 @@ test-reports
 
 # docs Python venv
 docs/.venv/
+
+# Opencode
+opencode.json
+.opencode/
