@@ -390,53 +390,50 @@ interface ReplayState {
   playing: boolean;
 }
 
-function createReplayStore() {
-  const { subscribe, update, set } = writable<ReplayState>({
-    snapshots: [],
-    currentTurnIndex: 0,
-    active: false,
-    viewPlayerId: 1,
-    speed: 2,
-    playing: false,
-  });
+// Use spread pattern — same as gameStore — so Svelte 5 auto-subscription works
+const _replayWritable = writable<ReplayState>({
+  snapshots: [],
+  currentTurnIndex: 0,
+  active: false,
+  viewPlayerId: 1,
+  speed: 2,
+  playing: false,
+});
 
-  return {
-    subscribe,
-    /** Load a replay file (array of snapshots) and activate replay mode. */
-    loadSnapshots(snapshots: GameSnapshot[]) {
-      set({
-        snapshots,
-        currentTurnIndex: 0,
-        active: true,
-        viewPlayerId: 1,
-        speed: 2,
-        playing: false,
-      });
-    },
-    /** Deactivate replay mode and return to live game. */
-    deactivate() {
-      update((s) => ({ ...s, active: false, playing: false }));
-    },
-    /** Move to a specific turn index and emit the snapshot. */
-    goTo(index: number) {
-      update((s) => ({ ...s, currentTurnIndex: index }));
-    },
-    /** Set playback speed. */
-    setSpeed(speed: number) {
-      update((s) => ({ ...s, speed }));
-    },
-    /** Toggle play/pause. */
-    setPlaying(playing: boolean) {
-      update((s) => ({ ...s, playing }));
-    },
-    /** Switch which player to view. */
-    setViewPlayer(playerId: number) {
-      update((s) => ({ ...s, viewPlayerId: playerId }));
-    },
-  };
-}
-
-export const replayStore = createReplayStore();
+export const replayStore = {
+  ..._replayWritable,
+  /** Load a replay file (array of snapshots) and activate replay mode. */
+  loadSnapshots(snapshots: GameSnapshot[]) {
+    _replayWritable.set({
+      snapshots,
+      currentTurnIndex: 0,
+      active: true,
+      viewPlayerId: 1,
+      speed: 2,
+      playing: false,
+    });
+  },
+  /** Deactivate replay mode and return to live game. */
+  deactivate() {
+    _replayWritable.update((s) => ({ ...s, active: false, playing: false }));
+  },
+  /** Move to a specific turn index. */
+  goTo(index: number) {
+    _replayWritable.update((s) => ({ ...s, currentTurnIndex: index }));
+  },
+  /** Set playback speed. */
+  setSpeed(speed: number) {
+    _replayWritable.update((s) => ({ ...s, speed }));
+  },
+  /** Toggle play/pause. */
+  setPlaying(playing: boolean) {
+    _replayWritable.update((s) => ({ ...s, playing }));
+  },
+  /** Switch which player to view. */
+  setViewPlayer(playerId: number) {
+    _replayWritable.update((s) => ({ ...s, viewPlayerId: playerId }));
+  },
+};
 
 /** Currently displayed snapshot (derived from replayStore + snapshots array). */
 export const currentSnapshot = derived(

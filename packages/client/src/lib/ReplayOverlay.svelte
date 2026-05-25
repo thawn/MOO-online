@@ -1,23 +1,25 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { gameStore, replayStore } from '../stores/gameStore.js';
 
+  // Use standard Svelte 5 auto-subscription — $replayStore gives us the whole store value
   let intervalId: ReturnType<typeof setInterval> | null = null;
 
-  $: currentTurnIndex = replayStore.$currentTurnIndex;
-  $: maxTurn = replayStore.$snapshots.length > 0 ? replayStore.$snapshots.length - 1 : 0;
-  $: isPlaying = replayStore.$playing;
-  $: viewPlayerId = replayStore.$viewPlayerId;
-  $: speed = replayStore.$speed;
+  // $: reactive declarations that auto-subscribe to $replayStore
+  $: currentTurnIndex = $replayStore.currentTurnIndex;
+  $: maxTurn = $replayStore.snapshots.length > 0 ? $replayStore.snapshots.length - 1 : 0;
+  $: isPlaying = $replayStore.playing;
+  $: viewPlayerId = $replayStore.viewPlayerId;
+  $: speed = $replayStore.speed;
   $: currentTurn = currentTurnIndex + 1;
-  $: playerRows = replayStore.$snapshots[0]?.players ?? [];
+  $: playerRows = $replayStore.snapshots[0]?.players ?? [];
 
   async function loadTurn(idx: number) {
-    const snapshot = replayStore.$snapshots[idx];
+    const snapshot = $replayStore.snapshots[idx];
     if (!snapshot) return;
     replayStore.setPlaying(false);
     replayStore.goTo(idx);
-    await gameStore.loadSnapshot(snapshot, replayStore.$viewPlayerId);
+    await gameStore.loadSnapshot(snapshot, viewPlayerId);
   }
 
   function step(dir: number) {
@@ -28,7 +30,7 @@
   }
 
   function togglePlay() {
-    const willPlay = !replayStore.$playing;
+    const willPlay = !isPlaying;
     replayStore.setPlaying(willPlay);
     if (willPlay && currentTurnIndex >= maxTurn) {
       replayStore.goTo(0);
@@ -36,30 +38,29 @@
     }
   }
 
-  onMount(() => {
-    const unsub = replayStore.subscribe((s) => {
+  // Subscribe for autoplay interval
+  {
+    const { subscribe } = replayStore;
+    subscribe((s: any) => {
       if (s.playing) {
+        if (intervalId) clearInterval(intervalId);
         intervalId = setInterval(() => {
-          const nextIdx = s.currentTurnIndex + 1;
-          if (nextIdx >= s.snapshots.length) {
+          const nextIdx = $replayStore.currentTurnIndex + 1;
+          if (nextIdx >= $replayStore.snapshots.length) {
             replayStore.setPlaying(false);
             if (intervalId) clearInterval(intervalId);
+            intervalId = null;
             return;
           }
           replayStore.goTo(nextIdx);
           loadTurn(nextIdx);
-        }, 1000 / s.speed);
+        }, 1000 / $replayStore.speed);
       } else if (intervalId) {
         clearInterval(intervalId);
         intervalId = null;
       }
     });
-
-    return () => {
-      unsub();
-      if (intervalId) clearInterval(intervalId);
-    };
-  });
+  }
 
   function onSpeedChange(e: Event) {
     const target = e.target as HTMLSelectElement;
@@ -70,20 +71,22 @@
     const target = e.target as HTMLSelectElement;
     const pid = Number(target.value);
     replayStore.setViewPlayer(pid);
-    // Reload current turn with new player view
     loadTurn(currentTurnIndex);
   }
+
+  onDestroy(() => {
+    if (intervalId) clearInterval(intervalId);
+  });
 </script>
 
 <div class="replay-overlay" role="toolbar" aria-label="Replay controls">
   <div class="controls">
-    <!-- Player selector -->
     <div class="player-select">
       <label for="replay-player">View:</label>
       <select
         id="replay-player"
         value={viewPlayerId}
-        on:change={onPlayerChange}
+        onchange={onPlayerChange}
         class="player-dropdown"
       >
         {#each playerRows as p (p.id)}
@@ -92,15 +95,15 @@
       </select>
     </div>
 
-    <button class="btn" aria-label="First turn" on:click={() => loadTurn(0)}>&#9664;&#9664;</button>
-    <button class="btn" aria-label="Previous turn" on:click={() => step(-1)}>&#9664;</button>
+    <button class="btn" aria-label="First turn" onclick={() => loadTurn(0)}>&#9664;&#9664;</button>
+    <button class="btn" aria-label="Previous turn" onclick={() => step(-1)}>&#9664;</button>
 
-    <button class="btn play-btn" aria-label={isPlaying ? 'Pause' : 'Play'} on:click={togglePlay}>
+    <button class="btn play-btn" aria-label={isPlaying ? 'Pause' : 'Play'} onclick={togglePlay}>
       {isPlaying ? '⏸' : '▶'}
     </button>
 
-    <button class="btn" aria-label="Next turn" on:click={() => step(1)}>&#9654;</button>
-    <button class="btn" aria-label="Last turn" on:click={() => loadTurn(maxTurn)}>&#9654;&#9654;</button>
+    <button class="btn" aria-label="Next turn" onclick={() => step(1)}>&#9654;</button>
+    <button class="btn" aria-label="Last turn" onclick={() => loadTurn(maxTurn)}>&#9654;&#9654;</button>
 
     <span class="turn-label">T{currentTurn} / {maxTurn}</span>
 
@@ -111,7 +114,7 @@
       max={maxTurn}
       step={1}
       value={currentTurnIndex}
-      on:input={(e) => loadTurn(Number((e.target as HTMLInputElement).value))}
+      oninput={(e) => loadTurn(Number((e.target as HTMLInputElement).value))}
       aria-label="Seek to turn"
     />
 
@@ -120,7 +123,7 @@
       <select
         id="replay-speed"
         value={speed}
-        on:change={onSpeedChange}
+        onchange={onSpeedChange}
         class="speed-dropdown"
       >
         <option value={0.5}>0.5x</option>
@@ -133,7 +136,7 @@
     <button
       class="btn close-btn"
       aria-label="Exit replay"
-      on:click={() => replayStore.deactivate()}
+      onclick={() => replayStore.deactivate()}
     >
       Exit Replay
     </button>

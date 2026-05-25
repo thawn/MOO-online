@@ -118,3 +118,59 @@ test.describe('AI vs AI 200-turn simulation', () => {
     }
   });
 });
+
+test.describe('Replay UI', () => {
+  test.setTimeout(30_000);
+
+  test('replay overlay appears after loading replay file via browser', async ({ request, page }) => {
+    // Create a fresh galaxy
+    await request.post(`${API}/api/new_galaxy`, {
+      data: { num_stars: 10, num_players: 2, currentPlayer: 1 },
+    });
+
+    // Build 3 snapshots for replay
+    const snap0 = await request.get(`${API}/api/export_game`).then(r => r.json());
+    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    const snap1 = await request.get(`${API}/api/export_game`).then(r => r.json());
+    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 2 } });
+    const snap2 = await request.get(`${API}/api/export_game`).then(r => r.json());
+    const replay = [snap0, snap1, snap2];
+
+    // Write temporary replay file
+    const tmpPath = 'test-results/tmp-replay-test.json';
+    writeFileSync(tmpPath, JSON.stringify(replay));
+
+    // Navigate to the app and wait for load
+    await page.goto('/');
+    const logs: string[] = [];
+    page.on('console', (msg) => logs.push(msg.text()));
+    page.on('pageerror', (err) => logs.push(`PAGEERROR: ${err.message}`));
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 15_000 });
+    await expect(page.getByText('Loading...')).toBeHidden({ timeout: 15_000 });
+
+    // Open Settings modal and load replay via file input
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByText('Galaxy Settings')).toBeVisible();
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Load Replay' }).click();
+    const fc = await fileChooserPromise;
+    await fc.setFiles(tmpPath);
+
+    // Wait for Settings modal to close and replay to initialize
+    await expect(page.getByText('Galaxy Settings')).toBeHidden({ timeout: 10_000 });
+
+    // Verify replay overlay appears
+    await expect(page.locator('.replay-overlay').first()).toBeVisible({ timeout: 15_000 });
+
+    // Verify replay controls are present
+    await expect(page.getByLabel('Play', { exact: true }).first()).toBeVisible();
+    await expect(page.getByLabel('Exit replay').first()).toBeVisible();
+
+    // Click Exit Replay should hide overlay
+    await page.evaluate(() => {
+      document.querySelector('[aria-label="Exit replay"]')?.dispatchEvent(new Event('click', { bubbles: true }));
+    });
+    await expect(page.locator('.replay-overlay').first()).toBeHidden({ timeout: 5000 });
+  });
+});

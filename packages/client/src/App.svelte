@@ -108,23 +108,17 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     try {
       const text = await file.text();
       const snapshots = JSON.parse(text);
-      if (!Array.isArray(snapshots) || snapshots.length === 0) {
-        error = 'Invalid replay file: expected array of snapshots';
-        return;
-      }
-      replayStore.loadSnapshots(snapshots);
-      // Load first turn
-      const firstPlayerId = snapshots[0].players[0]?.id ?? 1;
-      await gameStore.loadSnapshot(snapshots[0], firstPlayerId);
-      // Persist new player ID
-      currentPlayerId.set(firstPlayerId);
-      // Close Settings modal so replay overlay is visible
+      // First load the game state, then activate replay
+      const firstPlayerId = snapshots[0]?.players?.[0]?.id ?? 1;
       settingsOpen = false;
+      await gameStore.loadSnapshot(snapshots[0], firstPlayerId);
+      currentPlayerId.set(firstPlayerId);
+      replayStore.loadSnapshots(snapshots);
     } catch (err) {
+      console.error('[replay] ERROR:', err);
       error = 'Failed to load replay: ' + (err instanceof Error ? err.message : String(err));
     }
-    // Reset file input so the same file can be selected again
-    (e.target as HTMLInputElement).value = '';
+    if (replayFileInput) replayFileInput.value = '';
   }
   let techTreeCategory = $state<TechCategory | null>(null);
 
@@ -870,6 +864,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         </div>
       </div>
     </div>
+    {/if}
+
+   {#if $replayStore && $replayStore.active}
+    <ReplayOverlay />
   {/if}
 
   {#if shipPickerMenu}
@@ -957,9 +955,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   />
 
   <!-- Replay playback overlay -->
-  {#if $replayStore.active}
+  {#if $replayStore && $replayStore.active}
     <ReplayOverlay />
   {/if}
+
 </main>
 
 <style>
