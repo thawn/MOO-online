@@ -234,6 +234,7 @@ export interface GameStateResponse {
     planetSizes: ApiPlanetSize[];
     /** Tech-derived multiply bonuses (e.g. { waste: 0.75, waste_cost: 0.7 }). */
     techBonuses: Record<string, number>;
+    galaxyScale: number;
   };
 }
 

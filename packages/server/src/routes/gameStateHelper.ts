@@ -9,7 +9,7 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds } from '@mooo/shared';
+import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects } from '@mooo/shared';
 import type { GameStateResponse, PlanetWithStats, ApiResearchState, TECH_CATEGORIES } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
@@ -43,11 +43,14 @@ export async function buildGameStateResponse(
   const currentPlayer = playerData.player[currentPlayerId];
 
   // Compute tech bonuses early for use in planet stats
-  const [allTechs, researchedTechIds] = await Promise.all([
+  const [allTechs, researchedTechIds, galaxyScale, speciesBase] = await Promise.all([
     TechRepo.getAll(),
     PlayerTechsRepo.getPlayerTechs(currentPlayerId),
+    GameConfigRepo.getGameConfig('galaxy_scale'),
+    GameConfigRepo.getSpeciesBaseValues(currentPlayer.species ?? 'Human'),
   ]);
-  const researchedTechsForBonuses = allTechs.filter((t) => researchedTechIds.includes(t.id));
+  const allTechsResolved = resolveTechEffects(allTechs, galaxyScale, speciesBase);
+  const researchedTechsForBonuses = allTechsResolved.filter((t) => researchedTechIds.includes(t.id));
   const techBonuses = computeTechBonuses(researchedTechsForBonuses);
 
   const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
@@ -130,11 +133,11 @@ export async function buildGameStateResponse(
     PlayerResearchAllocationRepo.getPlayerProgress(currentPlayerId),
   ]);
 
-  const techMap = new Map(allTechs.map((t) => [t.id, t]));
+  const techMap = new Map(allTechsResolved.map((t) => [t.id, t]));
 
-  const researchedTechs = allTechs.filter((t) => researchedTechIds.includes(t.id));
-  const visibleTechIds = computeVisibleTechIds(allTechs, prereqs, researchedTechIds);
-  const visibleTechs = allTechs
+  const researchedTechs = allTechsResolved.filter((t) => researchedTechIds.includes(t.id));
+  const visibleTechIds = computeVisibleTechIds(allTechsResolved, prereqs, researchedTechIds);
+  const visibleTechs = allTechsResolved
     .filter((t) => visibleTechIds.has(t.id))
     .map((t) => ({
       ...t,
@@ -186,6 +189,7 @@ export async function buildGameStateResponse(
       planetEnvironments,
       planetSizes,
       techBonuses,
+      galaxyScale,
     },
   };
 }
