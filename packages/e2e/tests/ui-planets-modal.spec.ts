@@ -1,0 +1,406 @@
+/**
+ * E2E tests for the PlanetsModal -- opened from header "Planets" button.
+ * Covers open/close, filter controls, sorting, planet list display,
+ * and detail panel expansion with ownership/colonization behavior.
+ */
+
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { seedTestGalaxy } from './fixtures/galaxy.fixture.js';
+
+const API = 'http://localhost:3000';
+
+/** Wait for the loading spinner to disappear (app is ready). */
+async function waitForReady(page: Page) {
+  await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
+}
+
+/** Open the Planets modal and return the dialog locator. */
+async function openPlanetsModal(page: Page) {
+  await page.locator('header').getByRole('button', { name: 'Planets' }).click();
+  await expect(page.getByRole('dialog', { name: 'Planets' })).toBeVisible({ timeout: 5_000 });
+  return page.getByRole('dialog', { name: 'Planets' });
+}
+
+/**
+ * Select a filter <select> option by index + value using page.evaluate.
+ */
+/**
+ * Select a filter <select> option by setting .value and firing input+change events.
+ * Works with Svelte 5 bind:value on <select>.
+ */
+async function selectByValue(page: import('@playwright/test').Page, selectIndex: number, _value: string) {
+  await page.locator('.planets-modal select').nth(selectIndex).evaluate((el, val) => {
+    const sel = el as HTMLSelectElement;
+    sel.value = val;
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }, _value);
+}
+
+// ====================================================================
+// Modal open / close
+// ====================================================================
+
+test.describe('PlanetsModal open/close', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('opens modal from header Planets button', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await expect(dialog).toBeVisible();
+  });
+
+  test('closes on close button', async ({ page }) => {
+    await openPlanetsModal(page);
+    const dialog = page.getByRole('dialog', { name: 'Planets' });
+    await dialog.locator('.close-btn').click();
+    await expect(dialog).toBeHidden({ timeout: 5_000 });
+  });
+
+  test('closes on backdrop click', async ({ page }) => {
+    await openPlanetsModal(page);
+    // Click at the top-left corner of the viewport (outside the centered modal)
+    await page.locator('.modal-backdrop').click({ force: true, position: { x: 0, y: 0 } });
+    await expect(page.getByRole('dialog', { name: 'Planets' })).toBeHidden({ timeout: 5_000 });
+  });
+});
+
+// ====================================================================
+// Planet list display
+// ====================================================================
+
+test.describe('PlanetsModal planet list display', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('shows correct planet count in header', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    // 4 planets visible: Earth (owned) + New Eden, Richland, Venom (explored at star 1)
+    await expect(dialog.locator('.modal-header h2')).toContainText('Planets (4)', { timeout: 5_000 });
+  });
+
+  test('shows planet entries with names', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const names = dialog.locator('.planet-entry-name');
+    await expect(names).toHaveCount(4, { timeout: 5_000 });
+    // Default sort is by name ascending
+    const first = await names.nth(0).textContent();
+    expect(first).toContain('Earth');
+  });
+
+  test('shows environment and size tags', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+    await expect(entries).toHaveCount(4, { timeout: 5_000 });
+
+    // Each entry should have tags — wait for at least one
+    const allTags = dialog.locator('.planet-entry-meta .tag');
+    await allTags.first().waitFor({ state: 'visible', timeout: 5_000 });
+    const tagCount = await allTags.count();
+    // At least 9 tags: 4 entries x 2 (size+env) + 1 for Richland's "rich" + 1 for Earth's "fertile"
+    expect(tagCount).toBeGreaterThanOrEqual(9);
+  });
+
+  test('shows special tag for Richland planet', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    // Earth has "fertile" and Richland has "rich" — check both are present
+    await expect(dialog.getByText('rich', { exact: true })).toBeVisible({ timeout: 5_000 });
+    await expect(dialog.getByText('fertile')).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('shows mini-stats for each planet', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+    await expect(entries).toHaveCount(4, { timeout: 5_000 });
+
+    const firstStats = entries.nth(0).locator('.mini-stat');
+    // Earth has pop, industry, defense, GDP = at least 4 stats
+    await firstStats.first().waitFor({ state: 'visible', timeout: 5_000 });
+    const statCount = await firstStats.count();
+    expect(statCount).toBeGreaterThanOrEqual(4);
+  });
+
+  test('shows pollution stat only when > 0', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    // No planet in the seed has pollution, so no ".warn" mini-stat
+    await expect(dialog.locator('.mini-stat.warn')).toHaveCount(0, { timeout: 5_000 });
+  });
+
+  test('shows terraforming indicator when terraform_progress > 0', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    // No terraforming in progress in the seed galaxy
+    await expect(dialog.locator('[title="Terraforming in progress"]')).toHaveCount(0, { timeout: 5_000 });
+  });
+});
+
+// ====================================================================
+// Filters
+// ====================================================================
+
+test.describe('PlanetsModal filters', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('search input filters by planet name', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.search-input').fill('Earth');
+    await page.waitForTimeout(200);
+
+    const entries = dialog.locator('.planet-entry');
+    await expect(entries).toHaveCount(1, { timeout: 5_000 });
+  });
+
+  test('search with no results shows 0 entries', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.search-input').fill('nonexistent');
+    await page.waitForTimeout(200);
+
+    const entries = dialog.locator('.planet-entry');
+    await expect(entries).toHaveCount(0, { timeout: 5_000 });
+  });
+
+  test('search supports partial match', async ({ page }) => {
+    // "en" matches "New Eden" and "Venom"
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.search-input').fill('en');
+    await page.waitForTimeout(200);
+
+    const entries = dialog.locator('.planet-entry');
+    await expect(entries).toHaveCount(2, { timeout: 5_000 });
+  });
+});
+
+// ====================================================================
+// Sort
+// ====================================================================
+
+test.describe('PlanetsModal sort', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('default sort is name ascending', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const names = dialog.locator('.planet-entry-name');
+    await expect(names).toHaveCount(4, { timeout: 5_000 });
+
+    const first = await names.nth(0).textContent();
+    const last = await names.nth(3).textContent();
+    expect(first).toContain('Earth');
+    expect(last).toContain('Venom');
+  });
+
+  test('toggle sort direction changes to descending', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.sort-dir').click();
+    await page.waitForTimeout(200);
+
+    const names = dialog.locator('.planet-entry-name');
+    const first = await names.nth(0).textContent();
+    const last = await names.nth(3).textContent();
+    expect(first).toContain('Venom');
+    expect(last).toContain('Earth');
+  });
+});
+
+// ====================================================================
+// Planet detail expansion
+// ====================================================================
+
+test.describe('PlanetsModal planet detail', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('clicking owned planet expands PlanetPanel', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    // Click first entry (Earth, owned) — click on the header area
+    const entries = dialog.locator('.planet-entry');
+    await entries.nth(0).locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+
+    const activeEntry = dialog.locator('.planet-entry.active');
+    await expect(activeEntry).toHaveCount(1, { timeout: 5_000 });
+
+    // PlanetPanel shows sliders
+    const sliders = activeEntry.locator('.slider-row');
+    await sliders.first().waitFor({ state: 'visible', timeout: 5_000 });
+    const sliderCount = await sliders.count();
+    expect(sliderCount).toBeGreaterThanOrEqual(5);
+  });
+
+  test('clicking another planet switches active detail', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+
+    // Click Earth (first entry)
+    await entries.nth(0).locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(1, { timeout: 5_000 });
+
+    // Click a different planet (e.g., Richland)
+    const entriesCount = await entries.count();
+    for (let i = 1; i < entriesCount; i++) {
+      const nameEl = entries.nth(i).locator('.planet-entry-name');
+      const text = await nameEl.textContent();
+      if (text && text !== 'Earth') {
+        await entries.nth(i).locator('.planet-entry-header').click();
+        await page.waitForTimeout(300);
+        break;
+      }
+    }
+
+    // Should still be exactly 1 active, but not the first entry
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(1, { timeout: 5_000 });
+    const wasFirstActive = await entries.nth(0).locator('.planet-entry.active').count();
+    expect(wasFirstActive).toBe(0);
+  });
+
+  test('clicking active planet collapses detail', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+
+    // Click Earth to expand
+    await entries.nth(0).locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(1, { timeout: 5_000 });
+
+    // Click Earth again to collapse
+    await entries.nth(0).locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(0, { timeout: 5_000 });
+  });
+
+  test('expanding unowned planet shows unowned detail', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+
+    // Find and click New Eden (unowned, at star 1)
+    for (let i = 0; i < await entries.count(); i++) {
+      const nameEl = entries.nth(i).locator('.planet-entry-name');
+      const text = await nameEl.textContent();
+      if (text && text.includes('New Eden')) {
+        await entries.nth(i).locator('.planet-entry-header').click();
+        await page.waitForTimeout(300);
+        break;
+      }
+    }
+
+    const unownedDetail = dialog.locator('.unowned-detail');
+    await expect(unownedDetail).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('uncolonized safe planet shows Colonize button', async ({ page }) => {
+    // New Eden is terran (safe/colonizable) and there's a Colony Ship at star 1
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+
+    // Find and expand New Eden
+    for (let i = 0; i < await entries.count(); i++) {
+      const nameEl = entries.nth(i).locator('.planet-entry-name');
+      const text = await nameEl.textContent();
+      if (text && text.includes('New Eden')) {
+        await entries.nth(i).locator('.planet-entry-header').click();
+        await page.waitForTimeout(300);
+        break;
+      }
+    }
+
+    const colonizeBtn = dialog.locator('.colonize-btn');
+    await expect(colonizeBtn).toBeVisible({ timeout: 5_000 });
+    await expect(colonizeBtn).toHaveText('Colonize');
+  });
+
+  test('toxic planet shows cannot colonize message', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+
+    // Find Venom (toxic) entry
+    for (let i = 0; i < await entries.count(); i++) {
+      const nameEl = entries.nth(i).locator('.planet-entry-name');
+      const text = await nameEl.textContent();
+      if (text && text.includes('Venom')) {
+        await entries.nth(i).locator('.planet-entry-header').click();
+        await page.waitForTimeout(300);
+        break;
+      }
+    }
+
+    await expect(dialog.locator(':text("Cannot colonize toxic")')).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('colonize button performs colonization', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const entries = dialog.locator('.planet-entry');
+
+    // Find and expand New Eden
+    for (let i = 0; i < await entries.count(); i++) {
+      const nameEl = entries.nth(i).locator('.planet-entry-name');
+      const text = await nameEl.textContent();
+      if (text && text.includes('New Eden')) {
+        await entries.nth(i).locator('.planet-entry-header').click();
+        await page.waitForTimeout(300);
+        break;
+      }
+    }
+
+    // Click Colonize (intercept the API call)
+    const [response] = await Promise.all([
+      page.waitForResponse(new RegExp('/api/colonize')),
+      dialog.locator('.colonize-btn').click(),
+    ]);
+
+    expect(response.status()).toBe(200);
+  });
+});
+
+// ====================================================================
+// Modal stays open, sidebar updates
+// ====================================================================
+
+test.describe('PlanetsModal sidebar sync', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    await page.goto('/');
+    await waitForReady(page);
+  });
+
+  test('selecting planet in modal updates sidebar', async ({ page }) => {
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+
+    const dialog = await openPlanetsModal(page);
+
+    // Click Richland (at star 1) — an unowned planet
+    const entries = dialog.locator('.planet-entry');
+    for (let i = 0; i < await entries.count(); i++) {
+      const nameEl = entries.nth(i).locator('.planet-entry-name');
+      const text = await nameEl.textContent();
+      if (text && text.includes('Richland')) {
+        await entries.nth(i).locator('.planet-entry-header').click();
+        await page.waitForTimeout(300);
+        break;
+      }
+    }
+
+    // Modal should still be open
+    await expect(dialog).toBeVisible({ timeout: 3_000 });
+
+    // Sidebar should now show unowned detail for Richland
+    const sidebar = page.locator('.sidebar');
+    await expect(sidebar.locator('.unowned-detail')).toBeVisible({ timeout: 5_000 });
+  });
+});

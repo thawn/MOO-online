@@ -31,6 +31,8 @@
   import Toast from './lib/Toast.svelte';
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
+  import PlanetsModal from './lib/PlanetsModal.svelte';
+import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
   import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
@@ -45,6 +47,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
   let error = $state('');
   let selectedStar = $state<number | null>(null);
   let settingsOpen = $state(false);
+  let planetsOpen = $state(false);
   let settingsNumStars = $state(50);
   let settingsNumPlayers = $state(2);
   let settingsGalaxyAge = $state('average');
@@ -546,6 +549,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
       <div class="buttons">
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
+        <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
@@ -882,6 +886,30 @@ import ResearchModal from './lib/ResearchModal.svelte';
       currentPlayer={$currentPlayerId!}
       category={techTreeCategory}
       onClose={() => techTreeCategory = null}
+    />
+  {/if}
+
+  {#if planetsOpen && $currentPlayerData}
+    <PlanetsModal
+      planets={[...$ownedPlanets, ...$exploredPlanets]}
+      currentPlayerId={$currentPlayerId}
+      currentPlayerData={$currentPlayerData}
+      planetSpecials={$gameConfig.planetSpecials}
+      planetEnvironments={$gameConfig.planetEnvironments}
+      planetSizes={$gameConfig.planetSizes}
+      techBonuses={$gameConfig.techBonuses}
+      playerColors={playerColors}
+      shipDesigns={$gameConfig.shipDesigns}
+      shipComponents={$gameConfig.shipComponents}
+      ownShips={$ownShips}
+      opponents={$opponents}
+      onClose={() => planetsOpen = false}
+      onSelectPlanet={(p: PlanetWithStats) => {
+        handleSelectStar(p.star_id); handleSelectPlanet(p);
+      }}
+      onSliderChange={(planetId, sliders) => {
+        livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
+      }}
     />
   {/if}
 </main>
