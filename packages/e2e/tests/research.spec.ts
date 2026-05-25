@@ -261,7 +261,7 @@ test.describe('Research state in game data', () => {
     const owned1 = (gs1 as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
     const planet1 = Object.values(owned1.owned)[0] as Record<string, unknown>;
     const baselineBonus = ((planet1 as Record<string, unknown>).stats as Record<string, unknown>).bonus as Record<string, unknown>;
-    const baselineIndustry = Number((baselineBonus as Record<string, unknown>).industry);
+    const baselineGdp = Number((baselineBonus as Record<string, unknown>).gdp);
 
     const planetId = String(planet1.id as number);
 
@@ -301,9 +301,9 @@ test.describe('Research state in game data', () => {
     const owned2 = (gs2 as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
     const planet2 = Object.values(owned2.owned)[0] as Record<string, unknown>;
     const newBonus = ((planet2 as Record<string, unknown>).stats as Record<string, unknown>).bonus as Record<string, unknown>;
-    const newIndustry = Number((newBonus as Record<string, unknown>).industry);
+    const newGdp = Number((newBonus as Record<string, unknown>).gdp);
 
-    expect(newIndustry).toBeGreaterThan(baselineIndustry);
+    expect(newGdp).toBeGreaterThan(baselineGdp);
   });
 
 }); // end research state
