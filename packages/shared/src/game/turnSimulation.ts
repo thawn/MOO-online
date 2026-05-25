@@ -2,7 +2,7 @@ import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 import { calculatePlanetStats, calculateResearchOutput, type PlanetSpecialBonus } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
-import { ensureSliderSum, transferFocus, SLIDER_KEYS, type SliderKey } from './sliders.js';
+import { ensureSliderSum, transferFocusWithMinEco, getMinEcoPct, SLIDER_KEYS, type SliderKey } from './sliders.js';
 import { applyTerraforming, canTerraform } from './terraforming.js';
 
 export interface TurnProduction {
@@ -165,10 +165,17 @@ export function applyTurnToPlanet(
     p.industry = stats.max_industry;
   }
 
-  // Auto-switch focus when max industry is reached — transfer slider values too
-  if (p.industry >= stats.max_industry && p.focus === 'industryResources') {
-    const empireFocus = player.empire_focus as SliderKey;
-    if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'industryResources') {
+  // Auto-switch helper: transfer focus, keeping minEco on ecoResources
+  function autoSwitch(to: SliderKey) {
+    if (SLIDER_KEYS.includes(to) && to !== p.focus) {
+      const minEco = getMinEcoPct(
+        p.max_pop,
+        player.industry_per_capita,
+        player.waste,
+        player.waste_cost,
+        techBonuses,
+        p.pollution > 0.001 ? 0.1 : 0,
+      );
       const oldSliders = {
         shipResources: p.shipResources,
         defenseResources: p.defenseResources,
@@ -176,22 +183,23 @@ export function applyTurnToPlanet(
         ecoResources: p.ecoResources,
         researchResources: p.researchResources,
       };
-      const transferred = transferFocus(oldSliders, 'industryResources', empireFocus);
-      p = {
-        ...p,
-        focus: empireFocus,
-        shipResources: transferred.shipResources,
-        defenseResources: transferred.defenseResources,
-        industryResources: transferred.industryResources,
-        ecoResources: transferred.ecoResources,
-        researchResources: transferred.researchResources,
-      };
+      const transferred = transferFocusWithMinEco(oldSliders, p.focus as SliderKey, to, minEco);
+      if (transferred[p.focus as SliderKey] !== oldSliders[p.focus as SliderKey]) {
+        p = {
+          ...p,
+          focus: to,
+          ...transferred,
+        };
+      }
     }
   }
 
-  // Auto-switch focus from eco to empire focus when terraforming is done
-  // or pollution has been cleaned — but keep enough eco to stay clean
-  // LONG TERM (at max population and max industry, where waste is highest).
+  // Auto-switch focus when max industry is reached
+  if (p.industry >= stats.max_industry && p.focus === 'industryResources') {
+    autoSwitch(player.empire_focus as SliderKey);
+  }
+
+  // Auto-switch focus from eco when terraforming is done or pollution cleaned
   // - terraforming done: planet advanced to gaia, or planet is terran with terraforming active
   // - pollution cleaned: was polluted at start of turn, now clean
   const terraformDone = advancedToGaia
@@ -199,51 +207,7 @@ export function applyTurnToPlanet(
   const pollutionCleaned = wasPolluted && p.pollution <= 0.001;
 
   if ((terraformDone || pollutionCleaned) && p.focus === 'ecoResources') {
-    const empireFocus = player.empire_focus as SliderKey;
-    if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'ecoResources') {
-      // Calculate eco needed at MAX capacity — worst case where both population
-      // and industry are at max, producing the most waste relative to GDP.
-      const ipc = player.industry_per_capita * (techBonuses?.['industry_per_capita'] ?? 1);
-      const w = player.waste * (techBonuses?.['waste'] ?? 1);
-      const wc = player.waste_cost * (techBonuses?.['waste_cost'] ?? 1);
-
-      const maxPop = p.max_pop;
-      const maxInd = maxPop * ipc;
-      const maxGdp = maxPop * 10 + maxInd;
-      const maxCleanCost = maxInd * w * wc;
-
-      const minEcoPct = maxGdp > 0 ? (maxCleanCost / maxGdp) * 100 : 0;
-
-      // If pollution still exists, add 10% safety margin
-      const maintenanceEco = p.pollution > 0.001
-        ? Math.min(100, minEcoPct * 1.1)
-        : minEcoPct;
-
-      // Only switch if there's enough surplus eco to free up
-      if (p.ecoResources > maintenanceEco + 0.01 && maintenanceEco < 100) {
-        // Subtract maintenance eco from sliders, transfer the rest, then restore maintenance
-        const transferable = p.ecoResources - maintenanceEco;
-        const oldSliders = {
-          shipResources: p.shipResources,
-          defenseResources: p.defenseResources,
-          industryResources: p.industryResources,
-          ecoResources: transferable,
-          researchResources: p.researchResources,
-        };
-        const transferred = transferFocus(oldSliders, 'ecoResources', empireFocus);
-        // transferred.ecoResources is 0; the target slider got +transferable
-        // Restore maintenance eco
-        p = {
-          ...p,
-          focus: empireFocus,
-          shipResources: transferred.shipResources,
-          defenseResources: transferred.defenseResources,
-          industryResources: transferred.industryResources,
-          ecoResources: maintenanceEco,
-          researchResources: transferred.researchResources,
-        };
-      }
-    }
+    autoSwitch(player.empire_focus as SliderKey);
   }
 
   // Research output

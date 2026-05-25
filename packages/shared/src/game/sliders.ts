@@ -162,6 +162,63 @@ export function transferFocus(
 }
 
 /**
+ * Transfer the old focus slider's value to the new focus slider, but never
+ * let ecoResources drop below `minEco`.  If oldFocus is not ecoResources,
+ * behaves exactly like `transferFocus`.  If eco would end up below `minEco`,
+ * the transfer is clamped — only `ecoResources - minEco` moves to the new focus.
+ * Returns the original sliders unchanged when nothing can be transferred
+ * (eco <= minEco).
+ */
+export function transferFocusWithMinEco(
+  sliders: Sliders,
+  oldFocus: SliderKey,
+  newFocus: SliderKey,
+  minEco: number,
+): Sliders {
+  if (oldFocus === 'ecoResources' && minEco > 0) {
+    const maintainable = Math.min(sliders.ecoResources, minEco);
+    const transferable = sliders.ecoResources - maintainable;
+    if (transferable > 0) {
+      return {
+        ...sliders,
+        [newFocus]: sliders[newFocus] + transferable,
+        ecoResources: maintainable,
+      };
+    }
+    return sliders;
+  }
+  return transferFocusGeneric(sliders, SLIDER_KEYS, oldFocus, newFocus);
+}
+
+/**
+ * Calculate the minimum eco slider percentage (0-100) needed to keep a planet
+ * clean at maximum capacity (worst-case: max_pop + max industry).
+ * Includes tech bonuses for waste, waste_cost, and industry_per_capita.
+ * `margin` is an additive multiplier (e.g. 0.1 for 10% safety margin).
+ */
+export function getMinEcoPct(
+  maxPop: number,
+  ipc: number,
+  waste: number,
+  wasteCost: number,
+  techBonuses?: Record<string, number>,
+  margin = 0,
+): number {
+  const t = (col: string) => techBonuses?.[col] ?? 1;
+  const effIpc = ipc * t('industry_per_capita');
+  const effWaste = waste * t('waste');
+  const effWasteCost = wasteCost * t('waste_cost');
+
+  const maxInd = maxPop * effIpc;
+  const maxGdp = maxPop * 10 + maxInd;
+  if (maxGdp <= 0) return 0;
+
+  const maxCleanCost = maxInd * effWaste * effWasteCost;
+  const base = (maxCleanCost / maxGdp) * 100;
+  return Math.min(100, base * (1 + margin));
+}
+
+/**
  * Apply a user-initiated slider change
  *
  * - changedKey !== focusKey: the focus slider absorbs the entire difference;

@@ -7,6 +7,8 @@ import {
   serializeLockedSliders,
   computeMinEcoPct,
   transferFocus,
+  transferFocusWithMinEco,
+  getMinEcoPct,
   validateSliderValue,
   validateLockedSliders,
   ensureSliderSum,
@@ -205,7 +207,15 @@ import type { SliderKey } from '@mooo/shared';
       locked.delete(key);
       queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
     }
-    sliders = transferFocus(sliders, focus, key);
+    const minEco = getMinEcoPct(
+      planet.max_pop,
+      player.industry_per_capita,
+      player.waste,
+      player.waste_cost,
+      techBonuses,
+      planet.pollution > 0.001 ? 0.1 : 0,
+    );
+    sliders = transferFocusWithMinEco(sliders, focus, key, minEco);
     focus = key;
     for (const k of SLIDER_KEYS) {
       queuePlanetUpdate(planet.id, k, sliders[k]);
