@@ -665,7 +665,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
                           onclick={(e) => { e.stopPropagation(); handleLandColonists(p.id); }}
                           disabled={loading}
                           title={`Land colonists from ${colonyPodShipsAtStar.length} colony pod${colonyPodShipsAtStar.length > 1 ? 's' : ''} onto ${p.name ?? ''}`}
-                        >Land</button>
+                        >Land Colonists</button>
                       </div>
                     {/if}
                   </div>
