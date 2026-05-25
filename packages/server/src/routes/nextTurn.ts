@@ -352,8 +352,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
                     if (pc.population <= 0 || remaining <= 0) continue;
                     const share = (pc.contribution / activeTotal) * remaining;
                     const deducted = Math.min(share, pc.population);
-                    pc.population -= deducted;
-                    remaining -= deducted;
+                    if (deducted < Number.EPSILON) continue;
+                    pc.population = Math.max(0, pc.population - deducted);
+                    remaining = Math.max(0, remaining - deducted);
                     didDeduct = true;
                   }
                   if (!didDeduct) break;
