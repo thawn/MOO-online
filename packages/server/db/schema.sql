@@ -378,7 +378,7 @@ INSERT IGNORE INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
 -- effects stored as JSON object, e.g. {"attack":2} or {"hp_bonus":20}
 INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
   ('ftl_drive',      2,  50, 'small',  '{"ftl":true}'),
-  ('colony_base',    4, 150, 'small', '{"colonize":true,"pop":0.1,"factories":0.2}'),
+  ('colony_base',    4, 150, 'small', '{"colonize":true,"pop":0.1,"factories":2}'),
   ('colony_pod',     2,  30, 'tiny',   '{"transport_pop":0.1}'),
   ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
   ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
@@ -416,7 +416,7 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (9,  'Mass Production',      'Industrial scale manufacturing.',       'industry',    2, 80, 'multiply', 'players', 'industry_cost',     '0.8',  '-20% industry cost'),
   (10, 'Data Storage',         'Massive data processing arrays.',       'research',    2, 80, 'multiply', 'players', 'research',          '1.2',  '+20% research output'),
   (11, 'Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost'),
-  (12, 'Basic Terraforming',   'Terraform minimal worlds.',             'planetology', 2, 100,'set',      'players', 'terraform_level',  '1',      'Enable terraforming from minimal+'),
+  (12, 'Terraforming',   'Terraform minimal worlds.',             'planetology', 2, 100,'set',      'players', 'terraform_level',  '1',      'Enable terraforming from minimal+'),
   (13, 'Subpropulsion Comms',  'Intercept and decode signals.',         'propulsion',   2, 60, 'multiply', 'players', 'ship_detection_range','1.5',  '+50% ship detection range'),
   (14, 'Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_id',  '14',   'Unlock missile weapon component');
 
@@ -425,7 +425,7 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (15, 'Advanced Furnaces',    'Next generation production.',           'industry',    3, 150,'multiply', 'players', 'industry_per_capita', '1.2',  '+20% industry output'),
   (16, 'Quantum Computing',    'Breakthrough computational methods.',   'research',    3, 150,'multiply', 'players', 'research',            '1.3',  '+30% research output'),
   (17, 'Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_id',  '17',   'Unlock plasma weapon component'),
-  (18, 'Environmental Control','Terraform barren worlds.',              'planetology', 3, 180,'set',      'players', 'terraform_level',  '2',      'Enable terraforming from barren+'),
+  (18, 'Terraforming II','Terraform barren worlds.',              'planetology', 3, 180,'set',      'players', 'terraform_level',  '2',      'Enable terraforming from barren+'),
   (19, 'Remote Redirect',      'Redirect ships across sectors.',        'propulsion',   3, 120,'set',      'players', 'can_redirect_ships',  '1',    'Enable remote ship redirection'),
   (21, 'Pop Cost Reduction',   'Lower resource needs per capita.',      'planetology', 3, 130,'multiply', 'players', 'additional_pop_cost', '0.75', '-25% population cost'),
   (22, 'Waste Cleanup',        'Advanced pollution remediation.',       'planetology', 2,  80,'multiply', 'players', 'waste_cost',        '0.7',  '-30% waste cleanup cost');
@@ -483,7 +483,7 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (10, 2),  (16, 10),
   (42, 2),  (43, 42), (44, 43),
   (11, 3),  (17, 11),
-  (12, 45), (18, 12),
+  (12, 45), (18, 46),
   (13, 5),  (19, 13),
   (22, 7),
   (14, 11),
