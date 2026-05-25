@@ -362,44 +362,16 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     (t) => reachableStarIds.has(t.starId) && t.starId !== homeworldStarId,
   );
 
-  // ── Build phase priority ──
-  // When reachable colonizable planets exist, colony ships get ALL queue slots.
-  // Colony bases, transports, and scouts are deferred — colonization is urgent.
+  // ── Build phase priority (highest to lowest) ──
+  // 1. Colony bases (stationary, cheapest) for home star planets
+  // 2. Colony ships (FTL) for external expansion targets
+  // 3. Transports for pop boosting
+  // Colony bases are the #1 priority — cheaper, enable immediate GDP growth.
+  // Colony ships fill remaining queue capacity for external targets.
   const hasReachableTargets = reachableTargets.length > 0;
-  const hasHomeWork = colonizableHomePlanets.length > 0 ||
-    Object.values(state.planets).some(
-      (p) => p.star_id === homeworldStarId && p.owner_id === state.player.id && p.population < 1,
-    );
 
-  // ── Colony ships first when reachable targets exist ──
-  let totalColonyCapacity = activeColonyShips + queuedColonyShips;
-  // Build a surplus — 2x targets ensures colony ships are always ready as planets are discovered
-  const neededColonyShips = Math.max(reachableTargets.length * 2, colonizableHomePlanets.length * 2, 1);
-  if (hasReachableTargets || (homeworldGDP >= HOMELAND_GDP_TARGET && colonizableHomePlanets.length > 0)) {
-    const colonyDesign = colonyDesigns[0];
-    if (colonyDesign && totalColonyCapacity < neededColonyShips) {
-      for (const starId of ownedStarIds) {
-        if (totalColonyCapacity >= neededColonyShips) break;
-        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
-        actions.push({
-          type: 'buildShip',
-          starId,
-          designId: colonyDesign.id,
-        });
-        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-        totalColonyCapacity++;
-      }
-    }
-  }
-
-  // If reachable targets exist, skip all non-colony-ship builds
-  if (hasReachableTargets) {
-    // (warship/defense logic still applies below, guarded by noDefense)
-    return actions;
-  }
-
-  // ── Phase 1: Build colony bases for home star colonizable planets ──
-  if (hasHomeWork && homeworldStarId && homeworldGDP < HOMELAND_GDP_TARGET) {
+  // ── Colony bases (stationary, home star) — highest priority colonization ──
+  if (homeworldStarId && colonizableHomePlanets.length > 0) {
     const neededColonyBases = colonizableHomePlanets.length;
     const activeColonyBases = state.ships.filter((s) => {
       const design = s.design as { components: string[] } | undefined;
@@ -434,41 +406,64 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     }
   }
 
-  // ── Phase 2: Build colonist transports for low-pop home planets ──
-  if (hasHomeWork) {
-    const lowPopHomePlanets = Object.values(state.planets).filter(
-      (p) => p.star_id === homeworldStarId && p.owner_id === state.player.id && p.population < 1,
-    );
+  // ── Colony ships (FTL) for external expansion — fill remaining queue capacity ──
+  let totalColonyCapacity = activeColonyShips + queuedColonyShips;
+  const neededColonyShips = Math.max(reachableTargets.length * 2, 1);
+  if (hasReachableTargets || (homeworldGDP >= HOMELAND_GDP_TARGET && colonizableHomePlanets.length > 0)) {
+    const colonyDesign = colonyDesigns[0];
+    if (colonyDesign && totalColonyCapacity < neededColonyShips) {
+      for (const starId of ownedStarIds) {
+        if (totalColonyCapacity >= neededColonyShips) break;
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
+        actions.push({
+          type: 'buildShip',
+          starId,
+          designId: colonyDesign.id,
+        });
+        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
+        totalColonyCapacity++;
+      }
+    }
+  }
 
-    if (lowPopHomePlanets.length > 0) {
-      const transportDesign = transportDesigns[0];
-      if (transportDesign && homeworldStarId) {
-        const activeTransports = state.ships.filter((s) =>
-          (s.design as { components: string[] } | undefined)?.components.includes('colony_pod') &&
-          s.location_type !== 'transit',
-        ).length;
+  // If reachable targets exist, skip all non-colony builds
+  if (hasReachableTargets) {
+    return actions;
+  }
 
-        const toBuild = Math.max(0, lowPopHomePlanets.length - activeTransports);
-        for (let i = 0; i < toBuild; i++) {
-          if (buildAtStar.get(homeworldStarId) ?? 0 >= maxQueueItems) {
-            const nextStar = [...ownedStarIds].find(
-              (sid) => (buildAtStar.get(sid) ?? 0) < maxQueueItems,
-            );
-            if (!nextStar) break;
-            actions.push({
-              type: 'buildShip',
-              starId: nextStar,
-              designId: transportDesign.id,
-            });
-            buildAtStar.set(nextStar, (buildAtStar.get(nextStar) ?? 0) + 1);
-          } else {
-            actions.push({
-              type: 'buildShip',
-              starId: homeworldStarId,
-              designId: transportDesign.id,
-            });
-            buildAtStar.set(homeworldStarId, (buildAtStar.get(homeworldStarId) ?? 0) + 1);
-          }
+  // ── Colonist transports for low-pop home planets ──
+  const lowPopHomePlanets = Object.values(state.planets).filter(
+    (p) => p.star_id === homeworldStarId && p.owner_id === state.player.id && p.population < 1,
+  );
+
+  if (lowPopHomePlanets.length > 0) {
+    const transportDesign = transportDesigns[0];
+    if (transportDesign && homeworldStarId) {
+      const activeTransports = state.ships.filter((s) =>
+        (s.design as { components: string[] } | undefined)?.components.includes('colony_pod') &&
+        s.location_type !== 'transit',
+      ).length;
+
+      const toBuild = Math.max(0, lowPopHomePlanets.length - activeTransports);
+      for (let i = 0; i < toBuild; i++) {
+        if (buildAtStar.get(homeworldStarId) ?? 0 >= maxQueueItems) {
+          const nextStar = [...ownedStarIds].find(
+            (sid) => (buildAtStar.get(sid) ?? 0) < maxQueueItems,
+          );
+          if (!nextStar) break;
+          actions.push({
+            type: 'buildShip',
+            starId: nextStar,
+            designId: transportDesign.id,
+          });
+          buildAtStar.set(nextStar, (buildAtStar.get(nextStar) ?? 0) + 1);
+        } else {
+          actions.push({
+            type: 'buildShip',
+            starId: homeworldStarId,
+            designId: transportDesign.id,
+          });
+          buildAtStar.set(homeworldStarId, (buildAtStar.get(homeworldStarId) ?? 0) + 1);
         }
       }
     }
