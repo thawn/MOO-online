@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack, tick } from 'svelte';
+  import { onMount, untrack, tick, onDestroy } from 'svelte';
   import { flushSync } from 'svelte';
   import {
     gameStore,
@@ -60,6 +60,35 @@ import ResearchModal from './lib/ResearchModal.svelte';
   let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
   let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
+  /** Reference to the sidebar `<aside>` element for scroll management. */
+  let sidebarEl: HTMLElement | undefined;
+  const sidebarScrollKeyPrefix = 'mooo_sidebar_scroll:';
+
+  /** Save the current sidebar scrollTop for the active star system to localStorage. */
+  function saveSidebarScroll() {
+    if (sidebarEl && selectedStar !== null) {
+      try {
+        localStorage.setItem(sidebarScrollKeyPrefix + selectedStar, String(sidebarEl.scrollTop));
+      } catch { /* ignore */ }
+    }
+  }
+
+  /** Restore sidebar scrollTop from localStorage for the active star system after DOM updates settle. */
+  async function restoreSidebarScroll() {
+    await tick();
+    if (sidebarEl && selectedStar !== null) {
+      try {
+        const raw = localStorage.getItem(sidebarScrollKeyPrefix + selectedStar);
+        sidebarEl.scrollTop = raw ? (Number(raw) || 0) : 0;
+      } catch { /* ignore */ }
+    }
+  }
+
+  /** Handle manual scroll events in the sidebar. */
+  function onSidebarScroll() {
+    saveSidebarScroll();
+  }
+
   let researchOpen = $state(false);
   let techTreeCategory = $state<TechCategory | null>(null);
 
@@ -151,15 +180,15 @@ import ResearchModal from './lib/ResearchModal.svelte';
    * @param starId - Selected star id.
    * @returns {void}.
    */
-  function handleSelectStar(starId: number) {
+  async function handleSelectStar(starId: number) {
     selectedStar = starId;
-    // Restore previously selected planet for this star, or default to first owned
     const remembered = getSelectedPlanetForStar(selectedStar);
     const allForStar = [...$ownedPlanets, ...$exploredPlanets].filter(
       (p) => p.star_id === selectedStar,
     );
     const planet = allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
     selectedPlanetId = planet?.id ?? null;
+    restoreSidebarScroll();
   }
 
   /**
@@ -168,11 +197,12 @@ import ResearchModal from './lib/ResearchModal.svelte';
    * @param planet - Planet chosen in the sidebar tab list.
    * @returns {void}.
    */
-  function handleSelectPlanet(planet: PlanetWithStats) {
+  async function handleSelectPlanet(planet: PlanetWithStats) {
     selectedPlanetId = planet.id;
     if (selectedStar !== null) {
       selectPlanet(selectedStar, planet.id);
     }
+    restoreSidebarScroll();
   }
 
   /**
@@ -201,6 +231,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
       selectedStar = null;
       selectedPlanetId = null;
       settingsOpen = false;
+      try {
+        localStorage.removeItem(sidebarScrollKeyPrefix + selectedStar);
+      } catch { /* ignore */ }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -419,6 +452,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
     if ($turn !== prevTurn) {
       prevTurn = $turn;
       livePlanetSliders = {};
+      restoreSidebarScroll();
     }
   });
 
@@ -483,7 +517,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
           />
       </section>
 
-      <aside class="sidebar">
+      <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll}>
         {#if selectedStarData !== null}
           <div class="star-tab" onclick={() => handleSelectStar(selectedStarData.id)}>
             <ImageWithFallback
