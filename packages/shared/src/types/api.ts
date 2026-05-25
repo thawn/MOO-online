@@ -5,6 +5,16 @@ import type { PlanetSpecialBonus } from '../game/planetStats.js';
 import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from './ship.js';
 import type { Tech, TechWithPrereqs, PlayerResearchAllocation, PlayerCurrentTechs, PlayerResearchProgress, ResearchState } from './tech.js';
 
+export interface ApiPlanetEnvironment {
+  environment: string;
+  population_factor: number;
+}
+
+export interface ApiPlanetSize {
+  size: string;
+  population: number;
+}
+
 export interface StarTypeConfig {
   type: string;
   industry_bonus: number;
@@ -218,6 +228,12 @@ export interface GameStateResponse {
     shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
     hullSizes: ShipHullSize[];
     shipComponents: ShipComponent[];
+    /** Environment → population_factor mapping (used for terraforming projections). */
+    planetEnvironments: ApiPlanetEnvironment[];
+    /** Size → population base mapping (used for terraforming max_pop recalc). */
+    planetSizes: ApiPlanetSize[];
+    /** Tech-derived multiply bonuses (e.g. { waste: 0.75, waste_cost: 0.7 }). */
+    techBonuses: Record<string, number>;
   };
 }
 

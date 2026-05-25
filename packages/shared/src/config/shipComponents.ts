@@ -129,6 +129,8 @@ export function designHasColonyBase(design: ShipDesign): boolean {
   return design.components.includes('colony_base');
 }
 
+
+
 /** Returns total colony pod population capacity */
 export function designColonyPodPop(design: ShipDesign, componentConfigs: ShipComponent[]): number {
   const count = design.components.filter((c) => c === 'colony_pod').length;

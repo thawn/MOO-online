@@ -22,7 +22,7 @@ export async function buildGameStateResponse(
   currentPlayerId: number,
   completedTechNames: string[] = [],
 ): Promise<GameStateResponse> {
-  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, allShips, shipDesigns, hullSizes, shipComponents] =
+  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, allShips, shipDesigns, hullSizes, shipComponents, planetEnvironments, planetSizes] =
     await Promise.all([
       StarsRepo.getAll(),
       PlayersRepo.getKnownDataFor(currentPlayerId),
@@ -35,6 +35,8 @@ export async function buildGameStateResponse(
       ShipDesignsRepo.getForPlayer(currentPlayerId),
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponentsForPlayer(currentPlayerId),
+      GameConfigRepo.getPlanetEnvironments(),
+      GameConfigRepo.getPlanetSizes(),
     ]);
 
   // We need the current player's data to compute stats
@@ -181,6 +183,9 @@ export async function buildGameStateResponse(
       shipBuildQueues,
       hullSizes,
       shipComponents,
+      planetEnvironments,
+      planetSizes,
+      techBonuses,
     },
   };
 }

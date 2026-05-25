@@ -1,0 +1,88 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index f677c2f..865f4e4 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -125,6 +125,23 @@ all user input should be validated. Validation functions should live in `package
+ | `lib/PlayerInfo.svelte` | Player status bar |
+ | `stores/gameStore.ts` | Svelte stores + `localStorage` pending-input queue |
+ 
++## Suggest commit message
++
++When summarizing changes made, suggest a commit message in the format:
++
++```[type]: Short description of the change
++
++[optional body with more details, if needed]
++```
++
++Where `type` is one of:
++- `feat`: A new feature
++- `fix`: A bug fix
++- `docs`: Documentation only changes
++- `refactor`: A code change that neither fixes a bug nor adds a feature
++- `test`: Adding missing tests or correcting existing tests
++- `chore`: Changes to the build process or auxiliary tools and libraries such as documentation generation
++
+ ## Testing
+ 
+ Tests use [Vitest](https://vitest.dev/). No real database or network is needed.
+diff --git a/packages/shared/src/game/__tests__/turnSimulation.test.ts b/packages/shared/src/game/__tests__/turnSimulation.test.ts
+index f034d02..1eac9cb 100644
+--- a/packages/shared/src/game/__tests__/turnSimulation.test.ts
++++ b/packages/shared/src/game/__tests__/turnSimulation.test.ts
+@@ -459,7 +459,7 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
+       expect(result.environment).toBe('terran');
+     });
+ 
+-    it('switches focus from eco on terran even when pop < 80% and terraforming available', () => {
++    it('does not switch focus from eco on native terran (no prior terraforming)', () => {
+       const p = planet({
+         environment: 'terran', population: 5, max_pop: 10,
+         ecoResources: 100, industryResources: 0, pollution: 0,
+@@ -472,7 +472,7 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
+         terraformProgress: 0, terraformCount: 0,
+       };
+       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+-      expect(result.focus).toBe('researchResources');
++      expect(result.focus).toBe('ecoResources');
+       expect(result.environment).toBe('terran');
+     });
+ 
+@@ -509,17 +509,17 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
+       expect(result.focus).toBe('industryResources');
+     });
+ 
+-    it('switches focus from eco on terran even without gaia tech (level < 8)', () => {
++    it('switches focus from eco on terran when terraformed to terran without gaia tech (level < 8)', () => {
+       const p = planet({
+         environment: 'terran', population: 10, max_pop: 10,
+         ecoResources: 100, industryResources: 0, pollution: 0,
+         focus: 'ecoResources',
+-        terraform_progress: 350, terraform_count: 0,
++        terraform_progress: 350, terraform_count: 1,
+       });
+       const pl = { ...BASE_PLAYER, terraform_level: 7, empire_focus: 'researchResources' };
+       const tfParams = {
+         terraformLevel: 7, populationFactors: POP_FACTORS, sizePopulation: 8,
+-        terraformProgress: 350, terraformCount: 0,
++        terraformProgress: 350, terraformCount: 1,
+       };
+       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+       expect(result.environment).toBe('terran');
+diff --git a/packages/shared/src/game/turnSimulation.ts b/packages/shared/src/game/turnSimulation.ts
+index 24ee70d..7430645 100644
+--- a/packages/shared/src/game/turnSimulation.ts
++++ b/packages/shared/src/game/turnSimulation.ts
+@@ -203,10 +203,10 @@ export function applyTurnToPlanet(
+   // - terraforming done: planet advanced to gaia, or planet is terran with terraforming active
+   // - pollution cleaned: was polluted at start of turn, now clean
+   const terraformDone = advancedToGaia
+-    || (p.environment === 'terran' && tf.terraformLevel > 0);
++    || (p.environment === 'terran' && p.terraform_count > 0 && !canTerraform('terran', tf.terraformLevel));
+   const pollutionCleaned = wasPolluted && p.pollution <= 0.001;
+ 
+-  if ((terraformDone || pollutionCleaned) && p.focus === 'ecoResources') {
++  if ((terraformDone || (pollutionCleaned && !canTerraform(p.environment, tf.terraformLevel))) && p.focus === 'ecoResources') {
+     autoSwitch(player.empire_focus as SliderKey);
+   }
+ 

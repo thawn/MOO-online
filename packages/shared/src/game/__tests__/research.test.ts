@@ -40,7 +40,7 @@ const basePlayer: Player = {
   waste_cost: 0.5, defense_cost: 1000, can_redirect_ships: 0,
   detection_range: 0.05, ship_detection_range: 0.01, ftl_speed: 0.01,
   max_ship_range: 0.1, empire_focus: 'shipResources',
-  colonizable_env: ['terran'], research_points: 0, turn: 0,
+  colonizable_env: ['terran'], terraform_level: 0, research_points: 0, turn: 0,
 };
 
 describe('arePrerequisitesMet', () => {

@@ -21,6 +21,8 @@ export interface PlanetsRow {
   'size': string | null;
   'special': string | null;
   'star_id': number;
+  'terraform_count': number | null;
+  'terraform_progress': number | null;
 }
 export interface PlayerResearchAllocationRow {
   'current_defense_tech_id': number | null;
@@ -69,6 +71,7 @@ export interface PlayersRow {
   'research_points': number;
   'ship_detection_range': number;
   'species': string | null;
+  'terraform_level': number;
   'turn': number;
   'waste': number;
   'waste_cost': number;

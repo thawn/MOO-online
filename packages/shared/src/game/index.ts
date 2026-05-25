@@ -1,3 +1,4 @@
+export * from './terraforming.js';
 export * from './planetStats.js';
 export * from './populationGrowth.js';
 export * from './sliders.js';

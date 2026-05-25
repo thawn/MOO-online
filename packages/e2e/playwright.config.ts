@@ -25,8 +25,6 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // Short timeout for fast feedback on test failures.
   timeout: 10_000,
-  // Remove stale E2E SQLite DB before test run so schema changes take effect.
-  globalSetup: ['./global-setup.ts'],
 
   use: {
     baseURL: 'http://localhost:5173',
@@ -46,10 +44,11 @@ export default defineConfig({
   webServer: [
     {
       // Fastify API server — uses a dedicated SQLite file so e2e tests never
-      // touch the developer's local mooo.db.
-      command: 'npm run dev -w packages/server',
+      // touch the developer's local mooo.db.  The command deletes any stale DB
+      // first so CREATE TABLE IF NOT EXISTS picks up the latest schema.sql.
+      command: 'rm -f mooo-e2e.db mooo-e2e.db-wal mooo-e2e.db-shm && npm run dev -w packages/server',
       url: 'http://localhost:3000/api/health',
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       // Give the server up to 15 s to be ready.
       timeout: 15_000,
       stdout: logLevel,

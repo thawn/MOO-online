@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseColonizableEnv, isEnvironmentColonizable } from '../colonization.js';
+import { parseColonizableEnv, isEnvironmentColonizable, getEnvironmentTier } from '../colonization.js';
 import { player } from './fixtures.js';
 
 describe('parseColonizableEnv', () => {
@@ -32,13 +32,48 @@ describe('isEnvironmentColonizable', () => {
     expect(isEnvironmentColonizable('terran', p)).toBe(true);
   });
 
-  it('returns false when environment is not in the colonizable list', () => {
+  it('returns true for safe environments regardless of colonizable list', () => {
+    const p = player({ colonizable_env: [] });
+    expect(isEnvironmentColonizable('terran', p)).toBe(true);
+    expect(isEnvironmentColonizable('gaia', p)).toBe(true);
+    expect(isEnvironmentColonizable('desert', p)).toBe(true);
+  });
+
+  it('returns false when harsh environment is not in the colonizable list', () => {
     const p = player({ colonizable_env: ['desert', 'terran', 'gaia'] });
     expect(isEnvironmentColonizable('toxic', p)).toBe(false);
   });
 
-  it('returns false for empty colonizable list', () => {
-    const p = player({ colonizable_env: [] });
-    expect(isEnvironmentColonizable('terran', p)).toBe(false);
+  it('returns true for harsh environment in colonizable list', () => {
+    const p = player({ colonizable_env: ['toxic', 'inferno'] });
+    expect(isEnvironmentColonizable('toxic', p)).toBe(true);
   });
 });
+
+describe('getEnvironmentTier', () => {
+  it('classifies safe environments', () => {
+    for (const env of ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia']) {
+      expect(getEnvironmentTier(env)).toBe('safe');
+    }
+  });
+
+  it('classifies marginal environments', () => {
+    for (const env of ['dead', 'tundra', 'barren', 'minimal']) {
+      expect(getEnvironmentTier(env)).toBe('marginal');
+    }
+  });
+
+  it('classifies harsh environments', () => {
+    for (const env of ['radiated', 'toxic', 'inferno']) {
+      expect(getEnvironmentTier(env)).toBe('harsh');
+    }
+  });
+
+  it('classifies as safe when colonizableEnv includes the environment', () => {
+    expect(getEnvironmentTier('toxic', ['toxic'])).toBe('safe');
+    expect(getEnvironmentTier('barren', ['barren', 'minimal'])).toBe('safe');
+    expect(getEnvironmentTier('radiated', ['radiated'])).toBe('safe');
+  });
+});
+
+

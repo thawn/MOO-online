@@ -125,6 +125,23 @@ all user input should be validated. Validation functions should live in `package
 | `lib/PlayerInfo.svelte` | Player status bar |
 | `stores/gameStore.ts` | Svelte stores + `localStorage` pending-input queue |
 
+## Suggest commit message
+
+When summarizing changes made, suggest a commit message in the format:
+
+```[type]: Short description of the change
+
+[optional body with more details, if needed]
+```
+
+Where `type` is one of:
+- `feat`: A new feature
+- `fix`: A bug fix
+- `docs`: Documentation only changes
+- `refactor`: A code change that neither fixes a bug nor adds a feature
+- `test`: Adding missing tests or correcting existing tests
+- `chore`: Changes to the build process or auxiliary tools and libraries such as documentation generation
+
 ## Testing
 
 Tests use [Vitest](https://vitest.dev/). No real database or network is needed.

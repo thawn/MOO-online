@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasColonyBase, designColonyBasePop, isEnvironmentColonizable } from '@mooo/shared';
+import { designHasColonyBase, isEnvironmentColonizable } from '@mooo/shared';
 import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
@@ -38,16 +38,6 @@ export async function colonizeRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Cannot colonize while ship is in FTL transit' });
     }
 
-    // Ship must have colony_base component
-    const design = await ShipDesignsRepo.getById(ship.design_id);
-    if (!design || !designHasColonyBase(design)) {
-      return reply.status(400).send({ message: 'Ship does not have a colony base' });
-    }
-
-    // Resolve colony_base component config for pop/factories values
-    const componentConfigs = await GameConfigRepo.getShipComponents();
-    const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(componentConfigs);
-
     // Verify planet exists and is uncolonized
     const planet = await PlanetsRepo.getById(planet_id);
     if (!planet) {
@@ -57,7 +47,16 @@ export async function colonizeRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Planet is already colonized' });
     }
 
-    // Check if the planet's environment is colonizable by this player
+    // Ship must have a colony base component
+    const design = await ShipDesignsRepo.getById(ship.design_id);
+    if (!design) {
+      return reply.status(400).send({ message: 'Ship design not found' });
+    }
+    if (!designHasColonyBase(design)) {
+      return reply.status(400).send({ message: 'Cannot colonize — ship does not have a colony base' });
+    }
+
+    // Check if the player can colonize this planet's environment
     const player = await PlayersRepo.getById(currentPlayer);
     if (!player) {
       return reply.status(404).send({ message: `Player ${currentPlayer} not found` });
@@ -73,6 +72,13 @@ export async function colonizeRoute(app: FastifyInstance) {
     if (!shipAtStar) {
       return reply.status(400).send({ message: 'Ship is not at the planet\'s star system' });
     }
+
+    // Resolve colony base component config for pop/factories values
+    const componentConfigs = await GameConfigRepo.getShipComponents();
+    const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
+    const colonyComp = compMap.get('colony_base');
+    const colonizePop = colonyComp ? (colonyComp.effects as { pop?: number })?.pop ?? 0.1 : 0.1;
+    const colonizeFactories = colonyComp ? (colonyComp.effects as { factories?: number })?.factories ?? 0.2 : 0.2;
 
     // Colonize: claim planet, seed population and factories, consume the colony ship
     await PlanetsRepo.update({
