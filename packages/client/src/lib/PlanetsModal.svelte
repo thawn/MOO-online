@@ -277,9 +277,8 @@
         {@const pOwnerColor = playerColors[p.owner_id ?? -1] ?? '#8b949e'}
         {@const isActive = selectedPlanetId === p.id}
         {@const pStats = calculatePlanetStats(p, currentPlayerData, planetSpecials)}
-        <div class="planet-entry" class:active={isActive} style="border-left-color: {pOwnerColor}"
-             onclick={() => handlePlanetClick(p)}>
-          <div class="planet-entry-header">
+        <div class="planet-entry" class:active={isActive} style="border-left-color: {pOwnerColor}">
+          <div class="planet-entry-header" onclick={() => handlePlanetClick(p)}>
             <ImageWithFallback
               className="planet-image {getPlanetSizeClass(p.size)}"
               src="/images/planets/{p.environment}.jpg"
@@ -341,7 +340,7 @@
           </div>
           {#if isActive}
             {#if p.owner_id === currentPlayerId}
-              <div class="planet-detail">
+              <div class="planet-detail" onclick={(e) => e.stopPropagation()}>
                 <PlanetPanel
                   planet={p}
                   player={currentPlayerData}
@@ -355,7 +354,7 @@
                 />
               </div>
             {:else}
-              <div class="planet-detail unowned-detail">
+              <div class="planet-detail unowned-detail" onclick={(e) => e.stopPropagation()}>
                 {#if p.max_pop != null}
                   <p class="unowned-stat">Max Pop: {p.max_pop.toFixed(1)}</p>
                 {/if}
