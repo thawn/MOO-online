@@ -18,6 +18,7 @@ import {
   getTerraformCost,
   canTerraform,
   estimateTerraformingTurns,
+  TERRAFORM_POP_THRESHOLD,
 } from '@mooo/shared';
 import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';

@@ -32,7 +32,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc } from '@mooo/shared';
+  import { designHasColonyBase, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -408,12 +408,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
   /** Whether the selected planet's environment is colonizable by the current player */
   const isColonizable = $derived(
     selectedPlanet !== null && $currentPlayerData !== null
-      ? (() => {
-          const env = selectedPlanet.environment;
-          const safe = ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'];
-          if (safe.includes(env)) return true;
-          return $currentPlayerData.colonizable_env.includes(env);
-        })()
+      ? isEnvironmentColonizable(selectedPlanet.environment, $currentPlayerData)
       : false
   );
 

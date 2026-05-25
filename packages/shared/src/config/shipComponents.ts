@@ -6,13 +6,15 @@
  */
 
 import type { HullSizeName, ShipDesign, ComponentEffects, ShipHullSize, ShipComponent } from '../types/ship.js';
+import { HULL_ORDER as HULL_ORDER_GEN } from './generatedConstants.js';
 
 // Re-export types for convenience
 export type { ShipHullSize, ShipComponent };
 
 // ── Hull ordering ─────────────────────────────────────────────────────────────
 
-export const HULL_ORDER: HullSizeName[] = ['tiny', 'small', 'medium', 'large', 'huge', 'gigantic'];
+/** Hull size names ordered by schema insertion order (tiny -> gigantic) */
+export const HULL_ORDER: HullSizeName[] = HULL_ORDER_GEN as HullSizeName[];
 
 /** Returns a numeric rank for a hull size (0 = tiny, 5 = gigantic) */
 export function hullRank(hull: string): number {

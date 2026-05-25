@@ -16,6 +16,7 @@ import Database from 'better-sqlite3';
 import { Client, type Config } from '@rmp135/sql-ts';
 import knex from 'knex';
 import { translateSchema } from '../../server/src/db/translateSchema.js';
+import { parseSchemaForConstants, generateConstants, OUTPUT_PATH as CONSTANTS_OUTPUT } from './generate-constants.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -109,11 +110,20 @@ export async function generateTypes(
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   const schemaSql = readFileSync(SCHEMA_PATH, 'utf8');
-  const output = await generateTypes(schemaSql);
-  writeFileSync(OUTPUT_PATH, output, 'utf8');
 
+  // Generate TypeScript interfaces from schema DDL
+  const typeOutput = await generateTypes(schemaSql);
+  writeFileSync(OUTPUT_PATH, typeOutput, 'utf8');
   console.log(`Generated ${OUTPUT_PATH}`);
   for (const t of EMIT_TABLES) {
     console.log(`  ${t}`);
   }
+
+  // Generate game constants from schema seed data
+  const parsed = parseSchemaForConstants(schemaSql);
+  const constantsOutput = generateConstants(parsed);
+  writeFileSync(CONSTANTS_OUTPUT, constantsOutput, 'utf8');
+  console.log(`Generated ${CONSTANTS_OUTPUT}`);
+  console.log(`  environments: ${parsed.planetEnvironments.length}`);
+  console.log(`  game_config: ${parsed.gameConfig.length}`);
 }

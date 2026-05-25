@@ -23,7 +23,7 @@
   },
   "scripts": {
     "codegen": "tsx scripts/generate-types.ts",
-    "build": "npm run codegen && tsc",
+    "build": "npm run codegen && tsc -b",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -10,12 +10,9 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { computeShipHP } from '@mooo/shared';
+import { MAX_STARS, MIN_PLAYERS, MAX_PLAYERS, MIN_AVG_PLANETS, MAX_AVG_PLANETS, MIN_STARS_PER_PLAYER } from '@mooo/shared';
 
-const MAX_STARS = 200;
-const MIN_PLAYERS = 2;
-const MAX_PLAYERS = 8;
-const MIN_AVG_PLANETS = 1;
-const MAX_AVG_PLANETS = 10;
+// Galaxy generation config derived from game_config table — imported from shared config
 
 export async function newGalaxyRoute(app: FastifyInstance) {
   app.post<{
@@ -60,7 +57,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     if (species_names && species_names.some((s) => typeof s !== 'string' || s.trim() === '')) {
       return reply.status(400).send({ message: 'species_names entries must be non-empty strings' });
     }
-    const min_stars = players * 5; // ensure enough stars for players to start with
+    const min_stars = players * MIN_STARS_PER_PLAYER; // ensure enough stars for players to start with
     const stars = Math.max(min_stars, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
 
     const firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);

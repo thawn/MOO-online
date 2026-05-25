@@ -22,13 +22,15 @@ import {
   computeShipCost,
   designColonyShipPopDeduction,
   calculatePlanetStats,
+  calculateResearchOutput,
   computeTechBonuses,
   arePrerequisitesMet,
   computeVisibleTechIds,
+  TECH_CATEGORIES,
+  CATEGORY_CONFIG,
+  processTechCompletion,
 } from '@mooo/shared';
-import type { Ship } from '@mooo/shared';
-import type { TechCategory } from '@mooo/shared';
-import { CATEGORY_CONFIG } from '@mooo/shared';
+import type { TechCategory, Ship } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { pool } from '../db/connection.js';
 
@@ -103,9 +105,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       let aiResearchPerTurn = 0;
       for (const p of aiPlanets) {
         const stats = calculatePlanetStats(p, aiPlayer, planetSpecials, aiTechBonuses);
-        const techBonus = (col: string) => aiTechBonuses?.[col] ?? 1;
-        const effectiveResearchPerCapita = aiPlayer.research_per_capita * techBonus('research_per_capita');
-        aiResearchPerTurn += (p.researchResources / 100) * p.population * effectiveResearchPerCapita * stats.bonus.research;
+        aiResearchPerTurn += calculateResearchOutput(p, aiPlayer, planetSpecials, aiTechBonuses);
       }
 
       const prereqMap = await TechRepo.getPrerequisites();
@@ -193,88 +193,71 @@ export async function nextTurnRoute(app: FastifyInstance) {
       await PlanetsRepo.updateMany(updatedPlanets);
 
         // Persist research points & process tech completion (non-deterministic)
-       if (production.research > 0) {
-         const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
-         const allTechs = await TechRepo.getAll();
-         const researchedTechs = allTechs.filter((t) => playerTechs.includes(t.id));
-         const techBonuses = computeTechBonuses(researchedTechs);
-         const researchBonus = techBonuses['research'] ?? 1;
-         const effectiveResearch = production.research * researchBonus;
+        if (production.research > 0) {
+          const playerTechs = await PlayerTechsRepo.getPlayerTechs(player.id);
+          const allTechs = await TechRepo.getAll();
+          const researchedTechs = allTechs.filter((t) => playerTechs.includes(t.id));
+          const techBonusesR = computeTechBonuses(researchedTechs);
+          const researchBonus = techBonusesR['research'] ?? 1;
+          const effectiveResearch = production.research * researchBonus;
 
-         await pool.execute(
-           'UPDATE players SET research_points = research_points + ? WHERE id = ?',
-           [effectiveResearch, player.id],
-         );
+          await pool.execute(
+            'UPDATE players SET research_points = research_points + ? WHERE id = ?',
+            [effectiveResearch, player.id],
+          );
 
-         await PlayerResearchAllocationRepo.ensureExists(player.id);
-         const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
-         const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
-         const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
-         const completedTechNames: string[] = [];
-          const cats = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as TechCategory[];
+          await PlayerResearchAllocationRepo.ensureExists(player.id);
+          const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
+          const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
+          const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
+          const completedTechNames: string[] = [];
+          const cats = TECH_CATEGORIES as TechCategory[];
 
-         for (const cat of cats) {
-           const techId = currentTechIds[cat];
-           if (!techId) continue;
+          for (const cat of cats) {
+            const techId = currentTechIds[cat];
+            if (!techId) continue;
 
-           const tech = await TechRepo.getById(techId);
-           if (!tech) continue;
+            const tech = await TechRepo.getById(techId);
+            if (!tech) continue;
 
-           const catPct = allocation[cat] / 100;
-           const catShare = effectiveResearch * catPct;
+            const catPct = allocation[cat];
+            const result = processTechCompletion(tech, progress[cat], effectiveResearch, catPct);
 
-           // Accumulate progress
-           progress[cat] += catShare;
+            if (result.completed) {
+              completedTechNames.push(result.completedTechName!);
 
-           // Check completion: P = 1 - exp(-progress / cost)
-           if (progress[cat] >= tech.cost) {
-             const completionChance = 1 - Math.exp(-progress[cat] / tech.cost);
-             if (Math.random() < completionChance) {
-               // Tech completed
-               completedTechNames.push(tech.name);
+              if (result.setUpdates) {
+                for (const [col, val] of Object.entries(result.setUpdates)) {
+                  await pool.execute(
+                    `UPDATE players SET ${col} = ? WHERE id = ?`,
+                    [val as string, player.id],
+                  );
+                }
+              }
 
-               // Apply tech effects by operation
-               switch (tech.operation) {
-                 case 'set': {
-                   await pool.execute(
-                     `UPDATE players SET ${tech.target_column} = ? WHERE id = ?`,
-                     [tech.target_value, player.id],
-                   );
-                   break;
-                 }
-                 case 'append': {
-                   await pool.execute(
-                     `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
-                     [tech.target_value, player.id],
-                   );
-                   break;
-                 }
-                 // multiply and unmask are computed on-the-fly
-               }
+              if (result.appendUpdate) {
+                await pool.execute(
+                  `UPDATE players SET ${result.appendUpdate.column} = JSON_ARRAY_APPEND(${result.appendUpdate.column}, '$', ?) WHERE id = ?`,
+                  [result.appendUpdate.value, player.id],
+                );
+              }
 
-               // Mark as researched
-               await PlayerTechsRepo.addTech(player.id, techId);
+              await PlayerTechsRepo.addTech(player.id, techId);
 
-               // Clear current tech, reset progress
-               progress[cat] = 0;
-               const cfg = CATEGORY_CONFIG[cat];
-               await pool.execute(
-                 `UPDATE player_research_allocation SET ${cfg.currentKey} = NULL WHERE player_id = ?`,
-                 [player.id],
-               );
-             }
-             // On failure: progress stays, will retry next turn with higher probability
-           }
+              const cfg = CATEGORY_CONFIG[cat];
+              await pool.execute(
+                `UPDATE player_research_allocation SET ${cfg.currentKey} = NULL WHERE player_id = ?`,
+                [player.id],
+              );
+            }
 
-           // Persist progress for this category
-           await PlayerResearchAllocationRepo.updateProgress(player.id, cat, progress[cat]);
-         }
+            await PlayerResearchAllocationRepo.updateProgress(player.id, cat, result.progress);
+          }
 
-         // Store for later if this is the requesting player
-         if (player.id === currentPlayer) {
-           playerCompletedTechs = completedTechNames;
-         }
-      }
+          if (player.id === currentPlayer) {
+            playerCompletedTechs = completedTechNames;
+          }
+       }
     }
 
     // ── 2. Ship production: advance build queues ─────────────────────────────
@@ -369,8 +352,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
                     if (pc.population <= 0 || remaining <= 0) continue;
                     const share = (pc.contribution / activeTotal) * remaining;
                     const deducted = Math.min(share, pc.population);
-                    pc.population -= deducted;
-                    remaining -= deducted;
+                    if (deducted < Number.EPSILON) continue;
+                    pc.population = Math.max(0, pc.population - deducted);
+                    remaining = Math.max(0, remaining - deducted);
                     didDeduct = true;
                   }
                   if (!didDeduct) break;

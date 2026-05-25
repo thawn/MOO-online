@@ -1,4 +1,5 @@
 import type { TechRow } from '../types/generated.js';
+import { TECH_CATEGORIES as TECH_CATEGORIES_GEN } from '../config/generatedConstants.js';
 
 export type TechCategory = 'industry' | 'research' | 'defense' | 'planetology' | 'propulsion';
 export type TechOperation = 'multiply' | 'set' | 'append' | 'unmask';
@@ -19,7 +20,7 @@ export interface PlayerResearchAllocation {
   defense: number;
   planetology: number;
   propulsion: number;
-  /** Focus category — absorbs remainder when other sliders change. */
+  /** Focus category - absorbs remainder when other sliders change. */
   focus: TechCategory;
   /** Comma-separated locked category names (same format as planet lockedSliders). */
   lockedCategories: string;
@@ -50,8 +51,13 @@ export interface ResearchState {
   visibleTechs: TechWithPrereqs[];
 }
 
-export const TECH_CATEGORIES: TechCategory[] = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
+/** Research categories - runtime array derived from schema tech table */
+export const TECH_CATEGORIES = TECH_CATEGORIES_GEN as TechCategory[];
 
+/**
+ * Maps each research category to its DB column names in
+ * player_research_allocation. Structurally derived from the table schema.
+ */
 export const CATEGORY_CONFIG = {
   industry: { pctKey: 'industry_pct' as const, currentKey: 'current_industry_tech_id' as const, progressKey: 'industry_progress' as const },
   research: { pctKey: 'research_pct' as const, currentKey: 'current_research_tech_id' as const, progressKey: 'research_progress' as const },

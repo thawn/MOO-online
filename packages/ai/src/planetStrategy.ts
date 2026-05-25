@@ -1,6 +1,7 @@
 import type { SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
 import type { Ship, ShipComponent } from '@mooo/shared';
+import { computeMinEcoPct } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
 import {
   getOwnedStarIds,
@@ -43,11 +44,10 @@ function computeThreatLevel(state: AiGameState): number {
 
 /**
  * Compute minimum eco percentage needed to avoid pollution accumulation.
+ * Delegates to shared computeMinEcoPct.
  */
 function computeMinEco(planet: PlanetWithStats): number {
-  if (planet.stats.current_gdp <= 0) return 0;
-  const minEcoPct = (planet.stats.clean_eco_cost / planet.stats.current_gdp) * 100;
-  return minEcoPct;
+  return computeMinEcoPct(planet.stats);
 }
 
 /**

@@ -84,3 +84,12 @@ export function computeMinEcoPct(stats: PlanetStats): number {
   if (stats.current_gdp <= 0) return 0;
   return (stats.clean_eco_cost / stats.current_gdp) * 100;
 }
+
+/**
+ * Returns the effective maximum population of a planet, accounting for
+ * pollution reducing capacity. Each 10 pollution reduces capacity by 1.
+ * Minimum floor is 0.1.
+ */
+export function effectiveMaxPop(planet: Planet): number {
+  return Math.max(0.1, (planet.max_pop ?? 0) - (planet.pollution ?? 0) / 10);
+}

@@ -1,12 +1,9 @@
 import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
+import { starDistance as sharedStarDistance } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
-/** Euclidean distance between two stars */
-export function starDistance(a: Star, b: Star): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return Math.sqrt(dx * dx + dy * dy);
-}
+/** Euclidean distance between two stars — re-exported from shared */
+export { sharedStarDistance as starDistance };
 
 /** Get all stars, keyed by id */
 export function getStarsById(state: AiGameState): Map<number, Star> {
@@ -16,7 +13,7 @@ export function getStarsById(state: AiGameState): Map<number, Star> {
 /** Get adjacent (within range) stars to a given star */
 export function getAdjacentStars(star: Star, allStars: Star[], range: number): Star[] {
   return allStars.filter(
-    (s) => s.id !== star.id && starDistance(star, s) <= range,
+    (s) => s.id !== star.id && sharedStarDistance(star, s) <= range,
   );
 }
 

@@ -4,6 +4,7 @@ import { calculatePlanetStats, calculateResearchOutput, type PlanetSpecialBonus 
 import { calculatePopulationGrowth } from './populationGrowth.js';
 import { ensureSliderSum, transferFocusWithMinEco, getMinEcoPct, SLIDER_KEYS, type SliderKey } from './sliders.js';
 import { applyTerraforming, canTerraform } from './terraforming.js';
+import { TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
 
 export interface TurnProduction {
   research: number;
@@ -103,7 +104,7 @@ export function applyTurnToPlanet(
       // Terraforming: when pop >= 80% max_pop and terraforming is possible,
       // surplus_eco goes toward terraform progress instead of population growth.
       if (
-        p.population >= 0.8 * p.max_pop &&
+        p.population >= TERRAFORM_POP_THRESHOLD * p.max_pop &&
         tf.terraformLevel > 0 &&
         canTerraform(p.environment, tf.terraformLevel)
       ) {
