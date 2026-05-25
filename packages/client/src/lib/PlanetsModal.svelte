@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
   import { ENVIRONMENTS, SLIDER_KEYS, getEnvironmentTier, getPlanetSizeClass, calculatePlanetStats, isEnvironmentColonizable, designHasColonyBase, designColonyPodPop } from '@mooo/shared';
   import ImageWithFallback from './ImageWithFallback.svelte';
@@ -86,7 +87,8 @@
     }
 
     if (ownershipFilter === 'mine') {
-      result = result.filter((p) => p.owner_id === currentPlayerData.id);
+      const pid = currentPlayerId;
+      result = result.filter((p) => p.owner_id === pid);
     } else if (ownershipFilter === 'unowned') {
       result = result.filter((p) => p.owner_id === null);
     } else if (ownershipFilter === 'others') {
@@ -170,9 +172,10 @@
   $effect(() => {
     const max = colonyPodShipsAtSelectedStar.length;
     const current = selectedPlanetId;
+    const currentCounts = untrack(() => landPodCounts);
     if (current !== null) {
-      const existing = landPodCounts[current] ?? 1;
-      landPodCounts = { ...landPodCounts, [current]: Math.min(Math.max(1, existing), max > 0 ? max : 1) };
+      const existing = currentCounts[current] ?? 1;
+      landPodCounts = { ...currentCounts, [current]: Math.min(Math.max(1, existing), max > 0 ? max : 1) };
     }
   });
 
@@ -234,31 +237,31 @@
           value={searchQuery}
           oninput={(e: Event) => { searchQuery = (e.target as HTMLInputElement).value; }}
         />
-        <select value={ownershipFilter} oninput={(e: Event) => { ownershipFilter = (e.target as HTMLSelectElement).value as typeof ownershipFilter; }}>
+        <select bind:value={ownershipFilter}>
           <option value="all">All Ownership</option>
           <option value="mine">Mine Only</option>
           <option value="unowned">Unowned Only</option>
           <option value="others">Others Only</option>
         </select>
-        <select value={envFilter} oninput={(e: Event) => { envFilter = (e.target as HTMLSelectElement).value; }}>
+        <select bind:value={envFilter}>
           <option value="all">All Environments</option>
           {#each ENVIRONMENTS as env}
             <option value={env}>{env}</option>
           {/each}
         </select>
-        <select value={sizeFilter} oninput={(e: Event) => { sizeFilter = (e.target as HTMLSelectElement).value; }}>
+        <select bind:value={sizeFilter}>
           <option value="all">All Sizes</option>
           {#each PLANET_SIZES as sz}
             <option value={sz}>{sz}</option>
           {/each}
         </select>
-        <select value={focusFilter} oninput={(e: Event) => { focusFilter = (e.target as HTMLSelectElement).value; }}>
+        <select bind:value={focusFilter}>
           <option value="all">All Focus</option>
           {#each SLIDER_KEYS as key}
             <option value={key}>{FOCUS_LABELS[key]}</option>
           {/each}
         </select>
-        <select value={sortKey} oninput={(e: Event) => { sortKey = (e.target as HTMLSelectElement).value as typeof sortKey; }}>
+        <select bind:value={sortKey}>
           {#each Object.entries(SORT_LABELS) as [key, label]}
             <option value={key}>{label}</option>
           {/each}
