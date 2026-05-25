@@ -35,7 +35,7 @@ vi.mock('../../api/client.js', () => ({
   },
 }));
 
-import { gameStore, ownedPlanets, exploredPlanets, getPendingInput } from '../gameStore.js';
+import { gameStore, ownedPlanets, exploredPlanets, getPendingInput, queuePlanetUpdate, queueStarUpdate, queueShipUpdate, selectPlanet, getSelectedPlanetForStar } from '../gameStore.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
 
@@ -246,5 +246,102 @@ describe('getPendingInput', () => {
 
   it('returns empty object when localStorage is empty', () => {
     expect(getPendingInput()).toEqual({});
+  });
+});
+
+describe('queuePlanetUpdate', () => {
+  beforeEach(() => {
+    localStorage.removeItem('mooo_pending_input');
+  });
+
+  it('stores a planet update in localStorage', () => {
+    queuePlanetUpdate(1, 'name', 'New Planet');
+    const raw = JSON.parse(localStorage.getItem('mooo_pending_input')!);
+    expect(raw.planets['1'].name).toBe('New Planet');
+  });
+
+  it('accumulates multiple updates for same planet', () => {
+    queuePlanetUpdate(1, 'name', 'New Planet');
+    queuePlanetUpdate(1, 'focus', 'shipResources');
+    const raw = JSON.parse(localStorage.getItem('mooo_pending_input')!);
+    expect(raw.planets['1'].name).toBe('New Planet');
+    expect(raw.planets['1'].focus).toBe('shipResources');
+  });
+});
+
+describe('queueStarUpdate', () => {
+  beforeEach(() => {
+    localStorage.removeItem('mooo_pending_input');
+  });
+
+  it('stores a star update in localStorage', () => {
+    queueStarUpdate(1, 'name', 'New Star');
+    const raw = JSON.parse(localStorage.getItem('mooo_pending_input')!);
+    expect(raw.stars['1'].name).toBe('New Star');
+  });
+});
+
+describe('queueShipUpdate', () => {
+  beforeEach(() => {
+    localStorage.removeItem('mooo_pending_input');
+  });
+
+  it('stores a ship name update', () => {
+    queueShipUpdate(1, 'name', 'My Ship');
+    const raw = JSON.parse(localStorage.getItem('mooo_pending_input')!);
+    expect(raw.ships['1'].name).toBe('My Ship');
+  });
+
+  it('stores a ship boolean update', () => {
+    queueShipUpdate(1, 'is_retreating', true);
+    const raw = JSON.parse(localStorage.getItem('mooo_pending_input')!);
+    expect(raw.ships['1'].is_retreating).toBe(true);
+  });
+});
+
+describe('selectPlanet', () => {
+  beforeEach(() => {
+    localStorage.removeItem('mooo_selected_planets');
+  });
+
+  it('stores selected planet in localStorage', () => {
+    selectPlanet(1, 5);
+    const raw = JSON.parse(localStorage.getItem('mooo_selected_planets')!);
+    expect(raw[1]).toBe(5);
+  });
+
+  it('overwrites previous selection for same star', () => {
+    selectPlanet(1, 5);
+    selectPlanet(1, 7);
+    const raw = JSON.parse(localStorage.getItem('mooo_selected_planets')!);
+    expect(raw[1]).toBe(7);
+  });
+
+  it('keeps different stars separate', () => {
+    selectPlanet(1, 5);
+    selectPlanet(2, 10);
+    const raw = JSON.parse(localStorage.getItem('mooo_selected_planets')!);
+    expect(raw[1]).toBe(5);
+    expect(raw[2]).toBe(10);
+  });
+});
+
+describe('getSelectedPlanetForStar', () => {
+  beforeEach(() => {
+    localStorage.removeItem('mooo_selected_planets');
+  });
+
+  it('returns null when nothing stored', () => {
+    expect(getSelectedPlanetForStar(1)).toBeNull();
+  });
+
+  it('returns stored planet id', () => {
+    selectPlanet(1, 5);
+    expect(getSelectedPlanetForStar(1)).toBe(5);
+  });
+
+  it('returns null for different star', () => {
+    selectPlanet(1, 5);
+    expect(getSelectedPlanetForStar(2)).toBeNull();
   });
 });

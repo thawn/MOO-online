@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { designHasColonyBase, designColonyPodPop, designColonyBasePop, designColonyShipPopDeduction } from '../shipComponents.js';
-import type { ShipDesign, ShipComponent, ComponentEffects } from '../../types/ship.js';
+import { designHasColonyBase, designHasFTL, designColonyPodPop, designColonyBasePop, designColonyShipPopDeduction, computeShipHP, computeShipAttack, hullRank, hullAtLeast, validateShipDesign } from '../shipComponents.js';
+import type { ShipDesign, ShipComponent, ComponentEffects, ShipHullSize } from '../../types/ship.js';
 
 function makeDesign(components: string[]): ShipDesign {
   return {
@@ -17,6 +17,14 @@ const componentConfigs: ShipComponent[] = [
   { id: 1, name: 'colony_pod', slot_cost: 2, production_cost: 30, min_hull_size: 'tiny', effects: { transport_pop: 0.1 } as ComponentEffects, tech_id: null },
   { id: 2, name: 'colony_base', slot_cost: 4, production_cost: 150, min_hull_size: 'small', effects: { colonize: true, pop: 0.1, factories: 0.2 } as ComponentEffects, tech_id: null },
   { id: 3, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true } as ComponentEffects, tech_id: null },
+  { id: 4, name: 'armor', slot_cost: 1, production_cost: 20, min_hull_size: 'small', effects: { hp_bonus: 10 } as ComponentEffects, tech_id: null },
+  { id: 5, name: 'weapon_laser', slot_cost: 1, production_cost: 25, min_hull_size: 'tiny', effects: { attack: 5 } as ComponentEffects, tech_id: null },
+];
+
+const hullConfigs: ShipHullSize[] = [
+  { id: 1, name: 'tiny', slots: 2, base_cost: 15, base_hp: 10 },
+  { id: 2, name: 'small', slots: 4, base_cost: 30, base_hp: 30 },
+  { id: 3, name: 'medium', slots: 8, base_cost: 80, base_hp: 80 },
 ];
 
 describe('designHasColonyBase', () => {
@@ -102,5 +110,101 @@ describe('designColonyShipPopDeduction', () => {
       componentConfigs,
       16,
     )).toBeCloseTo(4.8); // 0.3 * 16
+  });
+});
+
+describe('designHasFTL', () => {
+  it('returns true when design has ftl_drive', () => {
+    expect(designHasFTL(makeDesign(['ftl_drive']))).toBe(true);
+  });
+
+  it('returns false when design lacks ftl_drive', () => {
+    expect(designHasFTL(makeDesign(['weapon_laser']))).toBe(false);
+  });
+
+  it('returns true with multiple components including ftl', () => {
+    expect(designHasFTL(makeDesign(['ftl_drive', 'weapon_laser']))).toBe(true);
+  });
+});
+
+describe('computeShipHP', () => {
+  it('returns base hull HP with no armor', () => {
+    expect(computeShipHP('medium', ['ftl_drive'], hullConfigs, componentConfigs)).toBe(80);
+  });
+
+  it('adds armor hp_bonus to base', () => {
+    expect(computeShipHP('medium', ['ftl_drive', 'armor'], hullConfigs, componentConfigs)).toBe(90);
+  });
+
+  it('returns 0 for unknown hull', () => {
+    expect(computeShipHP('unknown', ['ftl_drive'], hullConfigs, componentConfigs)).toBe(0);
+  });
+});
+
+describe('computeShipAttack', () => {
+  it('returns 0 with no weapons', () => {
+    expect(computeShipAttack(['ftl_drive'], componentConfigs)).toBe(0);
+  });
+
+  it('sums attack from weapons', () => {
+    expect(computeShipAttack(['weapon_laser'], componentConfigs)).toBe(5);
+  });
+
+  it('sums multiple weapons', () => {
+    expect(computeShipAttack(['weapon_laser', 'weapon_laser'], componentConfigs)).toBe(10);
+  });
+});
+
+describe('hullRank', () => {
+  it('returns correct rank for known hulls', () => {
+    expect(hullRank('tiny')).toBe(0);
+    expect(hullRank('small')).toBe(1);
+    expect(hullRank('medium')).toBe(2);
+  });
+
+  it('returns -1 for unknown hull', () => {
+    expect(hullRank('nonexistent')).toBe(-1);
+  });
+});
+
+describe('hullAtLeast', () => {
+  it('returns true for equal hulls', () => {
+    expect(hullAtLeast('medium', 'medium')).toBe(true);
+  });
+
+  it('returns true for larger hull', () => {
+    expect(hullAtLeast('medium', 'small')).toBe(true);
+  });
+
+  it('returns false for smaller hull', () => {
+    expect(hullAtLeast('small', 'medium')).toBe(false);
+  });
+});
+
+describe('validateShipDesign', () => {
+  it('validates a correct design', () => {
+    const result = validateShipDesign('medium', ['ftl_drive'], hullConfigs, componentConfigs);
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('rejects unknown hull', () => {
+    const result = validateShipDesign('nonexistent', ['ftl_drive'], hullConfigs, componentConfigs);
+    expect(result.valid).toBe(false);
+  });
+
+  it('rejects unknown component', () => {
+    const result = validateShipDesign('medium', ['nonexistent'], hullConfigs, componentConfigs);
+    expect(result.valid).toBe(false);
+  });
+
+  it('rejects component exceeding slot capacity', () => {
+    const result = validateShipDesign('tiny', ['ftl_drive', 'colony_base'], hullConfigs, componentConfigs);
+    expect(result.valid).toBe(false);
+  });
+
+  it('rejects component below min hull size', () => {
+    const result = validateShipDesign('tiny', ['colony_base'], hullConfigs, componentConfigs);
+    expect(result.valid).toBe(false);
   });
 });

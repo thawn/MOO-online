@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePlanetStats, calculateResearchOutput, computeMinEcoPct } from '../planetStats.js';
+import { calculatePlanetStats, calculateResearchOutput, computeMinEcoPct, effectiveMaxPop } from '../planetStats.js';
 import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet, player } from './fixtures.js';
 
 describe('calculatePlanetStats', () => {
@@ -288,5 +288,19 @@ describe('computeMinEcoPct', () => {
     // industry=0 → clean_eco_cost=0 → minEcoPct=0
     const stats = calculatePlanetStats(planet({ industry: 0 }), BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     expect(computeMinEcoPct(stats)).toBe(0);
+  });
+});
+
+describe('effectiveMaxPop', () => {
+  it('returns max_pop when pollution is 0', () => {
+    expect(effectiveMaxPop(planet({ max_pop: 10, pollution: 0 }))).toBe(10);
+  });
+
+  it('reduces max_pop by pollution/10', () => {
+    expect(effectiveMaxPop(planet({ max_pop: 10, pollution: 20 }))).toBe(8);
+  });
+
+  it('respects 0.1 floor', () => {
+    expect(effectiveMaxPop(planet({ max_pop: 5, pollution: 100 }))).toBe(0.1);
   });
 });
