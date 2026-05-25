@@ -13,6 +13,7 @@ import type {
   RemoveBuildQueueItemRequest,
   RemoveBuildQueueItemResponse,
   ReorderBuildQueueRequest,
+  GameSnapshot,
   ReorderBuildQueueResponse,
   CancelShipTransitRequest,
   CancelShipTransitResponse,
@@ -108,5 +109,9 @@ export const api = {
 
   storeResearch(data: StoreResearchRequest): Promise<StoreResearchResponse> {
     return post('/store_research', data);
+  },
+
+  importGame(snapshot: GameSnapshot): Promise<{ ok: boolean }> {
+    return post('/import_game', snapshot);
   },
 };

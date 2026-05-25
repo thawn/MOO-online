@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { extractMetrics, generateChart } from './fixtures/chartHelpers.js';
 import type { MetricsRecord, SeriesPoint } from './fixtures/chartHelpers.js';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 const API = 'http://localhost:3000';
 const NUM_TURNS = 200;
@@ -8,7 +10,6 @@ const NUM_PLAYERS = 2;
 const NUM_STARS = 50;
 
 test.describe('AI vs AI 200-turn simulation', () => {
-  // This test takes a while — 200 turns with API calls per turn.
   test.setTimeout(120_000);
 
   test('both AI players expand and develop over 200 turns', async ({ request, page }) => {
@@ -22,53 +23,58 @@ test.describe('AI vs AI 200-turn simulation', () => {
     });
     expect(galaxyResp.status()).toBe(200);
 
-    // Give AI a few starting turns so both have initial ships
     const p1Metrics: MetricsRecord[] = [];
     const p2Metrics: MetricsRecord[] = [];
+    const replaySnapshots: any[] = [];
+
+    // Capture initial state
+    const initialSnapshot = await request.get(`${API}/api/export_game`).then(r => r.json());
+    replaySnapshots.push(initialSnapshot);
 
     // ── Run 200 turns ──
     for (let turn = 1; turn <= NUM_TURNS; turn++) {
-      // Alternate currentPlayer so each AI gets to act as "opponent"
       const currentPlayer = turn % 2 === 0 ? 2 : 1;
 
       await request.post(`${API}/api/next_turn`, {
         data: { currentPlayer },
       });
 
-      // Fetch state for both players
-      const [gs1, gs2] = await Promise.all([
+      // Fetch state for both players and export snapshot
+      const [gs1, gs2, snapshot] = await Promise.all([
         request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then(r => r.json()),
         request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then(r => r.json()),
+        request.get(`${API}/api/export_game`).then(r => r.json()),
       ]);
 
       p1Metrics.push(extractMetrics(gs1, turn));
       p2Metrics.push(extractMetrics(gs2, turn));
+      replaySnapshots.push(snapshot);
     }
 
     // ── Assertions ──
     const lastP1 = p1Metrics[NUM_TURNS - 1];
     const lastP2 = p2Metrics[NUM_TURNS - 1];
 
-    // Both players should have grown population beyond initial homeworld
     expect(lastP1.population).toBeGreaterThan(2);
     expect(lastP2.population).toBeGreaterThan(2);
-
-    // Both should have researched at least one tech
     expect(lastP1.techsResearched).toBeGreaterThanOrEqual(1);
     expect(lastP2.techsResearched).toBeGreaterThanOrEqual(1);
-
-    // Both should have some GDP
     expect(lastP1.gdp).toBeGreaterThan(0);
     expect(lastP2.gdp).toBeGreaterThan(0);
 
-    // By turn 200 at least one player should have expanded beyond homeworld
-    // (This is a soft assertion — galaxy layout is random so it might not happen)
-    const p1Expanded = lastP1.ownedPlanets > 1;
-    const p2Expanded = lastP2.ownedPlanets > 1;
-    // Log but don't hard-fail on expansion (random galaxy might be very spread out)
     console.log(`Turn ${NUM_TURNS} results:`);
     console.log(`  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`);
     console.log(`  P2: pop=${lastP2.population} gdp=${lastP2.gdp} planets=${lastP2.ownedPlanets} ships=${lastP2.totalShips} techs=${lastP2.techsResearched} explored=${lastP2.exploredStars}`);
+
+    // ── Save replay file ──
+    try {
+      const replayDir = 'test-results';
+      const replayPath = join(replayDir, 'ai-vs-ai.replay.json');
+      writeFileSync(replayPath, JSON.stringify(replaySnapshots, null, 0));
+      console.log(`Saved replay: ${replayPath}`);
+    } catch (err) {
+      console.error('Failed to save replay file:', err);
+    }
 
     // ── Generate charts ──
     const chartDir = 'test-results';
