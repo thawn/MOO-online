@@ -32,7 +32,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -417,6 +417,58 @@ import ResearchModal from './lib/ResearchModal.svelte';
     colonyShipAtStar
   );
 
+  /** Colony pod ships at the selected star owned by the current player. */
+  const colonyPodShipsAtStar = $derived((() => {
+    if (selectedStar === null) return [];
+    const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+    const designIds = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
+    return $ownShips.filter((s) => {
+      if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
+      const shipStarId = s.location_type === 'planet'
+        ? planetsById.get(s.location_id)?.star_id ?? null
+        : s.location_id;
+      if (shipStarId !== selectedStar) return false;
+      const design = designIds.get(s.design_id);
+      return !!design && designColonyPodPop(design, $gameConfig.shipComponents) > 0;
+    });
+  })());
+
+  /** Number of colony pods to land — per owned planet (planet id → count). */
+  let landPodCounts = $state<Record<number, number>>({});
+
+  /** Initialise/clamp pod count selection when colony pod availability or planets changes. */
+  $effect(() => {
+    const max = colonyPodShipsAtStar.length;
+    const current = untrack(() => landPodCounts);
+    const next: Record<number, number> = {};
+    if (selectedStar !== null) {
+      const owned = starPlanets.filter((p) => p.owner_id === $currentPlayerId);
+      for (const p of owned) {
+        const existing = current[p.id] ?? 1;
+        next[p.id] = Math.min(Math.max(1, existing), max > 0 ? max : 1);
+      }
+    }
+    landPodCounts = next;
+  });
+
+  /** Handle landing colonists from pod ships onto an owned planet. */
+  async function handleLandColonists(planetId: number) {
+    const count = landPodCounts[planetId] ?? 1;
+    const shipIds = colonyPodShipsAtStar.slice(0, count).map((s) => s.id);
+    if (shipIds.length === 0) return;
+    loading = true;
+    error = '';
+    try {
+      await api.landColonists({ currentPlayer: $currentPlayerId, planet_id: planetId, ship_ids: shipIds });
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
   /** Live research output incorporating local slider overrides */
   const liveResearchPerTurn = $derived(
     (() => {
@@ -586,6 +638,36 @@ import ResearchModal from './lib/ResearchModal.svelte';
                         <span class="mini-stat" title="Terraforming in progress">🌱</span>
                       {/if}
                     </div>
+                    {#if p.owner_id === $currentPlayerId && colonyPodShipsAtStar.length > 0}
+                      <div class="land-inline-row">
+                        {#if colonyPodShipsAtStar.length > 1}
+                          <input
+                            type="number"
+                            class="land-count-input"
+                            min="1"
+                            max={colonyPodShipsAtStar.length}
+                            value={landPodCounts[p.id] ?? 1}
+                            onclick={(e) => e.stopPropagation()}
+                            oninput={(e) => {
+                              const v = Math.min(
+                                colonyPodShipsAtStar.length,
+                                Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
+                              );
+                              landPodCounts = { ...landPodCounts, [p.id]: v };
+                            }}
+                            disabled={loading}
+                            title={`Pods to land on ${p.name ?? ''}`}
+                          />
+                          <span class="land-count-label">pod{(landPodCounts[p.id] ?? 1) > 1 ? 's' : ''}</span>
+                        {/if}
+                        <button
+                          class="land-btn"
+                          onclick={(e) => { e.stopPropagation(); handleLandColonists(p.id); }}
+                          disabled={loading}
+                          title={`Land colonists from ${colonyPodShipsAtStar.length} colony pod${colonyPodShipsAtStar.length > 1 ? 's' : ''} onto ${p.name ?? ''}`}
+                        >Land</button>
+                      </div>
+                    {/if}
                   </div>
                 </div>
                 {#if isActive}
@@ -1041,6 +1123,56 @@ import ResearchModal from './lib/ResearchModal.svelte';
 
   .mini-stat.warn {
     color: #f85149;
+  }
+
+  .land-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+  }
+
+  .land-count-input {
+    width: 2.5rem;
+    background: #010409;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.1rem 0.2rem;
+    font-family: monospace;
+    font-size: 0.7rem;
+    text-align: center;
+  }
+
+  .land-count-input:disabled {
+    opacity: 0.5;
+  }
+
+  .land-count-label {
+    font-size: 0.7rem;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+
+  .land-btn {
+    background: #1a2e3a;
+    border: 1px solid #1f6feb;
+    border-radius: 3px;
+    color: #79c0ff;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.7rem;
+    padding: 0.15rem 0.4rem;
+    white-space: nowrap;
+  }
+
+  .land-btn:hover:not(:disabled) {
+    background: #1f3d5a;
+  }
+
+  .land-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .planet-detail {
