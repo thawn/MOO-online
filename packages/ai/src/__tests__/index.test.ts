@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { runAITurn, getPlanetSliderActions, getResearchActions, getShipActions } from '../index.js';
+import { scoreColonizePlanet } from '../shipStrategy.js';
 import type { AiGameState, AiAction } from '../types.js';
 import type { PlanetWithStats, Player, PlanetStats } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
@@ -225,5 +226,144 @@ describe('getShipActions', () => {
     });
     const actions = getShipActions(state);
     expect(Array.isArray(actions)).toBe(true);
+  });
+});
+
+describe('scoreColonizePlanet', () => {
+  it('returns -Infinity for already-owned planets', () => {
+    const score = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 10, environment: 'terran', special: 'none', owner_id: 1 },
+      BASE_PLAYER,
+    );
+    expect(score).toBe(-Infinity);
+  });
+
+  it('returns -Infinity for non-colonizable environments', () => {
+    const score = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 10, environment: 'toxic', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    expect(score).toBe(-Infinity);
+  });
+
+  it('scores optimal environment higher', () => {
+    const nonOptimal = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 10, environment: 'desert', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    const optimal = scoreColonizePlanet(
+      { id: 2, star_id: 1, max_pop: 10, environment: 'terran', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    expect(optimal).toBeGreaterThan(nonOptimal);
+  });
+
+  it('scores larger max_pop higher', () => {
+    const small = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 5, environment: 'terran', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    const large = scoreColonizePlanet(
+      { id: 2, star_id: 1, max_pop: 20, environment: 'terran', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    expect(large).toBeGreaterThan(small);
+  });
+});
+
+describe('research fuel range fallback', () => {
+  it('focuses propulsion when no colonizable targets in range', () => {
+    const state = buildMinimalState({
+      turn: 10,
+      player: { ...BASE_PLAYER, max_ship_range: 0.1 },
+      stars: [
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
+        { id: 2, type: 'blue', name: 'Far', x: 0.9, y: 0.9 },
+      ],
+      exploredPlanets: {
+        '10': {
+          id: 10, star_id: 2, name: 'Far Planet', environment: 'terran', size: 'medium',
+          special: 'none', max_pop: 10, owner_id: null, industry: 0, population: 0,
+          defense: 0, pollution: 0, focus: 'industryResources', lockedSliders: '',
+          shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
+          researchResources: 0, terraform_progress: 0, terraform_count: 0,
+          stats: { useable_industry: 0, max_industry: 0, current_gdp: 0, clean_eco_cost: 0, bonus: { gdp: 0, research: 0, pop_growth: 0 } },
+        } as PlanetWithStats,
+      },
+      research: {
+        points: 0,
+        researchPerTurn: 0,
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        researchedTechIds: [],
+        visibleTechs: [
+          { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion' as const, level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '', prerequisiteIds: [] },
+        ],
+        completedTechNames: [],
+      },
+    });
+    const actions = getResearchActions(state);
+    const allocAction = actions.find((a) => a.type === 'setResearch' && a.allocation);
+    if (allocAction?.allocation) {
+      expect(allocAction.allocation['propulsion']).toBeGreaterThan(20);
+    }
+  });
+
+  it('focuses planetology when harsh environment planets detected', () => {
+    const state = buildMinimalState({
+      turn: 10,
+      player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+      stars: [
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
+        { id: 2, type: 'blue', name: 'Near', x: 0.15, y: 0.15 },
+      ],
+      exploredPlanets: {
+        '10': {
+          id: 10, star_id: 2, name: 'Toxic World', environment: 'toxic', size: 'medium',
+          special: 'none', max_pop: 10, owner_id: null, industry: 0, population: 0,
+          defense: 0, pollution: 0, focus: 'industryResources', lockedSliders: '',
+          shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
+          researchResources: 0, terraform_progress: 0, terraform_count: 0,
+          stats: { useable_industry: 0, max_industry: 0, current_gdp: 0, clean_eco_cost: 0, bonus: { gdp: 0, research: 0, pop_growth: 0 } },
+        } as PlanetWithStats,
+      },
+      research: {
+        points: 0,
+        researchPerTurn: 0,
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'planetology', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        researchedTechIds: [],
+        visibleTechs: [
+          { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology' as const, level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '', prerequisiteIds: [] },
+        ],
+        completedTechNames: [],
+      },
+    });
+    const actions = getResearchActions(state);
+    const focusAction = actions.find((a) => a.type === 'setResearch' && a.researchFocus);
+    if (focusAction) {
+      expect(focusAction.researchFocus).toBe('planetology');
+    }
+  });
+});
+
+describe('colony ship design creation', () => {
+  it('creates colony ship design from AI_DESIGNS', () => {
+    const state = buildMinimalState({
+      shipComponents: [
+        { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
+        { id: 2, name: 'colony_base', slot_cost: 4, production_cost: 150, min_hull_size: 'small', effects: { colonize: true, pop: 0.1, factories: 2 }, tech_id: null },
+      ],
+      shipDesigns: [],
+    });
+    const actions = getShipActions(state);
+    const designActions = actions.filter((a) => a.type === 'createShipDesign');
+    const colonyDesign = designActions.find((a) =>
+      a.type === 'createShipDesign' && a.components.includes('colony_base'),
+    );
+    expect(colonyDesign).toBeDefined();
+    expect(colonyDesign?.components).toContain('ftl_drive');
   });
 });

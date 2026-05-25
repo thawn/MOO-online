@@ -1,4 +1,5 @@
 import type { Ship, ShipComponent } from '@mooo/shared';
+import { isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, BuildShipAction, MoveShipAction, ColonizeAction, LandColonistsAction, CreateShipDesignAction } from './types.js';
 import {
   getStarsById,
@@ -6,9 +7,10 @@ import {
   getAdjacentStars,
   getBuildQueueForStar,
   designExists,
-  getShipsAtStar,
   getTransitShips,
   starDistance,
+  getHomeworldStarId,
+  getReachableStarIds,
 } from './scoring.js';
 
 interface AiShipDesign {
@@ -20,9 +22,13 @@ interface AiShipDesign {
 /** Default ship designs the AI should create */
 const AI_DESIGNS: AiShipDesign[] = [
   { name: 'AI Scout', hullSize: 'tiny', components: ['ftl_drive'] },
+  { name: 'AI Colony Ship', hullSize: 'small', components: ['ftl_drive', 'colony_base'] },
   { name: 'AI Fighter', hullSize: 'small', components: ['ftl_drive', 'weapon_laser'] },
-  { name: 'AI Transport', hullSize: 'tiny', components: ['ftl_drive', 'colony_pod'] },
+  { name: 'AI Transport', hullSize: 'small', components: ['ftl_drive', 'colony_pod'] },
 ];
+
+/** GDP target for homeworld before expanding */
+const HOMELAND_GDP_TARGET = 76;
 
 /** Check if a component requires a tech that the player hasn't researched */
 function canBuildDesign(
@@ -62,8 +68,9 @@ export function getCreateDesignActions(state: AiGameState): CreateShipDesignActi
 
 /**
  * Score a planet for colonization. Higher = more desirable.
+ * Returns -Infinity for non-colonizable environments.
  */
-function scoreColonizePlanet(
+export function scoreColonizePlanet(
   planet: {
     id: number;
     star_id: number;
@@ -75,6 +82,7 @@ function scoreColonizePlanet(
   player: AiGameState['player'],
 ): number {
   if (planet.owner_id !== null) return -Infinity;
+  if (!isEnvironmentColonizable(planet.environment, player)) return -Infinity;
 
   let score = 0;
   score += planet.max_pop * 2;
@@ -93,6 +101,23 @@ function scoreColonizePlanet(
   return score;
 }
 
+/** Gather all scored colonizable targets across explored planets */
+function getColonizableTargets(
+  state: AiGameState,
+): Array<{ planetId: number; starId: number; score: number }> {
+  const targets: Array<{ planetId: number; starId: number; score: number }> = [];
+
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    const s = scoreColonizePlanet(planet, state.player);
+    if (s > -Infinity && s > 0) {
+      targets.push({ planetId: planet.id, starId: planet.star_id, score: s });
+    }
+  }
+
+  targets.sort((a, b) => b.score - a.score);
+  return targets;
+}
+
 /**
  * Determine ship movement actions for the AI.
  */
@@ -101,18 +126,103 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   const starsById = getStarsById(state);
   const ownedStarIds = getOwnedStarIds(state);
   const maxRange = state.player.max_ship_range;
+  const reachableStarIds = getReachableStarIds(state);
 
   // Track which ships have been assigned a task
   const usedShipIds = new Set<number>();
 
-  // 1. Colony ships: send to best uncolonized planet
+  // Get colonizable targets for colony ships
+  const targets = getColonizableTargets(state);
+
+  // 1. Colony ships: send to star with best colonizable planet in reachable area
   const colonyShips = state.ships.filter((s) => {
-    if (usedShipIds.has(s.id)) return false;
+    if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
     const design = s.design as { components: string[] } | undefined;
     return design?.components.includes('colony_base');
   });
 
   for (const ship of colonyShips) {
+    const shipStarId = ship.location_type === 'star'
+      ? ship.location_id
+      : ship.location_type === 'planet'
+        ? starsById.get(ship.location_id)?.id
+        : null;
+    if (!shipStarId) continue;
+
+    // Find best target in a reachable star, excluding already-owned stars
+    const bestTarget = targets.find((t) =>
+      reachableStarIds.has(t.starId) && !ownedStarIds.has(t.starId),
+    );
+    if (bestTarget) {
+      // If same star, move to planet; else move to star
+      if (bestTarget.starId === shipStarId) {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destPlanetId: bestTarget.planetId,
+        });
+      } else {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destStarId: bestTarget.starId,
+        });
+      }
+      usedShipIds.add(ship.id);
+    }
+  }
+
+  // 2. Colonist transports: send to homeworld star if there are low-pop planets there
+  const transportShips = state.ships.filter((s) => {
+    if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+    const design = s.design as { components: string[] } | undefined;
+    return design?.components.includes('colony_pod');
+  });
+
+  const homeworldStarId = getHomeworldStarId(state);
+  if (homeworldStarId) {
+    const lowPopOwnedPlanets = Object.values(state.planets).filter(
+      (p) => p.star_id === homeworldStarId && p.owner_id === state.player.id && p.population < 1,
+    );
+
+    for (const ship of transportShips) {
+      if (lowPopOwnedPlanets.length === 0) break;
+      const shipStarId = ship.location_type === 'star'
+        ? ship.location_id
+        : null;
+
+      if (shipStarId && shipStarId !== homeworldStarId && reachableStarIds.has(homeworldStarId)) {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destStarId: homeworldStarId,
+        });
+        usedShipIds.add(ship.id);
+      } else if (shipStarId === homeworldStarId) {
+        usedShipIds.add(ship.id);
+      }
+    }
+  }
+
+  // 3. Scouts: send to explore reachable unexplored stars
+  const scouts = state.ships.filter((s) => {
+    if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+    const design = s.design as { components: string[] } | undefined;
+    return design?.components.includes('ftl_drive') &&
+           !design?.components.includes('colony_base') &&
+           !design?.components.includes('colony_pod');
+  });
+
+  // Build set of explored star IDs
+  const exploredStarIds = new Set<number>();
+  for (const [, planet] of Object.entries(state.planets)) {
+    exploredStarIds.add(planet.star_id);
+  }
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    exploredStarIds.add(planet.star_id);
+  }
+
+  for (const ship of scouts) {
     const currentStarId = ship.location_type === 'star'
       ? ship.location_id
       : ship.location_type === 'planet'
@@ -123,61 +233,15 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
     const currentStar = starsById.get(currentStarId);
     if (!currentStar) continue;
 
-    // Find adjacent unexplored stars or stars with uncolonized planets
-    const adjacent = getAdjacentStars(currentStar, state.stars, maxRange);
-    for (const adjStar of adjacent) {
-      // Check for uncolonized planets at this star
-      for (const [planetStrId, planet] of Object.entries(state.exploredPlanets)) {
-        if (planet.star_id === adjStar.id && planet.owner_id === null) {
-          const score = scoreColonizePlanet(planet, state.player);
-          if (score > 0) {
-            actions.push({
-              type: 'moveShip',
-              shipId: ship.id,
-              destStarId: adjStar.id,
-            });
-            usedShipIds.add(ship.id);
-            break;
-          }
-        }
-      }
-    }
-    if (usedShipIds.has(ship.id)) continue;
-  }
+    // Find nearest unexplored star that's reachable
+    const unexploredReachable = state.stars.filter(
+      (s) => !exploredStarIds.has(s.id) && reachableStarIds.has(s.id),
+    );
 
-  // 2. Scouts: send to explore adjacent unexplored stars
-  const scouts = state.ships.filter((s) => {
-    if (usedShipIds.has(s.id)) return false;
-    const design = s.design as { components: string[] } | undefined;
-    return design?.components.includes('ftl_drive') &&
-           !design?.components.includes('colony_base') &&
-           !design?.components.includes('colony_pod');
-  });
-
-  for (const ship of scouts) {
-    const currentStarId = ship.location_type === 'star'
-      ? ship.location_id
-      : null;
-    if (!currentStarId) continue;
-
-    const currentStar = starsById.get(currentStarId);
-    if (!currentStar) continue;
-
-    const exploredStarIds = new Set<number>();
-    for (const [, planet] of Object.entries(state.planets)) {
-      exploredStarIds.add(planet.star_id);
-    }
-    for (const [, planet] of Object.entries(state.exploredPlanets)) {
-      exploredStarIds.add(planet.star_id);
-    }
-
-    const adjacent = getAdjacentStars(currentStar, state.stars, maxRange);
-    const unexplored = adjacent.filter((s) => !exploredStarIds.has(s.id));
-
-    if (unexplored.length > 0) {
-      let bestDest = unexplored[0];
+    if (unexploredReachable.length > 0) {
+      let bestDest = unexploredReachable[0];
       let bestScore = -Infinity;
-      for (const star of unexplored) {
+      for (const star of unexploredReachable) {
         const dist = starDistance(currentStar, star);
         const score = -dist;
         if (score > bestScore) {
@@ -194,60 +258,38 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
     }
   }
 
-  // 3. Fighters: move toward nearest detected enemy if present
-  if (state.detectedEnemyShips.length > 0) {
-    const fighters = state.ships.filter((s) => {
-      if (usedShipIds.has(s.id)) return false;
-      const design = s.design as { components: string[] } | undefined;
-      return design?.components.includes('weapon_laser');
-    });
-
-    for (const ship of fighters) {
-      const currentStarId = ship.location_type === 'star'
-        ? ship.location_id
-        : null;
-      if (!currentStarId) continue;
-
-      const currentStar = starsById.get(currentStarId);
-      if (!currentStar) continue;
-
-      let bestEnemyStarId: number | null = null;
-      let bestDist = Infinity;
-      for (const enemy of state.detectedEnemyShips) {
-        if (enemy.location_type === 'star') {
-          const enemyStar = starsById.get(enemy.location_id);
-          if (enemyStar && currentStar) {
-            const dist = starDistance(currentStar, enemyStar);
-            if (dist < bestDist && dist <= maxRange) {
-              bestDist = dist;
-              bestEnemyStarId = enemyStar.id;
-            }
-          }
-        }
-      }
-
-      if (bestEnemyStarId) {
-        actions.push({
-          type: 'moveShip',
-          shipId: ship.id,
-          destStarId: bestEnemyStarId,
-        });
-        usedShipIds.add(ship.id);
-      }
-    }
-  }
-
   return actions;
 }
 
 /**
- * Determine ship build actions.
+ * Get all colonizable planets in a given star system.
+ */
+function getColonizablePlanetsAtStar(
+  state: AiGameState,
+  starId: number,
+): Array<{ id: number; max_pop: number }> {
+  const result: Array<{ id: number; max_pop: number }> = [];
+
+  // Check exploredPlanets (unowned planets)
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    if (planet.star_id === starId && planet.owner_id === null) {
+      if (isEnvironmentColonizable(planet.environment, state.player)) {
+        result.push({ id: planet.id, max_pop: planet.max_pop });
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Determine ship build actions based on expansion phase.
  */
 export function getBuildActions(state: AiGameState): BuildShipAction[] {
   const actions: BuildShipAction[] = [];
   const ownedStarIds = getOwnedStarIds(state);
   const turn = state.turn;
-  const threatLevel = state.detectedEnemyShips.length > 0;
+  const homeworldStarId = getHomeworldStarId(state);
+  const reachableStarIds = getReachableStarIds(state);
 
   // Find available designs
   const availableDesigns = state.shipDesigns.filter((d) => {
@@ -255,7 +297,6 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     return true;
   });
 
-  // Score designs by purpose
   const colonyDesigns = availableDesigns.filter((d) =>
     d.components.some((c) => c === 'colony_base'),
   );
@@ -270,17 +311,9 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   const transportDesigns = availableDesigns.filter((d) =>
     d.components.some((c) => c === 'colony_pod'),
   );
-
-  // Decision logic based on game state
-  const ownedCount = Object.values(state.planets).filter(
-    (p) => p.owner_id === state.player.id,
-  ).length;
-
-  const exploredCount = new Set<number>();
-  for (const [, p] of Object.entries(state.planets)) exploredCount.add(p.star_id);
-  for (const [, p] of Object.entries(state.exploredPlanets)) exploredCount.add(p.star_id);
-
-  const unexploredStarCount = state.stars.length - exploredCount.size + ownedCount;
+  const colonyBaseDesign = availableDesigns.find((d) =>
+    d.components.some((c) => c === 'colony_base') && !d.components.some((c) => c === 'ftl_drive'),
+  );
 
   // Limit: max 2 items in queue per star
   const maxQueueItems = 2;
@@ -289,44 +322,158 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     buildAtStar.set(starId, getBuildQueueForStar(state, starId).length);
   }
 
-  // Colony ships: build if we have uncolonized planets and available colony ships are low
+  // Compute total homeworld GDP
+  let homeworldGDP = 0;
+  if (homeworldStarId) {
+    for (const [, p] of Object.entries(state.planets)) {
+      if (p.star_id === homeworldStarId && p.owner_id === state.player.id) {
+        homeworldGDP += p.stats.current_gdp;
+      }
+    }
+  }
+
+  // Count active colony ships (at star or planet, not in transit)
   const activeColonyShips = state.ships.filter((s) =>
     (s.design as { components: string[] } | undefined)?.components.includes('colony_base') &&
     s.location_type !== 'transit',
   ).length;
 
-  const uncolonizedStars = new Set<number>();
-  for (const [, p] of Object.entries(state.exploredPlanets)) {
-    if (p.owner_id === null) uncolonizedStars.add(p.star_id);
+  // Count ships in build queue for colony designs
+  let queuedColonyShips = 0;
+  for (const [, queue] of Object.entries(state.shipBuildQueues)) {
+    for (const item of queue) {
+      if (colonyDesigns.some((d) => d.id === item.design_id)) {
+        queuedColonyShips++;
+      }
+    }
   }
 
-  if (uncolonizedStars.size > 0 && activeColonyShips < uncolonizedStars.size) {
+  // Get colonizable planets in home star system
+  let colonizableHomePlanets: Array<{ id: number; max_pop: number }> = [];
+  if (homeworldStarId) {
+    colonizableHomePlanets = getColonizablePlanetsAtStar(state, homeworldStarId);
+  }
+
+  // Count reachable colonizable targets (excluding home star)
+  const reachableTargets = getColonizableTargets(state).filter(
+    (t) => reachableStarIds.has(t.starId) && t.starId !== homeworldStarId,
+  );
+
+  // ── Phase 1: Build colony bases for home star colonizable planets ──
+  if (homeworldStarId && homeworldGDP < HOMELAND_GDP_TARGET) {
+    const neededColonyBases = colonizableHomePlanets.length;
+    const activeColonyBases = state.ships.filter((s) => {
+      const design = s.design as { components: string[] } | undefined;
+      return design?.components.includes('colony_base') &&
+             !design?.components.includes('ftl_drive') &&
+             s.location_type !== 'transit';
+    }).length;
+
+    const toBuild = neededColonyBases - activeColonyBases;
+    if (toBuild > 0 && colonyBaseDesign) {
+      for (let i = 0; i < toBuild; i++) {
+        if (buildAtStar.get(homeworldStarId) ?? 0 >= maxQueueItems) {
+          // Try other owned stars in home system
+          const nextStar = [...ownedStarIds].find(
+            (sid) => (buildAtStar.get(sid) ?? 0) < maxQueueItems,
+          );
+          if (!nextStar) break;
+          actions.push({
+            type: 'buildShip',
+            starId: nextStar,
+            designId: colonyBaseDesign.id,
+          });
+          buildAtStar.set(nextStar, (buildAtStar.get(nextStar) ?? 0) + 1);
+        } else {
+          actions.push({
+            type: 'buildShip',
+            starId: homeworldStarId,
+            designId: colonyBaseDesign.id,
+          });
+          buildAtStar.set(homeworldStarId, (buildAtStar.get(homeworldStarId) ?? 0) + 1);
+        }
+      }
+    }
+  }
+
+  // ── Phase 2: Build colonist transports for low-pop home planets ──
+  const lowPopHomePlanets = Object.values(state.planets).filter(
+    (p) => p.star_id === homeworldStarId && p.owner_id === state.player.id && p.population < 1,
+  );
+
+  if (lowPopHomePlanets.length > 0) {
+    const transportDesign = transportDesigns[0];
+    if (transportDesign && homeworldStarId) {
+      const activeTransports = state.ships.filter((s) =>
+        (s.design as { components: string[] } | undefined)?.components.includes('colony_pod') &&
+        s.location_type !== 'transit',
+      ).length;
+
+      const toBuild = Math.max(0, lowPopHomePlanets.length - activeTransports);
+      for (let i = 0; i < toBuild; i++) {
+        if (buildAtStar.get(homeworldStarId) ?? 0 >= maxQueueItems) {
+          const nextStar = [...ownedStarIds].find(
+            (sid) => (buildAtStar.get(sid) ?? 0) < maxQueueItems,
+          );
+          if (!nextStar) break;
+          actions.push({
+            type: 'buildShip',
+            starId: nextStar,
+            designId: transportDesign.id,
+          });
+          buildAtStar.set(nextStar, (buildAtStar.get(nextStar) ?? 0) + 1);
+        } else {
+          actions.push({
+            type: 'buildShip',
+            starId: homeworldStarId,
+            designId: transportDesign.id,
+          });
+          buildAtStar.set(homeworldStarId, (buildAtStar.get(homeworldStarId) ?? 0) + 1);
+        }
+      }
+    }
+  }
+
+  // ── Phase 3: Build colony ships for external expansion ──
+  let totalColonyCapacity = activeColonyShips + queuedColonyShips;
+  const neededColonyShips = Math.max(reachableTargets.length, colonizableHomePlanets.length);
+  if (reachableTargets.length > 0 || (homeworldGDP >= HOMELAND_GDP_TARGET && colonizableHomePlanets.length > 0)) {
     const colonyDesign = colonyDesigns[0];
-    if (colonyDesign) {
+    if (colonyDesign && totalColonyCapacity < neededColonyShips) {
       for (const starId of ownedStarIds) {
-        if (buildAtStar.get(starId) ?? 0 >= maxQueueItems) continue;
+        if (totalColonyCapacity >= neededColonyShips) break;
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
         actions.push({
           type: 'buildShip',
           starId,
           designId: colonyDesign.id,
         });
         buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-        if (activeColonyShips + 1 >= uncolonizedStars.size) break;
+        totalColonyCapacity++;
       }
     }
   }
 
-  // Scouts: build early game if few scouts exist
-  if (turn < 10 && unexploredStarCount > 2) {
+  // ── Scouts: build early game if few scouts exist and unexplored stars reachable ──
+  const exploredStarIds = new Set<number>();
+  for (const [, p] of Object.entries(state.planets)) exploredStarIds.add(p.star_id);
+  for (const [, p] of Object.entries(state.exploredPlanets)) exploredStarIds.add(p.star_id);
+
+  const unexploredReachable = state.stars.filter(
+    (s) => !exploredStarIds.has(s.id) && reachableStarIds.has(s.id),
+  );
+
+  if (unexploredReachable.length > 0 && turn < 10) {
     const scoutDesign = scoutDesigns.find((d) => !d.components.some((c) => c.includes('weapon')));
     const activeScouts = state.ships.filter((s) =>
       (s.design as { components: string[] } | undefined)?.components.includes('ftl_drive') &&
-      !(s.design as { components: string[] } | undefined)?.components.some((c) => c.includes('weapon')),
+      !(s.design as { components: string[] } | undefined)?.components.some((c) => c.includes('weapon')) &&
+      s.location_type !== 'transit',
     ).length;
 
     if (scoutDesign && activeScouts < 2) {
       for (const starId of ownedStarIds) {
-        if (buildAtStar.get(starId) ?? 0 >= maxQueueItems) continue;
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
         actions.push({
           type: 'buildShip',
           starId,
@@ -338,41 +485,18 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     }
   }
 
-  // Warships: build if threatened
-  if (threatLevel) {
+  // ── Warships: build if threatened ──
+  if (state.detectedEnemyShips.length > 0) {
     const warDesign = warDesigns[0];
     if (warDesign) {
       for (const starId of ownedStarIds) {
-        if (buildAtStar.get(starId) ?? 0 >= maxQueueItems) continue;
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
         actions.push({
           type: 'buildShip',
           starId,
           designId: warDesign.id,
         });
         buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-      }
-    }
-  }
-
-  // Transports: build if we have planets with low pop
-  const lowPopPlanets = Object.values(state.planets).filter(
-    (p) => p.owner_id === state.player.id &&
-           p.stats.max_industry > 0 &&
-           p.population < 0.3 * (p.max_pop > 0 ? p.max_pop : p.stats.max_industry / 5),
-  );
-
-  if (lowPopPlanets.length > 0 || (turn > 10 && ownedCount > 2)) {
-    const transportDesign = transportDesigns[0];
-    if (transportDesign) {
-      for (const starId of ownedStarIds) {
-        if (buildAtStar.get(starId) ?? 0 >= maxQueueItems) continue;
-        actions.push({
-          type: 'buildShip',
-          starId,
-          designId: transportDesign.id,
-        });
-        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-        break;
       }
     }
   }
@@ -387,7 +511,7 @@ export function getColonizeActions(state: AiGameState): ColonizeAction[] {
   const actions: ColonizeAction[] = [];
   const starsById = getStarsById(state);
 
-  // Find colony ships at stars with uncolonized planets
+  // Find colony ships at stars or planets
   const colonyShips = state.ships.filter((s) => {
     const design = s.design as { components: string[] } | undefined;
     return design?.components.includes('colony_base') &&
@@ -402,7 +526,7 @@ export function getColonizeActions(state: AiGameState): ColonizeAction[] {
         : null;
     if (!shipStarId) continue;
 
-    // Find best uncolonized planet at this star
+    // Find best colonizable planet at this star
     let bestPlanetId: number | null = null;
     let bestScore = -Infinity;
 
