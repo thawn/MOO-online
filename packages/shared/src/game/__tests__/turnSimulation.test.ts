@@ -371,6 +371,52 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
       expect(result.focus).toBe('researchResources');
     });
 
+    it('advancing to gaia does not clear pollution — it persists through the normal eco cleanup flow', () => {
+      const p = planet({
+        environment: 'terran', population: 10, max_pop: 10,
+        ecoResources: 100, industry: 50, industryResources: 0, pollution: 15,
+        focus: 'ecoResources',
+        terraform_progress: 350, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'researchResources' };
+      const tfParams = {
+        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 350, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.environment).toBe('gaia');
+      // Pollution cleaned by surplus_eco (not zeroed by gaia advancement)
+      expect(result.pollution).toBeLessThan(15);
+    });
+
+    it('does not clear pollution when terraforming advances but not to gaia', () => {
+      const p = planet({
+        environment: 'barren', population: 6, max_pop: 6,
+        ecoResources: 100, industryResources: 0, pollution: 10,
+        terraform_progress: 350, terraform_count: 0,
+      });
+      const pl = { ...BASE_PLAYER, terraform_level: 2, empire_focus: 'researchResources' };
+      const tfParams = {
+        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
+        terraformProgress: 350, terraformCount: 0,
+      };
+      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      expect(result.environment).toBe('minimal');
+      // Pollution cleaned by surplus_eco, not cleared to 0
+      expect(result.pollution).toBeLessThan(10);
+    });
+
+    it('gaia planet accumulates pollution when eco is 0', () => {
+      const p = planet({
+        environment: 'gaia', population: 10, max_pop: 12,
+        ecoResources: 0, industryResources: 100, industry: 80,
+        pollution: 0,
+      });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.environment).toBe('gaia');
+      expect(result.pollution).toBeGreaterThan(0);
+    });
+
     it('transfers slider values when switching focus from eco to empire_focus', () => {
       const p = planet({
         environment: 'terran', population: 10, max_pop: 10,
