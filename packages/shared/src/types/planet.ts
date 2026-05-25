@@ -34,7 +34,7 @@ export interface PlanetStats {
   current_gdp: number;
   clean_eco_cost: number;
   bonus: {
-    industry: number;
+    gdp: number;
     research: number;
     pop_growth: number;
   };

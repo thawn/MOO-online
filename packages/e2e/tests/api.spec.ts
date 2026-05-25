@@ -88,7 +88,7 @@ test.describe('POST /api/new_galaxy', () => {
     expect(body.config.starTypes.length).toBeGreaterThan(0);
     for (const starType of body.config.starTypes) {
       expect(starType).toHaveProperty('type');
-      expect(starType).toHaveProperty('industry_bonus');
+      expect(starType).toHaveProperty('gdp_bonus');
       expect(starType).toHaveProperty('pop_growth_bonus');
       expect(starType).toHaveProperty('research_bonus');
       expect(starType).toHaveProperty('environment_bonus');

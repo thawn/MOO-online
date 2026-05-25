@@ -128,7 +128,7 @@ def encode_planet(p: Dict, owned: bool) -> np.ndarray:
     useable_ind = _safe(stats.get('useable_industry'), 0)
     max_ind = _safe(stats.get('max_industry'), 1)
     clean_eco = _safe(stats.get('clean_eco_cost'), 0)
-    bonus_ind = _safe(stats.get('bonus', {}).get('industry'), 1)
+    bonus_gdp = _safe(stats.get('bonus', {}).get('gdp'), 1)
     bonus_res = _safe(stats.get('bonus', {}).get('research'), 1)
     bonus_pop = _safe(stats.get('bonus', {}).get('pop_growth'), 0.07)
 
@@ -148,7 +148,7 @@ def encode_planet(p: Dict, owned: bool) -> np.ndarray:
          _safe(useable_ind, 0) / max(1, max_ind),
          1.0,  # max_ind indicator
          _safe(clean_eco, 0) / max(1, current_gdp) if current_gdp else 0,
-         bonus_ind, bonus_res, bonus_pop],
+          bonus_gdp, bonus_res, bonus_pop],
         env_oh,
         size_oh,
         spec_bits,

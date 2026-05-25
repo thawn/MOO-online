@@ -37,10 +37,10 @@ const BASE_PLAYER: Player = {
 };
 
 const DEFAULT_SPECIALS = [
-  { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'industry' as const, description: '' },
-  { special: 'poor', bonus_factor: 0.66, applied_to: 'industry' as const, description: '' },
-  { special: 'rich', bonus_factor: 2, applied_to: 'industry' as const, description: '' },
-  { special: 'ultra-rich', bonus_factor: 3, applied_to: 'industry' as const, description: '' },
+  { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'gdp' as const, description: '' },
+  { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp' as const, description: '' },
+  { special: 'rich', bonus_factor: 2, applied_to: 'gdp' as const, description: '' },
+  { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp' as const, description: '' },
   { special: 'artifacts', bonus_factor: 2, applied_to: 'research' as const, description: '' },
   { special: 'orion', bonus_factor: 4, applied_to: 'research' as const, description: '' },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth' as const, description: '' },

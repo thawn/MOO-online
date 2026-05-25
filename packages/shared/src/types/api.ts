@@ -17,7 +17,7 @@ export interface ApiPlanetSize {
 
 export interface StarTypeConfig {
   type: string;
-  industry_bonus: number;
+  gdp_bonus: number;
   pop_growth_bonus: number;
   research_bonus: number;
   environment_bonus: number;

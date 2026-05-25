@@ -9,7 +9,7 @@ export interface StarTypeData {
   prob: number;
   prob_old: number;
   prob_young: number;
-  industry_bonus: number;
+  gdp_bonus: number;
   pop_growth_bonus: number;
   research_bonus: number;
   environment_bonus: number;

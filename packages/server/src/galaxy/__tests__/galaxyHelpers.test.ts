@@ -15,14 +15,14 @@ import {
 } from '../galaxyHelpers.js';
 
 const TEST_STAR_TYPES: StarTypesMap = {
-  'red-dwarf': { prob: 28, prob_old: 30, prob_young: 15, industry_bonus: -10, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: -5, size_bonus: -10 },
-  red: { prob: 25, prob_old: 27, prob_young: 20, industry_bonus: -5, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: 0, size_bonus: -5 },
-  orange: { prob: 20, prob_old: 22, prob_young: 18, industry_bonus: -2, pop_growth_bonus: 7, research_bonus: 0, environment_bonus: 10, size_bonus: 0 },
-  yellow: { prob: 17, prob_old: 17, prob_young: 15, industry_bonus: 0, pop_growth_bonus: 10, research_bonus: 5, environment_bonus: 15, size_bonus: 5 },
-  white: { prob: 15, prob_old: 10, prob_young: 20, industry_bonus: 5, pop_growth_bonus: 0, research_bonus: 0, environment_bonus: 5, size_bonus: 10 },
-  blue: { prob: 10, prob_old: 5, prob_young: 15, industry_bonus: 10, pop_growth_bonus: -10, research_bonus: 0, environment_bonus: -10, size_bonus: 15 },
-  neutron: { prob: 3, prob_old: 5, prob_young: 2, industry_bonus: 30, pop_growth_bonus: -100, research_bonus: 50, environment_bonus: -40, size_bonus: -25 },
-  blackhole: { prob: 2, prob_old: 4, prob_young: 1, industry_bonus: 50, pop_growth_bonus: -100, research_bonus: 80, environment_bonus: -80, size_bonus: -50 },
+  'red-dwarf': { prob: 28, prob_old: 30, prob_young: 15, gdp_bonus: -10, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: -5, size_bonus: -10 },
+  red: { prob: 25, prob_old: 27, prob_young: 20, gdp_bonus: -5, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: 0, size_bonus: -5 },
+  orange: { prob: 20, prob_old: 22, prob_young: 18, gdp_bonus: -2, pop_growth_bonus: 7, research_bonus: 0, environment_bonus: 10, size_bonus: 0 },
+  yellow: { prob: 17, prob_old: 17, prob_young: 15, gdp_bonus: 0, pop_growth_bonus: 10, research_bonus: 5, environment_bonus: 15, size_bonus: 5 },
+  white: { prob: 15, prob_old: 10, prob_young: 20, gdp_bonus: 5, pop_growth_bonus: 0, research_bonus: 0, environment_bonus: 5, size_bonus: 10 },
+  blue: { prob: 10, prob_old: 5, prob_young: 15, gdp_bonus: 10, pop_growth_bonus: -10, research_bonus: 0, environment_bonus: -10, size_bonus: 15 },
+  neutron: { prob: 3, prob_old: 5, prob_young: 2, gdp_bonus: 30, pop_growth_bonus: -100, research_bonus: 50, environment_bonus: -40, size_bonus: -25 },
+  blackhole: { prob: 2, prob_old: 4, prob_young: 1, gdp_bonus: 50, pop_growth_bonus: -100, research_bonus: 80, environment_bonus: -80, size_bonus: -50 },
 };
 
 const TEST_PLANET_ENVIRONMENTS: PlanetEnvironmentData[] = [
@@ -50,10 +50,10 @@ const TEST_PLANET_SIZES: PlanetSizeData[] = [
 ];
 
 const TEST_PLANET_SPECIALS: PlanetSpecialData[] = [
-  { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'industry', prob_cutoff: 3 },
-  { special: 'poor', bonus_factor: 0.66, applied_to: 'industry', prob_cutoff: 6 },
-  { special: 'rich', bonus_factor: 2, applied_to: 'industry', prob_cutoff: 93 },
-  { special: 'ultra-rich', bonus_factor: 3, applied_to: 'industry', prob_cutoff: 96 },
+  { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'gdp', prob_cutoff: 3 },
+  { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp', prob_cutoff: 6 },
+  { special: 'rich', bonus_factor: 2, applied_to: 'gdp', prob_cutoff: 93 },
+  { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp', prob_cutoff: 96 },
   { special: 'artifacts', bonus_factor: 2, applied_to: 'research', prob_cutoff: 97 },
   { special: 'orion', bonus_factor: 4, applied_to: 'research', prob_cutoff: 100 },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth', prob_cutoff: 6 },
@@ -158,7 +158,7 @@ describe('getWeightedProbability', () => {
         prob: 1,
         prob_old: 1,
         prob_young: 1,
-        industry_bonus: 0,
+        gdp_bonus: 0,
         pop_growth_bonus: 0,
         research_bonus: 0,
         environment_bonus: 0,
@@ -245,7 +245,7 @@ describe('getRandomPlanetProps', () => {
         prob: 1,
         prob_old: 1,
         prob_young: 1,
-        industry_bonus: 0,
+        gdp_bonus: 0,
         pop_growth_bonus: 0,
         research_bonus: 0,
         environment_bonus: -10000,
@@ -301,11 +301,11 @@ describe('assignRandomSpecials', () => {
     expect(() => assignRandomSpecials('unknown', TEST_STAR_TYPES, TEST_PLANET_SPECIALS)).not.toThrow();
   });
 
-  it('high industry bonus skews toward rich/ultra-rich specials', () => {
-    // neutron: industry_bonus=30; red-dwarf: industry_bonus=-10
-    // Run many trials and count industry specials
-    const industrySpecials = TEST_PLANET_SPECIALS
-      .filter((s) => s.applied_to === 'industry' && s.bonus_factor > 1)
+  it('high gdp bonus skews toward rich/ultra-rich specials', () => {
+    // neutron: gdp_bonus=30; red-dwarf: gdp_bonus=-10
+    // Run many trials and count gdp specials
+    const gdpSpecials = TEST_PLANET_SPECIALS
+      .filter((s) => s.applied_to === 'gdp' && s.bonus_factor > 1)
       .map((s) => s.special);
 
     let richNeutron = 0, richRedDwarf = 0;
@@ -313,8 +313,8 @@ describe('assignRandomSpecials', () => {
     for (let i = 0; i < N; i++) {
       const r1 = assignRandomSpecials('neutron', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
       const r2 = assignRandomSpecials('red-dwarf', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
-      if (r1.split(',').some((s) => industrySpecials.includes(s))) richNeutron++;
-      if (r2.split(',').some((s) => industrySpecials.includes(s))) richRedDwarf++;
+      if (r1.split(',').some((s) => gdpSpecials.includes(s))) richNeutron++;
+      if (r2.split(',').some((s) => gdpSpecials.includes(s))) richRedDwarf++;
     }
     expect(richNeutron).toBeGreaterThan(richRedDwarf);
   });
@@ -325,7 +325,7 @@ describe('assignRandomSpecials', () => {
         prob: 1,
         prob_old: 1,
         prob_young: 1,
-        industry_bonus: 10000,
+        gdp_bonus: 10000,
         pop_growth_bonus: -10000,
         research_bonus: -10000,
         environment_bonus: 0,

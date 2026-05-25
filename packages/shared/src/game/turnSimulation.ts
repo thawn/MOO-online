@@ -74,8 +74,7 @@ export function applyTurnToPlanet(
   // Defense accumulation
   p.defense +=
     (p.defenseResources / 100) *
-    stats.current_gdp *
-    stats.bonus.industry /
+    stats.current_gdp /
     player.defense_cost;
 
   // Ecology: surplus or deficit
@@ -157,8 +156,7 @@ export function applyTurnToPlanet(
   // Industry accumulation (capped at max)
   p.industry +=
     (p.industryResources / 100) *
-    stats.current_gdp *
-    stats.bonus.industry /
+    stats.current_gdp /
     player.industry_cost;
 
   if (p.industry > stats.max_industry) {

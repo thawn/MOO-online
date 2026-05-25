@@ -32,16 +32,40 @@ describe('calculatePlanetStats', () => {
   });
 
   describe('current_gdp', () => {
-    it('equals population * 10 + useable_industry', () => {
-      // pop(5)*10 + useable(50) = 100
+    it('equals (population * 10 + useable_industry) * bonus.gdp', () => {
+      // raw_gdp = pop(5)*10 + useable(50) = 100; bonus.gdp = 1 (no special)
       const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.current_gdp).toBe(100);
     });
 
-    it('is just population * 10 when industry is zero', () => {
+    it('is just population * 10 * bonus.gdp when industry is zero', () => {
       const p = planet({ industry: 0 });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.current_gdp).toBe(50);
+    });
+
+    it('is multiplied by rich special (2x)', () => {
+      const p = planet({ special: 'rich' });
+      const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(stats.current_gdp).toBe(200);
+    });
+
+    it('is multiplied by ultra-rich special (3x)', () => {
+      const p = planet({ special: 'ultra-rich' });
+      const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(stats.current_gdp).toBe(300);
+    });
+
+    it('is reduced by ultra-poor special (0.33x)', () => {
+      const p = planet({ special: 'ultra-poor' });
+      const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(stats.current_gdp).toBeCloseTo(33);
+    });
+
+    it('is reduced by poor special (0.66x)', () => {
+      const p = planet({ special: 'poor' });
+      const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(stats.current_gdp).toBeCloseTo(66);
     });
   });
 
@@ -62,32 +86,32 @@ describe('calculatePlanetStats', () => {
   describe('bonus — no specials', () => {
     it('uses player multipliers directly when special is "none"', () => {
       const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-      expect(stats.bonus.industry).toBe(1);
+      expect(stats.bonus.gdp).toBe(1);
       expect(stats.bonus.research).toBe(1);
       expect(stats.bonus.pop_growth).toBeCloseTo(0.07);
     });
   });
 
   describe('bonus — single special', () => {
-    it('rich doubles industry bonus', () => {
+    it('rich doubles gdp bonus', () => {
       const p = planet({ special: 'rich' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-      expect(stats.bonus.industry).toBeCloseTo(2);
+      expect(stats.bonus.gdp).toBeCloseTo(2);
       expect(stats.bonus.research).toBe(1);
       expect(stats.bonus.pop_growth).toBeCloseTo(0.07);
     });
 
-    it('ultra-poor reduces industry bonus to 0.33x', () => {
+    it('ultra-poor reduces gdp bonus to 0.33x', () => {
       const p = planet({ special: 'ultra-poor' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-      expect(stats.bonus.industry).toBeCloseTo(0.33);
+      expect(stats.bonus.gdp).toBeCloseTo(0.33);
     });
 
     it('artifacts doubles research bonus', () => {
       const p = planet({ special: 'artifacts' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.bonus.research).toBeCloseTo(2);
-      expect(stats.bonus.industry).toBe(1);
+      expect(stats.bonus.gdp).toBe(1);
     });
 
     it('fertile multiplies pop_growth by 1.5', () => {
@@ -107,7 +131,7 @@ describe('calculatePlanetStats', () => {
     it('stacks rich and artifacts independently on different attributes', () => {
       const p = planet({ special: 'rich,artifacts' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-      expect(stats.bonus.industry).toBeCloseTo(2);
+      expect(stats.bonus.gdp).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
       expect(stats.bonus.pop_growth).toBeCloseTo(0.07);
     });
@@ -117,7 +141,7 @@ describe('calculatePlanetStats', () => {
       const p = planet({ special: 'rich' });
       const stats = calculatePlanetStats(p, pl, DEFAULT_PLANET_SPECIALS);
       // player.gdp(2) * rich.bonus_factor(2) = 4
-      expect(stats.bonus.industry).toBeCloseTo(4);
+      expect(stats.bonus.gdp).toBeCloseTo(4);
     });
   });
 
@@ -125,13 +149,13 @@ describe('calculatePlanetStats', () => {
     it('ignores unknown special names', () => {
       const p = planet({ special: 'unknown_special' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-      expect(stats.bonus.industry).toBe(1);
+      expect(stats.bonus.gdp).toBe(1);
     });
 
     it('trims whitespace from comma-separated specials', () => {
       const p = planet({ special: 'rich, artifacts' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-      expect(stats.bonus.industry).toBeCloseTo(2);
+      expect(stats.bonus.gdp).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
     });
   });
@@ -222,7 +246,7 @@ describe('calculateResearchOutput', () => {
 describe('computeMinEcoPct', () => {
   it('returns the eco % at which the pollution warning should appear', () => {
     // BASE_PLANET: useable_industry=50, waste=1, waste_cost=0.5 → clean_eco_cost=25
-    // current_gdp = pop(5)*10 + industry(50) = 100
+    // current_gdp = (pop(5)*10 + industry(50)) * bonus.gdp(1) = 100
     // minEcoPct = 25/100*100 = 25
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     expect(computeMinEcoPct(stats)).toBe(25);
@@ -248,7 +272,7 @@ describe('computeMinEcoPct', () => {
   it('scales with waste factor — higher waste raises the threshold', () => {
     const highWastePlayer = player({ waste: 2 });
     const stats = calculatePlanetStats(BASE_PLANET, highWastePlayer, DEFAULT_PLANET_SPECIALS);
-    // clean_eco_cost = 50 * 2 * 0.5 = 50; current_gdp = 100 → minEcoPct = 50
+    // clean_eco_cost = 50 * 2 * 0.5 = 50; current_gdp = 100 * 1 = 100 → minEcoPct = 50
     expect(computeMinEcoPct(stats)).toBe(50);
   });
 

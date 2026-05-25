@@ -1,7 +1,7 @@
 import type { Planet, PlanetStats } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 
-export type PlanetSpecialAppliedTo = 'industry' | 'research' | 'pop_growth';
+export type PlanetSpecialAppliedTo = 'gdp' | 'research' | 'pop_growth';
 
 export interface PlanetSpecialBonus {
   special: string;
@@ -28,11 +28,11 @@ export function calculatePlanetStats(
     (player.industry_per_capita * techBonus('industry_per_capita')) * planet.population,
   );
   const max_industry = planet.max_pop * (player.industry_per_capita * techBonus('industry_per_capita'));
-  const current_gdp = planet.population * 10 + useable_industry;
+  const raw_gdp = planet.population * 10 + useable_industry;
   const clean_eco_cost = useable_industry * (player.waste * techBonus('waste')) * (player.waste_cost * techBonus('waste_cost'));
 
   const bonus = {
-    industry:   player.gdp * techBonus('gdp'),
+    gdp:        player.gdp * techBonus('gdp'),
     research:   player.research * techBonus('research'),
     pop_growth: player.pop_growth * techBonus('pop_growth'),
   };
@@ -50,6 +50,7 @@ export function calculatePlanetStats(
     }
   }
 
+  const current_gdp = raw_gdp * bonus.gdp;
   return { useable_industry, max_industry, current_gdp, clean_eco_cost, bonus };
 }
 
