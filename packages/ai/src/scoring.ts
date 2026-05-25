@@ -125,3 +125,11 @@ export function getOwnedPlanetCount(state: AiGameState): number {
 export function getDetectionRange(state: AiGameState): number {
   return state.player.detection_range;
 }
+
+/**
+ * Returns true when the AI is in expansion phase:
+ * opponents have not yet been detected.
+ */
+export function isExpansionPhase(state: AiGameState): boolean {
+  return state.detectedEnemyShips.length === 0 && state.spottedEnemyShips.length === 0;
+}

@@ -24,6 +24,7 @@ import {
   calculatePlanetStats,
   calculateResearchOutput,
   computeTechBonuses,
+  computeVisibleShips,
   arePrerequisitesMet,
   computeVisibleTechIds,
   TECH_CATEGORIES,
@@ -71,7 +72,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const aiPlanets = await PlanetsRepo.getByOwner(aiPlayer.id);
       const aiNonOwnedPlanets = await PlanetsRepo.getNotOwnedBy(aiPlayer.id);
       const aiShips = await ShipsRepo.getByOwner(aiPlayer.id);
-      const aiDetected = await ShipsRepo.getNotOwnedBy(aiPlayer.id);
+      const allShips = await ShipsRepo.getAll();
+      const allPlanets = await PlanetsRepo.getAll();
       const exploredStarIds = await ExploredStarsRepo.getByPlayer(aiPlayer.id);
 
       // Build AI game state snapshot
@@ -143,8 +145,23 @@ export async function nextTurnRoute(app: FastifyInstance) {
           ...s,
           design: aiDesigns.find((d) => d.id === s.design_id),
         })),
-        detectedEnemyShips: aiDetected,
-        spottedEnemyShips: [],
+        ...(() => {
+          const designsById = new Map(allShips.map((s) => [s.id, aiDesigns.find((d) => d.id === s.design_id)]));
+          const enrichedAll = allShips.map((s) => ({ ...s, design: designsById.get(s.id) }));
+          const vis = computeVisibleShips(
+            aiPlayer.id,
+            enrichedAll,
+            aiPlanets,
+            allPlanets,
+            stars,
+            aiPlayer.detection_range,
+            aiPlayer.ship_detection_range,
+          );
+          return {
+            detectedEnemyShips: vis.detected,
+            spottedEnemyShips: vis.spotted,
+          };
+        })(),
         research: {
           points: aiPlayer.research_points,
           researchPerTurn: aiResearchPerTurn,

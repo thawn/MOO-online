@@ -8,6 +8,7 @@ import {
   getStarsById,
   starDistance,
   getAdjacentStars,
+  isExpansionPhase,
 } from './scoring.js';
 
 /**
@@ -64,6 +65,7 @@ function scoreAllocation(
   researchPct: number,
   turn: number,
   threatLevel: number,
+  noDefense: boolean,
 ): number {
   let score = 0;
 
@@ -84,8 +86,10 @@ function scoreAllocation(
     score += industryPct * 2 * (0.8 - industryRatio);
   }
 
-  // Defense: scale with threat
-  if (threatLevel > 0) {
+  // Defense: zero during expansion phase; scaled with threat otherwise
+  if (noDefense) {
+    score += defensePct * 0;
+  } else if (threatLevel > 0) {
     score += defensePct * threatLevel * 8;
   } else {
     score += defensePct * 0.5;
@@ -119,6 +123,7 @@ function optimizePlanetSliders(
   const threatLevel = computeThreatLevel(state);
   const turn = state.turn;
   const planetMinEco = Math.ceil(minEco);
+  const noDefense = isExpansionPhase(state) || getOwnedStarIds(state).size < 3;
 
   // Early game priority order: industry > research > defense/ship
   // Mid game: research/ship depending on threats
@@ -155,12 +160,12 @@ function optimizePlanetSliders(
           const s = scoreAllocation(
             planet, player,
             ship, def, ind, eco, research,
-            turn, threatLevel,
+            turn, threatLevel, noDefense,
           );
           if (s > bestScore) {
             bestScore = s;
             const focusChoice = eco === ecoBase
-              ? (threatLevel > 0.3 ? 'defenseResources' as SliderKey : 'shipResources' as SliderKey)
+              ? (noDefense ? 'shipResources' as SliderKey : threatLevel > 0.3 ? 'defenseResources' as SliderKey : 'shipResources' as SliderKey)
               : 'ecoResources' as SliderKey;
             bestSliders = {
               shipResources: ship,

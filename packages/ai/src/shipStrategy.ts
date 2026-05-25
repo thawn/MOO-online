@@ -11,6 +11,7 @@ import {
   starDistance,
   getHomeworldStarId,
   getReachableStarIds,
+  isExpansionPhase,
 } from './scoring.js';
 
 interface AiShipDesign {
@@ -51,10 +52,12 @@ function canBuildDesign(
  */
 export function getCreateDesignActions(state: AiGameState): CreateShipDesignAction[] {
   const actions: CreateShipDesignAction[] = [];
+  const expansion = isExpansionPhase(state);
 
   for (const design of AI_DESIGNS) {
     if (designExists(state, design.name)) continue;
     if (!canBuildDesign(state, design)) continue;
+    if (expansion && design.components.some((c) => c.includes('weapon'))) continue;
     actions.push({
       type: 'createShipDesign',
       name: design.name,
@@ -486,7 +489,10 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   }
 
   // ── Warships: build if threatened ──
-  if (state.detectedEnemyShips.length > 0) {
+  // Zero defense during expansion phase; minimal after 3+ stars
+  const ownedStarCount = ownedStarIds.size;
+  const noDefense = isExpansionPhase(state) || ownedStarCount < 3;
+  if (!noDefense && state.detectedEnemyShips.length > 0) {
     const warDesign = warDesigns[0];
     if (warDesign) {
       for (const starId of ownedStarIds) {

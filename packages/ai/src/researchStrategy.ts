@@ -1,7 +1,7 @@
 import type { TechCategory } from '@mooo/shared';
 import { TECH_CATEGORIES, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetResearchAction } from './types.js';
-import { getReachableStarIds, getOwnedStarIds } from './scoring.js';
+import { getReachableStarIds, getOwnedStarIds, isExpansionPhase } from './scoring.js';
 
 const CATEGORY_PRIORITY: Record<TechCategory, number> = {
   propulsion: 3,
@@ -219,6 +219,12 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     allocation.planetology = 10;
   }
 
+  // During expansion phase or with < 3 stars, cap defense to minimum
+  const ownedStarCount = getOwnedStarIds(state).size;
+  if (isExpansionPhase(state) || ownedStarCount < 3) {
+    allocation.defense = 5;
+  }
+
   // Normalize sum to 100
   const sum = Object.values(allocation).reduce((a, b) => a + b, 0);
   if (Math.abs(sum - 100) > 0.01) {
@@ -234,10 +240,13 @@ function buildAllocation(state: AiGameState): Record<string, number> {
  * Determine research focus category — the one we want to prioritize.
  */
 function determineResearchFocus(state: AiGameState): TechCategory {
+  const ownedStarCount = getOwnedStarIds(state).size;
+  const noDefense = isExpansionPhase(state) || ownedStarCount < 3;
+
   const threatLevel = state.detectedEnemyShips.length > 0;
 
-  // If threats detected, focus on defense
-  if (threatLevel) {
+  // If threats detected and not in expansion phase, focus on defense
+  if (!noDefense && threatLevel) {
     return 'defense';
   }
 
