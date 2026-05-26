@@ -4,7 +4,7 @@ import type { MetricsRecord, SeriesPoint } from './fixtures/chartHelpers.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const API = 'http://localhost:3000';
+const API = 'http://localhost:4000';
 const NUM_TURNS = 200;
 const NUM_PLAYERS = 2;
 const NUM_STARS = 50;

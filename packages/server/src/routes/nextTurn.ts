@@ -204,7 +204,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
           const buildActions = aiActions.filter((a) => (a as any).type === 'buildShip');
           const inTransit = aiGameState.ships.filter((s) => s.location_type === 'transit').length;
           const atStar = aiGameState.ships.filter((s) => s.location_type === 'star').map((s) => s.location_id);
-          writeFileSync('/tmp/ai_debug.txt', `[P${aiPlayer.id} T${aiPlayer.turn}] ships=${aiGameState.ships.length} transit=${inTransit} atStar=${JSON.stringify(atStar)} moves=${moveActions.length} colonize=${colActions.length} build=${buildActions.length} exploredPlanets=${Object.keys(aiGameState.exploredPlanets).length}\n`, { flag: 'a' });
+          const debugFile = process.env.E2E_AI ? '/tmp/ai_debug_ai.txt' : '/tmp/ai_debug.txt';
+          writeFileSync(debugFile, `[P${aiPlayer.id} T${aiPlayer.turn}] ships=${aiGameState.ships.length} transit=${inTransit} atStar=${JSON.stringify(atStar)} moves=${moveActions.length} colonize=${colActions.length} build=${buildActions.length} exploredPlanets=${Object.keys(aiGameState.exploredPlanets).length}\n`, { flag: 'a' });
         }
         if (aiActions.length > 0) {
           await applyAiActions(aiPlayer.id, aiActions);

@@ -19,7 +19,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  // Serial — one SQLite file, one server process.
+  // Serial execution for standard e2e tests (shared SQLite DB).
+  // AI simulation tests run in parallel via a separate `npm run e2e:ai`
+  // invocation on port 4000/6173.
   workers: 1,
   // Retry once on CI to tolerate flaky startup timing.
   retries: process.env.CI ? 1 : 0,
@@ -37,6 +39,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: /tests\/ai-.*\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
   ],
