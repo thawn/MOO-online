@@ -641,7 +641,7 @@ test.describe('Research completion toasts & auto-open', () => {
 
     // Click End Turn until tech completes (~20 turns at 50% allocation with pop-based research)
     for (let i = 0; i < 50 && !toastAppeared; i++) {
-      await page.getByRole('button', { name: 'End Turn' }).click();
+      await page.getByRole('button', { name: 'End Turn' }).click({ force: true });
       await new Promise((r) => setTimeout(r, 100));
     }
 

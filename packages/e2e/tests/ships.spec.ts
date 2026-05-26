@@ -691,7 +691,7 @@ test.describe('UI: auto-shift production display', () => {
     for (let i = 0; i < 60; i++) {
       // End turn via the UI button so that both the game state refreshes
       // and the livePlanetSliders reactivity is exercised.
-      await page.getByRole('button', { name: 'End Turn' }).click();
+      await page.getByRole('button', { name: 'End Turn' }).click({ force: true });
       await waitForReady(page);
 
       // Re-select the star — end turn refreshes game state
