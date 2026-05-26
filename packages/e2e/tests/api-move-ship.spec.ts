@@ -5,17 +5,15 @@
  * additional validation errors not exercised by ships.spec.ts.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect } from './fixtures/api.js';
+import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
 import {
-  seedTestGalaxy,
   P1_HOMESTAR_ID,
   P1_HOMEPLANET_ID,
   STAR_WITHIN_RANGE,
   STAR_WITHIN_RANGE_2,
   FAR_STAR_ID,
 } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number };
 type StarRow = { id: number; name: string; x: number; y: number; type: string };
@@ -26,7 +24,7 @@ test.describe('move_ship happy paths', () => {
   });
 
   test('moves a scout at a star into FTL transit to another star', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
@@ -37,7 +35,7 @@ test.describe('move_ship happy paths', () => {
     const originStarId = scout!.location_id;
     expect(originStarId).toBe(P1_HOMESTAR_ID);
 
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
     expect(res.status()).toBe(200);
@@ -45,7 +43,7 @@ test.describe('move_ship happy paths', () => {
     expect(body.message).toBe('Ship move order accepted');
 
     // Ship should now be in transit
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const movedShip = stateAfter.ships.own.find((s: ShipRow) => s.id === scout!.id) as ShipRow & { dest_star_id: number | null } | undefined;
     expect(movedShip).toBeDefined();
@@ -54,7 +52,7 @@ test.describe('move_ship happy paths', () => {
   });
 
   test('moves a ship between star and planet in the same system', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
@@ -63,13 +61,13 @@ test.describe('move_ship happy paths', () => {
     expect(scout!.location_type).toBe('star');
 
     // Move scout to P1 homeworld planet (same star)
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
     expect(res.status()).toBe(200);
 
     // Ship should now be at the planet
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const movedShip = stateAfter.ships.own.find((s: ShipRow) => s.id === scout!.id);
     expect(movedShip!.location_type).toBe('planet');
@@ -83,11 +81,11 @@ test.describe('move_ship validation errors', () => {
   });
 
   test('rejects moving a ship without FTL drive between stars', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     // Create a design with no FTL drive (tiny hull, just a weapon)
-    const designRes = await request.post(`${API}/api/create_ship_design`, {
+    const designRes = await request.post(`${apiBaseUrl()}/api/create_ship_design`, {
       data: {
         currentPlayer: 1,
         name: 'No FTL Ship',
@@ -103,7 +101,7 @@ test.describe('move_ship validation errors', () => {
     const starId = ownedPlanets[0].star_id;
 
     // Build the no-FTL ship
-    await request.post(`${API}/api/build_ship`, {
+    await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: noFtlDesignId },
     });
 
@@ -111,7 +109,7 @@ test.describe('move_ship validation errors', () => {
     const colonyShip = (state.ships.own as ShipRow[]).find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
 
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: colonyShip!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
     expect(res.status()).toBe(200);
@@ -122,7 +120,7 @@ test.describe('move_ship validation errors', () => {
   });
 
   test('rejects moving a colony base (no FTL) between stars', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     // Create a colony base pod design (no FTL) and build one
@@ -132,7 +130,7 @@ test.describe('move_ship validation errors', () => {
     const ownedPlanets2 = Object.values(state.planets.owned as Record<string, { star_id: number; id: number }>);
     const starId = ownedPlanets2[0].star_id;
     // Build a Colony Base (no FTL)
-    await request.post(`${API}/api/build_ship`, {
+    await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: colonyBaseDesign!.id },
     });
 
@@ -141,7 +139,7 @@ test.describe('move_ship validation errors', () => {
     for (let i = 0; i < 50; i++) {
       // Set max ship resources
       const homeworldPlanet = ownedPlanets2[0];
-      await request.post(`${API}/api/store_user_input`, {
+      await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
           planets: {
@@ -151,9 +149,9 @@ test.describe('move_ship validation errors', () => {
           },
         },
       });
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-      const gsNow = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const nowState = await gsNow.json();
       const cb = (nowState.ships.own as ShipRow[]).find((s) => s.name === 'Colony Base');
       if (cb) {
@@ -168,7 +166,7 @@ test.describe('move_ship validation errors', () => {
     }
 
     // Try to move the colony base ship to a different star (should fail — no FTL)
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: builtShipId, dest_star_id: STAR_WITHIN_RANGE },
     });
     expect(res.status()).toBe(400);
@@ -177,7 +175,7 @@ test.describe('move_ship validation errors', () => {
   });
 
   test('rejects moving a ship in FTL transit to a planet (intra-star)', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
@@ -185,12 +183,12 @@ test.describe('move_ship validation errors', () => {
     expect(scout).toBeDefined();
 
     // Move into transit
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Try intra-star move - should reject
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
     expect(res.status()).toBe(400);
@@ -199,28 +197,28 @@ test.describe('move_ship validation errors', () => {
   });
 
   test('rejects moving enemy ship (403)', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
     const p2Ship = ships[0];
     expect(p2Ship).toBeDefined();
 
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: p2Ship.id, dest_star_id: P1_HOMESTAR_ID },
     });
     expect(res.status()).toBe(403);
   });
 
   test('rejects move to non-existent destination star (404)', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: 99999 },
     });
     expect(res.status()).toBe(404);
@@ -228,7 +226,7 @@ test.describe('move_ship validation errors', () => {
 
   test('rejects ship redirect when player lacks redirect capability (403)', async ({ request }) => {
     // Put a scout into transit
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
@@ -236,12 +234,12 @@ test.describe('move_ship validation errors', () => {
     expect(scout).toBeDefined();
 
     // Move to STAR_WITHIN_RANGE
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Now try redirect to STAR_WITHIN_RANGE_2 (within range)
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE_2 },
     });
     expect(res.status()).toBe(403);
@@ -250,7 +248,7 @@ test.describe('move_ship validation errors', () => {
   });
 
   test('rejects FTL move to star beyond max_ship_range', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
@@ -258,7 +256,7 @@ test.describe('move_ship validation errors', () => {
     expect(scout).toBeDefined();
 
     // Try to move to a far star — beyond range
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: FAR_STAR_ID },
     });
     expect(res.status()).toBe(400);

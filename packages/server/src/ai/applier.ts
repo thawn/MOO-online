@@ -125,9 +125,11 @@ async function applyCreateShipDesign(playerId: number, action: Extract<AiAction,
   ]);
   const validation = validateShipDesign(action.hullSize, action.components, hullConfigs, componentConfigs);
   if (!validation.valid) return;
-  const existing = await ShipDesignsRepo.getForPlayer(playerId);
-  if (existing.some((d) => d.name === action.name)) return;
-  await ShipDesignsRepo.create(action.name, action.hullSize, action.components, playerId);
+  try {
+    await ShipDesignsRepo.create(action.name, action.hullSize, action.components, playerId);
+  } catch {
+    // Design with this name already exists (possibly created by another player)
+  }
 }
 
 async function applyBuildShip(playerId: number, action: Extract<AiAction, { type: 'buildShip' }>): Promise<void> {

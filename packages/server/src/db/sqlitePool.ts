@@ -54,6 +54,8 @@ export type SqlitePool = {
     rollback: () => Promise<void>;
     release: () => void;
   }>;
+  /** Force WAL checkpoint — merges WAL into the main database file. */
+  checkpoint: () => void;
   /** The underlying better-sqlite3 instance (useful in tests). */
   _db: Database.Database;
 };
@@ -143,6 +145,10 @@ export function createSqlitePool(
 
   return {
     _db: db,
+
+    checkpoint() {
+      db.pragma('wal_checkpoint(PASSIVE)');
+    },
 
     async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {
       return runSql(sql, params) as unknown as [T, FieldPacket[]];

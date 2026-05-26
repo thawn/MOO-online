@@ -16,6 +16,7 @@
     getSelectedPlanetForStar,
     queueStarUpdate,
     queuePlanetUpdate,
+    replayStore,
     ownShips,
     turn,
     detectedShips,
@@ -32,6 +33,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
+import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
   import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable } from '@mooo/shared';
@@ -93,6 +95,31 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   let researchOpen = $state(false);
+  /** Reference to hidden file input for loading replay JSON files. */
+  let replayFileInput: HTMLInputElement | undefined;
+
+  function triggerReplayLoad() {
+    replayFileInput?.click();
+  }
+
+  async function handleReplayFile(e: Event) {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const snapshots = JSON.parse(text);
+      // First load the game state, then activate replay
+      const firstPlayerId = snapshots[0]?.players?.[0]?.id ?? 1;
+      settingsOpen = false;
+      await gameStore.loadSnapshot(snapshots[0], firstPlayerId);
+      currentPlayerId.set(firstPlayerId);
+      replayStore.loadSnapshots(snapshots);
+    } catch (err) {
+      console.error('[replay] ERROR:', err);
+      error = 'Failed to load replay: ' + (err instanceof Error ? err.message : String(err));
+    }
+    if (replayFileInput) replayFileInput.value = '';
+  }
   let techTreeCategory = $state<TechCategory | null>(null);
 
   /**
@@ -831,11 +858,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           {/if}
         </div>
         <div class="modal-actions">
+          <button onclick={triggerReplayLoad} disabled={loading}>Load Replay</button>
           <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
           <button class="primary" onclick={handleNewGalaxy} disabled={loading}>Create Galaxy</button>
         </div>
       </div>
     </div>
+    {/if}
+
+   {#if $replayStore && $replayStore.active}
+    <ReplayOverlay />
   {/if}
 
   {#if shipPickerMenu}
@@ -912,6 +944,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       }}
     />
   {/if}
+
+  <!-- Replay file input (hidden, triggered via Settings modal) -->
+  <input
+    type="file"
+    accept=".json"
+    style="display:none"
+    bind:this={replayFileInput}
+    onchange={handleReplayFile}
+  />
+
+  <!-- Replay playback overlay -->
+  {#if $replayStore && $replayStore.active}
+    <ReplayOverlay />
+  {/if}
+
 </main>
 
 <style>

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runAITurn, getPlanetSliderActions, getResearchActions, getShipActions } from '../index.js';
+import { scoreColonizePlanet, getBuildActions } from '../shipStrategy.js';
+import { isExpansionPhase } from '../scoring.js';
 import type { AiGameState, AiAction } from '../types.js';
 import type { PlanetWithStats, Player, PlanetStats } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
@@ -225,5 +227,330 @@ describe('getShipActions', () => {
     });
     const actions = getShipActions(state);
     expect(Array.isArray(actions)).toBe(true);
+  });
+});
+
+describe('scoreColonizePlanet', () => {
+  it('returns -Infinity for already-owned planets', () => {
+    const score = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 10, environment: 'terran', special: 'none', owner_id: 1 },
+      BASE_PLAYER,
+    );
+    expect(score).toBe(-Infinity);
+  });
+
+  it('returns -Infinity for non-colonizable environments', () => {
+    const score = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 10, environment: 'toxic', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    expect(score).toBe(-Infinity);
+  });
+
+  it('scores optimal environment higher', () => {
+    const nonOptimal = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 10, environment: 'desert', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    const optimal = scoreColonizePlanet(
+      { id: 2, star_id: 1, max_pop: 10, environment: 'terran', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    expect(optimal).toBeGreaterThan(nonOptimal);
+  });
+
+  it('scores larger max_pop higher', () => {
+    const small = scoreColonizePlanet(
+      { id: 1, star_id: 1, max_pop: 5, environment: 'terran', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    const large = scoreColonizePlanet(
+      { id: 2, star_id: 1, max_pop: 20, environment: 'terran', special: 'none', owner_id: null },
+      BASE_PLAYER,
+    );
+    expect(large).toBeGreaterThan(small);
+  });
+});
+
+describe('research fuel range fallback', () => {
+  it('focuses propulsion when no colonizable targets in range', () => {
+    const state = buildMinimalState({
+      turn: 10,
+      player: { ...BASE_PLAYER, max_ship_range: 0.1 },
+      stars: [
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
+        { id: 2, type: 'blue', name: 'Far', x: 0.9, y: 0.9 },
+      ],
+      exploredPlanets: {
+        '10': {
+          id: 10, star_id: 2, name: 'Far Planet', environment: 'terran', size: 'medium',
+          special: 'none', max_pop: 10, owner_id: null, industry: 0, population: 0,
+          defense: 0, pollution: 0, focus: 'industryResources', lockedSliders: '',
+          shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
+          researchResources: 0, terraform_progress: 0, terraform_count: 0,
+          stats: { useable_industry: 0, max_industry: 0, current_gdp: 0, clean_eco_cost: 0, bonus: { gdp: 0, research: 0, pop_growth: 0 } },
+        } as PlanetWithStats,
+      },
+      research: {
+        points: 0,
+        researchPerTurn: 0,
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        researchedTechIds: [],
+        visibleTechs: [
+          { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion' as const, level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '', prerequisiteIds: [] },
+        ],
+        completedTechNames: [],
+      },
+    });
+    const actions = getResearchActions(state);
+    const allocAction = actions.find((a) => a.type === 'setResearch' && a.allocation);
+    if (allocAction?.allocation) {
+      expect(allocAction.allocation['propulsion']).toBeGreaterThan(20);
+    }
+  });
+
+  it('focuses planetology when harsh environment planets detected', () => {
+    const state = buildMinimalState({
+      turn: 10,
+      player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+      stars: [
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
+        { id: 2, type: 'blue', name: 'Near', x: 0.15, y: 0.15 },
+      ],
+      exploredPlanets: {
+        '10': {
+          id: 10, star_id: 2, name: 'Toxic World', environment: 'toxic', size: 'medium',
+          special: 'none', max_pop: 10, owner_id: null, industry: 0, population: 0,
+          defense: 0, pollution: 0, focus: 'industryResources', lockedSliders: '',
+          shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
+          researchResources: 0, terraform_progress: 0, terraform_count: 0,
+          stats: { useable_industry: 0, max_industry: 0, current_gdp: 0, clean_eco_cost: 0, bonus: { gdp: 0, research: 0, pop_growth: 0 } },
+        } as PlanetWithStats,
+      },
+      research: {
+        points: 0,
+        researchPerTurn: 0,
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'planetology', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        researchedTechIds: [],
+        visibleTechs: [
+          { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology' as const, level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '', prerequisiteIds: [] },
+        ],
+        completedTechNames: [],
+      },
+    });
+    const actions = getResearchActions(state);
+    const focusAction = actions.find((a) => a.type === 'setResearch' && a.researchFocus);
+    if (focusAction) {
+      expect(focusAction.researchFocus).toBe('planetology');
+    }
+  });
+});
+
+describe('colony ship design creation', () => {
+  it('creates colony ship design from AI_DESIGNS', () => {
+    const state = buildMinimalState({
+      shipComponents: [
+        { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
+        { id: 2, name: 'colony_base', slot_cost: 4, production_cost: 150, min_hull_size: 'small', effects: { colonize: true, pop: 0.1, factories: 2 }, tech_id: null },
+      ],
+      shipDesigns: [],
+    });
+    const actions = getShipActions(state);
+    const designActions = actions.filter((a) => a.type === 'createShipDesign');
+    const colonyDesign = designActions.find((a) =>
+      a.type === 'createShipDesign' && a.components.includes('colony_base'),
+    );
+    expect(colonyDesign).toBeDefined();
+    expect(colonyDesign?.components).toContain('ftl_drive');
+  });
+});
+
+describe('expansion phase — zero defense before opponent detection', () => {
+  /** Helper to build a state in expansion phase (no enemy ships detected) */
+  function expansionState(overrides: Partial<AiGameState> = {}): AiGameState {
+    return buildMinimalState({
+      turn: 5,
+      detectedEnemyShips: [],
+      spottedEnemyShips: [],
+      ...overrides,
+    });
+  }
+
+  /** Helper to build a post-expansion state (enemy ships detected) */
+  function postExpansionState(overrides: Partial<AiGameState> = {}): AiGameState {
+    return buildMinimalState({
+      turn: 20,
+      detectedEnemyShips: [
+        { id: 99, owner_id: 2, name: 'Enemy', design_id: 99, location_type: 'star' as const, location_id: 99, dest_star_id: null, transit_progress: 0, hp: 100, max_hp: 100, is_retreating: false, dispatched_this_turn: 0, design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2, is_predefined: 0 } },
+      ],
+      spottedEnemyShips: [],
+      ...overrides,
+    });
+  }
+
+  it('isExpansionPhase returns true when no enemies detected', () => {
+    const state = expansionState();
+    expect(isExpansionPhase(state)).toBe(true);
+  });
+
+  it('isExpansionPhase returns false when enemies are detected', () => {
+    const state = postExpansionState();
+    expect(isExpansionPhase(state)).toBe(false);
+  });
+
+  it('does not create fighter ship design during expansion phase', () => {
+    const state = expansionState({
+      shipComponents: [
+        { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
+        { id: 2, name: 'weapon_laser', slot_cost: 1, production_cost: 30, min_hull_size: 'small', effects: { attack: 10 }, tech_id: null },
+      ],
+      shipDesigns: [],
+    });
+    const actions = getShipActions(state);
+    const designActions = actions.filter((a) => a.type === 'createShipDesign');
+    const fighterDesign = designActions.find((a) =>
+      a.type === 'createShipDesign' && a.components.some((c) => c.includes('weapon')),
+    );
+    expect(fighterDesign).toBeUndefined();
+  });
+
+  it('creates fighter design after expansion phase', () => {
+    const state = postExpansionState({
+      shipComponents: [
+        { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
+        { id: 2, name: 'weapon_laser', slot_cost: 1, production_cost: 30, min_hull_size: 'small', effects: { attack: 10 }, tech_id: null },
+      ],
+      shipDesigns: [],
+    });
+    const actions = getShipActions(state);
+    const designActions = actions.filter((a) => a.type === 'createShipDesign');
+    const fighterDesign = designActions.find((a) =>
+      a.type === 'createShipDesign' && a.components.some((c) => c.includes('weapon')),
+    );
+    expect(fighterDesign).toBeDefined();
+  });
+
+  it('does not build warships during expansion phase', () => {
+    const state = expansionState({
+      planets: {
+        '1': withStats(makePlanet({ star_id: 1 })),
+      },
+      shipDesigns: [
+        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1, is_predefined: 0 },
+      ],
+      shipBuildQueues: {},
+    });
+    const buildActions = getBuildActions(state);
+    const warshipBuilds = buildActions.filter((a) =>
+      a.type === 'buildShip' && a.designId === 1,
+    );
+    expect(warshipBuilds.length).toBe(0);
+  });
+
+  it('does not build warships with fewer than 3 owned stars', () => {
+    const twoStarsState = postExpansionState({
+      planets: {
+        '1': withStats(makePlanet({ star_id: 1 })),
+        '2': withStats(makePlanet({ star_id: 2 })),
+      },
+      stars: [
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6 },
+      ],
+      shipDesigns: [
+        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1, is_predefined: 0 },
+      ],
+      shipBuildQueues: {},
+    });
+    const buildActions = getBuildActions(twoStarsState);
+    const warshipBuilds = buildActions.filter((a) =>
+      a.type === 'buildShip' && a.designId === 1,
+    );
+    expect(warshipBuilds.length).toBe(0);
+  });
+
+  it('defense allocation is minimum during expansion phase', () => {
+    const state = expansionState({
+      research: {
+        points: 0,
+        researchPerTurn: 0,
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        researchedTechIds: [],
+        visibleTechs: [] as TechWithPrereqs[],
+        completedTechNames: [],
+      },
+    });
+    const actions = getResearchActions(state);
+    const allocAction = actions.find((a) => a.type === 'setResearch' && a.allocation);
+    if (allocAction?.allocation) {
+      expect(allocAction.allocation['defense']).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('research focus is not defense during expansion phase', () => {
+    const state = expansionState({
+      research: {
+        points: 0,
+        researchPerTurn: 0,
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        researchedTechIds: [],
+        visibleTechs: [] as TechWithPrereqs[],
+        completedTechNames: [],
+      },
+    });
+    const actions = getResearchActions(state);
+    const focusAction = actions.find((a) => a.type === 'setResearch' && a.researchFocus);
+    if (focusAction) {
+      expect(focusAction.researchFocus).not.toBe('defense');
+    }
+  });
+
+  it('defense focus may be set after expansion with threats and 3+ stars', () => {
+    const state = postExpansionState({
+      planets: {
+        '1': withStats(makePlanet({ star_id: 1, owner_id: 1 })),
+        '2': withStats(makePlanet({ star_id: 2, owner_id: 1 })),
+        '3': withStats(makePlanet({ star_id: 3, owner_id: 1 })),
+      },
+      stars: [
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6 },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.7, y: 0.7 },
+      ],
+      research: {
+        points: 0,
+        researchPerTurn: 0,
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        researchedTechIds: [],
+        visibleTechs: [] as TechWithPrereqs[],
+        completedTechNames: [],
+      },
+    });
+    const actions = getResearchActions(state);
+    const focusAction = actions.find((a) => a.type === 'setResearch' && a.researchFocus);
+    if (focusAction) {
+      expect(focusAction.researchFocus).toBe('defense');
+    }
+  });
+
+  it('defense slider is minimal during expansion phase', () => {
+    const state = expansionState({
+      turn: 5,
+    });
+    const actions = getPlanetSliderActions(state);
+    const sliderAction = actions.find((a) => a.type === 'setPlanetSliders');
+    if (sliderAction) {
+      expect(sliderAction.defenseResources).toBeLessThanOrEqual(5);
+    }
   });
 });

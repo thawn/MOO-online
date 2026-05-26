@@ -10,6 +10,9 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import type { Star } from '@mooo/shared';
 import {
   randInt,
@@ -145,11 +148,24 @@ export async function generateGalaxy(
     }
   }
 
-  // --- Persist stars ---
+  // --- Nuke ALL runtime tables for complete isolation ---
+  // Foreign key order: children first, then parents
   await ShipBuildQueueRepo.deleteAll();
   await ShipsRepo.deleteAll();
   await ShipDesignsRepo.deleteAll(); // only removes player-created designs; predefined are seeded in schema
+  await ExploredStarsRepo.deleteAll();
+  await PlayerTechsRepo.deleteAll();
+  await PlayerResearchAllocationRepo.deleteAll();
   await StarsRepo.deleteAll();
+  await PlanetsRepo.deleteAll();
+  await PlayersRepo.deleteAll();
+  const { resetAutoIncrement } = await import('../db/connection.js');
+  await resetAutoIncrement('stars');
+  await resetAutoIncrement('planets');
+  await resetAutoIncrement('ships');
+  await resetAutoIncrement('ship_build_queue');
+  await resetAutoIncrement('players');
+  if ('checkpoint' in pool) pool.checkpoint();
   const insertedStars = await StarsRepo.insertMany(starsToInsert);
 
   // --- Create planets for each star ---
@@ -174,7 +190,6 @@ export async function generateGalaxy(
     }
   }
 
-  await PlanetsRepo.deleteAll();
   await PlanetsRepo.insertMany(planetsToInsert);
 
   // --- Create players ---

@@ -2,17 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import { generateGalaxy } from '../galaxy/generator.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { isValidGalaxyAge } from '../galaxy/galaxyHelpers.js';
-import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { computeShipHP } from '@mooo/shared';
 import { MAX_STARS, MIN_PLAYERS, MAX_PLAYERS, MIN_AVG_PLANETS, MAX_AVG_PLANETS, MIN_STARS_PER_PLAYER } from '@mooo/shared';
-
-// Galaxy generation config derived from game_config table — imported from shared config
 
 export async function newGalaxyRoute(app: FastifyInstance) {
   app.post<{
@@ -62,9 +59,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
 
     const firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
 
-    // Initialize research allocation for all players (clean old research state first)
-    await PlayerResearchAllocationRepo.deleteAll();
-    await PlayerTechsRepo.deleteAll();
+    // Initialize research allocation for all players
     const allPlayers = await PlayersRepo.getAll();
     for (const pid of allPlayers) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);

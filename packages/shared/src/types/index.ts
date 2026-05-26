@@ -5,3 +5,4 @@ export * from './player.js';
 export * from './api.js';
 export * from './ship.js';
 export * from './tech.js';
+export * from './replay.js';

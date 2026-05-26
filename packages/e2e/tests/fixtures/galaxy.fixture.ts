@@ -30,8 +30,7 @@
  */
 
 import type { APIRequestContext } from '@playwright/test';
-
-const API = 'http://localhost:3000';
+import { apiBaseUrl } from './api.js';
 
 /** Star definitions for the deterministic test galaxy. */
 export interface StarDef {
@@ -99,7 +98,7 @@ export const COLONY_SHIP_DESIGN_NAME = 'Colony Ship';
 export async function seedTestGalaxy(request: APIRequestContext): Promise<{
   firstPlayerId: number;
 }> {
-  const res = await request.post(`${API}/api/seed_test_galaxy`, {
+  const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
     data: {},
   });
   if (res.status() !== 200) {

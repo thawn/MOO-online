@@ -1,5 +1,5 @@
 import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
-import { starDistance as sharedStarDistance } from '@mooo/shared';
+import { starDistance as sharedStarDistance, computeReachableStars } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
 /** Euclidean distance between two stars — re-exported from shared */
@@ -66,14 +66,26 @@ export function getTransitShips(state: AiGameState): Ship[] {
   return state.ships.filter((s) => s.location_type === 'transit');
 }
 
-/** Get the player's homeworld */
+/** Get the player's homeworld by matching homeworld_name */
 export function getHomeworld(state: AiGameState): PlanetWithStats | null {
   for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
+    if (p.owner_id === state.player.id && p.name === state.player.homeworld_name) {
       return p;
     }
   }
   return null;
+}
+
+/** Get the star ID of the player's homeworld */
+export function getHomeworldStarId(state: AiGameState): number | null {
+  const hw = getHomeworld(state);
+  return hw?.star_id ?? null;
+}
+
+/** Get all star IDs reachable from owned territory (within max_ship_range of any owned star) */
+export function getReachableStarIds(state: AiGameState): Set<number> {
+  const ownedStarIds = getOwnedStarIds(state);
+  return computeReachableStars(state.stars, [...ownedStarIds], state.player.max_ship_range);
 }
 
 /** Total population across owned planets */
@@ -112,4 +124,12 @@ export function getOwnedPlanetCount(state: AiGameState): number {
 /** Get the player's detection range */
 export function getDetectionRange(state: AiGameState): number {
   return state.player.detection_range;
+}
+
+/**
+ * Returns true when the AI is in expansion phase:
+ * opponents have not yet been detected.
+ */
+export function isExpansionPhase(state: AiGameState): boolean {
+  return state.detectedEnemyShips.length === 0 && state.spottedEnemyShips.length === 0;
 }

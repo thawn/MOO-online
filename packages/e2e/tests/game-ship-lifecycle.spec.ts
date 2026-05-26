@@ -3,10 +3,10 @@
  * ship transit arrival at destination.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
-import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
+import { test } from './fixtures/api.js';
+import { expect, type APIRequestContext } from '@playwright/test';
+import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
+import { STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
 type StarRow = { id: number; name: string; x: number; y: number; type: string };
@@ -20,7 +20,7 @@ test.describe('Ship production completion', () => {
 
   test('ship completes after accumulating enough production points', async ({ request }) => {
 
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number }>);
@@ -30,7 +30,7 @@ test.describe('Ship production completion', () => {
     const initialOwnCount = state.ships.own.length;
 
     // Set shipResources to 100% on homeworld for max production
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -46,17 +46,17 @@ test.describe('Ship production completion', () => {
     });
 
     // Queue a ship
-    const buildRes = await request.post(`${API}/api/build_ship`, {
+    const buildRes = await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: designId },
     });
     expect(buildRes.ok()).toBe(true);
 
     // Advance turns until ship completes
     for (let i = 0; i < 50; i++) {
-      const nextRes = await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const nextRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
       expect(nextRes.ok()).toBe(true);
 
-      const gsNow = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const nowState = await gsNow.json();
 
       // Check if new ship appeared
@@ -69,7 +69,7 @@ test.describe('Ship production completion', () => {
       }
 
       // Reset sliders for next turn
-      await request.post(`${API}/api/store_user_input`, {
+      await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
           planets: {
@@ -86,14 +86,14 @@ test.describe('Ship production completion', () => {
     }
 
     // Verify ship count increased
-    const finalGs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const finalGs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const finalState = await finalGs.json();
     expect(finalState.ships.own.length).toBeGreaterThan(initialOwnCount);
   });
 
   test('build queue shrinks after ship completes', async ({ request }) => {
 
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number }>);
@@ -103,7 +103,7 @@ test.describe('Ship production completion', () => {
     const initialShipCount = state.ships.own.length;
 
     // Set max production
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -115,13 +115,13 @@ test.describe('Ship production completion', () => {
     });
 
     // Queue a ship
-    const buildRes = await request.post(`${API}/api/build_ship`, {
+    const buildRes = await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: designId },
     });
     expect(buildRes.ok()).toBe(true);
 
     // Verify queue item exists in game state
-    const gsAfterBuild = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfterBuild = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const afterBuildState = await gsAfterBuild.json();
     const queueBefore = afterBuildState.config.shipBuildQueues[String(starId)];
     expect(queueBefore).toBeDefined();
@@ -131,7 +131,7 @@ test.describe('Ship production completion', () => {
     let turned = 0;
     while (turned < 50) {
       // Reset sliders for next turn
-      await request.post(`${API}/api/store_user_input`, {
+      await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
           planets: {
@@ -141,9 +141,9 @@ test.describe('Ship production completion', () => {
           },
         },
       });
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-      const gsNow = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const nowState = await gsNow.json();
       const queueNow = nowState.config.shipBuildQueues[String(starId)];
 
@@ -152,7 +152,7 @@ test.describe('Ship production completion', () => {
     }
 
     // Verify ship count increased
-    const finalGs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const finalGs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const finalState = await finalGs.json();
     expect(finalState.ships.own.length).toBeGreaterThan(initialShipCount);
   });
@@ -166,7 +166,7 @@ test.describe('Ship transit completion', () => {
   });
 
   test('ship arrives at destination after sufficient turns', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
@@ -174,15 +174,15 @@ test.describe('Ship transit completion', () => {
     expect(scout).toBeDefined();
 
     // Move ship into transit
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Advance turns until arrival
     for (let i = 0; i < 300; i++) {
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-      const gsNow = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const nowState = await gsNow.json();
       const shipNow = nowState.ships.own.find((s: ShipRow) => s.id === scout!.id);
 
@@ -203,7 +203,7 @@ test.describe('Ship transit completion', () => {
     }
 
     // Final check: ship should be at destination or in transit (progressing)
-    const finalGs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const finalGs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const finalState = await finalGs.json();
     const shipFinal = finalState.ships.own.find((s: ShipRow) => s.id === scout!.id);
     expect(shipFinal).toBeDefined();
@@ -215,7 +215,7 @@ test.describe('Ship transit completion', () => {
   });
 
   test('ship transit_progress increases each turn', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     const ships = state.ships.own as ShipRow[];
@@ -223,21 +223,21 @@ test.describe('Ship transit completion', () => {
     expect(scout).toBeDefined();
 
     // Move into transit
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Read initial transit_progress
-    const gsBefore = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsBefore = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const beforeState = await gsBefore.json();
     const shipBefore = beforeState.ships.own.find((s: ShipRow) => s.id === scout!.id) as ShipRow & { transit_progress: number } | undefined;
     expect(shipBefore).toBeDefined();
     const progressBefore = shipBefore!.transit_progress;
 
     // Advance one turn
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const afterState = await gsAfter.json();
     const shipAfter = afterState.ships.own.find((s: ShipRow) => s.id === scout!.id) as ShipRow & { transit_progress: number } | undefined;
 

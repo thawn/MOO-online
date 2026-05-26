@@ -1,6 +1,7 @@
 import type { TechCategory } from '@mooo/shared';
-import { TECH_CATEGORIES } from '@mooo/shared';
+import { TECH_CATEGORIES, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetResearchAction } from './types.js';
+import { getReachableStarIds, getOwnedStarIds, isExpansionPhase } from './scoring.js';
 
 const CATEGORY_PRIORITY: Record<TechCategory, number> = {
   propulsion: 3,
@@ -11,9 +12,67 @@ const CATEGORY_PRIORITY: Record<TechCategory, number> = {
 };
 
 /**
+ * Check if there are colonizable planets at reachable stars that are not yet owned.
+ */
+function hasReachableColonizablePlanets(state: AiGameState): boolean {
+  const reachableStarIds = getReachableStarIds(state);
+  const ownedStarIds = getOwnedStarIds(state);
+
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    if (planet.owner_id === null &&
+        reachableStarIds.has(planet.star_id) &&
+        !ownedStarIds.has(planet.star_id)) {
+      if (isEnvironmentColonizable(planet.environment, state.player)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Check if there are uncolonizable planets at reachable stars (harsh environments detected).
+ */
+function hasHarshEnvironmentPlanets(state: AiGameState): boolean {
+  const reachableStarIds = getReachableStarIds(state);
+  const ownedStarIds = getOwnedStarIds(state);
+
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    if (planet.owner_id === null &&
+        reachableStarIds.has(planet.star_id) &&
+        !ownedStarIds.has(planet.star_id)) {
+      if (!isEnvironmentColonizable(planet.environment, state.player)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Check if the player needs extended fuel range to reach more planets.
+ */
+function needsExtendedRange(state: AiGameState): boolean {
+  // If there are explored but unreachable stars with planets, we need more range
+  const reachableStarIds = getReachableStarIds(state);
+  const exploredStarIds = new Set<number>();
+  for (const [, p] of Object.entries(state.planets)) exploredStarIds.add(p.star_id);
+  for (const [, p] of Object.entries(state.exploredPlanets)) exploredStarIds.add(p.star_id);
+
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    if (planet.owner_id === null && !reachableStarIds.has(planet.star_id)) {
+      return true;
+    }
+  }
+  // Also check if there are any stars we can't reach at all (all stars - reachable)
+  if (reachableStarIds.size < state.stars.length * 0.3) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Score a tech for the AI. Higher = more desirable.
- * Prioritizes by: priority of category, low cost (accessible), low level (foundational),
- * and prerequisites met.
  */
 function scoreTech(
   state: AiGameState,
@@ -24,6 +83,7 @@ function scoreTech(
     level: number;
     cost: number;
     prerequisiteIds: number[];
+    target_column?: string;
   },
 ): number {
   if (state.research.researchedTechIds.includes(techId)) {
@@ -47,9 +107,21 @@ function scoreTech(
     score -= 50;
   }
 
+  // Massive bonus for fuel range techs when we need extended range
+  if (tech.target_column === 'max_ship_range' && needsExtendedRange(state)) {
+    score += 60;
+  }
+
   // Bonus for propulsion techs to enable expansion
   if (tech.category === 'propulsion' && prereqsMet) {
     score += 15;
+  }
+
+  // Heavy bonus for colony env techs when harsh planets are detected
+  if (tech.category === 'planetology' &&
+      tech.target_column === 'colonizable_env' &&
+      hasHarshEnvironmentPlanets(state)) {
+    score += 50;
   }
 
   return score;
@@ -67,11 +139,6 @@ function selectBestTechForCategory(
 
   if (catTechs.length === 0) return null;
 
-  // Already have a current tech for this category, keep it if still best
-  const currentTechId = state.research.allocation[category]
-    ? null
-    : null;
-
   let bestScore = -Infinity;
   let bestId: number | null = null;
 
@@ -87,7 +154,7 @@ function selectBestTechForCategory(
 }
 
 /**
- * Build research allocation that prioritizes categories with available techs.
+ * Build research allocation that prioritizes expansion-critical categories.
  */
 function buildAllocation(state: AiGameState): Record<string, number> {
   const catTechCounts: Record<TechCategory, number> = {
@@ -124,11 +191,38 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     for (const cat of TECH_CATEGORIES as TechCategory[]) {
       if (catTechCounts[cat] > 0) {
         const boost = (catTechCounts[cat] / totalAvailable) * 40;
-        allocation[cat] = 10 + boost + CATEGORY_PRIORITY[cat] * 3;
+        let prio = CATEGORY_PRIORITY[cat];
+
+        // Boost propulsion when range is needed
+        if (cat === 'propulsion' && needsExtendedRange(state)) {
+          prio += 4;
+        }
+
+        // Boost planetology when harsh planets are detected
+        if (cat === 'planetology' && hasHarshEnvironmentPlanets(state)) {
+          prio += 3;
+        }
+
+        allocation[cat] = 10 + boost + prio * 3;
       } else {
         allocation[cat] = 5;
       }
     }
+  }
+
+  // If no targets in range, heavily prioritize propulsion for fuel range
+  if (!hasReachableColonizablePlanets(state)) {
+    allocation.propulsion = 35;
+    allocation.industry = 15;
+    allocation.research = 15;
+    allocation.defense = 10;
+    allocation.planetology = 10;
+  }
+
+  // During expansion phase or with < 3 stars, cap defense to minimum
+  const ownedStarCount = getOwnedStarIds(state).size;
+  if (isExpansionPhase(state) || ownedStarCount < 3) {
+    allocation.defense = 5;
   }
 
   // Normalize sum to 100
@@ -139,6 +233,19 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     }
   }
 
+  // When reachable colonizable planets exist, reduce defense allocation
+  // so planet GDP goes into ship production. Keep propulsion active to expand range,
+  // and keep planetology for harsh worlds. This ensures the AI still researches techs
+  // and progresses over a long game.
+  if (hasReachableColonizablePlanets(state)) {
+    allocation.defense = 0;
+    allocation.research = 20;
+    allocation.planetology = 20;
+    allocation.propulsion = 40;
+    allocation.industry = 20;
+    return allocation;
+  }
+
   return allocation;
 }
 
@@ -146,23 +253,22 @@ function buildAllocation(state: AiGameState): Record<string, number> {
  * Determine research focus category — the one we want to prioritize.
  */
 function determineResearchFocus(state: AiGameState): TechCategory {
+  const ownedStarCount = getOwnedStarIds(state).size;
+  const noDefense = isExpansionPhase(state) || ownedStarCount < 3;
+
   const threatLevel = state.detectedEnemyShips.length > 0;
 
-  // If threats detected, focus on defense
-  if (threatLevel) {
+  // If threats detected and not in expansion phase, focus on defense
+  if (!noDefense && threatLevel) {
     return 'defense';
   }
 
-  // Check if propulsion has available techs (expansion priority)
-  for (const tech of state.research.visibleTechs) {
-    if (tech.category === 'propulsion' &&
-        !state.research.researchedTechIds.includes(tech.id) &&
-        tech.prerequisiteIds.every((pid) => state.research.researchedTechIds.includes(pid))) {
-      return 'propulsion';
-    }
+  // If harsh environment planets detected, focus on planetology to make them colonizable
+  if (hasHarshEnvironmentPlanets(state)) {
+    return 'planetology';
   }
 
-  // Default to propulsion for expansion
+  // Always default to propulsion for expansion
   return 'propulsion';
 }
 
@@ -172,7 +278,6 @@ function determineResearchFocus(state: AiGameState): TechCategory {
 export function getResearchActions(state: AiGameState): SetResearchAction[] {
   const actions: SetResearchAction[] = [];
 
-  // Set allocation once
   const allocation = buildAllocation(state);
   const focus = determineResearchFocus(state);
 

@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -137,6 +137,21 @@ function createGameStore() {
         clearPendingInput();
       }
       const data = await api.nextTurn(currentPlayer);
+      set(data);
+    },
+
+    /**
+     * Load a replay snapshot into the game state.
+     * Imports the snapshot to the server DB, then loads the computed state.
+     *
+     * @param snapshot - Full game state snapshot from replay.
+     * @param currentPlayerId - Player perspective to view the replay as.
+     * @returns Promise that resolves when store is updated with snapshot state.
+     */
+    async loadSnapshot(snapshot: GameSnapshot, currentPlayerId: number) {
+      clearPendingInput();
+      await api.importGame(snapshot);
+      const data = await api.getPlayerGameData(currentPlayerId);
       set(data);
     },
   };
@@ -357,3 +372,77 @@ export function selectPlanet(starId: number, planetId: number) {
 export function getSelectedPlanetForStar(starId: number): number | null {
   return getSelectedPlanets()[starId] ?? null;
 }
+
+// ---- Replay state ----
+
+interface ReplayState {
+  /** Array of snapshots, one per turn. */
+  snapshots: GameSnapshot[];
+  /** Currently displayed turn index (into snapshots array). */
+  currentTurnIndex: number;
+  /** Whether playback is active. */
+  active: boolean;
+  /** Which player to view as (for fog-of-war filtering). */
+  viewPlayerId: number;
+  /** Playback speed in turns per second. */
+  speed: number;
+  /** Whether auto-play is running. */
+  playing: boolean;
+}
+
+// Use spread pattern — same as gameStore — so Svelte 5 auto-subscription works
+const _replayWritable = writable<ReplayState>({
+  snapshots: [],
+  currentTurnIndex: 0,
+  active: false,
+  viewPlayerId: 1,
+  speed: 2,
+  playing: false,
+});
+
+export const replayStore = {
+  ..._replayWritable,
+  /** Load a replay file (array of snapshots) and activate replay mode. */
+  loadSnapshots(snapshots: GameSnapshot[]) {
+    _replayWritable.set({
+      snapshots,
+      currentTurnIndex: 0,
+      active: true,
+      viewPlayerId: 1,
+      speed: 2,
+      playing: false,
+    });
+  },
+  /** Deactivate replay mode and return to live game. */
+  deactivate() {
+    _replayWritable.update((s) => ({ ...s, active: false, playing: false }));
+  },
+  /** Move to a specific turn index. */
+  goTo(index: number) {
+    _replayWritable.update((s) => ({ ...s, currentTurnIndex: index }));
+  },
+  /** Set playback speed. */
+  setSpeed(speed: number) {
+    _replayWritable.update((s) => ({ ...s, speed }));
+  },
+  /** Toggle play/pause. */
+  setPlaying(playing: boolean) {
+    _replayWritable.update((s) => ({ ...s, playing }));
+  },
+  /** Switch which player to view. */
+  setViewPlayer(playerId: number) {
+    _replayWritable.update((s) => ({ ...s, viewPlayerId: playerId }));
+  },
+};
+
+/** Currently displayed snapshot (derived from replayStore + snapshots array). */
+export const currentSnapshot = derived(
+  replayStore,
+  ($r) => $r.active ? $r.snapshots[$r.currentTurnIndex] ?? null : null,
+);
+
+/** Total number of turns in the replay. */
+export const replayTurnCount = derived(
+  replayStore,
+  ($r) => $r.snapshots.length - 1,
+);

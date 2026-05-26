@@ -1,14 +1,34 @@
 import type { SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
 import type { Ship, ShipComponent } from '@mooo/shared';
-import { computeMinEcoPct } from '@mooo/shared';
+import { computeMinEcoPct, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
 import {
   getOwnedStarIds,
   getStarsById,
   starDistance,
   getAdjacentStars,
+  isExpansionPhase,
+  getReachableStarIds,
 } from './scoring.js';
+
+/**
+ * Check if there are colonizable planets at reachable stars that are not yet owned.
+ */
+function hasReachableColonizablePlanets(state: AiGameState): boolean {
+  const reachableStarIds = getReachableStarIds(state);
+  const ownedStarIds = getOwnedStarIds(state);
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    if (planet.owner_id === null &&
+        reachableStarIds.has(planet.star_id) &&
+        !ownedStarIds.has(planet.star_id)) {
+      if (isEnvironmentColonizable(planet.environment, state.player)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /**
  * Determine if there are threats detected near the player's territory.
@@ -64,6 +84,8 @@ function scoreAllocation(
   researchPct: number,
   turn: number,
   threatLevel: number,
+  noDefense: boolean,
+  colonizeUrgent: boolean,
 ): number {
   let score = 0;
 
@@ -84,19 +106,26 @@ function scoreAllocation(
     score += industryPct * 2 * (0.8 - industryRatio);
   }
 
-  // Defense: scale with threat
-  if (threatLevel > 0) {
+  // Defense: zero during expansion phase; scaled with threat otherwise
+  if (noDefense) {
+    score += defensePct * 0;
+  } else if (threatLevel > 0) {
     score += defensePct * threatLevel * 8;
   } else {
     score += defensePct * 0.5;
   }
 
-  // Research: always valuable, more so later in game
-  score += researchPct * (0.5 + turn * 0.05);
+  // Research: reduced but still active when colonize is urgent
+  if (colonizeUrgent) {
+    score += researchPct * 1.5;
+  } else {
+    score += researchPct * (0.5 + turn * 0.05);
+  }
 
-  // Ship production: valuable for expansion and war
-  const expansionPhase = turn < 15;
-  if (expansionPhase) {
+  // Ship production: high when colonize is urgent, but balanced with research
+  if (colonizeUrgent) {
+    score += shipPct * 4;
+  } else if (turn < 15) {
     score += shipPct * 2;
   }
 
@@ -119,6 +148,8 @@ function optimizePlanetSliders(
   const threatLevel = computeThreatLevel(state);
   const turn = state.turn;
   const planetMinEco = Math.ceil(minEco);
+  const noDefense = isExpansionPhase(state) || getOwnedStarIds(state).size < 3;
+  const colonizeUrgent = hasReachableColonizablePlanets(state);
 
   // Early game priority order: industry > research > defense/ship
   // Mid game: research/ship depending on threats
@@ -155,12 +186,12 @@ function optimizePlanetSliders(
           const s = scoreAllocation(
             planet, player,
             ship, def, ind, eco, research,
-            turn, threatLevel,
+            turn, threatLevel, noDefense, colonizeUrgent,
           );
           if (s > bestScore) {
             bestScore = s;
             const focusChoice = eco === ecoBase
-              ? (threatLevel > 0.3 ? 'defenseResources' as SliderKey : 'shipResources' as SliderKey)
+              ? (noDefense ? 'shipResources' as SliderKey : threatLevel > 0.3 ? 'defenseResources' as SliderKey : 'shipResources' as SliderKey)
               : 'ecoResources' as SliderKey;
             bestSliders = {
               shipResources: ship,
@@ -206,6 +237,24 @@ function optimizePlanetSliders(
   const diff = 100 - sum;
   if (Math.abs(diff) > 0.01) {
     bestSliders.researchResources += diff;
+  }
+
+  // Enforce minimum research allocation (20%) to prevent research starvation
+  if (bestSliders.researchResources < 20) {
+    let borrow = 20 - bestSliders.researchResources;
+    const shipSurplus = Math.min(borrow, bestSliders.shipResources - 5);
+    bestSliders.shipResources -= shipSurplus;
+    borrow -= shipSurplus;
+    if (borrow > 0) {
+      const defSurplus = Math.min(borrow, bestSliders.defenseResources);
+      bestSliders.defenseResources -= defSurplus;
+      borrow -= defSurplus;
+    }
+    if (borrow > 0 && bestSliders.industryResources > 10) {
+      const indSurplus = Math.min(borrow, bestSliders.industryResources - 10);
+      bestSliders.industryResources -= indSurplus;
+    }
+    bestSliders.researchResources = 20;
   }
 
   return bestSliders;

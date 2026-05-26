@@ -5,28 +5,20 @@
  * and that game data endpoints return data scoped to the requesting player.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
-
-const API = 'http://localhost:3000';
+import { test } from './fixtures/api.js';
+import { expect, type APIRequestContext } from '@playwright/test';
+import { apiBaseUrl, newGalaxy } from './fixtures/api.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
-
-async function newGalaxy(request: APIRequestContext) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: { currentPlayer: 1, num_stars: 15, num_players: 2 },
-  });
-  expect(res.status()).toBe(200);
-  return res.json();
-}
 
 test.describe('Multi-player state asymmetry', () => {
   test('each player only owns their own planets', async ({ request }) => {
     await newGalaxy(request);
 
-    const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
 
-    const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
 
     const p1PlanetIds = new Set(
@@ -49,10 +41,10 @@ test.describe('Multi-player state asymmetry', () => {
   test('each player only owns their own ships', async ({ request }) => {
     await newGalaxy(request);
 
-    const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
 
-    const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
 
     const p1ShipIds = new Set((state1.ships.own as ShipRow[]).map((s) => s.id));
@@ -68,10 +60,10 @@ test.describe('Multi-player state asymmetry', () => {
     await newGalaxy(request);
 
     // Get game state for both players
-    const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
 
-    const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
 
     // Verify structure: P1 should have own/detected/spotted arrays
@@ -99,7 +91,7 @@ test.describe('Multi-player state asymmetry', () => {
   test('players object contains only the requesting player and opponents', async ({ request }) => {
     await newGalaxy(request);
 
-    const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
 
     // P1's own data
@@ -116,7 +108,7 @@ test.describe('Multi-player state asymmetry', () => {
   test('non-existent player returns 500 for game data', async ({ request }) => {
     await newGalaxy(request);
 
-    const res = await request.post(`${API}/api/get_player_game_data`, {
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 99 },
     });
     expect(res.status()).toBe(500);

@@ -5,10 +5,10 @@
  * combat triggers, ships can be destroyed, and retreat flag prevents destruction.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
-import { seedTestGalaxy, P1_HOMEPLANET_ID } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
+import { test } from './fixtures/api.js';
+import { expect, type APIRequestContext } from '@playwright/test';
+import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
+import { P1_HOMEPLANET_ID } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
 
@@ -18,7 +18,7 @@ test.describe('Combat via next_turn', () => {
   });
 
   test('enemy ships at same star engage in combat at end turn', async ({ request }) => {
-    const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
 
     const p1PlanetId = P1_HOMEPLANET_ID;
@@ -29,17 +29,17 @@ test.describe('Combat via next_turn', () => {
     expect(scout1).toBeDefined();
 
     // Get P2 scout
-    const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
     const p2Scouts = (state2.ships.own as ShipRow[]).filter((s) => s.name === 'Scout');
     const scout2 = p2Scouts[0];
     expect(scout2).toBeDefined();
 
     // Move both scouts to the same planet (P1 homeworld planet)
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 2, ship_id: scout2!.id, dest_planet_id: p1PlanetId },
     });
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout1!.id, dest_planet_id: p1PlanetId },
     });
 
@@ -49,10 +49,10 @@ test.describe('Combat via next_turn', () => {
     const p2ScoutId = scout2!.id;
 
     // End turn - combat should resolve
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
     // Check player 1's game state for remaining ships
-    const gsAfter1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const afterState1 = await gsAfter1.json();
     const p1OwnAfter = afterState1.ships.own as ShipRow[];
 
@@ -67,7 +67,7 @@ test.describe('Combat via next_turn', () => {
     // Check combat results: either P1 scout survived and P2 scout was destroyed (or vice versa)
     // since both are Scouts (same design), one should likely be destroyed
     // We verify the combat was processed by checking total universe ship count decreased
-    const gsAfter2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gsAfter2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const afterState2 = await gsAfter2.json();
     const p2OwnAfter = afterState2.ships.own as ShipRow[];
 
@@ -86,23 +86,23 @@ test.describe('Combat via next_turn', () => {
   });
 
   test('retreat flag causes ship to exit combat without being destroyed', async ({ request }) => {
-    const gs1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();
 
     const p1ScoutsB = (state1.ships.own as ShipRow[]).filter((s) => s.name === 'Scout');
     const scout1B = p1ScoutsB[0];
     expect(scout1B).toBeDefined();
 
-    const gs2B = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2B = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2B = await gs2B.json();
     const p2ScoutsB = (state2B.ships.own as ShipRow[]).filter((s) => s.name === 'Scout');
     const scout2B = p2ScoutsB[0];
     expect(scout2B).toBeDefined();
 
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout1B!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 2, ship_id: scout2B!.id, dest_planet_id: P1_HOMEPLANET_ID },
     });
 
@@ -111,7 +111,7 @@ test.describe('Combat via next_turn', () => {
     void p2ScoutId;
 
     // Set P1 scout to retreating
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         ships: { [p1ScoutId]: { is_retreating: true } },
@@ -119,10 +119,10 @@ test.describe('Combat via next_turn', () => {
     });
 
     // End turn - combat with retreat
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
     // Check P1 scout is still alive
-    const gsAfter1 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const afterState1 = await gsAfter1.json();
     const p1ScoutAfter = afterState1.ships.own.find((s: ShipRow) => s.id === p1ScoutId);
 

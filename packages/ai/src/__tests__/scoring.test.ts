@@ -12,6 +12,8 @@ import {
   getShipsAtPlanet,
   getTransitShips,
   getHomeworld,
+  getHomeworldStarId,
+  getReachableStarIds,
   getTotalPopulation,
   getTotalIndustry,
   getOwnedPlanetCount,
@@ -51,7 +53,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       name: 'AI',
       color: '#fff',
       species: 'Human',
-      homeworld_name: 'X',
+      homeworld_name: 'Home',
       optimal_env: 'terran',
       gdp: 1,
       research: 1,
@@ -333,11 +335,18 @@ describe('getTransitShips', () => {
 });
 
 describe('getHomeworld', () => {
-  it('returns a planet owned by the AI player', () => {
+  it('returns planet matching homeworld_name', () => {
     const state = buildState();
     const hw = getHomeworld(state);
     expect(hw).not.toBeNull();
-    expect(hw!.id).toBe(1);
+    expect(hw!.name).toBe(state.player.homeworld_name);
+  });
+
+  it('returns null when homeworld not present', () => {
+    const state = buildState({
+      planets: { '1': { ...buildState().planets['1'], name: 'OtherWorld', owner_id: 2 } },
+    });
+    expect(getHomeworld(state)).toBeNull();
   });
 
   it('returns null when no owned planets', () => {
@@ -345,6 +354,35 @@ describe('getHomeworld', () => {
       planets: { '1': { ...buildState().planets['1'], owner_id: 99 } },
     });
     expect(getHomeworld(state)).toBeNull();
+  });
+});
+
+describe('getHomeworldStarId', () => {
+  it('returns homeworld star ID', () => {
+    const state = buildState();
+    expect(getHomeworldStarId(state)).toBe(1);
+  });
+
+  it('returns null when no homeworld', () => {
+    const state = buildState({
+      planets: { '1': { ...buildState().planets['1'], owner_id: 99 } },
+    });
+    expect(getHomeworldStarId(state)).toBeNull();
+  });
+});
+
+describe('getReachableStarIds', () => {
+  it('includes owned stars', () => {
+    const state = buildState();
+    const reachable = getReachableStarIds(state);
+    expect(reachable.has(1)).toBe(true);
+  });
+
+  it('includes stars within max_ship_range of owned stars', () => {
+    const state = buildState();
+    const reachable = getReachableStarIds(state);
+    expect(reachable.has(2)).toBe(true);
+    expect(reachable.has(3)).toBe(false);
   });
 });
 

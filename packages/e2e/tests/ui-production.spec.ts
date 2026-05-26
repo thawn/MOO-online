@@ -4,20 +4,14 @@
  * Tests design selection, queue build, queue item display, and queue item removal.
  */
 
-import { test, expect } from '@playwright/test';
-
-const API = 'http://localhost:3000';
+import { test, expect, viteBaseUrl } from './fixtures/api.js';
+import { apiBaseUrl, waitForReady } from './fixtures/api.js';
 
 type PlanetRow = { id: number; star_id: number };
 
-/** Wait for the loading spinner to disappear (app is ready). */
-async function waitForReady(page: import('@playwright/test').Page) {
-  await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
-}
-
 /** Navigate to the ship panel at the homeworld star. */
 async function openShipPanel(page: import('@playwright/test').Page, request: import('@playwright/test').APIRequestContext): Promise<number> {
-  const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+  const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
   const state = await gs.json();
   const ownedPlanets = Object.values(state.planets.owned as Record<string, PlanetRow>);
   const homeworldStarId = ownedPlanets[0].star_id;
@@ -30,10 +24,10 @@ async function openShipPanel(page: import('@playwright/test').Page, request: imp
 
 test.describe('UI: ship production section', () => {
   test.beforeEach(async ({ request, page }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 5, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -50,7 +44,7 @@ test.describe('UI: ship production section', () => {
   });
 
   test('Queue Build button adds item with correct design name', async ({ page, request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const firstDesignName = state.config.shipDesigns[0].name;
 

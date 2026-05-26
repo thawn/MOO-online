@@ -5,10 +5,10 @@
  * to verify population increase and pod ship destruction.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
-import { seedTestGalaxy, P1_HOMEPLANET_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
+import { test } from './fixtures/api.js';
+import { expect, type APIRequestContext } from '@playwright/test';
+import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
+import { P1_HOMEPLANET_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
 
@@ -18,11 +18,11 @@ test.describe('land_colonists happy path', () => {
   });
 
   test('landing colonists increases planet population and destroys pod ship', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     // Create a colony pod design
-    const designRes = await request.post(`${API}/api/create_ship_design`, {
+    const designRes = await request.post(`${apiBaseUrl()}/api/create_ship_design`, {
       data: {
         currentPlayer: 1,
         name: 'Population Pod',
@@ -37,7 +37,7 @@ test.describe('land_colonists happy path', () => {
     const homeworldPlanet = ownedPlanets[0];
     const starId = homeworldPlanet.star_id;
 
-    const buildRes = await request.post(`${API}/api/build_ship`, {
+    const buildRes = await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: (await designRes.json()).design.id },
     });
     expect(buildRes.ok()).toBe(true);
@@ -45,7 +45,7 @@ test.describe('land_colonists happy path', () => {
     // Advance turns until pod ship completes
     let podShipId: number | null = null;
     for (let i = 0; i < 50; i++) {
-      await request.post(`${API}/api/store_user_input`, {
+      await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
           planets: {
@@ -55,9 +55,9 @@ test.describe('land_colonists happy path', () => {
           },
         },
       });
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-      const gsNow = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const nowState = await gsNow.json();
       const pod = (nowState.ships.own as ShipRow[]).find((s) => s.name === 'Population Pod');
       if (pod) {
@@ -72,7 +72,7 @@ test.describe('land_colonists happy path', () => {
     }
 
     // Record starting population
-    const gsBefore = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsBefore = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateBefore = await gsBefore.json();
     const planetBefore = stateBefore.planets.owned[String(homeworldPlanet.id)] as { population: number } | undefined;
     expect(planetBefore).toBeDefined();
@@ -83,7 +83,7 @@ test.describe('land_colonists happy path', () => {
     expect(shipsBefore.length).toBeGreaterThan(0);
 
     // Land colonists
-    const landRes = await request.post(`${API}/api/land_colonists`, {
+    const landRes = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
         planet_id: homeworldPlanet.id,
@@ -96,7 +96,7 @@ test.describe('land_colonists happy path', () => {
     expect(landBody.pop_added).toBeGreaterThan(0);
 
     // Verify population increased
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const planetAfter = stateAfter.planets.owned[String(homeworldPlanet.id)] as { population: number } | undefined;
     expect(planetAfter!.population).toBeGreaterThan(popBefore);
@@ -107,11 +107,11 @@ test.describe('land_colonists happy path', () => {
   });
 
   test('returns 400 when ship is in transit', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     // Create colony pod design & build
-    const designRes = await request.post(`${API}/api/create_ship_design`, {
+    const designRes = await request.post(`${apiBaseUrl()}/api/create_ship_design`, {
       data: {
         currentPlayer: 1,
         name: 'Test Pod',
@@ -125,12 +125,12 @@ test.describe('land_colonists happy path', () => {
     expect(scout).toBeDefined();
 
     // Move scout to a star within range to get it in transit
-    await request.post(`${API}/api/move_ship`, {
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
     // Try to land from the scout (which isn't a pod, but it's in transit)
-    const res = await request.post(`${API}/api/land_colonists`, {
+    const res = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
         planet_id: P1_HOMEPLANET_ID,
@@ -146,14 +146,14 @@ test.describe('land_colonists happy path', () => {
   });
 
   test('returns 400 when ship has no colony pods', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
     // Get a scout ship (no colony pods)
     const scout = (state.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const res = await request.post(`${API}/api/land_colonists`, {
+    const res = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
         planet_id: P1_HOMEPLANET_ID,
@@ -166,7 +166,7 @@ test.describe('land_colonists happy path', () => {
   });
 
   test('returns 403 when planet not owned by currentPlayer', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     void state;
 
@@ -174,7 +174,7 @@ test.describe('land_colonists happy path', () => {
     expect(scout).toBeDefined();
 
     // Try to land on P2 homeworld (planet 4)
-    const res = await request.post(`${API}/api/land_colonists`, {
+    const res = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
         planet_id: 4,
@@ -187,11 +187,11 @@ test.describe('land_colonists happy path', () => {
   });
 
   test('returns 400 when ship_ids array is empty', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     void state;
 
-    const res = await request.post(`${API}/api/land_colonists`, {
+    const res = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: {
         currentPlayer: 1,
         planet_id: P1_HOMEPLANET_ID,
