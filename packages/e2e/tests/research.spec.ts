@@ -1,6 +1,5 @@
-import { uiTest as test } from './fixtures/api.js';
-import { expect, type APIRequestContext } from '@playwright/test';
-import { apiBaseUrl, newGalaxy, waitForReady } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, apiBaseUrl, newGalaxy, waitForReady } from './fixtures/api.js';
+import type { APIRequestContext } from '@playwright/test';
 
 // ====================================================================
 // POST /api/store_research — basic validation
@@ -302,7 +301,7 @@ test.describe('POST /api/store_research', () => {
 test.describe('Research UI', () => {
   test.beforeEach(async ({ request, page }) => {
     await newGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -484,7 +483,7 @@ test.describe('Research UI', () => {
     await newGalaxy(request);
 
     // Navigate so the client loads game state for currentPlayerId (defaults to 1)
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await page.getByRole('button', { name: 'Research' }).click();
@@ -625,7 +624,7 @@ test.describe('Research completion toasts & auto-open', () => {
     expect((curTechs as Record<string, unknown>).industry).not.toBeNull();
 
     // Navigate to the page — client state is fresh
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // Intercept the next_turn response to detect completion
@@ -748,7 +747,7 @@ test.describe('Research completion toasts & auto-open', () => {
     expect(researchedIds).not.toContain(1); // Tech still active
 
     // Reload page to sync client state, then open research modal
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });

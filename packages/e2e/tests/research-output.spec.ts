@@ -6,8 +6,7 @@
  * `calculateResearchOutput` function with live slider overrides.
  */
 
-import { uiTest as test, expect } from './fixtures/api.js';
-import { seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 /** Open the research modal and wait for it to be visible. */
@@ -47,7 +46,7 @@ async function setResearchSlider(
 test.describe('Live research output in ResearchModal', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 

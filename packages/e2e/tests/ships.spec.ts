@@ -5,7 +5,7 @@
  * UI tests use Playwright to interact with the Svelte frontend.
  */
 
-import { uiTest as test, expect } from './fixtures/api.js';
+import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, waitForReady, newGalaxy } from './fixtures/api.js';
 import { STAR_WITHIN_RANGE, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID, P1_UNCOLONIZED_TOXIC_ID } from './fixtures/galaxy.fixture.js';
 
@@ -165,7 +165,7 @@ test.describe('API: game state ships field', () => {
 test.describe('UI: ship panel', () => {
   test.beforeEach(async ({ request, page }) => {
     await newGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -487,7 +487,7 @@ test.describe('UI: colonization', () => {
   });
 
   test('Colonize button appears on unowned planet at homeworld star', async ({ page, request }) => {
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -503,7 +503,7 @@ test.describe('UI: colonization', () => {
   });
 
   test('clicking Colonize button colonizes the planet', async ({ page, request }) => {
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -532,7 +532,7 @@ test.describe('UI: colonization', () => {
   });
 
   test('Colonize button hidden on toxic uncolonized planet', async ({ page, request }) => {
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -618,7 +618,7 @@ test.describe('UI: colonist transport', () => {
     // Homeworld only has Scouts and Colony Ship (no colony pod ships by default)
     const homeworldStarId = ships[0].location_id;
 
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
@@ -673,7 +673,7 @@ test.describe('UI: auto-shift production display', () => {
     });
 
     // 5. Open the UI and navigate to the homeworld star
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);

@@ -4,7 +4,7 @@
  * Tests design selection, queue build, queue item display, and queue item removal.
  */
 
-import { uiTest as test, expect } from './fixtures/api.js';
+import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, waitForReady } from './fixtures/api.js';
 
 type PlanetRow = { id: number; star_id: number };
@@ -27,7 +27,7 @@ test.describe('UI: ship production section', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 5, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 

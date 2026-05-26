@@ -3,26 +3,19 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 export const expect = _expect;
 
-/** Resolve per-worker API base URL using Playwright parallel index */
+const API_BASE = 4000;
+const VITE_BASE = 4074;
+
 export function resolveApiBaseUrl(parallelIndex: number): string {
-  return `http://127.0.0.1:${4000 + parallelIndex}`;
+  return `http://127.0.0.1:${API_BASE + parallelIndex}`;
 }
 
-/** Resolve per-worker Vite base URL using Playwright parallel index */
 export function resolveViteBaseUrl(parallelIndex: number): string {
-  return `http://127.0.0.1:${4074 + parallelIndex}`;
+  return `http://127.0.0.1:${VITE_BASE + parallelIndex}`;
 }
 
-/** Module-local parallel index, set by the _workerSetup auto-fixture. */
 let _parallelIndex = 0;
 
-/**
- * API-only test fixture.  The `_workerSetup` fixture runs automatically for
- * every test (via `{ auto: true }`) and captures the parallel index from
- * `testInfo` **before** the test+beforeEach execute.  Unlike `workerIndex`,
- * `parallelIndex` is stable across worker restarts and guaranteed unique
- * among concurrently running workers.
- */
 export const test = base.extend<{ _workerSetup: void }>({
   _workerSetup: [
     async ({}, use, testInfo) => {
@@ -33,22 +26,15 @@ export const test = base.extend<{ _workerSetup: void }>({
   ],
 });
 
-/**
- * UI test fixture — always uses worker 0's API since Vite proxies to 4000.
- */
-export const uiTest = test.extend<{ _uiWorkerSetup: void }>({
-  _uiWorkerSetup: [
-    async ({}, use) => {
-      _parallelIndex = 0;
-      await use(undefined);
-    },
-    { auto: true },
-  ],
-});
-
-/** Get API base URL for the current worker */
+/* Derive API base URL from the parallel index set by the auto-fixture. */
 export function apiBaseUrl(): string {
   return resolveApiBaseUrl(_parallelIndex);
+}
+
+/* Derive Vite base URL from the parallel index set by the auto-fixture.
+ * Call from page.goto() to reach the correct per-worker Vite dev server. */
+export function viteBaseUrl(): string {
+  return resolveViteBaseUrl(_parallelIndex);
 }
 
 export async function newGalaxy(request: APIRequestContext): Promise<unknown> {

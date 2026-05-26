@@ -4,9 +4,8 @@
  * and detail panel expansion with ownership/colonization behavior.
  */
 
-import { uiTest as test } from './fixtures/api.js';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import type { APIRequestContext, Page } from '@playwright/test';
 
 /** Open the Planets modal and return the dialog locator. */
 async function openPlanetsModal(page: Page) {
@@ -38,7 +37,7 @@ async function selectByValue(page: import('@playwright/test').Page, selectIndex:
 test.describe('PlanetsModal open/close', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -69,7 +68,7 @@ test.describe('PlanetsModal open/close', () => {
 test.describe('PlanetsModal planet list display', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -140,7 +139,7 @@ test.describe('PlanetsModal planet list display', () => {
 test.describe('PlanetsModal filters', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -180,7 +179,7 @@ test.describe('PlanetsModal filters', () => {
 test.describe('PlanetsModal sort', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -215,7 +214,7 @@ test.describe('PlanetsModal sort', () => {
 test.describe('PlanetsModal planet detail', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -369,7 +368,7 @@ test.describe('PlanetsModal planet detail', () => {
 test.describe('PlanetsModal sidebar sync', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 

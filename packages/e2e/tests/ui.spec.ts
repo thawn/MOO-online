@@ -11,7 +11,7 @@
  * via `request` before navigating.
  */
 
-import { uiTest as test, expect } from './fixtures/api.js';
+import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { seedTestGalaxy, apiBaseUrl, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, P1_HOMEPLANET_ID, STAR_WITHIN_RANGE, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID } from './fixtures/galaxy.fixture.js';
 
@@ -39,7 +39,7 @@ async function clickPlanetEntryByName(page: import('@playwright/test').Page, nam
 
 test.describe('App shell', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
   });
 
   test('page title contains "Master of Orion"', async ({ page }) => {
@@ -65,7 +65,7 @@ test.describe('App shell', () => {
 
 test.describe('Galaxy generation', () => {
   test('app auto-generates a galaxy on first load and renders stars', async ({ page }) => {
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // After generation, there should be at least one star circle in the SVG.
@@ -76,7 +76,7 @@ test.describe('Galaxy generation', () => {
   });
 
   test('"Settings" button opens modal and "Create Galaxy" replaces the current game', async ({ page }) => {
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     const before = await page.locator('g.star-group').count();
@@ -96,7 +96,7 @@ test.describe('Galaxy generation', () => {
   });
 
   test('sidebar shows a hint to click a star before any star is selected', async ({ page }) => {
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await expect(page.getByText('Click a star to view its planets.')).toBeVisible();
@@ -111,7 +111,7 @@ test.describe('Star selection', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -168,7 +168,7 @@ test.describe('Star selection', () => {
 test.describe('End Turn', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -256,7 +256,7 @@ test.describe('Slider display', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -347,7 +347,7 @@ test.describe('Next-turn projections', () => {
 
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -409,7 +409,7 @@ test.describe('Slider value persistence', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 5, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -475,7 +475,7 @@ test.describe('Slider value persistence', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 8, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -527,7 +527,7 @@ test.describe('Slider value persistence', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 3, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -567,7 +567,7 @@ test.describe('Slider value persistence', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 3, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -630,7 +630,7 @@ test.describe('Slider value persistence', () => {
 test.describe('Planet image & special display', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 
@@ -794,7 +794,7 @@ test.describe('Planet image & special display', () => {
 test.describe('Star panel', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedTestGalaxy(request);
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
   });
 

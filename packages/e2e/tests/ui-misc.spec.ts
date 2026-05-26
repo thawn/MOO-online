@@ -2,7 +2,7 @@
  * UI E2E tests for error banner, PlayerInfo, and settings modal.
  */
 
-import { uiTest as test, expect } from './fixtures/api.js';
+import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, waitForReady } from './fixtures/api.js';
 
 test.describe('UI: error banner', () => {
@@ -10,7 +10,7 @@ test.describe('UI: error banner', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // Trigger an API error via a bad request: try to build on a non-existent star
@@ -39,7 +39,7 @@ test.describe('UI: error banner', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
@@ -59,7 +59,7 @@ test.describe('UI: PlayerInfo component', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // PlayerInfo should render - check for turn information
@@ -74,7 +74,7 @@ test.describe('UI: PlayerInfo component', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // End turn
@@ -92,7 +92,7 @@ test.describe('UI: settings modal', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // Open settings
@@ -119,7 +119,7 @@ test.describe('UI: settings modal', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     const starCountBefore = await page.locator('g.star-group').count();
@@ -141,7 +141,7 @@ test.describe('UI: settings modal', () => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await page.getByRole('button', { name: 'Settings' }).click();

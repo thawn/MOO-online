@@ -1,5 +1,5 @@
-import { uiTest as test } from './fixtures/api.js';
-import { expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, viteBaseUrl } from './fixtures/api.js';
+import type { APIRequestContext } from '@playwright/test';
 import { extractMetrics, generateChart } from './fixtures/chartHelpers.js';
 import type { MetricsRecord, SeriesPoint } from './fixtures/chartHelpers.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -202,7 +202,7 @@ test.describe('Replay UI', () => {
     writeFileSync(tmpPath, JSON.stringify(replay));
 
     // Navigate to the app and wait for load
-    await page.goto('/');
+    await page.goto(viteBaseUrl());
     const logs: string[] = [];
     page.on('console', (msg) => logs.push(msg.text()));
     page.on('pageerror', (err) => logs.push(`PAGEERROR: ${err.message}`));
