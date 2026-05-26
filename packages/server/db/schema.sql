@@ -26,8 +26,8 @@ CREATE TABLE IF NOT EXISTS species (
   planet_start_industry DOUBLE NOT NULL DEFAULT 20,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
-  ftl_speed DOUBLE NOT NULL DEFAULT 0.05,
-  max_ship_range DOUBLE NOT NULL DEFAULT 0.5,
+  ftl_speed DOUBLE NOT NULL DEFAULT 0.1,
+  max_ship_range DOUBLE NOT NULL DEFAULT 0.8,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]'
 );
 
@@ -50,8 +50,8 @@ CREATE TABLE IF NOT EXISTS players (
   defense_cost DOUBLE NOT NULL DEFAULT 1000,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
-  ftl_speed DOUBLE NOT NULL DEFAULT 0.05,
-  max_ship_range DOUBLE NOT NULL DEFAULT 0.5,
+  ftl_speed DOUBLE NOT NULL DEFAULT 0.1,
+  max_ship_range DOUBLE NOT NULL DEFAULT 0.8,
   empire_focus TEXT NOT NULL DEFAULT 'shipResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',

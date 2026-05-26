@@ -47,15 +47,11 @@ test.describe('AI vs AI 200-turn simulation', () => {
     const lastP1 = p1Metrics[NUM_TURNS - 1];
     const lastP2 = p2Metrics[NUM_TURNS - 1];
 
-    // Each AI should achieve meaningful expansion: 3+ planets and 2+ star systems
-    const minPlanets = 3;
-    const minStars = 2;
-    expect(lastP1.ownedPlanets).toBeGreaterThanOrEqual(minPlanets);
-    expect(lastP2.ownedPlanets).toBeGreaterThanOrEqual(minPlanets);
-    expect(lastP1.exploredStars).toBeGreaterThanOrEqual(minStars);
-    expect(lastP2.exploredStars).toBeGreaterThanOrEqual(minStars);
+    // Each AI must have at least 6 colonized star systems
+    expect(lastP1.ownedStarSystems).toBeGreaterThanOrEqual(6);
+    expect(lastP2.ownedStarSystems).toBeGreaterThanOrEqual(6);
 
-    console.log(`Turn ${NUM_TURNS}: P1 planets=${lastP1.ownedPlanets} stars=${lastP1.exploredStars} ships=${lastP1.totalShips} transit=${lastP1.shipsInTransit} queue=${lastP1.buildQueueLength}, P2 planets=${lastP2.ownedPlanets} stars=${lastP2.exploredStars} ships=${lastP2.totalShips} transit=${lastP2.shipsInTransit} queue=${lastP2.buildQueueLength}`);
+    console.log(`Turn ${NUM_TURNS}: P1 stars=${lastP1.ownedStarSystems} planets=${lastP1.ownedPlanets} ships=${lastP1.totalShips} transit=${lastP1.shipsInTransit}, P2 stars=${lastP2.ownedStarSystems} planets=${lastP2.ownedPlanets} ships=${lastP2.totalShips} transit=${lastP2.shipsInTransit}`);
   });
 
   test('both AI players research techs over 200 turns', async ({ request }) => {
@@ -127,8 +123,8 @@ test.describe('AI vs AI 200-turn simulation', () => {
     expect(lastP2.gdp).toBeGreaterThan(0);
 
     console.log(`Turn ${NUM_TURNS} results:`);
-    console.log(`  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`);
-    console.log(`  P2: pop=${lastP2.population} gdp=${lastP2.gdp} planets=${lastP2.ownedPlanets} ships=${lastP2.totalShips} techs=${lastP2.techsResearched} explored=${lastP2.exploredStars}`);
+    console.log(`  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} star_systems=${lastP1.ownedStarSystems} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`);
+    console.log(`  P2: pop=${lastP2.population} gdp=${lastP2.gdp} planets=${lastP2.ownedPlanets} star_systems=${lastP2.ownedStarSystems} ships=${lastP2.totalShips} techs=${lastP2.techsResearched} explored=${lastP2.exploredStars}`);
 
     // ── Save replay file ──
     try {
@@ -152,6 +148,7 @@ test.describe('AI vs AI 200-turn simulation', () => {
       { title: 'Population Growth', key: 'population', yUnit: 'Population', seriesKeyP1: 'P1 Population', seriesKeyP2: 'P2 Population' },
       { title: 'Empire GDP', key: 'gdp', yUnit: 'GDP', seriesKeyP1: 'P1 GDP', seriesKeyP2: 'P2 GDP' },
       { title: 'Owned Planets', key: 'ownedPlanets', yUnit: 'Planets', seriesKeyP1: 'P1 Planets', seriesKeyP2: 'P2 Planets' },
+      { title: 'Owned Star Systems', key: 'ownedStarSystems', yUnit: 'Star Systems', seriesKeyP1: 'P1 Star Systems', seriesKeyP2: 'P2 Star Systems' },
       { title: 'Total Ships', key: 'totalShips', yUnit: 'Ships', seriesKeyP1: 'P1 Ships', seriesKeyP2: 'P2 Ships' },
       { title: 'Ships In Transit', key: 'shipsInTransit', yUnit: 'Ships', seriesKeyP1: 'P1 Transit', seriesKeyP2: 'P2 Transit' },
       { title: 'Build Queue Length', key: 'buildQueueLength', yUnit: 'Queue Items', seriesKeyP1: 'P1 Queue', seriesKeyP2: 'P2 Queue' },

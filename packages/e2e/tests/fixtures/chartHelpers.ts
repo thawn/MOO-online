@@ -6,6 +6,7 @@ export interface MetricsRecord {
   population: number;
   gdp: number;
   ownedPlanets: number;
+  ownedStarSystems: number;
   totalShips: number;
   shipsInTransit: number;
   buildQueueLength: number;
@@ -19,6 +20,9 @@ export function extractMetrics(state: GameStateResponse, turn: number): MetricsR
   const population = owned.reduce((s, p) => s + p.population, 0);
   const gdp = owned.reduce((s, p) => s + (p.stats?.current_gdp ?? 0), 0);
   const ownedPlanets = owned.length;
+  const ownedStarIds = new Set<number>();
+  for (const p of owned) ownedStarIds.add(p.star_id);
+  const ownedStarSystems = ownedStarIds.size;
   const totalShips = state.ships.own.length;
   const shipsInTransit = state.ships.own.filter((s) => s.location_type === 'transit').length;
   const buildQueueLength = Object.values(state.config.shipBuildQueues).reduce(
@@ -32,11 +36,12 @@ export function extractMetrics(state: GameStateResponse, turn: number): MetricsR
   for (const p of Object.values(state.planets.explored)) exploredStarIds.add(p.star_id);
   const exploredStars = exploredStarIds.size;
 
-  return {
+    return {
     turn,
     population: Math.round(population * 10) / 10,
     gdp: Math.round(gdp * 10) / 10,
     ownedPlanets,
+    ownedStarSystems,
     totalShips,
     shipsInTransit,
     buildQueueLength,
