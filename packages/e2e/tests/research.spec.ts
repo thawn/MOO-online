@@ -642,10 +642,13 @@ test.describe('Research completion toasts & auto-open', () => {
     // Click End Turn until tech completes (~20 turns at 50% allocation with pop-based research)
     for (let i = 0; i < 50 && !toastAppeared; i++) {
       await page.getByRole('button', { name: 'End Turn' }).click({ force: true });
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForReady(page);
     }
 
     expect(toastAppeared).toBe(true);
+
+    // Give Svelte reactivity time to open the modal from the toast store
+    await page.waitForTimeout(500);
 
     // Research modal should be auto-opened (triggered by $effect watching $toasts)
     await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 5_000 });
