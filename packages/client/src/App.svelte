@@ -579,7 +579,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
-        <button onclick={() => shipsOpen = true} disabled={loading}>Ships</button>
+        <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
