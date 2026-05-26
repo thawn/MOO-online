@@ -44,7 +44,7 @@
 
   // Filter state
   let searchQuery = $state('');
-  let ownershipFilter = $state<'all' | 'mine' | 'unowned' | 'others'>('all');
+  let ownershipFilter = $state<'all' | 'mine' | 'unowned' | 'others'>('mine');
   let envFilter = $state<string>('all');
   let sizeFilter = $state<string>('all');
   let focusFilter = $state<string>('all');

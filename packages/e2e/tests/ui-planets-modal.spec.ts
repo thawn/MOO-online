@@ -74,15 +74,14 @@ test.describe('PlanetsModal planet list display', () => {
 
   test('shows correct planet count in header', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
-    // 4 planets visible: Earth (owned) + New Eden, Richland, Venom (explored at star 1)
-    await expect(dialog.locator('.modal-header h2')).toContainText('Planets (4)', { timeout: 5_000 });
+    // "Mine Only" is default; only Earth (owned) is visible
+    await expect(dialog.locator('.modal-header h2')).toContainText('Planets (1)', { timeout: 5_000 });
   });
 
   test('shows planet entries with names', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
     const names = dialog.locator('.planet-entry-name');
-    await expect(names).toHaveCount(4, { timeout: 5_000 });
-    // Default sort is by name ascending
+    await expect(names).toHaveCount(1, { timeout: 5_000 });
     const first = await names.nth(0).textContent();
     expect(first).toContain('Earth');
   });
@@ -90,30 +89,25 @@ test.describe('PlanetsModal planet list display', () => {
   test('shows environment and size tags', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
     const entries = dialog.locator('.planet-entry');
-    await expect(entries).toHaveCount(4, { timeout: 5_000 });
+    await expect(entries).toHaveCount(1, { timeout: 5_000 });
 
-    // Each entry should have tags — wait for at least one
     const allTags = dialog.locator('.planet-entry-meta .tag');
     await allTags.first().waitFor({ state: 'visible', timeout: 5_000 });
     const tagCount = await allTags.count();
-    // At least 9 tags: 4 entries x 2 (size+env) + 1 for Richland's "rich" + 1 for Earth's "fertile"
-    expect(tagCount).toBeGreaterThanOrEqual(9);
+    expect(tagCount).toBeGreaterThanOrEqual(2);
   });
 
-  test('shows special tag for Richland planet', async ({ page }) => {
+  test('shows special tag for fertile planet', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
-    // Earth has "fertile" and Richland has "rich" — check both are present
-    await expect(dialog.getByText('rich', { exact: true })).toBeVisible({ timeout: 5_000 });
     await expect(dialog.getByText('fertile')).toBeVisible({ timeout: 5_000 });
   });
 
-  test('shows mini-stats for each planet', async ({ page }) => {
+  test('shows mini-stats for planet entry', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
     const entries = dialog.locator('.planet-entry');
-    await expect(entries).toHaveCount(4, { timeout: 5_000 });
+    await expect(entries).toHaveCount(1, { timeout: 5_000 });
 
     const firstStats = entries.nth(0).locator('.mini-stat');
-    // Earth has pop, industry, defense, GDP = at least 4 stats
     await firstStats.first().waitFor({ state: 'visible', timeout: 5_000 });
     const statCount = await firstStats.count();
     expect(statCount).toBeGreaterThanOrEqual(4);
@@ -162,8 +156,12 @@ test.describe('PlanetsModal filters', () => {
   });
 
   test('search supports partial match', async ({ page }) => {
-    // "en" matches "New Eden" and "Venom"
     const dialog = await openPlanetsModal(page);
+    // Switch to "All Ownership" so we search across all planets
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
+
+    // "En" matches "Earth", "New Eden", and "Venom"
     await dialog.locator('.search-input').fill('en');
     await page.waitForTimeout(200);
 
@@ -185,6 +183,9 @@ test.describe('PlanetsModal sort', () => {
 
   test('default sort is name ascending', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
+
     const names = dialog.locator('.planet-entry-name');
     await expect(names).toHaveCount(4, { timeout: 5_000 });
 
@@ -196,6 +197,8 @@ test.describe('PlanetsModal sort', () => {
 
   test('toggle sort direction changes to descending', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
     await dialog.locator('.sort-dir').click();
     await page.waitForTimeout(200);
 
@@ -280,6 +283,8 @@ test.describe('PlanetsModal planet detail', () => {
 
   test('expanding unowned planet shows unowned detail', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
     const entries = dialog.locator('.planet-entry');
 
     // Find and click New Eden (unowned, at star 1)
@@ -300,6 +305,8 @@ test.describe('PlanetsModal planet detail', () => {
   test('uncolonized safe planet shows Colonize button', async ({ page }) => {
     // New Eden is terran (safe/colonizable) and there's a Colony Ship at star 1
     const dialog = await openPlanetsModal(page);
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
     const entries = dialog.locator('.planet-entry');
 
     // Find and expand New Eden
@@ -320,6 +327,8 @@ test.describe('PlanetsModal planet detail', () => {
 
   test('toxic planet shows cannot colonize message', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
     const entries = dialog.locator('.planet-entry');
 
     // Find Venom (toxic) entry
@@ -338,6 +347,8 @@ test.describe('PlanetsModal planet detail', () => {
 
   test('colonize button performs colonization', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
     const entries = dialog.locator('.planet-entry');
 
     // Find and expand New Eden
@@ -376,6 +387,8 @@ test.describe('PlanetsModal sidebar sync', () => {
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
 
     const dialog = await openPlanetsModal(page);
+    await selectByValue(page, 0, 'all');
+    await page.waitForTimeout(200);
 
     // Click Richland (at star 1) — an unowned planet
     const entries = dialog.locator('.planet-entry');
