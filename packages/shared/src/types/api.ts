@@ -117,6 +117,11 @@ export interface LandColonistsRequest {
   ship_ids: number[];
 }
 
+export interface DeleteShipDesignRequest {
+  currentPlayer: number;
+  design_id: number;
+}
+
 // ---- Response types ----
 
 export interface StoreUserInputResponse {
@@ -163,6 +168,11 @@ export interface LandColonistsResponse {
   message: string;
   /** Population added to the planet. */
   pop_added: number;
+}
+
+export interface DeleteShipDesignResponse {
+  message: string;
+  design_id: number;
 }
 
 // ---- Research types ----
@@ -228,6 +238,8 @@ export interface GameStateResponse {
     shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
     hullSizes: ShipHullSize[];
     shipComponents: ShipComponent[];
+    /** All ship components including tech-gated ones (used for ship design UI). */
+    allShipComponents: ShipComponent[];
     /** Environment → population_factor mapping (used for terraforming projections). */
     planetEnvironments: ApiPlanetEnvironment[];
     /** Size → population base mapping (used for terraforming max_pop recalc). */

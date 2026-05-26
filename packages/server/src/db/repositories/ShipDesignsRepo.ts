@@ -64,6 +64,16 @@ export const ShipDesignsRepo = {
     return design;
   },
 
+  async deleteById(id: number, owner_id: number): Promise<void> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      'DELETE FROM ship_designs WHERE id = ? AND is_predefined = 0 AND owner_id = ?',
+      [id, owner_id],
+    );
+    if (result.affectedRows === 0) {
+      throw new Error('Design not found or cannot be deleted');
+    }
+  },
+
   async deleteAll(): Promise<void> {
     // Only delete non-predefined designs
     await pool.execute('DELETE FROM ship_designs WHERE is_predefined = 0');

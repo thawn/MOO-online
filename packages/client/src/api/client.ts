@@ -8,6 +8,8 @@ import type {
   MoveShipResponse,
   CreateShipDesignRequest,
   CreateShipDesignResponse,
+  DeleteShipDesignRequest,
+  DeleteShipDesignResponse,
   ColonizeRequest,
   ColonizeResponse,
   RemoveBuildQueueItemRequest,
@@ -81,6 +83,10 @@ export const api = {
 
   createShipDesign(data: CreateShipDesignRequest): Promise<CreateShipDesignResponse> {
     return post('/create_ship_design', data);
+  },
+
+  deleteShipDesign(data: DeleteShipDesignRequest): Promise<DeleteShipDesignResponse> {
+    return post('/delete_ship_design', data);
   },
 
   colonize(data: ColonizeRequest): Promise<ColonizeResponse> {
