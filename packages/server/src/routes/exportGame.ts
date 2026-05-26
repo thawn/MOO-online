@@ -175,7 +175,13 @@ export async function exportGameRoute(app: FastifyInstance) {
     }
 
     // Clear runtime tables in dependency-safe order
+    // NOTE: ship_designs is handled specially — only delete non-predefined designs
     for (const table of RUNTIME_TABLES) {
+      if (table === 'ship_designs') {
+        await pool.execute('DELETE FROM ship_designs WHERE is_predefined = 0');
+        await resetAutoIncrement('ship_designs');
+        continue;
+      }
       if (config.dbDriver === 'sqlite') {
         await pool.execute(`DELETE FROM ${table}`);
       } else {
