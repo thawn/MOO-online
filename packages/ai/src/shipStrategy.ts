@@ -136,6 +136,8 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
 
   // Get colonizable targets for colony ships
   const targets = getColonizableTargets(state);
+  // Track which planets have been assigned to a ship this turn to avoid double-assigning
+  const assignedPlanetIds = new Set<number>();
 
   // 1. Colony ships: send to star with best colonizable planet in reachable area
   const colonyShips = state.ships.filter((s) => {
@@ -151,33 +153,64 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
         ? starsById.get(ship.location_id)?.id
         : null;
     if (!shipStarId) continue;
+    const shipStar = starsById.get(shipStarId);
+    if (!shipStar) continue;
 
-    // Find best target in a reachable star — prefer completely uncolonized stars
-    // (stars where AI has no planets at all) over partially-owned stars.
-    let bestTarget = targets.find((t) =>
-      reachableStarIds.has(t.starId) && !ownedStarIds.has(t.starId),
+    // Find best reachable, unassigned target. Sort by:
+    // 1. Prefer completely uncolonized stars (no AI planets)
+    // 2. Among those, pick nearest to minimize transit time
+    const reachableUnassigned = targets.filter((t) =>
+      reachableStarIds.has(t.starId) && !assignedPlanetIds.has(t.planetId),
     );
-    // Fallback: if no fully unowned stars, try partially-owned stars with uncolonized planets
-    if (!bestTarget) {
-      bestTarget = targets.find((t) =>
-        reachableStarIds.has(t.starId),
-      );
+    // Sort: prefer unowned stars first, then by distance (nearest first)
+    reachableUnassigned.sort((a, b) => {
+      const aOwned = ownedStarIds.has(a.starId) ? 0 : 1;
+      const bOwned = ownedStarIds.has(b.starId) ? 0 : 1;
+      if (aOwned !== bOwned) return bOwned - aOwned;
+      const aDist = starDistance(shipStar, starsById.get(a.starId)!);
+      const bDist = starDistance(shipStar, starsById.get(b.starId)!);
+      return aDist - bDist;
+    });
+    const bestTarget = reachableUnassigned[0];
+
+    let destStarId: number | null = bestTarget?.starId ?? null;
+    let destPlanetId: number | null = null;
+
+    // If the target is at the same star, move directly to the planet
+    if (destStarId && destStarId === shipStarId) {
+      destPlanetId = bestTarget!.planetId;
     }
-    if (bestTarget) {
-      // If same star, move to planet; else move to star
-      if (bestTarget.starId === shipStarId) {
+
+    // If no colonizable target, send to nearest unexplored star instead
+    if (!destStarId) {
+      const exploredStarIds = new Set<number>();
+      for (const [, p] of Object.entries(state.planets)) exploredStarIds.add(p.star_id);
+      for (const [, p] of Object.entries(state.exploredPlanets)) exploredStarIds.add(p.star_id);
+      const unexploredReachable = state.stars.filter(
+        (s) => !exploredStarIds.has(s.id) && reachableStarIds.has(s.id),
+      );
+      if (unexploredReachable.length > 0) {
+        // Sort by distance, pick nearest
+        unexploredReachable.sort((a, b) => starDistance(shipStar, a) - starDistance(shipStar, b));
+        destStarId = unexploredReachable[0].id;
+      }
+    }
+
+    if (destStarId) {
+      if (destPlanetId) {
         actions.push({
           type: 'moveShip',
           shipId: ship.id,
-          destPlanetId: bestTarget.planetId,
+          destPlanetId,
         });
       } else {
         actions.push({
           type: 'moveShip',
           shipId: ship.id,
-          destStarId: bestTarget.starId,
+          destStarId,
         });
       }
+      if (bestTarget) assignedPlanetIds.add(bestTarget.planetId);
       usedShipIds.add(ship.id);
     }
   }
@@ -325,8 +358,8 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     d.components.some((c) => c === 'colony_base') && !d.components.some((c) => c === 'ftl_drive'),
   );
 
-  // Limit: max 2 items in queue per star
-  const maxQueueItems = 2;
+  // Limit: max 3 items in queue per star to allow faster build throughput
+  const maxQueueItems = 3;
   const buildAtStar = new Map<number, number>();
   for (const starId of ownedStarIds) {
     buildAtStar.set(starId, getBuildQueueForStar(state, starId).length);
@@ -404,38 +437,32 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
       .filter(item => colonyBaseDesign?.id === item.design_id).length;
 
     let capacityAtStar = activeAtStar + queuedAtStar;
-    // Need one colony base per uncolonized planet at this star
+    // Need one colony base per uncolonized planet at this star.
+    // Colony bases are stationary — only queue at THIS star; never overflow.
     while (capacityAtStar < colonizableAtStar.length) {
-      if (buildAtStar.get(ownedStarId) ?? 0 >= maxQueueItems) {
-        const nextStar = [...ownedStarIds].find(
-          (sid) => (buildAtStar.get(sid) ?? 0) < maxQueueItems,
-        );
-        if (!nextStar) break;
-        actions.push({
-          type: 'buildShip',
-          starId: nextStar,
-          designId: colonyBaseDesign!.id,
-        });
-        buildAtStar.set(nextStar, (buildAtStar.get(nextStar) ?? 0) + 1);
-      } else {
-        actions.push({
-          type: 'buildShip',
-          starId: ownedStarId,
-          designId: colonyBaseDesign!.id,
-        });
-        buildAtStar.set(ownedStarId, (buildAtStar.get(ownedStarId) ?? 0) + 1);
-      }
-capacityAtStar++;
+      if ((buildAtStar.get(ownedStarId) ?? 0) >= maxQueueItems) break;
+      actions.push({
+        type: 'buildShip',
+        starId: ownedStarId,
+        designId: colonyBaseDesign!.id,
+      });
+      buildAtStar.set(ownedStarId, (buildAtStar.get(ownedStarId) ?? 0) + 1);
+      capacityAtStar++;
     }
     if (!colonyBaseDesign) break;
   }
 
   // ── Colony ships (FTL) for external expansion — fill remaining queue capacity ──
+  // Only build colony ships when there are external stars to reach,
+  // or when owned stars have uncolonized planets beyond what colony bases cover.
   let totalColonyCapacity = activeColonyShips + queuedColonyShips;
-  // Prefer: one colony ship per colonizable target at external, uncolonized stars.
-  // Also maintain spares for partially-owned stars that still need colonizing.
-  const neededColonyShips = Math.max(reachableTargets.length * 2, colonizableAtOwnedStars, 1);
-  if (hasColonizationNeeds) {
+  // During expansion, always maintain colony ship production if there are ANY unexplored stars.
+  const unexploredStars = state.stars.filter((s) => !ownedStarIds.has(s.id)).length;
+  const expansionNeed = unexploredStars > 0 ? 3 : 0;
+  // Build enough colony ships to cover all uncolonizable planets + buffer for transit overlap
+  const neededColonyShips = Math.max(reachableTargets.length + colonizableAtOwnedStars + 2, expansionNeed);
+  const hasExpansionTargets = unexploredStars > 0 || hasColonizationNeeds;
+  if (hasExpansionTargets && neededColonyShips > 0) {
     const colonyDesign = colonyDesigns[0];
     if (colonyDesign && totalColonyCapacity < neededColonyShips) {
       for (const starId of ownedStarIds) {
@@ -452,8 +479,8 @@ capacityAtStar++;
     }
   }
 
-  // If colonization needs exist (external or owned-star targets), skip all non-colony builds
-  if (hasColonizationNeeds) {
+  // If colonization or expansion needs exist, skip all non-colony builds
+  if (hasExpansionTargets) {
     return actions;
   }
 

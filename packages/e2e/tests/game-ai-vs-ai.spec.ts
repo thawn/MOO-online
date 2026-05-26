@@ -47,11 +47,15 @@ test.describe('AI vs AI 200-turn simulation', () => {
     const lastP1 = p1Metrics[NUM_TURNS - 1];
     const lastP2 = p2Metrics[NUM_TURNS - 1];
 
-    // Each AI must have colonized beyond its homeworld
-    expect(lastP1.ownedPlanets).toBeGreaterThanOrEqual(2);
-    expect(lastP2.ownedPlanets).toBeGreaterThanOrEqual(2);
+    // Each AI should achieve meaningful expansion: 3+ planets and 2+ star systems
+    const minPlanets = 3;
+    const minStars = 2;
+    expect(lastP1.ownedPlanets).toBeGreaterThanOrEqual(minPlanets);
+    expect(lastP2.ownedPlanets).toBeGreaterThanOrEqual(minPlanets);
+    expect(lastP1.exploredStars).toBeGreaterThanOrEqual(minStars);
+    expect(lastP2.exploredStars).toBeGreaterThanOrEqual(minStars);
 
-    console.log(`Turn ${NUM_TURNS}: P1 planets=${lastP1.ownedPlanets}, P2 planets=${lastP2.ownedPlanets}`);
+    console.log(`Turn ${NUM_TURNS}: P1 planets=${lastP1.ownedPlanets} stars=${lastP1.exploredStars} ships=${lastP1.totalShips} transit=${lastP1.shipsInTransit} queue=${lastP1.buildQueueLength}, P2 planets=${lastP2.ownedPlanets} stars=${lastP2.exploredStars} ships=${lastP2.totalShips} transit=${lastP2.shipsInTransit} queue=${lastP2.buildQueueLength}`);
   });
 
   test('both AI players research techs over 200 turns', async ({ request }) => {

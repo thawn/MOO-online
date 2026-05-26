@@ -74,6 +74,20 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const aiShips = await ShipsRepo.getByOwner(aiPlayer.id);
       const allShips = await ShipsRepo.getAll();
       const allPlanets = await PlanetsRepo.getAll();
+
+      // Compute stars visible to this AI player from owned planets + ship positions
+      const aiVisibleStarIds = new Set<number>(aiPlanets.map((p) => p.star_id));
+      for (const ship of aiShips) {
+        if (ship.location_type === 'star') aiVisibleStarIds.add(ship.location_id);
+        else if (ship.location_type === 'planet') {
+          const planet = allPlanets.find((pl) => pl.id === ship.location_id);
+          if (planet) aiVisibleStarIds.add(planet.star_id);
+        } else if (ship.location_type === 'transit') {
+          aiVisibleStarIds.add(ship.location_id);
+        }
+      }
+      await ExploredStarsRepo.markExplored(aiPlayer.id, [...aiVisibleStarIds]);
+
       const exploredStarIds = await ExploredStarsRepo.getByPlayer(aiPlayer.id);
 
       // Build AI game state snapshot
