@@ -6,16 +6,9 @@
  * `calculateResearchOutput` function with live slider overrides.
  */
 
-import { test, expect } from '@playwright/test';
-import { seedTestGalaxy, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
-
-// ── helpers ──────────────────────────────────────────────────────────────────
-
-async function waitForReady(page: import('@playwright/test').Page) {
-  await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
-}
+import { uiTest as test, expect } from './fixtures/api.js';
+import { seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import { P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 /** Open the research modal and wait for it to be visible. */
 async function openResearchModal(page: import('@playwright/test').Page) {

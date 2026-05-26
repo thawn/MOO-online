@@ -1,10 +1,10 @@
-import { test, expect, APIRequestContext } from '@playwright/test';
+import { uiTest as test } from './fixtures/api.js';
+import { expect, type APIRequestContext } from '@playwright/test';
 import { extractMetrics, generateChart } from './fixtures/chartHelpers.js';
 import type { MetricsRecord, SeriesPoint } from './fixtures/chartHelpers.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-
-const API = 'http://localhost:4000';
+import { apiBaseUrl } from './fixtures/api.js';
 const NUM_TURNS = 200;
 const NUM_PLAYERS = 2;
 const NUM_STARS = 50;
@@ -17,7 +17,7 @@ async function runAISimulation(
   numTurns: number,
   numStars: number,
 ): Promise<{ p1Metrics: MetricsRecord[]; p2Metrics: MetricsRecord[] }> {
-  const galaxyResp = await request.post(`${API}/api/new_galaxy`, {
+  const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
     data: { num_stars: numStars, num_players: NUM_PLAYERS, currentPlayer: 1 },
   });
   expect(galaxyResp.status()).toBe(200);
@@ -27,10 +27,10 @@ async function runAISimulation(
 
   for (let turn = 1; turn <= numTurns; turn++) {
     const currentPlayer = turn % 2 === 0 ? 2 : 1;
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer } });
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer } });
     const [gs1, gs2] = await Promise.all([
-      request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then((r) => r.json()),
-      request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then((r) => r.json()),
+      request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then((r) => r.json()),
+      request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then((r) => r.json()),
     ]);
     p1Metrics.push(extractMetrics(gs1, turn));
     p2Metrics.push(extractMetrics(gs2, turn));
@@ -83,7 +83,7 @@ test.describe('AI vs AI 200-turn simulation', () => {
   });
 
   test('both AI players expand and develop over 200 turns', async ({ request, page }) => {
-    const galaxyResp = await request.post(`${API}/api/new_galaxy`, {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         num_stars: NUM_STARS,
         num_players: NUM_PLAYERS,
@@ -96,16 +96,16 @@ test.describe('AI vs AI 200-turn simulation', () => {
     const p2Metrics: MetricsRecord[] = [];
     const replaySnapshots: any[] = [];
 
-    const initialSnapshot = await request.get(`${API}/api/export_game`).then(r => r.json());
+    const initialSnapshot = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
     replaySnapshots.push(initialSnapshot);
 
     for (let turn = 1; turn <= NUM_TURNS; turn++) {
       const currentPlayer = turn % 2 === 0 ? 2 : 1;
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer } });
       const [gs1, gs2, snapshot] = await Promise.all([
-        request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then(r => r.json()),
-        request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then(r => r.json()),
-        request.get(`${API}/api/export_game`).then(r => r.json()),
+        request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then(r => r.json()),
+        request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then(r => r.json()),
+        request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json()),
       ]);
       p1Metrics.push(extractMetrics(gs1, turn));
       p2Metrics.push(extractMetrics(gs2, turn));
@@ -185,16 +185,16 @@ test.describe('Replay UI', () => {
 
   test('replay overlay appears after loading replay file via browser', async ({ request, page }) => {
     // Create a fresh galaxy
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { num_stars: 10, num_players: 2, currentPlayer: 1 },
     });
 
     // Build 3 snapshots for replay
-    const snap0 = await request.get(`${API}/api/export_game`).then(r => r.json());
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
-    const snap1 = await request.get(`${API}/api/export_game`).then(r => r.json());
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 2 } });
-    const snap2 = await request.get(`${API}/api/export_game`).then(r => r.json());
+    const snap0 = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+    const snap1 = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 2 } });
+    const snap2 = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
     const replay = [snap0, snap1, snap2];
 
     // Write temporary replay file

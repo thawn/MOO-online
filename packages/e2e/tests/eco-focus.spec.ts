@@ -6,54 +6,15 @@
  * and for the server-level config providing techBonuses to the client.
  */
 
-import { test, expect } from '@playwright/test';
-
-const API = 'http://localhost:3000';
-
-// ── helpers ──────────────────────────────────────────────────────────────────
-
-async function seedWithTechs(
-  request: import('@playwright/test').APIRequestContext,
-  techIds: number[],
-  opts?: { terraformPlanetId?: number },
-) {
-  const payload: Record<string, unknown> = { grant_techs: { '1': techIds } };
-  if (opts?.terraformPlanetId) {
-    payload.terraform_planet_id = opts.terraformPlanetId;
-  }
-  const res = await request.post(`${API}/api/seed_test_galaxy`, { data: payload });
-  if (res.status() !== 200) {
-    throw new Error(`seed_test_galaxy failed (${res.status()}): ${await res.text()}`);
-  }
-  return res.json();
-}
-
-async function seedTestGalaxy(request: import('@playwright/test').APIRequestContext) {
-  const res = await request.post(`${API}/api/seed_test_galaxy`, { data: {} });
-  if (res.status() !== 200) {
-    throw new Error(`seed_test_galaxy failed (${res.status()}): ${await res.text()}`);
-  }
-  return res.json();
-}
-
-async function nextTurn(request: import('@playwright/test').APIRequestContext) {
-  const res = await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
-  expect(res.ok()).toBe(true);
-  return res.json();
-}
-
-async function getGameState(request: import('@playwright/test').APIRequestContext) {
-  const res = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-  expect(res.ok()).toBe(true);
-  return res.json();
-}
+import { test, expect } from './fixtures/api.js';
+import { apiBaseUrl, seedTestGalaxy, seedWithTechs, nextTurn, getGameState } from './fixtures/api.js';
 
 function setPlanetSliders(
   request: import('@playwright/test').APIRequestContext,
   planetId: number,
   sliders: Record<string, number>,
 ) {
-  return request.post(`${API}/api/store_user_input`, {
+  return request.post(`${apiBaseUrl()}/api/store_user_input`, {
     data: {
       currentPlayer: 1,
       planets: { [planetId]: sliders },
@@ -66,15 +27,15 @@ function setPlanetSliders(
 test.describe('Auto-switch eco preserves maintenance', () => {
   test('eco is not fully transferred when terraforming completes to gaia', async ({ request }) => {
     // Grant full gaia tech chain so terran → gaia is possible
-    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraformPlanetId: 1 });
+    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraform_planet_id: 1 });
 
     // Set empire focus away from eco so switch has a target
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
 
     // Set focus to eco so the eco auto-switch can trigger (not industry auto-switch)
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: { 1: { focus: 'ecoResources' } },
@@ -89,13 +50,13 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
     // Advance until gaia reached
     for (let i = 0; i < 15; i++) {
-      await nextTurn(request);
-      const state = await getGameState(request);
+      await nextTurn(request, 1);
+      const state = await getGameState(request, 1);
       const planet = (state as any).planets.owned['1'];
       if (planet.environment === 'gaia') break;
     }
 
-    const finalState = await getGameState(request);
+    const finalState = await getGameState(request, 1);
     const finalPlanet = (finalState as any).planets.owned['1'];
 
     // Planet advanced to gaia
@@ -110,11 +71,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('eco maintenance is lower with waste-reducing tech', async ({ request }) => {
     // ── Galaxy WITHOUT waste tech ──
-    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraformPlanetId: 1 });
-    await request.post(`${API}/api/store_user_input`, {
+    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraform_planet_id: 1 });
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, planets: { 1: { focus: 'ecoResources' } } },
     });
     await setPlanetSliders(request, 1, {
@@ -123,18 +84,18 @@ test.describe('Auto-switch eco preserves maintenance', () => {
     });
     let stateNoWaste: any = {};
     for (let i = 0; i < 15; i++) {
-      await nextTurn(request);
-      stateNoWaste = await getGameState(request);
+      await nextTurn(request, 1);
+      stateNoWaste = await getGameState(request, 1);
       if (stateNoWaste.planets?.owned['1']?.environment === 'gaia') break;
     }
     const ecoNoWaste = stateNoWaste.planets.owned['1'].ecoResources;
 
     // ── Galaxy WITH Waste Reduction (tech 7, 0.75x waste) ──
-    await seedWithTechs(request, [4, 7, 45, 12, 52, 53, 54, 55, 56, 57], { terraformPlanetId: 1 });
-    await request.post(`${API}/api/store_user_input`, {
+    await seedWithTechs(request, [4, 7, 45, 12, 52, 53, 54, 55, 56, 57], { terraform_planet_id: 1 });
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, planets: { 1: { focus: 'ecoResources' } } },
     });
     await setPlanetSliders(request, 1, {
@@ -142,8 +103,8 @@ test.describe('Auto-switch eco preserves maintenance', () => {
       ecoResources: 100, researchResources: 0,
     });
     for (let i = 0; i < 15; i++) {
-      await nextTurn(request);
-      stateNoWaste = await getGameState(request);
+      await nextTurn(request, 1);
+      stateNoWaste = await getGameState(request, 1);
       if (stateNoWaste.planets?.owned['1']?.environment === 'gaia') break;
     }
     const withWasteEco = stateNoWaste.planets.owned['1'].ecoResources;
@@ -157,11 +118,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('pollution stays at 0 after auto-switch to empire focus', async ({ request }) => {
     // Grant full gaia tech chain + some industry to create real waste
-    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraformPlanetId: 1 });
-    await request.post(`${API}/api/store_user_input`, {
+    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraform_planet_id: 1 });
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'researchResources' } } },
     });
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, planets: { 1: { focus: 'ecoResources' } } },
     });
 
@@ -173,10 +134,10 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
     // Advance until gaia, then several more turns to verify pollution stays 0
     for (let i = 0; i < 20; i++) {
-      await nextTurn(request);
+      await nextTurn(request, 1);
     }
 
-    const finalState = await getGameState(request);
+    const finalState = await getGameState(request, 1);
     const finalPlanet = (finalState as any).planets.owned['1'];
     expect(finalPlanet.environment).toBe('gaia');
     // Pollution should remain near zero — maintenance eco prevents accumulation
@@ -185,10 +146,10 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('10% safety margin applied when pollution exists at switch time', async ({ request }) => {
     // Planet with industry: seed with techs that enable gaia
-    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraformPlanetId: 1 });
+    await seedWithTechs(request, [4, 45, 12, 52, 53, 54, 55, 56, 57], { terraform_planet_id: 1 });
 
     // Set focus to eco for the auto-switch to trigger
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, planets: { 1: { focus: 'ecoResources' } } },
     });
 
@@ -197,10 +158,10 @@ test.describe('Auto-switch eco preserves maintenance', () => {
       shipResources: 0, defenseResources: 0, industryResources: 80,
       ecoResources: 0, researchResources: 20,
     });
-    await nextTurn(request);
+    await nextTurn(request, 1);
 
     // Now 100% eco — cleanup + terraforming proceeds
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
     await setPlanetSliders(request, 1, {
@@ -210,12 +171,12 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
     // Advance until gaia
     for (let i = 0; i < 15; i++) {
-      await nextTurn(request);
-      const state = await getGameState(request);
+      await nextTurn(request, 1);
+      const state = await getGameState(request, 1);
       if ((state as any).planets?.owned['1']?.environment === 'gaia') break;
     }
 
-    const finalState = await getGameState(request);
+    const finalState = await getGameState(request, 1);
     const finalPlanet = (finalState as any).planets.owned['1'];
     expect(finalPlanet.environment).toBe('gaia');
     expect(finalPlanet.focus).toBe('shipResources');
@@ -232,12 +193,12 @@ test.describe('Pollution-cleared auto-switch', () => {
     await seedTestGalaxy(request);
 
     // Set focus to eco so the pollution-cleared auto-switch can trigger
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, planets: { 1: { focus: 'ecoResources' } } },
     });
 
     // Set empire focus
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
 
@@ -249,10 +210,10 @@ test.describe('Pollution-cleared auto-switch', () => {
 
     // A couple turns to accumulate pollution
     for (let i = 0; i < 5; i++) {
-      await nextTurn(request);
+      await nextTurn(request, 1);
     }
 
-    let state = await getGameState(request);
+    let state = await getGameState(request, 1);
     let planet = (state as any).planets.owned['1'];
     expect(planet.pollution).toBeGreaterThan(0);
 
@@ -265,8 +226,8 @@ test.describe('Pollution-cleared auto-switch', () => {
     // Advance until pollution is cleaned
     let cleaned = false;
     for (let i = 0; i < 30; i++) {
-      await nextTurn(request);
-      state = await getGameState(request);
+      await nextTurn(request, 1);
+      state = await getGameState(request, 1);
       planet = (state as any).planets.owned['1'];
       if (planet.pollution <= 0.001) {
         cleaned = true;
@@ -287,26 +248,26 @@ test.describe('Pollution-cleared auto-switch', () => {
 test.describe('techBonuses in game state config', () => {
   test('techBonuses present even when no bonus techs researched', async ({ request }) => {
     await seedTestGalaxy(request);
-    const state = await getGameState(request);
+    const state = await getGameState(request, 1);
     expect(state.config.techBonuses).toBeDefined();
     expect(typeof state.config.techBonuses).toBe('object');
   });
 
   test('techBonuses reflects Waste Reduction tech (tech 7)', async ({ request }) => {
     await seedWithTechs(request, [7]);
-    const state = await getGameState(request);
+    const state = await getGameState(request, 1);
     expect(state.config.techBonuses.waste).toBe(0.75);
   });
 
   test('techBonuses reflects Waste Cleanup tech (tech 22)', async ({ request }) => {
     await seedWithTechs(request, [22]);
-    const state = await getGameState(request);
+    const state = await getGameState(request, 1);
     expect(state.config.techBonuses.waste_cost).toBe(0.7);
   });
 
   test('techBonuses combines multiple waste techs multiplicatively', async ({ request }) => {
     await seedWithTechs(request, [7, 22]);
-    const state = await getGameState(request);
+    const state = await getGameState(request, 1);
     expect(state.config.techBonuses.waste).toBe(0.75);
     expect(state.config.techBonuses.waste_cost).toBe(0.7);
   });

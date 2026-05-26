@@ -1,5 +1,4 @@
 import type { FastifyInstance } from 'fastify';
-import { writeFileSync } from 'node:fs';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -198,15 +197,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
       try {
         const strategy = resolveStrategy(aiPlayer.id);
         const aiActions = await strategy.chooseActions(aiGameState);
-        if (aiPlayer.id === 2 && aiPlayer.turn <= 10 && process.env.E2E) {
-          const moveActions = aiActions.filter((a) => (a as any).type === 'moveShip');
-          const colActions = aiActions.filter((a) => (a as any).type === 'colonize');
-          const buildActions = aiActions.filter((a) => (a as any).type === 'buildShip');
-          const inTransit = aiGameState.ships.filter((s) => s.location_type === 'transit').length;
-          const atStar = aiGameState.ships.filter((s) => s.location_type === 'star').map((s) => s.location_id);
-          const debugFile = process.env.E2E_AI ? '/tmp/ai_debug_ai.txt' : '/tmp/ai_debug.txt';
-          writeFileSync(debugFile, `[P${aiPlayer.id} T${aiPlayer.turn}] ships=${aiGameState.ships.length} transit=${inTransit} atStar=${JSON.stringify(atStar)} moves=${moveActions.length} colonize=${colActions.length} build=${buildActions.length} exploredPlanets=${Object.keys(aiGameState.exploredPlanets).length}\n`, { flag: 'a' });
-        }
         if (aiActions.length > 0) {
           await applyAiActions(aiPlayer.id, aiActions);
         }

@@ -188,6 +188,8 @@ Tests use Vitest. E2E tests use Playwright. Add tests for new features and bug f
 
 All SQL in repos must be SQLite+MySQL compatible.
 
+When using tail or head for test result logs, use at least 40 lines to avoid missing important context.
+
 ## LSP
 
 LSP errors after code changes might be stale. **Always rebuild before fixing LSP errors.**

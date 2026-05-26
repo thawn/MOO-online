@@ -4,20 +4,11 @@
  * Extends coverage beyond the basic planet slider tests in api.spec.ts.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
-
-const API = 'http://localhost:3000';
+import { test, expect } from './fixtures/api.js';
+import { apiBaseUrl, newGalaxy } from './fixtures/api.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number };
 type PlanetRow = { id: number; star_id: number; owner_id: number };
-
-async function newGalaxy(request: APIRequestContext) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-  });
-  expect(res.status()).toBe(200);
-  return res.json();
-}
 
 // ── Ownership validation ─────────────────────────────────────────────────────
 
@@ -27,12 +18,12 @@ test.describe('store_user_input ownership validation', () => {
   });
 
   test('returns 403 when updating another player planet', async ({ request }) => {
-    const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
     const p2Planets = Object.values(state2.planets.owned as Record<string, PlanetRow>);
     const p2Planet = p2Planets[0];
 
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -52,12 +43,12 @@ test.describe('store_user_input ownership validation', () => {
   });
 
   test('returns 403 when updating another player ship', async ({ request }) => {
-    const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
     const ships2 = state2.ships.own as ShipRow[];
     const p2Ship = ships2[0];
 
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         ships: {
@@ -69,7 +60,7 @@ test.describe('store_user_input ownership validation', () => {
   });
 
   test('returns 404 for non-existent planet (slider update path)', async ({ request }) => {
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -95,13 +86,13 @@ test.describe('store_user_input ships table', () => {
   });
 
   test('updates ship name', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const ships = state.ships.own as ShipRow[];
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         ships: {
@@ -114,21 +105,21 @@ test.describe('store_user_input ships table', () => {
     expect(body.data).toBe(1);
 
     // Verify in game state
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const after = await gsAfter.json();
     const updatedShip = after.ships.own.find((s: ShipRow & { name: string }) => s.id === scout!.id);
     expect(updatedShip!.name).toBe('Renamed Scout');
   });
 
   test('updates ship is_retreating flag (as integer 1)', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const ships = state.ships.own as ShipRow[];
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
     // Send is_retreating as integer 1 (SQLite boolean)
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         ships: {
@@ -145,13 +136,13 @@ test.describe('store_user_input ships table', () => {
   });
 
   test('updates ship is_retreating flag (as boolean true)', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const ships = state.ships.own as ShipRow[];
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         ships: {
@@ -178,11 +169,11 @@ test.describe('store_user_input stars table', () => {
   });
 
   test('updates star name', async ({ request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const firstStar = state.stars[0];
 
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         stars: {
@@ -195,7 +186,7 @@ test.describe('store_user_input stars table', () => {
     expect(body.data).toBe(1);
 
     // Verify in game state
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const after = await gsAfter.json();
     const updatedStar = after.stars.find((s: { id: number }) => s.id === firstStar.id);
     expect(updatedStar!.name).toBe('My Custom Star Name');
@@ -213,7 +204,7 @@ test.describe('store_user_input validation', () => {
   });
 
   test('returns 400 for slider sum != 100', async ({ request }) => {
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -233,7 +224,7 @@ test.describe('store_user_input validation', () => {
   });
 
   test('rejects invalid lockedSliders value', async ({ request }) => {
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -247,7 +238,7 @@ test.describe('store_user_input validation', () => {
   });
 
   test('rejects slider values outside 0-100 range', async ({ request }) => {
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {

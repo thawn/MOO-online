@@ -11,17 +11,9 @@
  * via `request` before navigating.
  */
 
-import { test, expect } from '@playwright/test';
-import { seedTestGalaxy, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, STAR_WITHIN_RANGE, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
-
-// ── helpers ──────────────────────────────────────────────────────────────────
-
-/** Wait for the loading spinner to disappear (app is ready). */
-async function waitForReady(page: import('@playwright/test').Page) {
-  await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
-}
+import { uiTest as test, expect } from './fixtures/api.js';
+import { seedTestGalaxy, apiBaseUrl, waitForReady } from './fixtures/api.js';
+import { P1_HOMESTAR_ID, P1_HOMEPLANET_ID, STAR_WITHIN_RANGE, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID } from './fixtures/galaxy.fixture.js';
 
 /**
  * Click the first planet entry in the sidebar to open its panel.
@@ -116,7 +108,7 @@ test.describe('Galaxy generation', () => {
 test.describe('Star selection', () => {
   test.beforeEach(async ({ request, page }) => {
     // Ensure a fresh galaxy exists before navigating.
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
@@ -212,7 +204,7 @@ test.describe('End Turn', () => {
 
   test('planet stats update after End Turn (regression: stale selectedPlanet)', async ({ page, request }) => {
     // Get homeworld star from API — more reliable than clicking random stars
-    const gs = await request.post(`${API}/api/get_player_game_data`, {
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();
@@ -261,7 +253,7 @@ test.describe('End Turn', () => {
 
 test.describe('Slider display', () => {
   test.beforeEach(async ({ request, page }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
@@ -270,7 +262,7 @@ test.describe('Slider display', () => {
 
   test('slider % label updates immediately when value changes (regression: bind:value + oninput)', async ({ page, request }) => {
     // Navigate to owned homeworld
-    const gs = await request.post(`${API}/api/get_player_game_data`, {
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();
@@ -334,7 +326,7 @@ test.describe('Next-turn projections', () => {
     page: import('@playwright/test').Page,
     request: import('@playwright/test').APIRequestContext,
   ): Promise<number> {
-    const gs = await request.post(`${API}/api/get_player_game_data`, {
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();
@@ -414,7 +406,7 @@ test.describe('Next-turn projections', () => {
 
 test.describe('Slider value persistence', () => {
   test.beforeEach(async ({ request, page }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 5, num_players: 2 },
     });
     await page.goto('/');
@@ -435,7 +427,7 @@ test.describe('Slider value persistence', () => {
   }
 
   test('slider values persist when switching between planets', async ({ page, request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, {
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();
@@ -480,7 +472,7 @@ test.describe('Slider value persistence', () => {
   });
 
   test('slider values persist when switching stars and back', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 8, num_players: 2 },
     });
     await page.goto('/');
@@ -489,7 +481,7 @@ test.describe('Slider value persistence', () => {
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
 
     // Use API to get star IDs — avoids stale SVG references after re-render
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await gs.json();
     const ownedPlanets = Object.values(gameState.planets.owned) as { star_id: number; name: string }[];
     expect(ownedPlanets.length).toBeGreaterThan(0);
@@ -532,7 +524,7 @@ test.describe('Slider value persistence', () => {
   });
 
   test('slider values persist after building ships', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 3, num_players: 2 },
     });
     await page.goto('/');
@@ -541,7 +533,7 @@ test.describe('Slider value persistence', () => {
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
 
     // Use API to find owned homeworld star + planet
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const ownedPlanets = Object.values(state.planets.owned) as { star_id: number; name: string }[];
     const homeworldStarId = ownedPlanets[0].star_id;
@@ -557,7 +549,7 @@ test.describe('Slider value persistence', () => {
     await changeSliderAndVerify(page, planetTab, 0, 25);
 
     // Build a ship via API to trigger game state update
-    await request.post(`${API}/api/build_ship`, {
+    await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { star_id: homeworldStarId, design_id: 1 },
     });
 
@@ -572,7 +564,7 @@ test.describe('Slider value persistence', () => {
   });
 
   test('slider values persist after reordering build queue', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 3, num_players: 2 },
     });
     await page.goto('/');
@@ -581,7 +573,7 @@ test.describe('Slider value persistence', () => {
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
 
     // Use API to find owned homeworld star + planet
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const st = await gs.json();
     const ownedPlanets = Object.values(st.planets.owned) as { star_id: number; name: string }[];
     const homeworldStarId = ownedPlanets[0].star_id;
@@ -643,7 +635,7 @@ test.describe('Planet image & special display', () => {
   });
 
   test('planet panel shows planet image for owned planet', async ({ page, request }) => {
-    const gs = await request.post(`${API}/api/get_player_game_data`, {
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();
@@ -714,7 +706,7 @@ test.describe('Planet image & special display', () => {
       huge: 88,
     };
 
-    const gs = await request.post(`${API}/api/get_player_game_data`, {
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await gs.json();

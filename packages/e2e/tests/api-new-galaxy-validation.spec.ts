@@ -4,15 +4,14 @@
  * Tests boundary conditions on galaxy parameters.
  */
 
-import { test, expect } from '@playwright/test';
-
-const API = 'http://localhost:3000';
+import { test, expect } from './fixtures/api.js';
+import { apiBaseUrl } from './fixtures/api.js';
 
 // ── Validation ──────────────────────────────────────────────────────────────
 
 test.describe('new_galaxy validation', () => {
   test('rejects invalid galaxy_age (400)', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, galaxy_age: 'prehistoric' },
     });
     expect(res.status()).toBe(400);
@@ -21,7 +20,7 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('rejects species_names with wrong length (400)', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_players: 3,
@@ -34,7 +33,7 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('rejects species_names with empty strings (400)', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_players: 2,
@@ -47,7 +46,7 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('rejects non-array species_names (400)', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_players: 2,
@@ -59,7 +58,7 @@ test.describe('new_galaxy validation', () => {
 
   test('clamps stars to minimum based on player count', async ({ request }) => {
     // Request 5 players -> minimum 25 stars (5 * 5)
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_stars: 5,
@@ -75,7 +74,7 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('caps stars at 200', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_stars: 500,
@@ -89,7 +88,7 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('caps players at 8', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_players: 20,
@@ -104,7 +103,7 @@ test.describe('new_galaxy validation', () => {
 
   test('accepts valid galaxy_age values', async ({ request }) => {
     for (const age of ['young', 'average', 'old']) {
-      const res = await request.post(`${API}/api/new_galaxy`, {
+      const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
         data: { currentPlayer: 1, galaxy_age: age, num_stars: 10 },
       });
       expect(res.status()).toBe(200);
@@ -113,7 +112,7 @@ test.describe('new_galaxy validation', () => {
 
   test('accepts valid species_names matching known species', async ({ request }) => {
     // Only 'Human' is seeded as a species in the database
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_players: 2,
@@ -129,7 +128,7 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('accepts avg_planets_per_star within bounds', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_stars: 10,
@@ -151,7 +150,7 @@ test.describe('new_galaxy validation', () => {
 
   test('clamps avg_planets_per_star to [1, 10]', async ({ request }) => {
     // Request 20 planets/star - should be capped at 10
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
         num_stars: 10,
@@ -163,19 +162,19 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('returns 400 for missing currentPlayer', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, { data: {} });
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, { data: {} });
     expect(res.status()).toBe(400);
   });
 
   test('returns 400 for invalid currentPlayer (string)', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: '1' },
     });
     expect(res.status()).toBe(400);
   });
 
   test('returns 400 for negative currentPlayer', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, {
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: -1 },
     });
     expect(res.status()).toBe(400);

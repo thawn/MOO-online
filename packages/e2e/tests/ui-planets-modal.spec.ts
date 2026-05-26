@@ -4,15 +4,9 @@
  * and detail panel expansion with ownership/colonization behavior.
  */
 
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { seedTestGalaxy } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
-
-/** Wait for the loading spinner to disappear (app is ready). */
-async function waitForReady(page: Page) {
-  await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
-}
+import { uiTest as test } from './fixtures/api.js';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { seedTestGalaxy, waitForReady } from './fixtures/api.js';
 
 /** Open the Planets modal and return the dialog locator. */
 async function openPlanetsModal(page: Page) {

@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [svelte()],
     server: {
+      host: '127.0.0.1',
       port: Number(env.VITE_PORT) || 5173,
       proxy: {
         '/api': {

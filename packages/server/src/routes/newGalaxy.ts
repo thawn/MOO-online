@@ -3,6 +3,7 @@ import { generateGalaxy } from '../galaxy/generator.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { isValidGalaxyAge } from '../galaxy/galaxyHelpers.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
@@ -65,6 +66,11 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     // Initialize research allocation for all players (clean old research state first)
     await PlayerResearchAllocationRepo.deleteAll();
     await PlayerTechsRepo.deleteAll();
+    await ExploredStarsRepo.deleteAll();
+    // Also reset auto-increment for ships/build queue since generateGalaxy spawns ships
+    const { resetAutoIncrement } = await import('../db/connection.js');
+    await resetAutoIncrement('ships');
+    await resetAutoIncrement('ship_build_queue');
     const allPlayers = await PlayersRepo.getAll();
     for (const pid of allPlayers) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);

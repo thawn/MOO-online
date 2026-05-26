@@ -6,9 +6,7 @@
   "scripts": {
     "test": "playwright test",
     "test:ui": "playwright test --ui",
-    "test:report": "playwright show-report",
-    "test:ai": "playwright test --config=playwright-ai.config.ts",
-    "test:all": "npm run test & npm run test:ai && wait"
+    "test:report": "playwright show-report"
   },
   "devDependencies": {
     "@playwright/test": "^1.44.0"

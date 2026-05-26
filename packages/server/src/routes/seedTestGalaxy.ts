@@ -29,16 +29,26 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       return reply.status(404).send({ message: 'Seed endpoint only available during E2E testing' });
     }
 
-    // ── Clear runtime data ──────────────────────────────────────────
-    await PlayerTechsRepo.deleteAll();
-    await ShipsRepo.deleteAll();
-    await ShipDesignsRepo.deleteAll();
-    await ExploredStarsRepo.deleteAll();
-    await ShipBuildQueueRepo.deleteAll();
-    await PlayerResearchAllocationRepo.deleteAll();
-    await PlanetsRepo.deleteAll();
-    await StarsRepo.deleteAll();
-    await PlayersRepo.deleteAll();
+    // ── Nuke and recreate runtime tables for complete isolation ──────
+    // Foreign key order: drop children first, then parents
+    const tables = [
+      'explored_stars',
+      'player_techs',
+      'player_research_allocation',
+      'ship_build_queue',
+      'ships',
+      'planets',
+      'stars',
+      'players',
+    ];
+    for (const t of tables) {
+      await pool.execute(`DELETE FROM ${t}`);
+    }
+    // Reset auto-increment counters so IDs are predictable
+    const { resetAutoIncrement } = await import('../db/connection.js');
+    for (const t of ['players', 'stars', 'planets', 'ships', 'ship_build_queue', 'player_research_allocation']) {
+      await resetAutoIncrement(t);
+    }
 
     // ── Players ─────────────────────────────────────────────────────
     await PlayersRepo.createPlayers(2);

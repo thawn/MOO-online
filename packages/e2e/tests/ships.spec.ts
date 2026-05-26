@@ -5,24 +5,9 @@
  * UI tests use Playwright to interact with the Svelte frontend.
  */
 
-import { test, expect } from '@playwright/test';
-import { seedTestGalaxy, STAR_WITHIN_RANGE, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID, P1_UNCOLONIZED_TOXIC_ID } from './fixtures/galaxy.fixture.js';
-
-const API = 'http://localhost:3000';
-
-// ── helpers ──────────────────────────────────────────────────────────────────
-
-async function waitForReady(page: import('@playwright/test').Page) {
-  await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
-}
-
-async function newGalaxy(request: import('@playwright/test').APIRequestContext) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-  });
-  expect(res.ok()).toBe(true);
-  return res.json();
-}
+import { uiTest as test, expect } from './fixtures/api.js';
+import { apiBaseUrl, seedTestGalaxy, waitForReady, newGalaxy } from './fixtures/api.js';
+import { STAR_WITHIN_RANGE, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID, P1_UNCOLONIZED_TOXIC_ID } from './fixtures/galaxy.fixture.js';
 
 // ── API: /api/create_ship_design ──────────────────────────────────────────────
 
@@ -32,7 +17,7 @@ test.describe('API: create_ship_design', () => {
   });
 
   test('creates a custom ship design', async ({ request }) => {
-    const res = await request.post(`${API}/api/create_ship_design`, {
+    const res = await request.post(`${apiBaseUrl()}/api/create_ship_design`, {
       data: {
         currentPlayer: 1,
         name: 'E2E Scout',
@@ -48,7 +33,7 @@ test.describe('API: create_ship_design', () => {
   });
 
   test('rejects invalid hull size', async ({ request }) => {
-    const res = await request.post(`${API}/api/create_ship_design`, {
+    const res = await request.post(`${apiBaseUrl()}/api/create_ship_design`, {
       data: {
         currentPlayer: 1,
         name: 'Bad',
@@ -60,7 +45,7 @@ test.describe('API: create_ship_design', () => {
   });
 
   test('design appears in game state config.shipDesigns', async ({ request }) => {
-    await request.post(`${API}/api/create_ship_design`, {
+    await request.post(`${apiBaseUrl()}/api/create_ship_design`, {
       data: {
         currentPlayer: 1,
         name: 'My Cruiser',
@@ -69,7 +54,7 @@ test.describe('API: create_ship_design', () => {
       },
     });
 
-    const stateRes = await request.post(`${API}/api/get_player_game_data`, {
+    const stateRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await stateRes.json();
@@ -92,7 +77,7 @@ test.describe('API: build_ship', () => {
   });
 
   test('adds a ship to the build queue', async ({ request }) => {
-    const res = await request.post(`${API}/api/build_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: designId },
     });
     expect(res.ok()).toBe(true);
@@ -100,7 +85,7 @@ test.describe('API: build_ship', () => {
     expect(body.queue_item_id).toBeGreaterThan(0);
 
     // Verify it shows up in the build queue in game state (keyed by star_id)
-    const state = await (await request.post(`${API}/api/get_player_game_data`, {
+    const state = await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     })).json();
     const queue = state.config.shipBuildQueues[String(starId)];
@@ -109,7 +94,7 @@ test.describe('API: build_ship', () => {
   });
 
   test('rejects build on enemy star', async ({ request }) => {
-    const res = await request.post(`${API}/api/build_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 2, star_id: starId, design_id: designId },
     });
     expect(res.status()).toBe(403);
@@ -121,7 +106,7 @@ test.describe('API: build_ship', () => {
 test.describe('API: move_ship', () => {
   test('rejects moving a non-existent ship', async ({ request }) => {
     await newGalaxy(request);
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: 99999, dest_star_id: 1 },
     });
     expect(res.status()).toBe(404);
@@ -129,7 +114,7 @@ test.describe('API: move_ship', () => {
 
   test('rejects move with no destination', async ({ request }) => {
     await newGalaxy(request);
-    const res = await request.post(`${API}/api/move_ship`, {
+    const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: 1 },
     });
     expect(res.status()).toBe(400);
@@ -141,7 +126,7 @@ test.describe('API: move_ship', () => {
 test.describe('API: game state ships field', () => {
   test('game state response includes ships object with own/detected/spotted arrays', async ({ request }) => {
     await newGalaxy(request);
-    const res = await request.post(`${API}/api/get_player_game_data`, {
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     expect(res.ok()).toBe(true);
@@ -165,7 +150,7 @@ test.describe('API: game state ships field', () => {
 
   test('config.shipDesigns includes predefined designs', async ({ request }) => {
     await newGalaxy(request);
-    const res = await request.post(`${API}/api/get_player_game_data`, {
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const state = await res.json();
@@ -186,7 +171,7 @@ test.describe('UI: ship panel', () => {
 
   test('ship panel renders without error at a selected star', async ({ page, request }) => {
     // Get homeworld star ID from API — scouts are spawned there
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
     expect(ownedPlanets.length).toBeGreaterThan(0);
@@ -204,7 +189,7 @@ test.describe('UI: ship panel', () => {
 
   test('move mode: clicking Move shows prompt and cancel dismisses it', async ({ page, request }) => {
     // Get homeworld star ID from API — scouts are spawned there
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
     expect(ownedPlanets.length).toBeGreaterThan(0);
@@ -314,7 +299,7 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('.error-banner')).toBeHidden();
 
     // The moved ship should now be in transit (location_type = 'transit') via API
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, {
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const gsBody = await gsAfter.json();
@@ -328,7 +313,7 @@ test.describe('UI: ship panel', () => {
     await page.reload();
     await waitForReady(page);
 
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const shipsBefore = state.ships.own as { id: number; location_type: string; location_id: number }[];
     const countBefore = shipsBefore.length;
@@ -362,7 +347,7 @@ test.describe('UI: ship panel', () => {
     await page.waitForTimeout(500);
 
     // Ship count must be unchanged — ship was NOT deleted, it returned to star
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const shipsAfter = (await gsAfter.json()).ships.own as { id: number; location_type: string; location_id: number }[];
     expect(shipsAfter.length).toBe(countBefore);
 
@@ -383,7 +368,7 @@ test.describe('API: colonize', () => {
   });
 
   test('colony ship colonizes an unowned planet and is destroyed', async ({ request }) => {
-    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await state.json();
 
     const ships = gameState.ships.own as { id: number; name: string }[];
@@ -391,7 +376,7 @@ test.describe('API: colonize', () => {
     expect(colonyShip).toBeDefined();
     const colonyShipId = colonyShip!.id;
 
-    const res = await request.post(`${API}/api/colonize`, {
+    const res = await request.post(`${apiBaseUrl()}/api/colonize`, {
       data: { currentPlayer: 1, ship_id: colonyShipId, planet_id: P1_UNCOLONIZED_PLANET_ID },
     });
     expect(res.ok()).toBe(true);
@@ -399,7 +384,7 @@ test.describe('API: colonize', () => {
     expect(body.message).toMatch(/colonized/i);
 
     // Planet is now owned by player 1
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
@@ -410,75 +395,75 @@ test.describe('API: colonize', () => {
   });
 
   test('colonizing already-owned planet returns 400', async ({ request }) => {
-    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
 
-    const res = await request.post(`${API}/api/colonize`, {
+    const res = await request.post(`${apiBaseUrl()}/api/colonize`, {
       data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_HOMEPLANET_ID },
     });
     expect(res.status()).toBe(400);
   });
 
   test('non-colony ship cannot colonize', async ({ request }) => {
-    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const scout = ships.find((s) => s.name === 'Scout');
     expect(scout).toBeDefined();
 
-    const res = await request.post(`${API}/api/colonize`, {
+    const res = await request.post(`${apiBaseUrl()}/api/colonize`, {
       data: { currentPlayer: 1, ship_id: scout!.id, planet_id: P1_UNCOLONIZED_PLANET_ID },
     });
     expect(res.status()).toBe(400);
   });
 
   test('colonizing terran environment succeeds', async ({ request }) => {
-    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
 
-    const res = await request.post(`${API}/api/colonize`, {
+    const res = await request.post(`${apiBaseUrl()}/api/colonize`, {
       data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_UNCOLONIZED_PLANET_ID },
     });
     expect(res.ok()).toBe(true);
 
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
   });
 
   test('colonizing arid environment succeeds', async ({ request }) => {
-    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
 
-    const res = await request.post(`${API}/api/colonize`, {
+    const res = await request.post(`${apiBaseUrl()}/api/colonize`, {
       data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_UNCOLONIZED_SPECIAL_ID },
     });
     expect(res.ok()).toBe(true);
 
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
     expect(ownedIds).toContain(P1_UNCOLONIZED_SPECIAL_ID);
   });
 
   test('colonizing toxic environment is rejected', async ({ request }) => {
-    const state = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
 
-    const res = await request.post(`${API}/api/colonize`, {
+    const res = await request.post(`${apiBaseUrl()}/api/colonize`, {
       data: { currentPlayer: 1, ship_id: colonyShip!.id, planet_id: P1_UNCOLONIZED_TOXIC_ID },
     });
     expect(res.status()).toBe(400);
@@ -487,7 +472,7 @@ test.describe('API: colonize', () => {
     expect(body.message).toMatch(/toxic/i);
 
     // Planet should remain unowned
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const explored = stateAfter.planets.explored as Record<string, { owner_id: number | null }>;
     expect(explored[String(P1_UNCOLONIZED_TOXIC_ID)]?.owner_id).toBe(null);
@@ -540,7 +525,7 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('button.colonize-btn')).toBeHidden({ timeout: 5_000 });
 
     // Verify via API that planet is owned by player 1
-    const gsAfter = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
@@ -574,13 +559,13 @@ test.describe('API: land_colonists', () => {
     await newGalaxy(request);
 
     // Get the homeworld star + planet
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number; population: number }>);
     const homePlanet = ownedPlanets[0];
 
     // Create a colony pod design and ship via API
-    const designRes = await request.post(`${API}/api/create_ship_design`, {
+    const designRes = await request.post(`${apiBaseUrl()}/api/create_ship_design`, {
       data: { currentPlayer: 1, name: 'Test Pod', hull_size: 'tiny', components: ['colony_pod'] },
     });
     expect(designRes.ok()).toBe(true);
@@ -592,7 +577,7 @@ test.describe('API: land_colonists', () => {
     // Since we can't insert ships via the public API, call land_colonists with
     // the own ship IDs — we need a colony pod ship at the star.
     // The public API doesn't expose ship insertion, so we test the error case instead:
-    const res = await request.post(`${API}/api/land_colonists`, {
+    const res = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: { currentPlayer: 1, planet_id: homePlanet.id, ship_ids: [99999] },
     });
     // Ship 99999 does not exist
@@ -602,13 +587,13 @@ test.describe('API: land_colonists', () => {
   test('landing colonists on enemy planet returns 403', async ({ request }) => {
     const state = await newGalaxy(request);
     // Player 2's planet
-    const gs2 = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
     const state2 = await gs2.json();
     const p2Planets = Object.values(state2.planets.owned as Record<string, { id: number }>);
     const p2Planet = p2Planets[0];
 
     const ships = state.ships.own as { id: number }[];
-    const res = await request.post(`${API}/api/land_colonists`, {
+    const res = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: { currentPlayer: 1, planet_id: p2Planet.id, ship_ids: [ships[0].id] },
     });
     expect(res.status()).toBe(403);
@@ -617,7 +602,7 @@ test.describe('API: land_colonists', () => {
   test('empty ship_ids returns 400', async ({ request }) => {
     const state = await newGalaxy(request);
     const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number }>);
-    const res = await request.post(`${API}/api/land_colonists`, {
+    const res = await request.post(`${apiBaseUrl()}/api/land_colonists`, {
       data: { currentPlayer: 1, planet_id: ownedPlanets[0].id, ship_ids: [] },
     });
     expect(res.status()).toBe(400);
@@ -658,7 +643,7 @@ test.describe('UI: auto-shift production display', () => {
     const planetId = homePlanet.id;
 
     // 2. Set empire_focus to shipResources so auto-shift targets ships
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         players: { 1: { empire_focus: 'shipResources' } },
@@ -666,7 +651,7 @@ test.describe('UI: auto-shift production display', () => {
     });
 
     // 3. Set sliders: 80% industry, 20% eco (minimal ship production)
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -683,7 +668,7 @@ test.describe('UI: auto-shift production display', () => {
 
     // 4. Queue a ship build so the production queue is visible
     const designId = state.config.shipDesigns[0].id;
-    await request.post(`${API}/api/build_ship`, {
+    await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: designId },
     });
 
@@ -713,7 +698,7 @@ test.describe('UI: auto-shift production display', () => {
       await page.evaluate((id) => (window as any).__selectStar(id), starId);
       await page.waitForTimeout(200);
 
-      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
       const planet = (await dataRes.json()).planets.owned[planetId] as Record<string, unknown>;

@@ -2,20 +2,12 @@
  * UI E2E tests for error banner, PlayerInfo, and settings modal.
  */
 
-import { test, expect } from '@playwright/test';
-
-const API = 'http://localhost:3000';
-
-type PlanetRow = { id: number; star_id: number };
-
-/** Wait for the loading spinner to disappear (app is ready). */
-async function waitForReady(page: import('@playwright/test').Page) {
-  await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
-}
+import { uiTest as test, expect } from './fixtures/api.js';
+import { apiBaseUrl, waitForReady } from './fixtures/api.js';
 
 test.describe('UI: error banner', () => {
   test('error banner displays after a recoverable API error', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
@@ -24,13 +16,13 @@ test.describe('UI: error banner', () => {
     // Trigger an API error via a bad request: try to build on a non-existent star
     // This will fail server-side and should propagate to the UI
     // We simulate by calling the API directly with a bad payload via page.evaluate
-    await page.evaluate(async () => {
-      await fetch('http://localhost:3000/api/build_ship', {
+    await page.evaluate(async (baseUrl) => {
+      await fetch(`${baseUrl}/api/build_ship`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPlayer: 1, star_id: 99999, design_id: 1 }),
       });
-    });
+    }, apiBaseUrl());
 
     // The error banner should appear or the fetch error is handled silently
     // Depending on implementation, the error might show after a brief delay
@@ -44,15 +36,15 @@ test.describe('UI: error banner', () => {
   });
 
   test('no error banner after normal game state update', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
     await waitForReady(page);
 
-    const gs = await request.post(`${API}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, PlanetRow>);
+    const ownedPlanets = Object.values(state.planets.owned as Record<string, { star_id: number }>);
     const homeworldStarId = ownedPlanets[0].star_id;
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -64,7 +56,7 @@ test.describe('UI: error banner', () => {
 
 test.describe('UI: PlayerInfo component', () => {
   test('PlayerInfo shows current player turn information', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
@@ -79,7 +71,7 @@ test.describe('UI: PlayerInfo component', () => {
   });
 
   test('PlayerInfo updates after End Turn', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
@@ -97,7 +89,7 @@ test.describe('UI: PlayerInfo component', () => {
 
 test.describe('UI: settings modal', () => {
   test('custom star count is reflected in created galaxy', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
@@ -124,7 +116,7 @@ test.describe('UI: settings modal', () => {
   });
 
   test('cancel button closes settings modal without generating new galaxy', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');
@@ -146,7 +138,7 @@ test.describe('UI: settings modal', () => {
   });
 
   test('settings modal galaxy age selection is visible', async ({ page, request }) => {
-    await request.post(`${API}/api/new_galaxy`, {
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
     await page.goto('/');

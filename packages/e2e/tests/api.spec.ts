@@ -9,28 +9,13 @@
  * (see playwright.config.ts) so no concurrent writes hit the SQLite file.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
-
-const API = 'http://localhost:3000';
-
-// ── helpers ──────────────────────────────────────────────────────────────────
-
-/** Create a fresh 2-player galaxy and return the response body. */
-async function newGalaxy(request: APIRequestContext) {
-  const res = await request.post(`${API}/api/new_galaxy`, {
-    data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
-  });
-  if (res.status() !== 200) {
-    const body = await res.text();
-    throw new Error(`new_galaxy failed with ${res.status()}: ${body}`);
-  }
-  return res.json();
-}
+import { test, expect } from './fixtures/api.js';
+import { apiBaseUrl, newGalaxy } from './fixtures/api.js';
 
 // ── GET /api/health ───────────────────────────────────────────────────────────
 
 test('GET /api/health returns { status: ok }', async ({ request }) => {
-  const res = await request.get(`${API}/api/health`);
+  const res = await request.get(`${apiBaseUrl()}/api/health`);
   expect(res.status()).toBe(200);
   expect(await res.json()).toEqual({ status: 'ok' });
 });
@@ -39,7 +24,7 @@ test('GET /api/health returns { status: ok }', async ({ request }) => {
 
 test.describe('POST /api/new_galaxy', () => {
   test('returns 400 when currentPlayer is missing', async ({ request }) => {
-    const res = await request.post(`${API}/api/new_galaxy`, { data: {} });
+    const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, { data: {} });
     expect(res.status()).toBe(400);
     const body = await res.json();
     expect(body.message).toMatch(/currentPlayer/i);
@@ -121,14 +106,14 @@ test.describe('POST /api/get_player_game_data', () => {
   });
 
   test('returns 400 when currentPlayer is missing', async ({ request }) => {
-    const res = await request.post(`${API}/api/get_player_game_data`, { data: {} });
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: {} });
     expect(res.status()).toBe(400);
     const body = await res.json();
     expect(body.message).toMatch(/currentPlayer/i);
   });
 
   test('returns full game state for player 1', async ({ request }) => {
-    const res = await request.post(`${API}/api/get_player_game_data`, {
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     expect(res.status()).toBe(200);
@@ -140,7 +125,7 @@ test.describe('POST /api/get_player_game_data', () => {
   });
 
   test('owned planets include stats with current_gdp', async ({ request }) => {
-    const res = await request.post(`${API}/api/get_player_game_data`, {
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const body = await res.json();
@@ -150,7 +135,7 @@ test.describe('POST /api/get_player_game_data', () => {
   });
 
   test('returns 500 for a non-existent player', async ({ request }) => {
-    const res = await request.post(`${API}/api/get_player_game_data`, {
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 9999 },
     });
     // Server returns 500 when the player is not found
@@ -171,7 +156,7 @@ test.describe('POST /api/store_user_input', () => {
   });
 
   test('updates writable slider columns and reports affected count', async ({ request }) => {
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -193,7 +178,7 @@ test.describe('POST /api/store_user_input', () => {
   });
 
   test('slider changes are visible in subsequent get_player_game_data', async ({ request }) => {
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -207,7 +192,7 @@ test.describe('POST /api/store_user_input', () => {
         },
       },
     });
-    const res = await request.post(`${API}/api/get_player_game_data`, {
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const body = await res.json();
@@ -217,7 +202,7 @@ test.describe('POST /api/store_user_input', () => {
   });
 
   test('ignores non-writable columns and reports only writable count', async ({ request }) => {
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -239,7 +224,7 @@ test.describe('POST /api/store_user_input', () => {
   });
 
   test('returns 0 when no known tables are in the payload', async ({ request }) => {
-    const res = await request.post(`${API}/api/store_user_input`, {
+    const res = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, unknownTable: { 1: { foo: 'bar' } } },
     });
     expect(res.status()).toBe(200);
@@ -255,12 +240,12 @@ test.describe('POST /api/next_turn', () => {
   });
 
   test('returns 400 when currentPlayer is missing', async ({ request }) => {
-    const res = await request.post(`${API}/api/next_turn`, { data: {} });
+    const res = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: {} });
     expect(res.status()).toBe(400);
   });
 
   test('advances the game and returns updated state', async ({ request }) => {
-    const res = await request.post(`${API}/api/next_turn`, {
+    const res = await request.post(`${apiBaseUrl()}/api/next_turn`, {
       data: { currentPlayer: 1 },
     });
     expect(res.status()).toBe(200);
@@ -270,7 +255,7 @@ test.describe('POST /api/next_turn', () => {
   });
 
   test('response includes planets with stats after turn', async ({ request }) => {
-    const res = await request.post(`${API}/api/next_turn`, {
+    const res = await request.post(`${apiBaseUrl()}/api/next_turn`, {
       data: { currentPlayer: 1 },
     });
     const body = await res.json();
@@ -281,14 +266,14 @@ test.describe('POST /api/next_turn', () => {
 
   test('planet values change after a turn (population or industry)', async ({ request }) => {
     // Capture state before turn
-    const beforeRes = await request.post(`${API}/api/get_player_game_data`, {
+    const beforeRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const before = Object.values((await beforeRes.json()).planets.owned)[0] as Record<string, unknown>;
 
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-    const afterRes = await request.post(`${API}/api/get_player_game_data`, {
+    const afterRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const after = Object.values((await afterRes.json()).planets.owned)[0] as Record<string, unknown>;
@@ -315,7 +300,7 @@ test.describe('Auto eco-drain at max population', () => {
 
   test('drains excess eco to production focus when planet reaches max population', async ({ request }) => {
     // 1. Grow population to max with 100% eco
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         players: { 1: { empire_focus: 'shipResources' } },
@@ -336,8 +321,8 @@ test.describe('Auto eco-drain at max population', () => {
     // is 0 (to satisfy drain precondition).
     let cleanAndMaxPop = false;
     for (let i = 0; i < 80; i++) {
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
-      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
       const body = await dataRes.json();
@@ -353,7 +338,7 @@ test.describe('Auto eco-drain at max population', () => {
     expect(cleanAndMaxPop).toBe(true);
 
     // 2. Set excess eco with non-eco production focus
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -370,10 +355,10 @@ test.describe('Auto eco-drain at max population', () => {
     });
 
     // 3. Advance for eco drain to kick in
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
     // 4. Verify eco was drained to production focus
-    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const body = await dataRes.json();
@@ -394,7 +379,7 @@ test.describe('Auto eco-drain at max population', () => {
 
   test('switches focus to empire_focus when focus is eco and excess eco drain triggers at max pop', async ({ request }) => {
     // 1. Grow population to max with 100% eco
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         players: { 1: { empire_focus: 'shipResources' } },
@@ -414,8 +399,8 @@ test.describe('Auto eco-drain at max population', () => {
     // Grow to max pop with clean planet
     let cleanAndMaxPop = false;
     for (let i = 0; i < 80; i++) {
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
-      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
       const body = await dataRes.json();
@@ -431,7 +416,7 @@ test.describe('Auto eco-drain at max population', () => {
     expect(cleanAndMaxPop).toBe(true);
 
     // 2. Keep focus on eco with excess eco allocated
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -448,10 +433,10 @@ test.describe('Auto eco-drain at max population', () => {
     });
 
     // 3. Advance for eco drain to kick in
-    await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
     // 4. Verify focus switched to empire_focus and eco was reduced
-    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const body = await dataRes.json();
@@ -468,14 +453,14 @@ test.describe('Auto eco-drain at max population', () => {
     // Tech 57 (Gaia Terraforming) sets terraform_level to 8, enabling
     // terraforming from terran → gaia.  Seed a galaxy with this tech so
     // terraforming is possible on the default terran homeworld.
-    const galaxyRes = await request.post(`${API}/api/seed_test_galaxy`, {
+    const galaxyRes = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
       data: { grant_techs: { '1': [57] } },
     });
     const galaxyBody = await galaxyRes.json();
     const terranId = Number(Object.keys(galaxyBody.planets.owned)[0]);
 
     // Set sliders with excess eco and non-eco focus, plus empire focus
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         players: { 1: { empire_focus: 'shipResources' } },
@@ -495,8 +480,8 @@ test.describe('Auto eco-drain at max population', () => {
     // Grow population to near max with current eco allocation
     let reachedMax = false;
     for (let i = 0; i < 50; i++) {
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
-      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
       const body = await dataRes.json();
@@ -511,10 +496,10 @@ test.describe('Auto eco-drain at max population', () => {
     // Advance a few more turns — drain should NOT fire because terraforming
     // (terran → gaia) is possible at terraform_level 8.
     for (let i = 0; i < 5; i++) {
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
     }
 
-    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const body = await dataRes.json();
@@ -536,7 +521,7 @@ test.describe('Auto-refocus on max industry', () => {
     const planetId = Number(Object.keys(galaxyBody.planets.owned)[0]);
 
     // 2. Set empire focus to shipResources (not industry)
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         players: { 1: { empire_focus: 'shipResources' } },
@@ -544,7 +529,7 @@ test.describe('Auto-refocus on max industry', () => {
     });
 
     // 3. Set planet to 80% industry, 20% eco to keep pollution manageable while maximizing industry
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -563,9 +548,9 @@ test.describe('Auto-refocus on max industry', () => {
     //    Use a bounded loop (up to 50 turns) to avoid infinite loops.
     let autoRefocused = false;
     for (let i = 0; i < 50; i++) {
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-      const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
       const planet = (await dataRes.json()).planets.owned[planetId] as Record<string, unknown>;
@@ -594,7 +579,7 @@ test.describe('Full game flow', () => {
     const planetId = Number(Object.keys(galaxyBody.planets.owned)[0]);
 
     // 2. Set 100% research, everything else 0
-    await request.post(`${API}/api/store_user_input`, {
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
@@ -610,13 +595,13 @@ test.describe('Full game flow', () => {
     });
 
     // 3. Advance a turn
-    const turnRes = await request.post(`${API}/api/next_turn`, {
+    const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
       data: { currentPlayer: 1 },
     });
     expect(turnRes.status()).toBe(200);
 
     // 4. Verify the slider values persisted through the turn
-    const dataRes = await request.post(`${API}/api/get_player_game_data`, {
+    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const planet = (await dataRes.json()).planets.owned[planetId] as Record<string, unknown>;
@@ -627,7 +612,7 @@ test.describe('Full game flow', () => {
   test('multiple turns accumulate changes', async ({ request }) => {
     await newGalaxy(request);
 
-    const initial = await request.post(`${API}/api/get_player_game_data`, {
+    const initial = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const p0 = Object.values((await initial.json()).planets.owned)[0] as Record<string, unknown>;
@@ -635,10 +620,10 @@ test.describe('Full game flow', () => {
 
     // Advance 3 turns
     for (let i = 0; i < 3; i++) {
-      await request.post(`${API}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
     }
 
-    const final = await request.post(`${API}/api/get_player_game_data`, {
+    const final = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const p3 = Object.values((await final.json()).planets.owned)[0] as Record<string, unknown>;

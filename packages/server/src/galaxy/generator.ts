@@ -10,6 +10,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import type { Star } from '@mooo/shared';
 import {
   randInt,
@@ -149,7 +150,13 @@ export async function generateGalaxy(
   await ShipBuildQueueRepo.deleteAll();
   await ShipsRepo.deleteAll();
   await ShipDesignsRepo.deleteAll(); // only removes player-created designs; predefined are seeded in schema
+  await ExploredStarsRepo.deleteAll();
   await StarsRepo.deleteAll();
+  const { resetAutoIncrement } = await import('../db/connection.js');
+  await resetAutoIncrement('stars');
+  await resetAutoIncrement('planets');
+  await resetAutoIncrement('ships');
+  await resetAutoIncrement('ship_build_queue');
   const insertedStars = await StarsRepo.insertMany(starsToInsert);
 
   // --- Create planets for each star ---
