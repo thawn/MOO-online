@@ -49,6 +49,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     for (const t of ['players', 'stars', 'planets', 'ships', 'ship_build_queue', 'player_research_allocation']) {
       await resetAutoIncrement(t);
     }
+    if ('checkpoint' in pool) pool.checkpoint();
 
     // ── Players ─────────────────────────────────────────────────────
     await PlayersRepo.createPlayers(2);

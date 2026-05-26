@@ -3,39 +3,52 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 export const expect = _expect;
 
-/** Resolve per-worker API base URL using Playwright worker index */
-export function resolveApiBaseUrl(workerIndex: number): string {
-  return `http://127.0.0.1:${4000 + workerIndex}`;
+/** Resolve per-worker API base URL using Playwright parallel index */
+export function resolveApiBaseUrl(parallelIndex: number): string {
+  return `http://127.0.0.1:${4000 + parallelIndex}`;
 }
 
-/** Resolve per-worker Vite base URL using Playwright worker index */
-export function resolveViteBaseUrl(workerIndex: number): string {
-  return `http://127.0.0.1:${4074 + workerIndex}`;
+/** Resolve per-worker Vite base URL using Playwright parallel index */
+export function resolveViteBaseUrl(parallelIndex: number): string {
+  return `http://127.0.0.1:${4074 + parallelIndex}`;
 }
 
-/** Module-local worker index, set by the _workerSetup fixture */
-let _workerIndex = 0;
+/** Module-local parallel index, set by the _workerSetup auto-fixture. */
+let _parallelIndex = 0;
 
-/** Shared test fixture that sets the global worker index before each test */
+/**
+ * API-only test fixture.  The `_workerSetup` fixture runs automatically for
+ * every test (via `{ auto: true }`) and captures the parallel index from
+ * `testInfo` **before** the test+beforeEach execute.  Unlike `workerIndex`,
+ * `parallelIndex` is stable across worker restarts and guaranteed unique
+ * among concurrently running workers.
+ */
 export const test = base.extend<{ _workerSetup: void }>({
-  _workerSetup: async ({}, use, testInfo) => {
-    _workerIndex = testInfo.workerIndex;
-    await use(undefined);
-  },
+  _workerSetup: [
+    async ({}, use, testInfo) => {
+      _parallelIndex = testInfo.parallelIndex;
+      await use(undefined);
+    },
+    { auto: true },
+  ],
 });
 
-/** UI test fixture — always uses worker 0's API since Vite proxies to 4000 */
+/**
+ * UI test fixture — always uses worker 0's API since Vite proxies to 4000.
+ */
 export const uiTest = test.extend<{ _uiWorkerSetup: void }>({
-  _uiWorkerSetup: async ({}, use) => {
-    _workerIndex = 0;
-    await use(undefined);
-    _workerIndex = 0;
-  },
+  _uiWorkerSetup: [
+    async ({}, use) => {
+      _parallelIndex = 0;
+      await use(undefined);
+    },
+    { auto: true },
+  ],
 });
 
 /** Get API base URL for the current worker */
 export function apiBaseUrl(): string {
-  return resolveApiBaseUrl(_workerIndex);
+  return resolveApiBaseUrl(_parallelIndex);
 }
 
 export async function newGalaxy(request: APIRequestContext): Promise<unknown> {
