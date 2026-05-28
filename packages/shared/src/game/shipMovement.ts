@@ -22,6 +22,32 @@ export function starDistance(a: Star, b: Star): number {
 }
 
 /**
+ * Estimate the number of turns remaining for a detected in-transit ship
+ * to reach its destination.
+ *
+ * @param ship      Ship currently in transit (must have transit_progress).
+ * @param originStar  The star the ship departed from.
+ * @param destStar    The destination star.
+ * @param ftlSpeed    FTL speed of the ship's owner (species property).
+ * @returns Estimated turns remaining (>= 1), or null if inputs are invalid.
+ */
+export function estimateEtaTurns(
+  ship: Ship,
+  originStar: Star,
+  destStar: Star,
+  ftlSpeed: number,
+): number | null {
+  if (ship.location_type !== 'transit' || ftlSpeed <= 0) return null;
+  const dist = starDistance(originStar, destStar);
+  if (dist <= 0) return null;
+  const remainingProgress = Math.max(0, 1 - ship.transit_progress);
+  const progressPerTurn = ftlSpeed / dist;
+  if (progressPerTurn <= 0) return null;
+  const turns = remainingProgress / progressPerTurn;
+  return Math.max(1, Math.ceil(turns));
+}
+
+/**
  * Advance a ship in FTL transit by one turn.
  *
  * @param ship  Ship currently in transit (location_type = 'transit').
