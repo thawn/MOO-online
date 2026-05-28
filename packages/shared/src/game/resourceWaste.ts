@@ -15,7 +15,7 @@ import { TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
  */
 export interface WasteWarning {
   /** Specific type of waste being warned about. */
-  type: 'industry-max' | 'ship-no-queue' | 'ship-excess' | 'eco-drain' | 'research-no-tech';
+  type: 'industry-max' | 'ship-no-queue' | 'ship-excess' | 'eco-drain' | 'research-no-tech' | 'pollution-accumulation';
   /** Planet owning the wasted resource (undefined for star-level or research-level). */
   planetId?: number;
   /** Planet name for display. */
@@ -99,13 +99,30 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
       });
     }
 
+    // Check pollution accumulation: eco below threshold
+    const minEcoPct = computeMinEcoPct(stats);
+    if (planet.ecoResources < minEcoPct) {
+      const ecoAllocation = (planet.ecoResources / 100) * stats.current_gdp;
+      const surplusEco = ecoAllocation - stats.clean_eco_cost;
+      const pollutionGenerated = Math.abs(surplusEco) * player.waste;
+      warnings.push({
+        type: 'pollution-accumulation',
+        planetId: planet.id,
+        planetName: planet.name ?? `Planet #${planet.id}`,
+        starId: planet.star_id,
+        sliderKey: 'ecoResources',
+        message: `${planet.name ?? 'Planet'} ecology below ${minEcoPct.toFixed(1)}% — will accumulate ${pollutionGenerated.toFixed(1)} pollution this turn.`,
+        wastedAmount: pollutionGenerated,
+      });
+    }
+
     // Check eco drain: near max pop, no pollution, no terraforming possible
     const popNearMax = planet.population >= 0.95 * planet.max_pop;
     const noPollution = planet.pollution <= 0.001;
     const noTerraforming = tfLevel <= 0 || !canTerraform(planet.environment, tfLevel);
 
     if (popNearMax && noPollution && noTerraforming) {
-      const minEco = computeMinEcoPct(stats);
+      const minEco = minEcoPct;
       // Only warn when eco exceeds minimum by a meaningful margin (1+ percentage
       // points).  This aligns with the pollution warning which fires when eco is
       // below minEcoPct — the waste warning should not nag the user for being
