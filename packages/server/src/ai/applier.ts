@@ -138,7 +138,7 @@ async function applyBuildShip(playerId: number, action: Extract<AiAction, { type
   if (!ownedPlanet) return;
   const design = await ShipDesignsRepo.getById(action.designId);
   if (!design) return;
-  if (!design.is_predefined && design.owner_id !== playerId) return;
+  if (design.owner_id !== playerId) return;
   const [hullConfigs, componentConfigs] = await Promise.all([
     GameConfigRepo.getHullSizes(),
     GameConfigRepo.getShipComponents(),

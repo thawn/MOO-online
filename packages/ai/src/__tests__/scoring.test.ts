@@ -27,7 +27,6 @@ function makeShip(locType: 'star' | 'planet' | 'transit', locId: number, overrid
     hull_size: 'tiny',
     components: ['ftl_drive'],
     owner_id: 2,
-    is_predefined: 0,
   };
   return {
     id: 100,
@@ -264,7 +263,7 @@ describe('getBuildQueueForStar', () => {
 describe('designExists', () => {
   it('returns true when design with matching name exists', () => {
     const state = buildState({
-      shipDesigns: [{ id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2, is_predefined: 0 }],
+      shipDesigns: [{ id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 }],
     });
     expect(designExists(state, 'Scout')).toBe(true);
   });

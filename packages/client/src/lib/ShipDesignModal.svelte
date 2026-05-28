@@ -121,7 +121,7 @@
     name = design.name.startsWith('Copy of ') ? design.name.slice(10) : `Copy of ${design.name}`;
     hullSize = design.hull_size as HullSizeName;
     components = [...design.components];
-    editingDesignId = design.is_predefined ? null : design.id;
+    editingDesignId = design.id;
     error = '';
   }
 
@@ -320,7 +320,7 @@
 
     <div class="modal-actions">
       <button class="secondary" onclick={resetForm}>Reset</button>
-      {#if editingDesignId && !shipDesigns.find((d) => d.is_predefined && d.id === editingDesignId)}
+      {#if editingDesignId != null}
         <button class="danger" onclick={deleteCurrentDesign} disabled={isLoading}>Delete</button>
       {/if}
       <button class="primary" onclick={saveDesign} disabled={!validation.valid || !name.trim() || isLoading}>

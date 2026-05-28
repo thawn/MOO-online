@@ -97,9 +97,8 @@ export interface ShipDesignsRow {
   'components': string;
   'hull_size': string;
   'id': number;
-  'is_predefined': number;
   'name': string;
-  'owner_id': number | null;
+  'owner_id': number;
 }
 export interface ShipHullSizesRow {
   'base_cost': number;

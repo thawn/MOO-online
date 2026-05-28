@@ -231,9 +231,7 @@ CREATE TABLE IF NOT EXISTS ship_designs (
   name TEXT NOT NULL,
   hull_size TEXT NOT NULL,
   components TEXT NOT NULL DEFAULT '[]',
-  is_predefined INT NOT NULL DEFAULT 1,
-  owner_id INT,
-  UNIQUE (name, is_predefined)
+  owner_id INT NOT NULL
 );
 
 -- ── Ships (runtime) ───────────────────────────────────────────────────────────
@@ -403,21 +401,18 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
   ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
   ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
--- Predefined ship designs (owner_id NULL = available to all)
-INSERT IGNORE INTO ship_designs (name, hull_size, components, is_predefined, owner_id) VALUES
-  ('Colony Base',     'small',   '["colony_base"]',                                       1, NULL),
-  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]',                           1, NULL),
-  ('Colonist Transport', 'tiny', '["colony_pod"]',                            1, NULL),
-  ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]',                            1, NULL),
-  ('Scout',           'small',    '["ftl_drive"]',                                         1, NULL),
-  ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]',                          1, NULL),
-  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',          1, NULL),
-  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]',                         1, NULL),
-  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]', 1, NULL),
-  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]', 1, NULL);
-
--- Keep predefined designs up to date on existing databases
-UPDATE ship_designs SET hull_size = 'small', components = '["ftl_drive"]' WHERE name = 'Scout' AND is_predefined = 1;
+-- Default ship designs (owned by player 1, copied to other players on new galaxy)
+INSERT IGNORE INTO ship_designs (name, hull_size, components, owner_id) VALUES
+  ('Colony Base',     'small',    '["colony_base"]',                                       1),
+  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]',                           1),
+  ('Colonist Transport', 'tiny', '["colony_pod"]',                                         1),
+  ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]',               1),
+  ('Scout',           'small',    '["ftl_drive"]',                                         1),
+  ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]',                          1),
+  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',          1),
+  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]', 1),
+  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]', 1),
+  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]', 1);
 
 -- ── Technology definitions ─────────────────────────────────────────────────────
 -- Level 1 (initially available — no prerequisites)

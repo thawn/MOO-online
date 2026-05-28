@@ -7,7 +7,7 @@ import { resolveCombat, resolveLocationCombat } from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
-  return { id: 1, name: 'Test', hull_size: 'small', components, is_predefined: 1, owner_id: null };
+  return { id: 1, name: 'Test', hull_size: 'small', components, owner_id: 1 };
 }
 
 function makeShip(id: number, owner: number, hp: number, components: string[] = [], isRetreating = false): Ship {

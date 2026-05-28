@@ -12,8 +12,7 @@ function makeDesign(overrides: Partial<ShipDesign> = {}): ShipDesign {
     name: 'Scout',
     hull_size: 'tiny',
     components: [],
-    is_predefined: 1,
-    owner_id: null,
+    owner_id: 1,
     ...overrides,
   };
 }
