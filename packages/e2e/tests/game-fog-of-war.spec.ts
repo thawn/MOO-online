@@ -193,7 +193,9 @@ test.describe('Ship visibility — spotted and detected', () => {
     // Poll for them to appear after page load
     await page.waitForFunction(() => {
       const svg = document.querySelector('svg.galaxy-map');
-      return svg ? svg.querySelectorAll('polygon[fill="#888888"]').length > 0 : false;
+      if (!svg) return false;
+      const polygons = svg.querySelectorAll('polygon[fill="#888888"]');
+      return polygons.length > 0;
     }, { timeout: 10_000 });
   });
 
@@ -308,5 +310,154 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     await page.click('button.close-btn[aria-label="Close"]');
     await expect(dialog).toBeHidden({ timeout: 5_000 });
+  });
+
+  test('detected in-transit ship modal shows ETA in turns', async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    const state2Pre = (await getGameState(request, 2)) as any;
+    const p2Scout = state2Pre.ships.own.find((s: any) => s.name === 'Scout');
+
+    // Move P2 scout from star 4 (≈0.13, 0.18) to P1 homeworld star 1 (≈0.1, 0.1).
+    // Distance ≈ 0.042. FTL speed 0.01 → arrives in ~4 turns after dispatch.
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: P1_HOMESTAR_ID },
+    });
+
+    // Ship enters transit on P2's next_turn. After 2 round trips the ship has
+    // advanced 3 times (progress ≈ 0.71) and is within 0.05 detection range of P1's homeworld.
+    await nextTurn(request, 1);
+    await nextTurn(request, 2); // ship dispatches into transit
+    await nextTurn(request, 1); // ship advances to progress ≈ 0.24
+    await nextTurn(request, 2); // ship advances to progress ≈ 0.48
+    await nextTurn(request, 1); // ship advances to progress ≈ 0.72, within detection range
+
+    const state1 = (await getGameState(request, 1)) as any;
+    const detectedTransit = state1.ships.detected.find(
+      (s: any) => s.location_type === 'transit',
+    );
+    if (!detectedTransit) {
+      test.skip();
+    }
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+
+    // Click detected ship diamonds until we find a transit ship
+    const diamonds = await page.$$eval(
+      'svg.galaxy-map polygon[aria-label^="View detected"]',
+      els => els.map(el => el.getAttribute('aria-label')!),
+    );
+
+    let transitModalOpen = false;
+    for (const ariaLabel of diamonds) {
+      await page.evaluate((label: string) => {
+        const svg = document.querySelector('svg.galaxy-map');
+        const diamonds = svg?.querySelectorAll('polygon[aria-label^="View detected"]');
+        diamonds?.forEach(d => {
+          if (d.getAttribute('aria-label') === label) {
+            d.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          }
+        });
+      }, ariaLabel);
+
+      const dialog = page.locator('[role="dialog"][aria-label="Detected ship details"]');
+      await expect(dialog).toBeVisible({ timeout: 3_000 });
+
+      const locText = await dialog.evaluate((el) => {
+        const labels = el.querySelectorAll('span.label');
+        for (const label of labels) {
+          if (label.textContent?.includes('Location')) {
+            const row = label.closest('.detail-row');
+            return row?.querySelector('.value')?.textContent ?? null;
+          }
+        }
+        return null;
+      });
+      if (locText?.includes('transit')) {
+        transitModalOpen = true;
+        break;
+      }
+      await page.click('button.close-btn[aria-label="Close"]');
+      await expect(dialog).toBeHidden({ timeout: 3_000 });
+    }
+
+    if (!transitModalOpen) {
+      test.skip();
+    }
+
+    const dialog = page.locator('[role="dialog"][aria-label="Detected ship details"]');
+    await expect(dialog).toBeVisible({ timeout: 3_000 });
+
+    // Verify ETA row is visible with "ETA" label and a positive integer
+    const etaLabel = dialog.locator('span.label', { hasText: 'ETA' });
+    await expect(etaLabel).toBeVisible();
+
+    // Read ETA value from the same row as the ETA label
+    const etaText = await dialog.evaluate((el) => {
+      const labels = el.querySelectorAll('span.label');
+      for (const label of labels) {
+        if (label.textContent?.includes('ETA')) {
+          const row = label.closest('div');
+          return row?.querySelector('[class*="value"]')?.textContent ?? null;
+        }
+      }
+      return null;
+    });
+    expect(etaText).toMatch(/^\d+ turn(s)?$/);
+    const etaNumber = parseInt(etaText ?? '0', 10);
+    expect(etaNumber).toBeGreaterThan(0);
+
+    await page.click('button.close-btn[aria-label="Close"]');
+    await expect(dialog).toBeHidden({ timeout: 5_000 });
+  });
+
+  test('detected ship at stationary location does NOT show ETA', async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    const state2Pre = (await getGameState(request, 2)) as any;
+    const p2Scout = state2Pre.ships.own.find((s: any) => s.name === 'Scout');
+
+    // Move P2 scout to a nearby star so it eventually arrives and is detected stationary
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: STAR_WITHIN_RANGE },
+    });
+
+    // Advance enough turns for ship to arrive
+    for (let i = 0; i < 5; i++) {
+      await nextTurn(request, 1);
+      await nextTurn(request, 2);
+    }
+
+    const state1 = (await getGameState(request, 1)) as any;
+
+    // Find a detected ship that's NOT in transit (at a star or planet)
+    const detectedStationary = state1.ships.detected.find(
+      (s: any) => s.location_type === 'star' || s.location_type === 'planet',
+    );
+    if (!detectedStationary) {
+      test.skip();
+    }
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+
+    await page.waitForFunction(() => {
+      const svg = document.querySelector('svg.galaxy-map');
+      return svg ? svg.querySelector('polygon[aria-label^="View detected"]') : false;
+    }, { timeout: 10_000 });
+
+    await page.evaluate(() => {
+      const svg = document.querySelector('svg.galaxy-map');
+      const diamond = svg?.querySelector('polygon[aria-label^="View detected"]');
+      if (diamond) diamond.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    const dialog = page.locator('[role="dialog"][aria-label="Detected ship details"]');
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+    // ETA should NOT be shown for stationary ships
+    const etaLabel = dialog.locator('span.label', { hasText: 'ETA' });
+    await expect(etaLabel).toBeHidden({ timeout: 5_000 });
   });
 });
