@@ -519,7 +519,7 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (24, 23), (25, 24), (26, 25), (27, 26), (28, 27), (29, 28), (30, 29), (31, 30), (32, 31),
   (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40),
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
-  (12, 45), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
+  (12, 4), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
   (59, 58), (60, 59), (61, 60);
 
 
