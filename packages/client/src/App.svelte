@@ -1121,13 +1121,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             {/each}
         </div>
         <div class="modal-actions">
-          <button class="waste-fix-btn" onclick={() => fixAllWarnings()}>
-            Fix all ecology issues
-          </button>
           <label class="waste-checkbox" title="When enabled, ecology problems are automatically fixed whenever this modal appears.">
             <input type="checkbox" bind:checked={settingsAutoFixEcology} onclick={(e) => e.stopPropagation()} />
             <span>Auto-fix ecology</span>
           </label>
+          <button class="waste-fix-btn" onclick={() => fixAllWarnings()}>
+            Fix all ecology issues
+          </button>
           <button class="waste-fix-btn" onclick={() => dismissWasteModal(true)}>
             Review &amp; Fix
           </button>
@@ -1711,20 +1711,5 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .waste-fix-btn:hover:not(:disabled) {
     background: #3d2e00;
-  }
-
-  .waste-checkbox {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    cursor: pointer;
-    font-size: 0.85rem;
-    color: #c9d1d9;
-    white-space: nowrap;
-    user-select: none;
-  }
-
-  .waste-checkbox input[type="checkbox"] {
-    accent-color: #388bfd;
   }
 </style>
