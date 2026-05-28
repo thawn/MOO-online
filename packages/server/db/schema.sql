@@ -502,10 +502,10 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
 
 -- Improved colonization techs (planetology, no prerequisites, double capacity each level)
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (58, 'Improved Colonization I',  'Enhanced colonization vessel capacity.',  'planetology', 1, 50,  'multiply', 'players', 'colony_multiplier', '2', '2x colonization capacity'),
-  (59, 'Improved Colonization II', 'Enhanced colonization vessel capacity.',  'planetology', 2, 100, 'multiply', 'players', 'colony_multiplier', '2', '4x colonization capacity'),
-  (60, 'Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 3, 200, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
-  (61, 'Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 4, 350, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
+  (58, 'Improved Colonization I',  'Enhanced colonization vessel capacity.',  'planetology', 1, 25,  'multiply', 'players', 'colony_multiplier', '2', '2x colonization capacity'),
+  (59, 'Improved Colonization II', 'Enhanced colonization vessel capacity.',  'planetology', 2, 50, 'multiply', 'players', 'colony_multiplier', '2', '4x colonization capacity'),
+  (60, 'Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 3, 100, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
+  (61, 'Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 4, 200, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
 
 -- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
