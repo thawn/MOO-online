@@ -86,6 +86,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedPlanetId = $state<number | null>(null);
   /** Ship currently being ordered to move; null = no move mode. */
   let movingShip = $state<Ship | null>(null);
+  /** Star id being hovered during move mode; null = not hovering. */
+  let hoverDestStar = $state<number | null>(null);
   /** Ship highlighted from a map click; null = none. */
   let selectedShipId = $state<number | null>(null);
   /** Enemy ship selected for detail modal; null = modal closed. */
@@ -376,6 +378,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
    */
   function handleMoveCancel() {
     movingShip = null;
+    hoverDestStar = null;
+  }
+
+  /**
+   * Handle hovering over a destination star in move mode.
+   */
+  function handleHoverDestStar(starId: number | null) {
+    hoverDestStar = starId;
   }
 
   /**
@@ -385,6 +395,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     if (!movingShip) return;
     const shipId = movingShip.id;
     movingShip = null;
+    hoverDestStar = null;
     loading = true;
     error = '';
     try {
@@ -579,6 +590,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   const starPlanets = $derived(selectedStar !== null
     ? [...$ownedPlanets, ...$exploredPlanets]
         .filter((p) => p.star_id === selectedStar)
+        .sort((a, b) => a.id - b.id)
+    : []);
+
+  // Effective star for sidebar: hovered dest in move mode, otherwise selected star
+  const sidebarStar = $derived(
+    movingShip ? (hoverDestStar ?? selectedStar) : selectedStar
+  );
+
+  const sidebarStarData = $derived(
+    sidebarStar !== null ? ($stars.find((s) => s.id === sidebarStar) ?? null) : null
+  );
+
+  const sidebarStarPlanets = $derived(sidebarStar !== null
+    ? [...$ownedPlanets, ...$exploredPlanets]
+        .filter((p) => p.star_id === sidebarStar)
         .sort((a, b) => a.id - b.id)
     : []);
 
@@ -815,33 +841,36 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             onmovecancel={handleMoveCancel}
             onrightclickships={handleRightClickShips}
             onselectenemyship={handleSelectEnemyShip}
+            onhoverdeststar={handleHoverDestStar}
             ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
             maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
           />
       </section>
 
       <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll}>
-        {#if selectedStarData !== null}
-          <div class="star-tab" onclick={() => handleSelectStar(selectedStarData.id)}>
+        {#if sidebarStarData !== null}
+          <div class="star-tab" class:hovered-target={movingShip && hoverDestStar !== null} onclick={() => { if (!movingShip) handleSelectStar(sidebarStarData.id); }}>
             <ImageWithFallback
               className="star-image star-image-tab"
-              src="/images/stars/{selectedStarData.type}.png"
-              alt="{selectedStarData.type} star"
+              src="/images/stars/{sidebarStarData.type}.png"
+              alt="{sidebarStarData.type} star"
               fallback="/images/stars/yellow.png"
             />
             <div class="tab-label">
-              <span class="tab-name"><InlineRename value={selectedStarData.name ?? ''} onSave={(n) => { if (selectedStarData) queueStarUpdate(selectedStarData.id, 'name', n); }} /></span>
-              <span class="tab-type">{selectedStarData.type.replace("-", " ")}</span>
-              {#if nearestOwnedDistStr}
+              <span class="tab-name"><InlineRename value={sidebarStarData.name ?? ''} onSave={(n) => { if (!movingShip) queueStarUpdate(sidebarStarData.id, 'name', n); }} /></span>
+              <span class="tab-type">{sidebarStarData.type.replace("-", " ")}</span>
+              {#if movingShip && hoverDestStar !== null}
+                <span class="tab-distance">move target</span>
+              {:else if nearestOwnedDistStr}
                 <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
               {/if}
             </div>
           </div>
         {/if}
 
-        {#if selectedStar !== null && starPlanets.length > 0}
+        {#if sidebarStarPlanets.length > 0}
           <div class="planet-entries">
-            {#each starPlanets as p (p.id)}
+            {#each sidebarStarPlanets as p (p.id)}
               {@const pOwnerColor = playerColors[p.owner_id ?? -1] ?? '#8b949e'}
               {@const isActive = selectedPlanet?.id === p.id}
               {@const pStats = $currentPlayerData ? calculatePlanetStats(p, $currentPlayerData, $gameConfig.planetSpecials) : null}
@@ -962,10 +991,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             ships={$ownShips}
             designs={$gameConfig.shipDesigns}
             currentPlayer={$currentPlayerId}
-            starId={selectedStar}
+            starId={sidebarStar ?? -1}
             stars={$stars}
-            starPlanets={starPlanets}
-            ownedStarPlanets={starPlanets.filter((p) => p.owner_id === $currentPlayerId)}
+            starPlanets={sidebarStarPlanets}
+            ownedStarPlanets={sidebarStarPlanets.filter((p) => p.owner_id === $currentPlayerId)}
             shipBuildQueues={$gameConfig.shipBuildQueues}
             movingShipId={movingShip?.id ?? null}
             player={$currentPlayerData}
@@ -975,10 +1004,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             shipComponents={$gameConfig.shipComponents}
             onmovestart={handleMoveStart}
             onmovecancel={handleMoveCancel}
-            warnShipWaste={getShipWasteForStar(selectedStar)}
+            warnShipWaste={getShipWasteForStar(sidebarStar)}
           />
-        {:else if selectedStar !== null}
-          {#if exploredStarIds.has(selectedStar)}
+        {:else if sidebarStar !== null}
+          {#if exploredStarIds.has(sidebarStar)}
             <p class="no-planets">No planets in this system.</p>
           {:else}
             <p class="no-planets unexplored">Unexplored</p>
@@ -1602,6 +1631,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .star-tab:hover {
     background: #1c2129;
+  }
+
+  .star-tab.hovered-target {
+    border-left-color: #1f6feb;
+    background: #0d2240;
+    cursor: default;
   }
 
 

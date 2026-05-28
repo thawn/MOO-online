@@ -30,6 +30,7 @@ import {
     onmovecancel,
     onrightclickships,
     onselectenemyship,
+    onhoverdeststar,
     ftlSpeed = 0.01,
     maxShipRange = 0.1,
   }: {
@@ -58,6 +59,8 @@ import {
     onrightclickships?: (ships: Ship[], clientX: number, clientY: number) => void;
     /** Called when the player clicks a detected enemy ship diamond. */
     onselectenemyship?: (ship: Ship) => void;
+    /** Called when the player hovers/unhovers a destination star in move mode. */
+    onhoverdeststar?: (starId: number | null) => void;
     /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
     ftlSpeed?: number;
     /** Maximum ship travel range (map units). Stars beyond this range from owned systems are unreachable. */
@@ -592,8 +595,8 @@ import {
           : `Select star ${star.name}`}
         onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
-        onmouseenter={() => { if (isDestination) hoveredDestStarId = star.id; }}
-        onmouseleave={() => { if (hoveredDestStarId === star.id) hoveredDestStarId = null; }}
+        onmouseenter={() => { if (isDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
+        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } }}
       >
         {#if isDestination}
           <!-- Invisible filled circle to make the entire dashed-ring area clickable -->
