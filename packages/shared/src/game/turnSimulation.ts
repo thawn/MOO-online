@@ -4,7 +4,7 @@ import { calculatePlanetStats, calculateResearchOutput, type PlanetSpecialBonus 
 import { calculatePopulationGrowth } from './populationGrowth.js';
 import { ensureSliderSum, transferFocusWithMinEco, getMinEcoPct, SLIDER_KEYS, type SliderKey } from './sliders.js';
 import { applyTerraforming, canTerraform } from './terraforming.js';
-import { TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
+import { ENVIRONMENT_TIERS, TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
 
 export interface TurnProduction {
   research: number;
@@ -132,7 +132,9 @@ export function applyTurnToPlanet(
       }
     }
   } else {
-    p.pollution += Math.abs(surplus_eco) * player.waste;
+    if (ENVIRONMENT_TIERS[p.environment] !== 'harsh') {
+      p.pollution += Math.abs(surplus_eco) * player.waste;
+    }
   }
 
   // Effective max pop is reduced by pollution

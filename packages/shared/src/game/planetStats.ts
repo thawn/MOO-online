@@ -1,5 +1,6 @@
 import type { Planet, PlanetStats } from '../types/planet.js';
 import type { Player } from '../types/player.js';
+import { ENVIRONMENT_TIERS } from '../config/generatedConstants.js';
 
 export type PlanetSpecialAppliedTo = 'gdp' | 'research' | 'pop_growth';
 
@@ -29,7 +30,10 @@ export function calculatePlanetStats(
   );
   const max_industry = planet.max_pop * (player.industry_per_capita * techBonus('industry_per_capita'));
   const raw_gdp = planet.population * 10 + useable_industry;
-  const clean_eco_cost = useable_industry * (player.waste * techBonus('waste')) * (player.waste_cost * techBonus('waste_cost'));
+  const clean_eco_cost =
+    ENVIRONMENT_TIERS[planet.environment] === 'harsh'
+      ? 0
+      : useable_industry * (player.waste * techBonus('waste')) * (player.waste_cost * techBonus('waste_cost'));
 
   const bonus = {
     gdp:        player.gdp * techBonus('gdp'),
