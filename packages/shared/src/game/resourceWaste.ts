@@ -30,6 +30,8 @@ export interface WasteWarning {
   message: string;
   /** Amount of GDP / PP / research being wasted. */
   wastedAmount: number;
+  /** Suggested slider value to fix the waste (for eco-related warnings). */
+  suggestedFixValue?: number;
 }
 
 /**
@@ -104,7 +106,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     // stays the same (exactly 0) or gets cleaned up — no warning in those cases.
     const ecoAllocation = (planet.ecoResources / 100) * stats.current_gdp;
     const surplusEco = ecoAllocation - stats.clean_eco_cost;
-    if (surplusEco < 0) {
+    if (surplusEco < -0.001) {
       const minEcoPct = computeMinEcoPct(stats);
       const pollutionGenerated = Math.abs(surplusEco) * player.waste;
       warnings.push({
@@ -115,6 +117,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
         sliderKey: 'ecoResources',
         message: `${planet.name ?? 'Planet'} ecology below ${minEcoPct.toFixed(1)}% — will accumulate ${pollutionGenerated.toFixed(1)} pollution this turn.`,
         wastedAmount: pollutionGenerated,
+        suggestedFixValue: minEcoPct,
       });
     }
 
@@ -141,6 +144,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
             sliderKey: 'ecoResources',
             message: `${planet.name ?? 'Planet'} near max pop — ${excessPct.toFixed(0)}% excess ecology (${wasted.toFixed(0)} GDP) drained this turn.`,
             wastedAmount: wasted,
+            suggestedFixValue: minEco,
           });
         }
       }

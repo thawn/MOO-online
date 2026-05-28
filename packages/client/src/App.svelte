@@ -38,7 +38,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum } from '@mooo/shared';
   import type { WasteWarning } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -440,6 +440,46 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       if (first.planetId !== undefined) {
         const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === first.planetId);
         if (p) handleSelectPlanet(p);
+      }
+    }
+  }
+
+  /**
+   * Apply a fix to an eco-related waste warning by setting ecoResources to
+   * the suggested value, then closing the modal.  Mirrors the Fix button in
+   * PlanetPanel.
+   */
+  function fixEcoWarning(warning: WasteWarning) {
+    if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources') return;
+    const planet = $ownedPlanets.find((p) => p.id === warning.planetId);
+    if (!planet) return;
+    const sliders = livePlanetSliders[planet.id]
+      ? { ...livePlanetSliders[planet.id] }
+      : {
+          shipResources: planet.shipResources,
+          defenseResources: planet.defenseResources,
+          industryResources: planet.industryResources,
+          ecoResources: planet.ecoResources,
+          researchResources: planet.researchResources,
+        };
+    const focus = planet.focus as SliderKey;
+    const fixed = applySliderChange(sliders, 'ecoResources', warning.suggestedFixValue, focus, new Set());
+    try {
+      ensureSliderSum(fixed);
+    } catch {
+      return;
+    }
+    livePlanetSliders = { ...livePlanetSliders, [planet.id]: fixed };
+    for (const k of Object.keys(fixed) as SliderKey[]) {
+      queuePlanetUpdate(planet.id, k, fixed[k]);
+    }
+    const idx = wasteWarnings.indexOf(warning);
+    if (idx !== -1) {
+      const updated = [...wasteWarnings];
+      updated.splice(idx, 1);
+      wasteWarnings = updated;
+      if (updated.length === 0) {
+        wasteModalOpen = false;
       }
     }
   }
@@ -998,13 +1038,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       >
         <h2 style="color: #d29922;">⚠ Resource Waste Warning</h2>
         <p class="waste-intro">Ending this turn will waste resources. Adjust allocations or end anyway.</p>
-        <div class="waste-list">
-          {#each wasteWarnings as warning}
-            <div class="waste-item">
-              <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
-              <span class="waste-msg">{warning.message}</span>
-            </div>
-          {/each}
+          <div class="waste-list">
+            {#each wasteWarnings as warning}
+              <div class="waste-item">
+                <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
+                <span class="waste-msg">{warning.message}</span>
+                {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
+                  <button class="eco-fix-btn" onclick={() => fixEcoWarning(warning)}>Fix</button>
+                {/if}
+              </div>
+            {/each}
         </div>
         <div class="modal-actions">
           <button class="waste-fix-btn" onclick={() => dismissWasteModal(true)}>
