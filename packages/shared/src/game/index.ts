@@ -12,3 +12,4 @@ export * from './colonization.js';
 export * from './research.js';
 export * from './resolveTechEffects.js';
 export * from './techCompletion.js';
+export * from './resourceWaste.js';

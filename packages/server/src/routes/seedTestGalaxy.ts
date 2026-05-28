@@ -190,6 +190,19 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       }
     }
 
+    // Auto-select level-1 tech (no prereqs) for each category so that the
+    // research-no-tech waste warning doesn't fire by default.
+    for (const player of allPlayers) {
+      await PlayerResearchAllocationRepo.ensureExists(player.id);
+      await pool.execute(
+        'UPDATE player_research_allocation SET ' +
+        'current_industry_tech_id = ?, current_research_tech_id = ?, ' +
+        'current_defense_tech_id = ?, current_planetology_tech_id = ?, ' +
+        'current_propulsion_tech_id = ? WHERE player_id = ?',
+        [1, 2, 3, 4, 5, player.id],
+      );
+    }
+
     const data = await buildGameStateResponse(1);
     return reply.send(data);
   });

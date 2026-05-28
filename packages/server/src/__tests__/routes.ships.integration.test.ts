@@ -1546,13 +1546,12 @@ describe('next_turn colony pod population deduction', () => {
       [58, 'Improved Colonization I', 'Enhanced colonization vessel capacity.', 'planetology', 1, 50, 'multiply', 'players', 'colony_multiplier', '2', '2x']);
     await currentPool.execute('INSERT OR IGNORE INTO player_techs (player_id, tech_id) VALUES (1, 58)');
 
-    // Build a Colony Base design (small hull + colony_base = 100 + 150 = 250 PP)
-    // Need enough production: Earth pop=10, ind=1000, max_pop=20 → gdp=200, Mars→40, total=240
+    // Build a Colony Base design (tiny hull + colony_pod = 80 PP, completes in 1 turn at 140+ PP/turn)
     await PlanetsRepo.updateColumn(planet1Id, 'population', 10);
     await PlanetsRepo.updateColumn(planet1Id, 'industry', 1000);
     await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 20);
 
-    const design = await ShipDesignsRepo.create('Test Colony Base Mult', 'small', ['colony_base'], 1);
+    const design = await ShipDesignsRepo.create('Test Colony Pod Mult', 'tiny', ['colony_pod'], 1);
     await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
 
     const res = await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
@@ -1561,7 +1560,7 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.some((s) => s.design_id === design.id)).toBe(true);
 
-    // colony_base pop = 0.1 * 2 = 0.2, distributed proportionally
+    // colony_pod pop = 0.1 * 2 (colony_multiplier) = 0.2, distributed proportionally
     const afterEarth = await PlanetsRepo.getById(planet1Id);
     const afterMars = await PlanetsRepo.getById(planet2Id);
     // Earth before deduction ≈ 10.7 (pop grew), Mars ≈ 2.14

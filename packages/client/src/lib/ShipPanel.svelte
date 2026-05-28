@@ -23,6 +23,7 @@
     shipComponents = [],
     onmovestart,
     onmovecancel,
+    warnShipWaste,
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -52,6 +53,8 @@
     onmovestart?: (ship: Ship) => void;
     /** Called when the player clicks "Cancel" to abort move selection. */
     onmovecancel?: () => void;
+    /** Whether to highlight ship production waste for this star. */
+    warnShipWaste?: boolean;
   } = $props();
 
   /** True when the player has the redirect research technology. */
@@ -419,6 +422,9 @@
 
     {#if hasProductionSection}
       <div class="production-section">
+        {#if warnShipWaste}
+          <div class="production-warn">⚠ Excess ship production is being wasted this turn.</div>
+        {/if}
         <span class="production-label">Production</span>
 
         {#if ownedStarPlanets.length > 1}
@@ -802,6 +808,22 @@
     margin-top: 0.75rem;
     padding-top: 0.5rem;
     border-top: 1px solid #21262d;
+  }
+
+  .production-warn {
+    margin-bottom: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    background: rgba(210, 153, 34, 0.12);
+    border: 1px solid #d29922;
+    border-radius: 3px;
+    font-size: 0.72rem;
+    color: #d29922;
+    animation: waste-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes waste-pulse {
+    0%, 100% { background: rgba(210, 153, 34, 0.08); }
+    50% { background: rgba(210, 153, 34, 0.18); }
   }
 
   .production-label {

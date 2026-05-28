@@ -31,6 +31,7 @@ import type { SliderKey } from '@mooo/shared';
     planetSizes,
     techBonuses,
     onsliderchange,
+    highlightSlider,
   }: {
     planet: PlanetWithStats;
     player: Player;
@@ -40,6 +41,8 @@ import type { SliderKey } from '@mooo/shared';
     techBonuses: Record<string, number>;
     /** Called whenever slider values change, with the planet id and current slider state. */
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
+    /** Slider key to highlight (flash) to draw attention to wasted resources. */
+    highlightSlider?: SliderKey | null;
   } = $props();
 
   const SLIDER_LABELS: Record<SliderKey, string> = {
@@ -292,7 +295,7 @@ import type { SliderKey } from '@mooo/shared';
 
   <div class="sliders">
     {#each SLIDER_KEYS as key}
-      <div class="slider-row" class:is-locked={locked.has(key)}>
+      <div class="slider-row" class:is-locked={locked.has(key)} class:highlight={highlightSlider === key}>
         <button
           class="focus-label"
           class:is-focus={focus === key}
@@ -476,5 +479,18 @@ import type { SliderKey } from '@mooo/shared';
 
   .fix-eco-btn:hover {
     background: #f8514920;
+  }
+
+  .slider-row.highlight {
+    animation: waste-flash 2s ease-in-out infinite;
+  }
+
+  @keyframes waste-flash {
+    0%, 100% {
+      background: transparent;
+    }
+    50% {
+      background: rgba(210, 153, 34, 0.15);
+    }
   }
 </style>

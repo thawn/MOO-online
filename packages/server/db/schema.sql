@@ -403,16 +403,16 @@ INSERT IGNORE INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
 
 -- effects stored as JSON object, e.g. {"attack":2} or {"hp_bonus":20}
 INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
-  ('ftl_drive',      2,  50, 'small',  '{"ftl":true}'),
-  ('colony_base',    4, 150, 'small', '{"colonize":true,"pop":0.1,"factories":2}'),
-  ('colony_pod',     2,  30, 'tiny',   '{"transport_pop":0.1}'),
+  ('ftl_drive',      2,  100, 'small',  '{"ftl":true}'),
+  ('colony_base',    8, 500, 'medium', '{"colonize":true,"pop":0.1,"factories":2}'),
+  ('colony_pod',     2,  30, NULL,   '{"transport_pop":0.1}'),
   ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
   ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
-  ('Colony Base',     'small',    '["colony_base"]'),
-  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]'),
+  ('Colony Base',     'medium',    '["colony_base"]'),
+  ('Colony Ship',     'large',   '["ftl_drive","colony_base"]'),
   ('Colonist Transport', 'tiny', '["colony_pod"]'),
   ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]'),
   ('Scout',           'small',    '["ftl_drive"]'),
@@ -519,7 +519,7 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (24, 23), (25, 24), (26, 25), (27, 26), (28, 27), (29, 28), (30, 29), (31, 30), (32, 31),
   (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40),
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
-  (12, 45), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
+  (12, 4), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
   (59, 58), (60, 59), (61, 60);
 
 
