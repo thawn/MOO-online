@@ -106,7 +106,11 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
 
     if (popNearMax && noPollution && noTerraforming) {
       const minEco = computeMinEcoPct(stats);
-      if (planet.ecoResources > minEco + 0.1) {
+      // Only warn when eco exceeds minimum by a meaningful margin (1+ percentage
+      // points).  This aligns with the pollution warning which fires when eco is
+      // below minEcoPct — the waste warning should not nag the user for being
+      // only barely above the threshold.
+      if (planet.ecoResources > minEco + 1) {
         const excessPct = planet.ecoResources - minEco;
         const wasted = (excessPct / 100) * stats.current_gdp;
         if (wasted > 0.5) {
