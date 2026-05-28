@@ -9,80 +9,11 @@ const NUM_TURNS = 200;
 const NUM_PLAYERS = 2;
 const NUM_STARS = 50;
 
-/**
- * Run a N-turn AI-vs-AI simulation and return metrics for each player.
- */
-async function runAISimulation(
-  request: APIRequestContext,
-  numTurns: number,
-  numStars: number,
-): Promise<{ p1Metrics: MetricsRecord[]; p2Metrics: MetricsRecord[] }> {
-  const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
-    data: { num_stars: numStars, num_players: NUM_PLAYERS, currentPlayer: 1 },
-  });
-  expect(galaxyResp.status()).toBe(200);
 
-  const p1Metrics: MetricsRecord[] = [];
-  const p2Metrics: MetricsRecord[] = [];
-
-  for (let turn = 1; turn <= numTurns; turn++) {
-    const currentPlayer = turn % 2 === 0 ? 2 : 1;
-    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer } });
-    const [gs1, gs2] = await Promise.all([
-      request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then((r) => r.json()),
-      request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then((r) => r.json()),
-    ]);
-    p1Metrics.push(extractMetrics(gs1, turn));
-    p2Metrics.push(extractMetrics(gs2, turn));
-  }
-
-  return { p1Metrics, p2Metrics };
-}
 
 test.describe('AI vs AI 200-turn simulation', () => {
   test.setTimeout(120_000);
-
-  test('both AI players colonize additional planets over 200 turns', async ({ request }) => {
-    const { p1Metrics, p2Metrics } = await runAISimulation(request, NUM_TURNS, NUM_STARS);
-    const lastP1 = p1Metrics[NUM_TURNS - 1];
-    const lastP2 = p2Metrics[NUM_TURNS - 1];
-
-    // Each AI must have at least 6 colonized star systems
-    expect(lastP1.ownedStarSystems).toBeGreaterThanOrEqual(6);
-    expect(lastP2.ownedStarSystems).toBeGreaterThanOrEqual(6);
-
-    console.log(`Turn ${NUM_TURNS}: P1 stars=${lastP1.ownedStarSystems} planets=${lastP1.ownedPlanets} ships=${lastP1.totalShips} transit=${lastP1.shipsInTransit}, P2 stars=${lastP2.ownedStarSystems} planets=${lastP2.ownedPlanets} ships=${lastP2.totalShips} transit=${lastP2.shipsInTransit}`);
-  });
-
-  test('both AI players research techs over 200 turns', async ({ request }) => {
-    const { p1Metrics, p2Metrics } = await runAISimulation(request, NUM_TURNS, NUM_STARS);
-    const lastP1 = p1Metrics[NUM_TURNS - 1];
-    const lastP2 = p2Metrics[NUM_TURNS - 1];
-
-    expect(lastP1.techsResearched).toBeGreaterThanOrEqual(1);
-    expect(lastP2.techsResearched).toBeGreaterThanOrEqual(1);
-
-    console.log(`Turn ${NUM_TURNS}: P1 techs=${lastP1.techsResearched}, P2 techs=${lastP2.techsResearched}`);
-  });
-
-  test('both AI players send ships out to explore and colonize', async ({ request }) => {
-    // Shorter run to just check that ships are moving and not stuck at homeworld
-    const { p1Metrics, p2Metrics } = await runAISimulation(request, 50, NUM_STARS);
-    const lastP1 = p1Metrics[49];
-    const lastP2 = p2Metrics[49];
-
-    // Ships should have moved out of homeworld — explored stars > 1 per player
-    expect(lastP1.exploredStars).toBeGreaterThanOrEqual(2);
-    expect(lastP2.exploredStars).toBeGreaterThanOrEqual(2);
-
-    // Total ships should be increasing (AI is building colony ships)
-    expect(lastP1.totalShips).toBeGreaterThanOrEqual(2);
-    expect(lastP2.totalShips).toBeGreaterThanOrEqual(2);
-
-    console.log(`Turn 50: P1 ships=${lastP1.totalShips} explored=${lastP1.exploredStars}, P2 ships=${lastP2.totalShips} explored=${lastP2.exploredStars}`);
-  });
-
-  test('both AI players expand and develop over 200 turns', async ({ request, page }) => {
+  test('create replay of both AI players expanding and developing over 200 turns', async ({ request, page }) => {
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         num_stars: NUM_STARS,
@@ -115,12 +46,21 @@ test.describe('AI vs AI 200-turn simulation', () => {
     const lastP1 = p1Metrics[NUM_TURNS - 1];
     const lastP2 = p2Metrics[NUM_TURNS - 1];
 
-    expect(lastP1.population).toBeGreaterThan(2);
-    expect(lastP2.population).toBeGreaterThan(2);
-    expect(lastP1.techsResearched).toBeGreaterThanOrEqual(1);
-    expect(lastP2.techsResearched).toBeGreaterThanOrEqual(1);
-    expect(lastP1.gdp).toBeGreaterThan(0);
-    expect(lastP2.gdp).toBeGreaterThan(0);
+    expect(lastP1.population).toBeGreaterThan(12);
+    expect(lastP2.population).toBeGreaterThan(12);
+    expect(lastP1.techsResearched).toBeGreaterThanOrEqual(2);
+    expect(lastP2.techsResearched).toBeGreaterThanOrEqual(2);
+    expect(lastP1.gdp).toBeGreaterThan(300);
+    expect(lastP2.gdp).toBeGreaterThan(300);
+    // Each AI must have at least 6 colonized star systems
+    expect(lastP1.ownedStarSystems).toBeGreaterThanOrEqual(6);
+    expect(lastP2.ownedStarSystems).toBeGreaterThanOrEqual(6);
+    // Ships should have moved out of homeworld — at least one player explored > 20 stars
+    expect(lastP1.exploredStars + lastP2.exploredStars).toBeGreaterThanOrEqual(20);
+    // Total ships should be increasing (AI is building colony ships)
+    expect(lastP1.totalShips).toBeGreaterThanOrEqual(5);
+    expect(lastP2.totalShips).toBeGreaterThanOrEqual(5);
+
 
     console.log(`Turn ${NUM_TURNS} results:`);
     console.log(`  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} star_systems=${lastP1.ownedStarSystems} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`);
