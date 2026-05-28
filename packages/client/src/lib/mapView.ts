@@ -252,54 +252,119 @@ export interface PieSegment {
  * @param players - Map from player id to colour string.
  * @returns Ordered list of `{ id, color }` for each distinct owner.
  */
+export interface StarOwner {
+  id: number;
+  color: string;
+  /** Number of planets this owner has at the star. */
+  count: number;
+}
+
 export function starOwnerColors(
   planets: Array<{ owner_id: number | null }>,
   players: Record<number, string>,
-): Array<{ id: number; color: string }> {
-  const seen = new Map<number, string>();
+): StarOwner[] {
+  const counts = new Map<number, string>();
   for (const p of planets) {
-    if (p.owner_id !== null && !seen.has(p.owner_id)) {
-      const color = players[p.owner_id];
-      if (color) seen.set(p.owner_id, color);
+    if (p.owner_id !== null && players[p.owner_id]) {
+      counts.set(p.owner_id, players[p.owner_id]);
     }
   }
-  return [...seen.entries()]
+  return [...counts.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([id, color]) => ({ id, color }));
+    .map(([id, color]) => ({ id, color, count: 0 }));
 }
+
+/**
+ * Recount planets per owner so each StarOwner gets an accurate count.
+ * This is a no-op re-iterator that fills in the count on the returned array.
+ */
+export function recountStarOwners(
+  owners: StarOwner[],
+  planets: Array<{ owner_id: number | null }>,
+): StarOwner[] {
+  const countMap = new Map<number, number>();
+  for (const p of planets) {
+    if (p.owner_id !== null) {
+      countMap.set(p.owner_id, (countMap.get(p.owner_id) ?? 0) + 1);
+    }
+  }
+  return owners.map((o) => ({ ...o, count: countMap.get(o.id) ?? 0 }));
+}
+
+/**
+ * Compute a weighted fraction (0-1) for each owner, proportional to their
+ * planet count.  When all counts are 0 the fallback is an equal split.
+ */
+export function getOwnerFractions(owners: StarOwner[]): number[] {
+  const total = owners.reduce((s, o) => s + o.count, 0);
+  if (total <= 0) return owners.map(() => 1 / owners.length);
+  return owners.map((o) => o.count / total);
+}
+
 
 /**
  * Build SVG pie-segment path descriptors for a circle centred at the origin.
  *
  * When there is only one owner the result is a single full-circle path (using
  * two arcs) so it can be rendered as a plain `<path>` without special-casing.
- * When there are multiple owners each segment covers an equal arc.
+ * When there are multiple owners each segment covers an arc proportional to
+ * the owner's fraction of planets.
  *
- * @param colors  - Ordered list of owner colours (must be non-empty).
- * @param r       - Circle radius in SVG units.
- * @returns One `PieSegment` per colour.
+ * @param segments - Ordered list of { color, fraction } entries whose fractions sum to 1.
+ * @param r        - Circle radius in SVG units.
+ * @returns One `PieSegment` per entry.
  */
-export function buildPieSegments(colors: string[], r: number): PieSegment[] {
-  if (colors.length === 0) return [];
+export interface PieInput {
+  color: string;
+  fraction: number;
+}
 
-  if (colors.length === 1) {
-    // Full circle as two half-arcs (a single arc to the same point is a no-op in SVG)
+export function buildPieSegments(pieInputs: PieInput[], r: number): PieSegment[] {
+  if (pieInputs.length === 0) return [];
+
+  if (pieInputs.length === 1) {
     const d = `M 0 ${-r} A ${r} ${r} 0 1 1 0 ${r} A ${r} ${r} 0 1 1 0 ${-r} Z`;
-    return [{ d, color: colors[0] }];
+    return [{ d, color: pieInputs[0].color }];
   }
 
-  const n = colors.length;
-  return colors.map((color, i) => {
-    const startAngle = (2 * Math.PI * i) / n - Math.PI / 2;
-    const endAngle = (2 * Math.PI * (i + 1)) / n - Math.PI / 2;
+  let cumulativeAngle = -Math.PI / 2;
+  return pieInputs.map((seg) => {
+    const sweep = 2 * Math.PI * seg.fraction;
+    const startAngle = cumulativeAngle;
+    const endAngle = cumulativeAngle + sweep;
+    cumulativeAngle = endAngle;
     const x1 = r * Math.cos(startAngle);
     const y1 = r * Math.sin(startAngle);
     const x2 = r * Math.cos(endAngle);
     const y2 = r * Math.sin(endAngle);
-    const largeArc = n === 2 ? 1 : 0;
-    const d = `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
-    return { d, color };
+    const largeArc = seg.fraction >= 0.5 ? 1 : 0;
+    const d = `M 0 0 L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+    return { d, color: seg.color };
   });
+}
+
+/**
+ * Given an owner name string and per-owner fractions, return an array of
+ * { char, colorIndex } describing which owner-color each character should use.
+ * Characters are assigned proportionally — not alternating — so if owner 0
+ * has 2/3 share they get ceil(N * fraction) characters from the left.
+ */
+export function computeNameCharColors(name: string, fractions: number[]): Array<{ ch: string; colorIdx: number }> {
+  const chars = name.split('');
+  const n = chars.length;
+  const result: Array<{ ch: string; colorIdx: number }> = new Array(n);
+  result.fill({ ch: '', colorIdx: 0 });
+
+  let idx = 0;
+  for (let fi = 0; fi < fractions.length; fi++) {
+    const count = fi === fractions.length - 1
+      ? n - idx
+      : Math.ceil(n * fractions[fi]);
+    for (let c = 0; c < count && idx < n; c++, idx++) {
+      result[idx] = { ch: chars[idx], colorIdx: fi };
+    }
+  }
+  return result;
 }
 
 /**

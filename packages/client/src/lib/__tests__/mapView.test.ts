@@ -11,7 +11,10 @@ import {
   pixelToSvg,
   computeStarLabelPlacements,
   starOwnerColors,
+  recountStarOwners,
+  getOwnerFractions,
   buildPieSegments,
+  computeNameCharColors,
 } from '../mapView.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -272,15 +275,15 @@ describe('starOwnerColors', () => {
   it('returns a single entry for a star with one owner', () => {
     const planets = [{ owner_id: 1 }, { owner_id: null }];
     const result = starOwnerColors(planets, PLAYERS);
-    expect(result).toEqual([{ id: 1, color: '#ff0000' }]);
+    expect(result).toEqual([{ id: 1, color: '#ff0000', count: 0 }]);
   });
 
   it('returns two entries in ascending id order for two owners', () => {
     const planets = [{ owner_id: 2 }, { owner_id: 1 }];
     const result = starOwnerColors(planets, PLAYERS);
     expect(result).toEqual([
-      { id: 1, color: '#ff0000' },
-      { id: 2, color: '#00ff00' },
+      { id: 1, color: '#ff0000', count: 0 },
+      { id: 2, color: '#00ff00', count: 0 },
     ]);
   });
 
@@ -309,38 +312,142 @@ describe('buildPieSegments', () => {
   });
 
   it('returns a single full-circle segment for one color', () => {
-    const segs = buildPieSegments(['#ff0000'], 10);
+    const segs = buildPieSegments([{ color: '#ff0000', fraction: 1 }], 10);
     expect(segs).toHaveLength(1);
     expect(segs[0].color).toBe('#ff0000');
-    // Full-circle path contains two arc commands
     expect(segs[0].d.match(/A/g)).toHaveLength(2);
   });
 
-  it('returns N segments for N colors', () => {
-    const segs = buildPieSegments(['#ff0000', '#00ff00', '#0000ff'], 10);
+  it('returns N segments for N entries', () => {
+    const segs = buildPieSegments([
+      { color: '#ff0000', fraction: 1 / 3 },
+      { color: '#00ff00', fraction: 1 / 3 },
+      { color: '#0000ff', fraction: 1 / 3 },
+    ], 10);
     expect(segs).toHaveLength(3);
   });
 
   it('each segment has the correct color', () => {
-    const colors = ['#aabbcc', '#112233'];
-    const segs = buildPieSegments(colors, 10);
-    expect(segs.map((s) => s.color)).toEqual(colors);
+    const segs = buildPieSegments([
+      { color: '#aabbcc', fraction: 0.5 },
+      { color: '#112233', fraction: 0.5 },
+    ], 10);
+    expect(segs.map((s) => s.color)).toEqual(['#aabbcc', '#112233']);
   });
 
   it('multi-segment paths start at origin (M 0 0)', () => {
-    const segs = buildPieSegments(['#ff0000', '#00ff00'], 10);
+    const segs = buildPieSegments([
+      { color: '#ff0000', fraction: 0.5 },
+      { color: '#00ff00', fraction: 0.5 },
+    ], 10);
     for (const seg of segs) {
       expect(seg.d).toMatch(/^M 0 0/);
     }
   });
 
-  it('uses large-arc flag for 2-color split (each segment is a semicircle)', () => {
-    const segs = buildPieSegments(['#ff0000', '#00ff00'], 10);
-    // Each segment spans 180°, so the large-arc flag must be 1
+  it('uses large-arc flag for 50/50 split (each segment is a semicircle)', () => {
+    const segs = buildPieSegments([
+      { color: '#ff0000', fraction: 0.5 },
+      { color: '#00ff00', fraction: 0.5 },
+    ], 10);
     for (const seg of segs) {
-      // The arc command is "A r r 0 largeArc sweep x y"
       const arcMatch = seg.d.match(/A \d+ \d+ 0 (\d) 1/);
       expect(arcMatch?.[1]).toBe('1');
     }
+  });
+
+  it('uses large-arc flag when fraction >= 0.5', () => {
+    const segs = buildPieSegments([
+      { color: '#f00', fraction: 0.75 },
+      { color: '#0f0', fraction: 0.25 },
+    ], 10);
+    expect(segs[0].d).toMatch(/A 10 10 0 1 1/);
+    expect(segs[1].d).toMatch(/A 10 10 0 0 1/);
+  });
+
+  it('produces proportional segments for 2:1 ratio', () => {
+    const segs = buildPieSegments([
+      { color: '#ff0000', fraction: 2 / 3 },
+      { color: '#00ff00', fraction: 1 / 3 },
+    ], 10);
+    expect(segs).toHaveLength(2);
+    expect(segs[0].color).toBe('#ff0000');
+    expect(segs[1].color).toBe('#00ff00');
+  });
+});
+
+// ── recountStarOwners ─────────────────────────────────────────────────────────
+
+describe('recountStarOwners', () => {
+  it('counts planets per owner: 2 vs 1', () => {
+    const owners = [
+      { id: 1, color: 'red', count: 0 },
+      { id: 2, color: 'green', count: 0 },
+    ];
+    const planets = [{ owner_id: 1 }, { owner_id: 1 }, { owner_id: 2 }];
+    const result = recountStarOwners(owners, planets);
+    expect(result[0].count).toBe(2);
+    expect(result[1].count).toBe(1);
+  });
+
+  it('ignores unowned planets', () => {
+    const owners = [{ id: 1, color: 'red', count: 0 }];
+    const planets = [{ owner_id: 1 }, { owner_id: null }];
+    const result = recountStarOwners(owners, planets);
+    expect(result[0].count).toBe(1);
+  });
+});
+
+// ── getOwnerFractions ─────────────────────────────────────────────────────────
+
+describe('getOwnerFractions', () => {
+  it('returns [2/3, 1/3] for 2 vs 1 planets', () => {
+    const owners = [
+      { id: 1, color: 'red', count: 2 },
+      { id: 2, color: 'green', count: 1 },
+    ];
+    expect(getOwnerFractions(owners)).toEqual([2 / 3, 1 / 3]);
+  });
+
+  it('returns equal fractions when all counts are 0', () => {
+    const owners = [
+      { id: 1, color: 'red', count: 0 },
+      { id: 2, color: 'green', count: 0 },
+    ];
+    expect(getOwnerFractions(owners)).toEqual([0.5, 0.5]);
+  });
+});
+
+// ── computeNameCharColors ──────────────────────────────────────────────────────
+
+describe('computeNameCharColors', () => {
+  it('assigns first 4 to owner 0, last 2 to owner 1 (2:1, 6-char name)', () => {
+    const result = computeNameCharColors('Alpha ', [2 / 3, 1 / 3]);
+    expect(result[0].colorIdx).toBe(0);
+    expect(result[3].colorIdx).toBe(0);
+    expect(result[4].colorIdx).toBe(1);
+    expect(result[5].colorIdx).toBe(1);
+  });
+
+  it('assigns all chars to owner 0 for single owner', () => {
+    const result = computeNameCharColors('Sol', [1]);
+    expect(result.every((c) => c.colorIdx === 0)).toBe(true);
+    expect(result.map((c) => c.ch)).toEqual(['S', 'o', 'l']);
+  });
+
+  it('handles 3-char name with 2:1 ratio', () => {
+    const result = computeNameCharColors('Foo', [2 / 3, 1 / 3]);
+    expect(result[0].colorIdx).toBe(0);
+    expect(result[1].colorIdx).toBe(0);
+    expect(result[2].colorIdx).toBe(1);
+  });
+
+  it('9 chars, 2:1 ratio → 6 chars owner 0, 3 chars owner 1', () => {
+    const result = computeNameCharColors('Aldebaran', [2 / 3, 1 / 3]);
+    const p0Count = result.filter((c) => c.colorIdx === 0).length;
+    const p1Count = result.filter((c) => c.colorIdx === 1).length;
+    // ceil(9 * 2/3) = 6 for owner 0, remainder 3 for owner 1
+    expect(p0Count).toBe(6);
+    expect(p1Count).toBe(3);
   });
 });

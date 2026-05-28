@@ -91,8 +91,69 @@ describe('computeVisibleShips', () => {
     expect(result.detected).toHaveLength(0);
     expect(result.spotted).toHaveLength(1);
     expect(result.spotted[0].id).toBe(2);
-    // Spotted ships have design_name but not full detail
     expect(result.spotted[0]).not.toHaveProperty('hp');
+  });
+
+  it('spotted transit ship has dest coords but not star id', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.65, 0.5),  // 0.15 away from star 1
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const transitShip: Ship = {
+      id: 99, owner_id: 2, design_id: 1, name: 'Enemy',
+      location_type: 'transit', location_id: 1, dest_star_id: 2,
+      transit_progress: 0.5, hp: 10, max_hp: 10,
+      is_retreating: false, dispatched_this_turn: 0,
+    };
+    // Interpolated at (0.575, 0.5), 0.075 from star 1 → past 0.05, within 0.10 spotted
+    const result = computeVisibleShips(1, [transitShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.spotted).toHaveLength(1);
+    const spotted = result.spotted[0];
+    expect(spotted.transit_dest_x).toBe(0.65);
+    expect(spotted.transit_dest_y).toBe(0.5);
+    expect(spotted.transit_progress).toBe(0.5);
+    expect(spotted).not.toHaveProperty('hp');
+  });
+
+  it('spotted stationary ship has null transit fields', () => {
+    const stars = [makeStar(1, 0.5, 0.5), makeStar(2, 0.58, 0.5)];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const enemyShip = makeShip(2, 2, 2);
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.spotted).toHaveLength(1);
+    expect(result.spotted[0].transit_dest_x).toBeNull();
+    expect(result.spotted[0].transit_dest_y).toBeNull();
+    expect(result.spotted[0].transit_progress).toBe(0);
+  });
+
+  it('spotted ship hull_size and design_name fall back when design is missing', () => {
+    const stars = [makeStar(1, 0.5, 0.5), makeStar(2, 0.58, 0.5)];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const enemyShip = { ...makeShip(2, 2, 2), design: undefined };
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.spotted[0].hull_size).toBe('unknown');
+    expect(result.spotted[0].design_name).toBe('Unknown');
+  });
+
+  it('detected ship retains full Ship shape with hp', () => {
+    const stars = [makeStar(1, 0.5, 0.5), makeStar(2, 0.52, 0.5)];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const enemyShip = makeShip(2, 2, 2);
+    const result = computeVisibleShips(1, [enemyShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(1);
+    expect(result.detected[0]).toHaveProperty('hp', 10);
+    expect(result.detected[0]).toHaveProperty('max_hp', 10);
+    expect(result.detected[0]).toHaveProperty('design_id', 1);
+  });
+
+  it('enemy satisfying both detection criteria appears only once in detected', () => {
+    const stars = [makeStar(1, 0.5, 0.5)];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const ownShip = makeShip(1, 1, 1);
+    const enemyShip = makeShip(2, 2, 1); // same star: both planet + ship detection
+    const result = computeVisibleShips(1, [ownShip, enemyShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result.detected).toHaveLength(1);
   });
 
   it('enemy ship beyond 2× detection range is invisible', () => {

@@ -62,6 +62,9 @@ export interface Ship extends Omit<ShipsRow, 'location_type' | 'is_retreating'> 
 /**
  * Public ship info shown to opponents who have detected this ship at 2× range
  * but not within full detection range. Includes location but not HP detail.
+ * For in-transit ships, destination coordinates (not star id) are included
+ * so the ship can be rendered at its interpolated position without revealing
+ * which star the ship is heading toward.
  * At full detection range, the full Ship object is shared.
  */
 export interface ShipSpotted {
@@ -70,7 +73,11 @@ export interface ShipSpotted {
   name: string;
   location_type: LocationType;
   location_id: number;
-  dest_star_id: number | null;
+  /** Destination star x (0-1), only set when in transit. */
+  transit_dest_x: number | null;
+  /** Destination star y (0-1), only set when in transit. */
+  transit_dest_y: number | null;
+  /** Progress 0-1 along the transit route. */
   transit_progress: number;
   /** Design name only, no component details */
   design_name: string;
