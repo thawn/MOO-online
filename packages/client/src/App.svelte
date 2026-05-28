@@ -375,8 +375,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       (t) => $researchState.researchedTechIds.includes(t.id),
     );
     const techBonusesR = computeTechBonuses(studiedTechs);
+    // Merge live slider overrides so waste detection reflects the user's
+    // current slider positions, not just the last persisted server state.
+    const effectivePlanets = (planet: (typeof $ownedPlanets)[0]) =>
+      livePlanetSliders[planet.id]
+        ? { ...planet, ...livePlanetSliders[planet.id] }
+        : planet;
     const warnings = detectResourceWaste({
-      planets: $ownedPlanets,
+      planets: $ownedPlanets.map(effectivePlanets),
       player: $currentPlayerData,
       planetSpecials: $gameConfig.planetSpecials,
       buildQueues: $gameConfig.shipBuildQueues,

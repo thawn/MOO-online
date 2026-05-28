@@ -403,6 +403,102 @@ test.describe('Waste warning — excess ecology drain', () => {
       await expect(ecoItems).toHaveCount(0);
     }
   });
+
+  test('eco waste warning disappears after adjusting eco slider in UI', async ({ request, page }) => {
+    await seedTestGalaxy(request);
+
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json() as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+    const planetId = Number(Object.keys(owned)[0]);
+
+    // Set high eco and grow pop to near max
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        players: { 1: { empire_focus: 'defenseResources' } },
+        planets: {
+          [planetId]: {
+            shipResources: 0, defenseResources: 20, industryResources: 0,
+            ecoResources: 80, researchResources: 0, focus: 'defenseResources',
+          },
+        },
+      },
+    });
+
+    // Advance turns to grow population to near max
+    for (let i = 0; i < 100; i++) {
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const check = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const body = await check.json() as Record<string, unknown>;
+      const bp = body.planets as Record<string, Record<string, Record<string, number>>>;
+      const p = bp.owned[planetId];
+      if (p.population >= p.max_pop * 0.95 && p.pollution <= 0.001) break;
+    }
+
+    // Restore high eco (auto-drain may have reduced it)
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources: 0, defenseResources: 20, industryResources: 0,
+            ecoResources: 80, researchResources: 0, focus: 'defenseResources',
+          },
+        },
+      },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // Select the planet so its panel is visible
+    const plan = state.planets as Record<string, Record<string, Record<string, number>>>;
+    const starId = plan.owned[planetId].star_id;
+    await page.waitForFunction(
+      () => typeof (window as unknown as Record<string, unknown>).__selectStar === 'function',
+      { timeout: 10_000 },
+    );
+    await page.evaluate((id: number) => (window as unknown as Record<string, (id: number) => void>).__selectStar(id), starId);
+
+    // Click end turn — waste modal should appear with eco drain warning
+    await page.getByRole('button', { name: 'End Turn' }).click();
+    await expectWasteModalVisible(page);
+    await expect(page.locator('.waste-item')).toContainText(/[Ee]colog/i);
+
+    // Dismiss and navigate to fix
+    await page.getByRole('button', { name: 'Review & Fix' }).click();
+    await waitForReadyNoModal(page);
+    await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 5000 });
+
+    // Find the eco slider and drag it down to a reasonable level (minEco + 2%)
+    const ecoSlider = page.locator('input[type="range"]').filter({ has: page.locator('.. >> .focus-label >> has-text="Ecology"') });
+    // More reliable: find the slider in the Ecology row
+    const ecoRow = page.locator('.slider-row').filter({ hasText: 'Ecology' });
+    const ecoInput = ecoRow.locator('input[type="range"]');
+    await ecoInput.waitFor({ state: 'visible', timeout: 5000 });
+
+    // Set eco to a lower value that wouldn't trigger waste
+    await ecoInput.evaluate((el: HTMLInputElement) => {
+      el.value = '5';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForTimeout(200);
+
+    // Click end turn again — should NOT show waste modal (slider was adjusted live)
+    await page.getByRole('button', { name: 'End Turn' }).click();
+    // The waste modal should NOT be visible (or should have no eco drain warning)
+    const wasteModal = page.locator('.waste-modal');
+    const isModalVisible = await wasteModal.isVisible().catch(() => false);
+    if (isModalVisible) {
+      const ecoItems = page.locator('.waste-item').filter({ hasText: /[Ee]colog/i });
+      await expect(ecoItems).toHaveCount(0);
+    }
+  });
 });
 
 // ── UI: multiple warnings ──
