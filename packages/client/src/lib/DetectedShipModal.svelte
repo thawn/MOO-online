@@ -1,0 +1,244 @@
+<script lang="ts">
+  import type { Ship, ShipDesign } from '@mooo/shared';
+
+  let {
+    ship,
+    ownerName,
+    ownerColor,
+    starName,
+    onclose,
+  }: {
+    ship: Ship;
+    ownerName: string;
+    ownerColor: string;
+    starName?: string;
+    onclose: () => void;
+  } = $props();
+
+  function handleBackdropClick() {
+    onclose();
+  }
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onclose();
+    }
+  }
+
+  const design = $derived(ship.design as ShipDesign | undefined);
+  const hullSize = $derived(design?.hull_size ?? 'unknown');
+  const designName = $derived(design?.name ?? 'Unknown Design');
+  const hpPercent = $derived(ship.max_hp > 0 ? (ship.hp / ship.max_hp) * 100 : 0);
+  const hpColor = $derived(hpPercent > 60 ? '#3fb950' : hpPercent > 30 ? '#d29922' : '#f85149');
+
+  const locationText = $derived(() => {
+    if (ship.location_type === 'transit') {
+      return `In transit${starName ? ` → ${starName}` : ''}`;
+    }
+    if (starName) {
+      return starName;
+    }
+    return ship.location_type === 'planet' ? 'On planet' : 'At star';
+  });
+</script>
+
+<div class="modal-backdrop" role="presentation" onclick={handleBackdropClick} onkeydown={handleKeydown}>
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Detected ship details"
+    tabindex="-1"
+    onclick={(event) => event.stopPropagation()}
+    onkeydown={(event) => event.stopPropagation()}
+  >
+    <div class="modal-header">
+      <div class="ship-title">
+        <span class="owner-dot" style="background: {ownerColor}" />
+        <span class="ship-name">{ship.name}</span>
+      </div>
+      <button class="close-btn" onclick={handleBackdropClick} aria-label="Close">&times;</button>
+    </div>
+
+    <div class="detail-row">
+      <span class="label">Owner</span>
+      <span class="value owner">{ownerName}</span>
+    </div>
+
+    <div class="detail-row">
+      <span class="label">Design</span>
+      <span class="value">{designName}</span>
+    </div>
+
+    <div class="detail-row">
+      <span class="label">Hull</span>
+      <span class="value">{hullSize}</span>
+    </div>
+
+    <div class="detail-row hp-row">
+      <span class="label">HP</span>
+      <div class="hp-bar-wrap">
+        <div class="hp-bar">
+          <div class="hp-fill" style="width: {hpPercent}%; background: {hpColor}" />
+        </div>
+        <span class="hp-text">{ship.hp.toFixed(0)} / {ship.max_hp.toFixed(0)}</span>
+      </div>
+    </div>
+
+    <div class="detail-row">
+      <span class="label">Location</span>
+      <span class="value">{locationText()}</span>
+    </div>
+
+    {#if design && design.components.length > 0}
+      <div class="detail-row">
+        <span class="label">Components</span>
+        <div class="components">
+          {#each design.components as comp}
+            <span class="comp-tag">{comp}</span>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(1, 4, 9, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+  }
+
+  .modal {
+    width: min(400px, calc(100vw - 2rem));
+    padding: 1rem;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    background: #0d1117;
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid #21262d;
+  }
+
+  .ship-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #c9d1d9;
+    font-family: monospace;
+  }
+
+  .owner-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .ship-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .close-btn {
+    background: none;
+    border: none;
+    color: #8b949e;
+    font-size: 1.5rem;
+    cursor: pointer;
+    padding: 0 0.25rem;
+    line-height: 1;
+  }
+
+  .close-btn:hover {
+    color: #c9d1d9;
+  }
+
+  .detail-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0;
+    font-size: 0.82rem;
+  }
+
+  .label {
+    color: #8b949e;
+    width: 70px;
+    flex-shrink: 0;
+  }
+
+  .value {
+    color: #c9d1d9;
+    font-family: monospace;
+  }
+
+  .value.owner {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .hp-row {
+    align-items: flex-start;
+  }
+
+  .hp-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1;
+  }
+
+  .hp-bar {
+    flex: 1;
+    height: 8px;
+    background: #161b22;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .hp-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.2s;
+  }
+
+  .hp-text {
+    color: #8b949e;
+    font-family: monospace;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .components {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .comp-tag {
+    background: #161b22;
+    color: #8b949e;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.72rem;
+    font-family: monospace;
+  }
+</style>

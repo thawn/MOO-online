@@ -26,6 +26,7 @@
   import PlanetPanel from './lib/PlanetPanel.svelte';
 
   import ShipPanel from './lib/ShipPanel.svelte';
+  import DetectedShipModal from './lib/DetectedShipModal.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
   import InlineRename from './lib/InlineRename.svelte';
@@ -64,6 +65,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let movingShip = $state<Ship | null>(null);
   /** Ship highlighted from a map click; null = none. */
   let selectedShipId = $state<number | null>(null);
+  /** Enemy ship selected for detail modal; null = modal closed. */
+  let selectedEnemyShip = $state<Ship | null>(null);
   /** Ship-picker context menu: list of ships + pixel position, or null when hidden. */
   let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
@@ -297,6 +300,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         handleSelectStar(starId);
       }
     }
+  }
+
+  /**
+   * Open the detected ship detail modal for an enemy ship.
+   */
+  function handleSelectEnemyShip(ship: Ship) {
+    selectedEnemyShip = ship;
   }
 
   /**
@@ -678,6 +688,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             onmovetostar={handleMoveToStar}
             onmovecancel={handleMoveCancel}
             onrightclickships={handleRightClickShips}
+            onselectenemyship={handleSelectEnemyShip}
             ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
             maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
           />
@@ -1072,6 +1083,18 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     bind:this={replayFileInput}
     onchange={handleReplayFile}
   />
+
+  <!-- Detected enemy ship detail modal -->
+  {#if selectedEnemyShip !== null}
+    {@const enemyShip = selectedEnemyShip}
+    <DetectedShipModal
+      ship={enemyShip}
+      ownerName={$opponents.find((o) => o.id === enemyShip.owner_id)?.name ?? 'Unknown'}
+      ownerColor={$opponents.find((o) => o.id === enemyShip.owner_id)?.color ?? '#888888'}
+      starName={$stars.find((s) => s.id === enemyShip.location_id)?.name}
+      onclose={() => selectedEnemyShip = null}
+    />
+  {/if}
 
   <!-- Replay playback overlay -->
   {#if $replayStore && $replayStore.active}

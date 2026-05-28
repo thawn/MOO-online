@@ -24,6 +24,7 @@ import {
     onmovetostar,
     onmovecancel,
     onrightclickships,
+    onselectenemyship,
     ftlSpeed = 0.01,
     maxShipRange = 0.1,
   }: {
@@ -31,7 +32,7 @@ import {
     ownedPlanets?: PlanetWithStats[];
     exploredPlanets?: PlanetWithStats[];
     /** All players (current + opponents) so we can map owner_id → colour. */
-    players?: Array<Pick<Player | PlayerPublic, 'id' | 'color'>>;
+    players?: Array<Pick<Player | PlayerPublic, 'id' | 'color' | 'name'>>;
     ownShips?: Ship[];
     detectedShips?: Ship[];
     spottedShips?: ShipSpotted[];
@@ -50,6 +51,8 @@ import {
      * the caller can open a context menu / picker at the right place.
      */
     onrightclickships?: (ships: Ship[], clientX: number, clientY: number) => void;
+    /** Called when the player clicks a detected enemy ship diamond. */
+    onselectenemyship?: (ship: Ship) => void;
     /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
     ftlSpeed?: number;
     /** Maximum ship travel range (map units). Stars beyond this range from owned systems are unreachable. */
@@ -60,6 +63,48 @@ import {
   const playerColors = $derived(
     players.reduce((acc, p) => { acc[p.id] = p.color; return acc; }, {} as Record<number, string>)
   );
+
+  // Build a lookup: playerId → player name
+  const playerNames = $derived(
+    players.reduce((acc, p) => { acc[p.id] = (p as any).name ?? 'Unknown'; return acc; }, {} as Record<number, string>)
+  );
+
+  interface DetectedShipGroup {
+    ships: Ship[];
+    color: string;
+  }
+
+  // Detected ships grouped by (starId, owner_id) for per-owner color-coded rendering
+  const detectedShipsByStarOwner = $derived(
+    detectedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId === null) return acc;
+        const key = `${starId}_${s.owner_id}`;
+        (acc[key] ??= { ships: [], color: playerColors[s.owner_id] ?? '#ff8800' }).ships.push(s);
+        return acc;
+      },
+      {} as Record<string, DetectedShipGroup>,
+    ),
+  );
+
+  // Spotted ships grouped by (starId, owner_id) for per-owner rendering
+  const spottedShipsByStarOwner = $derived(
+    spottedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId === null) return acc;
+        const key = `${starId}_${s.owner_id}`;
+        (acc[key] ??= { ships: [], color: '#888888' }).ships.push(s);
+        return acc;
+      },
+      {} as Record<string, { ships: ShipSpotted[]; color: string }>,
+    ),
+  );
+
+  // State for hover tooltip on ship diamonds
+  let tooltipTarget = $state<{ x: number; y: number; content: string } | null>(null);
+  let tooltipTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // Build a lookup: starId → planets
   const planetsByStar = $derived([...ownedPlanets, ...exploredPlanets].reduce(
@@ -482,7 +527,7 @@ import {
         <line
           x1={originStar.x * 1000} y1={originStar.y * 1000}
           x2={destStar.x * 1000}   y2={destStar.y * 1000}
-          stroke="#ff8800" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
+          stroke={playerColors[ship.owner_id] ?? '#ff8800'} stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
         />
       {/if}
     {/each}
@@ -511,6 +556,8 @@ import {
       {@const ownCount = ownShipsByStar[star.id] ?? 0}
       {@const detCount = detectedShipsByStar[star.id] ?? 0}
       {@const spotCount = spottedShipsByStar[star.id] ?? 0}
+      {@const detectedOwnersAtStar = Object.entries(detectedShipsByStarOwner).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
+      {@const spottedOwnersAtStar = Object.entries(spottedShipsByStarOwner).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
 
       {@const isOrigin = moveMode && star.id === moveOriginStarId}
       {@const isDestination = moveMode && star.id !== moveOriginStarId}
@@ -678,20 +725,37 @@ import {
             <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>
           {/if}
         {/if}
-        {#if detCount > 0}
-          <!-- Detected enemy ship: outlined orange diamond -->
+        {#each detectedOwnersAtStar as [key, group]}
+          {@const firstDetShip = group.ships[0]}
           <polygon
             points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
             fill="none"
-            stroke="#ff8800"
+            stroke={group.color}
             stroke-width="1"
             opacity="0.85"
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="View detected enemy ship"
+            onclick={(e) => { e.stopPropagation(); onselectenemyship?.(firstDetShip); }}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(firstDetShip); } }}
+            onmouseenter={(e) => {
+              clearTimeout(tooltipTimeout ?? undefined);
+              tooltipTimeout = setTimeout(() => {
+                tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: group.ships.map(s => s.name).join(', ') };
+              }, 300);
+            }}
+            onmouseleave={() => {
+              clearTimeout(tooltipTimeout ?? undefined);
+              tooltipTimeout = null;
+              tooltipTarget = null;
+            }}
           />
           {#if detCount > 1}
-            <text x={cx + 16} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#ff8800">{detCount}</text>
+            <text x={cx + 16} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill={group.color}>{detCount}</text>
           {/if}
-        {/if}
-        {#if spotCount > 0}
+        {/each}
+        {#each spottedOwnersAtStar as [skey, sgroup]}
           <!-- Spotted enemy ship: dim grey diamond -->
           <polygon
             points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
@@ -699,8 +763,19 @@ import {
             stroke="#888888"
             stroke-width="1"
             opacity="0.5"
+            onmouseenter={(e) => {
+              clearTimeout(tooltipTimeout ?? undefined);
+              tooltipTimeout = setTimeout(() => {
+                tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: sgroup.ships.map(s => s.name).join(', ') };
+              }, 300);
+            }}
+            onmouseleave={() => {
+              clearTimeout(tooltipTimeout ?? undefined);
+              tooltipTimeout = null;
+              tooltipTarget = null;
+            }}
           />
-        {/if}
+        {/each}
       </g>
     {/each}
 
@@ -727,9 +802,26 @@ import {
         <polygon
           points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
           fill="none"
-          stroke="#ff8800"
+          stroke={playerColors[ship.owner_id] ?? '#ff8800'}
           stroke-width="1"
           opacity="0.85"
+          style="cursor: pointer"
+          role="button"
+          tabindex="0"
+          aria-label="View detected enemy ship {ship.name}"
+          onclick={(e) => { e.stopPropagation(); onselectenemyship?.(ship); }}
+          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(ship); } }}
+          onmouseenter={(e) => {
+            clearTimeout(tooltipTimeout ?? undefined);
+            tooltipTimeout = setTimeout(() => {
+              tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: ship.name };
+            }, 300);
+          }}
+          onmouseleave={() => {
+            clearTimeout(tooltipTimeout ?? undefined);
+            tooltipTimeout = null;
+            tooltipTarget = null;
+          }}
         />
       {/if}
     {/each}
@@ -746,6 +838,13 @@ import {
       {/if}
     {/each}
   </svg>
+
+  <!-- Hover tooltip for ship diamonds -->
+  {#if tooltipTarget}
+    <div class="ship-tooltip" style="left: {tooltipTarget.x + 12}px; top: {tooltipTarget.y - 8}px">
+      {tooltipTarget.content}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -775,5 +874,19 @@ import {
 
   .star-group:hover circle {
     opacity: 0.9;
+  }
+
+  .ship-tooltip {
+    position: fixed;
+    z-index: 999;
+    background: #0d1117;
+    color: #c9d1d9;
+    font-family: monospace;
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid #30363d;
+    pointer-events: none;
+    white-space: nowrap;
   }
 </style>
