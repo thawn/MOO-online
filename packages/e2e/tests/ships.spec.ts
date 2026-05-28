@@ -650,7 +650,8 @@ test.describe('UI: auto-shift production display', () => {
       },
     });
 
-    // 3. Set sliders: 80% industry, 20% eco (minimal ship production)
+    // 3. Set sliders: 70% industry, 28% eco, 2% ship (minimal ship production)
+    //    eco is set well above minEcoPct to avoid waste warnings during turn loop.
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
@@ -658,8 +659,8 @@ test.describe('UI: auto-shift production display', () => {
           [planetId]: {
             shipResources: 2,
             defenseResources: 0,
-            industryResources: 78,
-            ecoResources: 20,
+            industryResources: 70,
+            ecoResources: 28,
             researchResources: 0,
           },
         },
@@ -691,7 +692,7 @@ test.describe('UI: auto-shift production display', () => {
     for (let i = 0; i < 60; i++) {
       // End turn via the UI button so that both the game state refreshes
       // and the livePlanetSliders reactivity is exercised.
-      await page.getByRole('button', { name: 'End Turn' }).click({ force: true });
+      await page.locator('header .buttons').getByRole('button', { name: 'End Turn (Turn' }).click({ force: true });
       await waitForReady(page);
 
       // Re-select the star — end turn refreshes game state
