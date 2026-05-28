@@ -8,6 +8,7 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { pool } from '../db/connection.js';
 import { computeShipHP } from '@mooo/shared';
 import { MAX_STARS, MIN_PLAYERS, MAX_PLAYERS, MIN_AVG_PLANETS, MAX_AVG_PLANETS, MIN_STARS_PER_PLAYER } from '@mooo/shared';
 
@@ -59,10 +60,18 @@ export async function newGalaxyRoute(app: FastifyInstance) {
 
     const firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
 
-    // Initialize research allocation for all players
+    // Initialize research allocation for all players, auto-selecting level-1
+    // techs (no prereqs) so the research-no-tech waste warning doesn't fire.
     const allPlayers = await PlayersRepo.getAll();
     for (const pid of allPlayers) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);
+      await pool.execute(
+        'UPDATE player_research_allocation SET ' +
+        'current_industry_tech_id = ?, current_research_tech_id = ?, ' +
+        'current_defense_tech_id = ?, current_planetology_tech_id = ?, ' +
+        'current_propulsion_tech_id = ? WHERE player_id = ?',
+        [1, 2, 3, 4, 5, pid.id],
+      );
     }
 
     // Copy default designs to every player

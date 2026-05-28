@@ -150,10 +150,14 @@ test.describe('POST /api/store_research', () => {
     expect(alloc.planetology).toBe(20);
     expect(alloc.propulsion).toBe(20);
 
-    const currentTechs = (research as Record<string, unknown>).currentTechs as Record<string, unknown>;
-    for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
-      expect((currentTechs as Record<string, unknown>)[cat]).toBeNull();
-    }
+    const currentTechs = (research as Record<string, unknown>).currentTechs as Record<string, { id: number; name: string } | null>;
+    // New galaxys now auto-select a level-1 tech per category to prevent
+    // research-no-tech waste warnings, so these should no longer be null.
+    expect(currentTechs.industry!.id).toBe(1);
+    expect(currentTechs.research!.id).toBe(2);
+    expect(currentTechs.defense!.id).toBe(3);
+    expect(currentTechs.planetology!.id).toBe(4);
+    expect(currentTechs.propulsion!.id).toBe(5);
 
     const researchedIds = (research as Record<string, unknown>).researchedTechIds as unknown[];
     expect(Array.isArray(researchedIds)).toBe(true);

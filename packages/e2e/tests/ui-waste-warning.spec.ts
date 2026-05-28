@@ -94,6 +94,10 @@ test.describe('Waste warning — research no tech', () => {
     const state = await gs.json() as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
+    // Deselect industry tech so research-no-tech warning fires
+    await request.post(`${apiBaseUrl()}/api/store_research`, {
+      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+    });
     // Ensure research allocated on a category with no tech
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
@@ -118,6 +122,10 @@ test.describe('Waste warning — research no tech', () => {
     const state = await gs.json() as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
+    // Deselect industry tech so research-no-tech warning fires
+    await request.post(`${apiBaseUrl()}/api/store_research`, {
+      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+    });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
         currentPlayer: 1,
@@ -147,6 +155,10 @@ test.describe('Waste warning — research no tech', () => {
     const state = await gs.json() as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
+    // Deselect industry tech so research-no-tech warning fires
+    await request.post(`${apiBaseUrl()}/api/store_research`, {
+      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+    });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
         currentPlayer: 1,
@@ -173,6 +185,10 @@ test.describe('Waste warning — research no tech', () => {
     const state = await gs.json() as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
+    // Deselect industry tech so research-no-tech warning fires
+    await request.post(`${apiBaseUrl()}/api/store_research`, {
+      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+    });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
         currentPlayer: 1,
@@ -332,7 +348,16 @@ test.describe('Waste warning — multiple warnings', () => {
 
     // Create multiple waste scenarios:
     // - shipResources > 0 with no queue
-    // - research on empty categories by default
+    // - research allocated to categories with no tech
+    await request.post(`${apiBaseUrl()}/api/store_research`, {
+      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+    });
+    await request.post(`${apiBaseUrl()}/api/store_research`, {
+      data: {
+        currentPlayer: 1,
+        allocation: { industry: 50, research: 50, defense: 0, planetology: 0, propulsion: 0 },
+      },
+    });
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
@@ -369,6 +394,10 @@ test.describe('Waste warning — modal interaction', () => {
     const state = await gs.json() as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
+    // Deselect industry tech so research-no-tech warning fires
+    await request.post(`${apiBaseUrl()}/api/store_research`, {
+      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+    });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
         currentPlayer: 1,
