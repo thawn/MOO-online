@@ -510,15 +510,15 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (10, 2),  (16, 10),
   (42, 2),  (43, 42), (44, 43),
   (11, 3),  (17, 11),
-  (12, 45), (18, 46),
   (13, 5),  (19, 13),
   (22, 7),
   (14, 11),
   (24, 23), (25, 24), (26, 25), (27, 26), (28, 27), (29, 28), (30, 29), (31, 30), (32, 31),
   (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40),
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
-  (52, 47), (53, 48), (54, 49), (55, 50), (56, 51), (57, 56),
+  (12, 45), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
   (59, 58), (60, 59), (61, 60);
+
 
 -- New ship components gated behind tech
 INSERT IGNORE INTO ship_components (id, name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
