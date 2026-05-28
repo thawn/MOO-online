@@ -15,12 +15,15 @@
     liveResearchPerTurn,
     onClose = (() => {}) as () => void,
     onOpenTechTree = (() => {}) as (category: TechCategory) => void,
+    highlightCategory,
   }: {
     research: ApiResearchState;
     currentPlayer: number;
     liveResearchPerTurn?: number;
     onClose: () => void;
     onOpenTechTree: (category: TechCategory) => void;
+    /** Category to highlight due to wasted research allocation. */
+    highlightCategory?: TechCategory | null;
   } = $props();
 
   /** Category labels for display */
@@ -113,7 +116,7 @@
     <fieldset class="allocation">
       <legend>Research Allocation</legend>
       {#each ['industry', 'research', 'defense', 'planetology', 'propulsion'] as cat}
-        <div class="alloc-row">
+        <div class="alloc-row" class:highlight={highlightCategory === cat}>
           <button
             class="focus-label"
             class:is-focus={focus === cat}
@@ -251,6 +254,15 @@
     gap: 0.5rem;
     margin-bottom: 0.25rem;
     font-size: 0.8rem;
+  }
+
+  .alloc-row.highlight {
+    animation: waste-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes waste-pulse {
+    0%, 100% { background: transparent; }
+    50% { background: rgba(210, 153, 34, 0.15); }
   }
 
   .focus-label {

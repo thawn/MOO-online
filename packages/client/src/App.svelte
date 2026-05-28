@@ -37,7 +37,8 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste } from '@mooo/shared';
+  import type { WasteWarning } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -97,6 +98,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   let researchOpen = $state(false);
+  let wasteWarnings = $state<WasteWarning[]>([]);
+  let wasteModalOpen = $state(false);
+  /** Category to highlight in ResearchModal after waste modal dismiss. */
+  let wasteHighlightCat = $state<TechCategory | null>(null);
   /** Reference to hidden file input for loading replay JSON files. */
   let replayFileInput: HTMLInputElement | undefined;
 
@@ -365,6 +370,30 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
    * @returns Promise resolved after state refresh.
    */
   async function handleEndTurn() {
+    if (!$currentPlayerData) return;
+    const studiedTechs = $researchState.visibleTechs.filter(
+      (t) => $researchState.researchedTechIds.includes(t.id),
+    );
+    const techBonusesR = computeTechBonuses(studiedTechs);
+    const warnings = detectResourceWaste({
+      planets: $ownedPlanets,
+      player: $currentPlayerData,
+      planetSpecials: $gameConfig.planetSpecials,
+      buildQueues: $gameConfig.shipBuildQueues,
+      research: $researchState,
+      techBonuses: techBonusesR,
+      hullSizes: $gameConfig.hullSizes,
+      shipComponents: $gameConfig.shipComponents,
+    });
+    if (warnings.length > 0) {
+      wasteWarnings = warnings;
+      wasteModalOpen = true;
+      return;
+    }
+    doEndTurn();
+  }
+
+  async function doEndTurn() {
     loading = true;
     error = '';
     try {
@@ -373,6 +402,29 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       error = e instanceof Error ? e.message : String(e);
     } finally {
       loading = false;
+    }
+  }
+
+  function dismissWasteModal(navigate: boolean) {
+    wasteModalOpen = false;
+    wasteWarnings = [];
+    if (!navigate) {
+      wasteHighlightCat = null;
+      return;
+    }
+    const first = wasteWarnings[0];
+    if (!first) return;
+    if (first.researchCategory) {
+      wasteHighlightCat = first.researchCategory;
+      researchOpen = true;
+      return;
+    }
+    if (first.starId !== undefined) {
+      handleSelectStar(first.starId);
+      if (first.planetId !== undefined) {
+        const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === first.planetId);
+        if (p) handleSelectPlanet(p);
+      }
     }
   }
 
@@ -562,6 +614,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
   });
+
+  function getHighlightForPlanet(planetId: number): SliderKey | null {
+    const warn = wasteWarnings.find((w) => w.planetId === planetId && w.sliderKey);
+    return warn?.sliderKey ?? null;
+  }
+
+  function getShipWasteForStar(starId: number | null): boolean {
+    if (starId === null) return false;
+    return wasteWarnings.some((w) => w.starId === starId && (w.type === 'ship-no-queue' || w.type === 'ship-excess'));
+  }
 </script>
 
 <main>
@@ -717,6 +779,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                         onsliderchange={(planetId, sliders) => {
                           livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
                         }}
+                        highlightSlider={getHighlightForPlanet(p.id)}
                       />
                     </div>
                   {:else}
@@ -769,6 +832,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             shipComponents={$gameConfig.shipComponents}
             onmovestart={handleMoveStart}
             onmovecancel={handleMoveCancel}
+            warnShipWaste={getShipWasteForStar(selectedStar)}
           />
         {:else if selectedStar !== null}
           {#if exploredStarIds.has(selectedStar)}
@@ -869,7 +933,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     </div>
     {/if}
 
-   {#if $replayStore && $replayStore.active}
+  {#if $replayStore && $replayStore.active}
     <ReplayOverlay />
   {/if}
 
@@ -905,6 +969,39 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     </div>
   {/if}
 
+  {#if wasteModalOpen && wasteWarnings.length > 0}
+    <div class="modal-backdrop" role="presentation" onclick={() => wasteModalOpen = false}>
+      <div
+        class="modal waste-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Resource Waste Warning"
+        tabindex="-1"
+        onclick={(event) => event.stopPropagation()}
+      >
+        <h2 style="color: #d29922;">⚠ Resource Waste Warning</h2>
+        <p class="waste-intro">Ending this turn will waste resources. Adjust allocations or end anyway.</p>
+        <div class="waste-list">
+          {#each wasteWarnings as warning}
+            <div class="waste-item">
+              <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
+              <span class="waste-msg">{warning.message}</span>
+            </div>
+          {/each}
+        </div>
+        <div class="modal-actions">
+          <button class="waste-fix-btn" onclick={() => dismissWasteModal(true)}>
+            Review &amp; Fix
+          </button>
+          <button onclick={() => dismissWasteModal(false)}>Dismiss</button>
+          <button class="primary" onclick={() => { dismissWasteModal(false); doEndTurn(); }}>
+            End Turn Anyway
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
+
   {#if researchOpen && $currentPlayerData}
     <ResearchModal
       research={$researchState}
@@ -912,6 +1009,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       currentPlayer={$currentPlayerId!}
       onClose={() => researchOpen = false}
       onOpenTechTree={(cat: TechCategory) => { techTreeCategory = cat; }}
+      highlightCategory={wasteHighlightCat}
     />
   {/if}
 
@@ -1391,5 +1489,56 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     gap: 0.3rem;
     z-index: 2000;
     pointer-events: none;
+  }
+
+  .waste-modal {
+    min-width: 460px;
+  }
+
+  .waste-intro {
+    font-size: 0.85rem;
+    color: #8b949e;
+    margin: 0.25rem 0 0.75rem;
+  }
+
+  .waste-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: 300px;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+  }
+
+  .waste-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.4rem 0.6rem;
+    background: rgba(210, 153, 34, 0.08);
+    border: 1px solid #d2992244;
+    border-radius: 4px;
+  }
+
+  .waste-type-tag {
+    font-size: 0.65rem;
+    color: #d29922;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .waste-msg {
+    font-size: 0.8rem;
+    color: #c9d1d9;
+  }
+
+  .waste-fix-btn {
+    background: #2a1f00;
+    border: 1px solid #d29922;
+    color: #d29922;
+  }
+
+  .waste-fix-btn:hover:not(:disabled) {
+    background: #3d2e00;
   }
 </style>
