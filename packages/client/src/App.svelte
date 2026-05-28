@@ -444,6 +444,17 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
+  /** Navigate to the warning's planet panel (for clicking on a warning item). */
+  function navigateToWarning(warning: WasteWarning) {
+    if (warning.starId !== undefined) {
+      handleSelectStar(warning.starId);
+      if (warning.planetId !== undefined) {
+        const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === warning.planetId);
+        if (p) handleSelectPlanet(p);
+      }
+    }
+  }
+
   /**
    * Apply a fix to an eco-related waste warning by setting ecoResources to
    * the suggested value, then closing the modal.  Mirrors the Fix button in
@@ -1040,11 +1051,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <p class="waste-intro">Ending this turn will waste resources. Adjust allocations or end anyway.</p>
           <div class="waste-list">
             {#each wasteWarnings as warning}
-              <div class="waste-item">
+              <div class="waste-item" onclick={(e) => { e.stopPropagation(); navigateToWarning(warning); }}
+                   style="cursor: pointer;">
                 <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
                 <span class="waste-msg">{warning.message}</span>
                 {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
-                  <button class="eco-fix-btn" onclick={() => fixEcoWarning(warning)}>Fix</button>
+                  <button class="eco-fix-btn" onclick={(ev) => { ev.stopPropagation(); fixEcoWarning(warning); }}>Fix</button>
                 {/if}
               </div>
             {/each}
