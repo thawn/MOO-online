@@ -735,10 +735,8 @@ import {
           {@const firstDetShip = group.ships[0]}
           <polygon
             points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
-            fill="none"
-            stroke={group.color}
-            stroke-width="1"
-            opacity="0.85"
+            fill={group.color}
+            opacity="0.7"
             style="cursor: pointer"
             role="button"
             tabindex="0"
@@ -765,9 +763,7 @@ import {
           <!-- Spotted enemy ship: dim grey diamond -->
           <polygon
             points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
-            fill="none"
-            stroke="#888888"
-            stroke-width="1"
+            fill="#888888"
             opacity="0.5"
             onmouseenter={(e) => {
               clearTimeout(tooltipTimeout ?? undefined);
@@ -807,10 +803,8 @@ import {
       {#if pos}
         <polygon
           points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
-          fill="none"
-          stroke={playerColors[ship.owner_id] ?? '#ff8800'}
-          stroke-width="1"
-          opacity="0.85"
+          fill={playerColors[ship.owner_id] ?? '#ff8800'}
+          opacity="0.7"
           style="cursor: pointer"
           role="button"
           tabindex="0"
@@ -836,9 +830,7 @@ import {
       {#if pos}
         <polygon
           points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
-          fill="none"
-          stroke="#888888"
-          stroke-width="1"
+          fill="#888888"
           opacity="0.5"
         />
       {/if}
