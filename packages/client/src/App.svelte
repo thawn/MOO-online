@@ -55,9 +55,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
   let settingsNumStars = $state(50);
+
   let settingsNumPlayers = $state(2);
+
   let settingsGalaxyAge = $state('average');
+
   let settingsAvgPlanets = $state(5);
+
+  let settingsAutoFixEcology = $state(false);
   let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
@@ -402,7 +407,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       shipComponents: $gameConfig.shipComponents,
     });
     if (warnings.length > 0) {
-      wasteWarnings = warnings;
+      // Auto-fix eco warnings if enabled
+      if (settingsAutoFixEcology) {
+        let remaining: WasteWarning[] = [];
+        for (const warning of warnings) {
+          if (warning.sliderKey === 'ecoResources' && warning.suggestedFixValue !== undefined) {
+            if (!applyEcoFix(warning)) {
+              remaining.push(warning);
+            }
+          } else {
+            remaining.push(warning);
+          }
+        }
+        if (remaining.length === 0) {
+          // All warnings were eco and auto-fixed — end turn directly
+          doEndTurn();
+          return;
+        }
+        wasteWarnings = remaining;
+      } else {
+        wasteWarnings = warnings;
+      }
       wasteModalOpen = true;
       return;
     }
@@ -1019,6 +1044,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             {/each}
           {/if}
         </div>
+        <div class="settings-checklist">
+          <label class="settings-checkbox" title="When enabled, the end-of-turn warning modal will show with all ecology problems automatically fixed. Only non-eco warnings (ship production, research, industry) will remain.">
+            <input type="checkbox" bind:checked={settingsAutoFixEcology} />
+            <span>Auto-fix ecology problems</span>
+            <span style="font-size: 0.8rem; color: #6e7681;">— automatically fix eco sliders each turn to prevent pollution</span>
+          </label>
+        </div>
         <div class="modal-actions">
           <button onclick={triggerReplayLoad} disabled={loading}>Load Replay</button>
           <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
@@ -1090,8 +1122,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         </div>
         <div class="modal-actions">
           <button class="waste-fix-btn" onclick={() => fixAllWarnings()}>
-            Fix All
+            Fix all ecology issues
           </button>
+          <label class="waste-checkbox" title="When enabled, ecology problems are automatically fixed whenever this modal appears.">
+            <input type="checkbox" bind:checked={settingsAutoFixEcology} onclick={(e) => e.stopPropagation()} />
+            <span>Auto-fix ecology</span>
+          </label>
           <button class="waste-fix-btn" onclick={() => dismissWasteModal(true)}>
             Review &amp; Fix
           </button>
@@ -1272,6 +1308,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     font-size: 0.72rem;
     color: #6e7681;
     line-height: 1.3;
+  }
+
+  .settings-checklist {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #30363d;
+  }
+
+  .settings-checkbox {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #c9d1d9;
+    user-select: none;
+  }
+
+  .settings-checkbox input[type="checkbox"] {
+    margin-top: 2px;
+    accent-color: #388bfd;
   }
 
   .settings-grid input,
@@ -1654,5 +1711,20 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .waste-fix-btn:hover:not(:disabled) {
     background: #3d2e00;
+  }
+
+  .waste-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #c9d1d9;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .waste-checkbox input[type="checkbox"] {
+    accent-color: #388bfd;
   }
 </style>
