@@ -46,6 +46,10 @@ test.describe('AI vs AI 200-turn simulation', () => {
     const lastP1 = p1Metrics[NUM_TURNS - 1];
     const lastP2 = p2Metrics[NUM_TURNS - 1];
 
+    console.log(`Turn ${NUM_TURNS} results:`);
+    console.log(`  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} star_systems=${lastP1.ownedStarSystems} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`);
+    console.log(`  P2: pop=${lastP2.population} gdp=${lastP2.gdp} planets=${lastP2.ownedPlanets} star_systems=${lastP2.ownedStarSystems} ships=${lastP2.totalShips} techs=${lastP2.techsResearched} explored=${lastP2.exploredStars}`);
+
     expect(lastP1.population).toBeGreaterThan(12);
     expect(lastP2.population).toBeGreaterThan(12);
     expect(lastP1.techsResearched).toBeGreaterThanOrEqual(2);
@@ -62,9 +66,6 @@ test.describe('AI vs AI 200-turn simulation', () => {
     expect(lastP2.totalShips).toBeGreaterThanOrEqual(5);
 
 
-    console.log(`Turn ${NUM_TURNS} results:`);
-    console.log(`  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} star_systems=${lastP1.ownedStarSystems} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`);
-    console.log(`  P2: pop=${lastP2.population} gdp=${lastP2.gdp} planets=${lastP2.ownedPlanets} star_systems=${lastP2.ownedStarSystems} ships=${lastP2.totalShips} techs=${lastP2.techsResearched} explored=${lastP2.exploredStars}`);
 
     // ── Save replay file ──
     try {
