@@ -33,6 +33,7 @@
 import ResearchModal from './lib/ResearchModal.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
+  import ShipDesignModal from './lib/ShipDesignModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
@@ -50,6 +51,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedStar = $state<number | null>(null);
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
+  let shipsOpen = $state(false);
   let settingsNumStars = $state(50);
   let settingsNumPlayers = $state(2);
   let settingsGalaxyAge = $state('average');
@@ -577,6 +579,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
+        <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
@@ -942,6 +945,18 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       onSliderChange={(planetId, sliders) => {
         livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
       }}
+    />
+  {/if}
+
+  {#if shipsOpen && $currentPlayerData}
+    <ShipDesignModal
+      currentPlayer={$currentPlayerId!}
+      shipDesigns={$gameConfig.shipDesigns}
+      hullSizes={$gameConfig.hullSizes}
+      allShipComponents={$gameConfig.allShipComponents}
+      researchedTechIds={$researchState.researchedTechIds}
+      onClose={() => shipsOpen = false}
+      onDesignSaved={() => gameStore.load($currentPlayerId!)}
     />
   {/if}
 

@@ -138,18 +138,20 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     await ExploredStarsRepo.markExplored(2, [4]);
 
     // ── Starting ships ──────────────────────────────────────────────
-    const designs = await ShipDesignsRepo.getPredefined();
+    const allPlayers = await PlayersRepo.getAll();
+    for (const player of allPlayers) {
+      await ShipDesignsRepo.copyDefaultsForPlayer(player.id);
+    }
+
     const [hullConfigs, componentConfigs] = await Promise.all([
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
     ]);
 
-    const scoutDesign = designs.find(d => d.name === 'Scout');
-    const colonyShipDesign = designs.find(d => d.name === 'Colony Ship');
-
-    const allPlayers = await PlayersRepo.getAll();
-
     for (const player of allPlayers) {
+      const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
+      const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
+      const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
       const homePlanets = await PlanetsRepo.getByOwner(player.id);
       if (homePlanets.length === 0) continue;
       const starId = homePlanets[0].star_id;
@@ -169,7 +171,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
             max_hp: maxHp,
             is_retreating: false,
           });
-        }
+    }
       }
       if (colonyShipDesign) {
         const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components, hullConfigs, componentConfigs);

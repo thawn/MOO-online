@@ -8,8 +8,7 @@ function makeDesign(components: string[]): ShipDesign {
     name: 'Test Ship',
     hull_size: 'medium',
     components,
-    is_predefined: 1,
-    owner_id: null,
+    owner_id: 1,
   };
 }
 

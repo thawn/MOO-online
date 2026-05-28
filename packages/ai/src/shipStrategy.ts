@@ -354,7 +354,7 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
 
   // Find available designs
   const availableDesigns = state.shipDesigns.filter((d) => {
-    if (!d.is_predefined && d.owner_id !== state.player.id) return false;
+    if (d.owner_id !== state.player.id) return false;
     return true;
   });
 

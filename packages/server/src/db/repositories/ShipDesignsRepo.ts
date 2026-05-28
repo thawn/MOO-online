@@ -11,29 +11,43 @@ function parseDesign(row: RowDataPacket): ShipDesign {
 }
 
 export const ShipDesignsRepo = {
-  /** Get all designs (predefined + player-created) */
+  /** Get all designs */
   async getAll(): Promise<ShipDesign[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, hull_size, components, owner_id, is_predefined
+      `SELECT id, name, hull_size, components, owner_id
        FROM ship_designs`,
     );
     return rows.map(parseDesign);
   },
 
-  /** Get all predefined designs (available to all players) */
-  async getPredefined(): Promise<ShipDesign[]> {
+  /** Get default designs from the static config table (no owner_id) */
+  async getDefaultDesigns(): Promise<{ name: string; hull_size: string; components: string[] }[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, hull_size, components, owner_id, is_predefined
-       FROM ship_designs WHERE is_predefined = 1`,
+      `SELECT name, hull_size, components FROM default_ship_designs`,
     );
-    return rows.map(parseDesign);
+    return rows.map((row) => {
+      const r = row as unknown as Record<string, unknown>;
+      return {
+        name: r.name as string,
+        hull_size: r.hull_size as string,
+        components: typeof r.components === 'string' ? JSON.parse(r.components) : (r.components as string[]),
+      };
+    });
   },
 
-  /** Get all designs available to a player (predefined + their own) */
+  /** Copy all default designs to a specific player */
+  async copyDefaultsForPlayer(owner_id: number): Promise<void> {
+    const defaults = await ShipDesignsRepo.getDefaultDesigns();
+    for (const d of defaults) {
+      await ShipDesignsRepo.create(d.name, d.hull_size, d.components, owner_id);
+    }
+  },
+
+  /** Get all designs owned by a player */
   async getForPlayer(owner_id: number): Promise<ShipDesign[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, hull_size, components, owner_id, is_predefined
-       FROM ship_designs WHERE is_predefined = 1 OR owner_id = ?`,
+      `SELECT id, name, hull_size, components, owner_id
+       FROM ship_designs WHERE owner_id = ?`,
       [owner_id],
     );
     return rows.map(parseDesign);
@@ -41,7 +55,7 @@ export const ShipDesignsRepo = {
 
   async getById(id: number): Promise<ShipDesign | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, hull_size, components, owner_id, is_predefined
+      `SELECT id, name, hull_size, components, owner_id
        FROM ship_designs WHERE id = ?`,
       [id],
     );
@@ -55,8 +69,8 @@ export const ShipDesignsRepo = {
     owner_id: number,
   ): Promise<ShipDesign> {
     const [result] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO ship_designs (name, hull_size, components, owner_id, is_predefined)
-       VALUES (?, ?, ?, ?, 0)`,
+      `INSERT INTO ship_designs (name, hull_size, components, owner_id)
+       VALUES (?, ?, ?, ?)`,
       [name, hull_size, JSON.stringify(components), owner_id],
     );
     const design = await ShipDesignsRepo.getById(result.insertId);
@@ -64,8 +78,17 @@ export const ShipDesignsRepo = {
     return design;
   },
 
+  async deleteById(id: number, owner_id: number): Promise<void> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      'DELETE FROM ship_designs WHERE id = ? AND owner_id = ?',
+      [id, owner_id],
+    );
+    if (result.affectedRows === 0) {
+      throw new Error('Design not found or cannot be deleted');
+    }
+  },
+
   async deleteAll(): Promise<void> {
-    // Only delete non-predefined designs
-    await pool.execute('DELETE FROM ship_designs WHERE is_predefined = 0');
+    await pool.execute('DELETE FROM ship_designs');
   },
 };

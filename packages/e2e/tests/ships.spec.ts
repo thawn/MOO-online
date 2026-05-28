@@ -155,7 +155,7 @@ test.describe('API: game state ships field', () => {
     });
     const state = await res.json();
     expect(state.config.shipDesigns.length).toBeGreaterThan(0);
-    const predefined = state.config.shipDesigns.filter((d: { is_predefined: number }) => d.is_predefined === 1);
+    const predefined = state.config.shipDesigns.filter((d: { owner_id: number }) => d.owner_id === 1);
     expect(predefined.length).toBeGreaterThan(0);
   });
 });

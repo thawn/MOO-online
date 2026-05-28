@@ -101,7 +101,7 @@ function makeGameState(
     players: { player: { '1': BASE_PLAYER }, opponents: {} },
     ships: { own: [], detected: [], spotted: [] },
     research: { points: 0, researchPerTurn: 0, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }, progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null }, researchedTechIds: [], visibleTechs: [], completedTechNames: [] },
-    config: { species: ['Human'], planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [] },
+    config: { species: ['Human'], planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], allShipComponents: [] },
     turn: 0,
   };
 }

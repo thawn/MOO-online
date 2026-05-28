@@ -123,8 +123,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         name: (r.name as string) ?? null,
         hull_size: (r.hull_size as string) ?? null,
         components: (r.components as string) ?? '[]',
-        is_predefined: Number(r.is_predefined),
-        owner_id: r.owner_id !== undefined ? Number(r.owner_id) : null,
+        owner_id: Number(r.owner_id),
       })),
       explored_stars: rowsToArray(exploredStarsRows as Row[]).map((r: Row) => ({
         player_id: Number(r.player_id),
@@ -175,13 +174,7 @@ export async function exportGameRoute(app: FastifyInstance) {
     }
 
     // Clear runtime tables in dependency-safe order
-    // NOTE: ship_designs is handled specially — only delete non-predefined designs
     for (const table of RUNTIME_TABLES) {
-      if (table === 'ship_designs') {
-        await pool.execute('DELETE FROM ship_designs WHERE is_predefined = 0');
-        await resetAutoIncrement('ship_designs');
-        continue;
-      }
       if (config.dbDriver === 'sqlite') {
         await pool.execute(`DELETE FROM ${table}`);
       } else {
@@ -245,9 +238,8 @@ export async function exportGameRoute(app: FastifyInstance) {
 
       // Insert custom ship designs (skip predefined — seeded by schema)
       for (const d of body.ship_designs) {
-        if (d.is_predefined) continue;
         await conn.execute(
-          `INSERT INTO ship_designs (id, name, hull_size, components, is_predefined, owner_id) VALUES (NULL, ?, ?, ?, 0, ?)`,
+          `INSERT INTO ship_designs (id, name, hull_size, components, owner_id) VALUES (NULL, ?, ?, ?, ?)`,
           [d.name, d.hull_size, d.components, d.owner_id],
         );
       }

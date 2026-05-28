@@ -35,7 +35,7 @@ export async function buildShipRoute(app: FastifyInstance) {
     if (!design) {
       return reply.status(404).send({ message: `Ship design ${design_id} not found` });
     }
-    if (!design.is_predefined && design.owner_id !== currentPlayer) {
+    if (design.owner_id !== currentPlayer) {
       return reply.status(403).send({ message: `Ship design ${design_id} is not available to player ${currentPlayer}` });
     }
 

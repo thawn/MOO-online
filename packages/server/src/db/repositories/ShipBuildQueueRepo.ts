@@ -6,8 +6,7 @@ export const ShipBuildQueueRepo = {
   async getByPlanet(planet_id: number): Promise<ShipBuildQueueItem[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id,
-              d.is_predefined
+              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        JOIN ship_designs d ON d.id = q.design_id
        WHERE q.planet_id = ?
@@ -22,8 +21,7 @@ export const ShipBuildQueueRepo = {
     const placeholders = planet_ids.map(() => '?').join(', ');
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id,
-              d.is_predefined
+              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        JOIN ship_designs d ON d.id = q.design_id
        WHERE q.planet_id IN (${placeholders})
@@ -40,8 +38,7 @@ export const ShipBuildQueueRepo = {
   async getByStar(star_id: number, owner_id: number): Promise<ShipBuildQueueItem[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id,
-              d.is_predefined
+              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        JOIN ship_designs d ON d.id = q.design_id
        JOIN planets p ON p.id = q.planet_id
@@ -55,8 +52,7 @@ export const ShipBuildQueueRepo = {
   async getById(id: number): Promise<ShipBuildQueueItem | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id,
-              d.is_predefined
+              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        JOIN ship_designs d ON d.id = q.design_id
        WHERE q.id = ?`,
@@ -124,8 +120,7 @@ function parseQueueItem(row: RowDataPacket): ShipBuildQueueItem {
     name: r['design_name'] as string,
     hull_size: r['hull_size'] as string,
     components: typeof r['components'] === 'string' ? JSON.parse(r['components'] as string) : r['components'] as string[],
-    owner_id: r['design_owner_id'] as number | null,
-    is_predefined: r['is_predefined'] as number,
+    owner_id: Number(r['design_owner_id']),
   };
   return {
     id: r['id'] as number,

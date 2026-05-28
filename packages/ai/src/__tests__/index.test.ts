@@ -220,9 +220,9 @@ describe('getShipActions', () => {
   it('returns an array', () => {
     const state = buildMinimalState({
       shipDesigns: [
-        { id: 1, name: 'AI Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 1, is_predefined: 0 },
-        { id: 2, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1, is_predefined: 0 },
-        { id: 3, name: 'AI Transport', hull_size: 'tiny', components: ['ftl_drive', 'colony_pod'], owner_id: 1, is_predefined: 0 },
+        { id: 1, name: 'AI Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 1 },
+        { id: 2, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
+        { id: 3, name: 'AI Transport', hull_size: 'tiny', components: ['ftl_drive', 'colony_pod'], owner_id: 1 },
       ],
     });
     const actions = getShipActions(state);
@@ -385,7 +385,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
     return buildMinimalState({
       turn: 20,
       detectedEnemyShips: [
-        { id: 99, owner_id: 2, name: 'Enemy', design_id: 99, location_type: 'star' as const, location_id: 99, dest_star_id: null, transit_progress: 0, hp: 100, max_hp: 100, is_retreating: false, dispatched_this_turn: 0, design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2, is_predefined: 0 } },
+        { id: 99, owner_id: 2, name: 'Enemy', design_id: 99, location_type: 'star' as const, location_id: 99, dest_star_id: null, transit_progress: 0, hp: 100, max_hp: 100, is_retreating: false, dispatched_this_turn: 0,       design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
       ],
       spottedEnemyShips: [],
       ...overrides,
@@ -440,7 +440,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '1': withStats(makePlanet({ star_id: 1 })),
       },
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1, is_predefined: 0 },
+        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
       ],
       shipBuildQueues: {},
     });
@@ -462,7 +462,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
         { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6 },
       ],
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1, is_predefined: 0 },
+        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
       ],
       shipBuildQueues: {},
     });

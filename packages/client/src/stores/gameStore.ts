@@ -176,7 +176,7 @@ export const currentPlayerData = derived(gameStore, ($g) => {
 export const opponents = derived(gameStore, ($g) =>
   Object.values($g?.players.opponents ?? {}),
 );
-export const gameConfig = derived(gameStore, ($g): GameStateResponse['config'] => $g?.config ?? { species: [], planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], planetEnvironments: [], planetSizes: [], techBonuses: {}, galaxyScale: 100 });
+export const gameConfig = derived(gameStore, ($g): GameStateResponse['config'] => $g?.config ?? { species: [], planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], allShipComponents: [], planetEnvironments: [], planetSizes: [], techBonuses: {}, galaxyScale: 100 });
 
 // ---- Ship derived stores ----
 

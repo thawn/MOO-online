@@ -65,15 +65,20 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);
     }
 
+    // Copy default designs to every player
+    for (const player of allPlayers) {
+      await ShipDesignsRepo.copyDefaultsForPlayer(player.id);
+    }
+
     // Spawn 2 Scouts + 1 Colony Ship per player at their homeworld star
-    const designs = await ShipDesignsRepo.getPredefined();
     const [hullConfigs, componentConfigs] = await Promise.all([
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
     ]);
-    const scoutDesign = designs.find(d => d.name === 'Scout');
-    const colonyShipDesign = designs.find(d => d.name === 'Colony Ship');
     for (const player of allPlayers) {
+      const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
+      const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
+      const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
       const homePlanets = await PlanetsRepo.getByOwner(player.id);
       if (homePlanets.length === 0) continue;
       const starId = homePlanets[0].star_id;

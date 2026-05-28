@@ -294,7 +294,7 @@
 
 {#if shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection}
   <div class="ship-panel">
-    <h3 class="section-title">Ships</h3>
+    <h3 class="section-title">Ship Designs</h3>
     {#if error}
       <p class="ship-error">{error}</p>
     {/if}
