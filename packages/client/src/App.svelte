@@ -469,8 +469,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
-  /** Navigate to the warning's planet panel (for clicking on a warning item). */
+  /** Navigate to the warning's planet panel or research modal (for clicking on a warning item). */
   function navigateToWarning(warning: WasteWarning) {
+    if (warning.researchCategory) {
+      wasteHighlightCat = warning.researchCategory;
+      researchOpen = true;
+      return;
+    }
     if (warning.starId !== undefined) {
       handleSelectStar(warning.starId);
       if (warning.planetId !== undefined) {
