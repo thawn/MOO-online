@@ -7,7 +7,12 @@ import {
   MAX_VW, MIN_VW, GALAXY_SIZE,
   computeStarLabelPlacements,
   starOwnerColors,
+  recountStarOwners,
+  getOwnerFractions,
   buildPieSegments,
+  computeNameCharColors,
+  type PieInput,
+  type StarOwner,
 } from './mapView.js';
 
   let {
@@ -554,10 +559,14 @@ import {
       {@const cy = star.y * 1000}
       {@const color = starColor(star.type)}
       {@const planets = planetsByStar[star.id] ?? []}
-      {@const owners = starOwnerColors(planets, playerColors)}
+      {@const rawOwners = starOwnerColors(planets, playerColors)}
+      {@const owners = recountStarOwners(rawOwners, planets)}
       {@const hasOwned = owners.length > 0}
       {@const label = labelPlacements[star.id] ?? { x: cx + 8, y: cy + 4, textAnchor: 'start' }}
-      {@const pieSegments = hasOwned ? buildPieSegments(owners.map((o: { id: number; color: string }) => o.color), 10) : []}
+      {@const ownerFractions = hasOwned ? getOwnerFractions(owners) : []}
+      {@const pieInputs = hasOwned ? owners.map((o: StarOwner, i: number) => ({ color: o.color, fraction: ownerFractions[i] }) as PieInput) : []}
+      {@const pieSegments = hasOwned ? buildPieSegments(pieInputs, 10) : []}
+      {@const nameChars = hasOwned && owners.length > 1 ? computeNameCharColors(star.name, ownerFractions) : []}
 
       {@const ownCount = ownShipsByStar[star.id] ?? 0}
       {@const detCount = detectedShipsByStar[star.id] ?? 0}
@@ -680,8 +689,7 @@ import {
             {star.name}
           </text>
         {:else if hasOwned && owners.length > 1}
-          <!-- Multiple owners: split name characters across owner colours -->
-          {@const chars = star.name.split('')}
+          <!-- Multiple owners: split name characters proportionally by planet count -->
           <text
             x={label.x}
             y={label.y}
@@ -691,8 +699,8 @@ import {
             font-family="monospace"
             opacity="0.9"
           >
-            {#each chars as ch, i}
-              <tspan fill={owners[i % owners.length].color}>{ch}</tspan>
+            {#each nameChars as charInfo}
+              <tspan fill={owners[charInfo.colorIdx].color}>{charInfo.ch}</tspan>
             {/each}
           </text>
         {:else}
