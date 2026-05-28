@@ -62,7 +62,25 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   let settingsAvgPlanets = $state(5);
 
-  let settingsAutoFixEcology = $state(false);
+  /** Persisted in localStorage so the checkbox reflects the saved preference. */
+  let settingsAutoFixEcology = $state(
+    (() => {
+      try {
+        const v = localStorage.getItem('mooo_auto_fix_ecology');
+        if (v === '1' || v === 'true') return true;
+        if (v === '0' || v === 'false') return false;
+      } catch { /* ignore */ }
+      return false;
+    })()
+  );
+
+  $effect(() => {
+    // Persist settingsAutoFixEcology to localStorage on change
+    try {
+      localStorage.setItem('mooo_auto_fix_ecology', settingsAutoFixEcology ? '1' : '0');
+    } catch { /* ignore */ }
+  });
+
   let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
