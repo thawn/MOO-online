@@ -78,6 +78,17 @@ export const GameConfigRepo = {
     return rows.map((r) => r.name);
   },
 
+  async getSpeciesFtlSpeeds(): Promise<Record<string, number>> {
+    const [rows] = await pool.execute<Array<{ name: string; ftl_speed: number } & RowDataPacket>>(
+      'SELECT name, ftl_speed FROM species ORDER BY id',
+    );
+    const result: Record<string, number> = {};
+    for (const r of rows) {
+      result[r.name] = r.ftl_speed;
+    }
+    return result;
+  },
+
   async getHullSizes(): Promise<ShipHullSize[]> {
     const [rows] = await pool.execute<Array<ShipHullSize & RowDataPacket>>(
       'SELECT id, name, slots, base_cost, base_hp FROM ship_hull_sizes ORDER BY id',

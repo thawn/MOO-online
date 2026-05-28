@@ -232,6 +232,8 @@ export interface GameStateResponse {
   research: ApiResearchState;
   config: {
     species: string[];
+    /** Species name → FTL speed, used for ETA estimates on detected ships. */
+    speciesFtlSpeeds: Record<string, number>;
     planetSpecials: PlanetSpecialBonus[];
     starTypes: StarTypeConfig[];
     shipDesigns: ShipDesign[];

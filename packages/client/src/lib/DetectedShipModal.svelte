@@ -6,12 +6,14 @@
     ownerName,
     ownerColor,
     starName,
+    etaTurns,
     onclose,
   }: {
     ship: Ship;
     ownerName: string;
     ownerColor: string;
     starName?: string;
+    etaTurns: number | null;
     onclose: () => void;
   } = $props();
 
@@ -91,6 +93,13 @@
       <span class="label">Location</span>
       <span class="value">{locationText()}</span>
     </div>
+
+    {#if ship.location_type === 'transit' && etaTurns != null}
+      <div class="detail-row">
+        <span class="label">ETA</span>
+        <span class="value eta">{etaTurns} turn{etaTurns !== 1 ? 's' : ''}</span>
+      </div>
+    {/if}
 
     {#if design && design.components.length > 0}
       <div class="detail-row">
@@ -193,6 +202,11 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
+  }
+
+  .value.eta {
+    color: #79c0ff;
+    font-weight: 600;
   }
 
   .hp-row {

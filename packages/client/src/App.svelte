@@ -38,7 +38,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns } from '@mooo/shared';
   import type { WasteWarning } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -1213,11 +1213,22 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   <!-- Detected enemy ship detail modal -->
   {#if selectedEnemyShip !== null}
     {@const enemyShip = selectedEnemyShip}
+    {@const enemyOpponent = $opponents.find((o) => o.id === enemyShip.owner_id) ?? null}
+    {@const enemySpecies = enemyOpponent?.species ?? ''}
+    {@const enemyFtlSpeed = enemySpecies ? ($gameConfig.speciesFtlSpeeds[enemySpecies] ?? 0) : 0}
+    {@const etaTurns = (() => {
+      if (enemyShip.location_type !== 'transit' || enemyShip.dest_star_id == null || !enemyFtlSpeed) return null;
+      const originStar = $stars.find((s) => s.id === enemyShip.location_id);
+      const destStar = $stars.find((s) => s.id === enemyShip.dest_star_id);
+      if (!originStar || !destStar) return null;
+      return estimateEtaTurns(enemyShip, originStar, destStar, enemyFtlSpeed);
+    })()}
     <DetectedShipModal
       ship={enemyShip}
-      ownerName={$opponents.find((o) => o.id === enemyShip.owner_id)?.name ?? 'Unknown'}
-      ownerColor={$opponents.find((o) => o.id === enemyShip.owner_id)?.color ?? '#888888'}
+      ownerName={enemyOpponent?.name ?? 'Unknown'}
+      ownerColor={enemyOpponent?.color ?? '#888888'}
       starName={$stars.find((s) => s.id === enemyShip.location_id)?.name}
+      etaTurns={etaTurns}
       onclose={() => selectedEnemyShip = null}
     />
   {/if}

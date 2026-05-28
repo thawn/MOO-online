@@ -6,7 +6,7 @@
  */
 
 import { test } from './fixtures/api.js';
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { apiBaseUrl, newGalaxy, seedTestGalaxy, nextTurn, getGameState, viteBaseUrl, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE, P2_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
