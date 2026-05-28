@@ -81,6 +81,14 @@ describe('calculatePlanetStats', () => {
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.clean_eco_cost).toBe(0);
     });
+
+    it('is zero for harsh environments (radiated, toxic, inferno)', () => {
+      for (const env of ['radiated', 'toxic', 'inferno']) {
+        const p = planet({ environment: env, industry: 50 });
+        const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+        expect(stats.clean_eco_cost).toBe(0);
+      }
+    });
   });
 
   describe('bonus — no specials', () => {

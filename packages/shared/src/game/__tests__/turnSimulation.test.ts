@@ -58,6 +58,30 @@ describe('applyTurnToPlanet', () => {
     });
   });
 
+  describe('harsh environments (radiated, toxic, inferno)', () => {
+    it('do not accumulate pollution', () => {
+      for (const env of ['radiated', 'toxic', 'inferno']) {
+        const p = planet({ environment: env, ecoResources: 0, industryResources: 100, pollution: 0 });
+        const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+        expect(result.pollution).toBe(0);
+      }
+    });
+
+    it('clean_eco_cost is zero for harsh environments', () => {
+      for (const env of ['radiated', 'toxic', 'inferno']) {
+        const p = planet({ environment: env });
+        const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+        expect(stats.clean_eco_cost).toBe(0);
+      }
+    });
+
+    it('existing pollution still gets cleaned on harsh env when surplus_eco > 0', () => {
+      const p = planet({ environment: 'toxic', pollution: 5, ecoResources: 100, industryResources: 0 });
+      const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      expect(result.pollution).toBe(0);
+    });
+  });
+
   describe('critically polluted planet (effective_max_pop < 0.1)', () => {
     it('forces ecoResources to 100 and zeroes other sliders', () => {
       // pollution so high effective_max_pop goes < 0.1: pollution/10 > max_pop - 0.1
