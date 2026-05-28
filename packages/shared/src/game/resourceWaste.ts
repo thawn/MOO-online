@@ -99,11 +99,13 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
       });
     }
 
-    // Check pollution accumulation: eco below threshold
-    const minEcoPct = computeMinEcoPct(stats);
-    if (planet.ecoResources < minEcoPct) {
-      const ecoAllocation = (planet.ecoResources / 100) * stats.current_gdp;
-      const surplusEco = ecoAllocation - stats.clean_eco_cost;
+    // Check pollution accumulation: only warn when surplus_eco is strictly negative
+    // (i.e. pollution will actually increase). When surplus_eco >= 0, pollution either
+    // stays the same (exactly 0) or gets cleaned up — no warning in those cases.
+    const ecoAllocation = (planet.ecoResources / 100) * stats.current_gdp;
+    const surplusEco = ecoAllocation - stats.clean_eco_cost;
+    if (surplusEco < 0) {
+      const minEcoPct = computeMinEcoPct(stats);
       const pollutionGenerated = Math.abs(surplusEco) * player.waste;
       warnings.push({
         type: 'pollution-accumulation',
@@ -122,7 +124,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     const noTerraforming = tfLevel <= 0 || !canTerraform(planet.environment, tfLevel);
 
     if (popNearMax && noPollution && noTerraforming) {
-      const minEco = minEcoPct;
+      const minEco = computeMinEcoPct(stats);
       // Only warn when eco exceeds minimum by a meaningful margin (1+ percentage
       // points).  This aligns with the pollution warning which fires when eco is
       // below minEcoPct — the waste warning should not nag the user for being
