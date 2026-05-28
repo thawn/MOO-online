@@ -403,16 +403,16 @@ INSERT IGNORE INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
 
 -- effects stored as JSON object, e.g. {"attack":2} or {"hp_bonus":20}
 INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
-  ('ftl_drive',      2,  50, 'small',  '{"ftl":true}'),
-  ('colony_base',    4, 150, 'small', '{"colonize":true,"pop":0.1,"factories":2}'),
-  ('colony_pod',     2,  30, 'tiny',   '{"transport_pop":0.1}'),
+  ('ftl_drive',      2,  100, 'small',  '{"ftl":true}'),
+  ('colony_base',    8, 500, 'medium', '{"colonize":true,"pop":0.1,"factories":2}'),
+  ('colony_pod',     2,  30, NULL,   '{"transport_pop":0.1}'),
   ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
   ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
-  ('Colony Base',     'small',    '["colony_base"]'),
-  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]'),
+  ('Colony Base',     'medium',    '["colony_base"]'),
+  ('Colony Ship',     'large',   '["ftl_drive","colony_base"]'),
   ('Colonist Transport', 'tiny', '["colony_pod"]'),
   ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]'),
   ('Scout',           'small',    '["ftl_drive"]'),
