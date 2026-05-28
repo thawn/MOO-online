@@ -81,9 +81,10 @@ test.describe('remove_build_queue_item', () => {
     const state2 = await gs2.json();
     const p2Planets = Object.values(state2.planets.owned as Record<string, { star_id: number }>);
     const p2StarId = p2Planets[0].star_id;
+    const p2DesignId = state2.config.shipDesigns[0].id;
 
     const buildRes = await request.post(`${apiBaseUrl()}/api/build_ship`, {
-      data: { currentPlayer: 2, star_id: p2StarId, design_id: designId },
+      data: { currentPlayer: 2, star_id: p2StarId, design_id: p2DesignId },
     });
     expect(buildRes.ok()).toBe(true);
     const qid = (await buildRes.json()).queue_item_id as number;
@@ -169,9 +170,11 @@ test.describe('reorder_build_queue', () => {
     const p2Planets = Object.values(state2.planets.owned as Record<string, { star_id: number }>);
     const p2StarId = p2Planets[0].star_id;
 
+    const p2DesignId = state2.config.shipDesigns[0].id;
+
     // Build a ship for player 2
     const r = await request.post(`${apiBaseUrl()}/api/build_ship`, {
-      data: { currentPlayer: 2, star_id: p2StarId, design_id: designId },
+      data: { currentPlayer: 2, star_id: p2StarId, design_id: p2DesignId },
     });
     expect(r.ok()).toBe(true);
     const qid = (await r.json()).queue_item_id as number;

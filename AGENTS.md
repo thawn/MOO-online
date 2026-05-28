@@ -180,6 +180,7 @@ Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
 ## Testing
 
 Tests use Vitest. E2E tests use Playwright. Add tests for new features and bug fixes.
+**Do NOT use head/tail** with fewer than 40 lines, otherwise important context may be lost.
 
 - **Shared unit tests:** `src/game/__tests__/` — use `planet()`/`player()` from `fixtures.ts`
 - **Codegen tests:** `scripts/__tests__/generate-types.test.ts` — inline schemas, no DB
@@ -187,8 +188,6 @@ Tests use Vitest. E2E tests use Playwright. Add tests for new features and bug f
 - **E2E:** `packages/e2e/tests/` — `npm run e2e`, serial workers, dedicated `mooo-e2e.db`
 
 All SQL in repos must be SQLite+MySQL compatible.
-
-When using tail or head for test result logs, use at least 40 lines to avoid missing important context.
 
 ## LSP
 

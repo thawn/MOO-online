@@ -71,6 +71,8 @@ async function buildApp() {
 
 async function seedMinimalGame() {
   await PlayersRepo.createPlayers(2);
+  await ShipDesignsRepo.copyDefaultsForPlayer(1);
+  await ShipDesignsRepo.copyDefaultsForPlayer(2);
   const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
   const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 }]);
   await PlanetsRepo.insertMany([
@@ -169,7 +171,7 @@ describe('POST /api/build_ship', () => {
     starId = star1.id;
 
     // Get a predefined design
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     designId = designs[0].id;
   });
 
@@ -215,7 +217,7 @@ describe('POST /api/remove_build_queue_item', () => {
     const { star1 } = await seedMinimalGame();
     const planets = await PlanetsRepo.getByStarId(star1.id);
     planetId = planets[0].id;
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const item = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
     queueItemId = item.id;
   });
@@ -266,7 +268,7 @@ describe('POST /api/reorder_build_queue', () => {
     starId = star1.id;
     const planets = await PlanetsRepo.getByStarId(star1.id);
     planetId = planets[0].id;
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const item1 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
     const item2 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
     const item3 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
@@ -326,7 +328,7 @@ describe('POST /api/reorder_build_queue', () => {
     closeStarId = closeStar.id;
 
     // Get a predefined FTL-capable design
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const ftlDesign = designs.find((d) => d.components.includes('ftl_drive')) ?? designs[0];
 
     // Spawn a ship at star1 for player 1
@@ -513,7 +515,7 @@ describe('GET /api/get_player_game_data includes ships', () => {
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
 
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     await ShipsRepo.insert({
       name: 'Scout',
       owner_id: 1,
@@ -559,7 +561,7 @@ describe('GET /api/get_player_game_data includes ships', () => {
     const [remotePlanet] = await PlanetsRepo.insertMany([
       { star_id: remoteStar.id, name: 'Rigel II', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
     ]);
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     await ShipsRepo.insert({
       name: 'Outpost Scout',
       owner_id: 1,
@@ -610,7 +612,7 @@ describe('next_turn ship production', () => {
   });
 
   it('advances build queue with ship resources', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     // Find a cheap design (tiny hull)
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
     await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
@@ -629,7 +631,7 @@ describe('next_turn ship production', () => {
   });
 
   it('ship is spawned after enough turns to complete', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
     await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
 
@@ -703,6 +705,8 @@ describe('next_turn combined build queue (multi-planet star)', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
+    await ShipDesignsRepo.copyDefaultsForPlayer(1);
+    await ShipDesignsRepo.copyDefaultsForPlayer(2);
     const [star1, star2] = await StarsRepo.insertMany([
       { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
       { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 },
@@ -730,7 +734,7 @@ describe('next_turn combined build queue (multi-planet star)', () => {
   });
 
   it('shipBuildQueues in game state is keyed by star_id', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     // Enqueue directly on planet1
     await ShipBuildQueueRepo.enqueue(planet1Id, designs[0].id);
 
@@ -747,7 +751,7 @@ describe('next_turn combined build queue (multi-planet star)', () => {
   });
 
   it('ship PP from both planets is combined when advancing build queue', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
     // Queue a ship on planet1 (Scout: small hull=100 + ftl_drive=50 = 150 PP cost;
     // Earth gdp = pop*10 + min(industry, ipc*pop) = 50+50 = 100; Mars gdp = 50+50 = 100; combined 200 PP/turn → 1 turn)
@@ -767,7 +771,7 @@ describe('next_turn combined build queue (multi-planet star)', () => {
   });
 
   it('POST /api/build_ship accepts star_id and queues on an owned planet', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const res = await app.inject({
       method: 'POST',
       url: '/api/build_ship',
@@ -783,7 +787,7 @@ describe('next_turn combined build queue (multi-planet star)', () => {
   });
 
   it('POST /api/reorder_build_queue accepts star_id for combined queue', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const item1 = await ShipBuildQueueRepo.enqueue(planet1Id, designs[0].id);
     const item2 = await ShipBuildQueueRepo.enqueue(planet1Id, designs[0].id);
     const newOrder = [item2.id, item1.id];
@@ -812,7 +816,7 @@ describe('store_user_input handles ships table', () => {
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
 
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const ship = await ShipsRepo.insert({
       name: 'Scout',
       owner_id: 1,
@@ -871,6 +875,8 @@ describe('POST /api/colonize', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
+    await ShipDesignsRepo.copyDefaultsForPlayer(1);
+    await ShipDesignsRepo.copyDefaultsForPlayer(2);
     const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
     starId = star.id;
     // Planet owned by player 1 (homeworld) and an uncolonized planet
@@ -882,7 +888,7 @@ describe('POST /api/colonize', () => {
     const unowned = planets.find((p) => p.owner_id === null)!;
     unownedPlanetId = unowned.id;
 
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const colonyDesign = designs.find((d) => d.name === 'Colony Ship')!;
     const ship = await ShipsRepo.insert({
       name: 'Colony Ship',
@@ -924,7 +930,7 @@ describe('POST /api/colonize', () => {
       payload: { currentPlayer: 1, ship_id: colonyShipId, planet_id: unownedPlanetId },
     });
     // Insert a second colony ship to try again
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const colonyDesign = designs.find((d) => d.name === 'Colony Ship')!;
     const ship2 = await ShipsRepo.insert({
       name: 'Colony Ship 2',
@@ -947,7 +953,7 @@ describe('POST /api/colonize', () => {
   });
 
   it('rejects if ship has no colony base', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const scoutDesign = designs.find((d) => d.name === 'Scout')!;
     const scout = await ShipsRepo.insert({
       name: 'Scout',
@@ -1211,6 +1217,8 @@ describe('POST /api/land_colonists', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
+    await ShipDesignsRepo.copyDefaultsForPlayer(1);
+    await ShipDesignsRepo.copyDefaultsForPlayer(2);
     const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
     starId = star.id;
     await PlanetsRepo.insertMany([
@@ -1322,7 +1330,7 @@ describe('POST /api/land_colonists', () => {
   });
 
   it('rejects when ship has no colony pods', async () => {
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const scoutDesign = designs.find((d) => d.name === 'Scout')!;
     const scout = await ShipsRepo.insert({
       name: 'Scout',
@@ -1361,6 +1369,7 @@ describe('next_turn colony pod population deduction', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(1);
+    await ShipDesignsRepo.copyDefaultsForPlayer(1);
     const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
     starId = star.id;
     // Two planets: p1 has larger population
@@ -1475,7 +1484,7 @@ describe('next_turn colony pod population deduction', () => {
     // Total PP = 140/turn → completes in 1 turn
     // Earth grows 5→5.35, Mars grows 2→2.14
     // 0.1 pop deducted proportionally: Earth pays 100/140*0.1 = 0.07143; Mars pays 40/140*0.1 = 0.02857
-    const designs = await ShipDesignsRepo.getTemplates();
+    const designs = await ShipDesignsRepo.getForPlayer(1);
     const colonistTransport = designs.find((d) => d.name === 'Colonist Transport');
     expect(colonistTransport).toBeDefined();
 

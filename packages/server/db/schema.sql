@@ -223,9 +223,17 @@ CREATE TABLE IF NOT EXISTS ship_components (
   tech_id INT
 );
 
--- ── Ship designs (predefined + player custom) ─────────────────────────────────
+-- ── Default ship designs (static config) ──────────────────────────────────────
+-- These are copied to each player's ship_designs table on galaxy creation.
+CREATE TABLE IF NOT EXISTS default_ship_designs (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name TEXT NOT NULL,
+  hull_size TEXT NOT NULL,
+  components TEXT NOT NULL DEFAULT '[]'
+);
+
+-- ── Ship designs (runtime, per-player) ────────────────────────────────────────
 -- components: JSON array of component names, e.g. '["ftl_drive","weapon_laser"]'
--- owner_id NULL = available to all players (predefined); non-null = player-custom
 CREATE TABLE IF NOT EXISTS ship_designs (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -401,18 +409,18 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
   ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
   ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
--- Default ship designs (owned by player 1, copied to other players on new galaxy)
-INSERT IGNORE INTO ship_designs (name, hull_size, components, owner_id) VALUES
-  ('Colony Base',     'small',    '["colony_base"]',                                       1),
-  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]',                           1),
-  ('Colonist Transport', 'tiny', '["colony_pod"]',                                         1),
-  ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]',               1),
-  ('Scout',           'small',    '["ftl_drive"]',                                         1),
-  ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]',                          1),
-  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]',          1),
-  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]', 1),
-  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]', 1),
-  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]', 1);
+-- Default ship designs (copied to each player on galaxy creation)
+INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
+  ('Colony Base',     'small',    '["colony_base"]'),
+  ('Colony Ship',     'medium',   '["ftl_drive","colony_base"]'),
+  ('Colonist Transport', 'tiny', '["colony_pod"]'),
+  ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]'),
+  ('Scout',           'small',    '["ftl_drive"]'),
+  ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]'),
+  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]'),
+  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]'),
+  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]'),
+  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]');
 
 -- ── Technology definitions ─────────────────────────────────────────────────────
 -- Level 1 (initially available — no prerequisites)

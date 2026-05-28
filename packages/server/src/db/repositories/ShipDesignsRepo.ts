@@ -20,13 +20,27 @@ export const ShipDesignsRepo = {
     return rows.map(parseDesign);
   },
 
-  /** Get default templates (player 1's designs) for copying to new players */
-  async getTemplates(): Promise<ShipDesign[]> {
+  /** Get default designs from the static config table (no owner_id) */
+  async getDefaultDesigns(): Promise<{ name: string; hull_size: string; components: string[] }[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, hull_size, components, owner_id
-       FROM ship_designs WHERE owner_id = 1`,
+      `SELECT name, hull_size, components FROM default_ship_designs`,
     );
-    return rows.map(parseDesign);
+    return rows.map((row) => {
+      const r = row as unknown as Record<string, unknown>;
+      return {
+        name: r.name as string,
+        hull_size: r.hull_size as string,
+        components: typeof r.components === 'string' ? JSON.parse(r.components) : (r.components as string[]),
+      };
+    });
+  },
+
+  /** Copy all default designs to a specific player */
+  async copyDefaultsForPlayer(owner_id: number): Promise<void> {
+    const defaults = await ShipDesignsRepo.getDefaultDesigns();
+    for (const d of defaults) {
+      await ShipDesignsRepo.create(d.name, d.hull_size, d.components, owner_id);
+    }
   },
 
   /** Get all designs owned by a player */

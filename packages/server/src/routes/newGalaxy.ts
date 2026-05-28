@@ -65,13 +65,9 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);
     }
 
-    // Copy player 1's default designs to all other players
-    const templateDesigns = await ShipDesignsRepo.getTemplates();
+    // Copy default designs to every player
     for (const player of allPlayers) {
-      if (player.id === 1) continue;
-      for (const design of templateDesigns) {
-        await ShipDesignsRepo.create(design.name, design.hull_size, design.components, player.id);
-      }
+      await ShipDesignsRepo.copyDefaultsForPlayer(player.id);
     }
 
     // Spawn 2 Scouts + 1 Colony Ship per player at their homeworld star

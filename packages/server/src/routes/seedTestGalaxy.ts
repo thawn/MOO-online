@@ -138,12 +138,16 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     await ExploredStarsRepo.markExplored(2, [4]);
 
     // ── Starting ships ──────────────────────────────────────────────
+    const allPlayers = await PlayersRepo.getAll();
+    for (const player of allPlayers) {
+      await ShipDesignsRepo.copyDefaultsForPlayer(player.id);
+    }
+
     const [hullConfigs, componentConfigs] = await Promise.all([
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
     ]);
 
-    const allPlayers = await PlayersRepo.getAll();
     for (const player of allPlayers) {
       const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
       const scoutDesign = playerDesigns.find(d => d.name === 'Scout');

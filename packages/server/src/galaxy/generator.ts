@@ -152,7 +152,7 @@ export async function generateGalaxy(
   // Foreign key order: children first, then parents
   await ShipBuildQueueRepo.deleteAll();
   await ShipsRepo.deleteAll();
-  await ShipDesignsRepo.deleteAll(); // only removes player-created designs; predefined are seeded in schema
+  await ShipDesignsRepo.deleteAll();
   await ExploredStarsRepo.deleteAll();
   await PlayerTechsRepo.deleteAll();
   await PlayerResearchAllocationRepo.deleteAll();
@@ -165,6 +165,7 @@ export async function generateGalaxy(
   await resetAutoIncrement('ships');
   await resetAutoIncrement('ship_build_queue');
   await resetAutoIncrement('players');
+  await resetAutoIncrement('ship_designs');
   if ('checkpoint' in pool) pool.checkpoint();
   const insertedStars = await StarsRepo.insertMany(starsToInsert);
 
