@@ -23,22 +23,27 @@ test.describe('Ship production completion', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number }>);
+    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number; stats: { current_gdp: number; clean_eco_cost: number } }>);
     const homeworldPlanet = ownedPlanets[0];
     const starId = homeworldPlanet.star_id;
     const designId = state.config.shipDesigns[0].id;
     const initialOwnCount = state.ships.own.length;
 
-    // Set shipResources to 100% on homeworld for max production
+    // Calculate minimum eco % needed to keep planet clean, with 1% headroom.
+    const stats = homeworldPlanet.stats;
+    const minEcoPct = stats.current_gdp > 0 ? (stats.clean_eco_cost / stats.current_gdp) * 100 : 0;
+    const ecoPct = Math.ceil(minEcoPct) + 1;
+    const shipPct = 100 - ecoPct;
+
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
           [homeworldPlanet.id]: {
-            shipResources: 100,
+            shipResources: shipPct,
             defenseResources: 0,
             industryResources: 0,
-            ecoResources: 0,
+            ecoResources: ecoPct,
             researchResources: 0,
           },
         },
@@ -51,8 +56,8 @@ test.describe('Ship production completion', () => {
     });
     expect(buildRes.ok()).toBe(true);
 
-    // Advance turns until ship completes
-    for (let i = 0; i < 50; i++) {
+    // Advance turns until ship completes (Scout costs 200 PP, ~21 PP/turn → ~10 turns)
+    for (let i = 0; i < 100; i++) {
       const nextRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
       expect(nextRes.ok()).toBe(true);
 
@@ -74,10 +79,10 @@ test.describe('Ship production completion', () => {
           currentPlayer: 1,
           planets: {
             [homeworldPlanet.id]: {
-              shipResources: 100,
+              shipResources: 100 - ecoPct,
               defenseResources: 0,
               industryResources: 0,
-              ecoResources: 0,
+              ecoResources: ecoPct,
               researchResources: 0,
             },
           },
@@ -96,19 +101,22 @@ test.describe('Ship production completion', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number }>);
-    const homeworldPlanet = ownedPlanets[0];
-    const starId = homeworldPlanet.star_id;
-    const designId = state.config.shipDesigns[0].id;
+    const ownedPlanets2 = Object.values(state.planets.owned as Record<string, { id: number; star_id: number; stats: { current_gdp: number; clean_eco_cost: number } }>);
+    const homeworldPlanet2 = ownedPlanets2[0];
+    const starId2 = homeworldPlanet2.star_id;
+    const designId2 = state.config.shipDesigns[0].id;
     const initialShipCount = state.ships.own.length;
 
-    // Set max production
+    const stats2 = homeworldPlanet2.stats;
+    const minEcoPct2 = stats2.current_gdp > 0 ? (stats2.clean_eco_cost / stats2.current_gdp) * 100 : 0;
+    const ecoPct2 = Math.ceil(minEcoPct2) + 1;
+
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
-          [homeworldPlanet.id]: {
-            shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+          [homeworldPlanet2.id]: {
+            shipResources: 100 - ecoPct2, defenseResources: 0, industryResources: 0, ecoResources: ecoPct2, researchResources: 0,
           },
         },
       },
@@ -116,27 +124,24 @@ test.describe('Ship production completion', () => {
 
     // Queue a ship
     const buildRes = await request.post(`${apiBaseUrl()}/api/build_ship`, {
-      data: { currentPlayer: 1, star_id: starId, design_id: designId },
+      data: { currentPlayer: 1, star_id: starId2, design_id: designId2 },
     });
     expect(buildRes.ok()).toBe(true);
 
-    // Verify queue item exists in game state
     const gsAfterBuild = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const afterBuildState = await gsAfterBuild.json();
-    const queueBefore = afterBuildState.config.shipBuildQueues[String(starId)];
+    const queueBefore = afterBuildState.config.shipBuildQueues[String(starId2)];
     expect(queueBefore).toBeDefined();
     expect(queueBefore.length).toBeGreaterThan(0);
 
-    // Advance turns until queue empties (ship completes)
     let turned = 0;
-    while (turned < 50) {
-      // Reset sliders for next turn
+    while (turned < 100) {
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
           planets: {
-            [homeworldPlanet.id]: {
-              shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+            [homeworldPlanet2.id]: {
+              shipResources: 100 - ecoPct2, defenseResources: 0, industryResources: 0, ecoResources: ecoPct2, researchResources: 0,
             },
           },
         },
@@ -145,7 +150,7 @@ test.describe('Ship production completion', () => {
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const nowState = await gsNow.json();
-      const queueNow = nowState.config.shipBuildQueues[String(starId)];
+      const queueNow = nowState.config.shipBuildQueues[String(starId2)];
 
       if (!queueNow || queueNow.length === 0) break;
       turned++;

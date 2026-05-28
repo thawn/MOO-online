@@ -44,13 +44,13 @@ test.describe('land_colonists happy path', () => {
 
     // Advance turns until pod ship completes
     let podShipId: number | null = null;
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 100; i++) {
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
           planets: {
             [homeworldPlanet.id]: {
-              shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+              shipResources: 97, defenseResources: 0, industryResources: 0, ecoResources: 3, researchResources: 0,
             },
           },
         },
@@ -67,7 +67,7 @@ test.describe('land_colonists happy path', () => {
     }
 
     if (podShipId === null) {
-      test.skip(true, 'Population Pod did not complete production in 50 turns');
+      test.skip(true, 'Population Pod did not complete production in 100 turns');
       return;
     }
 

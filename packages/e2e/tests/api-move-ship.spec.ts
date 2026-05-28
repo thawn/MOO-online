@@ -127,24 +127,24 @@ test.describe('move_ship validation errors', () => {
     const colonyBaseDesign = state.config.shipDesigns.find((d: { name: string }) => d.name === 'Colony Base');
     expect(colonyBaseDesign).toBeDefined();
 
-    const ownedPlanets2 = Object.values(state.planets.owned as Record<string, { star_id: number; id: number }>);
-    const starId = ownedPlanets2[0].star_id;
-    // Build a Colony Base (no FTL)
+    const ownedPlanets2 = Object.values(state.planets.owned as Record<string, { star_id: number; id: number; stats: { current_gdp: number; clean_eco_cost: number } }>);
+    const homeworld2 = ownedPlanets2[0];
+    const starId = homeworld2.star_id;
+    const minEco2 = homeworld2.stats.current_gdp > 0 ? (homeworld2.stats.clean_eco_cost / homeworld2.stats.current_gdp) * 100 : 0;
+    const ecoPct2 = Math.ceil(minEco2) + 1;
+
     await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: colonyBaseDesign!.id },
     });
 
-    // Advance turns until the ship completes
     let builtShipId: number | null = null;
-    for (let i = 0; i < 50; i++) {
-      // Set max ship resources
-      const homeworldPlanet = ownedPlanets2[0];
+    for (let i = 0; i < 100; i++) {
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
           planets: {
-            [homeworldPlanet.id]: {
-              shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+            [homeworld2.id]: {
+              shipResources: 100 - ecoPct2, defenseResources: 0, industryResources: 0, ecoResources: ecoPct2, researchResources: 0,
             },
           },
         },
@@ -161,7 +161,7 @@ test.describe('move_ship validation errors', () => {
     }
 
     if (builtShipId === null) {
-      test.skip(true, 'Colony Base did not complete production in 50 turns');
+      test.skip(true, 'Colony Base did not complete production in 100 turns');
       return;
     }
 
