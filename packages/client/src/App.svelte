@@ -407,12 +407,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   function dismissWasteModal(navigate: boolean) {
     wasteModalOpen = false;
+    const first = wasteWarnings[0];
     wasteWarnings = [];
     if (!navigate) {
       wasteHighlightCat = null;
       return;
     }
-    const first = wasteWarnings[0];
     if (!first) return;
     if (first.researchCategory) {
       wasteHighlightCat = first.researchCategory;
