@@ -456,14 +456,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   /**
-   * Apply a fix to an eco-related waste warning by setting ecoResources to
-   * the suggested value, then closing the modal.  Mirrors the Fix button in
-   * PlanetPanel.
+   * Apply the eco slider fix for a single planet, updating livePlanetSliders
+   * and queueing the update. Mirrors the Fix button in PlanetPanel.
    */
-  function fixEcoWarning(warning: WasteWarning) {
-    if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources') return;
+  function applyEcoFix(warning: WasteWarning): boolean {
+    if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources') return false;
     const planet = $ownedPlanets.find((p) => p.id === warning.planetId);
-    if (!planet) return;
+    if (!planet) return false;
     const sliders = livePlanetSliders[planet.id]
       ? { ...livePlanetSliders[planet.id] }
       : {
@@ -478,12 +477,20 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     try {
       ensureSliderSum(fixed);
     } catch {
-      return;
+      return false;
     }
     livePlanetSliders = { ...livePlanetSliders, [planet.id]: fixed };
     for (const k of Object.keys(fixed) as SliderKey[]) {
       queuePlanetUpdate(planet.id, k, fixed[k]);
     }
+    return true;
+  }
+
+  /**
+   * Apply a fix to an eco-related waste warning.
+   */
+  function fixEcoWarning(warning: WasteWarning) {
+    if (!applyEcoFix(warning)) return;
     const idx = wasteWarnings.indexOf(warning);
     if (idx !== -1) {
       const updated = [...wasteWarnings];
@@ -492,6 +499,26 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       if (updated.length === 0) {
         wasteModalOpen = false;
       }
+    }
+  }
+
+  /**
+   * Apply fixes to all eco-related warnings currently shown in the modal.
+   */
+  function fixAllWarnings() {
+    let remaining: WasteWarning[] = [];
+    for (const warning of wasteWarnings) {
+      if (warning.sliderKey === 'ecoResources' && warning.suggestedFixValue !== undefined) {
+        if (!applyEcoFix(warning)) {
+          remaining.push(warning);
+        }
+      } else {
+        remaining.push(warning);
+      }
+    }
+    wasteWarnings = remaining;
+    if (remaining.length === 0) {
+      wasteModalOpen = false;
     }
   }
 
@@ -1062,6 +1089,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             {/each}
         </div>
         <div class="modal-actions">
+          <button class="waste-fix-btn" onclick={() => fixAllWarnings()}>
+            Fix All
+          </button>
           <button class="waste-fix-btn" onclick={() => dismissWasteModal(true)}>
             Review &amp; Fix
           </button>
