@@ -15,7 +15,7 @@ import { TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
  */
 export interface WasteWarning {
   /** Specific type of waste being warned about. */
-  type: 'industry-max' | 'ship-no-queue' | 'ship-excess' | 'eco-drain' | 'research-no-tech';
+  type: 'industry-max' | 'ship-no-queue' | 'ship-excess' | 'eco-drain' | 'research-no-tech' | 'pollution-accumulation';
   /** Planet owning the wasted resource (undefined for star-level or research-level). */
   planetId?: number;
   /** Planet name for display. */
@@ -30,6 +30,8 @@ export interface WasteWarning {
   message: string;
   /** Amount of GDP / PP / research being wasted. */
   wastedAmount: number;
+  /** Suggested slider value to fix the waste (for eco-related warnings). */
+  suggestedFixValue?: number;
 }
 
 /**
@@ -99,6 +101,26 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
       });
     }
 
+    // Check pollution accumulation: only warn when surplus_eco is strictly negative
+    // (i.e. pollution will actually increase). When surplus_eco >= 0, pollution either
+    // stays the same (exactly 0) or gets cleaned up — no warning in those cases.
+    const ecoAllocation = (planet.ecoResources / 100) * stats.current_gdp;
+    const surplusEco = ecoAllocation - stats.clean_eco_cost;
+    if (surplusEco < -0.001) {
+      const minEcoPct = computeMinEcoPct(stats);
+      const pollutionGenerated = Math.abs(surplusEco) * player.waste;
+      warnings.push({
+        type: 'pollution-accumulation',
+        planetId: planet.id,
+        planetName: planet.name ?? `Planet #${planet.id}`,
+        starId: planet.star_id,
+        sliderKey: 'ecoResources',
+        message: `${planet.name ?? 'Planet'} ecology below ${minEcoPct.toFixed(1)}% — will accumulate ${pollutionGenerated.toFixed(1)} pollution this turn.`,
+        wastedAmount: pollutionGenerated,
+        suggestedFixValue: minEcoPct,
+      });
+    }
+
     // Check eco drain: near max pop, no pollution, no terraforming possible
     const popNearMax = planet.population >= 0.95 * planet.max_pop;
     const noPollution = planet.pollution <= 0.001;
@@ -122,6 +144,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
             sliderKey: 'ecoResources',
             message: `${planet.name ?? 'Planet'} near max pop — ${excessPct.toFixed(0)}% excess ecology (${wasted.toFixed(0)} GDP) drained this turn.`,
             wastedAmount: wasted,
+            suggestedFixValue: minEco,
           });
         }
       }

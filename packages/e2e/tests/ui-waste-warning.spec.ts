@@ -370,37 +370,45 @@ test.describe('Waste warning — excess ecology drain', () => {
       }
     }
 
-    // Set eco to just slightly above minEcoPct (e.g. minEco + 2%). This should
-    // NOT trigger the eco-drain warning because the excess is not meaningful.
+    // Compute minEcoPct from the planet stats and set eco exactly to it.
+    // This avoids both the pollution accumulation warning (eco not below min)
+    // and the eco-drain warning (eco not above min + 1%).
+    const freshState = (await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    })).json()) as Record<string, unknown>;
+    const freshPlanets = freshState.planets as Record<string, Record<string, Record<string, unknown>>>;
+    const planetStats = freshPlanets.owned[planetId].stats as Record<string, number>;
+    const minEcoPct = planetStats.current_gdp > 0
+      ? (planetStats.clean_eco_cost / planetStats.current_gdp) * 100
+      : 0;
+    const ecoVal = Math.ceil(minEcoPct);
+
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 90, industryResources: 0,
-            ecoResources: 10, researchResources: 0, focus: 'defenseResources',
+            shipResources: 0, defenseResources: 100 - ecoVal, industryResources: 0,
+            ecoResources: ecoVal, researchResources: 0, focus: 'defenseResources',
           },
         },
       },
     });
 
-    // Verify the eco slider we just set is well within the drain range but
-    // close to min — should NOT trigger a waste warning
+    // No eco-related waste warning should appear since eco is set exactly to min.
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await page.getByRole('button', { name: 'End Turn' }).click();
-    // The waste modal should NOT appear — eco at 10% is likely just slightly
-    // above minEcoPct (which is typically ~2% for a small homeworld).
-    // Since the threshold is minEco + 5, 10% might still be within range if
-    // minEco is >5%.  The test passes if no modal appears or if the modal
-    // does appear but does NOT contain eco drain (only other wastes like research).
+    // The waste modal should NOT appear for eco reasons. It might still appear
+    // for research-no-tech, but should not contain ecology warnings.
     const wasteModal = page.locator('.waste-modal');
     const isModalVisible = await wasteModal.isVisible().catch(() => false);
     if (isModalVisible) {
-      // If modal is visible (e.g. for other reasons), it should NOT contain eco drain
+      // Should not contain any ecology-related waste warnings
       const ecoItems = page.locator('.waste-item').filter({ hasText: /[Ee]colog/i });
-      await expect(ecoItems).toHaveCount(0);
+      const ecoCount = await ecoItems.count();
+      expect(ecoCount).toBe(0);
     }
   });
 
@@ -453,6 +461,11 @@ test.describe('Waste warning — excess ecology drain', () => {
       },
     });
 
+    // Get fresh state for stats computation
+    const freshState = await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    })).json() as Record<string, unknown>;
+
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
@@ -482,11 +495,16 @@ test.describe('Waste warning — excess ecology drain', () => {
     const ecoInput = ecoRow.locator('input[type="range"]');
     await ecoInput.waitFor({ state: 'visible', timeout: 5000 });
 
-    // Set eco to a lower value that wouldn't trigger waste
-    await ecoInput.evaluate((el: HTMLInputElement) => {
-      el.value = '5';
+    // Set eco to the minimum needed to avoid both pollution accumulation and eco-drain
+    const ecoStats = freshState.planets as Record<string, Record<string, Record<string, unknown>>>;
+    const stats = ecoStats.owned[planetId].stats as Record<string, number>;
+    const minEco = stats.current_gdp > 0 ? (stats.clean_eco_cost / stats.current_gdp) * 100 : 0;
+    const targetEco = Math.ceil(minEco);
+
+    await ecoInput.evaluate((el: HTMLInputElement, val: number) => {
+      el.value = String(val);
       el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    }, targetEco);
     await page.waitForTimeout(200);
 
     // Click end turn again — should NOT show waste modal (slider was adjusted live)
@@ -495,8 +513,10 @@ test.describe('Waste warning — excess ecology drain', () => {
     const wasteModal = page.locator('.waste-modal');
     const isModalVisible = await wasteModal.isVisible().catch(() => false);
     if (isModalVisible) {
+      // Eco was adjusted to min, so no ecology-related warning should remain
       const ecoItems = page.locator('.waste-item').filter({ hasText: /[Ee]colog/i });
-      await expect(ecoItems).toHaveCount(0);
+      const ecoCount = await ecoItems.count();
+      expect(ecoCount).toBe(0);
     }
   });
 });

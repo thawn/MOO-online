@@ -38,7 +38,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum } from '@mooo/shared';
   import type { WasteWarning } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -55,9 +55,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
   let settingsNumStars = $state(50);
+
   let settingsNumPlayers = $state(2);
+
   let settingsGalaxyAge = $state('average');
+
   let settingsAvgPlanets = $state(5);
+
+  let settingsAutoFixEcology = $state(false);
   let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
@@ -402,7 +407,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       shipComponents: $gameConfig.shipComponents,
     });
     if (warnings.length > 0) {
-      wasteWarnings = warnings;
+      // Auto-fix eco warnings if enabled
+      if (settingsAutoFixEcology) {
+        let remaining: WasteWarning[] = [];
+        for (const warning of warnings) {
+          if (warning.sliderKey === 'ecoResources' && warning.suggestedFixValue !== undefined) {
+            if (!applyEcoFix(warning)) {
+              remaining.push(warning);
+            }
+          } else {
+            remaining.push(warning);
+          }
+        }
+        if (remaining.length === 0) {
+          // All warnings were eco and auto-fixed — end turn directly
+          doEndTurn();
+          return;
+        }
+        wasteWarnings = remaining;
+      } else {
+        wasteWarnings = warnings;
+      }
       wasteModalOpen = true;
       return;
     }
@@ -441,6 +466,89 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === first.planetId);
         if (p) handleSelectPlanet(p);
       }
+    }
+  }
+
+  /** Navigate to the warning's planet panel or research modal (for clicking on a warning item). */
+  function navigateToWarning(warning: WasteWarning) {
+    if (warning.researchCategory) {
+      wasteHighlightCat = warning.researchCategory;
+      researchOpen = true;
+      return;
+    }
+    if (warning.starId !== undefined) {
+      handleSelectStar(warning.starId);
+      if (warning.planetId !== undefined) {
+        const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === warning.planetId);
+        if (p) handleSelectPlanet(p);
+      }
+    }
+  }
+
+  /**
+   * Apply the eco slider fix for a single planet, updating livePlanetSliders
+   * and queueing the update. Mirrors the Fix button in PlanetPanel.
+   */
+  function applyEcoFix(warning: WasteWarning): boolean {
+    if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources') return false;
+    const planet = $ownedPlanets.find((p) => p.id === warning.planetId);
+    if (!planet) return false;
+    const sliders = livePlanetSliders[planet.id]
+      ? { ...livePlanetSliders[planet.id] }
+      : {
+          shipResources: planet.shipResources,
+          defenseResources: planet.defenseResources,
+          industryResources: planet.industryResources,
+          ecoResources: planet.ecoResources,
+          researchResources: planet.researchResources,
+        };
+    const focus = planet.focus as SliderKey;
+    const fixed = applySliderChange(sliders, 'ecoResources', warning.suggestedFixValue, focus, new Set());
+    try {
+      ensureSliderSum(fixed);
+    } catch {
+      return false;
+    }
+    livePlanetSliders = { ...livePlanetSliders, [planet.id]: fixed };
+    for (const k of Object.keys(fixed) as SliderKey[]) {
+      queuePlanetUpdate(planet.id, k, fixed[k]);
+    }
+    return true;
+  }
+
+  /**
+   * Apply a fix to an eco-related waste warning.
+   */
+  function fixEcoWarning(warning: WasteWarning) {
+    if (!applyEcoFix(warning)) return;
+    const idx = wasteWarnings.indexOf(warning);
+    if (idx !== -1) {
+      const updated = [...wasteWarnings];
+      updated.splice(idx, 1);
+      wasteWarnings = updated;
+      if (updated.length === 0) {
+        wasteModalOpen = false;
+      }
+    }
+  }
+
+  /**
+   * Apply fixes to all eco-related warnings currently shown in the modal.
+   */
+  function fixAllWarnings() {
+    let remaining: WasteWarning[] = [];
+    for (const warning of wasteWarnings) {
+      if (warning.sliderKey === 'ecoResources' && warning.suggestedFixValue !== undefined) {
+        if (!applyEcoFix(warning)) {
+          remaining.push(warning);
+        }
+      } else {
+        remaining.push(warning);
+      }
+    }
+    wasteWarnings = remaining;
+    if (remaining.length === 0) {
+      wasteModalOpen = false;
     }
   }
 
@@ -941,6 +1049,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             {/each}
           {/if}
         </div>
+        <div class="settings-checklist">
+          <label class="settings-checkbox" title="When enabled, the end-of-turn warning modal will show with all ecology problems automatically fixed. Only non-eco warnings (ship production, research, industry) will remain.">
+            <input type="checkbox" bind:checked={settingsAutoFixEcology} />
+            <span>Auto-fix ecology problems</span>
+            <span style="font-size: 0.8rem; color: #6e7681;">— automatically fix eco sliders each turn to prevent pollution</span>
+          </label>
+        </div>
         <div class="modal-actions">
           <button onclick={triggerReplayLoad} disabled={loading}>Load Replay</button>
           <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
@@ -998,15 +1113,26 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       >
         <h2 style="color: #d29922;">⚠ Resource Waste Warning</h2>
         <p class="waste-intro">Ending this turn will waste resources. Adjust allocations or end anyway.</p>
-        <div class="waste-list">
-          {#each wasteWarnings as warning}
-            <div class="waste-item">
-              <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
-              <span class="waste-msg">{warning.message}</span>
-            </div>
-          {/each}
+          <div class="waste-list">
+            {#each wasteWarnings as warning}
+              <div class="waste-item" onclick={(e) => { e.stopPropagation(); navigateToWarning(warning); }}
+                   style="cursor: pointer;">
+                <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
+                <span class="waste-msg">{warning.message}</span>
+                {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
+                  <button class="eco-fix-btn" onclick={(ev) => { ev.stopPropagation(); fixEcoWarning(warning); }}>Fix</button>
+                {/if}
+              </div>
+            {/each}
         </div>
         <div class="modal-actions">
+          <label class="waste-checkbox" title="When enabled, ecology problems are automatically fixed whenever this modal appears.">
+            <input type="checkbox" bind:checked={settingsAutoFixEcology} onclick={(e) => e.stopPropagation()} />
+            <span>Auto-fix ecology</span>
+          </label>
+          <button class="waste-fix-btn" onclick={() => fixAllWarnings()}>
+            Fix all ecology issues
+          </button>
           <button class="waste-fix-btn" onclick={() => dismissWasteModal(true)}>
             Review &amp; Fix
           </button>
@@ -1187,6 +1313,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     font-size: 0.72rem;
     color: #6e7681;
     line-height: 1.3;
+  }
+
+  .settings-checklist {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #30363d;
+  }
+
+  .settings-checkbox {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #c9d1d9;
+    user-select: none;
+  }
+
+  .settings-checkbox input[type="checkbox"] {
+    margin-top: 2px;
+    accent-color: #388bfd;
   }
 
   .settings-grid input,
