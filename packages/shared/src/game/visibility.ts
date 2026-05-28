@@ -132,17 +132,29 @@ export function computeVisibleShips(
 
   const spotted: ShipSpotted[] = enemyShips
     .filter((s) => spottedSet.has(s.id) && !detectedSet.has(s.id))
-    .map((s) => ({
-      id: s.id,
-      owner_id: s.owner_id,
-      name: s.name,
-      location_type: s.location_type,
-      location_id: s.location_id,
-      dest_star_id: s.dest_star_id ?? null,
-      transit_progress: s.transit_progress,
-      design_name: s.design?.name ?? 'Unknown',
-      hull_size: s.design?.hull_size ?? 'unknown',
-    }));
+    .map((s) => {
+      const base: ShipSpotted = {
+        id: s.id,
+        owner_id: s.owner_id,
+        name: s.name,
+        location_type: s.location_type,
+        location_id: s.location_id,
+        transit_dest_x: null,
+        transit_dest_y: null,
+        transit_progress: 0,
+        design_name: s.design?.name ?? 'Unknown',
+        hull_size: s.design?.hull_size ?? 'unknown',
+      };
+      if (s.location_type === 'transit' && s.dest_star_id != null) {
+        const dest = starsById.get(s.dest_star_id);
+        if (dest) {
+          base.transit_dest_x = dest.x;
+          base.transit_dest_y = dest.y;
+          base.transit_progress = s.transit_progress;
+        }
+      }
+      return base;
+    });
 
   return { own: ownShips, detected, spotted };
 }

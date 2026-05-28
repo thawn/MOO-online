@@ -243,16 +243,33 @@ import {
   /**
    * Compute the SVG x,y position of a ship in transit by linearly interpolating
    * between origin star and destination star using transit_progress.
+   * For spotted ships the destination is unknown, so only the origin is returned.
    */
-  function transitPos(ship: Ship | ShipSpotted): { x: number; y: number } | null {
+  function transitPos(ship: Ship): { x: number; y: number } | null {
     const originStar = starsById[ship.location_id];
     const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null;
     if (!originStar || !destStar) return null;
-    const t = (ship as Ship).transit_progress ?? 0;
+    const t = ship.transit_progress ?? 0;
     return {
       x: (originStar.x + (destStar.x - originStar.x) * t) * 1000,
       y: (originStar.y + (destStar.y - originStar.y) * t) * 1000,
     };
+  }
+
+  /**
+   * For spotted ships, interpolate using destination coordinates (not star id).
+   */
+  function spottedShipPos(ship: ShipSpotted): { x: number; y: number } | null {
+    const originStar = starsById[ship.location_id];
+    if (!originStar) return null;
+    if (ship.transit_dest_x != null && ship.transit_dest_y != null) {
+      const t = ship.transit_progress ?? 0;
+      return {
+        x: (originStar.x + (ship.transit_dest_x - originStar.x) * t) * 1000,
+        y: (originStar.y + (ship.transit_dest_y - originStar.y) * t) * 1000,
+      };
+    }
+    return { x: originStar.x * 1000, y: originStar.y * 1000 };
   }
 
   // Ships in transit, grouped by category for rendering
@@ -528,17 +545,6 @@ import {
           x1={originStar.x * 1000} y1={originStar.y * 1000}
           x2={destStar.x * 1000}   y2={destStar.y * 1000}
           stroke={playerColors[ship.owner_id] ?? '#ff8800'} stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
-        />
-      {/if}
-    {/each}
-    {#each spottedTransit as ship (ship.id)}
-      {@const originStar = starsById[ship.location_id]}
-      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
-      {#if originStar && destStar}
-        <line
-          x1={originStar.x * 1000} y1={originStar.y * 1000}
-          x2={destStar.x * 1000}   y2={destStar.y * 1000}
-          stroke="#888888" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.3"
         />
       {/if}
     {/each}
@@ -826,7 +832,7 @@ import {
       {/if}
     {/each}
     {#each spottedTransit as ship (ship.id)}
-      {@const pos = transitPos(ship)}
+      {@const pos = spottedShipPos(ship)}
       {#if pos}
         <polygon
           points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
