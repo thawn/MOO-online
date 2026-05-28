@@ -7,7 +7,7 @@
 
 import { test } from './fixtures/api.js';
 import { expect, type APIRequestContext } from '@playwright/test';
-import { apiBaseUrl, newGalaxy, seedTestGalaxy, nextTurn, getGameState, viteBaseUrl } from './fixtures/api.js';
+import { apiBaseUrl, newGalaxy, seedTestGalaxy, nextTurn, getGameState, viteBaseUrl, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE, P2_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
@@ -187,7 +187,7 @@ test.describe('Ship visibility — spotted and detected', () => {
     expect(state1.ships.spotted.length).toBeGreaterThan(0);
 
     await page.goto(viteBaseUrl());
-    await page.waitForSelector('.hint', { state: 'hidden', timeout: 20_000 });
+    await waitForReady(page);
 
     // P2 ships at star 4 are spotted by P1 — grey diamonds should exist
     // Poll for them to appear after page load
@@ -200,7 +200,7 @@ test.describe('Ship visibility — spotted and detected', () => {
   test('spotted ship diamonds are not clickable', async ({ request, page }) => {
     await seedTestGalaxy(request);
     await page.goto(viteBaseUrl());
-    await page.waitForSelector('.hint', { state: 'hidden', timeout: 20_000 });
+    await waitForReady(page);
 
     // Wait for spotted diamonds to appear
     const hasSpotted = await page.waitForFunction(() => {
@@ -227,27 +227,30 @@ test.describe('Ship visibility — spotted and detected', () => {
   test('detected ship diamond uses opponent color and is clickable', async ({ request, page }) => {
     await seedTestGalaxy(request);
 
-    // Move P2 ship into detect range of P1
+    // Advance several turns so P2 ship moves closer, then check
     const state2Pre = (await getGameState(request, 2)) as any;
     const p2Scout = state2Pre.ships.own.find((s: any) => s.name === 'Scout');
 
     await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: STAR_WITHIN_RANGE },
     });
-    await nextTurn(request, 1);
-    await nextTurn(request, 2);
 
-    // Verify detected ships exist
+    // Advance enough turns for ship to get within detection range
+    for (let i = 0; i < 5; i++) {
+      await nextTurn(request, 1);
+      await nextTurn(request, 2);
+    }
+
     const state1 = (await getGameState(request, 1)) as any;
+
     if (state1.ships.detected.length === 0) {
-      // Detected ships not visible if P2 ship was destroyed or moved elsewhere
+      // Ship may not have arrived or was destroyed
       test.skip();
     }
 
     await page.goto(viteBaseUrl());
-    await page.waitForSelector('.hint', { state: 'hidden', timeout: 20_000 });
+    await waitForReady(page);
 
-    // Detected ship diamond should use opponent color
     const p2Color = state1.players.opponents['2']?.color ?? '#9060f0';
     await page.waitForFunction((color) => {
       const svg = document.querySelector('svg.galaxy-map');
@@ -261,7 +264,6 @@ test.describe('Ship visibility — spotted and detected', () => {
   });
 
   test('clicking detected ship opens modal with ship details', async ({ request, page }) => {
-    // Setup: move P2 ship into detect range
     await seedTestGalaxy(request);
     const state2Pre = (await getGameState(request, 2)) as any;
     const p2Scout = state2Pre.ships.own.find((s: any) => s.name === 'Scout');
@@ -269,20 +271,22 @@ test.describe('Ship visibility — spotted and detected', () => {
     await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: STAR_WITHIN_RANGE },
     });
-    await nextTurn(request, 1);
-    await nextTurn(request, 2);
 
-    // Verify detected ships exist before loading UI
+    // Advance enough turns for ship to get within detection range
+    for (let i = 0; i < 5; i++) {
+      await nextTurn(request, 1);
+      await nextTurn(request, 2);
+    }
+
     const state1 = (await getGameState(request, 1)) as any;
     if (state1.ships.detected.length === 0) {
       test.skip();
     }
 
     await page.goto(viteBaseUrl());
-    await page.waitForSelector('.hint', { state: 'hidden', timeout: 20_000 });
+    await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
 
-    // Wait for detected diamond to appear on map, then click it
     await page.waitForFunction(() => {
       const svg = document.querySelector('svg.galaxy-map');
       return svg ? svg.querySelector('polygon[aria-label^="View detected"]') : false;
@@ -294,17 +298,14 @@ test.describe('Ship visibility — spotted and detected', () => {
       if (diamond) diamond.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    // Modal should appear
     const dialog = page.locator('[role="dialog"][aria-label="Detected ship details"]');
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
-    // Verify modal content: ship name, owner, design, HP
     await expect(dialog.locator('.ship-name')).toBeVisible();
     await expect(dialog.locator('span.label', { hasText: 'Owner' })).toBeVisible();
     await expect(dialog.locator('span.label', { hasText: 'Design' })).toBeVisible();
     await expect(dialog.locator('span.label', { hasText: 'HP' })).toBeVisible();
 
-    // Close modal
     await page.click('button.close-btn[aria-label="Close"]');
     await expect(dialog).toBeHidden({ timeout: 5_000 });
   });
