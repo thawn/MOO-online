@@ -27,7 +27,7 @@ export const OUTPUT_PATH = resolve(__dirname, '../src/types/generated.ts');
 export const EMIT_TABLES = new Set([
   'species', 'players', 'tech', 'planets', 'stars',
   'ships', 'ship_build_queue', 'ship_designs', 'ship_hull_sizes', 'ship_components',
-  'tech_prerequisites', 'player_techs', 'player_research_allocation',
+  'fleets', 'tech_prerequisites', 'player_techs', 'player_research_allocation',
 ]);
 
 /**

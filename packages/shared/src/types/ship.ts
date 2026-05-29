@@ -1,4 +1,4 @@
-import type { ShipsRow, ShipDesignsRow, ShipHullSizesRow, ShipComponentsRow, ShipBuildQueueRow } from './generated.js';
+import type { ShipsRow, ShipDesignsRow, ShipHullSizesRow, ShipComponentsRow, ShipBuildQueueRow, FleetsRow } from './generated.js';
 
 // ── Hull sizes ────────────────────────────────────────────────────────────────
 
@@ -98,3 +98,8 @@ export interface CombatResult {
   attackerRetreated: boolean;
   defenderRetreated: boolean;
 }
+
+// ── Fleets ────────────────────────────────────────────────────────────────────
+
+/** Named group of ships that move together. */
+export interface Fleet extends FleetsRow {}

@@ -26,6 +26,7 @@ function makeShip(id: number, owner: number, starId: number): Ship {
     max_hp: 10,
     is_retreating: false,
     dispatched_this_turn: 0,
+    fleet_id: null,
   };
 }
 
@@ -105,6 +106,7 @@ describe('computeVisibleShips', () => {
       location_type: 'transit', location_id: 1, dest_star_id: 2,
       transit_progress: 0.5, hp: 10, max_hp: 10,
       is_retreating: false, dispatched_this_turn: 0,
+      fleet_id: null,
     };
     // Interpolated at (0.575, 0.5), 0.075 from star 1 → past 0.05, within 0.10 spotted
     const result = computeVisibleShips(1, [transitShip], [ownPlanet], [ownPlanet], stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
@@ -231,6 +233,7 @@ describe('computeVisibleShips', () => {
       max_hp: 10,
       is_retreating: false,
       dispatched_this_turn: 0,
+      fleet_id: null,
     };
     const allPlanets: Planet[] = [ownPlanet];
     const result = computeVisibleShips(1, [transitShip], [ownPlanet], allPlanets, stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
@@ -257,6 +260,7 @@ describe('computeVisibleShips', () => {
       max_hp: 10,
       is_retreating: false,
       dispatched_this_turn: 0,
+      fleet_id: null,
     };
     // interpolated position (0.6, 0.5) is 0.1 from star 1 — beyond 0.05 but within 0.10
     const allPlanets: Planet[] = [ownPlanet];

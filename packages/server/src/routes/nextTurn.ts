@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
@@ -367,6 +368,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 hp,
                 max_hp: hp,
                 is_retreating: false,
+                fleet_id: null,
               });
 
                // Deduct population proportionally from contributing planets
@@ -463,6 +465,12 @@ export async function nextTurnRoute(app: FastifyInstance) {
           await ShipsRepo.deleteById(ship.id);
         }
       }
+    }
+
+    // Clean up empty fleets (all ships destroyed in combat)
+    const emptyFleetIds = await FleetsRepo.getEmptyFleetIds();
+    for (const fid of emptyFleetIds) {
+      await FleetsRepo.deleteById(fid);
     }
 
     // Increment turn counter for all players

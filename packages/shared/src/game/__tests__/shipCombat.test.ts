@@ -24,6 +24,7 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
     max_hp: hp,
     is_retreating: isRetreating,
     dispatched_this_turn: 0,
+    fleet_id: null,
     design: makeDesign(components),
   };
 }
