@@ -55,10 +55,14 @@
     onmovecancel?: () => void;
     /** Whether to highlight ship production waste for this star. */
     warnShipWaste?: boolean;
+    /** Called when the user clicks Intercept on a ship. */
+    onInterceptStart?: (shipId: number) => void;
   } = $props();
 
   /** True when the player has the redirect research technology. */
   const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
+  /** True when the player has the FTL Interception technology. */
+  const canIntercept = $derived(!!player && player.can_intercept === 1);
 
   let error = $state('');
   let loading = $state(false);
@@ -396,6 +400,14 @@
                     disabled={loading || movingShipId !== null}
                     title="Redirect ship to a different star"
                   >Redirect</button>
+                {/if}
+                {#if canIntercept}
+                  <button
+                    class="redirect-btn"
+                    onclick={() => onInterceptStart?.(ship.id)}
+                    disabled={loading}
+                    title="Use this ship to intercept an enemy ship in transit"
+                  >Intercept</button>
                 {/if}
                 {#if ship.dispatched_this_turn === 1}
                   <button

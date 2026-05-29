@@ -7,6 +7,7 @@ export * from './userInputValidation.js';
 export * from './shipProduction.js';
 export * from './shipMovement.js';
 export * from './shipCombat.js';
+export * from './interception.js';
 export * from './visibility.js';
 export * from './colonization.js';
 export * from './research.js';

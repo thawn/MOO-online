@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot, BattleResult } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -212,6 +212,9 @@ const emptyResearch: ApiResearchState = {
   completedTechNames: [],
 };
 export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
+
+/** Ephemeral battle results from the last turn. Auto-removed after game refresh. */
+export const battles = derived(gameStore, ($g): BattleResult[] => $g?.battles ?? []);
 
 /** Ephemeral toast notifications for completed techs. One entry per completedTechNames string, auto-removed after game refresh. */
 interface Toast {

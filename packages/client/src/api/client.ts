@@ -33,6 +33,8 @@ import type {
   DisbandFleetResponse,
   RemoveFromFleetRequest,
   RemoveFromFleetResponse,
+  InterceptRequest,
+  InterceptResponse as InterceptApiResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -143,5 +145,9 @@ export const api = {
 
   fleetRename(data: FleetRenameRequest): Promise<FleetRenameResponse> {
     return post('/fleet_rename', data);
+  },
+
+  intercept(data: InterceptRequest): Promise<InterceptApiResponse> {
+    return post('/intercept', data);
   },
 };

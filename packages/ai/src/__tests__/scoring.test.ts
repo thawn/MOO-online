@@ -70,6 +70,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       max_ship_range: 0.1,
       empire_focus: 'shipResources',
       can_redirect_ships: 0,
+      can_intercept: 0,
       colonizable_env: ['terran'],
       terraform_level: 0,
       research_points: 0,
