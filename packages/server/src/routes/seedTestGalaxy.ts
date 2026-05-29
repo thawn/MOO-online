@@ -37,6 +37,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       'player_research_allocation',
       'ship_build_queue',
       'ships',
+      'fleets',
       'planets',
       'stars',
       'players',
@@ -46,7 +47,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     }
     // Reset auto-increment counters so IDs are predictable
     const { resetAutoIncrement } = await import('../db/connection.js');
-    for (const t of ['players', 'stars', 'planets', 'ships', 'ship_build_queue', 'player_research_allocation']) {
+    for (const t of ['players', 'stars', 'planets', 'ships', 'ship_build_queue', 'fleets', 'player_research_allocation']) {
       await resetAutoIncrement(t);
     }
     if ('checkpoint' in pool) pool.checkpoint();

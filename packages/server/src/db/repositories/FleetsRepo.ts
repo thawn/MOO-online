@@ -43,7 +43,7 @@ export const FleetsRepo = {
   },
 
   async deleteById(id: number): Promise<void> {
-    await pool.execute('DELETE FROM fleets WHERE id = ?');
+    await pool.execute('DELETE FROM fleets WHERE id = ?', [id]);
   },
 
   async countByOwner(ownerId: number): Promise<number> {

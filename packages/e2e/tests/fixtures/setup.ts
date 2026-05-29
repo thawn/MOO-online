@@ -23,10 +23,14 @@ export default async function globalSetup(): Promise<void> {
   // Wait for ports to free up
   await new Promise((r) => setTimeout(r, 3000));
 
-  // Clean up stale DB files
+  // Clean up stale DB files (in root and packages/server/ since CWD of npm workspace is packages/server)
   for (let i = 0; i < NUM_WORKERS; i++) {
     try {
-      execSync(`rm -f ${join(ROOT_DIR, 'mooo-e2e-' + i + '.db')} ${join(ROOT_DIR, 'mooo-e2e-' + i + '.db')}-wal ${join(ROOT_DIR, 'mooo-e2e-' + i + '.db')}-shm`, {
+      const dbBase = 'mooo-e2e-' + i + '.db';
+      execSync(`rm -f ${join(ROOT_DIR, dbBase)} ${join(ROOT_DIR, dbBase)}-wal ${join(ROOT_DIR, dbBase)}-shm`, {
+        stdio: 'ignore',
+      });
+      execSync(`rm -f ${join(ROOT_DIR, 'packages', 'server', dbBase)} ${join(ROOT_DIR, 'packages', 'server', dbBase)}-wal ${join(ROOT_DIR, 'packages', 'server', dbBase)}-shm`, {
         stdio: 'ignore',
       });
     } catch { /* ok */ }
@@ -36,7 +40,7 @@ export default async function globalSetup(): Promise<void> {
   for (let i = 0; i < NUM_WORKERS; i++) {
     const apiPort = API_BASE + i;
     const vitePort = VITE_BASE + i;
-    const dbFile = 'mooo-e2e-' + i + '.db';
+    const dbFile = join(ROOT_DIR, 'mooo-e2e-' + i + '.db');
 
     const apiServer = spawn('npm', ['run', 'dev', '-w', 'packages/server'], {
       cwd: ROOT_DIR,
