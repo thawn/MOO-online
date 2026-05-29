@@ -456,14 +456,14 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
 -- Fuel tank chain (range) — Level 1 through 10
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   (23, 'Improved Fuel Tanks',    'Better fuel storage for extended range.',           'propulsion', 1,  45, 'set', 'players', 'max_ship_range', '0.15',  '+50% range ({{range}})'),
-  (24, 'Advanced Fuel Tanks',    'Higher capacity fuel reserves.',                    'propulsion', 2,  60, 'set', 'players', 'max_ship_range', '0.30',  '3x range ({{range}})'),
-  (25, 'Reinforced Fuel Tanks',  'Armored fuel bladders for deep space.',             'propulsion', 3,  80, 'set', 'players', 'max_ship_range', '0.50',  '5x range ({{range}})'),
+  (24, 'High Flux Fuel Tanks',      'Higher capacity fuel reserves.',                    'propulsion', 2,  60, 'set', 'players', 'max_ship_range', '0.30',  '3x range ({{range}})'),
+  (25, 'Phased Fuel Tanks',  'Armored fuel bladders for deep space.',             'propulsion', 3,  80, 'set', 'players', 'max_ship_range', '0.50',  '5x range ({{range}})'),
   (26, 'Quantum Fuel Cells',     'Quantum-stabilized energy storage.',               'propulsion', 4, 100, 'set', 'players', 'max_ship_range', '0.80',  '8x range ({{range}})'),
   (27, 'Warp Drive Fuel',        'Fuel optimized for warp transit.',                  'propulsion', 5, 130, 'set', 'players', 'max_ship_range', '1.20',  '12x range ({{range}})'),
   (28, 'Hyper Fuel Reactor',     'Self-sustaining fusion fuel reactor.',              'propulsion', 6, 160, 'set', 'players', 'max_ship_range', '1.50',  '15x range ({{range}})'),
   (29, 'Dark Energy Tanks',      'Harness dark energy for propulsion.',               'propulsion', 7, 200, 'set', 'players', 'max_ship_range', '2.00',  '20x range ({{range}})'),
   (30, 'Void Drive Capacitors',  'Store vacuum energy for unlimited hops.',           'propulsion', 8, 250, 'set', 'players', 'max_ship_range', '3.00',  '30x range ({{range}})'),
-  (31, 'Singularity Drives',     'Micro-singularity powered range extension.',        'propulsion', 9, 300, 'set', 'players', 'max_ship_range', '5.00',  '50x range ({{range}})'),
+  (31, 'Singularity Harness',     'Micro-singularity powered range extension.',        'propulsion', 9, 300, 'set', 'players', 'max_ship_range', '5.00',  '50x range ({{range}})'),
   (32, 'Infinite Range Engine',  'Transcends spatial limitations entirely.',          'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '999',  'Infinite range ({{range}})');
 
 -- FTL speed chain — Level 2 through 10 (L1 is tech 8)
@@ -471,15 +471,15 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (42, 'Improved Laboratories',   'Better facilities for scientific research.', 'research', 1,  35, 'multiply', 'players', 'research_per_capita', '1.25', '+25% research per capita'),
   (43, 'Advanced Laboratories',   'State-of-the-art research facilities.',      'research', 2,  80, 'multiply', 'players', 'research_per_capita', '1.30', '+30% research per capita'),
   (44, 'Hyper Laboratories',      'Quantum-enhanced research complexes.',       'research', 3, 150, 'multiply', 'players', 'research_per_capita', '1.50', '+50% research per capita'),
-  (33, 'FTL Overclock',             'Push the FTL drive beyond nominal.',           'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.025',  '2x FTL speed ({{speed}}/turn)'),
-  (34, 'Phase Drive Tuning',        'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.0375',   '3x FTL speed ({{speed}}/turn)'),
+  (33, 'Flux Drive',             'Increased Energy flux of FTL drives.',           'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.025',  '2x FTL speed ({{speed}}/turn)'),
+  (34, 'Phase Drive',        'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.0375',   '3x FTL speed ({{speed}}/turn)'),
   (35, 'Quantum Slipstream',        'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.05',  '4x FTL speed ({{speed}}/turn)'),
-  (36, 'Warp Core Acceleration',    'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.075',   '6x FTL speed ({{speed}}/turn)'),
-  (37, 'Hyper Drive Overdrive',     'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.1',   '8x FTL speed ({{speed}}/turn)'),
+  (36, 'Warp Core',    'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.075',   '6x FTL speed ({{speed}}/turn)'),
+  (37, 'Hyper Drive',     'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.1',   '8x FTL speed ({{speed}}/turn)'),
   (38, 'Dark Energy Propulsion',    'Dark energy accelerates FTL transit.',         'propulsion', 7, 200, 'set', 'players', 'ftl_speed', '0.15',   '12x FTL speed ({{speed}}/turn)'),
-  (39, 'Void Drive Boost',          'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.2',   '16x FTL speed ({{speed}}/turn)'),
+  (39, 'Void Drive',          'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.2',   '16x FTL speed ({{speed}}/turn)'),
   (40, 'Singularity Accelerator',   'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.4',    '32x FTL speed ({{speed}}/turn)'),
-  (41, 'Instantaneous Drive',       'Near-instantaneous hyperspace travel.',        'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',    'Instant FTL travel ({{speed}}/turn)');
+  (41, 'Infinite Improbability Drive',       'Near-instantaneous hyperspace travel.',        'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',    'Instant FTL travel ({{speed}}/turn)');
 
 -- Colony base techs for uncolonizable environments
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
@@ -516,8 +516,8 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (13, 5),  (19, 13),
   (22, 7),
   (14, 11),
-  (24, 23), (25, 24), (26, 25), (27, 26), (28, 27), (29, 28), (30, 29), (31, 30), (32, 31),
-  (33, 8),  (34, 33), (35, 34), (36, 35), (37, 36), (38, 37), (39, 38), (40, 39), (41, 40),
+  (24, 23), (24, 8), (25, 24), (25, 33), (26, 16), (26, 25), (26, 34), (27, 26), (27, 35), (28, 27), (28, 36), (29, 28), (29, 37), (30, 29), (30, 38), (31, 30), (31, 39), (32, 31), (32, 40), -- fuel tank techs require the previous level as well as the previous FTL speed tech
+  (33, 8), (33, 24),  (34, 33), (34, 25), (35, 34), (35, 26), (36, 35), (36, 27), (37, 36), (37, 28), (38, 37), (38, 29), (39, 38), (39, 30), (40, 39), (40, 31), (41, 40), (41, 32), -- FTL speed techs require the previous level as well as the respective fuel tank level
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
   (12, 4), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
   (59, 58), (60, 59), (61, 60);
