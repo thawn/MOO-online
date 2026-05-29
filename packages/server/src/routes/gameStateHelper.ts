@@ -1,4 +1,5 @@
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
@@ -45,11 +46,12 @@ export async function buildGameStateResponse(
   const currentPlayer = playerData.player[currentPlayerId];
 
   // Compute tech bonuses early for use in planet stats
-  const [allTechs, researchedTechIds, galaxyScale, speciesBase] = await Promise.all([
+  const [allTechs, researchedTechIds, galaxyScale, speciesBase, playerFleets] = await Promise.all([
     TechRepo.getAll(),
     PlayerTechsRepo.getPlayerTechs(currentPlayerId),
     GameConfigRepo.getGameConfig('galaxy_scale'),
     GameConfigRepo.getSpeciesBaseValues(currentPlayer.species ?? 'Human'),
+    FleetsRepo.getByOwner(currentPlayerId),
   ]);
   const allTechsResolved = resolveTechEffects(allTechs, galaxyScale, speciesBase);
   const researchedTechsForBonuses = allTechsResolved.filter((t) => researchedTechIds.includes(t.id));
@@ -194,6 +196,7 @@ export async function buildGameStateResponse(
       planetSizes,
       techBonuses,
       galaxyScale,
+      fleets: playerFleets,
     },
   };
 }

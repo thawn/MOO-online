@@ -258,7 +258,8 @@ CREATE TABLE IF NOT EXISTS ships (
   hp INT NOT NULL,
   max_hp INT NOT NULL,
   is_retreating INT NOT NULL DEFAULT 0,
-  dispatched_this_turn INT NOT NULL DEFAULT 0
+  dispatched_this_turn INT NOT NULL DEFAULT 0,
+  fleet_id INT NULL DEFAULT NULL
 );
 
 -- ── Explored stars (runtime) ──────────────────────────────────────────────────
@@ -278,6 +279,14 @@ CREATE TABLE IF NOT EXISTS ship_build_queue (
   design_id INT NOT NULL,
   production_points_invested DOUBLE NOT NULL DEFAULT 0,
   position INT NOT NULL DEFAULT 0
+);
+
+-- ── Fleets (runtime) ──────────────────────────────────────────────────────────
+-- Groups of ships that move and act together.
+CREATE TABLE IF NOT EXISTS fleets (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  owner_id INT NOT NULL,
+  name TEXT NOT NULL
 );
 
 -- ── Add detection columns to species and players ──────────────────────────────

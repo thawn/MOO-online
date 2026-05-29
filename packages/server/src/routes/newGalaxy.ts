@@ -105,6 +105,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
             hp: maxHp,
             max_hp: maxHp,
             is_retreating: false,
+            fleet_id: null,
           });
         }
       }
@@ -121,6 +122,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
           hp: maxHp,
           max_hp: maxHp,
           is_retreating: false,
+          fleet_id: null,
         });
       }
     }

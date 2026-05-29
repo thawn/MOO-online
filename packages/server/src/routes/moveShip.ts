@@ -36,6 +36,13 @@ export async function moveShipRoute(app: FastifyInstance) {
     // Get design for FTL check
     const design = await ShipDesignsRepo.getById(ship.design_id);
 
+    // Gather fleet ships if this ship belongs to a fleet (all-or-nothing move)
+    const fleetShipIds: number[] = [];
+    if (ship.fleet_id != null) {
+      const fleetShips = await ShipsRepo.getByFleetId(ship.fleet_id);
+      fleetShipIds.push(...fleetShips.map((fs) => fs.id));
+    }
+
     if (dest_star_id != null) {
       // Inter-star FTL move (or redirect)
       if (!design || !designHasFTL(design)) {
@@ -57,12 +64,13 @@ export async function moveShipRoute(app: FastifyInstance) {
       if (!reachableStarIds.has(destStar.id)) {
         return reply.status(400).send({ message: 'Destination star is beyond maximum ship range' });
       }
+
+      // Move lead ship
       let updated;
       if (ship.location_type === 'transit') {
         if (player.can_redirect_ships !== 1) {
           return reply.status(403).send({ message: 'Player cannot redirect ships in transit' });
         }
-        // Redirect already-transiting ship to new destination
         updated = redirectFTLTransit(ship, dest_star_id);
       } else if (ship.location_type === 'star') {
         updated = startFTLTransit(ship, dest_star_id);
@@ -71,6 +79,28 @@ export async function moveShipRoute(app: FastifyInstance) {
         return reply.status(400).send({ message: 'Ship must be at a star or in transit to initiate FTL move' });
       }
       await ShipsRepo.update(updated);
+
+      // Move fleet followers (same move order, skip lead ship)
+      for (const followId of fleetShipIds) {
+        if (followId === ship_id) continue;
+        const followShip = await ShipsRepo.getById(followId);
+        if (!followShip) continue;
+
+        let followUpdated;
+        if (followShip.location_type === 'transit') {
+          followUpdated = redirectFTLTransit(followShip, dest_star_id);
+        } else if (followShip.location_type === 'star') {
+          followUpdated = startFTLTransit(followShip, dest_star_id);
+          followUpdated = { ...followUpdated, dispatched_this_turn: 1 };
+        } else if (followShip.location_type === 'planet') {
+          // Ship at planet: move to star-level then transit
+          followUpdated = startFTLTransit({ ...followShip, location_type: 'star', location_id: 0 }, dest_star_id);
+          followUpdated = { ...followUpdated, dispatched_this_turn: 1 };
+        } else {
+          continue;
+        }
+        await ShipsRepo.update(followUpdated);
+      }
     } else if (dest_planet_id != null) {
       // Intra-star move to planet
       if (ship.location_type === 'transit') {
@@ -95,6 +125,16 @@ export async function moveShipRoute(app: FastifyInstance) {
       }
       const updated = moveShipToPlanet(ship, dest_planet_id);
       await ShipsRepo.update(updated);
+
+      // Move fleet followers to same planet
+      for (const followId of fleetShipIds) {
+        if (followId === ship_id) continue;
+        const followShip = await ShipsRepo.getById(followId);
+        if (!followShip) continue;
+        if (followShip.location_type === 'transit') continue;
+        const followUpdated = moveShipToPlanet(followShip, dest_planet_id);
+        await ShipsRepo.update(followUpdated);
+      }
     }
 
     const response: MoveShipResponse = { message: 'Ship move order accepted' };

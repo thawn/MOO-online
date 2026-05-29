@@ -2,7 +2,7 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from './ship.js';
+import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet } from './ship.js';
 import type { Tech, TechWithPrereqs, PlayerResearchAllocation, PlayerCurrentTechs, PlayerResearchProgress, ResearchState } from './tech.js';
 
 export interface ApiPlanetEnvironment {
@@ -120,6 +120,44 @@ export interface LandColonistsRequest {
 export interface DeleteShipDesignRequest {
   currentPlayer: number;
   design_id: number;
+}
+
+export interface CombineShipsRequest {
+  currentPlayer: number;
+  ship_ids: number[];
+}
+
+export interface CombineShipsResponse {
+  message: string;
+  fleet_id: number;
+}
+
+export interface DisbandFleetRequest {
+  currentPlayer: number;
+  fleet_id: number;
+}
+
+export interface DisbandFleetResponse {
+  message: string;
+}
+
+export interface RemoveFromFleetRequest {
+  currentPlayer: number;
+  ship_id: number;
+}
+
+export interface RemoveFromFleetResponse {
+  message: string;
+}
+
+export interface FleetRenameRequest {
+  currentPlayer: number;
+  fleet_id: number;
+  name: string;
+}
+
+export interface FleetRenameResponse {
+  message: string;
 }
 
 // ---- Response types ----
@@ -242,6 +280,8 @@ export interface GameStateResponse {
     shipComponents: ShipComponent[];
     /** All ship components including tech-gated ones (used for ship design UI). */
     allShipComponents: ShipComponent[];
+    /** Player's fleets — named groups of ships that move together. */
+    fleets: Fleet[];
     /** Environment → population_factor mapping (used for terraforming projections). */
     planetEnvironments: ApiPlanetEnvironment[];
     /** Size → population base mapping (used for terraforming max_pop recalc). */

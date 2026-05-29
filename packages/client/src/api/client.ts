@@ -25,6 +25,14 @@ import type {
   LandColonistsResponse,
   StoreResearchRequest,
   StoreResearchResponse,
+  FleetRenameRequest,
+  FleetRenameResponse,
+  CombineShipsRequest,
+  CombineShipsResponse,
+  DisbandFleetRequest,
+  DisbandFleetResponse,
+  RemoveFromFleetRequest,
+  RemoveFromFleetResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -119,5 +127,21 @@ export const api = {
 
   importGame(snapshot: GameSnapshot): Promise<{ ok: boolean }> {
     return post('/import_game', snapshot);
+  },
+
+  combineShips(data: CombineShipsRequest): Promise<CombineShipsResponse> {
+    return post('/combine_ships', data);
+  },
+
+  disbandFleet(data: DisbandFleetRequest): Promise<DisbandFleetResponse> {
+    return post('/disband_fleet', data);
+  },
+
+  removeFromFleet(data: RemoveFromFleetRequest): Promise<RemoveFromFleetResponse> {
+    return post('/remove_from_fleet', data);
+  },
+
+  fleetRename(data: FleetRenameRequest): Promise<FleetRenameResponse> {
+    return post('/fleet_rename', data);
   },
 };

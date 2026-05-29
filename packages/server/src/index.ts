@@ -18,6 +18,10 @@ import { deleteShipDesignRoute } from './routes/deleteShipDesign.js';
 import { storeResearchRoute } from './routes/storeResearch.js';
 import { seedTestGalaxyRoute } from './routes/seedTestGalaxy.js';
 import { exportGameRoute } from './routes/exportGame.js';
+import { combineShipsRoute } from './routes/combineShips.js';
+import { disbandFleetRoute } from './routes/disbandFleet.js';
+import { removeFromFleetRoute } from './routes/removeFromFleet.js';
+import { fleetRenameRoute } from './routes/fleetRename.js';
 
 const app = Fastify({ logger: true });
 
@@ -41,6 +45,10 @@ await app.register(deleteShipDesignRoute);
 await app.register(storeResearchRoute);
 await app.register(seedTestGalaxyRoute);
 await app.register(exportGameRoute);
+await app.register(combineShipsRoute);
+await app.register(disbandFleetRoute);
+await app.register(removeFromFleetRoute);
+await app.register(fleetRenameRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

@@ -176,7 +176,7 @@ export const currentPlayerData = derived(gameStore, ($g) => {
 export const opponents = derived(gameStore, ($g) =>
   Object.values($g?.players.opponents ?? {}),
 );
-export const gameConfig = derived(gameStore, ($g): GameStateResponse['config'] => $g?.config ?? { species: [], speciesFtlSpeeds: {}, planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], allShipComponents: [], planetEnvironments: [], planetSizes: [], techBonuses: {}, galaxyScale: 100 });
+export const gameConfig = derived(gameStore, ($g): GameStateResponse['config'] => $g?.config ?? { species: [], speciesFtlSpeeds: {}, planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], allShipComponents: [], planetEnvironments: [], planetSizes: [], techBonuses: {}, fleets: [], galaxyScale: 100 });
 
 // ---- Ship derived stores ----
 
@@ -184,6 +184,20 @@ export const turn = derived(gameStore, ($g) => $g?.turn ?? 0);
 export const ownShips = derived(gameStore, ($g) => $g?.ships.own ?? []);
 export const detectedShips = derived(gameStore, ($g) => $g?.ships.detected ?? []);
 export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
+
+// ---- Fleet derived store ----
+
+export const fleets = derived(gameStore, ($g) => $g?.config?.fleets ?? []);
+
+/** Ships grouped by fleet_id for the current player. Ships without fleet_id are grouped under null. */
+export const shipsByFleet = derived([ownShips, fleets], ([$ships, $fleets]) => {
+  const fleetMap = new Map<number, typeof $ships>();
+  for (const f of $fleets) {
+    fleetMap.set(f.id, $ships.filter((s) => s.fleet_id === f.id));
+  }
+  const soloShips = $ships.filter((s) => s.fleet_id == null);
+  return { fleets: Array.from(fleetMap.entries()), soloShips };
+});
 
 // ---- Research derived store ----
 
