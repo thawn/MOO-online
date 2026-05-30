@@ -105,8 +105,8 @@ export function resolveCombatDetailed(
 
     battleRounds.push({
       round: round + 1,
-      attackerDamageDealt: result.round.defenderDamage,
-      defenderDamageDealt: result.round.attackerDamage,
+      attackerDamageDealt: result.round.attackerDamage,
+      defenderDamageDealt: result.round.defenderDamage,
       attackerShipsDestroyed: atkDestroyed,
       defenderShipsDestroyed: defDestroyed,
     });
