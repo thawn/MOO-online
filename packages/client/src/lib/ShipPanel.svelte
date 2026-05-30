@@ -136,6 +136,11 @@
     return !!design && designHasFTL(design);
   }
 
+  /** Whether all ships in the fleet can move to another star (every ship has FTL drive). */
+  function canFleetMove(ships: Ship[]): boolean {
+    return ships.length > 0 && ships.every((s) => canMove(s));
+  }
+
   /**
    * True when the selected star has at least one planet owned by an opponent.
    * Retreat is only meaningful when combat could occur.
@@ -238,8 +243,24 @@
   let shipDraggedId = $state<number | null>(null);
   let shipDragOverId = $state<number | null>(null);
 
-  /** Map of fleet_id -> fleet name for badge display. */
+  /** Map of fleet_id -> fleet for display. */
   const fleetsById = $derived(new Map(fleets.map((f) => [f.id, f])));
+
+  /** Ships at star grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
+  const shipsAtStarByFleet = $derived({
+    fleets: fleetsById.entries()
+      .map(([fleetId, fleet]) => ({ fleet, ships: shipsAtStar.filter((s) => s.fleet_id === fleetId) }))
+      .filter((group) => group.ships.length > 0),
+    soloShips: shipsAtStar.filter((s) => s.fleet_id == null),
+  });
+
+  let expandedFleetIds = $state(new Set<number>());
+
+  function toggleFleetExpanded(fleetId: number) {
+    const next = new Set(expandedFleetIds);
+    if (next.has(fleetId)) next.delete(fleetId); else next.add(fleetId);
+    expandedFleetIds = next;
+  }
 
   function handleShipDragStart(shipId: number) {
     shipDraggedId = shipId;
@@ -271,6 +292,34 @@
   function handleShipDragEnd() {
     shipDraggedId = null;
     shipDragOverId = null;
+  }
+
+  async function handleCombineWithFleet(shipId: number, fleetId: number) {
+    loading = true;
+    error = '';
+    try {
+      await api.assignToFleet({ currentPlayer, ship_ids: [shipId], fleet_id: fleetId });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+      shipDraggedId = null;
+      shipDragOverId = null;
+    }
+  }
+
+  async function handleLeaveFleet(ship: Ship) {
+    loading = true;
+    error = '';
+    try {
+      await api.removeFromFleet({ currentPlayer, ship_id: ship.id });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
   }
 
   /** Build queue for this star system (combined across all owned planets). */
@@ -344,10 +393,118 @@
         <button class="cancel-btn" onclick={() => onmovecancel?.()}>Cancel</button>
       </div>
     {/if}
-    {#each shipsAtStar as ship (ship.id)}
+    {#each shipsAtStarByFleet.fleets as group (group.fleet.id)}
+      {@const isExpanded = expandedFleetIds.has(group.fleet.id)}
+      {@const totalHp = group.ships.reduce((sum, s) => sum + s.hp, 0)}
+      {@const totalMaxHp = group.ships.reduce((sum, s) => sum + s.max_hp, 0)}
+      <div class="fleet-group">
+        <div
+          class="fleet-header"
+          class:collapsed={!isExpanded}
+          onclick={() => toggleFleetExpanded(group.fleet.id)}
+          ondragover={(e: DragEvent) => { handleShipDragOver(e); shipDragOverId = group.fleet.id; }}
+          ondragleave={() => { shipDragOverId = null; }}
+          ondrop={() => {
+            if (shipDraggedId !== null && shipsAtStarByFleet.soloShips.some(s => s.id === shipDraggedId)) {
+              handleCombineWithFleet(shipDraggedId, group.fleet.id);
+            }
+          }}
+          role="button"
+          tabindex="0"
+          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleFleetExpanded(group.fleet.id); }}
+        >
+          <span class="expand-icon">{isExpanded ? '▾' : '▸'}</span>
+          <InlineRename value={group.fleet.name} onSave={(n) => {
+            api.fleetRename({ currentPlayer, fleet_id: group.fleet.id, name: n });
+          }} />
+          <span class="fleet-meta">
+            {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp}
+          </span>
+          {#if canFleetMove(group.ships)}
+            <button
+              class="fleet-move-btn"
+              class:active={movingShipId !== null && group.ships.some(s => s.id === movingShipId)}
+              onclick={(e) => {
+                e.stopPropagation();
+                onmovestart?.(group.ships[0]);
+              }}
+              disabled={loading || (movingShipId !== null && !group.ships.some(s => s.id === movingShipId))}
+              title="Move entire fleet to a star"
+            >
+              {movingShipId !== null && group.ships.some(s => s.id === movingShipId) ? 'Moving…' : 'Move Fleet'}
+            </button>
+          {/if}
+        </div>
+        {#if isExpanded}
+          {#each group.ships as ship (ship.id)}
+            {@const design = designsById.get(ship.design_id)}
+            {@const isMoving = movingShipId === ship.id}
+            <div
+              class="ship-row fleet-member"
+              class:moving={isMoving}
+              class:selected={selectedShipId === ship.id}
+              class:dragging={shipDraggedId === ship.id}
+              draggable={ship.owner_id === $currentPlayerId}
+              ondragstart={ship.owner_id === $currentPlayerId ? () => handleShipDragStart(ship.id) : undefined}
+              ondragend={ship.owner_id === $currentPlayerId ? () => handleShipDragEnd() : undefined}
+            >
+              <div class="ship-info">
+                <span class="ship-name">
+                  {#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
+                </span>
+                <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
+              </div>
+              <div class="ship-hp">
+                HP: {ship.hp}/{ship.max_hp}
+              </div>
+              {#if ship.owner_id === $currentPlayerId}
+                <div class="ship-actions">
+                  {#if canMove(ship)}
+                    <button
+                      class="move-btn"
+                      class:active={isMoving}
+                      onclick={() => isMoving ? onmovecancel?.() : onmovestart?.(ship)}
+                      disabled={loading || (movingShipId !== null && !isMoving)}
+                      title={isMoving ? 'Cancel move order' : 'Order ship to move to a star'}
+                    >
+                      {isMoving ? 'Moving…' : 'Move'}
+                    </button>
+                  {/if}
+                  {#if canMove(ship) && atOpponentStar}
+                    <button
+                      class="retreat-btn"
+                      class:retreating={ship.is_retreating}
+                      onclick={() => toggleRetreat(ship)}
+                      disabled={loading || movingShipId !== null}
+                      title={ship.is_retreating ? 'Cancel retreat order' : 'Order ship to retreat in combat'}
+                    >
+                      {ship.is_retreating ? 'Retreating' : 'Retreat'}
+                    </button>
+                  {/if}
+                  {#if ship.dispatched_this_turn === 1}
+                    <button
+                      class="cancel-dispatch-btn"
+                      onclick={() => handleCancelDispatched(ship)}
+                      disabled={loading}
+                      title="Cancel this ship's dispatch (only available this turn)"
+                    >Cancel</button>
+                  {/if}
+                  <button
+                    class="leave-fleet-btn"
+                    onclick={() => handleLeaveFleet(ship)}
+                    disabled={loading}
+                    title="Remove this ship from the fleet"
+                  >Leave Fleet</button>
+                </div>
+              {/if}
+            </div>
+          {/each}
+        {/if}
+      </div>
+    {/each}
+    {#each shipsAtStarByFleet.soloShips as ship (ship.id)}
       {@const design = designsById.get(ship.design_id)}
       {@const isMoving = movingShipId === ship.id}
-      {@const fleetName = ship.fleet_id != null ? fleetsById.get(ship.fleet_id)?.name : null}
       <div
         class="ship-row"
         class:moving={isMoving}
@@ -364,7 +521,6 @@
         <div class="ship-info">
           <span class="ship-name">
             {#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
-            {#if fleetName}<span class="fleet-badge" title="Fleet: {fleetName}">[{fleetName}]</span>{/if}
           </span>
           <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
         </div>
@@ -652,6 +808,91 @@
     font-size: 0.65rem;
     color: #79c0ff;
     white-space: nowrap;
+  }
+
+  .fleet-group {
+    border-top: 1px solid #21262d;
+  }
+
+  .fleet-header {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.2rem;
+    font-size: 0.8rem;
+    color: #79c0ff;
+    cursor: pointer;
+    user-select: none;
+    border-radius: 3px;
+  }
+
+  .fleet-header:hover {
+    background: #0d1f38;
+  }
+
+  .fleet-header.collapsed {
+    padding-left: 0;
+  }
+
+  .fleet-meta {
+    margin-left: auto;
+    font-size: 0.7rem;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+
+  .fleet-move-btn {
+    background: #1f3d5a;
+    border: 1px solid #1f6feb;
+    border-radius: 3px;
+    color: #79c0ff;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.4rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .fleet-move-btn:hover:not(:disabled) {
+    background: #1f4f80;
+  }
+
+  .fleet-move-btn.active {
+    background: #1f6feb;
+    color: #ffffff;
+  }
+
+  .fleet-move-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .ship-row.fleet-member {
+    padding-left: 1.2rem;
+  }
+
+  .leave-fleet-btn {
+    background: transparent;
+    border: 1px solid #6e7681;
+    border-radius: 3px;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.4rem;
+    white-space: nowrap;
+  }
+
+  .leave-fleet-btn:hover:not(:disabled) {
+    background: #21262d;
+    color: #f85149;
+    border-color: #f85149;
+  }
+
+  .leave-fleet-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .ship-info {

@@ -35,6 +35,8 @@ import type {
   RemoveFromFleetResponse,
   InterceptRequest,
   InterceptResponse as InterceptApiResponse,
+  AssignToFleetRequest,
+  AssignToFleetResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -149,5 +151,9 @@ export const api = {
 
   intercept(data: InterceptRequest): Promise<InterceptApiResponse> {
     return post('/intercept', data);
+  },
+
+  assignToFleet(data: AssignToFleetRequest): Promise<AssignToFleetResponse> {
+    return post('/assign_to_fleet', data);
   },
 };

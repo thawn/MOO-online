@@ -22,6 +22,7 @@ import { combineShipsRoute } from './routes/combineShips.js';
 import { disbandFleetRoute } from './routes/disbandFleet.js';
 import { removeFromFleetRoute } from './routes/removeFromFleet.js';
 import { fleetRenameRoute } from './routes/fleetRename.js';
+import { assignToFleetRoute } from './routes/assignToFleet.js';
 import { interceptRoute } from './routes/intercept.js';
 
 const app = Fastify({ logger: true });
@@ -50,6 +51,7 @@ await app.register(combineShipsRoute);
 await app.register(disbandFleetRoute);
 await app.register(removeFromFleetRoute);
 await app.register(fleetRenameRoute);
+await app.register(assignToFleetRoute);
 await app.register(interceptRoute);
 
 // Health check

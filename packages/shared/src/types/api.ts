@@ -160,6 +160,17 @@ export interface FleetRenameResponse {
   message: string;
 }
 
+export interface AssignToFleetRequest {
+  currentPlayer: number;
+  ship_ids: number[];
+  fleet_id: number;
+}
+
+export interface AssignToFleetResponse {
+  message: string;
+  fleet_id: number;
+}
+
 // ---- Response types ----
 
 export interface StoreUserInputResponse {
