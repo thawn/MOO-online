@@ -135,6 +135,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let wasteHighlightCat = $state<TechCategory | null>(null);
   /** Currently selected battle for the BattleModal (from $battles). */
   let selectedBattle = $state<BattleResult | null>(null);
+  /** Track last seen battle count to detect new battles. */
+  let _lastBattlesLength = $state(0);
+
+  $effect(() => {
+    if ($battles.length > 0 && $battles.length !== _lastBattlesLength) {
+      _lastBattlesLength = $battles.length;
+      selectedBattle = $battles[0];
+    }
+  });
   /** Ship the user wants to use for interception. */
   let interceptingShipId = $state<number | null>(null);
   /** Target enemy ship to intercept. */
@@ -1385,7 +1394,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <BattleModal
       battle={selectedBattle}
       playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
-      onclose={() => selectedBattle = null}
+      onclose={async () => {
+        selectedBattle = null;
+        await api.clearBattles($currentPlayerId);
+        await gameStore.load($currentPlayerId);
+      }}
     />
   {/if}
 

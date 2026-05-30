@@ -156,4 +156,8 @@ export const api = {
   assignToFleet(data: AssignToFleetRequest): Promise<AssignToFleetResponse> {
     return post('/assign_to_fleet', data);
   },
+
+  clearBattles(currentPlayer: number): Promise<{ message: string }> {
+    return post('/clear_battles', { currentPlayer });
+  },
 };

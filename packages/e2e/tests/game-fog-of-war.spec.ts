@@ -7,7 +7,7 @@
 
 import { test } from './fixtures/api.js';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { apiBaseUrl, newGalaxy, seedTestGalaxy, nextTurn, getGameState, viteBaseUrl, waitForReady } from './fixtures/api.js';
+import { apiBaseUrl, newGalaxy, seedTestGalaxy, nextTurn, getGameState, viteBaseUrl, waitForReady, clearBattles } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE, P2_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
@@ -285,6 +285,9 @@ test.describe('Ship visibility — spotted and detected', () => {
       test.skip();
     }
 
+    // Clear any battles created by AI combat during turn loop so BattleModal won't block.
+    await clearBattles(request, 1);
+
     await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -338,6 +341,9 @@ test.describe('Ship visibility — spotted and detected', () => {
     if (!detectedTransit) {
       test.skip();
     }
+
+    // Clear any battles created by AI combat during turn loop so BattleModal won't block.
+    await clearBattles(request, 1);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);

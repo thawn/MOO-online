@@ -3,6 +3,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
+import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
@@ -480,6 +481,15 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const emptyFleetIds = await FleetsRepo.getEmptyFleetIds();
     for (const fid of emptyFleetIds) {
       await FleetsRepo.deleteById(fid);
+    }
+
+    // Persist battle results to DB so they survive page reload
+    if (allBattles.length > 0) {
+      const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+      const turnNumber = currentPlayerObj?.turn ?? 1;
+      for (const battle of allBattles) {
+        await BattleResultsRepo.insert(turnNumber, JSON.stringify(battle));
+      }
     }
 
     // Increment turn counter for all players

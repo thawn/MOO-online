@@ -290,6 +290,15 @@ CREATE TABLE IF NOT EXISTS fleets (
   name TEXT NOT NULL
 );
 
+-- ── Battle results (runtime) ───────────────────────────────────────────────────
+-- Battle results persist until explicitly cleared by the player viewing them.
+-- The json_blob column is portable across SQLite and MySQL (TEXT storage).
+CREATE TABLE IF NOT EXISTS battle_results (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  turn_number INT NOT NULL,
+  json_blob TEXT NOT NULL
+);
+
 -- ── Add detection columns to species and players ──────────────────────────────
 INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range, ftl_speed, max_ship_range) VALUES
   ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01, 0.0125, 0.1);

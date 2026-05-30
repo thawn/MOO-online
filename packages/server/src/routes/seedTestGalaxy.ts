@@ -38,6 +38,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       'ship_build_queue',
       'ships',
       'fleets',
+      'battle_results',
       'planets',
       'stars',
       'players',

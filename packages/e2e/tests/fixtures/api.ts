@@ -87,3 +87,8 @@ export async function seedWithTechs(
 export async function waitForReady(page: Page): Promise<void> {
   await expect(page.getByText('Loading...')).toBeHidden({ timeout: 20_000 });
 }
+
+/** Clear persisted battle results so BattleModal does not auto-open on page load. */
+export async function clearBattles(request: APIRequestContext, currentPlayer = 1): Promise<void> {
+  await request.post(`${apiBaseUrl()}/api/clear_battles`, { data: { currentPlayer } });
+}

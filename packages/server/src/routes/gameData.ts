@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { buildGameStateResponse } from './gameStateHelper.js';
+import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 
 export async function gameDataRoute(app: FastifyInstance) {
   app.post<{
@@ -14,7 +15,9 @@ export async function gameDataRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    const data = await buildGameStateResponse(currentPlayer);
+    const battleRows = await BattleResultsRepo.getAll();
+    const battles = battleRows.map((row) => JSON.parse(row.json_blob));
+    const data = await buildGameStateResponse(currentPlayer, [], battles);
     return reply.send(data);
   });
 }
