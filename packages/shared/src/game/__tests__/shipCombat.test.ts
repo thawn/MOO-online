@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { resolveCombat, resolveLocationCombat } from '../shipCombat.js';
+import { resolveCombat, resolveLocationCombat, resolveCombatDetailed } from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
@@ -85,6 +85,46 @@ describe('resolveCombat', () => {
     expect(result.rounds.length).toBeGreaterThan(0);
     expect(result.rounds[0].attackerDamage).toBe(4);
     expect(result.rounds[0].defenderDamage).toBe(4);
+  });
+});
+
+describe('resolveCombatDetailed', () => {
+  it('combat log labels attacker damage and defender damage correctly', () => {
+    // Attacker has weapons, defender does not — attacker should deal damage, defender should deal 0
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser'])]; // 4 attack
+    const defenders = [makeShip(2, 2, 100, [])]; // 0 attack
+
+    const result = resolveCombatDetailed(
+      attackers, defenders, TEST_COMPONENT_CONFIGS,
+      'Test Star', 1, null, deterministicRng,
+    );
+
+    expect(result.attackerOwnerId).toBe(1);
+    expect(result.defenderOwnerId).toBe(2);
+    expect(result.rounds.length).toBeGreaterThan(0);
+
+    const firstRound = result.rounds[0];
+    // Attacker (player 1) has weapons — should deal damage
+    expect(firstRound.attackerDamageDealt).toBeGreaterThan(0);
+    // Defender (player 2) has no weapons — should deal 0 damage
+    expect(firstRound.defenderDamageDealt).toBe(0);
+  });
+
+  it('both sides dealing damage are attributed to the correct side', () => {
+    // Attacker has 2 lasers (4 atk), defender has 1 laser (2 atk)
+    const attackers = [makeShip(1, 1, 200, ['weapon_laser', 'weapon_laser'])];
+    const defenders = [makeShip(2, 2, 200, ['weapon_laser'])];
+
+    const result = resolveCombatDetailed(
+      attackers, defenders, TEST_COMPONENT_CONFIGS,
+      'Test Star', 1, null, deterministicRng,
+    );
+
+    const firstRound = result.rounds[0];
+    expect(firstRound.attackerDamageDealt).toBe(4); // attacker power
+    expect(firstRound.defenderDamageDealt).toBe(2); // defender power
+    // Attacker should deal more damage than defender
+    expect(firstRound.attackerDamageDealt).toBeGreaterThan(firstRound.defenderDamageDealt);
   });
 });
 
