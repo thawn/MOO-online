@@ -903,6 +903,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
         <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
+        {#if $battles.length > 0}
+          <button class="battle-notification" onclick={() => selectedBattle = $battles[0]}>
+            Battle Report {#if $battles.length > 1}({$battles.length}){/if}
+          </button>
+        {/if}
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
@@ -1380,13 +1385,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       etaTurns={etaTurns}
       onclose={() => selectedEnemyShip = null}
     />
-  {/if}
-
-  <!-- Battle results notification -->
-  {#if $battles.length > 0}
-    <div class="battle-notification" onclick={() => selectedBattle = $battles[0]}>
-      Battle Report {#if $battles.length > 1}({$battles.length}){/if} — click to view
-    </div>
   {/if}
 
   <!-- Battle detail modal -->
@@ -1939,9 +1937,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   .battle-notification {
-    position: fixed;
-    bottom: 1rem;
-    right: 1rem;
     background: #1c1308;
     border: 1px solid #d29922;
     color: #d29922;
@@ -1950,7 +1945,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     cursor: pointer;
     font-size: 0.8rem;
     font-weight: 600;
-    z-index: 999;
     animation: fadeSlideUp 0.3s ease-out;
   }
 
