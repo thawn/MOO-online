@@ -1073,6 +1073,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             livePlanetSliders={livePlanetSliders}
             hullSizes={$gameConfig.hullSizes}
             shipComponents={$gameConfig.shipComponents}
+            fleets={$gameConfig.fleets}
             onmovestart={handleMoveStart}
             onmovecancel={handleMoveCancel}
             onInterceptStart={handleInterceptStart}

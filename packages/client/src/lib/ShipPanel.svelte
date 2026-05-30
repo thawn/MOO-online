@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent } from '@mooo/shared';
+  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent, Fleet } from '@mooo/shared';
   import { designHasFTL, computeShipCost } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from '../api/client.js';
@@ -21,6 +21,7 @@
     livePlanetSliders = {},
     hullSizes = [],
     shipComponents = [],
+    fleets = [],
     onmovestart,
     onmovecancel,
     warnShipWaste,
@@ -31,35 +32,21 @@
     designs: ShipDesign[];
     currentPlayer: number;
     starId: number;
-    /** All stars, used to show transit destination name. */
     stars?: Star[];
-    /** Planets in the current star system, used to determine if the star is opponent-owned. */
     starPlanets?: PlanetWithStats[];
-    /** Player-owned planets at this star, for production queue. */
     ownedStarPlanets?: PlanetWithStats[];
-    /** Build queues keyed by star_id string. */
     shipBuildQueues?: Record<string, ShipBuildQueueItem[]>;
-    /** ID of ship currently being ordered to move (null = no move mode). */
     movingShipId?: number | null;
-    /** ID of ship to highlight (from map click); null = none. */
-    selectedShipId?: number | null;
-    /** Current player data — used to check capability flags. */
     player?: Player | null;
-    /** Live slider state per planet id (updated immediately on slider drag, before server persist). */
+    selectedShipId?: number | null;
     livePlanetSliders?: Record<number, Record<SliderKey, number>>;
-    /** Hull size configs loaded from DB. */
     hullSizes?: ShipHullSize[];
-    /** Component configs loaded from DB. */
     shipComponents?: ShipComponent[];
-    /** Called when the player clicks "Move" on a ship — passes the ship. */
+    fleets?: Fleet[];
     onmovestart?: (ship: Ship) => void;
-    /** Called when the player clicks "Cancel" to abort move selection. */
     onmovecancel?: () => void;
-    /** Whether to highlight ship production waste for this star. */
     warnShipWaste?: boolean;
-    /** Called when the user clicks Intercept on a ship. */
     onInterceptStart?: (shipId: number) => void;
-    /** Called after a ship build is queued or queue item is removed. */
     onbuildcomplete?: () => void;
   } = $props();
 
@@ -247,6 +234,45 @@
     dragOverItemId = null;
   }
 
+  // ── Ship drag-and-drop (for fleet combination) ──
+  let shipDraggedId = $state<number | null>(null);
+  let shipDragOverId = $state<number | null>(null);
+
+  /** Map of fleet_id -> fleet name for badge display. */
+  const fleetsById = $derived(new Map(fleets.map((f) => [f.id, f])));
+
+  function handleShipDragStart(shipId: number) {
+    shipDraggedId = shipId;
+  }
+
+  function handleShipDragOver(e: DragEvent) {
+    e.preventDefault();
+  }
+
+  async function handleShipCombine(targetShip: Ship) {
+    shipDragOverId = null;
+    if (shipDraggedId === null || shipDraggedId === targetShip.id) {
+      shipDraggedId = null;
+      return;
+    }
+    loading = true;
+    error = '';
+    try {
+      await api.combineShips({ currentPlayer, ship_ids: [shipDraggedId, targetShip.id] });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+      shipDraggedId = null;
+    }
+  }
+
+  function handleShipDragEnd() {
+    shipDraggedId = null;
+    shipDragOverId = null;
+  }
+
   /** Build queue for this star system (combined across all owned planets). */
   const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
 
@@ -321,9 +347,25 @@
     {#each shipsAtStar as ship (ship.id)}
       {@const design = designsById.get(ship.design_id)}
       {@const isMoving = movingShipId === ship.id}
-      <div class="ship-row" class:moving={isMoving} class:selected={selectedShipId === ship.id}>
+      {@const fleetName = ship.fleet_id != null ? fleetsById.get(ship.fleet_id)?.name : null}
+      <div
+        class="ship-row"
+        class:moving={isMoving}
+        class:selected={selectedShipId === ship.id}
+        class:dragging={shipDraggedId === ship.id}
+        class:drag-over={shipDragOverId === ship.id}
+        draggable={ship.owner_id === $currentPlayerId}
+        ondragstart={ship.owner_id === $currentPlayerId ? () => handleShipDragStart(ship.id) : undefined}
+        ondragover={ship.owner_id === $currentPlayerId ? (e: DragEvent) => { handleShipDragOver(e); shipDragOverId = ship.id; } : undefined}
+        ondragleave={ship.owner_id === $currentPlayerId ? () => { shipDragOverId = null; } : undefined}
+        ondrop={ship.owner_id === $currentPlayerId ? () => handleShipCombine(ship) : undefined}
+        ondragend={ship.owner_id === $currentPlayerId ? () => handleShipDragEnd() : undefined}
+      >
         <div class="ship-info">
-          <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}</span>
+          <span class="ship-name">
+            {#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
+            {#if fleetName}<span class="fleet-badge" title="Fleet: {fleetName}">[{fleetName}]</span>{/if}
+          </span>
           <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
         </div>
         <div class="ship-hp">
@@ -588,6 +630,28 @@
     padding-left: 0.3rem;
     margin: 0 -0.3rem;
     outline: 1px solid #00ffcc44;
+  }
+
+  .ship-row.dragging {
+    opacity: 0.4;
+  }
+
+  .ship-row.drag-over {
+    outline: 2px solid #1f6feb;
+    outline-offset: -2px;
+    border-radius: 3px;
+  }
+
+  .fleet-badge {
+    display: inline-block;
+    margin-left: 0.4rem;
+    padding: 0.05rem 0.3rem;
+    background: #1a1a3a;
+    border: 1px solid #3d3d8f;
+    border-radius: 3px;
+    font-size: 0.65rem;
+    color: #79c0ff;
+    white-space: nowrap;
   }
 
   .ship-info {
