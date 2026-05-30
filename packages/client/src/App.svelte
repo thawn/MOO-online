@@ -94,8 +94,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedShipId = $state<number | null>(null);
   /** Enemy ship selected for detail modal; null = modal closed. */
   let selectedEnemyShip = $state<Ship | null>(null);
-  /** Ship-picker context menu: list of ships + pixel position, or null when hidden. */
-  let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(null);
+  /** Entry for the ship-picker context menu — either a solo ship or a fleet group. */
+  interface ShipMenuEntry {
+    id: number;
+    name: string;
+    design_id: number;
+    isFleet: boolean;
+    fleetShips?: Ship[];
+  }
+  /** Ship-picker context menu: list of entries + pixel position, or null when hidden. */
+  let shipPickerMenu = $state<{ ships: ShipMenuEntry[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
   let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
   /** Reference to the sidebar `<aside>` element for scroll management. */
@@ -386,17 +394,62 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   /**
-   * Handle right-click on ships at a star.
-   * If only 1 ship: enter move mode directly.
-   * If multiple: show a picker menu at the pointer position.
-   */
+    * Handle right-click on ships at a star.
+    * Groups ships by fleet — ships in a fleet appear as a single group entry.
+    * Solo ships appear individually. If only one fleet: move it directly.
+    * If only one solo ship: move directly.
+    * Otherwise: show picker menu.
+    */
   function handleRightClickShips(ships: Ship[], clientX: number, clientY: number) {
     if (ships.length === 1) {
-      // Single ship: enter move mode directly
       handleMoveStart(ships[0]);
     } else if (ships.length > 1) {
-      // Multiple ships: show picker menu at pointer
-      shipPickerMenu = { ships, x: clientX, y: clientY };
+      // Group by fleet_id. Access via the fleetsById map using shipsByFleet grouping.
+      const fleetMap = new Map<number, Ship[]>();
+      const soloShips: Ship[] = [];
+      for (const s of ships) {
+        // fleet_id is available via the ShipsRow base
+        const fid = (s as any).fleet_id;
+        if (fid != null) {
+          if (!fleetMap.has(fid)) fleetMap.set(fid, []);
+          fleetMap.get(fid)!.push(s);
+        } else {
+          soloShips.push(s);
+        }
+      }
+
+      // Build menu entries: fleet groups + solo ships
+      const menuEntries: ShipMenuEntry[] = [];
+      for (const [fleetId, group] of fleetMap) {
+        const fleetName = $gameConfig.fleets?.find((f: { id: number }) => f.id === fleetId)?.name ?? `Fleet ${fleetId}`;
+        menuEntries.push({
+          id: fleetId,
+          name: `${fleetName} (${group.length} ship${group.length > 1 ? 's' : ''})`,
+          design_id: group[0].design_id,
+          isFleet: true,
+          fleetShips: group,
+        });
+      }
+      for (const s of soloShips) {
+        menuEntries.push({
+          id: s.id,
+          name: s.name,
+          design_id: s.design_id,
+          isFleet: false,
+        });
+      }
+
+      if (menuEntries.length === 1) {
+        const entry = menuEntries[0];
+        if (entry.isFleet && entry.fleetShips) {
+          handleMoveStart(entry.fleetShips[0]);
+        } else {
+          const ship = ships.find((s) => s.id === entry.id);
+          if (ship) handleMoveStart(ship);
+        }
+      } else if (menuEntries.length > 1) {
+        shipPickerMenu = { ships: menuEntries, x: clientX, y: clientY };
+      }
     }
   }
 
@@ -1206,16 +1259,22 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         onclick={(event) => event.stopPropagation()}
         onkeydown={(event) => event.stopPropagation()}
       >
-        {#each shipPickerMenu.ships as ship}
+        {#each shipPickerMenu.ships as entry}
           <button
             class="ship-menu-item"
+            class:fleet-entry={entry.isFleet}
             onclick={() => {
-              handleMoveStart(ship);
+              if (entry.isFleet && entry.fleetShips) {
+                handleMoveStart(entry.fleetShips[0]);
+              } else {
+                const ship = $ownShips.find((s: Ship) => s.id === entry.id);
+                if (ship) handleMoveStart(ship);
+              }
               shipPickerMenu = null;
             }}
-            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: #21262d; border: 1px solid #30363d; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
+            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
           >
-            <strong>#{ship.id}</strong> — {ship.design?.name ?? `Design #${ship.design_id}`}
+            {entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
           </button>
         {/each}
       </div>

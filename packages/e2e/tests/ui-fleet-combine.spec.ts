@@ -296,3 +296,65 @@ test.describe('UI: Fleet movement', () => {
     expect(stillAtStar.length).toBe(0);
   });
 });
+
+test.describe('UI: Right-click ship context menu with fleets', () => {
+  test('right-click ship diamond shows fleet and solo ships, not individual fleet members', async ({ page, request }) => {
+    // Create fleet via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Right-click the ship diamond indicator at P1 homestar
+    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
+    });
+
+    // Wait for ship picker menu to appear
+    await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
+
+    const menuItems = page.locator('.ship-menu-item');
+    const count = await menuItems.count();
+
+    // Should show 2 entries: 1 fleet group + 1 solo ship (not 3 individual ships)
+    expect(count).toBe(2);
+  });
+
+  test('right-click fleet menu entry enters move mode for entire fleet', async ({ page, request }) => {
+    // Create fleet via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Right-click the ship diamond indicator
+    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
+    });
+
+    // Wait for menu
+    await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
+
+    // Click the fleet menu item (first item should be the fleet)
+    await page.locator('.ship-menu-item').first().click();
+
+    // Move prompt should appear
+    await expect(page.locator('.move-prompt')).toBeVisible();
+  });
+});
