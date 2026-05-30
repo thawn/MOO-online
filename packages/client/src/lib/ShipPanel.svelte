@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent, Fleet } from '@mooo/shared';
-  import { designHasFTL, computeShipCost } from '@mooo/shared';
+  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
   import InlineRename from './InlineRename.svelte';
+  import ShipRow from './ShipRow.svelte';
 
   let {
     ships,
@@ -138,7 +139,7 @@
 
   /** Whether all ships in the fleet can move to another star (every ship has FTL drive). */
   function canFleetMove(ships: Ship[]): boolean {
-    return ships.length > 0 && ships.every((s) => canMove(s));
+    return canAllShipsMove(ships, canMove);
   }
 
   /**
@@ -243,16 +244,8 @@
   let shipDraggedId = $state<number | null>(null);
   let shipDragOverId = $state<number | null>(null);
 
-  /** Map of fleet_id -> fleet for display. */
-  const fleetsById = $derived(new Map(fleets.map((f) => [f.id, f])));
-
   /** Ships at star grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
-  const shipsAtStarByFleet = $derived({
-    fleets: fleetsById.entries()
-      .map(([fleetId, fleet]) => ({ fleet, ships: shipsAtStar.filter((s) => s.fleet_id === fleetId) }))
-      .filter((group) => group.ships.length > 0),
-    soloShips: shipsAtStar.filter((s) => s.fleet_id == null),
-  });
+  const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStar, fleets));
 
   let expandedFleetIds = $state(new Set<number>());
 
@@ -437,131 +430,50 @@
         </div>
         {#if isExpanded}
           {#each group.ships as ship (ship.id)}
-            {@const design = designsById.get(ship.design_id)}
-            {@const isMoving = movingShipId === ship.id}
-            <div
-              class="ship-row fleet-member"
-              class:moving={isMoving}
-              class:selected={selectedShipId === ship.id}
-              class:dragging={shipDraggedId === ship.id}
-              draggable={ship.owner_id === $currentPlayerId}
-              ondragstart={ship.owner_id === $currentPlayerId ? () => handleShipDragStart(ship.id) : undefined}
-              ondragend={ship.owner_id === $currentPlayerId ? () => handleShipDragEnd() : undefined}
-            >
-              <div class="ship-info">
-                <span class="ship-name">
-                  {#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
-                </span>
-                <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
-              </div>
-              <div class="ship-hp">
-                HP: {ship.hp}/{ship.max_hp}
-              </div>
-              {#if ship.owner_id === $currentPlayerId}
-                <div class="ship-actions">
-                  {#if canMove(ship)}
-                    <button
-                      class="move-btn"
-                      class:active={isMoving}
-                      onclick={() => isMoving ? onmovecancel?.() : onmovestart?.(ship)}
-                      disabled={loading || (movingShipId !== null && !isMoving)}
-                      title={isMoving ? 'Cancel move order' : 'Order ship to move to a star'}
-                    >
-                      {isMoving ? 'Moving…' : 'Move'}
-                    </button>
-                  {/if}
-                  {#if canMove(ship) && atOpponentStar}
-                    <button
-                      class="retreat-btn"
-                      class:retreating={ship.is_retreating}
-                      onclick={() => toggleRetreat(ship)}
-                      disabled={loading || movingShipId !== null}
-                      title={ship.is_retreating ? 'Cancel retreat order' : 'Order ship to retreat in combat'}
-                    >
-                      {ship.is_retreating ? 'Retreating' : 'Retreat'}
-                    </button>
-                  {/if}
-                  {#if ship.dispatched_this_turn === 1}
-                    <button
-                      class="cancel-dispatch-btn"
-                      onclick={() => handleCancelDispatched(ship)}
-                      disabled={loading}
-                      title="Cancel this ship's dispatch (only available this turn)"
-                    >Cancel</button>
-                  {/if}
-                  <button
-                    class="leave-fleet-btn"
-                    onclick={() => handleLeaveFleet(ship)}
-                    disabled={loading}
-                    title="Remove this ship from the fleet"
-                  >Leave Fleet</button>
-                </div>
-              {/if}
-            </div>
+            <ShipRow
+              {ship}
+              design={designsById.get(ship.design_id)}
+              currentPlayerId={$currentPlayerId}
+              {canMove}
+              {atOpponentStar}
+              {loading}
+              {movingShipId}
+              {selectedShipId}
+              isFleetMember={true}
+              {shipDraggedId}
+              {shipDragOverId}
+              handleMoveStart={onmovestart!}
+              handleMoveCancel={onmovecancel!}
+              handleToggleRetreat={toggleRetreat}
+              handleCancelDispatched={handleCancelDispatched}
+              handleLeaveFleet={handleLeaveFleet}
+            />
           {/each}
         {/if}
       </div>
     {/each}
     {#each shipsAtStarByFleet.soloShips as ship (ship.id)}
-      {@const design = designsById.get(ship.design_id)}
-      {@const isMoving = movingShipId === ship.id}
-      <div
-        class="ship-row"
-        class:moving={isMoving}
-        class:selected={selectedShipId === ship.id}
-        class:dragging={shipDraggedId === ship.id}
-        class:drag-over={shipDragOverId === ship.id}
-        draggable={ship.owner_id === $currentPlayerId}
-        ondragstart={ship.owner_id === $currentPlayerId ? () => handleShipDragStart(ship.id) : undefined}
-        ondragover={ship.owner_id === $currentPlayerId ? (e: DragEvent) => { handleShipDragOver(e); shipDragOverId = ship.id; } : undefined}
-        ondragleave={ship.owner_id === $currentPlayerId ? () => { shipDragOverId = null; } : undefined}
-        ondrop={ship.owner_id === $currentPlayerId ? () => handleShipCombine(ship) : undefined}
-        ondragend={ship.owner_id === $currentPlayerId ? () => handleShipDragEnd() : undefined}
-      >
-        <div class="ship-info">
-          <span class="ship-name">
-            {#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
-          </span>
-          <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
-        </div>
-        <div class="ship-hp">
-          HP: {ship.hp}/{ship.max_hp}
-        </div>
-        {#if ship.owner_id === $currentPlayerId}
-          <div class="ship-actions">
-            {#if canMove(ship)}
-              <button
-                class="move-btn"
-                class:active={isMoving}
-                onclick={() => isMoving ? onmovecancel?.() : onmovestart?.(ship)}
-                disabled={loading || (movingShipId !== null && !isMoving)}
-                title={isMoving ? 'Cancel move order' : 'Order ship to move to a star'}
-              >
-                {isMoving ? 'Moving…' : 'Move'}
-              </button>
-            {/if}
-            {#if canMove(ship) && atOpponentStar}
-              <button
-                class="retreat-btn"
-                class:retreating={ship.is_retreating}
-                onclick={() => toggleRetreat(ship)}
-                disabled={loading || movingShipId !== null}
-                title={ship.is_retreating ? 'Cancel retreat order' : 'Order ship to retreat in combat'}
-              >
-                {ship.is_retreating ? 'Retreating' : 'Retreat'}
-              </button>
-            {/if}
-            {#if ship.dispatched_this_turn === 1}
-              <button
-                class="cancel-dispatch-btn"
-                onclick={() => handleCancelDispatched(ship)}
-                disabled={loading}
-                title="Cancel this ship's dispatch (only available this turn)"
-              >Cancel</button>
-            {/if}
-          </div>
-        {/if}
-      </div>
+      <ShipRow
+        {ship}
+        design={designsById.get(ship.design_id)}
+        currentPlayerId={$currentPlayerId}
+        {canMove}
+        {atOpponentStar}
+        {loading}
+        {movingShipId}
+        {selectedShipId}
+        {shipDraggedId}
+        {shipDragOverId}
+        handleMoveStart={onmovestart!}
+        handleMoveCancel={onmovecancel!}
+        handleToggleRetreat={toggleRetreat}
+        handleCancelDispatched={handleCancelDispatched}
+        handleShipDragStart={() => { handleShipDragStart(ship.id) }}
+        handleShipDragOver={handleShipDragOver}
+        handleShipDragLeave={() => { shipDragOverId = null }}
+        handleShipDrop={() => handleShipCombine(ship)}
+        handleShipDragEnd={handleShipDragEnd}
+      />
     {/each}
     {#if shipsInTransit.length > 0}
       <div class="transit-section">

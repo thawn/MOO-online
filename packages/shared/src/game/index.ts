@@ -15,3 +15,4 @@ export * from './resolveTechEffects.js';
 export * from './techCompletion.js';
 export * from './resourceWaste.js';
 export * from './fleet.js';
+export * from './shipGrouping.js';

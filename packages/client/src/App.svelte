@@ -22,6 +22,7 @@
     turn,
     detectedShips,
     spottedShips,
+    fleets,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
@@ -39,9 +40,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
   import ShipDesignModal from './lib/ShipDesignModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
-  import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns } from '@mooo/shared';
-  import type { WasteWarning } from '@mooo/shared';
+  import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic, Fleet } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries } from '@mooo/shared';
+  import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -94,14 +95,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedShipId = $state<number | null>(null);
   /** Enemy ship selected for detail modal; null = modal closed. */
   let selectedEnemyShip = $state<Ship | null>(null);
-  /** Entry for the ship-picker context menu — either a solo ship or a fleet group. */
-  interface ShipMenuEntry {
-    id: number;
-    name: string;
-    design_id: number;
-    isFleet: boolean;
-    fleetShips?: Ship[];
-  }
   /** Ship-picker context menu: list of entries + pixel position, or null when hidden. */
   let shipPickerMenu = $state<{ ships: ShipMenuEntry[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
@@ -404,40 +397,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     if (ships.length === 1) {
       handleMoveStart(ships[0]);
     } else if (ships.length > 1) {
-      // Group by fleet_id. Access via the fleetsById map using shipsByFleet grouping.
-      const fleetMap = new Map<number, Ship[]>();
-      const soloShips: Ship[] = [];
-      for (const s of ships) {
-        // fleet_id is available via the ShipsRow base
-        const fid = (s as any).fleet_id;
-        if (fid != null) {
-          if (!fleetMap.has(fid)) fleetMap.set(fid, []);
-          fleetMap.get(fid)!.push(s);
-        } else {
-          soloShips.push(s);
-        }
-      }
-
-      // Build menu entries: fleet groups + solo ships
-      const menuEntries: ShipMenuEntry[] = [];
-      for (const [fleetId, group] of fleetMap) {
-        const fleetName = $gameConfig.fleets?.find((f: { id: number }) => f.id === fleetId)?.name ?? `Fleet ${fleetId}`;
-        menuEntries.push({
-          id: fleetId,
-          name: `${fleetName} (${group.length} ship${group.length > 1 ? 's' : ''})`,
-          design_id: group[0].design_id,
-          isFleet: true,
-          fleetShips: group,
-        });
-      }
-      for (const s of soloShips) {
-        menuEntries.push({
-          id: s.id,
-          name: s.name,
-          design_id: s.design_id,
-          isFleet: false,
-        });
-      }
+      const menuEntries = buildShipMenuEntries(ships, $fleets ?? []);
 
       if (menuEntries.length === 1) {
         const entry = menuEntries[0];
@@ -1126,7 +1086,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             livePlanetSliders={livePlanetSliders}
             hullSizes={$gameConfig.hullSizes}
             shipComponents={$gameConfig.shipComponents}
-            fleets={$gameConfig.fleets}
+            fleets={$fleets}
             onmovestart={handleMoveStart}
             onmovecancel={handleMoveCancel}
             onInterceptStart={handleInterceptStart}
