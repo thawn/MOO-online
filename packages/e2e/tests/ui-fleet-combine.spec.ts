@@ -230,6 +230,84 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
   });
 });
 
+test.describe('UI: Drag highlight', () => {
+  test('fleet header gets blue outline when a solo ship is dragged over it', async ({ page, request }) => {
+    // Create a fleet via API so there is a fleet header to drag onto
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const soloRow = page.locator('.ship-row:not(.transit):not(.fleet-member)').first();
+    const fleetHeader = page.locator('.fleet-header').first();
+
+    // Start dragging the solo ship
+    await soloRow.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+
+    // Dragover the fleet header — should apply ship-drag-over class
+    await fleetHeader.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
+    });
+
+    await expect(fleetHeader).toHaveClass(/ship-drag-over/);
+
+    // Dragleave removes the highlight
+    await fleetHeader.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
+    });
+
+    await expect(fleetHeader).not.toHaveClass(/ship-drag-over/);
+  });
+
+  test('solo ship target gets blue outline when another solo ship is dragged over it', async ({ page }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    await expect(soloRows).toHaveCount(3);
+
+    const sourceRow = soloRows.nth(0);
+    const targetRow = soloRows.nth(1);
+
+    // Start dragging
+    await sourceRow.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+
+    // Dragover the target ship
+    await targetRow.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
+    });
+
+    await expect(targetRow).toHaveClass(/drag-over/);
+
+    // Dragleave removes the highlight
+    await targetRow.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
+    });
+
+    await expect(targetRow).not.toHaveClass(/drag-over/);
+  });
+});
+
 test.describe('UI: Fleet movement', () => {
   test('fleet header shows Move button for fleet movement', async ({ page, request }) => {
     // Create fleet via API

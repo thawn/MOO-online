@@ -394,6 +394,7 @@
         <div
           class="fleet-header"
           class:collapsed={!isExpanded}
+          class:ship-drag-over={shipDragOverId === group.fleet.id}
           onclick={() => toggleFleetExpanded(group.fleet.id)}
           ondragover={(e: DragEvent) => { handleShipDragOver(e); shipDragOverId = group.fleet.id; }}
           ondragleave={() => { shipDragOverId = null; }}
@@ -469,7 +470,7 @@
         handleToggleRetreat={toggleRetreat}
         handleCancelDispatched={handleCancelDispatched}
         handleShipDragStart={() => { handleShipDragStart(ship.id) }}
-        handleShipDragOver={handleShipDragOver}
+        handleShipDragOver={(e) => { handleShipDragOver(e); shipDragOverId = ship.id; }}
         handleShipDragLeave={() => { shipDragOverId = null }}
         handleShipDrop={() => handleShipCombine(ship)}
         handleShipDragEnd={handleShipDragEnd}
@@ -710,6 +711,12 @@
 
   .fleet-header.collapsed {
     padding-left: 0;
+  }
+
+  .fleet-header.ship-drag-over {
+    outline: 2px solid #1f6feb;
+    outline-offset: -2px;
+    border-radius: 3px;
   }
 
   .fleet-meta {
