@@ -24,6 +24,8 @@
     onmovestart,
     onmovecancel,
     warnShipWaste,
+    onbuildcomplete,
+    onInterceptStart,
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -57,6 +59,8 @@
     warnShipWaste?: boolean;
     /** Called when the user clicks Intercept on a ship. */
     onInterceptStart?: (shipId: number) => void;
+    /** Called after a ship build is queued or queue item is removed. */
+    onbuildcomplete?: () => void;
   } = $props();
 
   /** True when the player has the redirect research technology. */
@@ -165,6 +169,7 @@
         design_id: selectedDesignId,
       });
       await gameStore.load(currentPlayer);
+      onbuildcomplete?.();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -179,6 +184,7 @@
     try {
       await api.removeBuildQueueItem({ currentPlayer, queue_item_id: itemId });
       await gameStore.load(currentPlayer);
+      onbuildcomplete?.();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -228,6 +234,7 @@
         ordered_ids: reordered.map((i) => i.id),
       });
       await gameStore.load(currentPlayer);
+      onbuildcomplete?.();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {

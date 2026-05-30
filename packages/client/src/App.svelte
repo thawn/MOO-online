@@ -521,7 +521,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   function dismissWasteModal(navigate: boolean) {
     wasteModalOpen = false;
     const first = wasteWarnings[0];
-    wasteWarnings = [];
     if (!navigate) {
       wasteHighlightCat = null;
       return;
@@ -831,9 +830,38 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     return warn?.sliderKey ?? null;
   }
 
-  function getShipWasteForStar(starId: number | null): boolean {
-    if (starId === null) return false;
-    return wasteWarnings.some((w) => w.starId === starId && (w.type === 'ship-no-queue' || w.type === 'ship-excess'));
+   /** Whether the currently selected star has ship production waste warnings. */
+  const shipWaste = $derived(new Map(wasteWarnings.filter(w => w.starId != null && (w.type === 'ship-no-queue' || w.type === 'ship-excess')).map(w => [w.starId!, true])));
+
+  /** Re-run waste detection after a build-queue mutation (build, remove, reorder). */
+  function refreshWasteWarnings() {
+    if (!$currentPlayerData) return;
+    const studiedTechs = $researchState.visibleTechs.filter(
+      (t) => $researchState.researchedTechIds.includes(t.id),
+    );
+    const techBonusesR = computeTechBonuses(studiedTechs);
+    const effectivePlanets = (planet: (typeof $ownedPlanets)[0]) =>
+      livePlanetSliders[planet.id]
+        ? { ...planet, ...livePlanetSliders[planet.id] }
+        : planet;
+    const newWarnings = detectResourceWaste({
+      planets: $ownedPlanets.map(effectivePlanets),
+      player: $currentPlayerData,
+      planetSpecials: $gameConfig.planetSpecials,
+      buildQueues: $gameConfig.shipBuildQueues,
+      research: $researchState,
+      techBonuses: techBonusesR,
+      hullSizes: $gameConfig.hullSizes,
+      shipComponents: $gameConfig.shipComponents,
+    });
+
+    // Replace all warnings with fresh detection. Previously dismissed
+    // warnings will naturally re-appear if they're still valid — user
+    // dismisses are only meaningful within the current turn's modal context.
+    wasteWarnings = newWarnings;
+    if (newWarnings.length === 0) {
+      wasteModalOpen = false;
+    }
   }
 </script>
 
@@ -1048,7 +1076,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             onmovestart={handleMoveStart}
             onmovecancel={handleMoveCancel}
             onInterceptStart={handleInterceptStart}
-            warnShipWaste={getShipWasteForStar(sidebarStar)}
+            warnShipWaste={sidebarStar ? shipWaste.get(sidebarStar) ?? false : false}
+            onbuildcomplete={refreshWasteWarnings}
           />
         {:else if sidebarStar !== null}
           {#if exploredStarIds.has(sidebarStar)}
