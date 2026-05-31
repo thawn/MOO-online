@@ -737,6 +737,17 @@ import {
             onclick={(e) => { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); }}
             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); } }}
             oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsHere, e.clientX, e.clientY); }}
+            onmouseenter={(e) => {
+              clearTimeout(tooltipTimeout ?? undefined);
+              tooltipTimeout = setTimeout(() => {
+                tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: allShipsHere.map(s => `${s.name} (${s.hull_size})`).join(', ') };
+              }, 300);
+            }}
+            onmouseleave={() => {
+              clearTimeout(tooltipTimeout ?? undefined);
+              tooltipTimeout = null;
+              tooltipTarget = null;
+            }}
           />
           {#if ownCount > 1}
             <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>
@@ -806,6 +817,17 @@ import {
           aria-label="Select transit ship {ship.name}"
           onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
+          onmouseenter={(e) => {
+            clearTimeout(tooltipTimeout ?? undefined);
+            tooltipTimeout = setTimeout(() => {
+              tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: `${ship.name} (${ship.hull_size})` };
+            }, 300);
+          }}
+          onmouseleave={() => {
+            clearTimeout(tooltipTimeout ?? undefined);
+            tooltipTimeout = null;
+            tooltipTarget = null;
+          }}
         />
       {/if}
     {/each}
