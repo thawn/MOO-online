@@ -740,7 +740,7 @@ import {
             onmouseenter={(e) => {
               clearTimeout(tooltipTimeout ?? undefined);
               tooltipTimeout = setTimeout(() => {
-                tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: allShipsHere.map(s => `${s.name} (${s.hull_size})`).join(', ') };
+                tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: allShipsHere.map(s => s.name).join(', ') };
               }, 300);
             }}
             onmouseleave={() => {
@@ -820,7 +820,7 @@ import {
           onmouseenter={(e) => {
             clearTimeout(tooltipTimeout ?? undefined);
             tooltipTimeout = setTimeout(() => {
-              tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: `${ship.name} (${ship.hull_size})` };
+              tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: `${ship.name}` };
             }, 300);
           }}
           onmouseleave={() => {
