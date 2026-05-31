@@ -1381,7 +1381,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       ship={enemyShip}
       ownerName={enemyOpponent?.name ?? 'Unknown'}
       ownerColor={enemyOpponent?.color ?? '#888888'}
-      starName={$stars.find((s) => s.id === enemyShip.location_id)?.name}
+      starName={enemyShip.location_type === 'transit' && enemyShip.dest_star_id != null
+        ? $stars.find((s) => s.id === enemyShip.dest_star_id)?.name
+        : $stars.find((s) => s.id === enemyShip.location_id)?.name}
       etaTurns={etaTurns}
       onclose={() => selectedEnemyShip = null}
     />
