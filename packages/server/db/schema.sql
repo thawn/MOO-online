@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS players (
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
   empire_focus TEXT NOT NULL DEFAULT 'shipResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0,
+  can_intercept INTEGER NOT NULL DEFAULT 0,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
   terraform_level INT NOT NULL DEFAULT 0,
   research_points DOUBLE NOT NULL DEFAULT 0,
@@ -289,6 +290,16 @@ CREATE TABLE IF NOT EXISTS fleets (
   name TEXT NOT NULL
 );
 
+-- ── Battle results (runtime) ───────────────────────────────────────────────────
+-- Battle results persist until explicitly cleared by the player viewing them.
+-- The json_blob column is portable across SQLite and MySQL (TEXT storage).
+CREATE TABLE IF NOT EXISTS battle_results (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  turn_number INT NOT NULL,
+  owner_id INT NOT NULL DEFAULT 0,
+  json_blob TEXT NOT NULL
+);
+
 -- ── Add detection columns to species and players ──────────────────────────────
 INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, industry_cost, additional_pop_cost, waste_cost, defense_cost, planet_size, planet_special, planet_start_pop, planet_start_industry, detection_range, ship_detection_range, ftl_speed, max_ship_range) VALUES
   ('Human', 'Good diplomats.', 'Earth', 'terran', 1, 1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20, 0.05, 0.01, 0.0125, 0.1);
@@ -516,6 +527,10 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (60, 'Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 3, 100, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
   (61, 'Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 4, 200, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
 
+-- FTL interception tech
+INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  (62, 'FTL Interception', 'Intercept enemy ships during FTL transit.', 'propulsion', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
+
 -- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (9,  1),  (15, 9),
@@ -529,7 +544,7 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (33, 8), (33, 24),  (34, 33), (34, 25), (35, 34), (35, 26), (36, 35), (36, 27), (37, 36), (37, 28), (38, 37), (38, 29), (39, 38), (39, 30), (40, 39), (40, 31), (41, 40), (41, 32), -- FTL speed techs require the previous level as well as the respective fuel tank level
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
   (12, 4), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
-  (59, 58), (60, 59), (61, 60);
+  (59, 58), (60, 59), (61, 60), (62, 19), (62, 13);
 
 
 -- New ship components gated behind tech

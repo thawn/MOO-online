@@ -13,6 +13,7 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import type { Star } from '@mooo/shared';
 import {
   randInt,
@@ -156,6 +157,7 @@ export async function generateGalaxy(
   await ExploredStarsRepo.deleteAll();
   await PlayerTechsRepo.deleteAll();
   await PlayerResearchAllocationRepo.deleteAll();
+  await BattleResultsRepo.deleteAll();
   await StarsRepo.deleteAll();
   await PlanetsRepo.deleteAll();
   await PlayersRepo.deleteAll();
@@ -166,6 +168,7 @@ export async function generateGalaxy(
   await resetAutoIncrement('ship_build_queue');
   await resetAutoIncrement('players');
   await resetAutoIncrement('ship_designs');
+  await resetAutoIncrement('battle_results');
   if ('checkpoint' in pool) pool.checkpoint();
   const insertedStars = await StarsRepo.insertMany(starsToInsert);
 

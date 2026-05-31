@@ -22,6 +22,9 @@ import { combineShipsRoute } from './routes/combineShips.js';
 import { disbandFleetRoute } from './routes/disbandFleet.js';
 import { removeFromFleetRoute } from './routes/removeFromFleet.js';
 import { fleetRenameRoute } from './routes/fleetRename.js';
+import { assignToFleetRoute } from './routes/assignToFleet.js';
+import { interceptRoute } from './routes/intercept.js';
+import { clearBattlesRoute } from './routes/clearBattles.js';
 
 const app = Fastify({ logger: true });
 
@@ -49,6 +52,9 @@ await app.register(combineShipsRoute);
 await app.register(disbandFleetRoute);
 await app.register(removeFromFleetRoute);
 await app.register(fleetRenameRoute);
+await app.register(assignToFleetRoute);
+await app.register(interceptRoute);
+await app.register(clearBattlesRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

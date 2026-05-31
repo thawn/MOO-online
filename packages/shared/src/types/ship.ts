@@ -99,6 +99,46 @@ export interface CombatResult {
   defenderRetreated: boolean;
 }
 
+/** Per-round breakdown for battle log display. */
+export interface BattleRoundLog {
+  round: number;
+  attackerDamageDealt: number;
+  defenderDamageDealt: number;
+  attackerShipsDestroyed: { shipId: number; shipName: string }[];
+  defenderShipsDestroyed: { shipId: number; shipName: string }[];
+}
+
+/** Full combat result entry shown to the user after a turn. */
+export interface BattleResult {
+  /** Star ID where the battle occurred (null for interception in transit). */
+  star_id: number | null;
+  /** Star name for display. */
+  starName: string;
+  attackerOwnerId: number;
+  defenderOwnerId: number;
+  rounds: BattleRoundLog[];
+  attackerSurvivors: { shipId: number; shipName: string; hp: number; maxHp: number }[];
+  defenderSurvivors: { shipId: number; shipName: string; hp: number; maxHp: number }[];
+  attackerRetreated: boolean;
+  defenderRetreated: boolean;
+  winnerOwnerId: number | null;
+  /** Which player initiated the interception (null if regular end-of-turn combat). */
+  interceptingPlayerId: number | null;
+}
+
+/** Request body for the intercept API endpoint. */
+export interface InterceptRequest {
+  currentPlayer: number;
+  ship_id: number;
+  target_ship_id: number;
+}
+
+/** Response from the intercept API endpoint. */
+export interface InterceptResponse {
+  message: string;
+  battle?: BattleResult;
+}
+
 // ── Fleets ────────────────────────────────────────────────────────────────────
 
 /** Named group of ships that move together. */

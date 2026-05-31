@@ -11,6 +11,7 @@
     gameConfig,
     researchState,
     toasts,
+    battles,
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
@@ -21,12 +22,14 @@
     turn,
     detectedShips,
     spottedShips,
+    fleets,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import PlanetPanel from './lib/PlanetPanel.svelte';
 
   import ShipPanel from './lib/ShipPanel.svelte';
   import DetectedShipModal from './lib/DetectedShipModal.svelte';
+  import BattleModal from './lib/BattleModal.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
   import InlineRename from './lib/InlineRename.svelte';
@@ -37,9 +40,9 @@ import ResearchModal from './lib/ResearchModal.svelte';
   import ShipDesignModal from './lib/ShipDesignModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
-  import type { PlanetWithStats, Ship, TechCategory } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns } from '@mooo/shared';
-  import type { WasteWarning } from '@mooo/shared';
+  import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic, Fleet } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries } from '@mooo/shared';
+  import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
 
@@ -92,8 +95,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedShipId = $state<number | null>(null);
   /** Enemy ship selected for detail modal; null = modal closed. */
   let selectedEnemyShip = $state<Ship | null>(null);
-  /** Ship-picker context menu: list of ships + pixel position, or null when hidden. */
-  let shipPickerMenu = $state<{ ships: Ship[]; x: number; y: number } | null>(null);
+  /** Ship-picker context menu: list of entries + pixel position, or null when hidden. */
+  let shipPickerMenu = $state<{ ships: ShipMenuEntry[]; x: number; y: number } | null>(null);
   /** Live slider state per planet id — updated immediately on slider drag. */
   let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
   /** Reference to the sidebar `<aside>` element for scroll management. */
@@ -130,6 +133,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let wasteModalOpen = $state(false);
   /** Category to highlight in ResearchModal after waste modal dismiss. */
   let wasteHighlightCat = $state<TechCategory | null>(null);
+  /** Currently selected battle for the BattleModal (from $battles). */
+  let selectedBattle = $state<BattleResult | null>(null);
+  /** Track last seen battle count to detect new battles. */
+  let _lastBattlesLength = $state(0);
+
+  $effect(() => {
+    if ($battles.length > 0 && $battles.length !== _lastBattlesLength) {
+      _lastBattlesLength = $battles.length;
+      selectedBattle = $battles[0];
+    }
+  });
+  /** Ship the user wants to use for interception. */
+  let interceptingShipId = $state<number | null>(null);
+  /** Target enemy ship to intercept. */
+  let interceptTargetShipId = $state<number | null>(null);
+
+  function buildPlayerNameMap(player: Player, opponents: PlayerPublic[]): Record<number, string> {
+    const map: Record<number, string> = { [player.id]: player.name };
+    opponents.forEach((o) => { map[o.id] = o.name; });
+    return map;
+  }
   /** Reference to hidden file input for loading replay JSON files. */
   let replayFileInput: HTMLInputElement | undefined;
 
@@ -342,18 +366,59 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     shipPickerMenu = null; // Close the picker
   }
 
+  /** Start interception: select the ship to use, then pick a target. */
+  function handleInterceptStart(shipId: number) {
+    interceptingShipId = shipId;
+    interceptTargetShipId = null;
+  }
+
+  /** Execute the interception against the selected target. */
+  async function executeIntercept() {
+    if (interceptingShipId == null || interceptTargetShipId == null) return;
+    loading = true;
+    try {
+      const res = await api.intercept({
+        currentPlayer: $currentPlayerId,
+        ship_id: interceptingShipId,
+        target_ship_id: interceptTargetShipId,
+      });
+      await gameStore.load($currentPlayerId);
+      if (res.battle) {
+        selectedBattle = res.battle;
+      }
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      interceptingShipId = null;
+      interceptTargetShipId = null;
+      loading = false;
+    }
+  }
+
   /**
-   * Handle right-click on ships at a star.
-   * If only 1 ship: enter move mode directly.
-   * If multiple: show a picker menu at the pointer position.
-   */
+    * Handle right-click on ships at a star.
+    * Groups ships by fleet — ships in a fleet appear as a single group entry.
+    * Solo ships appear individually. If only one fleet: move it directly.
+    * If only one solo ship: move directly.
+    * Otherwise: show picker menu.
+    */
   function handleRightClickShips(ships: Ship[], clientX: number, clientY: number) {
     if (ships.length === 1) {
-      // Single ship: enter move mode directly
       handleMoveStart(ships[0]);
     } else if (ships.length > 1) {
-      // Multiple ships: show picker menu at pointer
-      shipPickerMenu = { ships, x: clientX, y: clientY };
+      const menuEntries = buildShipMenuEntries(ships, $fleets ?? []);
+
+      if (menuEntries.length === 1) {
+        const entry = menuEntries[0];
+        if (entry.isFleet && entry.fleetShips) {
+          handleMoveStart(entry.fleetShips[0]);
+        } else {
+          const ship = ships.find((s) => s.id === entry.id);
+          if (ship) handleMoveStart(ship);
+        }
+      } else if (menuEntries.length > 1) {
+        shipPickerMenu = { ships: menuEntries, x: clientX, y: clientY };
+      }
     }
   }
 
@@ -478,7 +543,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   function dismissWasteModal(navigate: boolean) {
     wasteModalOpen = false;
     const first = wasteWarnings[0];
-    wasteWarnings = [];
     if (!navigate) {
       wasteHighlightCat = null;
       return;
@@ -788,9 +852,38 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     return warn?.sliderKey ?? null;
   }
 
-  function getShipWasteForStar(starId: number | null): boolean {
-    if (starId === null) return false;
-    return wasteWarnings.some((w) => w.starId === starId && (w.type === 'ship-no-queue' || w.type === 'ship-excess'));
+   /** Whether the currently selected star has ship production waste warnings. */
+  const shipWaste = $derived(new Map(wasteWarnings.filter(w => w.starId != null && (w.type === 'ship-no-queue' || w.type === 'ship-excess')).map(w => [w.starId!, true])));
+
+  /** Re-run waste detection after a build-queue mutation (build, remove, reorder). */
+  function refreshWasteWarnings() {
+    if (!$currentPlayerData) return;
+    const studiedTechs = $researchState.visibleTechs.filter(
+      (t) => $researchState.researchedTechIds.includes(t.id),
+    );
+    const techBonusesR = computeTechBonuses(studiedTechs);
+    const effectivePlanets = (planet: (typeof $ownedPlanets)[0]) =>
+      livePlanetSliders[planet.id]
+        ? { ...planet, ...livePlanetSliders[planet.id] }
+        : planet;
+    const newWarnings = detectResourceWaste({
+      planets: $ownedPlanets.map(effectivePlanets),
+      player: $currentPlayerData,
+      planetSpecials: $gameConfig.planetSpecials,
+      buildQueues: $gameConfig.shipBuildQueues,
+      research: $researchState,
+      techBonuses: techBonusesR,
+      hullSizes: $gameConfig.hullSizes,
+      shipComponents: $gameConfig.shipComponents,
+    });
+
+    // Replace all warnings with fresh detection. Previously dismissed
+    // warnings will naturally re-appear if they're still valid — user
+    // dismisses are only meaningful within the current turn's modal context.
+    wasteWarnings = newWarnings;
+    if (newWarnings.length === 0) {
+      wasteModalOpen = false;
+    }
   }
 </script>
 
@@ -810,6 +903,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
         <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
+        {#if $battles.length > 0}
+          <button class="battle-notification" onclick={() => selectedBattle = $battles[0]}>
+            Battle Report {#if $battles.length > 1}({$battles.length}){/if}
+          </button>
+        {/if}
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
@@ -1002,9 +1100,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             livePlanetSliders={livePlanetSliders}
             hullSizes={$gameConfig.hullSizes}
             shipComponents={$gameConfig.shipComponents}
+            fleets={$fleets}
             onmovestart={handleMoveStart}
             onmovecancel={handleMoveCancel}
-            warnShipWaste={getShipWasteForStar(sidebarStar)}
+            onInterceptStart={handleInterceptStart}
+            warnShipWaste={sidebarStar ? shipWaste.get(sidebarStar) ?? false : false}
+            onbuildcomplete={refreshWasteWarnings}
           />
         {:else if sidebarStar !== null}
           {#if exploredStarIds.has(sidebarStar)}
@@ -1132,16 +1233,22 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         onclick={(event) => event.stopPropagation()}
         onkeydown={(event) => event.stopPropagation()}
       >
-        {#each shipPickerMenu.ships as ship}
+        {#each shipPickerMenu.ships as entry}
           <button
             class="ship-menu-item"
+            class:fleet-entry={entry.isFleet}
             onclick={() => {
-              handleMoveStart(ship);
+              if (entry.isFleet && entry.fleetShips) {
+                handleMoveStart(entry.fleetShips[0]);
+              } else {
+                const ship = $ownShips.find((s: Ship) => s.id === entry.id);
+                if (ship) handleMoveStart(ship);
+              }
               shipPickerMenu = null;
             }}
-            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: #21262d; border: 1px solid #30363d; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
+            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
           >
-            <strong>#{ship.id}</strong> — {ship.design?.name ?? `Design #${ship.design_id}`}
+            {entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
           </button>
         {/each}
       </div>
@@ -1278,6 +1385,53 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       etaTurns={etaTurns}
       onclose={() => selectedEnemyShip = null}
     />
+  {/if}
+
+  <!-- Battle detail modal -->
+  {#if selectedBattle}
+    <BattleModal
+      battle={selectedBattle}
+      playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
+      onclose={async () => {
+        selectedBattle = null;
+        await api.clearBattles($currentPlayerId);
+        await gameStore.load($currentPlayerId);
+      }}
+    />
+  {/if}
+
+  <!-- Intercept target picker modal -->
+  {#if interceptingShipId !== null}
+    <div class="modal-backdrop" role="presentation" onclick={() => interceptingShipId = null}>
+      <div class="modal intercept-modal" role="dialog" aria-modal="true" aria-label="Select intercept target" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+        <div class="modal-header">
+          <h2>Intercept Target</h2>
+          <button class="close-btn" onclick={() => interceptingShipId = null} aria-label="Close">&times;</button>
+        </div>
+        <p class="intercept-hint">Select an enemy ship in transit to intercept:</p>
+        {#each $detectedShips as target}
+          {#if target.location_type === 'transit' && target.owner_id !== $currentPlayerId}
+            <div class="intercept-target" class:selected={interceptTargetShipId === target.id} onclick={() => interceptTargetShipId = target.id}>
+              <span class="target-name">{target.name}</span>
+              <span class="target-owner">
+                {($opponents.find((o) => o.id === target.owner_id)?.name ?? `Player ${target.owner_id}`)}
+              </span>
+            </div>
+          {/if}
+        {/each}
+        {#if $detectedShips.filter((s) => s.location_type === 'transit' && s.owner_id !== $currentPlayerId).length === 0}
+          <p class="no-targets">No enemy ships in transit detected.</p>
+        {/if}
+        <div class="modal-actions">
+          <button class="primary" onclick={executeIntercept} disabled={interceptTargetShipId == null}>
+            Intercept
+          </button>
+          <button class="secondary" onclick={() => interceptingShipId = null}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
   {/if}
 
   <!-- Replay playback overlay -->
@@ -1780,5 +1934,142 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .waste-fix-btn:hover:not(:disabled) {
     background: #3d2e00;
+  }
+
+  .battle-notification {
+    background: #1c1308;
+    border: 1px solid #d29922;
+    color: #d29922;
+    padding: 0.6rem 1rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 600;
+    animation: fadeSlideUp 0.3s ease-out;
+  }
+
+  .battle-notification:hover {
+    background: #2a1f00;
+  }
+
+  .intercept-modal .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+  }
+
+  .intercept-modal .modal-header h2 {
+    margin: 0;
+    font-size: 1rem;
+    color: #e0e8f0;
+  }
+
+  .intercept-modal .close-btn {
+    background: none;
+    border: none;
+    color: #6b7b8d;
+    font-size: 1.3rem;
+    cursor: pointer;
+    padding: 0.1rem 0.4rem;
+  }
+
+  .intercept-modal .close-btn:hover {
+    color: #e0e8f0;
+  }
+
+  .intercept-hint {
+    font-size: 0.75rem;
+    color: #6b7b8d;
+    margin-bottom: 0.5rem;
+  }
+
+  .intercept-target {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.4rem 0.6rem;
+    margin-bottom: 0.2rem;
+    border-radius: 4px;
+    background: #0d131f;
+    border: 1px solid #1e2d42;
+    cursor: pointer;
+    font-size: 0.75rem;
+  }
+
+  .intercept-target:hover {
+    border-color: #3a59b0;
+  }
+
+  .intercept-target.selected {
+    border-color: #f85149;
+    background: rgba(248, 81, 73, 0.08);
+  }
+
+  .target-name {
+    color: #c5d0de;
+  }
+
+  .target-owner {
+    color: #6b7b8d;
+  }
+
+  .no-targets {
+    font-size: 0.75rem;
+    color: #6b7b8d;
+    font-style: italic;
+    text-align: center;
+    padding: 1rem;
+  }
+
+  .intercept-modal .modal-actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .intercept-modal .modal-actions button {
+    padding: 0.4rem 1.2rem;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .intercept-modal .modal-actions button.primary {
+    background: #3a59b0;
+    color: #e0e8f0;
+  }
+
+  .intercept-modal .modal-actions button.primary:hover:not(:disabled) {
+    background: #4a6fc7;
+  }
+
+  .intercept-modal .modal-actions button.primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .intercept-modal .modal-actions button.secondary {
+    background: transparent;
+    border: 1px solid #2a3950;
+    color: #6b7b8d;
+  }
+
+  .intercept-modal .modal-actions button.secondary:hover {
+    border-color: #6b7b8d;
+    color: #c5d0de;
+  }
+
+  @keyframes fadeSlideUp {
+    from {
+      opacity: 0;
+      transform: translateY(1rem);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 </style>

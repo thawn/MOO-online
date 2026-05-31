@@ -46,6 +46,10 @@ Every piece of data and logic must live in exactly one place.
 - **Route handlers orchestrate, not compute.** Call shared, then persist.
 - **No cross-package duplication.** If it exists in two packages, merge into shared.
 
+## Use test driven development
+
+whenever implementing a new UI feature, write e2e tests first. For game mechanics, write unit tests first. For API routes, write integration tests first. This ensures correctness and prevents regressions.
+
 ## Repository layout
 
 ```

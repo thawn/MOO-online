@@ -1,5 +1,6 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot, BattleResult, Fleet } from '@mooo/shared';
+import { groupShipsByFleet } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -190,14 +191,7 @@ export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
 export const fleets = derived(gameStore, ($g) => $g?.config?.fleets ?? []);
 
 /** Ships grouped by fleet_id for the current player. Ships without fleet_id are grouped under null. */
-export const shipsByFleet = derived([ownShips, fleets], ([$ships, $fleets]) => {
-  const fleetMap = new Map<number, typeof $ships>();
-  for (const f of $fleets) {
-    fleetMap.set(f.id, $ships.filter((s) => s.fleet_id === f.id));
-  }
-  const soloShips = $ships.filter((s) => s.fleet_id == null);
-  return { fleets: Array.from(fleetMap.entries()), soloShips };
-});
+export const shipsByFleet = derived([ownShips, fleets], ([$ships, $fleets]) => groupShipsByFleet($ships, $fleets));
 
 // ---- Research derived store ----
 
@@ -212,6 +206,9 @@ const emptyResearch: ApiResearchState = {
   completedTechNames: [],
 };
 export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
+
+/** Ephemeral battle results from the last turn. Auto-removed after game refresh. */
+export const battles = derived(gameStore, ($g): BattleResult[] => $g?.battles ?? []);
 
 /** Ephemeral toast notifications for completed techs. One entry per completedTechNames string, auto-removed after game refresh. */
 interface Toast {

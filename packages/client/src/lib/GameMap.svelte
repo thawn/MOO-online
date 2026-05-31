@@ -114,6 +114,19 @@ import {
   let tooltipTarget = $state<{ x: number; y: number; content: string } | null>(null);
   let tooltipTimeout: ReturnType<typeof setTimeout> | null = null;
 
+  function showShipTooltip(e: MouseEvent, names: string[]) {
+    clearTimeout(tooltipTimeout ?? undefined);
+    tooltipTimeout = setTimeout(() => {
+      tooltipTarget = { x: e.clientX, y: e.clientY, content: names.join(', ') };
+    }, 300);
+  }
+
+  function hideShipTooltip() {
+    clearTimeout(tooltipTimeout ?? undefined);
+    tooltipTimeout = null;
+    tooltipTarget = null;
+  }
+
   // Build a lookup: starId → planets
   const planetsByStar = $derived([...ownedPlanets, ...exploredPlanets].reduce(
     (acc, p) => {
@@ -737,6 +750,8 @@ import {
             onclick={(e) => { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); }}
             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); } }}
             oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsHere, e.clientX, e.clientY); }}
+            onmouseenter={(e) => showShipTooltip(e as MouseEvent, allShipsHere.map(s => s.name))}
+            onmouseleave={hideShipTooltip}
           />
           {#if ownCount > 1}
             <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>
@@ -754,17 +769,8 @@ import {
             aria-label="View detected enemy ship"
             onclick={(e) => { e.stopPropagation(); onselectenemyship?.(firstDetShip); }}
             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(firstDetShip); } }}
-            onmouseenter={(e) => {
-              clearTimeout(tooltipTimeout ?? undefined);
-              tooltipTimeout = setTimeout(() => {
-                tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: group.ships.map(s => s.name).join(', ') };
-              }, 300);
-            }}
-            onmouseleave={() => {
-              clearTimeout(tooltipTimeout ?? undefined);
-              tooltipTimeout = null;
-              tooltipTarget = null;
-            }}
+            onmouseenter={(e) => showShipTooltip(e as MouseEvent, group.ships.map(s => s.name))}
+            onmouseleave={hideShipTooltip}
           />
           {#if detCount > 1}
             <text x={cx + 16} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill={group.color}>{detCount}</text>
@@ -776,17 +782,8 @@ import {
             points={`${cx + 10},${cy + 10} ${cx + 14},${cy + 14} ${cx + 10},${cy + 18} ${cx + 6},${cy + 14}`}
             fill="#888888"
             opacity="0.5"
-            onmouseenter={(e) => {
-              clearTimeout(tooltipTimeout ?? undefined);
-              tooltipTimeout = setTimeout(() => {
-                tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: sgroup.ships.map(s => s.name).join(', ') };
-              }, 300);
-            }}
-            onmouseleave={() => {
-              clearTimeout(tooltipTimeout ?? undefined);
-              tooltipTimeout = null;
-              tooltipTarget = null;
-            }}
+            onmouseenter={(e) => showShipTooltip(e as MouseEvent, sgroup.ships.map(s => s.name))}
+            onmouseleave={hideShipTooltip}
           />
         {/each}
       </g>
@@ -806,6 +803,8 @@ import {
           aria-label="Select transit ship {ship.name}"
           onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
+          onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
+          onmouseleave={hideShipTooltip}
         />
       {/if}
     {/each}
@@ -822,17 +821,8 @@ import {
           aria-label="View detected enemy ship {ship.name}"
           onclick={(e) => { e.stopPropagation(); onselectenemyship?.(ship); }}
           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(ship); } }}
-          onmouseenter={(e) => {
-            clearTimeout(tooltipTimeout ?? undefined);
-            tooltipTimeout = setTimeout(() => {
-              tooltipTarget = { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY, content: ship.name };
-            }, 300);
-          }}
-          onmouseleave={() => {
-            clearTimeout(tooltipTimeout ?? undefined);
-            tooltipTimeout = null;
-            tooltipTarget = null;
-          }}
+          onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
+          onmouseleave={hideShipTooltip}
         />
       {/if}
     {/each}

@@ -59,6 +59,7 @@ export interface PlayerTechsRow {
 }
 export interface PlayersRow {
   'additional_pop_cost': number;
+  'can_intercept': number;
   'can_redirect_ships': number;
   'colonizable_env': string;
   'colony_multiplier': number;

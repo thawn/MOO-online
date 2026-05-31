@@ -3,6 +3,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
+import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
@@ -19,6 +20,7 @@ import {
   advanceBuildQueue,
   advanceFTLShip,
   resolveLocationCombat,
+  resolveLocationCombatDetailed,
   computeShipHP,
   computeShipCost,
   designColonyShipPopDeduction,
@@ -34,6 +36,7 @@ import {
 } from '@mooo/shared';
 import type { TechCategory, Ship } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
+import type { BattleResult } from '@mooo/shared';
 import { pool } from '../db/connection.js';
 
 export async function nextTurnRoute(app: FastifyInstance) {
@@ -430,36 +433,43 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // ── 4. Combat: resolve at each location ──────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();
+    const playerNames = new Map(players.map((p) => [p.id, p.name]));
+    const allBattles: BattleResult[] = [];
 
-    // Group ships by location key
     const byLocation = new Map<string, Ship[]>();
     for (const ship of shipsAfterMovement) {
-      if (ship.location_type === 'transit') continue; // No combat in transit
+      if (ship.location_type === 'transit') continue;
       const key = `${ship.location_type}:${ship.location_id}`;
       const group = byLocation.get(key) ?? [];
       group.push(ship);
       byLocation.set(key, group);
     }
 
-    for (const [, locationShips] of byLocation) {
+    for (const [locationKey, locationShips] of byLocation) {
       const ownerIds = new Set(locationShips.map((s) => s.owner_id));
-      if (ownerIds.size <= 1) continue; // No combat
+      if (ownerIds.size <= 1) continue;
 
-      // Enrich ships with designs for attack computation
       const enrichedForCombat = locationShips.map((s) => ({
         ...s,
         design: allDesignsById.get(s.design_id),
       }));
 
-      const survivors = resolveLocationCombat(enrichedForCombat, componentConfigs);
+      const isStar = locationKey.startsWith('star:');
+      const starId = Number(locationKey.split(':')[1]);
+      const star = stars.find((s) => s.id === starId);
+      const starName = star?.name ?? `Star ${starId}`;
+
+      const { survivors, battles } = resolveLocationCombatDetailed(
+        enrichedForCombat, componentConfigs, starName, starId,
+      );
+      allBattles.push(...battles);
+
       const survivorIds = new Set(survivors.map((s) => s.id));
 
-      // Update survivors (hp may have changed)
       for (const survivor of survivors) {
         await ShipsRepo.update(survivor);
       }
 
-      // Delete destroyed ships
       for (const ship of locationShips) {
         if (!survivorIds.has(ship.id)) {
           await ShipsRepo.deleteById(ship.id);
@@ -473,10 +483,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
       await FleetsRepo.deleteById(fid);
     }
 
+    // Persist battle results to DB so they survive page reload
+    if (allBattles.length > 0) {
+      const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+      const turnNumber = currentPlayerObj?.turn ?? 1;
+      const jsonStr = JSON.stringify;
+      for (const battle of allBattles) {
+        // Insert one row per involved player so each can clear independently
+        await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
+        await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
+      }
+    }
+
     // Increment turn counter for all players
     await pool.execute('UPDATE players SET turn = turn + 1');
 
-    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs);
+    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, allBattles);
     return reply.send(data);
   });
 }

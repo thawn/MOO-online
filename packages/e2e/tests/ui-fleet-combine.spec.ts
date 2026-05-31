@@ -1,0 +1,438 @@
+/**
+ * E2E tests for fleet combination UI and fleet movement in the ship panel.
+ *
+ * Tests drag-and-drop of ship rows to combine ships into fleets,
+ * fleet group display, leaving fleets, fleet rename, and fleet movement.
+ */
+
+import { test, expect, viteBaseUrl } from './fixtures/api.js';
+import { apiBaseUrl, seedTestGalaxy, waitForReady, getGameState } from './fixtures/api.js';
+import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
+
+type ShipRow = { id: number; name: string; fleet_id: number | null; location_type: string; location_id: number };
+type FleetRow = { id: number; name: string; owner_id: number };
+
+test.beforeEach(async ({ request }) => {
+  await seedTestGalaxy(request);
+});
+
+test.describe('UI: Fleet combination via drag-and-drop', () => {
+  test('combines two solo ships by dragging one onto another', async ({ page, request }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Verify no fleets exist initially
+    const gs = await getGameState(request, 1);
+    expect(((gs as any).config.fleets as FleetRow[]).length).toBe(0);
+
+    // There should be 3 solo ship rows, no fleet groups
+    const soloShipRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    await expect(soloShipRows).toHaveCount(3);
+    const fleetGroups = page.locator('.fleet-group');
+    expect(await fleetGroups.count()).toBe(0);
+
+    // Drag first solo ship onto second solo ship
+    const firstRow = soloShipRows.nth(0);
+    const secondRow = soloShipRows.nth(1);
+
+    await firstRow.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+
+    await secondRow.evaluate((el: HTMLElement) => {
+      const overEvent = new DragEvent('dragover', { bubbles: true });
+      el.dispatchEvent(overEvent);
+    });
+
+    await secondRow.evaluate((el: HTMLElement) => {
+      const dropEvent = new DragEvent('drop', { bubbles: true });
+      el.dispatchEvent(dropEvent);
+    });
+
+    await page.waitForTimeout(500);
+
+    const gsAfter = await getGameState(request, 1);
+    const fleets = (gsAfter as any).config.fleets as FleetRow[];
+    expect(fleets.length).toBe(1);
+
+    // Refresh panel — should now show 1 fleet group + 1 solo ship
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    await expect(page.locator('.fleet-group')).toHaveCount(1);
+    const remainingSolo = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    await expect(remainingSolo).toHaveCount(1);
+  });
+
+  test('shows fleet group header and expands on click', async ({ page, request }) => {
+    // Create fleet via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // 1 fleet group and 1 solo ship
+    await expect(page.locator('.fleet-group')).toHaveCount(1);
+    const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    await expect(soloRows).toHaveCount(1);
+
+    // Fleet ships should be collapsed by default
+    const fleetMemberRows = page.locator('.ship-row.fleet-member');
+    expect(await fleetMemberRows.count()).toBe(0);
+
+    // Click the fleet header to expand
+    await page.locator('.fleet-header').first().click();
+
+    // Now fleet member rows should be visible
+    await expect(page.locator('.ship-row.fleet-member')).toHaveCount(2);
+  });
+
+  test('displays fleet name in collapsed header', async ({ page, request }) => {
+    // Combine and rename via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    const combineRes = await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+    const { fleet_id } = await combineRes.json();
+
+    await request.post(`${apiBaseUrl()}/api/fleet_rename`, {
+      data: { currentPlayer: 1, fleet_id, name: 'Alpha Fleet' },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Fleet header should contain the fleet name
+    await expect(page.locator('.fleet-header').first()).toContainText('Alpha Fleet');
+
+    // Should show ship count metadata
+    await expect(page.locator('.fleet-meta').first()).toContainText('2 ships');
+  });
+
+  test('leave fleet button removes ship from fleet', async ({ page, request }) => {
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Expand fleet
+    await page.locator('.fleet-header').first().click();
+    await expect(page.locator('.ship-row.fleet-member')).toHaveCount(2);
+
+    // Click "Leave Fleet" on the first fleet member
+    await page.locator('.leave-fleet-btn').first().click();
+    await page.waitForTimeout(500);
+
+    // Re-select star forces full re-render with fresh expanded state
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const gsAfter = await getGameState(request, 1);
+    const fleetsAfter = (gsAfter as any).config.fleets as FleetRow[];
+    expect(fleetsAfter.length).toBe(1);
+
+    // Ensure fleet is expanded. If fleet-member rows not visible, click to expand.
+    const memberCount = await page.locator('.ship-row.fleet-member').count();
+    if (memberCount === 0) {
+      await page.locator('.fleet-header').first().click();
+    }
+    await expect(page.locator('.ship-row.fleet-member')).toHaveCount(1);
+
+    // Plus 2 solo ships: original solo (ship3) + ship that left (ship1)
+    const soloRemaining = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    await expect(soloRemaining).toHaveCount(2);
+  });
+
+  test('drag solo ship onto fleet group header to add to fleet', async ({ page, request }) => {
+    // Create a fleet of 1 ship via API, leaving one solo ship at the star
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+
+    // Combine ship 0 with ship 1 into a fleet, leaving ship 2 solo
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Should have 1 fleet group + 1 solo ship
+    await expect(page.locator('.fleet-group')).toHaveCount(1);
+    const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    await expect(soloRows).toHaveCount(1);
+
+    // Drag the solo ship onto the fleet header
+    const soloRow = soloRows.nth(0);
+    const fleetHeader = page.locator('.fleet-header').first();
+
+    await soloRow.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+
+    await fleetHeader.evaluate((el: HTMLElement) => {
+      const overEvent = new DragEvent('dragover', { bubbles: true });
+      el.dispatchEvent(overEvent);
+    });
+
+    await fleetHeader.evaluate((el: HTMLElement) => {
+      const dropEvent = new DragEvent('drop', { bubbles: true });
+      el.dispatchEvent(dropEvent);
+    });
+
+    await page.waitForTimeout(500);
+
+    // Refresh to see updated state
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const gsAfter = await getGameState(request, 1);
+    const fleetsAfter = (gsAfter as any).config.fleets as FleetRow[];
+    expect(fleetsAfter.length).toBe(1);
+
+    // All ships should now be in the fleet, no solo ships (excluding transit)
+    const fleetHeaderAfter = page.locator('.fleet-header').first();
+    await expect(fleetHeaderAfter).toContainText('3 ships');
+    const remainingSolo = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    expect(await remainingSolo.count()).toBe(0);
+  });
+});
+
+test.describe('UI: Drag highlight', () => {
+  test('fleet header gets blue outline when a solo ship is dragged over it', async ({ page, request }) => {
+    // Create a fleet via API so there is a fleet header to drag onto
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const soloRow = page.locator('.ship-row:not(.transit):not(.fleet-member)').first();
+    const fleetHeader = page.locator('.fleet-header').first();
+
+    // Start dragging the solo ship
+    await soloRow.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+
+    // Dragover the fleet header — should apply ship-drag-over class
+    await fleetHeader.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
+    });
+
+    await expect(fleetHeader).toHaveClass(/ship-drag-over/);
+
+    // Dragleave removes the highlight
+    await fleetHeader.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
+    });
+
+    await expect(fleetHeader).not.toHaveClass(/ship-drag-over/);
+  });
+
+  test('solo ship target gets blue outline when another solo ship is dragged over it', async ({ page }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
+    await expect(soloRows).toHaveCount(3);
+
+    const sourceRow = soloRows.nth(0);
+    const targetRow = soloRows.nth(1);
+
+    // Start dragging
+    await sourceRow.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+
+    // Dragover the target ship
+    await targetRow.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
+    });
+
+    await expect(targetRow).toHaveClass(/drag-over/);
+
+    // Dragleave removes the highlight
+    await targetRow.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
+    });
+
+    await expect(targetRow).not.toHaveClass(/drag-over/);
+  });
+});
+
+test.describe('UI: Fleet movement', () => {
+  test('fleet header shows Move button for fleet movement', async ({ page, request }) => {
+    // Create fleet via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Fleet header should have a Move button visible (no need to expand)
+    const fleetMoveBtn = page.locator('.fleet-header .fleet-move-btn');
+    await expect(fleetMoveBtn).toHaveCount(1);
+    await expect(fleetMoveBtn).toHaveText('Move Fleet');
+  });
+
+  test('clicking Move Fleet moves all fleet ships to the destination star', async ({ page, request }) => {
+    // Create fleet via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Click Move Fleet button to enter move mode
+    await page.locator('.fleet-header .fleet-move-btn').first().click();
+
+    // Check that move prompt is visible
+    await expect(page.locator('.move-prompt')).toBeVisible();
+
+    // Click on a star within range on the game map (triggers move in move mode)
+    await page.locator(`.star-group[data-star-id="${STAR_WITHIN_RANGE}"]`).click();
+    await page.waitForTimeout(500);
+
+    // Re-select the original star to check state
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Verify: the fleet ships should now be in transit (not at the star)
+    const finalGs = await getGameState(request, 1);
+    const ownShips = (finalGs as any).ships.own as ShipRow[];
+    const fleetShips = ownShips.filter((s: ShipRow) => s.fleet_id != null);
+    // At least the lead ship should be in transit
+    const inTransit = fleetShips.filter((s: ShipRow) => s.location_type === 'transit');
+    expect(inTransit.length).toBeGreaterThanOrEqual(1);
+
+    // No fleet ships should still be at the homestar
+    const stillAtStar = fleetShips.filter((s: ShipRow) =>
+      s.location_type === 'star' && s.location_id === P1_HOMESTAR_ID
+    );
+    expect(stillAtStar.length).toBe(0);
+  });
+});
+
+test.describe('UI: Right-click ship context menu with fleets', () => {
+  test('right-click ship diamond shows fleet and solo ships, not individual fleet members', async ({ page, request }) => {
+    // Create fleet via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Right-click the ship diamond indicator at P1 homestar
+    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
+    });
+
+    // Wait for ship picker menu to appear
+    await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
+
+    const menuItems = page.locator('.ship-menu-item');
+    const count = await menuItems.count();
+
+    // Should show 2 entries: 1 fleet group + 1 solo ship (not 3 individual ships)
+    expect(count).toBe(2);
+  });
+
+  test('right-click fleet menu entry enters move mode for entire fleet', async ({ page, request }) => {
+    // Create fleet via API
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Right-click the ship diamond indicator
+    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
+    });
+
+    // Wait for menu
+    await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
+
+    // Click the fleet menu item (first item should be the fleet)
+    await page.locator('.ship-menu-item').first().click();
+
+    // Move prompt should appear
+    await expect(page.locator('.move-prompt')).toBeVisible();
+  });
+});
