@@ -5,7 +5,7 @@ import type { Star } from '@mooo/shared';
 export const StarsRepo = {
   async getAll(): Promise<Star[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, type, name, x, y FROM stars',
+      'SELECT id, type, name, x, y, system_focus FROM stars',
     );
     return rows as Star[];
   },
@@ -26,12 +26,12 @@ export const StarsRepo = {
         'INSERT INTO stars (type, name, x, y) VALUES (?, ?, ?, ?)',
         [star.type, star.name, star.x, star.y],
       );
-      inserted.push({ id: result.insertId, ...star });
+      inserted.push({ id: result.insertId, ...star, system_focus: null });
     }
     return inserted;
   },
 
-  async updateColumn(id: number, col: string, value: string): Promise<number> {
+  async updateColumn(id: number, col: string, value: string | null): Promise<number> {
     const [result] = await pool.execute<ResultSetHeader>(
       `UPDATE stars SET \`${col}\` = ? WHERE id = ?`,
       [value, id],

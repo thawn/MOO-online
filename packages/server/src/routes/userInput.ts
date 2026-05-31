@@ -119,7 +119,7 @@ export async function userInputRoute(app: FastifyInstance) {
                 });
               }
             } else if (table === 'stars') {
-              affected = await StarsRepo.updateColumn(id, col, value as string);
+              affected = await StarsRepo.updateColumn(id, col, value as string | null);
             } else if (table === 'ships') {
               // Enforce ship ownership
               affected = await ShipsRepo.updateColumnForOwner(id, currentPlayer, col, value as string | number | boolean);

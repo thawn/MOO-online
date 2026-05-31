@@ -1,5 +1,6 @@
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
+import type { Star } from '../types/star.js';
 import { calculatePlanetStats, calculateResearchOutput, type PlanetSpecialBonus } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
 import { ensureSliderSum, transferFocusWithMinEco, getMinEcoPct, SLIDER_KEYS, type SliderKey } from './sliders.js';
@@ -60,6 +61,7 @@ export function applyTurnToPlanet(
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
   terraforming?: TurnTerraformingParams,
+  star?: Star | null,
 ): { planet: Planet; research: number; terraformingGdp: number } {
   ensureSliderSum(planet);
 
@@ -68,6 +70,9 @@ export function applyTurnToPlanet(
   let terraformingGdp = 0;
   let advancedToGaia = false;
   let p = { ...planet };
+
+  // Effective auto-switch target: system_focus overrides empire_focus when set
+  const effectiveFocus = star?.system_focus ?? player.empire_focus;
 
   // Track pollution state before eco processing (for auto-switch detection)
   const wasPolluted = p.pollution > 0;
@@ -197,7 +202,7 @@ export function applyTurnToPlanet(
 
   // Auto-switch focus when max industry is reached
   if (p.industry >= stats.max_industry && p.focus === 'industryResources') {
-    autoSwitch(player.empire_focus as SliderKey);
+    autoSwitch(effectiveFocus as SliderKey);
   }
 
   // Auto-switch focus from eco when terraforming is done or pollution cleaned
@@ -208,7 +213,7 @@ export function applyTurnToPlanet(
   const pollutionCleaned = wasPolluted && p.pollution <= 0.001;
 
   if ((terraformDone || (pollutionCleaned && !canTerraform(p.environment, tf.terraformLevel))) && p.focus === 'ecoResources') {
-    autoSwitch(player.empire_focus as SliderKey);
+    autoSwitch(effectiveFocus as SliderKey);
   }
 
   // Drain excess eco when population is near max, no pollution, and no terraforming possible.
@@ -228,9 +233,8 @@ export function applyTurnToPlanet(
     if (p.ecoResources > minEcoDrain) {
       let targetFocus: SliderKey | null = null;
       if (p.focus === 'ecoResources') {
-        const empireFocus = player.empire_focus as SliderKey;
-        if (SLIDER_KEYS.includes(empireFocus) && empireFocus !== 'ecoResources') {
-          targetFocus = empireFocus;
+        if (SLIDER_KEYS.includes(effectiveFocus as SliderKey) && effectiveFocus !== 'ecoResources') {
+          targetFocus = effectiveFocus as SliderKey;
         }
       }
       if (!targetFocus) {
@@ -264,6 +268,8 @@ export function applyTurnToPlanet(
 /**
  * Apply one turn to all planets owned by a player.
  * Returns updated planets and total research production.
+ *
+ * @param starsById - Optional map from star_id → Star, used to resolve system_focus overrides.
  */
 export function applyTurnForPlayer(
   planets: Planet[],
@@ -271,6 +277,7 @@ export function applyTurnForPlayer(
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
   terraforming?: TurnTerraformingParams,
+  starsById?: ReadonlyMap<number, Star>,
 ): { planets: Planet[]; production: TurnProduction } {
   let totalResearch = 0;
   const updatedPlanets: Planet[] = [];
@@ -281,7 +288,8 @@ export function applyTurnForPlayer(
     const planetTf = terraforming
       ? { ...terraforming, sizePopulation: terraforming.sizePopulation || (planet.max_pop / factor) }
       : undefined;
-    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses, planetTf);
+    const star = starsById?.get(planet.star_id) ?? null;
+    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses, planetTf, star);
     updatedPlanets.push(updated);
     totalResearch += research;
   }

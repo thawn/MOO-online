@@ -13,7 +13,7 @@ export const USER_WRITABLE_COLUMNS = {
     'ecoResources',
     'researchResources',
   ],
-  stars: ['name'],
+  stars:   ['name', 'system_focus'],
   ships: ['name', 'is_retreating'],
   players: ['empire_focus'],
 } as const;

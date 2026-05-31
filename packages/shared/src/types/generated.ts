@@ -168,6 +168,7 @@ export interface SpeciesRow {
 export interface StarsRow {
   'id': number;
   'name': string | null;
+  'system_focus': string | null;
   'type': string | null;
   'x': number;
   'y': number;

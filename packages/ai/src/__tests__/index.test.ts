@@ -92,7 +92,7 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
     turn: 0,
     player: basePlayer,
     opponents: {},
-    stars: [{ id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }],
+    stars: [{ id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null }],
     planets: { '1': p },
     exploredPlanets: {},
     ships: [],
@@ -281,8 +281,8 @@ describe('research fuel range fallback', () => {
       turn: 10,
       player: { ...BASE_PLAYER, max_ship_range: 0.1 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
-        { id: 2, type: 'blue', name: 'Far', x: 0.9, y: 0.9 },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
+        { id: 2, type: 'blue', name: 'Far', x: 0.9, y: 0.9, system_focus: null },
       ],
       exploredPlanets: {
         '10': {
@@ -319,8 +319,8 @@ describe('research fuel range fallback', () => {
       turn: 10,
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
-        { id: 2, type: 'blue', name: 'Near', x: 0.15, y: 0.15 },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
+        { id: 2, type: 'blue', name: 'Near', x: 0.15, y: 0.15, system_focus: null },
       ],
       exploredPlanets: {
         '10': {
@@ -461,8 +461,8 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '2': withStats(makePlanet({ star_id: 2 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6 },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6, system_focus: null },
       ],
       shipDesigns: [
         { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
@@ -524,9 +524,9 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '3': withStats(makePlanet({ star_id: 3, owner_id: 1 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6 },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.7, y: 0.7 },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6, system_focus: null },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.7, y: 0.7, system_focus: null },
       ],
       research: {
         points: 0,
