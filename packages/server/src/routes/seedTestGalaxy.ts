@@ -36,6 +36,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       'player_techs',
       'player_research_allocation',
       'ship_build_queue',
+      'ship_designs',
       'ships',
       'fleets',
       'battle_results',
@@ -48,7 +49,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     }
     // Reset auto-increment counters so IDs are predictable
     const { resetAutoIncrement } = await import('../db/connection.js');
-    for (const t of ['players', 'stars', 'planets', 'ships', 'ship_build_queue', 'fleets', 'player_research_allocation']) {
+    for (const t of ['players', 'stars', 'planets', 'ships', 'ship_designs', 'ship_build_queue', 'fleets', 'player_research_allocation']) {
       await resetAutoIncrement(t);
     }
     if ('checkpoint' in pool) pool.checkpoint();
@@ -153,6 +154,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     for (const player of allPlayers) {
       const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
       const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
+      const destroyerDesign = playerDesigns.find(d => d.name === 'Destroyer');
       const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
       const homePlanets = await PlanetsRepo.getByOwner(player.id);
       if (homePlanets.length === 0) continue;
@@ -182,6 +184,22 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
           name: 'Colony Ship',
           owner_id: player.id,
           design_id: colonyShipDesign.id,
+          location_type: 'star',
+          location_id: starId,
+          dest_star_id: null,
+          transit_progress: 0,
+          hp: maxHp,
+          max_hp: maxHp,
+          is_retreating: false,
+          fleet_id: null,
+        });
+      }
+      if (destroyerDesign) {
+        const maxHp = computeShipHP(destroyerDesign.hull_size, destroyerDesign.components, hullConfigs, componentConfigs);
+        await ShipsRepo.insert({
+          name: 'Destroyer',
+          owner_id: player.id,
+          design_id: destroyerDesign.id,
           location_type: 'star',
           location_id: starId,
           dest_star_id: null,

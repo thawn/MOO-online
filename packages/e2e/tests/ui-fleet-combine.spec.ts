@@ -29,9 +29,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const gs = await getGameState(request, 1);
     expect(((gs as any).config.fleets as FleetRow[]).length).toBe(0);
 
-    // There should be 3 solo ship rows, no fleet groups
+    // There should be 4 solo ship rows (2 Scouts + 1 Colony Ship + 1 Destroyer), no fleet groups
     const soloShipRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloShipRows).toHaveCount(3);
+    await expect(soloShipRows).toHaveCount(4);
     const fleetGroups = page.locator('.fleet-group');
     expect(await fleetGroups.count()).toBe(0);
 
@@ -61,13 +61,13 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const fleets = (gsAfter as any).config.fleets as FleetRow[];
     expect(fleets.length).toBe(1);
 
-    // Refresh panel — should now show 1 fleet group + 1 solo ship
+    // Refresh panel — should now show 1 fleet group + 2 solo ships
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     await expect(page.locator('.fleet-group')).toHaveCount(1);
     const remainingSolo = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(remainingSolo).toHaveCount(1);
+    await expect(remainingSolo).toHaveCount(2);
   });
 
   test('shows fleet group header and expands on click', async ({ page, request }) => {
@@ -85,10 +85,10 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // 1 fleet group and 1 solo ship
+    // 1 fleet group and 2 solo ships (ships[2] and ships[3])
     await expect(page.locator('.fleet-group')).toHaveCount(1);
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRows).toHaveCount(1);
+    await expect(soloRows).toHaveCount(2);
 
     // Fleet ships should be collapsed by default
     const fleetMemberRows = page.locator('.ship-row.fleet-member');
@@ -165,9 +165,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     }
     await expect(page.locator('.ship-row.fleet-member')).toHaveCount(1);
 
-    // Plus 2 solo ships: original solo (ship3) + ship that left (ship1)
+    // Plus 3 solo ships: ships[2], ships[3] + ship that left fleet (ship1)
     const soloRemaining = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRemaining).toHaveCount(2);
+    await expect(soloRemaining).toHaveCount(3);
   });
 
   test('drag solo ship onto fleet group header to add to fleet', async ({ page, request }) => {
@@ -187,10 +187,10 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Should have 1 fleet group + 1 solo ship
+    // Should have 1 fleet group + 2 solo ships (ships[2] and ships[3])
     await expect(page.locator('.fleet-group')).toHaveCount(1);
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRows).toHaveCount(1);
+    await expect(soloRows).toHaveCount(2);
 
     // Drag the solo ship onto the fleet header
     const soloRow = soloRows.nth(0);
@@ -222,11 +222,11 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const fleetsAfter = (gsAfter as any).config.fleets as FleetRow[];
     expect(fleetsAfter.length).toBe(1);
 
-    // All ships should now be in the fleet, no solo ships (excluding transit)
+    // All ships should now be in the fleet except ships[3], which is still solo
     const fleetHeaderAfter = page.locator('.fleet-header').first();
     await expect(fleetHeaderAfter).toContainText('3 ships');
     const remainingSolo = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    expect(await remainingSolo.count()).toBe(0);
+    expect(await remainingSolo.count()).toBe(1);
   });
 });
 
@@ -280,7 +280,7 @@ test.describe('UI: Drag highlight', () => {
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRows).toHaveCount(3);
+    await expect(soloRows).toHaveCount(4);
 
     const sourceRow = soloRows.nth(0);
     const targetRow = soloRows.nth(1);
@@ -402,8 +402,8 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     const menuItems = page.locator('.ship-menu-item');
     const count = await menuItems.count();
 
-    // Should show 2 entries: 1 fleet group + 1 solo ship (not 3 individual ships)
-    expect(count).toBe(2);
+    // Should show 3 entries: 1 fleet group + 2 solo ships (not 4 individual ships)
+    expect(count).toBe(3);
   });
 
   test('right-click fleet menu entry enters move mode for entire fleet', async ({ page, request }) => {

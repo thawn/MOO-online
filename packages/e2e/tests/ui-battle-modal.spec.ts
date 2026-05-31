@@ -22,18 +22,18 @@ test.describe('UI: Battle results modal', () => {
    * Returns the turn data that contains battle results.
    */
   async function prepareBattle(request: APIRequestContext) {
-    // Get P2 scout and move it to P1's homeworld
+    // Get P2 Destroyer and move it to P1's homeworld (armed vs armed → real combat rounds)
     const gs2 = await getGameState(request, 2);
     const p2Ships = (gs2 as any).ships.own as ShipRow[];
-    const p2Scout = p2Ships.find((s: ShipRow) => s.name === 'Scout');
-    expect(p2Scout).toBeDefined();
+    const p2Destroyer = p2Ships.find((s: ShipRow) => s.name === 'Destroyer');
+    expect(p2Destroyer).toBeDefined();
 
     await request.post(`${apiBaseUrl()}/api/move_ship`, {
-      data: { currentPlayer: 2, ship_id: p2Scout!.id, dest_star_id: P1_HOMESTAR_ID },
+      data: { currentPlayer: 2, ship_id: p2Destroyer!.id, dest_star_id: P1_HOMESTAR_ID },
     });
 
     let turnData: any = null;
-    // Advance enough turns for P2 scout to arrive at star 1 where P1 scout sits.
+    // Advance enough turns for P2 Destroyer to arrive at star 1 where P1 Destroyer sits.
     for (let i = 0; i < 15; i++) {
       await nextTurn(request, 1);
       turnData = await nextTurn(request, 2);

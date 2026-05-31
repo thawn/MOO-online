@@ -17,8 +17,8 @@
  *   - Stars 5-10: 1-2 uncolonized planets each
  *
  * Ships:
- *   - P1: 2 Scouts + 1 Colony Ship at star 1
- *   - P2: 2 Scouts + 1 Colony Ship at star 4
+ *   - P1: 2 Scouts + 1 Colony Ship + 1 Destroyer at star 1
+ *   - P2: 2 Scouts + 1 Colony Ship + 1 Destroyer at star 4
  *
  * Star 10 at (0.9, 0.9) has NO planets → will never be explored.
  *
