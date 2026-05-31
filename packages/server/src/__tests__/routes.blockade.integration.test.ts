@@ -36,6 +36,7 @@ const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js'
 const { toggleBlockadeRoute } = await import('../routes/toggleBlockade.js');
 const { moveShipRoute }       = await import('../routes/moveShip.js');
 const { colonizeRoute }       = await import('../routes/colonize.js');
+const { applyAiAction }       = await import('../ai/applier.js');
 
 async function buildApp() {
   const app = Fastify({ logger: false });
@@ -251,6 +252,54 @@ describe('move_ship with blockade', () => {
 });
 
 // ================================================================
+// Blockade enforcement: AI applier colonize
+// ================================================================
+
+describe('AI applyColonize with blockade', () => {
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    await seedGame();
+  });
+
+  it('does not colonize when an opponent is blockading the target star', async () => {
+    const stars = await StarsRepo.getAll();
+    const star2 = stars[1]; // has unowned Mars planet
+
+    // Player 1 blockades star2 with an armed ship
+    const designs1 = await ShipDesignsRepo.getForPlayer(1);
+    const destroyerDesign = designs1.find((d) => d.name === 'Destroyer')!;
+    await ShipsRepo.insert({
+      name: 'Blockader', owner_id: 1, design_id: destroyerDesign.id,
+      location_type: 'star', location_id: star2.id, dest_star_id: null,
+      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null,
+      is_blockading: true,
+    });
+
+    // Player 2 (AI) has a colony ship at star2 and tries to colonize Mars
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const colonyDesign = designs2.find((d) => d.name === 'Colony Ship')!;
+    const colonyShip = await ShipsRepo.insert({
+      name: 'Colony Ship', owner_id: 2, design_id: colonyDesign.id,
+      location_type: 'star', location_id: star2.id, dest_star_id: null,
+      transit_progress: 0, hp: 80, max_hp: 80, is_retreating: false, fleet_id: null,
+    });
+
+    const planets = await PlanetsRepo.getAll();
+    const marsPlanet = planets.find((p) => p.star_id === star2.id && p.owner_id === null)!;
+
+    // AI attempts to colonize via applier (not HTTP route)
+    await applyAiAction(2, { type: 'colonize', shipId: colonyShip.id, planetId: marsPlanet.id });
+
+    // Mars must still be unowned
+    const marsAfter = await PlanetsRepo.getById(marsPlanet.id);
+    expect(marsAfter?.owner_id).toBeNull();
+    // Colony ship must still exist
+    const shipAfter = await ShipsRepo.getById(colonyShip.id);
+    expect(shipAfter).not.toBeNull();
+  });
+});
+
+// ================================================================
 // Blockade enforcement: colonize
 // ================================================================
 
@@ -292,6 +341,46 @@ describe('colonize with blockade', () => {
     const res = await app.inject({
       method: 'POST', url: '/api/colonize',
       payload: { currentPlayer: 1, ship_id: colonyShip.id, planet_id: marsPlanet.id },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(JSON.parse(res.body).message).toContain('blockade');
+  });
+
+  it('blocks colonization even when blockader also owns a planet at the target star', async () => {
+    const stars = await StarsRepo.getAll();
+    const star2 = stars[1]; // has unowned desert planet (Mars)
+
+    // Add a second unowned planet at star2 so Player 2 can try to colonize there
+    // but also give Player 1 an owned planet at star2 (the blockader)
+    await PlanetsRepo.insertMany([
+      { star_id: star2.id, name: 'Venus', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 10 },
+    ]);
+
+    // Player 2 has a colony ship at star2
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const colonyDesign2 = designs2.find((d) => d.name === 'Colony Ship')!;
+    const colonyShip2 = await ShipsRepo.insert({
+      name: 'Colony Ship', owner_id: 2, design_id: colonyDesign2.id,
+      location_type: 'star', location_id: star2.id, dest_star_id: null,
+      transit_progress: 0, hp: 80, max_hp: 80, is_retreating: false, fleet_id: null,
+    });
+
+    // Player 1 has an armed blockading ship at star2 (owns a planet there too)
+    const designs1 = await ShipDesignsRepo.getForPlayer(1);
+    const destroyerDesign1 = designs1.find((d) => d.name === 'Destroyer')!;
+    await ShipsRepo.insert({
+      name: 'Blockader', owner_id: 1, design_id: destroyerDesign1.id,
+      location_type: 'star', location_id: star2.id, dest_star_id: null,
+      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null,
+      is_blockading: true,
+    });
+
+    const planets = await PlanetsRepo.getAll();
+    const marsPlanet = planets.find((p) => p.star_id === star2.id && p.owner_id === null)!;
+
+    const res = await app.inject({
+      method: 'POST', url: '/api/colonize',
+      payload: { currentPlayer: 2, ship_id: colonyShip2.id, planet_id: marsPlanet.id },
     });
     expect(res.statusCode).toBe(403);
     expect(JSON.parse(res.body).message).toContain('blockade');

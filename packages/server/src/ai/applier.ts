@@ -15,6 +15,7 @@ import {
   designColonyBasePop,
   designColonyPodPop,
   isEnvironmentColonizable,
+  isPlayerBlockadedAtStar,
   startFTLTransit,
   computeReachableStars,
   arePrerequisitesMet,
@@ -207,6 +208,12 @@ async function applyColonize(playerId: number, action: Extract<AiAction, { type:
     (ship.location_type === 'star' && ship.location_id === planet.star_id) ||
     (ship.location_type === 'planet' && ship.location_id === action.planetId);
   if (!shipAtStar) return;
+  // Respect blockades: don't colonize if an opponent is blockading the star
+  const allShips = await ShipsRepo.getAll();
+  const allDesigns = await ShipDesignsRepo.getAll();
+  const designsById = new Map(allDesigns.map((d) => [d.id, d]));
+  const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
+  if (isPlayerBlockadedAtStar(enrichedShips, planet.star_id, playerId, componentConfigs)) return;
   await PlanetsRepo.updateColumn(action.planetId, 'owner_id', playerId);
   await PlanetsRepo.updateColumn(action.planetId, 'population', colonizePop);
   await PlanetsRepo.updateColumn(action.planetId, 'industry', colonizeFactories);
