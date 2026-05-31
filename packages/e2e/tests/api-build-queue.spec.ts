@@ -3,7 +3,7 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, newGalaxy } from './fixtures/api.js';
+import { apiBaseUrl, newGalaxy, nextTurn } from './fixtures/api.js';
 
 // ── remove_build_queue_item ──────────────────────────────────────────────────
 
@@ -200,5 +200,90 @@ test.describe('reorder_build_queue', () => {
       data: { currentPlayer: 1, star_id: 0, ordered_ids: [1] },
     });
     expect(res.status()).toBe(400);
+  });
+});
+
+// ── Position compaction after ship completion ────────────────────────────────
+
+test.describe('queue position compaction after ship completion', () => {
+  type PlanetRow = { id: number; star_id: number; stats: { current_gdp: number; clean_eco_cost: number } };
+
+  test('newly queued ship appears at end after a ship completes', async ({ request }) => {
+    const state = await newGalaxy(request) as Record<string, any>;
+    const ownedPlanets = Object.values(state.planets.owned as Record<string, PlanetRow>);
+    const planet = ownedPlanets[0];
+    const starId = planet.star_id;
+    const designId = (state.config.shipDesigns as Array<{ id: number }>)[0].id;
+
+    // Maximise ship production so the first item completes quickly
+    const stats = planet.stats;
+    const minEcoPct = stats.current_gdp > 0 ? (stats.clean_eco_cost / stats.current_gdp) * 100 : 0;
+    const ecoPct = Math.ceil(minEcoPct) + 1;
+    const shipPct = 100 - ecoPct;
+
+    const setSliders = () =>
+      request.post(`${apiBaseUrl()}/api/store_user_input`, {
+        data: {
+          currentPlayer: 1,
+          planets: {
+            [planet.id]: {
+              shipResources: shipPct,
+              defenseResources: 0,
+              industryResources: 0,
+              ecoResources: ecoPct,
+              researchResources: 0,
+            },
+          },
+        },
+      });
+
+    await setSliders();
+
+    // Queue two ships: A then B
+    const rA = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: designId },
+    });
+    expect(rA.ok()).toBe(true);
+    const idA = (await rA.json()).queue_item_id as number;
+
+    const rB = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: designId },
+    });
+    expect(rB.ok()).toBe(true);
+    const idB = (await rB.json()).queue_item_id as number;
+
+    // Advance turns until ship A completes (queue shrinks to 1 item)
+    for (let i = 0; i < 100; i++) {
+      await setSliders();
+      await nextTurn(request, 1);
+
+      const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const s = await gs.json() as Record<string, any>;
+      const queue = s.config.shipBuildQueues[String(starId)] as Array<{ id: number }> | undefined;
+      if (!queue || queue.length <= 1) break;
+    }
+
+    // Verify A is gone, B remains
+    const gsMid = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const sMid = await gsMid.json() as Record<string, any>;
+    const queueMid = sMid.config.shipBuildQueues[String(starId)] as Array<{ id: number }> | undefined;
+    expect(queueMid).toBeDefined();
+    expect(queueMid!.map((i) => i.id)).toContain(idB);
+    expect(queueMid!.map((i) => i.id)).not.toContain(idA);
+
+    // Queue a third ship C
+    const rC = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: designId },
+    });
+    expect(rC.ok()).toBe(true);
+    const idC = (await rC.json()).queue_item_id as number;
+
+    // C must appear AFTER B (not before it) — regression test for position compaction
+    const gsFinal = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const sFinal = await gsFinal.json() as Record<string, any>;
+    const queueFinal = sFinal.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
+    expect(queueFinal).toHaveLength(2);
+    expect(queueFinal[0].id).toBe(idB);
+    expect(queueFinal[1].id).toBe(idC);
   });
 });
