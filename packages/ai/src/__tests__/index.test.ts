@@ -36,6 +36,8 @@ const BASE_PLAYER: Player = {
   terraform_level: 0,
   research_points: 0,
   colony_multiplier: 1,
+  surrender_chance: 0,
+  xeno_friendliness: 0,
   turn: 0,
 };
 
