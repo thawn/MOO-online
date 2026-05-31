@@ -11,8 +11,9 @@
  * Combat only triggers when at least one side is armed:
  *   - Unarmed vs unarmed: no combat occurs, all ships survive.
  *   - Armed vs unarmed: the unarmed fleet does not fight back. Each unarmed ship
- *     independently rolls against its owner's surrender_chance. Ships that
- *     surrender switch ownership to the armed fleet's owner; the rest are destroyed.
+ *     independently rolls against its owner's surrender_chance multiplied by
+ *     the armed fleet owner's xeno_friendliness. Ships that surrender switch
+ *     ownership to the armed fleet's owner; the rest are destroyed.
  *   - Armed vs armed: standard combat rounds as above.
  *
  * Pure function — no side effects, seeded random for testability.
@@ -64,17 +65,19 @@ function resolveRound(
 
 /**
  * Resolve an encounter where an armed fleet meets an unarmed fleet.
- * Each unarmed ship independently rolls against its owner's surrender_chance.
+ * Each unarmed ship independently rolls against its owner's surrender_chance
+ * multiplied by the armed fleet owner's xeno_friendliness (capped at 1.0).
  * Ships that surrender switch owner_id to the armed fleet's owner; the rest
  * are destroyed. The armed fleet takes no damage.
  *
- * @param armedFleet       Ships belonging to the armed player.
- * @param unarmedFleet     Ships belonging to the unarmed player.
- * @param armedIsAttacker  Whether the armed fleet is the "attacker" (for result labelling).
- * @param surrenderChances Map of owner_id → surrender probability (0-1).
- * @param starName         Star name for the BattleResult.
- * @param starId           Star id for the BattleResult.
- * @param rng              Random number generator.
+ * @param armedFleet        Ships belonging to the armed player.
+ * @param unarmedFleet      Ships belonging to the unarmed player.
+ * @param armedIsAttacker   Whether the armed fleet is the "attacker" (for result labelling).
+ * @param surrenderChances  Map of owner_id → base surrender probability (0-1).
+ * @param xenoFriendliness  Map of owner_id → xeno_friendliness multiplier of the armed fleet owner.
+ * @param starName          Star name for the BattleResult.
+ * @param starId            Star id for the BattleResult.
+ * @param rng               Random number generator.
  * @returns BattleResult with surrender info; no combat rounds are generated.
  */
 function resolveSurrenderEncounter(
@@ -82,6 +85,7 @@ function resolveSurrenderEncounter(
   unarmedFleet: Ship[],
   armedIsAttacker: boolean,
   surrenderChances: Record<number, number>,
+  xenoFriendliness: Record<number, number>,
   starName: string,
   starId: number | null,
   rng: () => number,
@@ -89,17 +93,20 @@ function resolveSurrenderEncounter(
   const surrendered: Ship[] = [];
   const surrenderLog: { shipId: number; shipName: string; newOwnerId: number }[] = [];
   const armedOwnerId = armedFleet[0]?.owner_id ?? 0;
-  const unarmedOwnerId = unarmedFleet[0]?.owner_id ?? 0;
+  const armedXeno = xenoFriendliness[armedOwnerId] ?? 1.0;
 
   for (const ship of unarmedFleet) {
-    const chance = surrenderChances[ship.owner_id] ?? 0.2;
-    if (rng() < chance) {
+    const baseChance = surrenderChances[ship.owner_id] ?? 0.2;
+    const effectiveChance = Math.min(1, baseChance * armedXeno);
+    if (rng() < effectiveChance) {
       const captured = { ...ship, owner_id: armedOwnerId };
       surrendered.push(captured);
       surrenderLog.push({ shipId: ship.id, shipName: ship.name, newOwnerId: armedOwnerId });
     }
     // non-surrendered ships are destroyed (not added to any survivor list)
   }
+
+  const unarmedOwnerId = unarmedFleet[0]?.owner_id ?? 0;
 
   // Armed fleet survives intact; unarmed side: only surrendered ships remain (now re-owned)
   const armedSurvivors = armedFleet.map((s) => ({
@@ -300,18 +307,21 @@ export function resolveCombat(
  *
  * - Unarmed vs unarmed: no combat; all ships survive.
  * - Armed vs unarmed: unarmed ships may surrender (switching ownership) or be
- *   destroyed. `surrenderChances` maps owner_id → probability (default 0.2).
+ *   destroyed. `surrenderChances` maps owner_id → base probability, multiplied
+ *   by the armed fleet owner's `xenoFriendliness` (default 1.0, capped at 1.0).
  * - Armed vs armed: standard combat rounds.
  *
- * @param ships           All ships at a given location.
- * @param componentConfigs Ship component definitions.
- * @param surrenderChances Map of owner_id → surrender probability.
- * @param rng             Optional RNG for testing.
+ * @param ships             All ships at a given location.
+ * @param componentConfigs  Ship component definitions.
+ * @param surrenderChances  Map of owner_id → base surrender probability.
+ * @param xenoFriendliness  Map of owner_id → xeno_friendliness multiplier.
+ * @param rng               Optional RNG for testing.
  */
 export function resolveLocationCombat(
   ships: Ship[],
   componentConfigs: ShipComponent[],
   surrenderChances: Record<number, number> = {},
+  xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
 ): Ship[] {
   const byOwner = new Map<number, Ship[]>();
@@ -345,7 +355,7 @@ export function resolveLocationCombat(
       } else if (atkArmed && !defArmed) {
         // Armed attackers vs unarmed defenders: surrender roll
         const { capturedShips } = resolveSurrenderEncounter(
-          atkFleet, defFleet, true, surrenderChances, '', null, rng,
+          atkFleet, defFleet, true, surrenderChances, xenoFriendliness, '', null, rng,
         );
         // Captured ships join attacker fleet; unarmed fleet is cleared
         survivors.set(atkId, [...atkFleet, ...capturedShips]);
@@ -353,7 +363,7 @@ export function resolveLocationCombat(
       } else if (!atkArmed && defArmed) {
         // Unarmed attackers vs armed defenders: surrender roll
         const { capturedShips } = resolveSurrenderEncounter(
-          defFleet, atkFleet, false, surrenderChances, '', null, rng,
+          defFleet, atkFleet, false, surrenderChances, xenoFriendliness, '', null, rng,
         );
         survivors.set(defId, [...defFleet, ...capturedShips]);
         survivors.set(atkId, []);
@@ -377,12 +387,13 @@ export function resolveLocationCombat(
  * - Armed vs unarmed: surrender rolls; captured ships change ownership.
  * - Armed vs armed: standard combat rounds.
  *
- * @param ships           All ships at a given location.
- * @param componentConfigs Ship component definitions.
- * @param starName        Human-readable star name for display.
- * @param starId          Star system id.
- * @param surrenderChances Map of owner_id → surrender probability (default 0.2).
- * @param rng             Optional RNG for testing.
+ * @param ships             All ships at a given location.
+ * @param componentConfigs  Ship component definitions.
+ * @param starName          Human-readable star name for display.
+ * @param starId            Star system id.
+ * @param surrenderChances  Map of owner_id → base surrender probability (default 0.2).
+ * @param xenoFriendliness  Map of owner_id → xeno_friendliness multiplier (default 1.0).
+ * @param rng               Optional RNG for testing.
  * @returns Surviving ships and array of BattleResult for each engagement.
  */
 export function resolveLocationCombatDetailed(
@@ -391,6 +402,7 @@ export function resolveLocationCombatDetailed(
   starName: string,
   starId: number,
   surrenderChances: Record<number, number> = {},
+  xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
 ): { survivors: Ship[]; battles: BattleResult[] } {
   const byOwner = new Map<number, Ship[]>();
@@ -422,7 +434,7 @@ export function resolveLocationCombatDetailed(
       } else if (atkArmed && !defArmed) {
         // Armed attackers vs unarmed defenders
         const { battle, capturedShips } = resolveSurrenderEncounter(
-          atkFleet, defFleet, true, surrenderChances, starName, starId, rng,
+          atkFleet, defFleet, true, surrenderChances, xenoFriendliness, starName, starId, rng,
         );
         battles.push(battle);
         survivors.set(ownerIds[i], [...atkFleet, ...capturedShips]);
@@ -430,7 +442,7 @@ export function resolveLocationCombatDetailed(
       } else if (!atkArmed && defArmed) {
         // Unarmed attackers vs armed defenders
         const { battle, capturedShips } = resolveSurrenderEncounter(
-          defFleet, atkFleet, false, surrenderChances, starName, starId, rng,
+          defFleet, atkFleet, false, surrenderChances, xenoFriendliness, starName, starId, rng,
         );
         battles.push(battle);
         survivors.set(ownerIds[j], [...defFleet, ...capturedShips]);

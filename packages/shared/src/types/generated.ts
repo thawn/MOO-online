@@ -87,6 +87,7 @@ export interface PlayersRow {
   'turn': number;
   'waste': number;
   'waste_cost': number;
+  'xeno_friendliness': number;
 }
 export interface ShipBuildQueueRow {
   'design_id': number;
@@ -160,6 +161,7 @@ export interface SpeciesRow {
   'surrender_chance': number;
   'waste': number;
   'waste_cost': number;
+  'xeno_friendliness': number;
 }
 
 

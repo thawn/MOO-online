@@ -95,13 +95,13 @@ export const PlayersRepo = {
               gdp, research, research_per_capita, industry_per_capita, pop_growth, waste,
               additional_pop_cost, industry_cost, waste_cost, defense_cost,
               detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
-              surrender_chance
+              surrender_chance, xeno_friendliness
              )
            SELECT ?, ?, name, homeworld_name, optimal_env,
                gdp, research, research_per_capita, industry_per_capita, pop_growth, waste,
                additional_pop_cost, industry_cost, waste_cost, defense_cost,
                detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
-               surrender_chance
+               surrender_chance, xeno_friendliness
               FROM species WHERE name LIKE ? LIMIT 1`,
         [name, color, selectedSpecies],
       );

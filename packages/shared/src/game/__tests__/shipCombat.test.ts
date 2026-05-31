@@ -134,7 +134,7 @@ describe('resolveLocationCombat', () => {
       makeShip(1, 1, 10, ['weapon_laser']),
       makeShip(2, 1, 10, ['weapon_laser']),
     ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, deterministicRng);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
     expect(result).toHaveLength(2);
   });
 
@@ -143,7 +143,7 @@ describe('resolveLocationCombat', () => {
       makeShip(1, 1, 10, []), // player 1, no weapons
       makeShip(2, 2, 10, []), // player 2, no weapons
     ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, deterministicRng);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
     // No combat — both survive
     expect(result).toHaveLength(2);
     expect(result.find((s) => s.owner_id === 1)).toBeDefined();
@@ -157,7 +157,7 @@ describe('resolveLocationCombat', () => {
     ];
     // rng always returns 0 → 0 < 1.0 (surrender_chance) → always surrenders
     const alwaysSurrender = () => 0;
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 1.0 }, alwaysSurrender);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 1.0 }, {}, alwaysSurrender);
     // Ship 2 surrenders to player 1 — now owned by player 1
     expect(result).toHaveLength(2);
     expect(result.every((s) => s.owner_id === 1)).toBe(true);
@@ -170,10 +170,24 @@ describe('resolveLocationCombat', () => {
     ];
     // surrender_chance = 0 → no surrender → destroyed
     const neverSurrender = () => 0.5;
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 0.0 }, neverSurrender);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 0.0 }, {}, neverSurrender);
     // Only player 1's ship survives
     expect(result).toHaveLength(1);
     expect(result[0].owner_id).toBe(1);
+  });
+
+  it('xeno_friendliness multiplies surrender chance', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed, xeno_friendliness=2
+      makeShip(2, 2, 10, []),                 // player 2, unarmed, base surrender=0.3
+    ];
+    // effective = min(1, 0.3 * 2.0) = 0.6; rng()=0.5 < 0.6 → surrenders
+    const rng05 = () => 0.5;
+    const result = resolveLocationCombat(
+      ships, TEST_COMPONENT_CONFIGS, { 2: 0.3 }, { 1: 2.0 }, rng05,
+    );
+    expect(result).toHaveLength(2);
+    expect(result.every((s) => s.owner_id === 1)).toBe(true);
   });
 
   it('armed vs armed: resolves combat normally', () => {
@@ -181,7 +195,7 @@ describe('resolveLocationCombat', () => {
       makeShip(1, 1, 5, []),                               // player 1, no weapons, dies
       makeShip(2, 2, 100, ['weapon_laser', 'weapon_laser']), // player 2, strong
     ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, deterministicRng);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
     // Player 1's ship should be destroyed; player 2's should survive
     const p2Ships = result.filter((s) => s.owner_id === 2);
     expect(p2Ships).toHaveLength(1);
@@ -195,7 +209,7 @@ describe('resolveLocationCombatDetailed', () => {
       makeShip(2, 2, 10, []),
     ];
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, {}, deterministicRng,
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, {}, {}, deterministicRng,
     );
     expect(battles).toHaveLength(0);
     expect(survivors).toHaveLength(2);
@@ -208,7 +222,7 @@ describe('resolveLocationCombatDetailed', () => {
     ];
     const alwaysSurrender = () => 0; // rng < chance → surrenders
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, alwaysSurrender,
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, alwaysSurrender,
     );
     expect(battles).toHaveLength(1);
     expect(battles[0].surrenderedShips).toHaveLength(1);
@@ -225,11 +239,24 @@ describe('resolveLocationCombatDetailed', () => {
       makeShip(2, 2, 10, []),
     ];
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, deterministicRng,
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, {}, deterministicRng,
     );
     expect(battles).toHaveLength(1);
     expect(battles[0].surrenderedShips).toHaveLength(0);
     expect(survivors).toHaveLength(1);
     expect(survivors[0].owner_id).toBe(1);
+  });
+
+  it('xeno_friendliness boosts surrender chance in detailed combat', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']), // armed, xeno=2.0
+      makeShip(2, 2, 10, []),                 // unarmed, base=0.3
+    ];
+    // effective = min(1, 0.3 * 2.0) = 0.6; rng=0.5 < 0.6 → surrenders
+    const { survivors, battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.3 }, { 1: 2.0 }, () => 0.5,
+    );
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
   });
 });

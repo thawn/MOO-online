@@ -36,6 +36,7 @@ export const BASE_PLAYER: Player = {
   colony_multiplier: 1,
   turn: 0,
   surrender_chance: 0.2,
+  xeno_friendliness: 1.0,
 };
 
 /** A medium terran planet with no special, no pollution, balanced sliders */
