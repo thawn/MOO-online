@@ -1,0 +1,125 @@
+import {
+  designHasFTL,
+  startFTLTransit,
+  redirectFTLTransit,
+  moveShipToPlanet,
+  computeReachableStars,
+  isPlayerBlockadedAtStar,
+} from '@mooo/shared';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
+import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { ok, fail } from './types.js';
+import type { ServiceResult } from './types.js';
+
+export async function moveShip(
+  playerId: number,
+  shipId: number,
+  destStarId?: number | null,
+  destPlanetId?: number | null,
+): Promise<ServiceResult> {
+  if (destStarId == null && destPlanetId == null)
+    return fail(400, 'Either dest_star_id or dest_planet_id is required');
+
+  const ship = await ShipsRepo.getById(shipId);
+  if (!ship) return fail(404, `Ship ${shipId} not found`);
+  if (ship.owner_id !== playerId) return fail(403, `Ship ${shipId} does not belong to player ${playerId}`);
+
+  const design = await ShipDesignsRepo.getById(ship.design_id);
+
+  // Gather fleet ships for all-or-nothing moves
+  const fleetShipIds: number[] = [];
+  if (ship.fleet_id != null) {
+    const fleetShips = await ShipsRepo.getByFleetId(ship.fleet_id);
+    fleetShipIds.push(...fleetShips.map((fs) => fs.id));
+  }
+
+  if (destStarId != null) {
+    if (!design || !designHasFTL(design)) return fail(400, 'Ship does not have an FTL drive');
+
+    const allStars = await StarsRepo.getAll();
+    const destStar = allStars.find((s) => s.id === destStarId);
+    if (!destStar) return fail(404, `Star ${destStarId} not found`);
+
+    const player = await PlayersRepo.getById(playerId);
+    if (!player) return fail(404, `Player ${playerId} not found`);
+
+    const ownedPlanets = await PlanetsRepo.getByOwner(playerId);
+    const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
+    const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range);
+    if (!reachableStarIds.has(destStar.id)) return fail(400, 'Destination star is beyond maximum ship range');
+
+    let updated;
+    if (ship.location_type === 'transit') {
+      if (player.can_redirect_ships !== 1) return fail(403, 'Player cannot redirect ships in transit');
+      updated = redirectFTLTransit(ship, destStarId);
+    } else if (ship.location_type === 'star') {
+      const componentConfigs = await GameConfigRepo.getShipComponents();
+      const allShips = await ShipsRepo.getAll();
+      const allDesigns = await ShipDesignsRepo.getAll();
+      const designsById = new Map(allDesigns.map((d) => [d.id, d]));
+      const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
+      if (isPlayerBlockadedAtStar(enrichedShips, ship.location_id, playerId, componentConfigs))
+        return fail(403, 'Cannot depart — this star system is under enemy blockade');
+      updated = startFTLTransit(ship, destStarId);
+      updated = { ...updated, dispatched_this_turn: 1, is_blockading: false };
+    } else {
+      return fail(400, 'Ship must be at a star or in transit to initiate FTL move');
+    }
+    await ShipsRepo.update(updated);
+
+    // Move fleet followers
+    for (const followId of fleetShipIds) {
+      if (followId === shipId) continue;
+      const followShip = await ShipsRepo.getById(followId);
+      if (!followShip) continue;
+
+      let followUpdated;
+      if (followShip.location_type === 'transit') {
+        followUpdated = redirectFTLTransit(followShip, destStarId);
+      } else if (followShip.location_type === 'star') {
+        followUpdated = startFTLTransit(followShip, destStarId);
+        followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
+      } else if (followShip.location_type === 'planet') {
+        followUpdated = startFTLTransit({ ...followShip, location_type: 'star', location_id: 0 }, destStarId);
+        followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
+      } else {
+        continue;
+      }
+      await ShipsRepo.update(followUpdated);
+    }
+  } else if (destPlanetId != null) {
+    if (ship.location_type === 'transit') return fail(400, 'Cannot move ship while in FTL transit');
+
+    const planet = await PlanetsRepo.getById(destPlanetId);
+    if (!planet) return fail(404, `Planet ${destPlanetId} not found`);
+
+    let currentStarId: number | null = null;
+    if (ship.location_type === 'star') {
+      currentStarId = ship.location_id;
+    } else if (ship.location_type === 'planet') {
+      const currentPlanet = await PlanetsRepo.getById(ship.location_id);
+      if (!currentPlanet) return fail(400, 'Ship is at an unknown planet location');
+      currentStarId = currentPlanet.star_id;
+    }
+    if (currentStarId == null || planet.star_id !== currentStarId)
+      return fail(400, 'Destination planet must be in the same star system as ship');
+
+    const updated = moveShipToPlanet(ship, destPlanetId);
+    await ShipsRepo.update(updated);
+
+    // Move fleet followers
+    for (const followId of fleetShipIds) {
+      if (followId === shipId) continue;
+      const followShip = await ShipsRepo.getById(followId);
+      if (!followShip) continue;
+      if (followShip.location_type === 'transit') continue;
+      await ShipsRepo.update(moveShipToPlanet(followShip, destPlanetId));
+    }
+  }
+
+  return ok();
+}

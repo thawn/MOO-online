@@ -45,6 +45,7 @@ Every piece of data and logic must live in exactly one place.
 - **DB operations → `packages/server/src/db/repositories/`**. SQL must be SQLite+MySQL portable.
 - **Route handlers orchestrate, not compute.** Call shared, then persist.
 - **No cross-package duplication.** If it exists in two packages, merge into shared.
+- **AI actions go through the service layer.** All game-mutating logic lives in `packages/server/src/services/`. Route handlers and the AI applier both call these service functions — never write DB logic in `ai/applier.ts` directly.
 
 ## Use test driven development
 
@@ -155,7 +156,16 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `routes/gameData.ts` | `POST /api/get_player_game_data` |
 | `routes/userInput.ts` | `POST /api/store_user_input` |
 | `routes/nextTurn.ts` | `POST /api/next_turn` |
-| `ai/applier.ts` | Applies AI actions to DB |
+| `ai/applier.ts` | Delegates AI actions to services — no direct DB access |
+| `services/colonize.ts` | Colonize a planet (ownership, blockade, environment checks) |
+| `services/moveShip.ts` | Move ship inter-star or intra-system (blockade, range checks) |
+| `services/buildShip.ts` | Enqueue ship production at a star |
+| `services/createShipDesign.ts` | Create and validate a new ship design |
+| `services/landColonists.ts` | Land colony pods on an owned planet |
+| `services/storeResearch.ts` | Set research allocation, focus, and current tech |
+| `services/setPlanetSliders.ts` | Set all five resource sliders on an owned planet |
+| `services/setEmpireFocus.ts` | Set empire focus for a player |
+| `services/types.ts` | `ServiceResult<T>`, `ok()`, `fail()` helpers |
 
 ### `packages/client/src/`
 
