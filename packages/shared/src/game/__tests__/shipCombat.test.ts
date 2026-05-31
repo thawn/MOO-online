@@ -22,7 +22,7 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
     transit_progress: 0,
     hp,
     max_hp: hp,
-    is_retreating: isRetreating,
+    is_retreating: isRetreating, is_blockading: false,
     dispatched_this_turn: 0,
     fleet_id: null,
     design: makeDesign(components),

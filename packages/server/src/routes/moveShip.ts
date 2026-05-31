@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasFTL, startFTLTransit, redirectFTLTransit, moveShipToPlanet, computeReachableStars } from '@mooo/shared';
+import { designHasFTL, startFTLTransit, redirectFTLTransit, moveShipToPlanet, computeReachableStars, isPlayerBlockadedAtStar } from '@mooo/shared';
 import type { MoveShipRequest, MoveShipResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 export async function moveShipRoute(app: FastifyInstance) {
   app.post<{ Body: MoveShipRequest }>('/api/move_ship', async (request, reply) => {
@@ -73,8 +74,19 @@ export async function moveShipRoute(app: FastifyInstance) {
         }
         updated = redirectFTLTransit(ship, dest_star_id);
       } else if (ship.location_type === 'star') {
+        // Check for an opponent blockade preventing FTL departure
+        const componentConfigs = await GameConfigRepo.getShipComponents();
+        const allShips = await ShipsRepo.getAll();
+        const allDesigns = await ShipDesignsRepo.getAll();
+        const designsById = new Map(allDesigns.map((d) => [d.id, d]));
+        const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
+        if (isPlayerBlockadedAtStar(enrichedShips, ship.location_id, currentPlayer, componentConfigs)) {
+          return reply.status(403).send({
+            message: 'Cannot depart — this star system is under enemy blockade',
+          });
+        }
         updated = startFTLTransit(ship, dest_star_id);
-        updated = { ...updated, dispatched_this_turn: 1 };
+        updated = { ...updated, dispatched_this_turn: 1, is_blockading: false };
       } else {
         return reply.status(400).send({ message: 'Ship must be at a star or in transit to initiate FTL move' });
       }
@@ -91,11 +103,11 @@ export async function moveShipRoute(app: FastifyInstance) {
           followUpdated = redirectFTLTransit(followShip, dest_star_id);
         } else if (followShip.location_type === 'star') {
           followUpdated = startFTLTransit(followShip, dest_star_id);
-          followUpdated = { ...followUpdated, dispatched_this_turn: 1 };
+          followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
         } else if (followShip.location_type === 'planet') {
           // Ship at planet: move to star-level then transit
           followUpdated = startFTLTransit({ ...followShip, location_type: 'star', location_id: 0 }, dest_star_id);
-          followUpdated = { ...followUpdated, dispatched_this_turn: 1 };
+          followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
         } else {
           continue;
         }

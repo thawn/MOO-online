@@ -124,6 +124,7 @@ export interface ShipsRow {
   'fleet_id': number | null;
   'hp': number;
   'id': number;
+  'is_blockading': number;
   'is_retreating': number;
   'location_id': number;
   'location_type': string;

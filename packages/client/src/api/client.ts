@@ -37,6 +37,8 @@ import type {
   InterceptResponse as InterceptApiResponse,
   AssignToFleetRequest,
   AssignToFleetResponse,
+  ToggleBlockadeRequest,
+  ToggleBlockadeResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -159,5 +161,9 @@ export const api = {
 
   clearBattles(currentPlayer: number): Promise<{ message: string }> {
     return post('/clear_battles', { currentPlayer });
+  },
+
+  toggleBlockade(data: ToggleBlockadeRequest): Promise<ToggleBlockadeResponse> {
+    return post('/toggle_blockade', data);
   },
 };

@@ -89,6 +89,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         is_retreating: Number(r.is_retreating),
         dispatched_this_turn: Number(r.dispatched_this_turn),
         fleet_id: r.fleet_id !== null && r.fleet_id !== undefined ? Number(r.fleet_id) : null,
+        is_blockading: Number(r.is_blockading ?? 0),
       })),
       players: rowsToArray(playerRows as Row[]).map((r: Row) => ({
         id: Number(r.id),

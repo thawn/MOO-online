@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent, Fleet } from '@mooo/shared';
-  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove } from '@mooo/shared';
+  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
@@ -76,6 +76,45 @@
     s.location_type === 'transit' && s.location_id === starId,
   ));
 
+  /**
+   * True when the current player has an active blockade at this star.
+   * (At least one of their armed ships at the star has is_blockading=true.)
+   */
+  const isBlockadingThisStar = $derived(
+    shipComponents.length > 0 &&
+    shipsAtStar.some(
+      (s) =>
+        s.owner_id === currentPlayer &&
+        s.location_type === 'star' &&
+        s.is_blockading &&
+        computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0,
+    ),
+  );
+
+  /**
+   * True when this star is blockaded by an opponent.
+   */
+  const isBlockadedByOpponent = $derived(
+    shipComponents.length > 0 &&
+    isPlayerBlockadedAtStar(
+      shipsAtStar.map((s) => ({ ...s, design: designsById.get(s.design_id) })),
+      starId,
+      currentPlayer,
+      shipComponents,
+    ),
+  );
+
+  /** True when current player has armed ships at the star (not just in transit). */
+  const hasArmedShipsAtStar = $derived(
+    shipComponents.length > 0 &&
+    shipsAtStar.some(
+      (s) =>
+        s.owner_id === currentPlayer &&
+        s.location_type === 'star' &&
+        computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0,
+    ),
+  );
+
   /** Default selected design to first available design. */
   $effect(() => {
     if (designs.length > 0) {
@@ -97,6 +136,27 @@
       }
     }
   });
+
+  /**
+   * Activate or deactivate a blockade at this star system.
+   * Affects all armed ships owned by the current player at this star.
+   */
+  async function handleToggleBlockade() {
+    loading = true;
+    error = '';
+    try {
+      await api.toggleBlockade({
+        currentPlayer,
+        star_id: starId,
+        active: !isBlockadingThisStar,
+      });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
 
   /**
    * Order a ship to retreat next combat.
@@ -379,6 +439,29 @@
     <h3 class="section-title">Ship Designs</h3>
     {#if error}
       <p class="ship-error">{error}</p>
+    {/if}
+    {#if isBlockadedByOpponent}
+      <div class="blockade-warning">
+        ⚠ This system is under enemy blockade — FTL departure blocked
+      </div>
+    {/if}
+    {#if hasArmedShipsAtStar}
+      <div class="blockade-controls">
+        <button
+          class="blockade-btn"
+          class:active={isBlockadingThisStar}
+          onclick={handleToggleBlockade}
+          disabled={loading}
+          title={isBlockadingThisStar
+            ? 'Deactivate blockade — allow opponents to colonize and leave'
+            : 'Activate blockade — prevent opponents from colonizing or leaving this system'}
+        >
+          {isBlockadingThisStar ? '⊘ End Blockade' : '⊗ Blockade'}
+        </button>
+        {#if isBlockadingThisStar}
+          <span class="blockade-active-label">Blockade active</span>
+        {/if}
+      </div>
     {/if}
     {#if movingShipId !== null}
       <div class="move-prompt">
@@ -757,6 +840,67 @@
     color: #f85149;
     font-size: 0.75rem;
     margin: 0 0 0.5rem;
+  }
+
+  .blockade-warning {
+    margin-bottom: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    background: rgba(248, 81, 73, 0.1);
+    border: 1px solid #f85149;
+    border-radius: 3px;
+    font-size: 0.72rem;
+    color: #f85149;
+  }
+
+  .blockade-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .blockade-btn {
+    background: #1a1a2e;
+    border: 1px solid #6e7681;
+    border-radius: 3px;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    white-space: nowrap;
+  }
+
+  .blockade-btn:hover:not(:disabled) {
+    background: #2a1a1a;
+    border-color: #f85149;
+    color: #f85149;
+  }
+
+  .blockade-btn.active {
+    background: rgba(248, 81, 73, 0.15);
+    border-color: #f85149;
+    color: #f85149;
+  }
+
+  .blockade-btn.active:hover:not(:disabled) {
+    background: rgba(248, 81, 73, 0.25);
+  }
+
+  .blockade-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .blockade-active-label {
+    font-size: 0.68rem;
+    color: #f85149;
+    animation: blockade-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes blockade-pulse {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 1; }
   }
 
   .transit-section {

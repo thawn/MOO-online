@@ -245,6 +245,22 @@ export interface StoreResearchResponse {
   research?: ResearchState;
 }
 
+// ---- Blockade types ----
+
+export interface ToggleBlockadeRequest {
+  currentPlayer: number;
+  /** The star system to blockade or unblockade. */
+  star_id: number;
+  /** True to activate blockade, false to deactivate. */
+  active: boolean;
+}
+
+export interface ToggleBlockadeResponse {
+  message: string;
+  /** Number of ships whose is_blockading flag was updated. */
+  ships_updated: number;
+}
+
 export interface ApiResearchState {
   points: number;
   /** Total research output this empire produces per turn (before allocation split). */
