@@ -66,6 +66,19 @@ export function poissonSample(lambda: number): number {
   return k - 1;
 }
 
+/**
+ * Sample the number of planets for a star.
+ *
+ * Wraps {@link poissonSample} with a minimum of 1, ensuring every star has
+ * at least one planet regardless of the random draw.
+ *
+ * @param avgPlanetsPerStar  The Poisson lambda (mean planet count).
+ * @returns An integer ≥ 1.
+ */
+export function samplePlanetCount(avgPlanetsPerStar: number): number {
+  return Math.max(1, poissonSample(avgPlanetsPerStar));
+}
+
 export function randRangeBonus(min: number, max: number, bonus: number): number {
   const input = min + Math.floor(((randInt(0, 100) + bonus) / 100) * (max - min));
   return Math.max(min, Math.min(max, input));
