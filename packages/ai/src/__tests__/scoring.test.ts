@@ -37,7 +37,7 @@ function makeShip(locType: 'star' | 'planet' | 'transit', locId: number, overrid
     location_id: locId,
     dest_star_id: null,
     transit_progress: 0,
-    is_retreating: false,
+    is_blockading: false, is_retreating: false,
     dispatched_this_turn: 0,
     design: base,
     ...overrides,

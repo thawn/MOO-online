@@ -24,7 +24,7 @@ function makeShip(id: number, owner: number, starId: number): Ship {
     transit_progress: 0,
     hp: 10,
     max_hp: 10,
-    is_retreating: false,
+    is_blockading: false, is_retreating: false,
     dispatched_this_turn: 0,
     fleet_id: null,
   };
@@ -105,7 +105,7 @@ describe('computeVisibleShips', () => {
       id: 99, owner_id: 2, design_id: 1, name: 'Enemy',
       location_type: 'transit', location_id: 1, dest_star_id: 2,
       transit_progress: 0.5, hp: 10, max_hp: 10,
-      is_retreating: false, dispatched_this_turn: 0,
+      is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
       fleet_id: null,
     };
     // Interpolated at (0.575, 0.5), 0.075 from star 1 → past 0.05, within 0.10 spotted
@@ -231,7 +231,7 @@ describe('computeVisibleShips', () => {
       transit_progress: 0.25,
       hp: 10,
       max_hp: 10,
-      is_retreating: false,
+      is_blockading: false, is_retreating: false,
       dispatched_this_turn: 0,
       fleet_id: null,
     };
@@ -258,7 +258,7 @@ describe('computeVisibleShips', () => {
       transit_progress: 0.5,
       hp: 10,
       max_hp: 10,
-      is_retreating: false,
+      is_blockading: false, is_retreating: false,
       dispatched_this_turn: 0,
       fleet_id: null,
     };

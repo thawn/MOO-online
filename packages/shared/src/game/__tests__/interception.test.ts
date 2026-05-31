@@ -30,7 +30,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
       expect(canIntercept(ship, COMPONENT_CONFIGS)).toBe(true);
@@ -42,7 +42,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 2,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designFtlOnly,
       };
       expect(canIntercept(ship, COMPONENT_CONFIGS)).toBe(false);
@@ -54,7 +54,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null,
       };
       expect(canIntercept(ship, COMPONENT_CONFIGS)).toBe(false);
@@ -68,7 +68,7 @@ describe('interception', () => {
         location_type: 'transit', location_id: 1,
         dest_star_id: 3, transit_progress: 0.5,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
       const pos = transitShipPosition(ship, STARS_BY_ID);
@@ -81,7 +81,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
       expect(transitShipPosition(ship, STARS_BY_ID)).toBeNull();
@@ -95,7 +95,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
       expect(shipPosition(ship, STARS_BY_ID)).toEqual({ x: 0.1, y: 0.1 });
@@ -107,7 +107,7 @@ describe('interception', () => {
         location_type: 'transit', location_id: 1,
         dest_star_id: 2, transit_progress: 1,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
       expect(shipPosition(ship, STARS_BY_ID)).toEqual({ x: 0.13, y: 0.13 });
@@ -121,7 +121,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
 
@@ -130,7 +130,7 @@ describe('interception', () => {
         location_type: 'transit', location_id: 1,
         dest_star_id: 2, transit_progress: 0.3,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designFtlOnly,
       };
 
@@ -143,7 +143,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
 
@@ -152,7 +152,7 @@ describe('interception', () => {
         location_type: 'transit', location_id: 3,
         dest_star_id: 1, transit_progress: 0.1,
         hp: 20, max_hp: 20,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designFtlOnly,
       };
 
@@ -167,7 +167,7 @@ describe('interception', () => {
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 100, max_hp: 100,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designWithFtlWeapon,
       };
 
@@ -176,7 +176,7 @@ describe('interception', () => {
         location_type: 'transit', location_id: 1,
         dest_star_id: 2, transit_progress: 0.5,
         hp: 50, max_hp: 50,
-        is_retreating: false, dispatched_this_turn: 0,
+        is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, design: designFtlOnly,
       };
 

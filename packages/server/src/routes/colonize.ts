@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { designHasColonyBase, isEnvironmentColonizable } from '@mooo/shared';
+import { designHasColonyBase, isEnvironmentColonizable, isPlayerBlockadedAtStar } from '@mooo/shared';
 import type { ColonizeRequest, ColonizeResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
@@ -76,8 +76,23 @@ export async function colonizeRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Ship is not at the planet\'s star system' });
     }
 
-    // Resolve colony base component config for pop/factories values
+    // Check for opponent blockade at the target star
     const componentConfigs = await GameConfigRepo.getShipComponents();
+    const allShips = await ShipsRepo.getAll();
+    // Enrich ships with designs for attack calculation
+    const allDesigns = await import('../db/repositories/ShipDesignsRepo.js').then(
+      (m) => m.ShipDesignsRepo.getAll(),
+    );
+    const designsById = new Map(allDesigns.map((d) => [d.id, d]));
+    const enrichedShips = allShips.map((s) => ({
+      ...s,
+      design: designsById.get(s.design_id),
+    }));
+    if (isPlayerBlockadedAtStar(enrichedShips, planet.star_id, currentPlayer, componentConfigs)) {
+      return reply.status(403).send({
+        message: 'Cannot colonize — this star system is under enemy blockade',
+      });
+    }
     const { designColonyBasePop } = await import('@mooo/shared');
     const playerTechs = await PlayerTechsRepo.getPlayerTechs(currentPlayer);
     const allTechs = await TechRepo.getAll();

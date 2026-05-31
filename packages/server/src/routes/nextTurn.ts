@@ -371,6 +371,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 hp,
                 max_hp: hp,
                 is_retreating: false,
+                is_blockading: false,
                 fleet_id: null,
               });
 
@@ -430,6 +431,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
         await ShipsRepo.update(updated);
       }
     }
+
+    // Clear is_blockading for any ship that ended up in transit (safety cleanup)
+    await ShipsRepo.clearBlockadingForTransit();
 
     // ── 4. Combat: resolve at each location ──────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();
