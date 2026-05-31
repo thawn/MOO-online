@@ -352,6 +352,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
         // Completed: delete from queue, spawn ships at this star, deduct population proportionally
         const updatedIds = new Set(result.updated.map((u) => u.id));
+        const completedIds = new Set(queue.filter((i) => !updatedIds.has(i.id)).map((i) => i.id));
         const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
         for (const item of queue) {
           if (!updatedIds.has(item.id)) {
@@ -408,6 +409,11 @@ export async function nextTurnRoute(app: FastifyInstance) {
               }
             }
           }
+        }
+
+        // Compact positions for remaining items so enqueue always appends at the end
+        if (completedIds.size > 0 && result.updated.length > 0) {
+          await ShipBuildQueueRepo.setPositions(result.updated.map((i) => i.id));
         }
       }
     }

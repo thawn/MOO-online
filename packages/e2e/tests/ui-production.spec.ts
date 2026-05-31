@@ -112,4 +112,92 @@ test.describe('UI: ship production section', () => {
       await expect.poll(async () => page.locator('.queue-item').count(), { timeout: 10_000 }).toBe(countBefore - 1);
     }
   });
+
+  test('drag-down reorder places item in correct position', async ({ page, request }) => {
+    const starId = await openShipPanel(page, request);
+
+    // Queue three ships
+    for (let i = 0; i < 3; i++) {
+      await page.selectOption('#build-design-select', { index: 0 });
+      await page.locator('.build-btn').click();
+      await expect(page.locator('.queue-item').nth(i)).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Capture IDs before drag
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json() as Record<string, any>;
+    const queueBefore = state.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
+    expect(queueBefore).toHaveLength(3);
+    const [idA, idB, idC] = queueBefore.map((i) => i.id);
+
+    // Drag first item (A) onto third item (C) — dragging downward
+    // Expected result: B, C, A
+    const firstItem = page.locator('.queue-item').nth(0);
+    const thirdItem = page.locator('.queue-item').nth(2);
+
+    await firstItem.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+    await thirdItem.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
+    });
+    await thirdItem.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('drop', { bubbles: true }));
+    });
+
+    // Wait for the UI to update
+    await page.waitForTimeout(1_000);
+
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateAfter = await gsAfter.json() as Record<string, any>;
+    const queueAfter = stateAfter.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
+    expect(queueAfter).toHaveLength(3);
+    // A was dragged to the position of C (drag-down): A takes C's slot → B, A, C
+    expect(queueAfter.map((i) => i.id)).toEqual([idB, idA, idC]);
+  });
+
+  test('drag-up reorder places item in correct position', async ({ page, request }) => {
+    const starId = await openShipPanel(page, request);
+
+    // Queue three ships
+    for (let i = 0; i < 3; i++) {
+      await page.selectOption('#build-design-select', { index: 0 });
+      await page.locator('.build-btn').click();
+      await expect(page.locator('.queue-item').nth(i)).toBeVisible({ timeout: 10_000 });
+    }
+
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json() as Record<string, any>;
+    const queueBefore = state.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
+    expect(queueBefore).toHaveLength(3);
+    const [idA, idB, idC] = queueBefore.map((i) => i.id);
+
+    // Drag third item (C) onto first item (A) — dragging upward
+    // Expected result: C, A, B
+    const thirdItem = page.locator('.queue-item').nth(2);
+    const firstItem = page.locator('.queue-item').nth(0);
+
+    await thirdItem.evaluate((el: HTMLElement) => {
+      const event = new DragEvent('dragstart', { bubbles: true });
+      (event as any).dataTransfer = new DataTransfer();
+      el.dispatchEvent(event);
+    });
+    await firstItem.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
+    });
+    await firstItem.evaluate((el: HTMLElement) => {
+      el.dispatchEvent(new DragEvent('drop', { bubbles: true }));
+    });
+
+    await page.waitForTimeout(1_000);
+
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateAfter = await gsAfter.json() as Record<string, any>;
+    const queueAfter = stateAfter.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
+    expect(queueAfter).toHaveLength(3);
+    // C dragged onto A (drag-up): result should be C, A, B
+    expect(queueAfter.map((i) => i.id)).toEqual([idC, idA, idB]);
+  });
 });

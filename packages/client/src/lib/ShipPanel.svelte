@@ -276,7 +276,12 @@
 
     const reordered = [...queue];
     const [moved] = reordered.splice(fromIdx, 1);
-    reordered.splice(toIdx, 0, moved);
+    // After removing fromIdx, elements after it shift left by 1.
+    // When dragging down (fromIdx < toIdx), toIdx in the original array
+    // is now toIdx-1 in the shortened array; use that to insert *before*
+    // the target item (matching the blue-bar indicator).
+    const insertIdx = fromIdx < toIdx ? toIdx - 1 : toIdx;
+    reordered.splice(insertIdx, 0, moved);
 
     loading = true;
     error = '';
@@ -698,7 +703,7 @@
                 role="listitem"
               >
                 <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
-                <span class="queue-pos">{item.position + 1}.</span>
+                <span class="queue-pos">{idx + 1}.</span>
                 <span class="queue-name">{qDesign?.name ?? `Design #${item.design_id}`}</span>
                 <span class="queue-progress">
                   {item.production_points_invested.toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
