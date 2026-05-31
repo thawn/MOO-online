@@ -56,6 +56,8 @@ export type SqlitePool = {
   }>;
   /** Force WAL checkpoint — merges WAL into the main database file. */
   checkpoint: () => void;
+  /** Close the underlying database connection and free native memory. */
+  close: () => void;
   /** The underlying better-sqlite3 instance (useful in tests). */
   _db: Database.Database;
 };
@@ -148,6 +150,10 @@ export function createSqlitePool(
 
     checkpoint() {
       db.pragma('wal_checkpoint(PASSIVE)');
+    },
+
+    close() {
+      db.close();
     },
 
     async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {

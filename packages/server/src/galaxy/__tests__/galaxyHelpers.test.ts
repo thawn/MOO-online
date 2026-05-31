@@ -7,6 +7,7 @@ import {
   assignRandomSpecials,
   buildDomains,
   poissonSample,
+  samplePlanetCount,
   isValidGalaxyAge,
   type StarTypesMap,
   type PlanetEnvironmentData,
@@ -412,14 +413,42 @@ describe('poissonSample', () => {
     expect(mean).toBeLessThan(lambda * 1.1);
   });
 
-  it('lambda=1 produces mostly 0s and 1s', () => {
-    let lowCount = 0;
-    const N = 500;
-    for (let i = 0; i < N; i++) {
-      if (poissonSample(1) <= 1) lowCount++;
+  it('can return 0 (zero planets risk without a clamp)', () => {
+    // The loop exits when p ≤ L = e^-lambda.  If Math.random() returns a
+    // value ≤ L on the very first call, the loop exits with k=1 and the
+    // function returns k-1 = 0.
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0);
+    expect(poissonSample(5)).toBe(0);
+    spy.mockRestore();
+  });
+});
+
+// ---- samplePlanetCount ----
+
+describe('samplePlanetCount', () => {
+  it('always returns at least 1', () => {
+    for (let i = 0; i < 200; i++) {
+      expect(samplePlanetCount(5)).toBeGreaterThanOrEqual(1);
     }
-    // P(k<=1 | lambda=1) = e^-1 + e^-1 ≈ 0.736
-    expect(lowCount / N).toBeGreaterThan(0.6);
+  });
+
+  it('returns 1 when poissonSample would return 0', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0);
+    expect(samplePlanetCount(5)).toBe(1);
+    spy.mockRestore();
+  });
+
+  it('returns the poissonSample value when it is already ≥ 1', () => {
+    // Control Math.random so poissonSample returns 2:
+    // k=1: p = 1 * 0.9 = 0.9 > L → continue
+    // k=2: p = 0.9 * 0.9 = 0.81 > L → continue
+    // k=3: p = 0.81 * 0.001 ≈ 0.00081 < L → exit, return k-1 = 2
+    vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(0.9)
+      .mockReturnValueOnce(0.9)
+      .mockReturnValueOnce(0.001);
+    expect(samplePlanetCount(5)).toBe(2);
+    vi.restoreAllMocks();
   });
 });
 

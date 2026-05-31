@@ -21,7 +21,7 @@ import {
   getRandomPlanetProps,
   assignRandomSpecials,
   buildDomains,
-  poissonSample,
+  samplePlanetCount,
 } from './galaxyHelpers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -177,7 +177,7 @@ export async function generateGalaxy(
   const planetsToInsert: Parameters<typeof PlanetsRepo.insertMany>[0] = [];
 
   for (const star of insertedStars) {
-    const numPlanets = poissonSample(avgPlanetsPerStar);
+    const numPlanets = samplePlanetCount(avgPlanetsPerStar);
     for (let i = 0; i < numPlanets; i++) {
       const props = getRandomPlanetProps(star.type, i, starTypes, planetEnvironments, planetSizes);
       planetsToInsert.push({
