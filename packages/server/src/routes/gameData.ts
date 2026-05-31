@@ -15,7 +15,7 @@ export async function gameDataRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    const battleRows = await BattleResultsRepo.getAll();
+    const battleRows = await BattleResultsRepo.getForPlayer(currentPlayer);
     const battles = battleRows.map((row) => JSON.parse(row.json_blob));
     const data = await buildGameStateResponse(currentPlayer, [], battles);
     return reply.send(data);

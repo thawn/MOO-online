@@ -487,8 +487,11 @@ export async function nextTurnRoute(app: FastifyInstance) {
     if (allBattles.length > 0) {
       const currentPlayerObj = players.find((p) => p.id === currentPlayer);
       const turnNumber = currentPlayerObj?.turn ?? 1;
+      const jsonStr = JSON.stringify;
       for (const battle of allBattles) {
-        await BattleResultsRepo.insert(turnNumber, JSON.stringify(battle));
+        // Insert one row per involved player so each can clear independently
+        await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
+        await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
       }
     }
 

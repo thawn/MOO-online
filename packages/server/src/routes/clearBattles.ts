@@ -14,7 +14,7 @@ export async function clearBattlesRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    await BattleResultsRepo.clearAll();
+    await BattleResultsRepo.clearForPlayer(currentPlayer);
     return reply.send({ message: 'success' });
   });
 }
