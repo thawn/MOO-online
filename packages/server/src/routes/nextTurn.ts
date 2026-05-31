@@ -370,6 +370,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 location_id: starForShip.id,
                 dest_star_id: null,
                 transit_progress: 0,
+                origin_x: null,
+                origin_y: null,
                 hp,
                 max_hp: hp,
                 is_retreating: false,

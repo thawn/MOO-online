@@ -388,7 +388,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
     return buildMinimalState({
       turn: 20,
       detectedEnemyShips: [
-        { id: 99, owner_id: 2, name: 'Enemy', design_id: 99, location_type: 'star' as const, location_id: 99, dest_star_id: null, transit_progress: 0, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null,design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
+        { id: 99, owner_id: 2, name: 'Enemy', design_id: 99, location_type: 'star' as const, location_id: 99, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null,design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
       ],
       spottedEnemyShips: [],
       ...overrides,

@@ -25,8 +25,11 @@ export function starDistance(a: Star, b: Star): number {
  * Estimate the number of turns remaining for a detected in-transit ship
  * to reach its destination.
  *
+ * Uses the ship's stored origin point (origin_x/origin_y) when available so
+ * that ETA after a mid-flight redirect is measured from the redirect position.
+ *
  * @param ship      Ship currently in transit (must have transit_progress).
- * @param originStar  The star the ship departed from.
+ * @param originStar  The star recorded as origin (used as coord fallback when origin_x/y are null).
  * @param destStar    The destination star.
  * @param ftlSpeed    FTL speed of the ship's owner (species property).
  * @returns Estimated turns remaining (>= 1), or null if inputs are invalid.
@@ -38,7 +41,11 @@ export function estimateEtaTurns(
   ftlSpeed: number,
 ): number | null {
   if (ship.location_type !== 'transit' || ftlSpeed <= 0) return null;
-  const dist = starDistance(originStar, destStar);
+  const ox = ship.origin_x ?? originStar.x;
+  const oy = ship.origin_y ?? originStar.y;
+  const dx = destStar.x - ox;
+  const dy = destStar.y - oy;
+  const dist = Math.sqrt(dx * dx + dy * dy);
   if (dist <= 0) return null;
   const remainingProgress = Math.max(0, 1 - ship.transit_progress);
   const progressPerTurn = ftlSpeed / dist;
@@ -50,14 +57,22 @@ export function estimateEtaTurns(
 /**
  * Advance a ship in FTL transit by one turn.
  *
+ * Distance is measured from the ship's stored origin point (origin_x/origin_y),
+ * which is set to the departure star's position when first dispatched and updated
+ * to the ship's interpolated map position when redirected mid-flight.
+ *
  * @param ship  Ship currently in transit (location_type = 'transit').
- * @param originStar  The star the ship departed from.
+ * @param originStar  The star recorded as origin (used as fallback when origin_x/y are null).
  * @param destStar    The destination star.
  * @param ftlSpeed    FTL speed in map units per turn (player/species property).
  * @returns Updated ship. If transit_progress >= 1.0, ship arrives at destStar.
  */
 export function advanceFTLShip(ship: Ship, originStar: Star, destStar: Star, ftlSpeed: number): Ship {
-  const dist = starDistance(originStar, destStar);
+  const ox = ship.origin_x ?? originStar.x;
+  const oy = ship.origin_y ?? originStar.y;
+  const dx = destStar.x - ox;
+  const dy = destStar.y - oy;
+  const dist = Math.sqrt(dx * dx + dy * dy);
   const progressPerTurn = dist > 0 ? ftlSpeed / dist : 1.0;
   const newProgress = ship.transit_progress + progressPerTurn;
 
@@ -82,12 +97,14 @@ export function advanceFTLShip(ship: Ship, originStar: Star, destStar: Star, ftl
 /**
  * Order a ship to begin FTL transit to a destination star.
  * Sets location_type to 'transit', origin is the current star (location_id).
+ * Stores the star's map coordinates as the origin point for travel-time calculation.
  *
  * @param ship          Ship currently at a star (location_type = 'star').
  * @param destStarId    Destination star id.
+ * @param originStar    The star the ship is departing from (used to store origin coords).
  * @returns Updated ship in transit state, ready for next-turn movement.
  */
-export function startFTLTransit(ship: Ship, destStarId: number): Ship {
+export function startFTLTransit(ship: Ship, destStarId: number, originStar: Star): Ship {
   if (ship.location_type !== 'star') {
     throw new Error('Ship must be at a star to start FTL transit');
   }
@@ -96,6 +113,8 @@ export function startFTLTransit(ship: Ship, destStarId: number): Ship {
     location_type: 'transit',
     dest_star_id: destStarId,
     transit_progress: 0,
+    origin_x: originStar.x,
+    origin_y: originStar.y,
   };
 }
 
@@ -136,20 +155,35 @@ export function moveShipToStar(ship: Ship, starId: number): Ship {
 
 /**
  * Redirect a ship already in FTL transit to a new destination star.
- * Transit progress resets to 0 relative to the new route.
+ * The ship's current interpolated map position becomes the new origin,
+ * so travel time is measured from where the redirect occurred — not from
+ * the original departure star.
  *
- * @param ship         Ship currently in transit.
- * @param newDestStarId New destination star id.
- * @returns Updated ship still in transit but targeting the new star.
+ * @param ship            Ship currently in transit.
+ * @param originStar      The star stored as origin (used as coord fallback when origin_x/y are null).
+ * @param currentDestStar The star the ship was heading toward before the redirect.
+ * @param newDestStarId   New destination star id.
+ * @returns Updated ship still in transit but targeting the new star, with origin set to current position.
  */
-export function redirectFTLTransit(ship: Ship, newDestStarId: number): Ship {
+export function redirectFTLTransit(
+  ship: Ship,
+  originStar: Star,
+  currentDestStar: Star,
+  newDestStarId: number,
+): Ship {
   if (ship.location_type !== 'transit') {
     throw new Error('Ship must be in transit to redirect');
   }
+  const ox = ship.origin_x ?? originStar.x;
+  const oy = ship.origin_y ?? originStar.y;
+  const curX = ox + ship.transit_progress * (currentDestStar.x - ox);
+  const curY = oy + ship.transit_progress * (currentDestStar.y - oy);
   return {
     ...ship,
     dest_star_id: newDestStarId,
     transit_progress: 0,
+    origin_x: curX,
+    origin_y: curY,
   };
 }
 

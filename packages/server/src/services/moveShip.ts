@@ -55,7 +55,9 @@ export async function moveShip(
     let updated;
     if (ship.location_type === 'transit') {
       if (player.can_redirect_ships !== 1) return fail(403, 'Player cannot redirect ships in transit');
-      updated = redirectFTLTransit(ship, destStarId);
+      const originStar = allStars.find((s) => s.id === ship.location_id);
+      if (!originStar) return fail(400, 'Ship origin star not found');
+      updated = redirectFTLTransit(ship, originStar, destStar, destStarId);
     } else if (ship.location_type === 'star') {
       const componentConfigs = await GameConfigRepo.getShipComponents();
       const allShips = await ShipsRepo.getAll();
@@ -64,7 +66,9 @@ export async function moveShip(
       const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
       if (isPlayerBlockadedAtStar(enrichedShips, ship.location_id, playerId, componentConfigs))
         return fail(403, 'Cannot depart — this star system is under enemy blockade');
-      updated = startFTLTransit(ship, destStarId);
+      const originStar = allStars.find((s) => s.id === ship.location_id);
+      if (!originStar) return fail(400, 'Ship origin star not found');
+      updated = startFTLTransit(ship, destStarId, originStar);
       updated = { ...updated, dispatched_this_turn: 1, is_blockading: false };
     } else {
       return fail(400, 'Ship must be at a star or in transit to initiate FTL move');
@@ -79,12 +83,18 @@ export async function moveShip(
 
       let followUpdated;
       if (followShip.location_type === 'transit') {
-        followUpdated = redirectFTLTransit(followShip, destStarId);
+        const followOriginStar = allStars.find((s) => s.id === followShip.location_id);
+        if (!followOriginStar) continue;
+        followUpdated = redirectFTLTransit(followShip, followOriginStar, destStar, destStarId);
       } else if (followShip.location_type === 'star') {
-        followUpdated = startFTLTransit(followShip, destStarId);
+        const followOriginStar = allStars.find((s) => s.id === followShip.location_id);
+        if (!followOriginStar) continue;
+        followUpdated = startFTLTransit(followShip, destStarId, followOriginStar);
         followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
       } else if (followShip.location_type === 'planet') {
-        followUpdated = startFTLTransit({ ...followShip, location_type: 'star', location_id: 0 }, destStarId);
+        // planet-located fleet member: use a synthetic star location for departure
+        const syntheticStar = allStars.find((s) => s.id === 0) ?? destStar;
+        followUpdated = startFTLTransit({ ...followShip, location_type: 'star', location_id: 0 }, destStarId, syntheticStar);
         followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
       } else {
         continue;

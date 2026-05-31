@@ -132,6 +132,8 @@ export interface ShipsRow {
   'location_type': string;
   'max_hp': number;
   'name': string;
+  'origin_x': number | null;
+  'origin_y': number | null;
   'owner_id': number;
   'transit_progress': number;
 }

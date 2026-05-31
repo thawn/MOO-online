@@ -25,18 +25,23 @@ export function canIntercept(
 
 /**
  * Compute the interpolated map position of a ship in transit.
+ * Uses ship.origin_x/y when available (set on redirect) so position is
+ * correctly measured from the redirect point rather than the original star.
  */
 export function transitShipPosition(
   ship: Ship,
   starsById: Map<number, Star>,
 ): { x: number; y: number } | null {
   if (ship.location_type !== 'transit') return null;
-  const origin = starsById.get(ship.location_id);
+  const originStar = starsById.get(ship.location_id);
   const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
-  if (!origin || !dest) return null;
+  if (!dest) return null;
+  const ox = ship.origin_x ?? originStar?.x;
+  const oy = ship.origin_y ?? originStar?.y;
+  if (ox == null || oy == null) return null;
   return {
-    x: origin.x + (dest.x - origin.x) * ship.transit_progress,
-    y: origin.y + (dest.y - origin.y) * ship.transit_progress,
+    x: ox + (dest.x - ox) * ship.transit_progress,
+    y: oy + (dest.y - oy) * ship.transit_progress,
   };
 }
 
