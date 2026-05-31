@@ -1,10 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { TechRepo } from '../db/repositories/TechRepo.js';
-import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
-import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { arePrerequisitesMet, computeVisibleTechIds } from '@mooo/shared';
 import type { StoreResearchRequest, StoreResearchResponse } from '@mooo/shared';
-import type { TechCategory } from '@mooo/shared';
+import { storeResearch } from '../services/storeResearch.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 
 export async function storeResearchRoute(app: FastifyInstance) {
@@ -18,59 +14,14 @@ export async function storeResearchRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    // Update allocation percentages
-    if (allocation && typeof allocation === 'object') {
-      const categories = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
-      for (const cat of categories) {
-        const val = allocation[cat];
-        if (typeof val === 'number') {
-          await PlayerResearchAllocationRepo.ensureExists(currentPlayer);
-          await PlayerResearchAllocationRepo.updatePct(currentPlayer, cat as TechCategory, val);
-        }
-      }
-    }
-
-    // Update focus category
-    if (research_focus && typeof research_focus === 'string') {
-      await PlayerResearchAllocationRepo.ensureExists(currentPlayer);
-      await PlayerResearchAllocationRepo.updateResearchFocus(currentPlayer, research_focus as TechCategory);
-    }
-
-    // Update locked categories
-    if (locked_categories !== undefined && typeof locked_categories === 'string') {
-      await PlayerResearchAllocationRepo.ensureExists(currentPlayer);
-      await PlayerResearchAllocationRepo.updateLockedCategories(currentPlayer, locked_categories);
-    }
-
-    // Select/deselect current tech for a category
-    if (category) {
-      const cat = category as TechCategory;
-      await PlayerResearchAllocationRepo.ensureExists(currentPlayer);
-
-      if (tech_id === null) {
-        await PlayerResearchAllocationRepo.setCurrentTech(currentPlayer, cat, null);
-      } else if (typeof tech_id === 'number') {
-        // Validate the tech
-        const tech = await TechRepo.getById(tech_id);
-        if (!tech) {
-          return reply.status(400).send({ message: `Tech ${tech_id} not found` });
-        }
-
-        // Check already researched
-        const researchedIds = await PlayerTechsRepo.getPlayerTechs(currentPlayer);
-        if (researchedIds.includes(tech_id)) {
-          return reply.status(400).send({ message: 'Tech already researched' });
-        }
-
-        // Check prerequisites
-        const prereqMap = await TechRepo.getPrerequisites();
-        if (!arePrerequisitesMet(tech_id, researchedIds, prereqMap)) {
-          return reply.status(400).send({ message: 'Prerequisites not met' });
-        }
-
-        await PlayerResearchAllocationRepo.setCurrentTech(currentPlayer, cat, tech_id);
-      }
-    }
+    const result = await storeResearch(currentPlayer, {
+      allocation: allocation as Record<string, number> | undefined,
+      researchFocus: research_focus,
+      lockedCategories: locked_categories,
+      category,
+      techId: tech_id,
+    });
+    if (!result.ok) return reply.status(result.status).send({ message: result.message });
 
     const data = await buildGameStateResponse(currentPlayer);
     const response: StoreResearchResponse = {
