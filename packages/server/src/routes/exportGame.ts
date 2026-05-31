@@ -51,6 +51,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         type: (r.type as string) ?? null,
         x: Number(r.x),
         y: Number(r.y),
+        system_focus: (r.system_focus as string | null) ?? null,
       })),
       planets: rowsToArray(planetRows as Row[]).map((r: Row) => ({
         id: Number(r.id),

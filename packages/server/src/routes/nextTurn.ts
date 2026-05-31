@@ -66,6 +66,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     ]);
 
     const stars = await StarsRepo.getAll();
+    const starsById = new Map(stars.map((s) => [s.id, s]));
 
     // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
     await ShipsRepo.clearDispatchedFlags();
@@ -223,7 +224,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         terraformCount: 0,
       };
       const { planets: updatedPlanets, production } = applyTurnForPlayer(
-        planets, player, planetSpecials, techBonuses, terraformingParams,
+        planets, player, planetSpecials, techBonuses, terraformingParams, starsById,
       );
       await PlanetsRepo.updateMany(updatedPlanets);
 
@@ -419,7 +420,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     // ── 3. Ship movement: advance FTL transit ────────────────────────────────
-    const starsById = new Map(stars.map((s) => [s.id, s]));
     const playersById = new Map(players.map((p) => [p.id, p]));
     const allShips = await ShipsRepo.getAll();
     for (const ship of allShips) {

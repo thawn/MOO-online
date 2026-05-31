@@ -45,7 +45,7 @@ export interface GetPlayerGameDataRequest {
 export interface StoreUserInputRequest {
   currentPlayer: number;
   planets?: Record<string, Record<string, string | number>>;
-  stars?: Record<string, Record<string, string | number>>;
+  stars?: Record<string, Record<string, string | number | null>>;
   ships?: Record<string, Record<string, string | number | boolean>>;
   players?: Record<string, Record<string, string | number>>;
 }

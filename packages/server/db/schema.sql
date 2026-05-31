@@ -186,7 +186,8 @@ CREATE TABLE IF NOT EXISTS stars (
   type TEXT DEFAULT 'red',
   name TEXT,
   x DOUBLE NOT NULL,
-  y DOUBLE NOT NULL
+  y DOUBLE NOT NULL,
+  system_focus TEXT DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS star_names (

@@ -837,3 +837,93 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
     });
   });
 });
+
+describe('applyTurnToPlanet — system_focus auto-switch', () => {
+  const makeStarWithFocus = (system_focus: string | null) => ({
+    id: 1,
+    name: 'Sol',
+    type: 'yellow',
+    x: 0.5,
+    y: 0.5,
+    system_focus,
+  });
+
+  it('uses system_focus instead of empire_focus when system_focus is set', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
+    const pl = { ...BASE_PLAYER, empire_focus: 'shipResources' };
+    const star = makeStarWithFocus('researchResources');
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, star);
+    // system_focus 'researchResources' overrides empire_focus 'shipResources'
+    expect(result.focus).toBe('researchResources');
+  });
+
+  it('falls back to empire_focus when system_focus is null', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
+    const pl = { ...BASE_PLAYER, empire_focus: 'shipResources' };
+    const star = makeStarWithFocus(null);
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, star);
+    expect(result.focus).toBe('shipResources');
+  });
+
+  it('falls back to empire_focus when no star is passed', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
+    const pl = { ...BASE_PLAYER, empire_focus: 'defenseResources' };
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
+    expect(result.focus).toBe('defenseResources');
+  });
+
+  it('applyTurnForPlayer uses system_focus for planets in matching star', () => {
+    const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const p = planet({
+      star_id: 1,
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
+    const pl = { ...BASE_PLAYER, empire_focus: 'shipResources' };
+    const starWithFocus = makeStarWithFocus('defenseResources');
+    const starsById = new Map([[1, starWithFocus]]);
+    const { planets } = applyTurnForPlayer([p], pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, starsById);
+    expect(planets[0].focus).toBe('defenseResources');
+  });
+
+  it('system_focus overrides empire_focus in eco drain auto-switch', () => {
+    // Planet at near-max pop, no pollution, no terraforming possible, eco-focused
+    // system_focus should be used instead of empire_focus when switching away from eco
+    const p = planet({
+      star_id: 1,
+      population: 9.5,
+      max_pop: 9.6,
+      pollution: 0,
+      ecoResources: 80,
+      researchResources: 20,
+      industryResources: 0,
+      focus: 'ecoResources',
+      environment: 'gaia', // gaia cannot terraform further
+    });
+    const pl = { ...BASE_PLAYER, empire_focus: 'shipResources', terraform_level: 0 };
+    const star = makeStarWithFocus('defenseResources');
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, star);
+    // Should have switched to defenseResources (system_focus), not shipResources (empire_focus)
+    expect(result.focus).toBe('defenseResources');
+  });
+});

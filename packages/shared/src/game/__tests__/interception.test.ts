@@ -3,9 +3,9 @@ import { canIntercept, transitShipPosition, shipPosition, isWithinInterceptRange
 import type { Ship, ShipComponent, Star, ShipDesign } from '../../types';
 
 const STARS: Star[] = [
-  { id: 1, name: 'Alpha', x: 0.1, y: 0.1, type: 'G' },
-  { id: 2, name: 'Beta', x: 0.13, y: 0.13, type: 'G' },
-  { id: 3, name: 'Gamma', x: 0.9, y: 0.9, type: 'M' },
+  { id: 1, name: 'Alpha', x: 0.1, y: 0.1, type: 'G', system_focus: null },
+  { id: 2, name: 'Beta', x: 0.13, y: 0.13, type: 'G', system_focus: null },
+  { id: 3, name: 'Gamma', x: 0.9, y: 0.9, type: 'M', system_focus: null },
 ];
 const STARS_BY_ID = new Map(STARS.map((s) => [s.id, s]));
 
