@@ -29,6 +29,8 @@ function makeShip(overrides: Partial<Ship> = {}): Ship {
     location_id: 1,
     dest_star_id: null,
     transit_progress: 0,
+    origin_x: null,
+    origin_y: null,
     hp: 10,
     max_hp: 10,
     is_blockading: false, is_retreating: false,
@@ -53,17 +55,21 @@ describe('starDistance', () => {
 
 describe('startFTLTransit', () => {
   it('transitions ship to transit state', () => {
+    const star1 = makeStar(1, 0.1, 0.2);
     const ship = makeShip({ location_type: 'star', location_id: 1 });
-    const updated = startFTLTransit(ship, 2);
+    const updated = startFTLTransit(ship, 2, star1);
     expect(updated.location_type).toBe('transit');
     expect(updated.dest_star_id).toBe(2);
     expect(updated.transit_progress).toBe(0);
-    expect(updated.location_id).toBe(1); // origin preserved
+    expect(updated.location_id).toBe(1); // origin star id preserved
+    expect(updated.origin_x).toBeCloseTo(0.1);
+    expect(updated.origin_y).toBeCloseTo(0.2);
   });
 
   it('throws if ship is not at a star', () => {
+    const star1 = makeStar(1, 0, 0);
     const ship = makeShip({ location_type: 'transit' });
-    expect(() => startFTLTransit(ship, 2)).toThrow();
+    expect(() => startFTLTransit(ship, 2, star1)).toThrow();
   });
 });
 
@@ -123,18 +129,83 @@ describe('moveShipToStar', () => {
 });
 
 describe('redirectFTLTransit', () => {
-  it('changes dest_star_id on a ship in transit', () => {
-    const ship = makeShip({ location_type: 'transit', location_id: 1, dest_star_id: 3, transit_progress: 0.4 });
-    const updated = redirectFTLTransit(ship, 5);
+  it('sets origin to current interpolated position on redirect', () => {
+    // Ship at 40% progress from star1 (0,0) toward star3 (1,0)
+    // Current position = (0.4, 0)
+    const star1 = makeStar(1, 0, 0);
+    const star3 = makeStar(3, 1, 0);
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 3,
+      transit_progress: 0.4,
+      origin_x: 0,
+      origin_y: 0,
+    });
+    const updated = redirectFTLTransit(ship, star1, star3, 5);
     expect(updated.location_type).toBe('transit');
     expect(updated.dest_star_id).toBe(5);
     expect(updated.transit_progress).toBe(0);
-    expect(updated.location_id).toBe(1); // origin preserved
+    expect(updated.location_id).toBe(1); // origin star id unchanged (for cancel/range)
+    expect(updated.origin_x).toBeCloseTo(0.4); // current x position
+    expect(updated.origin_y).toBeCloseTo(0.0); // current y position
+  });
+
+  it('redirect from 50% through a diagonal leg stores correct midpoint', () => {
+    // star1=(0,0) → star3=(0.4,0.4), progress=0.5 → midpoint=(0.2,0.2)
+    const star1 = makeStar(1, 0, 0);
+    const star3 = makeStar(3, 0.4, 0.4);
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 3,
+      transit_progress: 0.5,
+      origin_x: 0,
+      origin_y: 0,
+    });
+    const updated = redirectFTLTransit(ship, star1, star3, 5);
+    expect(updated.origin_x).toBeCloseTo(0.2);
+    expect(updated.origin_y).toBeCloseTo(0.2);
+  });
+
+  it('redirected ship arrives faster than if it restarted from origin star', () => {
+    // star1=(0,0), star3=(1,0), star5=(0,0.1)
+    // Ship is 90% of way from star1 to star3 → current pos ≈ (0.9, 0)
+    // Redirect to star5=(0,0.1). Distance from current pos ≈ sqrt(0.9²+0.1²) ≈ 0.906
+    // Distance from star1 to star5 = 0.1
+    // Ship should take ~0.906/0.01 = 90.6 → 91 turns from current pos (not 10 from star1)
+    const star1 = makeStar(1, 0, 0);
+    const star3 = makeStar(3, 1, 0);
+    const star5 = makeStar(5, 0, 0.1);
+    let ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 3,
+      transit_progress: 0.9,
+      origin_x: 0,
+      origin_y: 0,
+    });
+    ship = redirectFTLTransit(ship, star1, star3, 5);
+    expect(ship.origin_x).toBeCloseTo(0.9);
+    expect(ship.origin_y).toBeCloseTo(0.0);
+
+    let turnsElapsed = 0;
+    while (ship.location_type === 'transit' && turnsElapsed < 500) {
+      ship = advanceFTLShip(ship, star1, star5, 0.01);
+      turnsElapsed++;
+    }
+    expect(ship.location_type).toBe('star');
+    expect(ship.location_id).toBe(5);
+    // Distance from (0.9,0) to (0,0.1) = sqrt(0.81+0.01) ≈ 0.9055
+    // turns = ceil(0.9055 / 0.01) = 91
+    expect(turnsElapsed).toBe(91);
   });
 
   it('throws if ship is not in transit', () => {
+    const star1 = makeStar(1, 0, 0);
+    const star3 = makeStar(3, 1, 0);
     const ship = makeShip({ location_type: 'star', location_id: 1 });
-    expect(() => redirectFTLTransit(ship, 5)).toThrow('must be in transit');
+    expect(() => redirectFTLTransit(ship, star1, star3, 5)).toThrow('must be in transit');
   });
 });
 

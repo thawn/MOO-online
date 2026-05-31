@@ -77,8 +77,8 @@ async function seedCombatScenario(app: Awaited<ReturnType<typeof buildApp>>) {
   const design2 = await ShipDesignsRepo.create('P2 Fighter', 'tiny', ['weapon_laser'], 2);
 
   // Place both ships at star1 so they fight
-  await ShipsRepo.insert({ name: 'P1 Ship', owner_id: 1, design_id: design1.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null });
-  await ShipsRepo.insert({ name: 'P2 Ship', owner_id: 2, design_id: design2.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null });
+  await ShipsRepo.insert({ name: 'P1 Ship', owner_id: 1, design_id: design1.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
+  await ShipsRepo.insert({ name: 'P2 Ship', owner_id: 2, design_id: design2.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
 
   return { star1, star2, star3 };
 }

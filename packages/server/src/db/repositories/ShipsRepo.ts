@@ -16,6 +16,7 @@ function parseShip(row: RowDataPacket): Ship {
 
 const SELECT_COLS = `id, name, owner_id, design_id,
                location_type, location_id, dest_star_id, transit_progress,
+               origin_x, origin_y,
                hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading`;
 
 export const ShipsRepo = {
@@ -54,12 +55,15 @@ export const ShipsRepo = {
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO ships (name, owner_id, design_id,
                           location_type, location_id, dest_star_id, transit_progress,
+                          origin_x, origin_y,
                           hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ship.name, ship.owner_id, ship.design_id,
         ship.location_type, ship.location_id, ship.dest_star_id ?? null,
-        ship.transit_progress, ship.hp, ship.max_hp,
+        ship.transit_progress,
+        ship.origin_x ?? null, ship.origin_y ?? null,
+        ship.hp, ship.max_hp,
         ship.is_retreating ? 1 : 0,
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,
@@ -75,12 +79,14 @@ export const ShipsRepo = {
     const [result] = await pool.execute<ResultSetHeader>(
       `UPDATE ships SET
         name = ?, location_type = ?, location_id = ?, dest_star_id = ?,
-        transit_progress = ?, hp = ?, max_hp = ?, is_retreating = ?, dispatched_this_turn = ?, fleet_id = ?,
+        transit_progress = ?, origin_x = ?, origin_y = ?,
+        hp = ?, max_hp = ?, is_retreating = ?, dispatched_this_turn = ?, fleet_id = ?,
         is_blockading = ?
        WHERE id = ?`,
       [
         ship.name, ship.location_type, ship.location_id, ship.dest_star_id ?? null,
-        ship.transit_progress, ship.hp, ship.max_hp,
+        ship.transit_progress, ship.origin_x ?? null, ship.origin_y ?? null,
+        ship.hp, ship.max_hp,
         ship.is_retreating ? 1 : 0,
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,

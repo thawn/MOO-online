@@ -343,7 +343,7 @@ describe('POST /api/reorder_build_queue', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     shipId = ship.id;
   });
@@ -528,7 +528,7 @@ describe('GET /api/get_player_game_data includes ships', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
   });
 
@@ -575,7 +575,7 @@ describe('GET /api/get_player_game_data includes ships', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({
@@ -661,7 +661,7 @@ describe('next_turn ship production', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     await ShipsRepo.insert({
       name: 'P2 Fighter',
@@ -674,7 +674,7 @@ describe('next_turn ship production', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({
@@ -833,7 +833,7 @@ describe('store_user_input handles ships table', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     shipId = ship.id;
   });
@@ -907,7 +907,7 @@ describe('POST /api/colonize', () => {
       hp: 40,
       max_hp: 40,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     colonyShipId = ship.id;
   });
@@ -950,7 +950,7 @@ describe('POST /api/colonize', () => {
       hp: 40,
       max_hp: 40,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     const res = await app.inject({
       method: 'POST',
@@ -974,7 +974,7 @@ describe('POST /api/colonize', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     const res = await app.inject({
       method: 'POST',
@@ -1039,7 +1039,7 @@ describe('POST /api/cancel_ship_transit', () => {
       dest_star_id: star2.id,
       transit_progress: 0.3,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     transitShipId = ship.id;
   });
@@ -1103,7 +1103,7 @@ describe('POST /api/cancel_dispatched_ship', () => {
       transit_progress: 0,
       is_retreating: false,
       dispatched_this_turn: 1,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     shipId = ship.id;
 
@@ -1138,7 +1138,7 @@ describe('POST /api/cancel_dispatched_ship', () => {
       transit_progress: 0.5,
       is_retreating: false,
       dispatched_this_turn: 0,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     shipId = ship.id;
 
@@ -1165,7 +1165,7 @@ describe('POST /api/cancel_dispatched_ship', () => {
       transit_progress: 0,
       is_retreating: false,
       dispatched_this_turn: 1,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     shipId = ship.id;
 
@@ -1193,7 +1193,7 @@ describe('POST /api/cancel_dispatched_ship', () => {
       transit_progress: 0,
       is_retreating: false,
       dispatched_this_turn: 1,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     shipId = ship.id;
 
@@ -1257,7 +1257,7 @@ describe('POST /api/land_colonists', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
     colonyPodShipId = ship.id;
   });
@@ -1314,7 +1314,7 @@ describe('POST /api/land_colonists', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({
@@ -1359,7 +1359,7 @@ describe('POST /api/land_colonists', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({
@@ -1618,7 +1618,7 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
       name: 'SpottedEnemy', owner_id: 2, design_id: designs[0].id,
       location_type: 'star', location_id: 2, dest_star_id: null,
       transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({ method: 'POST', url: '/api/get_player_game_data', payload: { currentPlayer: 1 } });
@@ -1638,7 +1638,7 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
       name: 'DetectedEnemy', owner_id: 2, design_id: designs[0].id,
       location_type: 'star', location_id: 3, dest_star_id: null,
       transit_progress: 0, hp: 30, max_hp: 30, is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({ method: 'POST', url: '/api/get_player_game_data', payload: { currentPlayer: 1 } });
@@ -1661,7 +1661,7 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
       name: 'TransitEnemy', owner_id: 2, design_id: designs[0].id,
       location_type: 'transit', location_id: 2, dest_star_id: 3,
       transit_progress: 0.3, hp: 20, max_hp: 20, is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({ method: 'POST', url: '/api/get_player_game_data', payload: { currentPlayer: 1 } });
@@ -1681,7 +1681,7 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
       name: 'P2Ship', owner_id: 2, design_id: designs[0].id,
       location_type: 'star', location_id: 2, dest_star_id: null,
       transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false,
-      fleet_id: null,
+      fleet_id: null, origin_x: null, origin_y: null,
     });
 
     const res = await app.inject({ method: 'POST', url: '/api/get_player_game_data', payload: { currentPlayer: 2 } });

@@ -27,6 +27,8 @@ function makeShip(
     location_id: starId,
     dest_star_id: locationType === 'transit' ? 99 : null,
     transit_progress: 0,
+    origin_x: null,
+    origin_y: null,
     hp: 20,
     max_hp: 20,
     is_retreating: false,

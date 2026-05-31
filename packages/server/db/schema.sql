@@ -252,6 +252,10 @@ CREATE TABLE IF NOT EXISTS ship_designs (
 -- location_type: 'star' | 'planet' | 'transit'
 -- location_id: star_id when at star, planet_id when at planet, origin_star_id when in transit
 -- transit_progress: 0.0–1.0; advances each turn during FTL travel
+-- origin_x/origin_y: the map-coordinate origin of the current FTL leg.
+--   Set to the departure star's coords when starting transit.
+--   Updated to the ship's interpolated position when redirected mid-flight,
+--   so that travel time is measured from where the redirect occurred.
 CREATE TABLE IF NOT EXISTS ships (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   owner_id INT NOT NULL,
@@ -261,6 +265,8 @@ CREATE TABLE IF NOT EXISTS ships (
   location_id INT NOT NULL,
   dest_star_id INT,
   transit_progress DOUBLE NOT NULL DEFAULT 0,
+  origin_x DOUBLE NULL DEFAULT NULL,
+  origin_y DOUBLE NULL DEFAULT NULL,
   hp INT NOT NULL,
   max_hp INT NOT NULL,
   is_retreating INT NOT NULL DEFAULT 0,

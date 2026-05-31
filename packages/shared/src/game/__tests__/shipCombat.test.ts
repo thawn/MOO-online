@@ -20,6 +20,8 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
     location_id: 1,
     dest_star_id: null,
     transit_progress: 0,
+    origin_x: null,
+    origin_y: null,
     hp,
     max_hp: hp,
     is_retreating: isRetreating, is_blockading: false,

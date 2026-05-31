@@ -85,6 +85,8 @@ export async function exportGameRoute(app: FastifyInstance) {
         location_id: Number(r.location_id),
         dest_star_id: r.dest_star_id !== null && r.dest_star_id !== undefined ? Number(r.dest_star_id) : null,
         transit_progress: Number(r.transit_progress),
+        origin_x: r.origin_x !== null && r.origin_x !== undefined ? Number(r.origin_x) : null,
+        origin_y: r.origin_y !== null && r.origin_y !== undefined ? Number(r.origin_y) : null,
         hp: Number(r.hp),
         max_hp: Number(r.max_hp),
         is_retreating: Number(r.is_retreating),
