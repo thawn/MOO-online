@@ -177,7 +177,7 @@ export async function generateGalaxy(
   const planetsToInsert: Parameters<typeof PlanetsRepo.insertMany>[0] = [];
 
   for (const star of insertedStars) {
-    const numPlanets = poissonSample(avgPlanetsPerStar);
+    const numPlanets = Math.max(1, poissonSample(avgPlanetsPerStar));
     for (let i = 0; i < numPlanets; i++) {
       const props = getRandomPlanetProps(star.type, i, starTypes, planetEnvironments, planetSizes);
       planetsToInsert.push({
