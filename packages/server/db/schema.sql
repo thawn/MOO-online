@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS species (
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
   ftl_speed DOUBLE NOT NULL DEFAULT 0.0125,
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
-  colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]'
+  colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
+  surrender_chance DOUBLE NOT NULL DEFAULT 0.2
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -59,7 +60,8 @@ CREATE TABLE IF NOT EXISTS players (
   terraform_level INT NOT NULL DEFAULT 0,
   research_points DOUBLE NOT NULL DEFAULT 0,
   colony_multiplier DOUBLE NOT NULL DEFAULT 1,
-  turn INT NOT NULL DEFAULT 0
+  turn INT NOT NULL DEFAULT 0,
+  surrender_chance DOUBLE NOT NULL DEFAULT 0.2
 );
 
 CREATE TABLE IF NOT EXISTS tech (

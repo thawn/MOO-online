@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { resolveCombat, resolveLocationCombat, resolveCombatDetailed } from '../shipCombat.js';
+import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed } from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
@@ -134,18 +134,102 @@ describe('resolveLocationCombat', () => {
       makeShip(1, 1, 10, ['weapon_laser']),
       makeShip(2, 1, 10, ['weapon_laser']),
     ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, deterministicRng);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, deterministicRng);
     expect(result).toHaveLength(2);
   });
 
-  it('resolves combat between two owners', () => {
+  it('no combat when all ships are unarmed (different owners)', () => {
     const ships = [
-      makeShip(1, 1, 5, []), // player 1, no weapons, dies to any damage
+      makeShip(1, 1, 10, []), // player 1, no weapons
+      makeShip(2, 2, 10, []), // player 2, no weapons
+    ];
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, deterministicRng);
+    // No combat — both survive
+    expect(result).toHaveLength(2);
+    expect(result.find((s) => s.owner_id === 1)).toBeDefined();
+    expect(result.find((s) => s.owner_id === 2)).toBeDefined();
+  });
+
+  it('armed vs unarmed: unarmed ships surrender with 100% chance', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed
+      makeShip(2, 2, 10, []),                 // player 2, unarmed
+    ];
+    // rng always returns 0 → 0 < 1.0 (surrender_chance) → always surrenders
+    const alwaysSurrender = () => 0;
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 1.0 }, alwaysSurrender);
+    // Ship 2 surrenders to player 1 — now owned by player 1
+    expect(result).toHaveLength(2);
+    expect(result.every((s) => s.owner_id === 1)).toBe(true);
+  });
+
+  it('armed vs unarmed: unarmed ships are destroyed with 0% surrender chance', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed
+      makeShip(2, 2, 10, []),                 // player 2, unarmed
+    ];
+    // surrender_chance = 0 → no surrender → destroyed
+    const neverSurrender = () => 0.5;
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 0.0 }, neverSurrender);
+    // Only player 1's ship survives
+    expect(result).toHaveLength(1);
+    expect(result[0].owner_id).toBe(1);
+  });
+
+  it('armed vs armed: resolves combat normally', () => {
+    const ships = [
+      makeShip(1, 1, 5, []),                               // player 1, no weapons, dies
       makeShip(2, 2, 100, ['weapon_laser', 'weapon_laser']), // player 2, strong
     ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, deterministicRng);
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, deterministicRng);
     // Player 1's ship should be destroyed; player 2's should survive
     const p2Ships = result.filter((s) => s.owner_id === 2);
     expect(p2Ships).toHaveLength(1);
+  });
+});
+
+describe('resolveLocationCombatDetailed', () => {
+  it('no battle logged when both sides are unarmed', () => {
+    const ships = [
+      makeShip(1, 1, 10, []),
+      makeShip(2, 2, 10, []),
+    ];
+    const { survivors, battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, {}, deterministicRng,
+    );
+    expect(battles).toHaveLength(0);
+    expect(survivors).toHaveLength(2);
+  });
+
+  it('surrender battle logged when armed meets unarmed', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']), // armed
+      makeShip(2, 2, 10, []),                 // unarmed
+    ];
+    const alwaysSurrender = () => 0; // rng < chance → surrenders
+    const { survivors, battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, alwaysSurrender,
+    );
+    expect(battles).toHaveLength(1);
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(battles[0].surrenderedShips![0].newOwnerId).toBe(1);
+    expect(battles[0].winnerOwnerId).toBe(1);
+    // Both ships survive — ship 2 now owned by player 1
+    expect(survivors).toHaveLength(2);
+    expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
+  });
+
+  it('destroyed when no surrender', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+    ];
+    const { survivors, battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, deterministicRng,
+    );
+    expect(battles).toHaveLength(1);
+    expect(battles[0].surrenderedShips).toHaveLength(0);
+    expect(survivors).toHaveLength(1);
+    expect(survivors[0].owner_id).toBe(1);
   });
 });

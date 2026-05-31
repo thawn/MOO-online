@@ -126,6 +126,11 @@ export interface BattleResult {
   winnerOwnerId: number | null;
   /** Which player initiated the interception (null if regular end-of-turn combat). */
   interceptingPlayerId: number | null;
+  /**
+   * Ships that surrendered to the winning armed fleet.
+   * These ships switch ownership (newOwnerId) rather than being destroyed.
+   */
+  surrenderedShips?: { shipId: number; shipName: string; newOwnerId: number }[];
 }
 
 /** Request body for the intercept API endpoint. */

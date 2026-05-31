@@ -8,7 +8,12 @@
  *   - Ships with hp <= 0 are destroyed.
  *   - Ships flagged is_retreating exit combat before the round if not destroyed.
  *
- * Combat continues until one or both sides are eliminated or have retreated.
+ * Combat only triggers when at least one side is armed:
+ *   - Unarmed vs unarmed: no combat occurs, all ships survive.
+ *   - Armed vs unarmed: the unarmed fleet does not fight back. Each unarmed ship
+ *     independently rolls against its owner's surrender_chance. Ships that
+ *     surrender switch ownership to the armed fleet's owner; the rest are destroyed.
+ *   - Armed vs armed: standard combat rounds as above.
  *
  * Pure function — no side effects, seeded random for testability.
  */
@@ -18,6 +23,11 @@ import type { ShipComponent } from '../types/ship.js';
 import { computeShipAttack } from '../config/shipComponents.js';
 
 const MAX_ROUNDS = 20;
+
+/** Returns true if at least one ship in the fleet has a weapon with attack > 0. */
+function isFleetArmed(fleet: Ship[], componentConfigs: ShipComponent[]): boolean {
+  return fleet.some((s) => computeShipAttack(s.design?.components ?? [], componentConfigs) > 0);
+}
 
 function resolveRound(
   attackers: Ship[],
@@ -50,6 +60,68 @@ function resolveRound(
       defenderDamage: Math.floor(defenderPower),
     },
   };
+}
+
+/**
+ * Resolve an encounter where an armed fleet meets an unarmed fleet.
+ * Each unarmed ship independently rolls against its owner's surrender_chance.
+ * Ships that surrender switch owner_id to the armed fleet's owner; the rest
+ * are destroyed. The armed fleet takes no damage.
+ *
+ * @param armedFleet       Ships belonging to the armed player.
+ * @param unarmedFleet     Ships belonging to the unarmed player.
+ * @param armedIsAttacker  Whether the armed fleet is the "attacker" (for result labelling).
+ * @param surrenderChances Map of owner_id → surrender probability (0-1).
+ * @param starName         Star name for the BattleResult.
+ * @param starId           Star id for the BattleResult.
+ * @param rng              Random number generator.
+ * @returns BattleResult with surrender info; no combat rounds are generated.
+ */
+function resolveSurrenderEncounter(
+  armedFleet: Ship[],
+  unarmedFleet: Ship[],
+  armedIsAttacker: boolean,
+  surrenderChances: Record<number, number>,
+  starName: string,
+  starId: number | null,
+  rng: () => number,
+): { battle: BattleResult; capturedShips: Ship[] } {
+  const surrendered: Ship[] = [];
+  const surrenderLog: { shipId: number; shipName: string; newOwnerId: number }[] = [];
+  const armedOwnerId = armedFleet[0]?.owner_id ?? 0;
+  const unarmedOwnerId = unarmedFleet[0]?.owner_id ?? 0;
+
+  for (const ship of unarmedFleet) {
+    const chance = surrenderChances[ship.owner_id] ?? 0.2;
+    if (rng() < chance) {
+      const captured = { ...ship, owner_id: armedOwnerId };
+      surrendered.push(captured);
+      surrenderLog.push({ shipId: ship.id, shipName: ship.name, newOwnerId: armedOwnerId });
+    }
+    // non-surrendered ships are destroyed (not added to any survivor list)
+  }
+
+  // Armed fleet survives intact; unarmed side: only surrendered ships remain (now re-owned)
+  const armedSurvivors = armedFleet.map((s) => ({
+    shipId: s.id, shipName: s.name, hp: s.hp, maxHp: s.max_hp,
+  }));
+
+  const battle: BattleResult = {
+    star_id: starId,
+    starName,
+    attackerOwnerId: armedIsAttacker ? armedOwnerId : unarmedOwnerId,
+    defenderOwnerId: armedIsAttacker ? unarmedOwnerId : armedOwnerId,
+    rounds: [],
+    attackerSurvivors: armedIsAttacker ? armedSurvivors : [],
+    defenderSurvivors: armedIsAttacker ? [] : armedSurvivors,
+    attackerRetreated: false,
+    defenderRetreated: false,
+    winnerOwnerId: armedOwnerId,
+    interceptingPlayerId: null,
+    surrenderedShips: surrenderLog,
+  };
+
+  return { battle, capturedShips: surrendered };
 }
 
 export function resolveCombatDetailed(
@@ -226,12 +298,20 @@ export function resolveCombat(
  * Group ships at a location by owner and resolve all pairwise combats.
  * Returns surviving ships.
  *
- * @param ships  All ships at a given location.
- * @param rng    Optional RNG for testing.
+ * - Unarmed vs unarmed: no combat; all ships survive.
+ * - Armed vs unarmed: unarmed ships may surrender (switching ownership) or be
+ *   destroyed. `surrenderChances` maps owner_id → probability (default 0.2).
+ * - Armed vs armed: standard combat rounds.
+ *
+ * @param ships           All ships at a given location.
+ * @param componentConfigs Ship component definitions.
+ * @param surrenderChances Map of owner_id → surrender probability.
+ * @param rng             Optional RNG for testing.
  */
 export function resolveLocationCombat(
   ships: Ship[],
   componentConfigs: ShipComponent[],
+  surrenderChances: Record<number, number> = {},
   rng: () => number = Math.random,
 ): Ship[] {
   const byOwner = new Map<number, Ship[]>();
@@ -256,9 +336,33 @@ export function resolveLocationCombat(
 
       if (atkFleet.length === 0 || defFleet.length === 0) continue;
 
-      const result = resolveCombat(atkFleet, defFleet, componentConfigs, rng);
-      survivors.set(atkId, result.attackerSurvivors);
-      survivors.set(defId, result.defenderSurvivors);
+      const atkArmed = isFleetArmed(atkFleet, componentConfigs);
+      const defArmed = isFleetArmed(defFleet, componentConfigs);
+
+      if (!atkArmed && !defArmed) {
+        // Neither side can fight — no combat
+        continue;
+      } else if (atkArmed && !defArmed) {
+        // Armed attackers vs unarmed defenders: surrender roll
+        const { capturedShips } = resolveSurrenderEncounter(
+          atkFleet, defFleet, true, surrenderChances, '', null, rng,
+        );
+        // Captured ships join attacker fleet; unarmed fleet is cleared
+        survivors.set(atkId, [...atkFleet, ...capturedShips]);
+        survivors.set(defId, []);
+      } else if (!atkArmed && defArmed) {
+        // Unarmed attackers vs armed defenders: surrender roll
+        const { capturedShips } = resolveSurrenderEncounter(
+          defFleet, atkFleet, false, surrenderChances, '', null, rng,
+        );
+        survivors.set(defId, [...defFleet, ...capturedShips]);
+        survivors.set(atkId, []);
+      } else {
+        // Both armed: standard combat
+        const result = resolveCombat(atkFleet, defFleet, componentConfigs, rng);
+        survivors.set(atkId, result.attackerSurvivors);
+        survivors.set(defId, result.defenderSurvivors);
+      }
     }
   }
 
@@ -269,10 +373,16 @@ export function resolveLocationCombat(
  * Group ships at a location by owner, resolve all pairwise combats, and
  * return both survivors and detailed battle logs.
  *
- * @param ships       All ships at a given location.
- * @param starName    Human-readable star name for display.
- * @param starId      Star system id.
- * @param rng         Optional RNG for testing.
+ * - Unarmed vs unarmed: no combat; ships survive, no battle logged.
+ * - Armed vs unarmed: surrender rolls; captured ships change ownership.
+ * - Armed vs armed: standard combat rounds.
+ *
+ * @param ships           All ships at a given location.
+ * @param componentConfigs Ship component definitions.
+ * @param starName        Human-readable star name for display.
+ * @param starId          Star system id.
+ * @param surrenderChances Map of owner_id → surrender probability (default 0.2).
+ * @param rng             Optional RNG for testing.
  * @returns Surviving ships and array of BattleResult for each engagement.
  */
 export function resolveLocationCombatDetailed(
@@ -280,6 +390,7 @@ export function resolveLocationCombatDetailed(
   componentConfigs: ShipComponent[],
   starName: string,
   starId: number,
+  surrenderChances: Record<number, number> = {},
   rng: () => number = Math.random,
 ): { survivors: Ship[]; battles: BattleResult[] } {
   const byOwner = new Map<number, Ship[]>();
@@ -302,23 +413,48 @@ export function resolveLocationCombatDetailed(
 
       if (atkFleet.length === 0 || defFleet.length === 0) continue;
 
-      const battle = resolveCombatDetailed(
-        atkFleet, defFleet, componentConfigs,
-        starName, starId, null, rng,
-      );
-      battles.push(battle);
+      const atkArmed = isFleetArmed(atkFleet, componentConfigs);
+      const defArmed = isFleetArmed(defFleet, componentConfigs);
 
-      const atkSurvivorMap = new Map(battle.attackerSurvivors.map((s) => [s.shipId, s]));
-      const defSurvivorMap = new Map(battle.defenderSurvivors.map((s) => [s.shipId, s]));
+      if (!atkArmed && !defArmed) {
+        // Neither side can fight — skip, no battle logged
+        continue;
+      } else if (atkArmed && !defArmed) {
+        // Armed attackers vs unarmed defenders
+        const { battle, capturedShips } = resolveSurrenderEncounter(
+          atkFleet, defFleet, true, surrenderChances, starName, starId, rng,
+        );
+        battles.push(battle);
+        survivors.set(ownerIds[i], [...atkFleet, ...capturedShips]);
+        survivors.set(ownerIds[j], []);
+      } else if (!atkArmed && defArmed) {
+        // Unarmed attackers vs armed defenders
+        const { battle, capturedShips } = resolveSurrenderEncounter(
+          defFleet, atkFleet, false, surrenderChances, starName, starId, rng,
+        );
+        battles.push(battle);
+        survivors.set(ownerIds[j], [...defFleet, ...capturedShips]);
+        survivors.set(ownerIds[i], []);
+      } else {
+        // Both armed: standard combat
+        const battle = resolveCombatDetailed(
+          atkFleet, defFleet, componentConfigs,
+          starName, starId, null, rng,
+        );
+        battles.push(battle);
 
-      survivors.set(ownerIds[i], atkFleet.filter((s) => atkSurvivorMap.has(s.id)).map((s) => ({
-        ...s,
-        hp: atkSurvivorMap.get(s.id)!.hp,
-      })));
-      survivors.set(ownerIds[j], defFleet.filter((s) => defSurvivorMap.has(s.id)).map((s) => ({
-        ...s,
-        hp: defSurvivorMap.get(s.id)!.hp,
-      })));
+        const atkSurvivorMap = new Map(battle.attackerSurvivors.map((s) => [s.shipId, s]));
+        const defSurvivorMap = new Map(battle.defenderSurvivors.map((s) => [s.shipId, s]));
+
+        survivors.set(ownerIds[i], atkFleet.filter((s) => atkSurvivorMap.has(s.id)).map((s) => ({
+          ...s,
+          hp: atkSurvivorMap.get(s.id)!.hp,
+        })));
+        survivors.set(ownerIds[j], defFleet.filter((s) => defSurvivorMap.has(s.id)).map((s) => ({
+          ...s,
+          hp: defSurvivorMap.get(s.id)!.hp,
+        })));
+      }
     }
   }
 

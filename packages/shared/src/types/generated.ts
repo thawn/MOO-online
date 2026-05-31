@@ -82,6 +82,7 @@ export interface PlayersRow {
   'research_points': number;
   'ship_detection_range': number;
   'species': string | null;
+  'surrender_chance': number;
   'terraform_level': number;
   'turn': number;
   'waste': number;
@@ -156,6 +157,7 @@ export interface SpeciesRow {
   'research': number;
   'research_per_capita': number;
   'ship_detection_range': number;
+  'surrender_chance': number;
   'waste': number;
   'waste_cost': number;
 }

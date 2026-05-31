@@ -440,6 +440,12 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const playerNames = new Map(players.map((p) => [p.id, p.name]));
     const allBattles: BattleResult[] = [];
 
+    // Build surrender chance map: owner_id → probability from player species stats
+    const surrenderChances: Record<number, number> = {};
+    for (const p of players) {
+      surrenderChances[p.id] = p.surrender_chance ?? 0.2;
+    }
+
     const byLocation = new Map<string, Ship[]>();
     for (const ship of shipsAfterMovement) {
       if (ship.location_type === 'transit') continue;
@@ -464,7 +470,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const starName = star?.name ?? `Star ${starId}`;
 
       const { survivors, battles } = resolveLocationCombatDetailed(
-        enrichedForCombat, componentConfigs, starName, starId,
+        enrichedForCombat, componentConfigs, starName, starId, surrenderChances,
       );
       allBattles.push(...battles);
 
