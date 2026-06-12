@@ -1007,7 +1007,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             class="system-focus-hint"
             onclick={() => { showSystemFocusModal = true; }}
             title="Click to set system focus"
-          >System: {systemFocusLabel}</button>
+          >System focus: {systemFocusLabel}</button>
 
           {#if showSystemFocusModal}
             <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->

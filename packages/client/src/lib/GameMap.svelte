@@ -315,10 +315,27 @@ import {
     [...new Set(ownedPlanets.map((p) => p.star_id))]
   );
 
+  /**
+   * Star IDs that are owned by the player but under enemy blockade.
+   * These are excluded from range computation because ships can't depart them.
+   */
+  const currentPlayerId = $derived(players[0]?.id ?? -1);
+  const enemyBlockadedOwnedStarIds = $derived(new Set(
+    moveOwnedStarIds.filter((starId) =>
+      detectedShips.some(
+        (s) =>
+          s.owner_id !== currentPlayerId &&
+          s.location_type === 'star' &&
+          s.location_id === starId &&
+          s.is_blockading,
+      ),
+    ),
+  ));
+
   /** Set of reachable star IDs during move mode based on maxShipRange. */
   const reachableStarIds = $derived(
     moveMode && maxShipRange > 0
-      ? computeReachableStars(stars, moveOwnedStarIds, maxShipRange)
+      ? computeReachableStars(stars, moveOwnedStarIds, maxShipRange, enemyBlockadedOwnedStarIds)
       : null
   );
 

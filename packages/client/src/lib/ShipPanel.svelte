@@ -138,8 +138,8 @@
   });
 
   /**
-   * Activate or deactivate a blockade at this star system.
-   * Affects all armed ships owned by the current player at this star.
+    * Activate or deactivate a blockade/defense at this star system.
+    * Affects all armed ships owned by the current player at this star.
    */
   async function handleToggleBlockade() {
     loading = true;
@@ -451,6 +451,7 @@
       </div>
     {/if}
     {#if hasArmedShipsAtStar}
+      {@const isOwnStar = ownedStarPlanets.length > 0}
       <div class="blockade-controls">
         <button
           class="blockade-btn"
@@ -458,13 +459,19 @@
           onclick={handleToggleBlockade}
           disabled={loading}
           title={isBlockadingThisStar
-            ? 'Deactivate blockade — allow opponents to colonize and leave'
-            : 'Activate blockade — prevent opponents from colonizing or leaving this system'}
+            ? (isOwnStar
+                ? 'Deactivate defend — allow opponents to colonize and leave'
+                : 'Deactivate blockade — allow opponents to colonize and leave')
+            : (isOwnStar
+                ? 'Activate defend — prevent opponents from colonizing or leaving this system'
+                : 'Activate blockade — prevent opponents from colonizing or leaving this system')}
         >
-          {isBlockadingThisStar ? '⊘ End Blockade' : '⊗ Blockade'}
+          {isBlockadingThisStar
+            ? (isOwnStar ? '⊘ End Defend' : '⊘ End Blockade')
+            : (isOwnStar ? '⊗ Defend' : '⊗ Blockade')}
         </button>
         {#if isBlockadingThisStar}
-          <span class="blockade-active-label">Blockade active</span>
+          <span class="blockade-active-label">{isOwnStar ? 'Defend active' : 'Blockade active'}</span>
         {/if}
       </div>
     {/if}

@@ -193,8 +193,9 @@ describe('move_ship with blockade', () => {
       method: 'POST', url: '/api/move_ship',
       payload: { currentPlayer: 1, ship_id: ship1.id, dest_star_id: star2.id },
     });
-    expect(res.statusCode).toBe(403);
-    expect(JSON.parse(res.body).message).toContain('blockade');
+    // star1 is blockaded, excluded from range bases, so star2 is beyond range
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).message).toContain('beyond maximum ship range');
   });
 
   it('allows FTL departure when no blockade is active', async () => {
