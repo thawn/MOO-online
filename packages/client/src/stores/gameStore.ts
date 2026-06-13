@@ -105,17 +105,18 @@ function createGameStore() {
      * @param speciesNames - Optional species selection per player slot.
      * @returns Promise that resolves when store and persisted player id are updated.
      */
-    async newGalaxy(
-      numStars: number,
-      numPlayers: number,
-      currentPlayer: number,
-      speciesNames?: string[],
-      galaxyAge?: string,
-      avgPlanetsPerStar?: number,
-    ) {
-      clearPendingInput();
-      clearSelectedPlanets();
-      const data = await api.newGalaxy(numStars, numPlayers, currentPlayer, speciesNames, galaxyAge, avgPlanetsPerStar);
+     async newGalaxy(
+       numStars: number,
+       numPlayers: number,
+       currentPlayer: number,
+       speciesNames?: string[],
+       galaxyAge?: string,
+       avgPlanetsPerStar?: number,
+       mode?: string,
+     ) {
+       clearPendingInput();
+       clearSelectedPlanets();
+       const data = await api.newGalaxy(numStars, numPlayers, currentPlayer, speciesNames, galaxyAge, avgPlanetsPerStar, mode);
       const playerId = Number(Object.keys(data.players.player)[0]);
       if (!isNaN(playerId)) {
         currentPlayerId.set(playerId);

@@ -352,6 +352,33 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
+  async function handleCombatArena() {
+    loading = true;
+    error = '';
+    try {
+      const players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS)));
+      settingsNumPlayers = players;
+      ensureSpeciesSelections($gameConfig.species, players);
+      const speciesNames = selectedSpecies.slice(0, players);
+      await gameStore.newGalaxy(
+        1,
+        players,
+        $currentPlayerId,
+        speciesNames.length > 0 ? speciesNames : undefined,
+        'average',
+        1,
+        'combat_arena',
+      );
+      selectedStar = null;
+      selectedPlanetId = null;
+      settingsOpen = false;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
   /**
    * Select a ship from a map click: highlight it in ShipPanel and focus its star.
    *
@@ -1293,6 +1320,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <div class="modal-actions">
           <button onclick={triggerReplayLoad} disabled={loading}>Load Replay</button>
           <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
+          <button onclick={handleCombatArena} disabled={loading} title="Single-star combat arena with pre-loaded combat and troop fleets">Combat Arena</button>
           <button class="primary" onclick={handleNewGalaxy} disabled={loading}>Create Galaxy</button>
         </div>
       </div>
