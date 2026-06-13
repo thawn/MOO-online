@@ -189,13 +189,13 @@ test.describe('Ship visibility — spotted and detected', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // P2 ships at star 4 are spotted by P1 — grey diamonds should exist
+    // P2 ships at star 4 are spotted by P1 — grey crosses should exist
     // Poll for them to appear after page load
     await page.waitForFunction(() => {
       const svg = document.querySelector('svg.galaxy-map');
       if (!svg) return false;
-      const polygons = svg.querySelectorAll('polygon[fill="#888888"]');
-      return polygons.length > 0;
+      const lines = svg.querySelectorAll('line[stroke="#888888"]');
+      return lines.length > 0;
     }, { timeout: 10_000 });
   });
 
@@ -204,22 +204,22 @@ test.describe('Ship visibility — spotted and detected', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // Wait for spotted diamonds to appear
+    // Wait for spotted crosses to appear (rendered as <line> elements with stroke="#888888")
     const hasSpotted = await page.waitForFunction(() => {
       const svg = document.querySelector('svg.galaxy-map');
-      return svg ? svg.querySelectorAll('polygon[fill="#888888"]:not([role="button"])').length > 0 : false;
+      return svg ? svg.querySelectorAll('line[stroke="#888888"]').length > 0 : false;
     }, { timeout: 10_000 }).catch(() => null);
 
     if (!hasSpotted) {
-      // spotted diamonds may not be visible if star 4 is out of view; skip
+      // spotted crosses may not be visible if star 4 is out of view; skip
       test.skip();
     }
 
-    // Clicking a grey diamond should not open a modal
+    // Clicking a grey cross should not open a modal
     await page.evaluate(() => {
       const svg = document.querySelector('svg.galaxy-map');
-      const diamond = svg?.querySelector('polygon[fill="#888888"]');
-      if (diamond) diamond.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const cross = svg?.querySelector('line[stroke="#888888"]');
+      if (cross) cross.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
     const dialog = page.locator('[role="dialog"][aria-label="Detected ship details"]');
@@ -257,9 +257,10 @@ test.describe('Ship visibility — spotted and detected', () => {
     await page.waitForFunction((color) => {
       const svg = document.querySelector('svg.galaxy-map');
       if (!svg) return false;
-      const polygons = svg.querySelectorAll('polygon[role="button"]');
-      for (const p of polygons) {
-        if (p.getAttribute('fill') === color) return true;
+      const groups = svg.querySelectorAll('g[role="button"]');
+      for (const g of groups) {
+        const polygon = g.querySelector('polygon');
+        if (polygon && polygon.getAttribute('fill') === color) return true;
       }
       return false;
     }, p2Color, { timeout: 10_000 });
@@ -294,12 +295,12 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     await page.waitForFunction(() => {
       const svg = document.querySelector('svg.galaxy-map');
-      return svg ? svg.querySelector('polygon[aria-label^="View detected"]') : false;
+      return svg ? svg.querySelector('g[aria-label^="View detected"]') : false;
     }, { timeout: 10_000 });
 
     await page.evaluate(() => {
       const svg = document.querySelector('svg.galaxy-map');
-      const diamond = svg?.querySelector('polygon[aria-label^="View detected"]');
+      const diamond = svg?.querySelector('g[aria-label^="View detected"]');
       if (diamond) diamond.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
@@ -351,7 +352,7 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     // Click detected ship diamonds until we find a transit ship
     const diamonds = await page.$$eval(
-      'svg.galaxy-map polygon[aria-label^="View detected"]',
+      'svg.galaxy-map g[aria-label^="View detected"]',
       els => els.map(el => el.getAttribute('aria-label')!),
     );
 
@@ -359,7 +360,7 @@ test.describe('Ship visibility — spotted and detected', () => {
     for (const ariaLabel of diamonds) {
       await page.evaluate((label: string) => {
         const svg = document.querySelector('svg.galaxy-map');
-        const diamonds = svg?.querySelectorAll('polygon[aria-label^="View detected"]');
+        const diamonds = svg?.querySelectorAll('g[aria-label^="View detected"]');
         diamonds?.forEach(d => {
           if (d.getAttribute('aria-label') === label) {
             d.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -450,12 +451,12 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     await page.waitForFunction(() => {
       const svg = document.querySelector('svg.galaxy-map');
-      return svg ? svg.querySelector('polygon[aria-label^="View detected"]') : false;
+      return svg ? svg.querySelector('g[aria-label^="View detected"]') : false;
     }, { timeout: 10_000 });
 
     await page.evaluate(() => {
       const svg = document.querySelector('svg.galaxy-map');
-      const diamond = svg?.querySelector('polygon[aria-label^="View detected"]');
+      const diamond = svg?.querySelector('g[aria-label^="View detected"]');
       if (diamond) diamond.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 

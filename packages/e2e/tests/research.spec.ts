@@ -766,7 +766,7 @@ test.describe('Research completion toasts & auto-open', () => {
     expect(barCount).toBeGreaterThan(0);
 
     // Progress label should show numbers like "8.5/30"
-    const progressLabels = dialog.locator('.progress-label');
+    const progressLabels = dialog.locator('.tech-meta');
     expect(await progressLabels.first().textContent()).toMatch(/\d+\.\d+\/\d+/);
   });
 }); // end research toasts & auto-open
