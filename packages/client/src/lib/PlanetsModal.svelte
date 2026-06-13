@@ -219,15 +219,25 @@
     return computeFleetTroops(troopShipsAtSelectedStar, shipComponents);
   })());
 
-  async function handleMoveTroopsToPlanet() {
-    if (selectedPlanetData === null || troopShipsNotOnSelectedPlanet.length === 0) return;
-    const planetId = selectedPlanetData.id;
+  let selectedTroopShipIds: Set<number> = new Set();
+
+  async function handleLandTroops(planetId: number) {
+    if (selectedTroopShipIds.size === 0) return;
     try {
-      for (const ship of troopShipsNotOnSelectedPlanet) {
-        await api.moveShip({ currentPlayer: currentPlayerId, ship_id: ship.id, dest_planet_id: planetId });
-      }
+      await api.landTroops({ currentPlayer: currentPlayerId, ship_ids: [...selectedTroopShipIds], dest_planet_id: planetId });
+      selectedTroopShipIds = new Set();
       await gameStore.load(currentPlayerId);
     } catch { /* ignore */ }
+  }
+
+  function toggleTroopShip(shipId: number) {
+    const next = new Set(selectedTroopShipIds);
+    if (next.has(shipId)) {
+      next.delete(shipId);
+    } else {
+      next.add(shipId);
+    }
+    selectedTroopShipIds = next;
   }
 
   const colonyShipAtSelectedStar = $derived(() => {
@@ -419,32 +429,43 @@
                      <span class="owner-dot" style="background: {pOwnerColor}"></span>
                      {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
                    </p>
-                   {#if troopShipsAtSelectedStar.length > 0}
-                     <div class="invasion-row">
-                       <div class="invasion-stats">
-                         <span class="mini-stat inv-troops" title="Your attacking troops">
-                             {selectedPlanetTroopCount.toFixed(1)} troops
-                         </span>
-                         <span class="mini-stat inv-def" title="Defender's defending troops">
-                             vs {(p.troops ?? 0).toFixed(1)} defending
-                         </span>
-                       </div>
-                       {#if troopShipsNotOnSelectedPlanet.length > 0 && troopShipsNotOnSelectedPlanet.length === troopShipsAtSelectedStar.length}
-                         <button
-                           class="primary invade-btn"
-                           onclick={(e) => { e.stopPropagation(); handleMoveTroopsToPlanet(); }}
-                           title="Move all troop ships to orbit this planet for invasion next turn"
-                         >
-                           Orbit {troopShipsNotOnSelectedPlanet.length} pod{(troopShipsNotOnSelectedPlanet.length > 1 ? 's' : '')}
-                         </button>
-                       {/if}
-                       {#if troopShipsOnSelectedPlanet.length > 0}
-                         <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
-                           {troopShipsOnSelectedPlanet.length} pod{(troopShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
-                         </span>
-                       {/if}
-                     </div>
-                   {/if}
+                    {#if troopShipsNotOnSelectedPlanet.length > 0}
+                      <div class="invasion-row">
+                        <div class="invasion-stats">
+                          <span class="mini-stat inv-troops" title="Your attacking troops (all ships at this star)">
+                              {selectedPlanetTroopCount.toFixed(1)} troops available
+                          </span>
+                          <span class="mini-stat inv-def" title="Defender's defending troops">
+                              vs {(p.troops ?? 0).toFixed(1)} defending
+                          </span>
+                        </div>
+                        <div class="ship-selector">
+                          {#each troopShipsNotOnSelectedPlanet as ships}
+                            <label class="ship-check">
+                              <input
+                                type="checkbox"
+                                checked={selectedTroopShipIds.has(ships.id)}
+                                onchange={() => toggleTroopShip(ships.id)}
+                              />
+                              {shipDesigns.find((d) => d.id === ships.design_id)?.name ?? `Ship ${ships.id}`}
+                            </label>
+                          {/each}
+                          <button
+                            class="primary invade-btn"
+                            disabled={selectedTroopShipIds.size === 0}
+                            onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
+                            title="Send selected troop ships to orbit this planet for invasion next turn"
+                          >
+                            Land {selectedTroopShipIds.size > 0 ? selectedTroopShipIds.size + ' pod' + (selectedTroopShipIds.size > 1 ? 's' : '') : 'troops'}
+                          </button>
+                        </div>
+                        {#if troopShipsOnSelectedPlanet.length > 0}
+                          <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
+                            {troopShipsOnSelectedPlanet.length} pod{(troopShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
+                          </span>
+                        {/if}
+                      </div>
+                    {/if}
                  {/if}
               </div>
             {/if}
@@ -808,5 +829,25 @@
     font-size: 0.7rem;
     color: #d29922;
     font-style: italic;
+  }
+
+  .ship-selector {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+  }
+
+  .ship-check {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: 0.65rem;
+    color: #8b949e;
+    cursor: pointer;
+  }
+
+  .ship-check input[type="checkbox"] {
+    cursor: pointer;
   }
 </style>

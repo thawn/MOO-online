@@ -525,64 +525,59 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     // ── 5. Invasion: handle troop pod landings and ground combat ──────────────
+    // Only ships orbiting an enemy planet (location_type === 'planet') can invade.
+    // Ships at star-level must be moved to planet orbit first (via UI or AI).
     const invasionShips = await ShipsRepo.getAll();
     const allPlanets = await PlanetsRepo.getAll();
     const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-    const planetsByStar = new Map<number, Planet[]>();
-    for (const p of allPlanets) {
-      const list = planetsByStar.get(p.star_id) ?? [];
-      list.push(p);
-      planetsByStar.set(p.star_id, list);
-    }
 
     const defeatedPlanetIds = new Set<number>();
 
-    // Process invasions: ships with troop pods arriving at enemy systems
+    // Group planet-orbiting ships by the planet they're at
+    const shipsByPlanet = new Map<number, Array<{ ship: (typeof invasionShips)[0]; designId: number }>>();
     for (const ship of invasionShips) {
-      if (!ship.design) continue;
-      if (!designHasTroopPods(ship.design)) continue;
+      if (ship.location_type !== 'planet') continue;
+      const design = allDesignsById.get(ship.design_id);
+      if (!design || !designHasTroopPods(design)) continue;
+      const list = shipsByPlanet.get(ship.location_id) ?? [];
+      list.push({ ship, designId: ship.design_id });
+      shipsByPlanet.set(ship.location_id, list);
+    }
 
-      // Find the planet at this ship's location
-      const targetPlanets = ship.location_type === 'planet'
-        ? [planetsById.get(ship.location_id)].filter(Boolean)
-        : ship.location_type === 'star'
-          ? planetsByStar.get(ship.location_id) ?? []
-          : [];
+    for (const [planetId, shipEntries] of shipsByPlanet) {
+      const planet = planetsById.get(planetId);
+      if (!planet || planet.owner_id === null) continue;
 
-      for (const planet of targetPlanets) {
-        if (!planet || planet.owner_id === null || planet.owner_id === ship.owner_id) continue;
-        if (defeatedPlanetIds.has(planet.id)) continue;
+      // Group by attacker player
+      const byOwner = new Map<number, Array<{ ship: (typeof invasionShips)[0]; designId: number }>>();
+      for (const entry of shipEntries) {
+        if (entry.ship.owner_id === planet.owner_id) continue;
+        const list = byOwner.get(entry.ship.owner_id) ?? [];
+        list.push(entry);
+        byOwner.set(entry.ship.owner_id, list);
+      }
 
-        // Gather all attacking ships at this planet
-        const attackingShips = invasionShips.filter((s) => {
-          if (s.owner_id !== ship.owner_id) return false;
-          if (!s.design || !designHasTroopPods(s.design)) return false;
-          const sPlanets = s.location_type === 'planet'
-            ? s.location_id === planet.id
-            : s.location_type === 'star'
-              ? planet.star_id === s.location_id
-              : false;
-          return sPlanets;
-        });
-        if (attackingShips.length === 0) continue;
+      for (const [attackerOwnerId, attackerEntries] of byOwner) {
+        if (defeatedPlanetIds.has(planet.id)) break;
 
-        // Check blockades - attacker must be unblockaded
-        const attackerPlayer = players.find((p) => p.id === ship.owner_id);
+        const attackerPlayer = players.find((p) => p.id === attackerOwnerId);
         const defenderPlayer = players.find((p) => p.id === planet.owner_id);
         if (!attackerPlayer || !defenderPlayer) continue;
 
+        // Check blockades
         const enrichedAllShips = invasionShips.map((s) => ({ ...s, design: allDesignsById.get(s.design_id) }));
-        const componentConfigs = await GameConfigRepo.getShipComponents();
-        if (isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, ship.owner_id, componentConfigs)) {
+        if (isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)) {
           continue;
         }
 
-        // Compute troops
+        // Compute attacking troop count
+        const attackingShips = attackerEntries.map((e) => e.ship);
         const atkPods = computeFleetTroops(attackingShips, componentConfigs);
         if (atkPods <= 0) continue;
 
+        // Compute defender troops (population * troop_factor)
         const defTroops = computePlanetTroops(planet, defenderPlayer);
-        const attackerTechs = await PlayerTechsRepo.getPlayerTechs(ship.owner_id);
+        const attackerTechs = await PlayerTechsRepo.getPlayerTechs(attackerOwnerId);
         const defenderTechs = await PlayerTechsRepo.getPlayerTechs(defenderPlayer.id);
         const atkBonuses = computeTechBonuses(allTechs.filter((t) => attackerTechs.includes(t.id)));
         const defBonuses = computeTechBonuses(allTechs.filter((t) => defenderTechs.includes(t.id)));
@@ -598,58 +593,63 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           await PlanetsRepo.update({
             ...planet,
-            owner_id: ship.owner_id,
+            owner_id: attackerOwnerId,
             population: Math.max(0.1, combatResult.attackerSurvivors),
-            troops: 0,
             defense: 0,
           });
 
-          // Remove troop pods from attacking ships
-          for (const atkShip of attackingShips) {
-            const design = allDesignsById.get(atkShip.design_id);
-            if (design) {
-              const newComponents = design.components.filter((c) => c !== 'troop_pod');
-              if (newComponents.length === 0) {
-                // Ship has no useful components left - destroy it
-                await ShipsRepo.deleteById(atkShip.id);
-              } else {
-                await pool.execute(
-                  'UPDATE ship_designs SET components = ? WHERE id = ?',
-                  [JSON.stringify(newComponents), design.id],
-                );
-                const newHp = computeShipHP(design.hull_size, newComponents, hullConfigs, componentConfigs);
-                await ShipsRepo.update({
-                  ...atkShip,
-                  max_hp: newHp,
-                  hp: Math.min(atkShip.hp, newHp),
-                });
-              }
+          // Consume troop pods from each attacking ship using copy-on-write
+          for (const entry of attackerEntries) {
+            const origDesign = allDesignsById.get(entry.designId);
+            if (!origDesign) continue;
+
+            const newComponents = origDesign.components.filter((c) => c !== 'troop_pod');
+            if (newComponents.length === 0) {
+              await ShipsRepo.deleteById(entry.ship.id);
+            } else {
+              const newDesign = await ShipDesignsRepo.create(
+                `${origDesign.name} (depodded)`,
+                origDesign.hull_size,
+                newComponents,
+                attackerOwnerId,
+              );
+              const newHp = computeShipHP(origDesign.hull_size, newComponents, hullConfigs, componentConfigs);
+              await ShipsRepo.update({
+                ...entry.ship,
+                design_id: newDesign.id,
+                max_hp: newHp,
+                hp: Math.min(entry.ship.hp, newHp),
+              });
             }
           }
         } else {
-          // Defender wins - attacking ships with troop pods are repelled
-          // Remove troop pods (they're lost in the failed invasion)
-          for (const atkShip of attackingShips) {
-            const design = allDesignsById.get(atkShip.design_id);
-            if (design) {
-              const newComponents = design.components.filter((c) => c !== 'troop_pod');
-              if (newComponents.length === 0) {
-                await ShipsRepo.deleteById(atkShip.id);
-              } else {
-                await pool.execute(
-                  'UPDATE ship_designs SET components = ? WHERE id = ?',
-                  [JSON.stringify(newComponents), design.id],
-                );
-              }
+          // Defender wins — repelled; troop pods are consumed
+          for (const entry of attackerEntries) {
+            const origDesign = allDesignsById.get(entry.designId);
+            if (!origDesign) continue;
+
+            const newComponents = origDesign.components.filter((c) => c !== 'troop_pod');
+            if (newComponents.length === 0) {
+              await ShipsRepo.deleteById(entry.ship.id);
+            } else {
+              const newDesign = await ShipDesignsRepo.create(
+                `${origDesign.name} (depodded)`,
+                origDesign.hull_size,
+                newComponents,
+                attackerOwnerId,
+              );
+              const newHp = computeShipHP(origDesign.hull_size, newComponents, hullConfigs, componentConfigs);
+              await ShipsRepo.update({
+                ...entry.ship,
+                design_id: newDesign.id,
+                max_hp: newHp,
+                hp: Math.min(entry.ship.hp, newHp),
+              });
             }
           }
 
-          // Update defender troops to survivors
           await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
         }
-
-        // Only one planet per loop since we're processing by ship
-        break;
       }
     }
 

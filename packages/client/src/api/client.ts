@@ -168,4 +168,8 @@ export const api = {
   toggleBlockade(data: ToggleBlockadeRequest): Promise<ToggleBlockadeResponse> {
     return post('/toggle_blockade', data);
   },
+
+  landTroops(data: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number }): Promise<{ message: string; ship_ids: number[] }> {
+    return post('/land_troops', data);
+  },
 };

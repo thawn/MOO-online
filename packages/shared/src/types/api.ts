@@ -261,6 +261,22 @@ export interface ToggleBlockadeResponse {
   ships_updated: number;
 }
 
+// ---- Land troops (invasion) types ----
+
+export interface LandTroopsRequest {
+  currentPlayer: number;
+  /** IDs of troop pod ships to move to orbit the target planet. */
+  ship_ids: number[];
+  /** ID of the enemy planet to invade. */
+  dest_planet_id: number;
+}
+
+export interface LandTroopsResponse {
+  message: string;
+  /** IDs of ships that were successfully moved. */
+  ship_ids: number[];
+}
+
 export interface CompletedTechInfo {
   /** Name of the tech that was completed. */
   name: string;

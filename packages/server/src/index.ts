@@ -26,6 +26,7 @@ import { assignToFleetRoute } from './routes/assignToFleet.js';
 import { interceptRoute } from './routes/intercept.js';
 import { clearBattlesRoute } from './routes/clearBattles.js';
 import { toggleBlockadeRoute } from './routes/toggleBlockade.js';
+import { landTroopsRoute } from './routes/landTroops.js';
 
 const app = Fastify({ logger: true });
 
@@ -57,6 +58,7 @@ await app.register(assignToFleetRoute);
 await app.register(interceptRoute);
 await app.register(clearBattlesRoute);
 await app.register(toggleBlockadeRoute);
+await app.register(landTroopsRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

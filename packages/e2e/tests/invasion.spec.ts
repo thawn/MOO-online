@@ -325,4 +325,80 @@ test.describe('Invasion via Troop Pods', () => {
     );
     expect(atPlanet.length).toBeGreaterThanOrEqual(toMove.length);
   });
+
+  test('land_troops endpoint moves selected ships to orbit enemy planet', async ({ request }) => {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 2,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as GalaxyData;
+
+    const designs = galaxyData.config.shipDesigns;
+    const designMap = new Map(designs.map((d) => [d.id, d]));
+
+    const p2PlanetId = Number(
+      Object.keys(galaxyData.planets.explored).find(
+        (id) => galaxyData.planets.explored[id].owner_id === 2
+      )
+    );
+    expect(p2PlanetId).toBeGreaterThan(0);
+
+    const troopShips = galaxyData.ships.own.filter((s) => {
+      const design = designMap.get(s.design_id);
+      return design && design.components.includes('troop_pod');
+    });
+    expect(troopShips.length).toBeGreaterThan(1);
+
+    // Use land_troops to move only the first 2 ships
+    const selectedIds = troopShips.slice(0, 2).map((s) => s.id);
+    const landRes = await request.post(`${apiBaseUrl()}/api/land_troops`, {
+      data: {
+        currentPlayer: 1,
+        ship_ids: selectedIds,
+        dest_planet_id: p2PlanetId,
+      },
+    });
+    expect(landRes.status()).toBe(200);
+    const landBody = await landRes.json();
+    expect(landBody.ship_ids.length).toBe(2);
+
+    // Verify only selected ships moved
+    const updatedState = (await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      })
+    ).json()) as GameStateData;
+
+    for (const shipId of selectedIds) {
+      const ship = updatedState.ships.own.find((s) => s.id === shipId);
+      expect(ship).toBeDefined();
+      expect(ship!.location_type).toBe('planet');
+      expect(ship!.location_id).toBe(p2PlanetId);
+    }
+
+    // Remaining troop ships should still be at star level
+    const remainingShip = troopShips[2];
+    if (remainingShip) {
+      const ship = updatedState.ships.own.find((s) => s.id === remainingShip.id);
+      expect(ship!.location_type).toBe('star');
+    }
+
+    // Run turns — invasion should resolve
+    for (let i = 0; i < 5; i++) {
+      await nextTurn(request, 1);
+      await nextTurn(request, 2);
+    }
+
+    // Game should still be consistent
+    const p1Final = (await getGameState(request, 1)) as GameStateData;
+    const p2Final = (await getGameState(request, 2)) as GameStateData;
+    expect(p1Final.stars.length).toBe(1);
+    const p1Owns = p1Final.planets.owned[p2PlanetId] !== undefined;
+    const p2Owns = p2Final.planets.owned && p2Final.planets.owned[p2PlanetId] !== undefined;
+    expect(p1Owns || p2Owns).toBe(true);
+  });
 });
