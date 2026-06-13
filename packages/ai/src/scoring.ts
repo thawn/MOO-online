@@ -1,5 +1,5 @@
 import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
-import { starDistance as sharedStarDistance, computeReachableStars } from '@mooo/shared';
+import { starDistance as sharedStarDistance, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
 /** Euclidean distance between two stars — re-exported from shared */
@@ -85,7 +85,23 @@ export function getHomeworldStarId(state: AiGameState): number | null {
 /** Get all star IDs reachable from owned territory (within max_ship_range of any owned star) */
 export function getReachableStarIds(state: AiGameState): Set<number> {
   const ownedStarIds = getOwnedStarIds(state);
-  return computeReachableStars(state.stars, [...ownedStarIds], state.player.max_ship_range);
+
+  // Exclude enemy-blockaded owned stars from range base set
+  const excludedStarIds = new Set<number>();
+  for (const starId of ownedStarIds) {
+    const blockaderIds = getBlockadingPlayerIds(
+      state.ships,
+      starId,
+      state.shipComponents,
+    );
+    blockaderIds.delete(state.player.id);
+    if (blockaderIds.size > 0) {
+      excludedStarIds.add(starId);
+    }
+  }
+  return computeReachableStars(
+    state.stars, [...ownedStarIds], state.player.max_ship_range, excludedStarIds,
+  );
 }
 
 /** Total population across owned planets */

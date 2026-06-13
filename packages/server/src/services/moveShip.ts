@@ -5,6 +5,7 @@ import {
   moveShipToPlanet,
   computeReachableStars,
   isPlayerBlockadedAtStar,
+  getBlockadingPlayerIds,
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
@@ -49,7 +50,27 @@ export async function moveShip(
 
     const ownedPlanets = await PlanetsRepo.getByOwner(playerId);
     const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
-    const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range);
+
+    // Determine which owned stars are enemy-blockaded (cannot serve as range bases)
+    const componentConfigs = await GameConfigRepo.getShipComponents();
+    const allShips = await ShipsRepo.getAll();
+    const allDesigns = await ShipDesignsRepo.getAll();
+    const designsById = new Map(allDesigns.map((d) => [d.id, d]));
+    const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
+    const excludedStarIds = new Set<number>();
+    for (const starId of ownedStarIds) {
+      const blockaders = getBlockadingPlayerIds(enrichedShips, starId, componentConfigs);
+      blockaders.delete(playerId);
+      if (blockaders.size > 0) {
+        excludedStarIds.add(starId);
+      }
+    }
+    const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range, excludedStarIds);
+
+    // Stranded check: ship at a unreachable star cannot depart (in-transit ships are not stranded)
+    if (ship.location_type === 'star' && !reachableStarIds.has(ship.location_id))
+      return fail(403, 'Ship is stranded — this system is not reachable from your territory');
+
     if (!reachableStarIds.has(destStar.id)) return fail(400, 'Destination star is beyond maximum ship range');
 
     let updated;
@@ -59,11 +80,6 @@ export async function moveShip(
       if (!originStar) return fail(400, 'Ship origin star not found');
       updated = redirectFTLTransit(ship, originStar, destStar, destStarId);
     } else if (ship.location_type === 'star') {
-      const componentConfigs = await GameConfigRepo.getShipComponents();
-      const allShips = await ShipsRepo.getAll();
-      const allDesigns = await ShipDesignsRepo.getAll();
-      const designsById = new Map(allDesigns.map((d) => [d.id, d]));
-      const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
       if (isPlayerBlockadedAtStar(enrichedShips, ship.location_id, playerId, componentConfigs))
         return fail(403, 'Cannot depart — this star system is under enemy blockade');
       const originStar = allStars.find((s) => s.id === ship.location_id);

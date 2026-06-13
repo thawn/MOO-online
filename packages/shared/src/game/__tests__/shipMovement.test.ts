@@ -282,4 +282,56 @@ describe('computeReachableStars', () => {
     expect(result.has(2)).toBe(false);
     expect(result.has(3)).toBe(false);
   });
+
+  it('excludes specified owned stars from range base set', () => {
+    const stars = [
+      makeStar(1, 0, 0),       // owned, but blockaded — excluded
+      makeStar(2, 0.05, 0),    // within 0.1 of star 1, only reachable via star 1
+      makeStar(3, 0, 0.08),    // within 0.1 of star 1
+    ];
+    const result = computeReachableStars(stars, [1], 0.1, new Set([1]));
+    expect(result.size).toBe(0);  // star 1 excluded, nothing reachable
+  });
+
+  it('still reachable via non-excluded owned star', () => {
+    const stars = [
+      makeStar(1, 0, 0),       // owned, excluded
+      makeStar(2, 1, 1),       // owned, not excluded
+      makeStar(3, 0.95, 1),    // within 0.1 of star 2
+    ];
+    const result = computeReachableStars(stars, [1, 2], 0.1, new Set([1]));
+    expect(result.has(1)).toBe(false); // excluded, not reachable from star 2
+    expect(result.has(2)).toBe(true);  // owned and not excluded
+    expect(result.has(3)).toBe(true);  // reachable from star 2
+  });
+
+  it('empty excluded set behaves identically to no excluded set', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.5, 0.58),
+    ];
+    const result1 = computeReachableStars(stars, [1], 0.1);
+    const result2 = computeReachableStars(stars, [1], 0.1, new Set());
+    expect(result2).toEqual(result1);
+  });
+
+  it('undefined excluded set behaves identically to no excluded set', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.5, 0.58),
+    ];
+    const result1 = computeReachableStars(stars, [1], 0.1);
+    const result2 = computeReachableStars(stars, [1], 0.1, undefined);
+    expect(result2).toEqual(result1);
+  });
+
+  it('excluding non-owned star has no effect', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.5, 0.58),
+    ];
+    const result1 = computeReachableStars(stars, [1], 0.1);
+    const result2 = computeReachableStars(stars, [1], 0.1, new Set([2]));
+    expect(result2).toEqual(result1);
+  });
 });

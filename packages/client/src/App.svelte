@@ -41,7 +41,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -702,6 +702,25 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   // Owned star ids (where current player has at least one planet)
   const ownedStarIds = $derived(new Set($ownedPlanets.map((p) => p.star_id)));
 
+  // Star IDs reachable from player territory for stranded ship detection
+  const reachableStarIds = $derived.by(() => {
+    const maxRange = $currentPlayerData?.max_ship_range ?? 0;
+    if (!maxRange || !$stars.length) return new Set<number>();
+    const ownedArr = [...ownedStarIds];
+    const excluded = new Set(
+      ownedArr.filter((starId) =>
+        $detectedShips.some(
+          (s) =>
+            s.owner_id !== $currentPlayerId &&
+            s.location_type === 'star' &&
+            s.location_id === starId &&
+            s.is_blockading,
+        ),
+      ),
+    );
+    return computeReachableStars($stars, ownedArr, maxRange, excluded);
+  });
+
   /** Whether the current player owns at least one planet in the sidebar star system. */
   const sidebarStarIsOwned = $derived(
     sidebarStarData !== null && ownedStarIds.has(sidebarStarData.id),
@@ -1007,7 +1026,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             class="system-focus-hint"
             onclick={() => { showSystemFocusModal = true; }}
             title="Click to set system focus"
-          >System: {systemFocusLabel}</button>
+          >System focus: {systemFocusLabel}</button>
 
           {#if showSystemFocusModal}
             <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -1150,28 +1169,29 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             {/each}
           </div>
 
-          <ShipPanel
-            ships={$ownShips}
-            designs={$gameConfig.shipDesigns}
-            currentPlayer={$currentPlayerId}
-            starId={sidebarStar ?? -1}
-            stars={$stars}
-            starPlanets={sidebarStarPlanets}
-            ownedStarPlanets={sidebarStarPlanets.filter((p) => p.owner_id === $currentPlayerId)}
-            shipBuildQueues={$gameConfig.shipBuildQueues}
-            movingShipId={movingShip?.id ?? null}
-            player={$currentPlayerData}
-            selectedShipId={selectedShipId}
-            livePlanetSliders={livePlanetSliders}
-            hullSizes={$gameConfig.hullSizes}
-            shipComponents={$gameConfig.shipComponents}
-            fleets={$fleets}
-            onmovestart={handleMoveStart}
-            onmovecancel={handleMoveCancel}
-            onInterceptStart={handleInterceptStart}
-            warnShipWaste={sidebarStar ? shipWaste.get(sidebarStar) ?? false : false}
-            onbuildcomplete={refreshWasteWarnings}
-          />
+           <ShipPanel
+             ships={$ownShips}
+             designs={$gameConfig.shipDesigns}
+             currentPlayer={$currentPlayerId}
+             starId={sidebarStar ?? -1}
+             stars={$stars}
+             starPlanets={sidebarStarPlanets}
+             ownedStarPlanets={sidebarStarPlanets.filter((p) => p.owner_id === $currentPlayerId)}
+             shipBuildQueues={$gameConfig.shipBuildQueues}
+             movingShipId={movingShip?.id ?? null}
+             player={$currentPlayerData}
+             selectedShipId={selectedShipId}
+             livePlanetSliders={livePlanetSliders}
+             hullSizes={$gameConfig.hullSizes}
+             shipComponents={$gameConfig.shipComponents}
+             fleets={$fleets}
+             reachableStarIds={reachableStarIds}
+             onmovestart={handleMoveStart}
+             onmovecancel={handleMoveCancel}
+             onInterceptStart={handleInterceptStart}
+             warnShipWaste={sidebarStar ? shipWaste.get(sidebarStar) ?? false : false}
+             onbuildcomplete={refreshWasteWarnings}
+           />
         {:else if sidebarStar !== null}
           {#if exploredStarIds.has(sidebarStar)}
             <p class="no-planets">No planets in this system.</p>

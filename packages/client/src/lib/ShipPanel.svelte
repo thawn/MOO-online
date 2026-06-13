@@ -23,6 +23,7 @@
     hullSizes = [],
     shipComponents = [],
     fleets = [],
+    reachableStarIds,
     onmovestart,
     onmovecancel,
     warnShipWaste,
@@ -44,6 +45,7 @@
     hullSizes?: ShipHullSize[];
     shipComponents?: ShipComponent[];
     fleets?: Fleet[];
+    reachableStarIds?: Set<number>;
     onmovestart?: (ship: Ship) => void;
     onmovecancel?: () => void;
     warnShipWaste?: boolean;
@@ -138,8 +140,8 @@
   });
 
   /**
-   * Activate or deactivate a blockade at this star system.
-   * Affects all armed ships owned by the current player at this star.
+    * Activate or deactivate a blockade/defense at this star system.
+    * Affects all armed ships owned by the current player at this star.
    */
   async function handleToggleBlockade() {
     loading = true;
@@ -194,7 +196,15 @@
   /** Whether this ship can move to another star (has FTL drive). */
   function canMove(ship: Ship): boolean {
     const design = designsById.get(ship.design_id);
-    return !!design && designHasFTL(design);
+    if (!design || !designHasFTL(design)) return false;
+    if (reachableStarIds && ship.location_type === 'star' && !reachableStarIds.has(ship.location_id)) return false;
+    return true;
+  }
+
+  /** Whether the ship is stranded at an unreachable system. */
+  function isShipStranded(ship: Ship): boolean {
+    if (!reachableStarIds || ship.location_type !== 'star') return false;
+    return !reachableStarIds.has(ship.location_id);
   }
 
   /** Whether all ships in the fleet can move to another star (every ship has FTL drive). */
@@ -451,6 +461,7 @@
       </div>
     {/if}
     {#if hasArmedShipsAtStar}
+      {@const isOwnStar = ownedStarPlanets.length > 0}
       <div class="blockade-controls">
         <button
           class="blockade-btn"
@@ -458,13 +469,19 @@
           onclick={handleToggleBlockade}
           disabled={loading}
           title={isBlockadingThisStar
-            ? 'Deactivate blockade — allow opponents to colonize and leave'
-            : 'Activate blockade — prevent opponents from colonizing or leaving this system'}
+            ? (isOwnStar
+                ? 'Deactivate defend — allow opponents to colonize and leave'
+                : 'Deactivate blockade — allow opponents to colonize and leave')
+            : (isOwnStar
+                ? 'Activate defend — prevent opponents from colonizing or leaving this system'
+                : 'Activate blockade — prevent opponents from colonizing or leaving this system')}
         >
-          {isBlockadingThisStar ? '⊘ End Blockade' : '⊗ Blockade'}
+          {isBlockadingThisStar
+            ? (isOwnStar ? '⊘ End Defend' : '⊘ End Blockade')
+            : (isOwnStar ? '⊗ Defend' : '⊗ Blockade')}
         </button>
         {#if isBlockadingThisStar}
-          <span class="blockade-active-label">Blockade active</span>
+          <span class="blockade-active-label">{isOwnStar ? 'Defend active' : 'Blockade active'}</span>
         {/if}
       </div>
     {/if}
@@ -524,8 +541,9 @@
               design={designsById.get(ship.design_id)}
               currentPlayerId={$currentPlayerId}
               {canMove}
+              isStranded={isShipStranded(ship)}
               {atOpponentStar}
-              {loading}
+
               {movingShipId}
               {selectedShipId}
               isFleetMember={true}
@@ -547,6 +565,7 @@
         design={designsById.get(ship.design_id)}
         currentPlayerId={$currentPlayerId}
         {canMove}
+        isStranded={isShipStranded(ship)}
         {atOpponentStar}
         {loading}
         {movingShipId}

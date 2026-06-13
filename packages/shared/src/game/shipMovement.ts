@@ -192,20 +192,26 @@ export function redirectFTLTransit(
  * within the given maximum range.
  *
  * A star is reachable if its distance to the nearest owned star is <= maxRange.
+ * Stars in `excludedStarIds` are treated as if they are not owned and therefore
+ * cannot serve as departure points — used for enemy-blockaded systems.
  *
- * @param allStars       All star systems in the galaxy.
- * @param ownedStarIds   Star IDs the player owns at least one planet in.
- * @param maxRange       Maximum travel range in map units (0–1 space).
- * @returns              Set of star IDs that are within range.
+ * @param allStars            All star systems in the galaxy.
+ * @param ownedStarIds        Star IDs the player owns at least one planet in.
+ * @param maxRange            Maximum travel range in map units (0–1 space).
+ * @param excludedStarIds     Star IDs to exclude from the owned base set (e.g., enemy-blockaded).
+ * @returns                   Set of star IDs that are within range.
  */
 export function computeReachableStars(
   allStars: Star[],
   ownedStarIds: number[],
   maxRange: number,
+  excludedStarIds?: Set<number>,
 ): Set<number> {
-  if (ownedStarIds.length === 0) return new Set<number>();
+  const exclusionSet = excludedStarIds ?? new Set<number>();
+  const effectiveOwned = ownedStarIds.filter((id) => !exclusionSet.has(id));
+  if (effectiveOwned.length === 0) return new Set<number>();
 
-  const ownedById = new Map(ownedStarIds.map((id) => {
+  const ownedById = new Map(effectiveOwned.map((id) => {
     const star = allStars.find((s) => s.id === id);
     return [id, star];
   }));

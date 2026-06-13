@@ -315,11 +315,33 @@ import {
     [...new Set(ownedPlanets.map((p) => p.star_id))]
   );
 
+  /**
+   * Star IDs that are owned by the player but under enemy blockade.
+   * These are excluded from range computation because ships can't depart them.
+   */
+  const currentPlayerId = $derived(players[0]?.id ?? -1);
+  const enemyBlockadedOwnedStarIds = $derived(new Set(
+    moveOwnedStarIds.filter((starId) =>
+      detectedShips.some(
+        (s) =>
+          s.owner_id !== currentPlayerId &&
+          s.location_type === 'star' &&
+          s.location_id === starId &&
+          s.is_blockading,
+      ),
+    ),
+  ));
+
+  /** Set of reachable star IDs from player territory (always computed for stranded detection). */
+  const alwaysReachableStarIds = $derived(
+    maxShipRange > 0
+      ? computeReachableStars(stars, moveOwnedStarIds, maxShipRange, enemyBlockadedOwnedStarIds)
+      : null
+  );
+
   /** Set of reachable star IDs during move mode based on maxShipRange. */
   const reachableStarIds = $derived(
-    moveMode && maxShipRange > 0
-      ? computeReachableStars(stars, moveOwnedStarIds, maxShipRange)
-      : null
+    moveMode ? alwaysReachableStarIds : null
   );
 
   /**
@@ -736,12 +758,13 @@ import {
 
         <!-- Ship presence indicators: diamond icons offset below the star -->
         {#if ownCount > 0}
-          <!-- Own ship: solid cyan diamond -->
+          <!-- Own ship: solid cyan diamond (amber if stranded) -->
           {@const firstShip = ownShipsFirstByStar[star.id]}
           {@const allShipsHere = ownShipsAllByStar[star.id] ?? []}
+          {@const isShipStranded = firstShip && firstShip.location_type === 'star' && !alwaysReachableStarIds?.has(firstShip.location_id)}
           <polygon
             points={`${cx},${cy + 10} ${cx + 4},${cy + 14} ${cx},${cy + 18} ${cx - 4},${cy + 14}`}
-            fill="#00ffcc"
+            fill={isShipStranded ? '#ffaa00' : '#00ffcc'}
             opacity="0.9"
             style="cursor: pointer"
             role="button"
@@ -750,11 +773,11 @@ import {
             onclick={(e) => { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); }}
             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); } }}
             oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsHere, e.clientX, e.clientY); }}
-            onmouseenter={(e) => showShipTooltip(e as MouseEvent, allShipsHere.map(s => s.name))}
+            onmouseenter={(e) => showShipTooltip(e as MouseEvent, allShipsHere.map(s => s.name).concat(isShipStranded ? ['(Stranded)'] : []))}
             onmouseleave={hideShipTooltip}
           />
           {#if ownCount > 1}
-            <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{ownCount}</text>
+            <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill={isShipStranded ? '#ffaa00' : '#00ffcc'}>{ownCount}</text>
           {/if}
         {/if}
         {#each detectedOwnersAtStar as [key, group]}

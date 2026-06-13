@@ -8,6 +8,7 @@
     design,
     currentPlayerId: ownerId,
     canMove,
+    isStranded = false,
     atOpponentStar = false,
     loading = false,
     movingShipId = null,
@@ -30,6 +31,7 @@
     design: ShipDesign | undefined;
     ownerId: number | null;
     canMove: (ship: Ship) => boolean;
+    isStranded?: boolean;
     atOpponentStar?: boolean;
     loading?: boolean;
     movingShipId?: number | null;
@@ -89,6 +91,10 @@
         >
           {isMoving ? 'Moving…' : 'Move'}
         </button>
+      {:else if isStranded}
+        <span class="move-btn stranded" title="Ship is stranded — this system is not reachable">
+          Stranded
+        </span>
       {/if}
       {#if canMove(ship) && atOpponentStar}
         <button
@@ -225,6 +231,13 @@
 
   .move-btn:disabled {
     opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .move-btn.stranded {
+    background: #2a1a00;
+    border: 1px solid #ffaa00;
+    color: #ffaa00;
     cursor: not-allowed;
   }
 
