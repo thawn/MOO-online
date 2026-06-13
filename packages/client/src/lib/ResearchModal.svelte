@@ -5,6 +5,8 @@
     parseLockedCategories,
     serializeLockedCategories,
     transferResearchFocus,
+    computeCompletionChance,
+    accumulateTechProgress,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
@@ -92,6 +94,25 @@
     saveAllocation();
   }
 
+  /** Compute the chance this tech completes next turn given live allocation + research output. */
+  function nextTurnChance(cat: TechCategory): number {
+    const tech = research.currentTechs[cat];
+    if (!tech) return 0;
+    const currentProgress = research.progress[cat];
+    const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
+    const allocationPct = allocation[cat];
+    const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
+    return computeCompletionChance(projectedProgress, tech.cost);
+  }
+
+  /** Format chance as a percentage string. */
+  function formatChance(cat: TechCategory): string {
+    const chance = nextTurnChance(cat);
+    if (chance < 0.001) return '<0.1%';
+    if (chance > 0.999) return '~100%';
+    return (chance * 100).toFixed(1) + '%';
+  }
+
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose}>
@@ -162,6 +183,7 @@
                   ).toFixed(1)}%;"
                 ></div>
                 <span class="progress-label">{(research.progress[cat as keyof typeof research.progress]).toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}</span>
+                <span class="chance-label" title="Chance tech completes after next turn">{formatChance(cat as TechCategory)}/turn</span>
               </div>
               <button class="select ongoing" onclick={() => onOpenTechTree(cat as TechCategory)}>Change</button>
             {:else}
@@ -366,6 +388,13 @@
   .progress-label {
     font-size: 0.7rem;
     color: #8b949e;
+    white-space: nowrap;
+  }
+
+  .chance-label {
+    font-size: 0.7rem;
+    color: #d2a8ff;
+    margin-left: 0.5rem;
     white-space: nowrap;
   }
 
