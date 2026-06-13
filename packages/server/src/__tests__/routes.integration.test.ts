@@ -514,8 +514,11 @@ describe('POST /api/new_galaxy', () => {
     currentPool = createTestDb();
     app = await buildApp();
 
-    // Configure mock: when generateGalaxy is called, seed the DB
+    // Configure mock: when generateGalaxy is called, reset DB and seed
+    const { resetDb } = await import('../db/resetDatabase.js');
     vi.mocked(generateGalaxy).mockImplementation(async () => {
+      // Reset database to ensure clean slate (mirrors real generator.ts behavior)
+      await resetDb(currentPool);
       const players = await PlayersRepo.createPlayers(2);
       const [s1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
       const [s2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7 }]);
@@ -578,5 +581,32 @@ describe('POST /api/new_galaxy', () => {
     const owned = Object.values(body.planets.owned) as Record<string, unknown>[];
     expect(owned).toHaveLength(1);
     expect(owned[0].name).toBe('Earth');
+  });
+
+  it('ship designs do not accumulate across galaxy generations', async () => {
+    const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
+
+    // Create first galaxy
+    await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: { currentPlayer: 1, num_stars: 5, num_players: 2 },
+    });
+
+    // Check initial ship design count
+    const firstDesigns = await ShipDesignsRepo.getAll();
+    const firstDesignLength = firstDesigns.length;
+    expect(firstDesignLength).toBeGreaterThan(0);
+
+    // Create second galaxy
+    await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: { currentPlayer: 1, num_stars: 5, num_players: 2 },
+    });
+
+    // Ship designs should not have accumulated
+    const secondDesigns = await ShipDesignsRepo.getAll();
+    expect(secondDesigns.length).toBe(firstDesignLength);
   });
 });

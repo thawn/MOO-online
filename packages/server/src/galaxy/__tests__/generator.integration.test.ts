@@ -43,6 +43,9 @@ vi.mock('sharp', () => ({
 const { generateGalaxy } = await import('../generator.js');
 const { StarsRepo }   = await import('../../db/repositories/StarsRepo.js');
 const { PlanetsRepo } = await import('../../db/repositories/PlanetsRepo.js');
+const { ShipDesignsRepo } = await import('../../db/repositories/ShipDesignsRepo.js');
+const { ShipsRepo } = await import('../../db/repositories/ShipsRepo.js');
+const { PlayersRepo } = await import('../../db/repositories/PlayersRepo.js');
 
 // ----------------------------------------------------------------
 
@@ -80,5 +83,52 @@ describe('generateGalaxy', () => {
     for (const star of stars.slice(0, 3)) {
       expect(star.type, `starting star "${star.name}" should be yellow`).toBe('yellow');
     }
+  });
+
+  it('ship designs do not accumulate across galaxy generations', async () => {
+    // Generate first galaxy
+    await generateGalaxy(5, 2);
+    const firstGenerationPlayers = await PlayersRepo.getAll();
+    const firstGenerationShips = await ShipsRepo.getAll();
+    const firstGenerationDesigns = await ShipDesignsRepo.getAll();
+    expect(firstGenerationPlayers.length).toBe(2);
+
+    // Manually add some ship designs and ships to simulate game state
+    const testDesign = await ShipDesignsRepo.create('Test Ship', 'small', ['ftl_drive'], firstGenerationPlayers[0].id);
+    const testShip = await ShipsRepo.insert({
+      name: 'Test Ship',
+      owner_id: firstGenerationPlayers[0].id,
+      design_id: testDesign.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 100,
+      max_hp: 100,
+      is_retreating: false,
+      fleet_id: null,
+    });
+
+    // Generate second galaxy - should have clean slate
+    await generateGalaxy(5, 2);
+    const secondGenerationPlayers = await PlayersRepo.getAll();
+    const secondGenerationShips = await ShipsRepo.getAll();
+    const secondGenerationDesigns = await ShipDesignsRepo.getAll();
+
+    // Player IDs should start from 1 again
+    expect(secondGenerationPlayers[0].id).toBe(1);
+    expect(secondGenerationPlayers.length).toBe(2);
+
+    // Ship designs should be empty (generateGalaxy doesn't create designs, that's the route's job)
+    expect(secondGenerationDesigns).toHaveLength(0);
+
+    // Ships should be empty (generateGalaxy doesn't create ships, that's the route's job)
+    expect(secondGenerationShips).toHaveLength(0);
+
+    // Verify that old designs and ships are gone
+    expect(secondGenerationDesigns.find((d: any) => d.id === testDesign.id)).toBeUndefined();
+    expect(secondGenerationShips.find((s: any) => s.id === testShip.id)).toBeUndefined();
   });
 });
