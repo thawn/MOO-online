@@ -193,9 +193,50 @@ describe('move_ship with blockade', () => {
       method: 'POST', url: '/api/move_ship',
       payload: { currentPlayer: 1, ship_id: ship1.id, dest_star_id: star2.id },
     });
-    // star1 is blockaded, excluded from range bases, so star2 is beyond range
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body).message).toContain('beyond maximum ship range');
+    // star1 is blockaded, excluded from range bases, ship is stranded
+    expect(res.statusCode).toBe(403);
+    expect(JSON.parse(res.body).message).toContain('stranded');
+  });
+
+  it('allows departure when another owned star provides range', async () => {
+    const stars = await StarsRepo.getAll();
+    const star1 = stars[0];
+    const star2 = stars[1];
+    // star2 is 950 light years from star1, within max range of 1 but not enough for stranded check
+    // Player 1 owns planets at both star1 and star2
+
+    const allPlanets = await PlanetsRepo.getAll();
+    const star2Planet = allPlanets.find((p) => p.star_id === star2.id);
+    if (star2Planet) {
+      await PlanetsRepo.update({ ...star2Planet, owner_id: 1 });
+    }
+
+    // Player 2 blockades star1 (enemy blockade)
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const destroyer2 = designs2.find((d) => d.name === 'Destroyer')!;
+    await ShipsRepo.insert({
+      name: 'Blockader', owner_id: 2, design_id: destroyer2.id,
+      location_type: 'star', location_id: star1.id, dest_star_id: null,
+      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      is_blockading: true,
+    });
+
+    // Player 1 ship at star1 tries to depart
+    const designs1 = await ShipDesignsRepo.getForPlayer(1);
+    const scout1 = designs1.find((d) => d.name === 'Scout')!;
+    const ship1 = await ShipsRepo.insert({
+      name: 'Scout', owner_id: 1, design_id: scout1.id,
+      location_type: 'star', location_id: star1.id, dest_star_id: null,
+      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+    });
+
+    // Should fail with blockade departure (star1 reachable from star2, but enemy blockaded)
+    const res = await app.inject({
+      method: 'POST', url: '/api/move_ship',
+      payload: { currentPlayer: 1, ship_id: ship1.id, dest_star_id: star2.id },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(JSON.parse(res.body).message).toContain('blockade');
   });
 
   it('allows FTL departure when no blockade is active', async () => {

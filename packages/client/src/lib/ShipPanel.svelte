@@ -44,6 +44,7 @@
     hullSizes?: ShipHullSize[];
     shipComponents?: ShipComponent[];
     fleets?: Fleet[];
+    reachableStarIds?: Set<number>;
     onmovestart?: (ship: Ship) => void;
     onmovecancel?: () => void;
     warnShipWaste?: boolean;
@@ -194,7 +195,16 @@
   /** Whether this ship can move to another star (has FTL drive). */
   function canMove(ship: Ship): boolean {
     const design = designsById.get(ship.design_id);
-    return !!design && designHasFTL(design);
+    if (!design || !designHasFTL(design)) return false;
+    if (reachableStarIds && ship.location_type === 'star' && !reachableStarIds.has(ship.location_id)) return false;
+    return true;
+  }
+
+  /** Whether the ship is stranded at an unreachable system. */
+  function isShipStranded(ship: Ship): boolean {
+    if (ship.location_type !== 'star') return false;
+    if (!reachableStarIds) return false;
+    return !reachableStarIds.has(ship.location_id);
   }
 
   /** Whether all ships in the fleet can move to another star (every ship has FTL drive). */
@@ -531,8 +541,9 @@
               design={designsById.get(ship.design_id)}
               currentPlayerId={$currentPlayerId}
               {canMove}
+              isStranded={isShipStranded(ship)}
               {atOpponentStar}
-              {loading}
+
               {movingShipId}
               {selectedShipId}
               isFleetMember={true}
@@ -554,6 +565,7 @@
         design={designsById.get(ship.design_id)}
         currentPlayerId={$currentPlayerId}
         {canMove}
+        isStranded={isShipStranded(ship)}
         {atOpponentStar}
         {loading}
         {movingShipId}
