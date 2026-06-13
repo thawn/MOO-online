@@ -127,7 +127,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
       researchedTechIds: [],
       visibleTechs: [],
-      completedTechNames: [],
+      completedTechs: [],
     },
     shipDesigns: [],
     shipBuildQueues: {},

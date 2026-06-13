@@ -11,11 +11,20 @@ import type { PlayerResearchAllocation, PlayerResearchProgress } from '../types/
 import type { PlayersRow } from '../types/generated.js';
 
 /**
- * Compute the probabilistic tech completion chance.
- * P(completed) = 1 - exp(-progress / cost)
+ * Compute the probabilistic tech completion chance using a logistic sigmoid
+ * centered at the tech cost with σ = 10 % of cost.
+ *
+ * P = 1 / (1 + exp(-k * (progress - cost)))
+ * k = 4 / σ  (standard logistic steepness mapping)
+ *
+ * At progress == cost, P = 50 %.
+ * At ± 2σ (80 % / 120 % of cost), P ≈ 2.5 % / 97.5 %.
+ * This allows early completion before reaching the full cost.
  */
 export function computeCompletionChance(progress: number, cost: number): number {
-  return 1 - Math.exp(-progress / cost);
+  const sigma = cost * 0.1;
+  const k = 4 / sigma;
+  return 1 / (1 + Math.exp(-k * (progress - cost)));
 }
 
 /**
@@ -70,6 +79,8 @@ interface TechCompletionResult {
   completed: boolean;
   progress: number;
   completedTechName: string | null;
+  /** The computed completion probability (0-1). Useful for detecting lucky early completions. */
+  completionChance: number;
   /** Column values to SET (for 'set' operations) */
   setUpdates: Partial<PlayersRow> | null;
   /** Value to APPEND to player JSON column (for 'append' operations) */
@@ -85,35 +96,34 @@ export function processTechCompletion(
 ): TechCompletionResult {
   const progress = accumulateTechProgress(currentProgress, effectiveResearch, allocationPct);
 
-  if (progress >= tech.cost) {
-    const chance = computeCompletionChance(progress, tech.cost);
-    if (simulateTechCompletion(chance, rng)) {
-      // Completed
-      let setUpdates: Partial<PlayersRow> | null = null;
-      let appendUpdate: { column: string; value: string } | null = null;
+  const chance = computeCompletionChance(progress, tech.cost);
+  if (simulateTechCompletion(chance, rng)) {
+    let setUpdates: Partial<PlayersRow> | null = null;
+    let appendUpdate: { column: string; value: string } | null = null;
 
-      if (tech.operation === 'set' && tech.target_column && tech.target_value) {
-        const result: Record<string, unknown> = {};
-        result[tech.target_column] = tech.target_value;
-        setUpdates = result as Partial<PlayersRow>;
-      } else if (tech.operation === 'append' && tech.target_column && tech.target_value) {
-        appendUpdate = { column: tech.target_column, value: tech.target_value };
-      }
-
-      return {
-        completed: true,
-        progress: 0,
-        completedTechName: tech.name,
-        setUpdates,
-        appendUpdate,
-      };
+    if (tech.operation === 'set' && tech.target_column && tech.target_value) {
+      const result: Record<string, unknown> = {};
+      result[tech.target_column] = tech.target_value;
+      setUpdates = result as Partial<PlayersRow>;
+    } else if (tech.operation === 'append' && tech.target_column && tech.target_value) {
+      appendUpdate = { column: tech.target_column, value: tech.target_value };
     }
+
+    return {
+      completed: true,
+      progress: 0,
+      completedTechName: tech.name,
+      completionChance: chance,
+      setUpdates,
+      appendUpdate,
+    };
   }
 
   return {
     completed: false,
     progress,
     completedTechName: null,
+    completionChance: 0,
     setUpdates: null,
     appendUpdate: null,
   };

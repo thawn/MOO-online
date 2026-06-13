@@ -9,18 +9,42 @@ import {
 import type { Tech, TechOperation } from '../../types/tech.js';
 
 describe('computeCompletionChance', () => {
-  it('returns 0 when progress is 0', () => {
-    expect(computeCompletionChance(0, 100)).toBe(0);
+  it('returns 0.5 when progress equals cost', () => {
+    expect(computeCompletionChance(100, 100)).toBe(0.5);
   });
 
   it('approaches 1 as progress far exceeds cost', () => {
-    const chance = computeCompletionChance(1000, 100);
-    expect(chance).toBeCloseTo(1, 4);
+    const chance = computeCompletionChance(300, 100);
+    expect(chance).toBeCloseTo(1, 5);
   });
 
-  it('returns ~0.632 when progress equals cost', () => {
-    // 1 - exp(-1) ≈ 0.632
-    expect(computeCompletionChance(100, 100)).toBeCloseTo(0.6321, 4);
+  it('approaches 0 as progress is far below cost', () => {
+    const chance = computeCompletionChance(-100, 100);
+    expect(chance).toBeCloseTo(0, 5);
+  });
+
+  it('returns near 0 at progress = 0 (very small but not exactly 0)', () => {
+    const chance = computeCompletionChance(0, 100);
+    expect(chance).toBeGreaterThan(0);
+    expect(chance).toBeLessThan(0.001);
+  });
+
+  it('returns very small but nonzero at 80% of cost (early completion possible)', () => {
+    const chance = computeCompletionChance(80, 100);
+    expect(chance).toBeGreaterThan(0);
+    expect(chance).toBeLessThan(0.001);
+  });
+
+  it('returns ~2% at 90% of cost', () => {
+    const chance = computeCompletionChance(90, 100);
+    expect(chance).toBeGreaterThan(0.01);
+    expect(chance).toBeLessThan(0.03);
+  });
+
+  it('returns high but not 100% at 120% of cost', () => {
+    const chance = computeCompletionChance(120, 100);
+    expect(chance).toBeGreaterThan(0.99);
+    expect(chance).toBeLessThan(1);
   });
 
   it('is monotonically increasing with progress', () => {
@@ -33,8 +57,22 @@ describe('computeCompletionChance', () => {
 
   it('is inversely related to cost', () => {
     const c1 = computeCompletionChance(50, 100);
-    const c2 = computeCompletionChance(50, 50);
+    const c2 = computeCompletionChance(50, 30);
     expect(c1).toBeLessThan(c2);
+  });
+
+  it('gives ~98% at cost + 10% (1σ)', () => {
+    const chance = computeCompletionChance(110, 100);
+    // With k=4/σ and σ=10, at 1σ above center: 1/(1+exp(-4)) ≈ 0.982
+    expect(chance).toBeGreaterThanOrEqual(0.97);
+    expect(chance).toBeLessThanOrEqual(0.99);
+  });
+
+  it('gives ~12% at cost - 5% (0.5σ)', () => {
+    const chance = computeCompletionChance(95, 100);
+    // With k=4/σ and σ=10, at 0.5σ below center: 1/(1+exp(-2)) ≈ 0.119
+    expect(chance).toBeGreaterThanOrEqual(0.1);
+    expect(chance).toBeLessThanOrEqual(0.15);
   });
 });
 
@@ -141,11 +179,16 @@ describe('processTechCompletion', () => {
     ...overrides,
   });
 
-  it('does not complete when progress is below cost even with rng=0', () => {
+  it('can complete even when progress is below cost (early completion)', () => {
     const result = processTechCompletion(makeTech(), 50, 0, 100, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.progress).toBe(0);
+    expect(result.completedTechName).toBe('Test Tech');
+  });
+
+  it('can fail even when progress exceeds cost', () => {
+    const result = processTechCompletion(makeTech(), 200, 0, 100, () => 1);
     expect(result.completed).toBe(false);
-    expect(result.progress).toBe(50);
-    expect(result.completedTechName).toBeNull();
   });
 
   it('completes when progress exceeds cost and rng succeeds', () => {
@@ -161,8 +204,8 @@ describe('processTechCompletion', () => {
     expect(result.setUpdates).toEqual({ detection_range: '0.1' });
   });
 
-  it('respects rng failure even when progress exceeds cost', () => {
-    const result = processTechCompletion(makeTech(), 200, 0, 100, () => 1);
+  it('respects rng failure even when progress is very high', () => {
+    const result = processTechCompletion(makeTech(), 500, 0, 100, () => 1);
     expect(result.completed).toBe(false);
   });
 
@@ -213,5 +256,17 @@ describe('processTechCompletion', () => {
     expect(result.completed).toBe(true);
     expect(result.setUpdates).toBeNull();
     expect(result.appendUpdate).toBeNull();
+  });
+
+  it('returns completionChance in result on completion', () => {
+    const result = processTechCompletion(makeTech(), 100, 0, 100, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.completionChance).toBe(0.5);
+  });
+
+  it('returns completionChance 0 on non-completion', () => {
+    const result = processTechCompletion(makeTech(), 100, 0, 100, () => 1);
+    expect(result.completed).toBe(false);
+    expect(result.completionChance).toBe(0);
   });
 });

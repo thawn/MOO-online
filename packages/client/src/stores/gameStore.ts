@@ -203,21 +203,26 @@ const emptyResearch: ApiResearchState = {
   currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
   researchedTechIds: [],
   visibleTechs: [],
-  completedTechNames: [],
+  completedTechs: [],
 };
 export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
 
 /** Ephemeral battle results from the last turn. Auto-removed after game refresh. */
 export const battles = derived(gameStore, ($g): BattleResult[] => $g?.battles ?? []);
 
-/** Ephemeral toast notifications for completed techs. One entry per completedTechNames string, auto-removed after game refresh. */
+/** Ephemeral toast notifications for completed techs. One entry per completedTechs, auto-removed after game refresh. */
 interface Toast {
   id: number;
   message: string;
 }
 export const toasts = derived(gameStore, ($g): Toast[] => {
-  const names = $g?.research?.completedTechNames ?? [];
-  return names.map((name, i) => ({ id: i, message: `Research completed: ${name}` }));
+  const techs = $g?.research?.completedTechs ?? [];
+  return techs.map((t, i) => ({
+    id: i,
+    message: t.lucky
+      ? `Lucky researchers! ${t.name} completed early (against the odds).`
+      : `Research completed: ${t.name}`,
+  }));
 });
 
 // ---- Current player ID store (persisted across reloads) ----
