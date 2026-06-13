@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS players (
   industry_cost DOUBLE NOT NULL DEFAULT 10,
   waste_cost DOUBLE NOT NULL DEFAULT 0.5,
   defense_cost DOUBLE NOT NULL DEFAULT 1000,
+  troop_factor DOUBLE NOT NULL DEFAULT 0.5,
+  troop_attack DOUBLE NOT NULL DEFAULT 1.0,
   detection_range DOUBLE NOT NULL DEFAULT 0.05,
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
   ftl_speed DOUBLE NOT NULL DEFAULT 0.0125,
@@ -99,21 +101,24 @@ CREATE TABLE IF NOT EXISTS player_techs (
 -- ── Player research resource allocation ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS player_research_allocation (
   player_id INT NOT NULL PRIMARY KEY,
-  industry_pct INT NOT NULL DEFAULT 20,
-  research_pct INT NOT NULL DEFAULT 20,
-  defense_pct INT NOT NULL DEFAULT 20,
-  planetology_pct INT NOT NULL DEFAULT 20,
-  propulsion_pct INT NOT NULL DEFAULT 20,
+  industry_pct INT NOT NULL DEFAULT 17,
+  research_pct INT NOT NULL DEFAULT 17,
+  defense_pct INT NOT NULL DEFAULT 17,
+  planetology_pct INT NOT NULL DEFAULT 17,
+  propulsion_pct INT NOT NULL DEFAULT 17,
+  ground_pct INT NOT NULL DEFAULT 15,
   current_industry_tech_id INT,
   current_research_tech_id INT,
   current_defense_tech_id INT,
   current_planetology_tech_id INT,
   current_propulsion_tech_id INT,
+  current_ground_tech_id INT,
   industry_progress DOUBLE NOT NULL DEFAULT 0,
   research_progress DOUBLE NOT NULL DEFAULT 0,
   defense_progress DOUBLE NOT NULL DEFAULT 0,
   planetology_progress DOUBLE NOT NULL DEFAULT 0,
   propulsion_progress DOUBLE NOT NULL DEFAULT 0,
+  ground_progress DOUBLE NOT NULL DEFAULT 0,
   research_focus TEXT NOT NULL DEFAULT 'industry',
   locked_categories TEXT DEFAULT ''
 );
@@ -148,6 +153,7 @@ CREATE TABLE IF NOT EXISTS planets (
   industry DOUBLE DEFAULT 0,
   population DOUBLE DEFAULT 0,
   defense DOUBLE DEFAULT 0,
+  troops DOUBLE DEFAULT 0,
   pollution DOUBLE DEFAULT 0,
   focus TEXT DEFAULT 'industryResources',
   lockedSliders TEXT DEFAULT '',
@@ -439,9 +445,10 @@ INSERT IGNORE INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
 INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
   ('ftl_drive',      2,  100, 'small',  '{"ftl":true}'),
   ('colony_base',    8, 500, 'medium', '{"colonize":true,"pop":0.1,"factories":2}'),
-  ('colony_pod',     2,  30, NULL,   '{"transport_pop":0.1}'),
-  ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
-  ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
+   ('colony_pod',     2,  30, NULL,   '{"transport_pop":0.1}'),
+   ('troop_pod',      2,  40, NULL,     '{"troops":1}'),
+   ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
+   ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
@@ -449,7 +456,9 @@ INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
   ('Colony Ship',     'large',   '["ftl_drive","colony_base"]'),
   ('Colonist Transport', 'tiny', '["colony_pod"]'),
   ('Interstellar Colonist Transport', 'small', '["ftl_drive","colony_pod"]'),
-  ('Scout',           'small',    '["ftl_drive"]'),
+   ('Troop Transport',     'tiny', '["troop_pod"]'),
+   ('Interstellar Troop Transport', 'small', '["ftl_drive","troop_pod"]'),
+   ('Scout',           'small',    '["ftl_drive"]'),
   ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]'),
   ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]'),
   ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]'),
@@ -545,6 +554,14 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   (62, 'FTL Interception', 'Intercept enemy ships during FTL transit.', 'propulsion', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
 
+-- Ground weapons tech (new category)
+INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  (63, 'Ground Lasers',         'Basic infantry beam weapons.',            'ground', 1, 30, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
+  (64, 'Assault Rifles',        'Automatic fire infantry weapons.',        'ground', 2, 60, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
+  (65, 'Plasma Rifles',         'Energy-powered infantry weapons.',        'ground', 3, 100, 'multiply', 'players', 'troop_attack', '1.33', '+33% ground attack'),
+  (66, 'Powered Armor',         'Infantry exoskeleton armor systems.',     'ground', 4, 200, 'multiply', 'players', 'troop_attack', '1.5', '+50% ground attack'),
+  (67, 'Orbital Strike Support', 'Precision orbital bombardment support.', 'ground', 5, 400, 'multiply', 'players', 'troop_attack', '2.0', '+100% ground attack');
+
 -- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (9,  1),  (15, 9),
@@ -558,7 +575,8 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (33, 8), (33, 24),  (34, 33), (34, 25), (35, 34), (35, 26), (36, 35), (36, 27), (37, 36), (37, 28), (38, 37), (38, 29), (39, 38), (39, 30), (40, 39), (40, 31), (41, 40), (41, 32), -- FTL speed techs require the previous level as well as the respective fuel tank level
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
   (12, 4), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
-  (59, 58), (60, 59), (61, 60), (62, 19), (62, 13);
+  (59, 58), (60, 59), (61, 60), (62, 19), (62, 13),
+  (64, 63), (65, 64), (66, 65), (67, 66);
 
 
 -- New ship components gated behind tech

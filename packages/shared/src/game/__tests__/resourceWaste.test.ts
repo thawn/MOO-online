@@ -7,9 +7,9 @@ import type { ShipHullSize, ShipComponent, ShipBuildQueueItem } from '../../type
 const EMPTY_RESEARCH: ApiResearchState = {
   points: 0,
   researchPerTurn: 0,
-  allocation: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, focus: 'industry', lockedCategories: '' },
-  progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-  currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+  allocation: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0, focus: 'industry', lockedCategories: '' },
+  progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+  currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
   researchedTechIds: [],
   visibleTechs: [],
   completedTechs: [],

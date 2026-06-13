@@ -32,15 +32,19 @@ export interface PlanetsRow {
   'star_id': number;
   'terraform_count': number | null;
   'terraform_progress': number | null;
+  'troops': number | null;
 }
 export interface PlayerResearchAllocationRow {
   'current_defense_tech_id': number | null;
+  'current_ground_tech_id': number | null;
   'current_industry_tech_id': number | null;
   'current_planetology_tech_id': number | null;
   'current_propulsion_tech_id': number | null;
   'current_research_tech_id': number | null;
   'defense_pct': number;
   'defense_progress': number;
+  'ground_pct': number;
+  'ground_progress': number;
   'industry_pct': number;
   'industry_progress': number;
   'locked_categories': string | null;
@@ -85,6 +89,8 @@ export interface PlayersRow {
   'species': string | null;
   'surrender_chance': number;
   'terraform_level': number;
+  'troop_attack': number;
+  'troop_factor': number;
   'turn': number;
   'waste': number;
   'waste_cost': number;

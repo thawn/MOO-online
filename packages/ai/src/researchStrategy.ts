@@ -9,6 +9,7 @@ const CATEGORY_PRIORITY: Record<TechCategory, number> = {
   research: 2,
   defense: 1,
   planetology: 0,
+  ground: 0,
 };
 
 /**
@@ -163,6 +164,7 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     defense: 0,
     planetology: 0,
     propulsion: 0,
+    ground: 0,
   };
 
   // Count available (non-researched, visible, prerequisites met) techs per category

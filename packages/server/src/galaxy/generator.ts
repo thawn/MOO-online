@@ -166,6 +166,7 @@ export async function generateGalaxy(
         owner_id: null,
         population: 0,
         industry: 0,
+        troops: 0,
       });
     }
   }

@@ -23,7 +23,7 @@ export async function storeResearch(
   await PlayerResearchAllocationRepo.ensureExists(playerId);
 
   if (allocation && typeof allocation === 'object') {
-    const categories = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
+    const categories = ['industry', 'research', 'defense', 'planetology', 'propulsion', 'ground'];
     for (const cat of categories) {
       const val = allocation[cat];
       if (typeof val === 'number') {

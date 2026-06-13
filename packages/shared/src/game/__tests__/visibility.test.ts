@@ -55,6 +55,7 @@ function makePlanet(id: number, starId: number, ownerId: number): Planet {
     researchResources: 0,
     terraform_progress: 0,
     terraform_count: 0,
+    troops: 0,
   };
 }
 

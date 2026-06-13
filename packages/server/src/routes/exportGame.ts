@@ -75,6 +75,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         researchResources: r.researchResources !== null && r.researchResources !== undefined ? Number(r.researchResources) : null,
         terraform_progress: r.terraform_progress !== null && r.terraform_progress !== undefined ? Number(r.terraform_progress) : null,
         terraform_count: r.terraform_count !== null && r.terraform_count !== undefined ? Number(r.terraform_count) : null,
+        troops: r.troops !== null && r.troops !== undefined ? Number(r.troops) : null,
       })),
       ships: rowsToArray(shipRows as Row[]).map((r: Row) => ({
         id: Number(r.id),
@@ -126,6 +127,8 @@ export async function exportGameRoute(app: FastifyInstance) {
         surrender_chance: Number(r.surrender_chance),
         xeno_friendliness: Number(r.xeno_friendliness),
         turn: Number(r.turn),
+        troop_attack: Number(r.troop_attack),
+        troop_factor: Number(r.troop_factor),
       })),
       ship_designs: rowsToArray(designRows as Row[]).map((r: Row) => ({
         id: Number(r.id),
@@ -168,6 +171,9 @@ export async function exportGameRoute(app: FastifyInstance) {
         current_defense_tech_id: r.current_defense_tech_id !== undefined ? Number(r.current_defense_tech_id) : null,
         current_planetology_tech_id: r.current_planetology_tech_id !== undefined ? Number(r.current_planetology_tech_id) : null,
         current_propulsion_tech_id: r.current_propulsion_tech_id !== undefined ? Number(r.current_propulsion_tech_id) : null,
+        ground_pct: Number(r.ground_pct),
+        ground_progress: Number(r.ground_progress),
+        current_ground_tech_id: r.current_ground_tech_id !== undefined ? Number(r.current_ground_tech_id) : null,
       })),
     };
 

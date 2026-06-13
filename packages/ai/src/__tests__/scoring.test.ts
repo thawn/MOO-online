@@ -77,6 +77,8 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       research_points: 0,
       colony_multiplier: 1,
       turn: 5,
+      troop_attack: 1.0,
+      troop_factor: 0.5,
     },
     opponents: {},
     stars: [
@@ -223,6 +225,7 @@ describe('getUnownedPlanetsAt', () => {
       industry: 0,
       population: 0,
       defense: 0,
+      troops: 0,
       pollution: 0,
       focus: 'industryResources',
       lockedSliders: '',

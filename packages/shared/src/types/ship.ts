@@ -24,6 +24,8 @@ export interface ComponentEffects {
   attack?: number;
   /** HP bonus added per component */
   hp_bonus?: number;
+  /** Troops carried per component (troop pod) */
+  troops?: number;
 }
 
 export interface ShipComponent extends Omit<ShipComponentsRow, 'effects'> {

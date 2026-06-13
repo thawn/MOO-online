@@ -40,6 +40,8 @@ const BASE_PLAYER: Player = {
   surrender_chance: 0,
   xeno_friendliness: 0,
   turn: 0,
+  troop_attack: 1.0,
+  troop_factor: 0.5,
 };
 
 const DEFAULT_SPECIALS = [
@@ -67,6 +69,7 @@ function makePlanet(overrides: Partial<Planet> = {}): Planet {
     industry: 50,
     population: 5,
     defense: 0,
+    troops: 0,
     pollution: 0,
     focus: 'industryResources',
     lockedSliders: '',
@@ -102,9 +105,9 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
     research: {
       points: 0,
       researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
-      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, ground: 0, focus: 'industry', lockedCategories: '' },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+      currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
       researchedTechIds: [],
       visibleTechs: [],
       completedTechs: [],
@@ -206,9 +209,9 @@ describe('getResearchActions', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
-        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, ground: 0, focus: 'industry', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
         researchedTechIds: [],
         visibleTechs,
         completedTechs: [],
@@ -298,9 +301,9 @@ describe('research fuel range fallback', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
-        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, ground: 0, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
         researchedTechIds: [],
         visibleTechs: [
           { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion' as const, level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '', prerequisiteIds: [] },
@@ -336,9 +339,9 @@ describe('research fuel range fallback', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'planetology', lockedCategories: '' },
-        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, ground: 0, focus: 'planetology', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
         researchedTechIds: [],
         visibleTechs: [
           { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology' as const, level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '', prerequisiteIds: [] },
@@ -482,9 +485,9 @@ describe('expansion phase — zero defense before opponent detection', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
-        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, ground: 0, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
         researchedTechIds: [],
         visibleTechs: [] as TechWithPrereqs[],
         completedTechs: [],
@@ -502,9 +505,9 @@ describe('expansion phase — zero defense before opponent detection', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
-        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, ground: 0, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
         researchedTechIds: [],
         visibleTechs: [] as TechWithPrereqs[],
         completedTechs: [],
@@ -532,9 +535,9 @@ describe('expansion phase — zero defense before opponent detection', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
-        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, ground: 0, focus: 'propulsion', lockedCategories: '' },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 },
+        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null },
         researchedTechIds: [],
         visibleTechs: [] as TechWithPrereqs[],
         completedTechs: [],

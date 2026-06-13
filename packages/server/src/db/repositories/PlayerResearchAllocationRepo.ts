@@ -10,16 +10,19 @@ interface ResearchAllocRow {
   defense_pct: number;
   planetology_pct: number;
   propulsion_pct: number;
+  ground_pct: number;
   current_industry_tech_id: number | null;
   current_research_tech_id: number | null;
   current_defense_tech_id: number | null;
   current_planetology_tech_id: number | null;
   current_propulsion_tech_id: number | null;
+  current_ground_tech_id: number | null;
   industry_progress: number;
   research_progress: number;
   defense_progress: number;
   planetology_progress: number;
   propulsion_progress: number;
+  ground_progress: number;
   research_focus: string;
   locked_categories: string;
 }
@@ -31,6 +34,7 @@ function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
     defense: row.defense_pct,
     planetology: row.planetology_pct,
     propulsion: row.propulsion_pct,
+    ground: row.ground_pct,
     focus: row.research_focus as TechCategory,
     lockedCategories: row.locked_categories ?? '',
   };
@@ -43,6 +47,7 @@ function rowToProgress(row: ResearchAllocRow): PlayerResearchProgress {
     defense: row.defense_progress ?? 0,
     planetology: row.planetology_progress ?? 0,
     propulsion: row.propulsion_progress ?? 0,
+    ground: row.ground_progress ?? 0,
   };
 }
 
@@ -53,7 +58,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId],
     );
     if (!rows[0]) {
-      return { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry' as TechCategory, lockedCategories: '' };
+      return { industry: 17, research: 17, defense: 17, planetology: 17, propulsion: 17, ground: 15, focus: 'industry' as TechCategory, lockedCategories: '' };
     }
     return rowToAllocation(rows[0] as unknown as ResearchAllocRow);
   },
@@ -64,7 +69,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId],
     );
     if (!rows[0]) {
-      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
+      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0 };
     }
     return rowToProgress(rows[0] as unknown as ResearchAllocRow);
   },
@@ -101,7 +106,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId],
     );
     if (!rows[0]) {
-      return { industry: null, research: null, defense: null, planetology: null, propulsion: null };
+      return { industry: null, research: null, defense: null, planetology: null, propulsion: null, ground: null };
     }
     const row = rows[0] as unknown as ResearchAllocRow;
     const result: Record<string, number | null> = {};

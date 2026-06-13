@@ -42,6 +42,7 @@ const basePlayer: Player = {
   detection_range: 0.05, ship_detection_range: 0.01, ftl_speed: 0.01,
   max_ship_range: 0.1, empire_focus: 'shipResources',
   colonizable_env: ['terran'], terraform_level: 0, research_points: 0, colony_multiplier: 1, turn: 0, surrender_chance: 0.2, xeno_friendliness: 1.0,
+  troop_factor: 0.5, troop_attack: 1.0,
 };
 
 describe('arePrerequisitesMet', () => {
@@ -187,7 +188,7 @@ describe('validateAllocation', () => {
 
 describe('applyResearchAllocationChange', () => {
   const baseAlloc: PlayerResearchAllocation = {
-    industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0,
+    industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0, ground: 0,
     focus: 'industry', lockedCategories: '',
   };
 
@@ -204,6 +205,7 @@ describe('applyResearchAllocationChange', () => {
     expect(result.defense).toBe(0);
     expect(result.planetology).toBe(0);
     expect(result.propulsion).toBe(0);
+    expect(result.ground).toBe(0);
   });
 
   it('clamps changed key to not exceed 100 minus fixed sum', () => {
@@ -220,7 +222,7 @@ describe('applyResearchAllocationChange', () => {
 
   it('distributes delta equally among unlocked others when focus slider is moved', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20,
+      industry: 17, research: 17, defense: 17, planetology: 17, propulsion: 17, ground: 15,
       focus: 'industry', lockedCategories: '',
     };
     const result = applyResearchAllocationChange(
@@ -231,16 +233,17 @@ describe('applyResearchAllocationChange', () => {
       new Set(),
     );
     expect(result.industry).toBe(80);
-    // delta = -60 / 4 others = -15 each → 20-15 = 5
-    expect(result.research).toBe(5);
-    expect(result.defense).toBe(5);
-    expect(result.planetology).toBe(5);
-    expect(result.propulsion).toBe(5);
+    // delta = -63 / 5 others = -12.6 each → 17-12.6 = 4.4
+    expect(result.research).toBeCloseTo(4.4);
+    expect(result.defense).toBeCloseTo(4.4);
+    expect(result.planetology).toBeCloseTo(4.4);
+    expect(result.propulsion).toBeCloseTo(4.4);
+    expect(result.ground).toBeCloseTo(2.4);
   });
 
   it('respects locked categories', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20,
+      industry: 17, research: 17, defense: 17, planetology: 17, propulsion: 17, ground: 15,
       focus: 'industry', lockedCategories: '',
     };
     const result = applyResearchAllocationChange(
@@ -250,12 +253,13 @@ describe('applyResearchAllocationChange', () => {
       'industry',
       new Set(['defense']),
     );
-    expect(result.industry).toBeCloseTo(80);
-    expect(result.defense).toBe(20); // locked, unchanged
-    // remaining = 0 / 3 others, each decreases by 20 to 0
-    expect(result.research).toBeCloseTo(0, 0);
-    expect(result.planetology).toBeCloseTo(0, 0);
-    expect(result.propulsion).toBeCloseTo(0, 0);
+    // With 6 categories: focus=industry goes to 80, delta=-63, locked=defense(17),
+    // 4 others absorb delta equally: each decreases by 63/4=15.75, ground clamps to 0,
+    // its share redistributes to the other 3
+    expect(result.industry).toBeCloseTo(79.25);
+    expect(result.defense).toBe(17); // locked, unchanged
+    expect(result.research).toBeCloseTo(1.25);
+    expect(result.ground).toBeCloseTo(0, 0); // clamped to 0
   });
 
   it('preserves focus and lockedCategories fields', () => {
@@ -274,21 +278,22 @@ describe('applyResearchAllocationChange', () => {
 describe('transferResearchFocus', () => {
   it('transfers old focus value to new focus', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 50, research: 30, defense: 10, planetology: 5, propulsion: 5,
+      industry: 50, research: 20, defense: 10, planetology: 10, propulsion: 10, ground: 0,
       focus: 'industry', lockedCategories: '',
     };
     const result = transferResearchFocus(alloc, 'industry', 'research');
     expect(result.industry).toBe(0);
-    expect(result.research).toBe(80);
+    expect(result.research).toBe(70);
     expect(result.defense).toBe(10);
-    expect(result.planetology).toBe(5);
-    expect(result.propulsion).toBe(5);
+    expect(result.planetology).toBe(10);
+    expect(result.propulsion).toBe(10);
+    expect(result.ground).toBe(0);
     expect(result.focus).toBe('industry');
   });
 
   it('is a no-op when old and new focus are the same', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 50, research: 30, defense: 10, planetology: 5, propulsion: 5,
+      industry: 50, research: 20, defense: 10, planetology: 10, propulsion: 10, ground: 0,
       focus: 'industry', lockedCategories: '',
     };
     const result = transferResearchFocus(alloc, 'industry', 'industry');
@@ -328,13 +333,13 @@ describe('parseLockedCategories / serializeLockedCategories', () => {
 describe('ensureAllocationSum', () => {
   it('throws when sum is not 100', () => {
     expect(() => ensureAllocationSum(
-      { industry: 50, research: 40, defense: 10, planetology: 10, propulsion: 10, focus: 'industry', lockedCategories: '' }
+      { industry: 50, research: 40, defense: 10, planetology: 10, propulsion: 10, ground: 0, focus: 'industry', lockedCategories: '' }
     )).toThrow();
   });
 
   it('accepts sum of 100', () => {
     expect(() => ensureAllocationSum(
-      { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }
+      { industry: 17, research: 17, defense: 17, planetology: 17, propulsion: 17, ground: 15, focus: 'industry', lockedCategories: '' }
     )).not.toThrow();
   });
 });

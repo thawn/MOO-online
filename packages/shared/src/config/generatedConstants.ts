@@ -74,7 +74,8 @@ export const TECH_CATEGORIES: string[] = [
   "research",
   "defense",
   "planetology",
-  "propulsion"
+  "propulsion",
+  "ground"
 ];
 
 /** Hull size names ordered by schema insertion order */

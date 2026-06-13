@@ -73,6 +73,7 @@ async function seedMinimalGame() {
     owner_id: 1,
     population: 2,
     industry: 20,
+    troops: 0,
   }]);
   return { star };
 }
@@ -523,8 +524,8 @@ describe('POST /api/new_galaxy', () => {
       const [s1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
       const [s2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7 }]);
       await PlanetsRepo.insertMany([
-        { star_id: s1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[0].id, population: 2, industry: 20 },
-        { star_id: s2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[1].id, population: 2, industry: 20 },
+        { star_id: s1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[0].id, population: 2, industry: 20, troops: 0 },
+        { star_id: s2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[1].id, population: 2, industry: 20, troops: 0 },
       ]);
       return players[0].id;
     });

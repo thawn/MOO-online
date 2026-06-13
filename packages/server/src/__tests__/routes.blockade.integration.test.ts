@@ -56,8 +56,8 @@ async function seedGame() {
   const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol',   x: 0.1, y: 0.1 }]);
   const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha', x: 0.15, y: 0.1 }]);
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
-    { star_id: star2.id, name: 'Mars',  environment: 'desert', size: 'small',  special: 'none', max_pop: 5.6, owner_id: null, population: 0, industry: 0 },
+    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
+    { star_id: star2.id, name: 'Mars',  environment: 'desert', size: 'small',  special: 'none', max_pop: 5.6, owner_id: null, population: 0, industry: 0, troops: 0 },
   ]);
   return { star1, star2 };
 }
@@ -395,7 +395,7 @@ describe('colonize with blockade', () => {
     // Add a second unowned planet at star2 so Player 2 can try to colonize there
     // but also give Player 1 an owned planet at star2 (the blockader)
     await PlanetsRepo.insertMany([
-      { star_id: star2.id, name: 'Venus', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 10 },
+      { star_id: star2.id, name: 'Venus', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 10, troops: 0 },
     ]);
 
     // Player 2 has a colony ship at star2

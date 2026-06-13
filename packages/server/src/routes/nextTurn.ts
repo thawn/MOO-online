@@ -33,8 +33,13 @@ import {
   TECH_CATEGORIES,
   CATEGORY_CONFIG,
   processTechCompletion,
+  computePlanetTroops,
+  computeFleetTroops,
+  resolveGroundCombat,
+  designHasTroopPods,
+  isPlayerBlockadedAtStar,
 } from '@mooo/shared';
-import type { TechCategory, Ship, CompletedTechInfo } from '@mooo/shared';
+import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import type { BattleResult } from '@mooo/shared';
 import { pool } from '../db/connection.js';
@@ -142,6 +147,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         defense: aiCurrentTechIds.defense ? techMap.get(aiCurrentTechIds.defense) ?? null : null,
         planetology: aiCurrentTechIds.planetology ? techMap.get(aiCurrentTechIds.planetology) ?? null : null,
         propulsion: aiCurrentTechIds.propulsion ? techMap.get(aiCurrentTechIds.propulsion) ?? null : null,
+        ground: aiCurrentTechIds.ground ? techMap.get(aiCurrentTechIds.ground) ?? null : null,
       };
 
       const aiBuildQueues: AiGameState['shipBuildQueues'] = {};
@@ -516,6 +522,135 @@ export async function nextTurnRoute(app: FastifyInstance) {
         // Insert one row per involved player so each can clear independently
         await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
         await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
+      }
+    }
+
+    // ── 5. Invasion: handle troop pod landings and ground combat ──────────────
+    const invasionShips = await ShipsRepo.getAll();
+    const allPlanets = await PlanetsRepo.getAll();
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+    const planetsByStar = new Map<number, Planet[]>();
+    for (const p of allPlanets) {
+      const list = planetsByStar.get(p.star_id) ?? [];
+      list.push(p);
+      planetsByStar.set(p.star_id, list);
+    }
+
+    const defeatedPlanetIds = new Set<number>();
+
+    // Process invasions: ships with troop pods arriving at enemy systems
+    for (const ship of invasionShips) {
+      if (!ship.design) continue;
+      if (!designHasTroopPods(ship.design)) continue;
+
+      // Find the planet at this ship's location
+      const targetPlanets = ship.location_type === 'planet'
+        ? [planetsById.get(ship.location_id)].filter(Boolean)
+        : ship.location_type === 'star'
+          ? planetsByStar.get(ship.location_id) ?? []
+          : [];
+
+      for (const planet of targetPlanets) {
+        if (!planet || planet.owner_id === null || planet.owner_id === ship.owner_id) continue;
+        if (defeatedPlanetIds.has(planet.id)) continue;
+
+        // Gather all attacking ships at this planet
+        const attackingShips = invasionShips.filter((s) => {
+          if (s.owner_id !== ship.owner_id) return false;
+          if (!s.design || !designHasTroopPods(s.design)) return false;
+          const sPlanets = s.location_type === 'planet'
+            ? s.location_id === planet.id
+            : s.location_type === 'star'
+              ? planet.star_id === s.location_id
+              : false;
+          return sPlanets;
+        });
+        if (attackingShips.length === 0) continue;
+
+        // Check blockades - attacker must be unblockaded
+        const attackerPlayer = players.find((p) => p.id === ship.owner_id);
+        const defenderPlayer = players.find((p) => p.id === planet.owner_id);
+        if (!attackerPlayer || !defenderPlayer) continue;
+
+        const enrichedAllShips = invasionShips.map((s) => ({ ...s, design: allDesignsById.get(s.design_id) }));
+        const componentConfigs = await GameConfigRepo.getShipComponents();
+        if (isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, ship.owner_id, componentConfigs)) {
+          continue;
+        }
+
+        // Compute troops
+        const atkPods = computeFleetTroops(attackingShips, componentConfigs);
+        if (atkPods <= 0) continue;
+
+        const defTroops = computePlanetTroops(planet, defenderPlayer);
+        const attackerTechs = await PlayerTechsRepo.getPlayerTechs(ship.owner_id);
+        const defenderTechs = await PlayerTechsRepo.getPlayerTechs(defenderPlayer.id);
+        const atkBonuses = computeTechBonuses(allTechs.filter((t) => attackerTechs.includes(t.id)));
+        const defBonuses = computeTechBonuses(allTechs.filter((t) => defenderTechs.includes(t.id)));
+
+        const atkAttack = attackerPlayer.troop_attack * (atkBonuses['troop_attack'] ?? 1);
+        const defAttack = defenderPlayer.troop_attack * (defBonuses['troop_attack'] ?? 1);
+
+        const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense);
+
+        if (combatResult.attackerWon) {
+          // Attacker takes the planet
+          defeatedPlanetIds.add(planet.id);
+
+          await PlanetsRepo.update({
+            ...planet,
+            owner_id: ship.owner_id,
+            population: Math.max(0.1, combatResult.attackerSurvivors),
+            troops: 0,
+            defense: 0,
+          });
+
+          // Remove troop pods from attacking ships
+          for (const atkShip of attackingShips) {
+            const design = allDesignsById.get(atkShip.design_id);
+            if (design) {
+              const newComponents = design.components.filter((c) => c !== 'troop_pod');
+              if (newComponents.length === 0) {
+                // Ship has no useful components left - destroy it
+                await ShipsRepo.deleteById(atkShip.id);
+              } else {
+                await pool.execute(
+                  'UPDATE ship_designs SET components = ? WHERE id = ?',
+                  [JSON.stringify(newComponents), design.id],
+                );
+                const newHp = computeShipHP(design.hull_size, newComponents, hullConfigs, componentConfigs);
+                await ShipsRepo.update({
+                  ...atkShip,
+                  max_hp: newHp,
+                  hp: Math.min(atkShip.hp, newHp),
+                });
+              }
+            }
+          }
+        } else {
+          // Defender wins - attacking ships with troop pods are repelled
+          // Remove troop pods (they're lost in the failed invasion)
+          for (const atkShip of attackingShips) {
+            const design = allDesignsById.get(atkShip.design_id);
+            if (design) {
+              const newComponents = design.components.filter((c) => c !== 'troop_pod');
+              if (newComponents.length === 0) {
+                await ShipsRepo.deleteById(atkShip.id);
+              } else {
+                await pool.execute(
+                  'UPDATE ship_designs SET components = ? WHERE id = ?',
+                  [JSON.stringify(newComponents), design.id],
+                );
+              }
+            }
+          }
+
+          // Update defender troops to survivors
+          await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
+        }
+
+        // Only one planet per loop since we're processing by ship
+        break;
       }
     }
 
