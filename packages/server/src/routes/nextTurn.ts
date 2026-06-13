@@ -43,7 +43,7 @@ import {
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
-import type { BattleResult } from '@mooo/shared';
+import type { BattleResult, GroundBattleResult } from '@mooo/shared';
 import { pool } from '../db/connection.js';
 
 export async function nextTurnRoute(app: FastifyInstance) {
@@ -457,7 +457,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // ── 4. Combat: resolve at each location ──────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();
     const playerNames = new Map(players.map((p) => [p.id, p.name]));
-    const allBattles: BattleResult[] = [];
+    const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
     // Build surrender chance map: owner_id → probability from player species stats
     const surrenderChances: Record<number, number> = {};
@@ -514,17 +514,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
       await FleetsRepo.deleteById(fid);
     }
 
-    // Persist battle results to DB so they survive page reload
-    if (allBattles.length > 0) {
-      const currentPlayerObj = players.find((p) => p.id === currentPlayer);
-      const turnNumber = currentPlayerObj?.turn ?? 1;
-      const jsonStr = JSON.stringify;
-      for (const battle of allBattles) {
-        // Insert one row per involved player so each can clear independently
-        await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
-        await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
-      }
-    }
+    // Battle results collected in allBattles are persisted after both
+    // space combat and ground combat sections complete.
 
     // ── 5. Invasion: handle troop pod landings and ground combat ──────────────
     // Only ships orbiting an enemy planet (location_type === 'planet') can invade.
@@ -603,6 +594,28 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const defAttack = defenderPlayer.troop_attack * (defBonuses['troop_attack'] ?? 1);
 
         const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense ?? 0);
+
+        const planetStar = starsById.get(planet.star_id);
+        const groundBattle: GroundBattleResult = {
+          battleType: 'ground',
+          planetId: planet.id,
+          planetName: planet.name ?? `Planet ${planet.id}`,
+          starName: planetStar?.name ?? `Star ${planet.star_id}`,
+          attackerOwnerId,
+          defenderOwnerId: planet.owner_id,
+          attackerTroopsSent: atkPods,
+          defenderTroopsInitial: defTroops,
+          planetDefense: planet.defense ?? 0,
+          attackerSurvivors: combatResult.attackerSurvivors,
+          defenderSurvivors: combatResult.defenderSurvivors,
+          attackerWon: combatResult.attackerWon,
+          rounds: combatResult.rounds.map((r) => ({
+            round: r.round,
+            attackerDamageDealt: r.attackerDamageDealt,
+            defenderDamageDealt: r.defenderDamageDealt,
+          })),
+        };
+        allBattles.push(groundBattle);
 
         if (combatResult.attackerWon) {
           // Attacker takes the planet — population stays same,
@@ -712,7 +725,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           starName, starId,
         );
 
-        allBattles.push(...battles);
+         allBattles.push(...battles);
 
         // Remove orphaned ships that were destroyed or update surrendered ones
         const survivorIds = new Set(survivors.map((s) => s.id));
@@ -727,23 +740,31 @@ export async function nextTurnRoute(app: FastifyInstance) {
           }
         }
 
-        // Persist battle results from orphan cleanup
-        if (battles.length > 0) {
-          const currentPlayerObj = players.find((p) => p.id === currentPlayer);
-          const turnNumber = currentPlayerObj?.turn ?? 1;
-          const jsonStr = JSON.stringify;
-          for (const battle of battles) {
-            await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
-            await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
-          }
-        }
+      }
+    }
+
+    // Persist battle results to DB so they survive page reload
+    // (collected during space combat + ground combat sections)
+    const battlesWithRowId: typeof allBattles = [];
+    if (allBattles.length > 0) {
+      const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+      const turnNumber = currentPlayerObj?.turn ?? 1;
+      const jsonStr = JSON.stringify;
+      for (let i = 0; i < allBattles.length; i++) {
+        const battle = allBattles[i];
+        const atkId = await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
+        const defId = await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
+        const rowId = battle.attackerOwnerId === currentPlayer ? atkId :
+                      battle.defenderOwnerId === currentPlayer ? defId : null;
+        const enriched = { ...battle, dbRowId: rowId ?? undefined };
+        battlesWithRowId.push(enriched);
       }
     }
 
     // Increment turn counter for all players
     await pool.execute('UPDATE players SET turn = turn + 1');
 
-    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, allBattles);
+    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, battlesWithRowId);
     return reply.send(data);
   });
 }

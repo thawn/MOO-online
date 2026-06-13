@@ -40,7 +40,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
   import ShipDesignModal from './lib/ShipDesignModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
-  import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic, Fleet } from '@mooo/shared';
+  import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
   import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
@@ -138,7 +138,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   /** Category to highlight in ResearchModal after waste modal dismiss. */
   let wasteHighlightCat = $state<TechCategory | null>(null);
   /** Currently selected battle for the BattleModal (from $battles). */
-  let selectedBattle = $state<BattleResult | null>(null);
+  let selectedBattle = $state<BattleReport | null>(null);
   /** Track last seen battle count to detect new battles. */
   let _lastBattlesLength = $state(0);
 
@@ -148,6 +148,26 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       selectedBattle = $battles[0];
     }
   });
+
+  async function closeBattle() {
+    if (!selectedBattle) return;
+    if (selectedBattle.dbRowId) {
+      try {
+        await api.clearBattle($currentPlayerId, selectedBattle.dbRowId);
+      } catch { /* ignore DB errors — still remove locally */ }
+    }
+    // Match by content rather than reference — store updates can replace objects
+    const idx = $battles.findIndex((b) =>
+      b.star_id === selectedBattle.star_id
+      && b.attackerOwnerId === selectedBattle.attackerOwnerId
+      && b.defenderOwnerId === selectedBattle.defenderOwnerId
+    );
+    if (idx !== -1) {
+      const newBattles = $battles.filter((_, i) => i !== idx);
+      gameStore.updateBattles(newBattles);
+      selectedBattle = newBattles.length > 0 ? newBattles[0] : null;
+    }
+  }
   /** Ship the user wants to use for interception. */
   let interceptingShipId = $state<number | null>(null);
   /** Target enemy ship to intercept. */
@@ -244,7 +264,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       exploredPlanetsCount: $exploredPlanets.length,
       starPlanetsCount: starPlanets.length,
       ownedPlanetStarIds: $ownedPlanets.map((p) => p.star_id),
+      battlesCount: $battles.length,
     });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__debugBattles = () => $battles;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__closeBattle = () => closeBattle();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__gameStore = gameStore;
     loading = true;
     try {
       await gameStore.load($currentPlayerId);
@@ -1633,11 +1660,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <BattleModal
       battle={selectedBattle}
       playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
-      onclose={async () => {
-        selectedBattle = null;
-        await api.clearBattles($currentPlayerId);
-        await gameStore.load($currentPlayerId);
-      }}
+      onclose={closeBattle}
     />
   {/if}
 

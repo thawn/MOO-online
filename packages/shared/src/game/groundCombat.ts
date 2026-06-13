@@ -31,13 +31,13 @@ export function computeFleetTroops(
   }, 0);
 }
 
-interface GroundCombatRound {
+export interface GroundCombatRound {
   round: number;
   attackerDamageDealt: number;
   defenderDamageDealt: number;
 }
 
-interface GroundCombatResult {
+export interface GroundCombatResult {
   attackerWon: boolean;
   attackerSurvivors: number;
   defenderSurvivors: number;

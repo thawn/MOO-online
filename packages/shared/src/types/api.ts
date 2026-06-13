@@ -2,7 +2,7 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet, BattleResult, InterceptResponse } from './ship.js';
+import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet, BattleResult, GroundBattleResult, BattleReport, InterceptResponse } from './ship.js';
 import type { Tech, TechWithPrereqs, PlayerResearchAllocation, PlayerCurrentTechs, PlayerResearchProgress, ResearchState } from './tech.js';
 
 export interface ApiPlanetEnvironment {
@@ -318,8 +318,8 @@ export interface GameStateResponse {
     spotted: ShipSpotted[];
   };
   research: ApiResearchState;
-  /** Combat results from this turn — cleared on next game state refresh. */
-  battles: BattleResult[];
+  /** Combat results from this turn (space and ground) — cleared individually. */
+  battles: BattleReport[];
   config: {
     species: string[];
     /** Species name → FTL speed, used for ETA estimates on detected ships. */

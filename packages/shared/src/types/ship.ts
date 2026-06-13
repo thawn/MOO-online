@@ -113,7 +113,7 @@ export interface BattleRoundLog {
 }
 
 /** Full combat result entry shown to the user after a turn. */
-export interface BattleResult {
+export interface BattleResult extends DbRowIdExtension {
   /** Star ID where the battle occurred (null for interception in transit). */
   star_id: number | null;
   /** Star name for display. */
@@ -152,3 +152,35 @@ export interface InterceptResponse {
 
 /** Named group of ships that move together. */
 export interface Fleet extends FleetsRow {}
+
+// ── Ground combat battle report ────────────────────────────────────────────────
+
+/** Per-round breakdown for ground battle log display. */
+export interface GroundBattleRoundLog {
+  round: number;
+  attackerDamageDealt: number;
+  defenderDamageDealt: number;
+}
+
+/** DB row ID for client-side one-by-one clearing. Only set by server. */
+type DbRowIdExtension = { dbRowId?: number };
+
+/** Full ground combat result entry shown to the user after a turn. */
+export interface GroundBattleResult extends DbRowIdExtension {
+  battleType: 'ground';
+  planetId: number;
+  planetName: string;
+  starName: string;
+  attackerOwnerId: number;
+  defenderOwnerId: number;
+  attackerTroopsSent: number;
+  defenderTroopsInitial: number;
+  planetDefense: number;
+  attackerSurvivors: number;
+  defenderSurvivors: number;
+  attackerWon: boolean;
+  rounds: GroundBattleRoundLog[];
+}
+
+/** Union of space and ground battle results. */
+export type BattleReport = BattleResult | GroundBattleResult;

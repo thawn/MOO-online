@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { BattleResult, BattleRoundLog } from '@mooo/shared';
+  import type { BattleResult, BattleReport } from '@mooo/shared';
 
   let {
     battle,
     playerNames,
     onclose,
   }: {
-    battle: BattleResult;
+    battle: BattleReport;
     playerNames: Record<number, string>;
     onclose: () => void;
   } = $props();
@@ -19,27 +19,59 @@
     }
   }
 
+  const isGround = $derived('battleType' in battle && battle.battleType === 'ground');
+  const spaceBattle = $derived(isGround ? null : battle);
+  const groundBattle = $derived(isGround ? battle : null);
+
   const attackerName = $derived(playerNames[battle.attackerOwnerId] ?? `Player ${battle.attackerOwnerId}`);
   const defenderName = $derived(playerNames[battle.defenderOwnerId] ?? `Player ${battle.defenderOwnerId}`);
-  const locationLabel = $derived(battle.interceptingPlayerId != null ? 'FTL Interception' : battle.starName);
+
+  const locationLabel = $derived(() => {
+    if (isGround) {
+      return `${battle.planetName} (${battle.starName})`;
+    }
+    const sb = spaceBattle!;
+    return sb.interceptingPlayerId != null ? 'FTL Interception' : sb.starName;
+  });
 
   const winnerLabel = $derived(() => {
-    if (battle.winnerOwnerId == null) return 'Draw';
-    const name = playerNames[battle.winnerOwnerId] ?? `Player ${battle.winnerOwnerId}`;
+    if (isGround) {
+      const gb = groundBattle!;
+      const winnerId = gb.attackerWon ? gb.attackerOwnerId : gb.defenderOwnerId;
+      const name = playerNames[winnerId] ?? `Player ${winnerId}`;
+      return `${name} wins`;
+    }
+    const sb = spaceBattle!;
+    if (sb.winnerOwnerId == null) return 'Draw';
+    const name = playerNames[sb.winnerOwnerId] ?? `Player ${sb.winnerOwnerId}`;
     return `${name} wins`;
   });
 
   const winnerClass = $derived(() => {
-    if (battle.winnerOwnerId == null) return 'draw';
-    if (battle.winnerOwnerId === battle.attackerOwnerId) return 'attacker-win';
+    if (isGround) {
+      const gb = groundBattle!;
+      return gb.attackerWon ? 'attacker-win' : 'defender-win';
+    }
+    const sb = spaceBattle!;
+    if (sb.winnerOwnerId == null) return 'draw';
+    if (sb.winnerOwnerId === sb.attackerOwnerId) return 'attacker-win';
     return 'defender-win';
   });
 
+  const battleTypeLabel = $derived(isGround ? 'Ground Battle Report' : 'Battle Report');
+
+  const roundDivisor = $derived(isGround ? 100 : 1);
+
+  // Space combat helpers
   const attackerAllDead = $derived(
-    battle.attackerSurvivors.length === 0 || battle.attackerSurvivors.every((s) => s.hp <= 0)
+    spaceBattle
+      ? spaceBattle.attackerSurvivors.length === 0 || spaceBattle.attackerSurvivors.every((s: {hp: number}) => s.hp <= 0)
+      : false
   );
   const defenderAllDead = $derived(
-    battle.defenderSurvivors.length === 0 || battle.defenderSurvivors.every((s) => s.hp <= 0)
+    spaceBattle
+      ? spaceBattle.defenderSurvivors.length === 0 || spaceBattle.defenderSurvivors.every((s: {hp: number}) => s.hp <= 0)
+      : false
   );
 </script>
 
@@ -54,55 +86,120 @@
     onkeydown={(event) => event.stopPropagation()}
   >
     <div class="modal-header">
-      <h2>Battle Report</h2>
+      <h2>{battleTypeLabel}</h2>
       <button class="close-btn" onclick={onclose} aria-label="Close">&times;</button>
     </div>
 
-    <div class="location">{locationLabel}</div>
+    <div class="location">{locationLabel()}</div>
 
-    <div class="fleets">
-      <div class="fleet attacker">
-        <div class="fleet-label">{attackerName}</div>
-        {#each battle.attackerSurvivors as s}
-          <div class="ship-entry alive">
-            <span class="ship-name">{s.shipName}</span>
-            <div class="hp-bar">
-              <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+    {#if !isGround && spaceBattle}
+      <!-- Space combat: ship-by-ship fleet display -->
+      <div class="fleets">
+        <div class="fleet attacker">
+          <div class="fleet-label">{attackerName}</div>
+          {#each spaceBattle.attackerSurvivors as s}
+            <div class="ship-entry alive">
+              <span class="ship-name">{s.shipName}</span>
+              <div class="hp-bar">
+                <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+              </div>
+              <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
             </div>
-            <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
-          </div>
-        {/each}
-        {#if attackerAllDead}
-          {#if battle.attackerRetreated}
-            <div class="fleet-status retreat">All ships retreated</div>
-          {:else}
-            <div class="fleet-status destroyed">All ships destroyed</div>
+          {/each}
+          {#if attackerAllDead}
+            {#if spaceBattle.attackerRetreated}
+              <div class="fleet-status retreat">All ships retreated</div>
+            {:else}
+              <div class="fleet-status destroyed">All ships destroyed</div>
+            {/if}
           {/if}
-        {/if}
+        </div>
+
+        <div class="vs">VS</div>
+
+        <div class="fleet defender">
+          <div class="fleet-label">{defenderName}</div>
+          {#each spaceBattle.defenderSurvivors as s}
+            <div class="ship-entry alive">
+              <span class="ship-name">{s.shipName}</span>
+              <div class="hp-bar">
+                <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+              </div>
+              <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
+            </div>
+          {/each}
+          {#if defenderAllDead}
+            {#if spaceBattle.defenderRetreated}
+              <div class="fleet-status retreat">All ships retreated</div>
+            {:else}
+              <div class="fleet-status destroyed">All ships destroyed</div>
+            {/if}
+          {/if}
+        </div>
       </div>
 
-      <div class="vs">VS</div>
-
-      <div class="fleet defender">
-        <div class="fleet-label">{defenderName}</div>
-        {#each battle.defenderSurvivors as s}
-          <div class="ship-entry alive">
-            <span class="ship-name">{s.shipName}</span>
-            <div class="hp-bar">
-              <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+      {#if spaceBattle.surrenderedShips && spaceBattle.surrenderedShips.length > 0}
+        <div class="surrendered">
+          <div class="surrendered-label">Surrendered Ships</div>
+          {#each spaceBattle.surrenderedShips as s}
+            <div class="surrendered-entry">
+              <span>{s.shipName}</span> &rarr; {playerNames[s.newOwnerId] ?? `Player ${s.newOwnerId}`}
             </div>
-            <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+
+    {#if isGround && groundBattle}
+      <!-- Ground combat: troop count display -->
+      <div class="ground-combat">
+        <div class="ground-force attacker">
+          <div class="ground-label">{attackerName}</div>
+          <div class="ground-stats">
+            <div class="ground-stat-row">
+              <span class="ground-stat-label">Troops sent</span>
+              <span class="ground-stat-value">{groundBattle.attackerTroopsSent.toFixed(1)}</span>
+            </div>
+            <div class="ground-stat-row">
+              <span class="ground-stat-label">Survivors</span>
+              <span class="ground-stat-value">{groundBattle.attackerSurvivors.toFixed(1)}</span>
+            </div>
           </div>
-        {/each}
-        {#if defenderAllDead}
-          {#if battle.defenderRetreated}
-            <div class="fleet-status retreat">All ships retreated</div>
-          {:else}
-            <div class="fleet-status destroyed">All ships destroyed</div>
-          {/if}
-        {/if}
+          <div class="troop-bar">
+            <div class="troop-fill" style="width: {groundBattle.attackerTroopsSent > 0 ? (groundBattle.attackerSurvivors / groundBattle.attackerTroopsSent) * 100 : 0}%" />
+          </div>
+        </div>
+
+        <div class="vs">VS</div>
+
+        <div class="ground-force defender">
+          <div class="ground-label">{defenderName}</div>
+          <div class="ground-stats">
+            <div class="ground-stat-row">
+              <span class="ground-stat-label">Troops</span>
+              <span class="ground-stat-value">{groundBattle.defenderTroopsInitial.toFixed(1)}</span>
+            </div>
+            <div class="ground-stat-row">
+              <span class="ground-stat-label">Defense</span>
+              <span class="ground-stat-value">{groundBattle.planetDefense.toFixed(0)}</span>
+            </div>
+            <div class="ground-stat-row">
+              <span class="ground-stat-label">Survivors</span>
+              <span class="ground-stat-value">{groundBattle.defenderSurvivors.toFixed(1)}</span>
+            </div>
+          </div>
+          <div class="troop-bar">
+            <div class="troop-fill" style="width: {groundBattle.defenderTroopsInitial > 0 ? (groundBattle.defenderSurvivors / groundBattle.defenderTroopsInitial) * 100 : 0}%" />
+          </div>
+        </div>
       </div>
-    </div>
+
+      {#if groundBattle.attackerWon}
+        <div class="planet-captured">{attackerName} captures {groundBattle.planetName}!</div>
+      {:else}
+        <div class="planet-held">{defenderName} defends {groundBattle.planetName}!</div>
+      {/if}
+    {/if}
 
     <div class="result {winnerClass()}">{winnerLabel()}</div>
 
@@ -112,19 +209,19 @@
         <div class="round">
           <div class="round-header">Round {round.round}</div>
           <div class="round-damage">
-            <span class="dmg attacker-dmg">{attackerName} deals {round.attackerDamageDealt} damage</span>
-            <span class="dmg defender-dmg">{defenderName} deals {round.defenderDamageDealt} damage</span>
+            <span class="dmg attacker-dmg">{attackerName} deals {(round.attackerDamageDealt / roundDivisor).toFixed(1)} damage</span>
+            <span class="dmg defender-dmg">{defenderName} deals {(round.defenderDamageDealt / roundDivisor).toFixed(1)} damage</span>
           </div>
-          {#if round.attackerShipsDestroyed.length > 0}
+          {#if !isGround && (round as BattleResult['rounds'][number]).attackerShipsDestroyed?.length > 0}
             <div class="destroyed attacker-destroyed">
-              {#each round.attackerShipsDestroyed as s}
+              {#each (round as BattleResult['rounds'][number]).attackerShipsDestroyed as s}
                 <span>{s.shipName} destroyed</span>
               {/each}
             </div>
           {/if}
-          {#if round.defenderShipsDestroyed.length > 0}
+          {#if !isGround && (round as BattleResult['rounds'][number]).defenderShipsDestroyed?.length > 0}
             <div class="destroyed defender-destroyed">
-              {#each round.defenderShipsDestroyed as s}
+              {#each (round as BattleResult['rounds'][number]).defenderShipsDestroyed as s}
                 <span>{s.shipName} destroyed</span>
               {/each}
             </div>
@@ -286,6 +383,127 @@
 
   .fleet-status.destroyed {
     color: #f85149;
+  }
+
+  .surrendered {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem;
+    border-radius: 4px;
+    background: #0d131f;
+    border: 1px solid #1e2d42;
+  }
+
+  .surrendered-label {
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: #d29922;
+    margin-bottom: 0.3rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .surrendered-entry {
+    font-size: 0.7rem;
+    color: #8899aa;
+    padding: 0.15rem 0;
+  }
+
+  /* Ground combat styles */
+  .ground-combat {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    margin-bottom: 0.75rem;
+  }
+
+  .ground-force {
+    flex: 1;
+    padding: 0.5rem;
+    border-radius: 4px;
+    background: #0d131f;
+    border: 1px solid #1e2d42;
+  }
+
+  .ground-force.attacker {
+    border-left: 2px solid #4a9eff;
+  }
+
+  .ground-force.defender {
+    border-left: 2px solid #f85149;
+  }
+
+  .ground-label {
+    font-weight: 600;
+    font-size: 0.75rem;
+    margin-bottom: 0.3rem;
+    color: #8899aa;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .ground-stats {
+    margin-bottom: 0.3rem;
+  }
+
+  .ground-stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.15rem 0;
+    font-size: 0.7rem;
+  }
+
+  .ground-stat-label {
+    color: #6b7b8d;
+  }
+
+  .ground-stat-value {
+    font-weight: 600;
+    color: #c5d0de;
+  }
+
+  .troop-bar {
+    width: 100%;
+    height: 6px;
+    background: #1e2d42;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 0.4rem;
+  }
+
+  .troop-fill {
+    height: 100%;
+    background: #3fb950;
+    border-radius: 3px;
+  }
+
+  .ground-force.attacker .troop-fill {
+    background: #4a9eff;
+  }
+
+  .ground-force.defender .troop-fill {
+    background: #f85149;
+  }
+
+  .planet-captured {
+    text-align: center;
+    font-weight: 600;
+    font-size: 0.8rem;
+    padding: 0.3rem;
+    margin-bottom: 0.75rem;
+    border-radius: 4px;
+    color: #3fb950;
+    background: rgba(63, 185, 80, 0.08);
+  }
+
+  .planet-held {
+    text-align: center;
+    font-weight: 600;
+    font-size: 0.8rem;
+    padding: 0.3rem;
+    margin-bottom: 0.75rem;
+    border-radius: 4px;
+    color: #d29922;
+    background: rgba(210, 153, 34, 0.08);
   }
 
   .result {

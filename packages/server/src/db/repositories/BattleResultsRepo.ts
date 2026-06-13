@@ -51,6 +51,10 @@ export const BattleResultsRepo = {
     await pool.execute('DELETE FROM battle_results WHERE owner_id = ?', [playerId]);
   },
 
+  async deleteById(id: number): Promise<void> {
+    await pool.execute('DELETE FROM battle_results WHERE id = ?', [id]);
+  },
+
   async clearByTurn(turnNumber: number): Promise<void> {
     await pool.execute('DELETE FROM battle_results WHERE turn_number <= ?', [turnNumber]);
   },

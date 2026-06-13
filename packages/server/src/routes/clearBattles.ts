@@ -17,4 +17,23 @@ export async function clearBattlesRoute(app: FastifyInstance) {
     await BattleResultsRepo.clearForPlayer(currentPlayer);
     return reply.send({ message: 'success' });
   });
+
+  app.post<{
+    Body: { battleId: number; currentPlayer: number };
+  }>('/api/clear_battle', async (request, reply) => {
+    if (!request.body || typeof request.body !== 'object') {
+      return reply.status(400).send({ message: 'Request body is required' });
+    }
+    const { battleId, currentPlayer } = request.body;
+
+    if (!Number.isInteger(battleId) || battleId <= 0) {
+      return reply.status(400).send({ message: 'battleId is required' });
+    }
+    if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
+      return reply.status(400).send({ message: 'currentPlayer is required' });
+    }
+
+    await BattleResultsRepo.deleteById(battleId);
+    return reply.send({ message: 'success' });
+  });
 }
