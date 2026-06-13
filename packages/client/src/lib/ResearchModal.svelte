@@ -176,6 +176,9 @@
           <div class="tech-info">
             {#if research.currentTechs[cat as keyof typeof research.currentTechs]}
               <span class="tech-name">{research.currentTechs[cat as keyof typeof research.currentTechs]!.name}</span>
+              <span class="tech-meta">
+                {formatChance(cat as TechCategory)}/turn — {research.progress[cat as keyof typeof research.progress].toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}
+              </span>
               <div class="progress-wrap">
                 <div
                   class="progress-bar"
@@ -184,8 +187,6 @@
                     100
                   ).toFixed(1)}%;"
                 ></div>
-                <span class="progress-label">{(research.progress[cat as keyof typeof research.progress]).toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}</span>
-                <span class="chance-label" title="Chance tech completes after next turn">{formatChance(cat as TechCategory)}/turn</span>
               </div>
               <button class="select ongoing" onclick={() => onOpenTechTree(cat as TechCategory)}>Change</button>
             {:else}
@@ -371,33 +372,35 @@
     flex-direction: column;
     gap: 0.2rem;
     flex: 1;
+    min-width: 0;
   }
 
-  .progress-wrap {
+  .tech-meta {
     display: flex;
-    align-items: center;
     gap: 0.4rem;
-  }
-
-  .progress-bar {
-    height: 4px;
-    background: #58a6ff;
-    border-radius: 2px;
-    flex-shrink: 0;
-    min-width: 2px;
-  }
-
-  .progress-label {
+    align-items: center;
     font-size: 0.7rem;
     color: #8b949e;
     white-space: nowrap;
   }
 
-  .chance-label {
-    font-size: 0.7rem;
+  .tech-meta .chance-val {
     color: #d2a8ff;
-    margin-left: 0.5rem;
-    white-space: nowrap;
+  }
+
+  .progress-wrap {
+    width: 100%;
+    height: 4px;
+    background: #30363d;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: #58a6ff;
+    border-radius: 2px;
+    transition: width 0.3s ease;
   }
 
   .tech-name {
