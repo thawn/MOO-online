@@ -340,15 +340,30 @@ test.describe('Invasion via Troop Pods', () => {
     const designs = galaxyData.config.shipDesigns;
     const designMap = new Map(designs.map((d) => [d.id, d]));
 
-    // Find P2's planet
-    const p2PlanetKey = Object.keys(galaxyData.planets.explored).find(
+    // Find P2's planets — target first for invasion, move armed ships to second
+    const p2PlanetKeys = Object.keys(galaxyData.planets.explored).filter(
       (id) => galaxyData.planets.explored[id].owner_id === 2
-    )!;
-    const p2PlanetId = Number(p2PlanetKey);
-    expect(p2PlanetId).toBeGreaterThan(0);
+    );
+    expect(p2PlanetKeys.length).toBeGreaterThanOrEqual(1);
+    const targetPlanetId = Number(p2PlanetKeys[0]);
 
-    // Verify P2 owns the planet before invasion
-    expect(galaxyData.planets.explored[p2PlanetKey].owner_id).toBe(2);
+    // Get P2 state and move all armed ships to a neutral planet (to remove from star)
+    const p2State = (await getGameState(request, 2)) as GameStateData;
+    const p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    // Neutral planets are in explored but have owner_id null
+    const neutralPlanetId = Number(
+      Object.keys(galaxyData.planets.explored).find(
+        (id) => galaxyData.planets.explored[id].owner_id === null
+      )
+    ) ?? Number(Object.keys(p2State.planets.owned)[0]);
+    const p2ArmedShips = p2State.ships.own.filter((s) =>
+      s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    );
+    for (const as of p2ArmedShips) {
+      await request.post(`${apiBaseUrl()}/api/move_ship`, {
+        data: { currentPlayer: 2, ship_id: as.id, dest_planet_id: neutralPlanetId },
+      });
+    }
 
     // Find ALL P1 troop ships
     const troopShips = galaxyData.ships.own.filter((s) => {
@@ -363,7 +378,7 @@ test.describe('Invasion via Troop Pods', () => {
       data: {
         currentPlayer: 1,
         ship_ids: allIds,
-        dest_planet_id: p2PlanetId,
+        dest_planet_id: targetPlanetId,
       },
     });
     expect(landRes.status()).toBe(200);
@@ -375,7 +390,7 @@ test.describe('Invasion via Troop Pods', () => {
     for (const shipId of allIds) {
       const ship = stateBefore.ships.own.find((s) => s.id === shipId);
       expect(ship?.location_type).toBe('planet');
-      expect(ship?.location_id).toBe(p2PlanetId);
+      expect(ship?.location_id).toBe(targetPlanetId);
     }
 
     // Single next_turn — P1's turn should trigger invasion
@@ -386,7 +401,7 @@ test.describe('Invasion via Troop Pods', () => {
     const p1State = (await getGameState(request, 1)) as GameStateData;
 
     // Check that planet ownership changed to P1
-    expect(p1State.planets.owned[p2PlanetId]).toBeDefined();
+    expect(p1State.planets.owned[targetPlanetId]).toBeDefined();
 
     // Troop ships should have been depodded or destroyed
     const p1ShipsAfter = p1State.ships.own;
@@ -411,12 +426,31 @@ test.describe('Invasion via Troop Pods', () => {
     const designs = galaxyData.config.shipDesigns;
     const designMap = new Map(designs.map((d) => [d.id, d]));
 
-    const p2PlanetId = Number(
+    // Find P2's planets — target first, move armed ships to a neutral planet
+    const p2PlanetKeys = Object.keys(galaxyData.planets.explored).filter(
+      (id) => galaxyData.planets.explored[id].owner_id === 2
+    );
+    expect(p2PlanetKeys.length).toBeGreaterThanOrEqual(1);
+    const targetPlanetId = Number(p2PlanetKeys[0]);
+
+    // Move P2's armed ships to a neutral planet (to remove from star)
+    const p2State = (await getGameState(request, 2)) as GameStateData;
+    const p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const neutralPlanetId = Number(
       Object.keys(galaxyData.planets.explored).find(
-        (id) => galaxyData.planets.explored[id].owner_id === 2
+        (id) => galaxyData.planets.explored[id].owner_id === null
       )
     );
-    expect(p2PlanetId).toBeGreaterThan(0);
+    const p2ArmedShips = p2State.ships.own.filter((s) =>
+      s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    );
+    if (neutralPlanetId > 0) {
+      for (const as of p2ArmedShips) {
+        await request.post(`${apiBaseUrl()}/api/move_ship`, {
+          data: { currentPlayer: 2, ship_id: as.id, dest_planet_id: neutralPlanetId },
+        });
+      }
+    }
 
     const troopShips = galaxyData.ships.own.filter((s) => {
       const design = designMap.get(s.design_id);
@@ -430,7 +464,7 @@ test.describe('Invasion via Troop Pods', () => {
       data: {
         currentPlayer: 1,
         ship_ids: selectedIds,
-        dest_planet_id: p2PlanetId,
+        dest_planet_id: targetPlanetId,
       },
     });
     expect(landRes.status()).toBe(200);
@@ -448,7 +482,7 @@ test.describe('Invasion via Troop Pods', () => {
       const ship = updatedState.ships.own.find((s) => s.id === shipId);
       expect(ship).toBeDefined();
       expect(ship!.location_type).toBe('planet');
-      expect(ship!.location_id).toBe(p2PlanetId);
+      expect(ship!.location_id).toBe(targetPlanetId);
     }
 
     // Remaining troop ships should still be at star level
@@ -468,8 +502,180 @@ test.describe('Invasion via Troop Pods', () => {
     const p1Final = (await getGameState(request, 1)) as GameStateData;
     const p2Final = (await getGameState(request, 2)) as GameStateData;
     expect(p1Final.stars.length).toBe(1);
-    const p1Owns = p1Final.planets.owned[p2PlanetId] !== undefined;
-    const p2Owns = p2Final.planets.owned && p2Final.planets.owned[p2PlanetId] !== undefined;
+    const p1Owns = p1Final.planets.owned[targetPlanetId] !== undefined;
+    const p2Owns = p2Final.planets.owned && p2Final.planets.owned[targetPlanetId] !== undefined;
     expect(p1Owns || p2Owns).toBe(true);
+  });
+
+  test('land_troops rejected when armed defender ships orbit planet', async ({ request }) => {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 2,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as GalaxyData;
+
+    const designs = galaxyData.config.shipDesigns;
+    const designMap = new Map(designs.map((d) => [d.id, d]));
+
+    // Find P2's planet from the explored planets
+    const p2PlanetId = Number(
+      Object.keys(galaxyData.planets.explored).find(
+        (id) => galaxyData.planets.explored[id].owner_id === 2
+      )
+    );
+    expect(p2PlanetId).toBeGreaterThan(0);
+
+    // Find P2's armed ship from P2's game state
+    const p2State = (await getGameState(request, 2)) as GameStateData;
+    const p2DesignMap = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const p2ArmedShip = p2State.ships.own.find((s) =>
+      s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    );
+    expect(p2ArmedShip).toBeDefined();
+
+    // Move P2's armed ship to orbit P2's planet (move_ship only checks ownership, no turn needed)
+    const moveRes = await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: {
+        currentPlayer: 2,
+        ship_id: p2ArmedShip!.id,
+        dest_planet_id: p2PlanetId,
+      },
+    });
+    expect(moveRes.status()).toBe(200);
+
+    // P1 tries to land troops on the same P2 planet — should be rejected (armed defender present)
+    const troopShip = galaxyData.ships.own.find((s) => {
+      const d = designMap.get(s.design_id);
+      return d && d.components.includes('troop_pod');
+    });
+    expect(troopShip).toBeDefined();
+
+    const landRes = await request.post(`${apiBaseUrl()}/api/land_troops`, {
+      data: {
+        currentPlayer: 1,
+        ship_ids: [troopShip!.id],
+        dest_planet_id: p2PlanetId,
+      },
+    });
+    expect(landRes.status()).toBe(400);
+    const body = await landRes.json();
+    expect((body as { message: string }).message).toContain('combat ships');
+  });
+
+  test('invasion skipped in next_turn when defender has armed ships at planet', async ({ request }) => {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 2,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as GalaxyData;
+
+    const designs = galaxyData.config.shipDesigns;
+    const designMap = new Map(designs.map((d) => [d.id, d]));
+
+    // Find P2's planet
+    const p2PlanetId = Number(
+      Object.keys(galaxyData.planets.explored).find(
+        (id) => galaxyData.planets.explored[id].owner_id === 2
+      )
+    );
+    expect(p2PlanetId).toBeGreaterThan(0);
+
+    // Find and move P2's armed ship to orbit P2's planet
+    const p2State = (await getGameState(request, 2)) as GameStateData;
+    const p2DesignMap = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const p2ArmedShip = p2State.ships.own.find((s) =>
+      s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    );
+    expect(p2ArmedShip).toBeDefined();
+
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: {
+        currentPlayer: 2,
+        ship_id: p2ArmedShip!.id,
+        dest_planet_id: p2PlanetId,
+      },
+    });
+
+    // Find and move P1's troop ship to orbit P2's planet (bypasses land_troops)
+    const troopShip = galaxyData.ships.own.find((s) => {
+      const d = designMap.get(s.design_id);
+      return d && d.components.includes('troop_pod');
+    });
+    expect(troopShip).toBeDefined();
+
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: {
+        currentPlayer: 1,
+        ship_id: troopShip!.id,
+        dest_planet_id: p2PlanetId,
+      },
+    });
+
+    // Advance P1's turn — ground combat should be skipped (defender has armed ships)
+    await nextTurn(request, 1);
+
+    // P2 should still own the planet
+    const p2Final = (await getGameState(request, 2)) as GameStateData;
+    expect(p2Final.planets.owned[p2PlanetId]).toBeDefined();
+  });
+
+  test('invasion blocked by defender armed ship at star (not planet orbit)', async ({ request }) => {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 2,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as GalaxyData;
+
+    const designs = galaxyData.config.shipDesigns;
+    const designMap = new Map(designs.map((d) => [d.id, d]));
+
+    // Find P2's planet
+    const p2PlanetId = Number(
+      Object.keys(galaxyData.planets.explored).find(
+        (id) => galaxyData.planets.explored[id].owner_id === 2
+      )
+    );
+    expect(p2PlanetId).toBeGreaterThan(0);
+
+    // P2's armed ships start at the star (not at any planet).
+    // In combat_arena, ships are at star location. No need to move P2's ship.
+    // Verify P2 has an armed ship at the star:
+    const p2State = (await getGameState(request, 2)) as GameStateData;
+    const p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const p2ArmedAtStar = p2State.ships.own.find((s) =>
+      s.location_type === 'star' && s.design &&
+      s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    );
+    expect(p2ArmedAtStar).toBeDefined();
+
+    // P1 tries land_troops — should be rejected because P2 has armed ship at the star
+    const troopShip = galaxyData.ships.own.find((s) => {
+      const d = designMap.get(s.design_id);
+      return d && d.components.includes('troop_pod');
+    });
+    expect(troopShip).toBeDefined();
+
+    const landRes = await request.post(`${apiBaseUrl()}/api/land_troops`, {
+      data: {
+        currentPlayer: 1,
+        ship_ids: [troopShip!.id],
+        dest_planet_id: p2PlanetId,
+      },
+    });
+    expect(landRes.status()).toBe(400);
+    const body = await landRes.json();
+    expect((body as { message: string }).message).toContain('combat ships');
   });
 });

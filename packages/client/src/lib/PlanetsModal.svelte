@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import { ENVIRONMENTS, SLIDER_KEYS, getEnvironmentTier, getPlanetSizeClass, calculatePlanetStats, isEnvironmentColonizable, designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops } from '@mooo/shared';
+  import { ENVIRONMENTS, SLIDER_KEYS, getEnvironmentTier, getPlanetSizeClass, calculatePlanetStats, isEnvironmentColonizable, designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack } from '@mooo/shared';
   import ImageWithFallback from './ImageWithFallback.svelte';
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
@@ -20,6 +20,7 @@
     shipDesigns,
     shipComponents,
     ownShips,
+    detectedShips,
     opponents,
     onClose = (() => {}) as () => void,
     onSelectPlanet = (() => {}) as (planet: PlanetWithStats) => void,
@@ -36,6 +37,7 @@
     shipDesigns: import('@mooo/shared').ShipDesign[];
     shipComponents: import('@mooo/shared').ShipComponent[];
     ownShips: import('@mooo/shared').Ship[];
+    detectedShips: import('@mooo/shared').Ship[];
     opponents: import('@mooo/shared').PlayerPublic[];
     onClose: () => void;
     onSelectPlanet: (planet: PlanetWithStats) => void;
@@ -214,6 +216,25 @@
   const troopShipsNotOnSelectedPlanet = $derived((() => {
     return troopShipsAtSelectedStar.filter((s) => s.location_type !== 'planet' || s.location_id !== selectedPlanetData?.id);
   })());
+
+  /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */
+  const enemyCombatPlanetIds = $derived(new Set<number>(
+    (() => {
+      const result = new Set<number>();
+      for (const s of detectedShips) {
+        if (s.location_type === 'transit' || !s.design) continue;
+        if (computeShipAttack(s.design.components, shipComponents) <= 0) continue;
+        if (s.location_type === 'planet') {
+          result.add(s.location_id);
+        } else if (s.location_type === 'star') {
+          for (const p of planets) {
+            if (p.star_id === s.location_id) result.add(p.id);
+          }
+        }
+      }
+      return result;
+    })()
+  ));
 
   const selectedPlanetTroopCount = $derived((() => {
     return computeFleetTroops(troopShipsAtSelectedStar, shipComponents);
@@ -434,8 +455,8 @@
                      <span class="owner-dot" style="background: {pOwnerColor}"></span>
                      {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
                    </p>
-                      {#if troopShipsNotOnSelectedPlanet.length > 0}
-                        <div class="invasion-row">
+                       {#if troopShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
+                         <div class="invasion-row">
                           <div class="invasion-stats">
                             <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
                               {computedSelectedTroopCount(p.id).toFixed(1)} attacking

@@ -26,13 +26,31 @@ test.describe('UI: Invasion via Troop Pods', () => {
     expect(galaxyResp.status()).toBe(200);
     const galaxyData = await galaxyResp.json() as any;
 
-    // Find P2's planet ID and name
+    // Find P2's planet target, move armed ships to a neutral planet
     const exploredPlanets = galaxyData.planets.explored;
-    const enemyPlanetId = Number(
-      Object.keys(exploredPlanets).find(
-        (id) => exploredPlanets[id].owner_id === 2
-      )
+    const p2PlanetKeys = Object.keys(exploredPlanets).filter(
+      (id) => exploredPlanets[id].owner_id === 2
     );
+    expect(p2PlanetKeys.length).toBeGreaterThanOrEqual(1);
+    const enemyPlanetId = Number(p2PlanetKeys[0]);
+
+    // Move P2's armed ships to a neutral planet so they don't block invasion
+    const p2State = await getGameState(request, 2);
+    const p2Designs = new Map((p2State as any).config.shipDesigns.map((d: any) => [d.id, d]));
+    const neutralPlanetId = Number(
+      Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null)
+    );
+    const p2ArmedShips = (p2State as any).ships.own.filter((s: any) =>
+      s.design && s.design.components.some((c: string) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    );
+    if (neutralPlanetId > 0) {
+      for (const as of p2ArmedShips) {
+        await request.post(`${apiBaseUrl()}/api/move_ship`, {
+          data: { currentPlayer: 2, ship_id: as.id, dest_planet_id: neutralPlanetId },
+        });
+      }
+    }
+
     const enemyPlanetName = exploredPlanets[enemyPlanetId].name;
     const starId = galaxyData.stars[0].id;
     expect(enemyPlanetId).toBeGreaterThan(0);

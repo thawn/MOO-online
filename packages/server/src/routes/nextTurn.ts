@@ -38,6 +38,7 @@ import {
   resolveGroundCombat,
   designHasTroopPods,
   isPlayerBlockadedAtStar,
+  computeShipAttack,
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
@@ -567,6 +568,20 @@ export async function nextTurnRoute(app: FastifyInstance) {
         if (isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)) {
           continue;
         }
+
+        // Check if defender has armed combat ships at the planet orbit OR at the star system
+        const shipsInStarSystem = invasionShips.filter((s) => {
+          if (s.owner_id !== planet.owner_id) return false;
+          if (s.location_type === 'transit') return false;
+          if (s.location_type === 'planet' && s.location_id !== planet.id) return false;
+          if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
+          return true;
+        });
+        const defenderHasArmedShips = shipsInStarSystem.some((s) => {
+          const d = allDesignsById.get(s.design_id);
+          return d != null && computeShipAttack(d.components, componentConfigs) > 0;
+        });
+        if (defenderHasArmedShips) continue;
 
         // Compute attacking troop count
         const attackingShips = attackerEntries.map((e) => ({

@@ -41,7 +41,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -892,6 +892,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     computeFleetTroops(troopPodShipsAtStar, $gameConfig.shipComponents)
   );
 
+  /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */
+  const enemyCombatPlanetIds = $derived(new Set<number>(
+    (() => {
+      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+      const result = new Set<number>();
+      for (const s of $detectedShips) {
+        if (s.location_type === 'transit' || !s.design) continue;
+        if (computeShipAttack(s.design.components, $gameConfig.shipComponents) <= 0) continue;
+        if (s.location_type === 'planet') {
+          result.add(s.location_id);
+        } else if (s.location_type === 'star') {
+          // Block invasion for all planets in this star system
+          for (const p of allPlanets) {
+            if (p.star_id === s.location_id) result.add(p.id);
+          }
+        }
+      }
+      return result;
+    })()
+  ));
+
   let invadeCounts = $state<Record<number, number>>({});
 
   const computedSelectedTroopCount = (planetId: number): number => {
@@ -1250,8 +1271,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                            <span class="owner-dot" style="background: {pOwnerColor}"></span>
                            {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
                          </p>
-                          {#if troopPodShipsNotOnSelectedPlanet.length > 0 && selectedPlanet?.id === p.id}
-                            <div class="invasion-row">
+                           {#if troopPodShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id) && selectedPlanet?.id === p.id}
+                             <div class="invasion-row">
                               <div class="invasion-stats">
                                 <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
                                   {computedSelectedTroopCount(p.id).toFixed(1)} attacking
@@ -1539,20 +1560,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   {/if}
 
   {#if planetsOpen && $currentPlayerData}
-    <PlanetsModal
-      planets={[...$ownedPlanets, ...$exploredPlanets]}
-      currentPlayerId={$currentPlayerId}
-      currentPlayerData={$currentPlayerData}
-      planetSpecials={$gameConfig.planetSpecials}
-      planetEnvironments={$gameConfig.planetEnvironments}
-      planetSizes={$gameConfig.planetSizes}
-      techBonuses={$gameConfig.techBonuses}
-      playerColors={playerColors}
-      shipDesigns={$gameConfig.shipDesigns}
-      shipComponents={$gameConfig.shipComponents}
-      ownShips={$ownShips}
-      opponents={$opponents}
-      onClose={() => planetsOpen = false}
+     <PlanetsModal
+       planets={[...$ownedPlanets, ...$exploredPlanets]}
+       currentPlayerId={$currentPlayerId}
+       currentPlayerData={$currentPlayerData}
+       planetSpecials={$gameConfig.planetSpecials}
+       planetEnvironments={$gameConfig.planetEnvironments}
+       planetSizes={$gameConfig.planetSizes}
+       techBonuses={$gameConfig.techBonuses}
+       playerColors={playerColors}
+       shipDesigns={$gameConfig.shipDesigns}
+       shipComponents={$gameConfig.shipComponents}
+       ownShips={$ownShips}
+       detectedShips={$detectedShips}
+       opponents={$opponents}
+       onClose={() => planetsOpen = false}
       onSelectPlanet={(p: PlanetWithStats) => {
         handleSelectStar(p.star_id); handleSelectPlanet(p);
       }}

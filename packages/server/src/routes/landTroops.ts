@@ -2,7 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
-import { designHasTroopPods } from '@mooo/shared';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { designHasTroopPods, computeShipAttack } from '@mooo/shared';
+import type { ShipComponent } from '@mooo/shared';
 
 export async function landTroopsRoute(app: FastifyInstance) {
   app.post<{ Body: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number } }>('/api/land_troops', async (request, reply) => {
@@ -33,10 +35,27 @@ export async function landTroopsRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Cannot invade own planet' });
     }
 
-    // Validate ships and move them to orbit the planet
+    // Check if defender has armed combat ships in the star system (planet orbit or star)
+    const componentConfigs: ShipComponent[] = await GameConfigRepo.getShipComponents();
+    const allShips = await ShipsRepo.getAll();
+    const shipsInStarSystem = allShips.filter((s) => {
+      if (s.owner_id !== planet.owner_id) return false;
+      if (s.location_type === 'transit') return false;
+      if (s.location_type === 'planet' && s.location_id !== dest_planet_id) return false;
+      if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
+      return s.location_type === 'planet' || s.location_type === 'star';
+    });
     const designs = await ShipDesignsRepo.getAll();
     const designsById = new Map(designs.map((d) => [d.id, d]));
+    const defenderHasCombat = shipsInStarSystem.some((s) => {
+      const d = designsById.get(s.design_id);
+      return d != null && computeShipAttack(d.components, componentConfigs) > 0;
+    });
+    if (defenderHasCombat) {
+      return reply.status(400).send({ message: 'Cannot invade - enemy combat ships are present at this star system' });
+    }
 
+    // Validate ships and move them to orbit the planet
     const movedIds: number[] = [];
     for (const shipId of ship_ids) {
       if (!Number.isInteger(shipId) || shipId <= 0) continue;
