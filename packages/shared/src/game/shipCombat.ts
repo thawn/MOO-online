@@ -302,6 +302,110 @@ export function resolveCombat(
 }
 
 /**
+ * Post-combat pass: for any owner whose surviving fleet is purely unarmed,
+ * resolve surrender against any still-armed opponent.
+ */
+function survivorPass(
+  survivors: Map<number, Ship[]>,
+  ownerIds: number[],
+  componentConfigs: ShipComponent[],
+  surrenderChances: Record<number, number>,
+  xenoFriendliness: Record<number, number>,
+  rng: () => number,
+  armedShipsExisted: boolean,
+): void {
+  const unarmedOwners = new Set(
+    ownerIds.filter((oid) => {
+      const fleet = survivors.get(oid) ?? [];
+      return fleet.length > 0 && !isFleetArmed(fleet, componentConfigs);
+    }),
+  );
+  const armedExists = ownerIds.some((oid) => {
+    const fleet = survivors.get(oid) ?? [];
+    return fleet.length > 0 && isFleetArmed(fleet, componentConfigs);
+  });
+  if (!armedExists && !armedShipsExisted) return;
+
+  for (const uid of unarmedOwners) {
+    if (!armedExists) {
+      survivors.set(uid, []);
+      continue;
+    }
+
+    const fleet = survivors.get(uid) ?? [];
+    for (let j = 0; j < ownerIds.length; j++) {
+      if (ownerIds[j] === uid) continue;
+      const opp = survivors.get(ownerIds[j]) ?? [];
+      if (opp.length === 0 || !isFleetArmed(opp, componentConfigs)) continue;
+
+      const { capturedShips } = resolveSurrenderEncounter(
+        opp, fleet, false, surrenderChances, xenoFriendliness, '', null, rng,
+      );
+      survivors.set(ownerIds[j], [...opp, ...capturedShips]);
+      survivors.set(uid, []);
+      break;
+    }
+  }
+}
+
+/** Post-combat pass for detailed combat that also logs battles. */
+/**
+ * Post-combat pass across ALL owners: if any owner has purely unarmed
+ * survivors, and NO other owner has armed survivors, those unarmed ships
+ * are destroyed. This handles the mutual-destruction case where all armed
+ * escorts are killed.
+ *
+ * If there IS an armed opponent, resolve surrender.
+ */
+function survivorPassDetailed(
+  survivors: Map<number, Ship[]>,
+  ownerIds: number[],
+  componentConfigs: ShipComponent[],
+  surrenderChances: Record<number, number>,
+  xenoFriendliness: Record<number, number>,
+  starName: string,
+  starId: number,
+  rng: () => number,
+  battles: BattleResult[],
+  combatHappened: boolean,
+): void {
+  if (!combatHappened) return;
+  const unarmedOwners = new Set(
+    ownerIds.filter((oid) => {
+      const fleet = survivors.get(oid) ?? [];
+      return fleet.length > 0 && !isFleetArmed(fleet, componentConfigs);
+    }),
+  );
+  const armedExists = ownerIds.some((oid) => {
+    const fleet = survivors.get(oid) ?? [];
+    return fleet.length > 0 && isFleetArmed(fleet, componentConfigs);
+  });
+
+  for (const uid of unarmedOwners) {
+    if (!armedExists) {
+      // All armed escorts dead — destroy defenseless ships
+      survivors.set(uid, []);
+      continue;
+    }
+
+    // Find armed opponent for surrender resolution
+    for (let j = 0; j < ownerIds.length; j++) {
+      if (ownerIds[j] === uid) continue;
+      const opp = survivors.get(ownerIds[j]) ?? [];
+      if (opp.length === 0 || !isFleetArmed(opp, componentConfigs)) continue;
+
+      const { battle, capturedShips } = resolveSurrenderEncounter(
+        opp, survivors.get(uid) ?? [], false, surrenderChances, xenoFriendliness, starName, starId, rng,
+      );
+      battles.push(battle);
+      survivors.set(ownerIds[j], [...opp, ...capturedShips]);
+      survivors.set(uid, []);
+      break;
+    }
+  }
+}
+
+/**
  * Group ships at a location by owner and resolve all pairwise combats.
  * Returns surviving ships.
  *
@@ -335,6 +439,7 @@ export function resolveLocationCombat(
   if (ownerIds.length <= 1) return ships;
 
   const survivors = new Map(byOwner);
+  let combatHappened = false;
 
   for (let i = 0; i < ownerIds.length; i++) {
     for (let j = i + 1; j < ownerIds.length; j++) {
@@ -354,6 +459,7 @@ export function resolveLocationCombat(
         continue;
       } else if (atkArmed && !defArmed) {
         // Armed attackers vs unarmed defenders: surrender roll
+        combatHappened = true;
         const { capturedShips } = resolveSurrenderEncounter(
           atkFleet, defFleet, true, surrenderChances, xenoFriendliness, '', null, rng,
         );
@@ -362,6 +468,7 @@ export function resolveLocationCombat(
         survivors.set(defId, []);
       } else if (!atkArmed && defArmed) {
         // Unarmed attackers vs armed defenders: surrender roll
+        combatHappened = true;
         const { capturedShips } = resolveSurrenderEncounter(
           defFleet, atkFleet, false, surrenderChances, xenoFriendliness, '', null, rng,
         );
@@ -369,12 +476,18 @@ export function resolveLocationCombat(
         survivors.set(atkId, []);
       } else {
         // Both armed: standard combat
+        combatHappened = true;
         const result = resolveCombat(atkFleet, defFleet, componentConfigs, rng);
         survivors.set(atkId, result.attackerSurvivors);
         survivors.set(defId, result.defenderSurvivors);
       }
     }
   }
+
+  // After pairwise combat, resolve remaining unarmed survivors against
+  // any still-armed opponent — their armed escorts may have been killed in
+  // earlier pairs, so they get a small surrender chance.
+  survivorPass(survivors, ownerIds, componentConfigs, surrenderChances, xenoFriendliness, rng, combatHappened);
 
   return [...survivors.values()].flat();
 }
@@ -417,6 +530,7 @@ export function resolveLocationCombatDetailed(
 
   const survivors = new Map(byOwner);
   const battles: BattleResult[] = [];
+  let combatHappened = false;
 
   for (let i = 0; i < ownerIds.length; i++) {
     for (let j = i + 1; j < ownerIds.length; j++) {
@@ -433,6 +547,7 @@ export function resolveLocationCombatDetailed(
         continue;
       } else if (atkArmed && !defArmed) {
         // Armed attackers vs unarmed defenders
+        combatHappened = true;
         const { battle, capturedShips } = resolveSurrenderEncounter(
           atkFleet, defFleet, true, surrenderChances, xenoFriendliness, starName, starId, rng,
         );
@@ -441,6 +556,7 @@ export function resolveLocationCombatDetailed(
         survivors.set(ownerIds[j], []);
       } else if (!atkArmed && defArmed) {
         // Unarmed attackers vs armed defenders
+        combatHappened = true;
         const { battle, capturedShips } = resolveSurrenderEncounter(
           defFleet, atkFleet, false, surrenderChances, xenoFriendliness, starName, starId, rng,
         );
@@ -449,6 +565,7 @@ export function resolveLocationCombatDetailed(
         survivors.set(ownerIds[i], []);
       } else {
         // Both armed: standard combat
+        combatHappened = true;
         const battle = resolveCombatDetailed(
           atkFleet, defFleet, componentConfigs,
           starName, starId, null, rng,
@@ -470,8 +587,14 @@ export function resolveLocationCombatDetailed(
     }
   }
 
+  // After pairwise combat, resolve remaining unarmed survivors against
+  // any still-armed opponent — their armed escorts may have been killed in
+  // earlier pairs, so they get a small surrender chance.
+  const allBattles = battles;
+  survivorPassDetailed(survivors, ownerIds, componentConfigs, surrenderChances, xenoFriendliness, starName, starId, rng, allBattles, combatHappened);
+
   return {
     survivors: [...survivors.values()].flat(),
-    battles,
+    battles: allBattles,
   };
 }
