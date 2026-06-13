@@ -164,7 +164,7 @@
         ? planetsById.get(s.location_id)?.star_id ?? null
         : s.location_id;
       if (shipStarId !== selectedPlanetData.star_id) return false;
-      const design = designIds.get(s.design_id);
+      const design = s.design ?? designIds.get(s.design_id);
       return !!design && designColonyPodPop(design, shipComponents) > 0;
     });
   })());
@@ -203,7 +203,7 @@
         ? planetsById.get(s.location_id)?.star_id ?? null
         : s.location_id;
       if (shipStarId !== selectedPlanetData.star_id) return false;
-      const design = designIds.get(s.design_id);
+      const design = s.design ?? designIds.get(s.design_id);
       return !!design && designHasTroopPods(design);
     });
   })());
@@ -274,8 +274,8 @@
       const shipStarId = s.location_type === 'planet'
         ? planetsById.get(s.location_id)?.star_id ?? null
         : s.location_id;
-      return shipStarId === selectedPlanetData.star_id
-        && shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d));
+      if (!s.design || !designHasColonyBase(s.design)) return false;
+      return shipStarId === selectedPlanetData.star_id;
     }) ?? null;
   });
 

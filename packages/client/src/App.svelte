@@ -815,8 +815,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         const shipStarId = s.location_type === 'planet'
           ? planetsById.get(s.location_id)?.star_id ?? null
           : s.location_id;
-        return shipStarId === selectedStar
-          && $gameConfig.shipDesigns.some((d) => d.id === s.design_id && designHasColonyBase(d));
+        if (!s.design || !designHasColonyBase(s.design)) return false;
+        return shipStarId === selectedStar;
       }) ?? null;
     })()
   );
@@ -845,7 +845,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         ? planetsById.get(s.location_id)?.star_id ?? null
         : s.location_id;
       if (shipStarId !== selectedStar) return false;
-      const design = designIds.get(s.design_id);
+      const design = s.design ?? designIds.get(s.design_id);
       return !!design && designColonyPodPop(design, $gameConfig.shipComponents) > 0;
     });
   })());
@@ -897,7 +897,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         ? planetsById.get(s.location_id)?.star_id ?? null
         : s.location_id;
       if (shipStarId !== selectedStar) return false;
-      const design = designIds.get(s.design_id);
+      const design = s.design ?? designIds.get(s.design_id);
       return !!design && designHasTroopPods(design);
     });
   })());

@@ -65,7 +65,17 @@
   // Production UI state
   let selectedDesignId = $state<number | null>(null);
 
-  const designsById = $derived(new Map(designs.map((d) => [d.id, d])));
+  const designsById = $derived((() => {
+    const map = new Map(designs.map((d) => [d.id, d]));
+    // Include server-denormalized designs for ships (e.g., surrendered ships).
+    // Only fills gaps — existing keys are already the owner's own designs.
+    for (const s of ships) {
+      if (s.design && !map.has(s.design_id)) {
+        map.set(s.design_id, s.design);
+      }
+    }
+    return map;
+  })());
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const starPlanetIds = $derived(new Set(starPlanets.map((p) => p.id)));
   const shipsAtStar = $derived(ships.filter((s) =>
