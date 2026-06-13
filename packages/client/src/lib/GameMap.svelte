@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted } from '@mooo/shared';
-  import { starDistance, computeReachableStars } from '@mooo/shared';
+  import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted, ShipComponent } from '@mooo/shared';
+  import { starDistance, computeReachableStars, computeShipAttack, designHasColonyBase } from '@mooo/shared';
   import { onMount } from 'svelte';
 import {
   deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
@@ -23,6 +23,7 @@ import {
     ownShips = [],
     detectedShips = [],
     spottedShips = [],
+    shipComponents = [],
     movingShip = null,
     onselectstar,
     onselectship,
@@ -42,6 +43,7 @@ import {
     ownShips?: Ship[];
     detectedShips?: Ship[];
     spottedShips?: ShipSpotted[];
+    shipComponents?: ShipComponent[];
     /** When set, the map enters move-destination-selection mode. */
     movingShip?: Ship | null;
     onselectstar?: (starId: number) => void;
@@ -76,6 +78,33 @@ import {
   const playerNames = $derived(
     players.reduce((acc, p) => { acc[p.id] = (p as any).name ?? 'Unknown'; return acc; }, {} as Record<number, string>)
   );
+
+   type ShipCategory = 'colony' | 'armed' | 'unarmed';
+
+  function getShipCategory(ship: Ship): ShipCategory {
+    const design = ship.design;
+    if (!design) return 'unarmed';
+    if (designHasColonyBase(design)) return 'colony';
+    if (computeShipAttack(design.components, shipComponents) > 0) return 'armed';
+    return 'unarmed';
+  }
+
+  const categoryOrder: ShipCategory[] = ['colony', 'armed', 'unarmed'];
+
+  function computeCategoryOffset(cat: ShipCategory, presentCategories: Set<ShipCategory>): number {
+    const catIndex = categoryOrder.indexOf(cat);
+    let offset = 0;
+    for (const c of categoryOrder) {
+      if (!presentCategories.has(c)) continue;
+      if (categoryOrder.indexOf(c) <= catIndex) offset++;
+    }
+    return offset;
+  }
+
+  interface OwnShipCategoryGroup {
+    ships: Ship[];
+    category: ShipCategory;
+  }
 
   interface DetectedShipGroup {
     ships: Ship[];
@@ -202,7 +231,7 @@ import {
 
   const labelPlacements = $derived(computeStarLabelPlacements(stars));
 
-  // Build lookups: starId → ship counts (only ships at star/planet, not in transit)
+  // Build lookups: starId → ship counts/categories (only ships at star/planet, not in transit)
   const ownShipsByStar = $derived(
     ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
       (acc, s) => {
@@ -211,17 +240,6 @@ import {
         return acc;
       },
       {} as Record<number, number>,
-    ),
-  );
-  // First own ship at each star (for click target)
-  const ownShipsFirstByStar = $derived(
-    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId !== null && !(starId in acc)) acc[starId] = s;
-        return acc;
-      },
-      {} as Record<number, Ship>,
     ),
   );
   // All own ships at each star (for right-click picker)
@@ -233,6 +251,49 @@ import {
         return acc;
       },
       {} as Record<number, Ship[]>,
+    ),
+  );
+  // Own ships grouped by (starId, category) for per-category icon rendering
+  const ownShipsByStarCategory = $derived(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null) {
+          const cat = getShipCategory(s);
+          const key = `${starId}_${cat}`;
+          (acc[key] ??= { ships: [], category: cat }).ships.push(s);
+        }
+        return acc;
+      },
+      {} as Record<string, OwnShipCategoryGroup>,
+    ),
+  );
+  // Category sets per star for dynamic offset computation
+  const ownCategoriesSetByStar = $derived(
+    Object.values(ownShipsByStarCategory).reduce(
+      (acc, group) => {
+        const starIdKey = Object.keys(ownShipsByStarCategory).find(
+          k => ownShipsByStarCategory[k] === group,
+        );
+        if (starIdKey) {
+          const starId = Number(starIdKey.split('_')[0]);
+          if (!(starId in acc)) acc[starId] = new Set() as Set<ShipCategory>;
+          acc[starId].add(group.category);
+        }
+        return acc;
+      },
+      {} as Record<number, Set<ShipCategory>>,
+    ),
+  );
+  // First own ship at each star (for stranded detection check)
+  const ownShipsFirstByStar = $derived(
+    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
+      (acc, s) => {
+        const starId = shipStarId(s);
+        if (starId !== null && !(starId in acc)) acc[starId] = s;
+        return acc;
+      },
+      {} as Record<number, Ship>,
     ),
   );
   const detectedShipsByStar = $derived(
@@ -611,6 +672,7 @@ import {
       {@const spotCount = spottedShipsByStar[star.id] ?? 0}
       {@const detectedOwnersAtStar = Object.entries(detectedShipsByStarOwner).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
       {@const spottedOwnersAtStar = Object.entries(spottedShipsByStarOwner).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
+      {@const ownCategoriesAtStar = Object.entries(ownShipsByStarCategory).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
 
       {@const isOrigin = moveMode && star.id === moveOriginStarId}
       {@const isDestination = moveMode && star.id !== moveOriginStarId}
@@ -756,30 +818,66 @@ import {
           </text>
         {/if}
 
-        <!-- Ship presence indicators: diamond icons offset below the star -->
-        {#if ownCount > 0}
-          <!-- Own ship: solid cyan diamond (amber if stranded) -->
-          {@const firstShip = ownShipsFirstByStar[star.id]}
-          {@const allShipsHere = ownShipsAllByStar[star.id] ?? []}
-          {@const isShipStranded = firstShip && firstShip.location_type === 'star' && !alwaysReachableStarIds?.has(firstShip.location_id)}
-          <polygon
-            points={`${cx},${cy + 10} ${cx + 4},${cy + 14} ${cx},${cy + 18} ${cx - 4},${cy + 14}`}
-            fill={isShipStranded ? '#ffaa00' : '#00ffcc'}
-            opacity="0.9"
-            style="cursor: pointer"
-            role="button"
-            tabindex="0"
-            aria-label="Select ship at {star.name}"
-            onclick={(e) => { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); }}
-            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); if (firstShip) onselectship?.(firstShip.id); } }}
-            oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsHere, e.clientX, e.clientY); }}
-            onmouseenter={(e) => showShipTooltip(e as MouseEvent, allShipsHere.map(s => s.name).concat(isShipStranded ? ['(Stranded)'] : []))}
-            onmouseleave={hideShipTooltip}
-          />
-          {#if ownCount > 1}
-            <text x={cx + 6} y={cy + 14} dominant-baseline="middle" font-size="7" font-family="monospace" fill={isShipStranded ? '#ffaa00' : '#00ffcc'}>{ownCount}</text>
+        <!-- Ship presence indicators: per-category icons offset below the star -->
+        {#each ownCategoriesAtStar as [catKey, catGroup]}
+          {@const firstCatShip = catGroup.ships[0]}
+          {@const allShipsAtStar = ownShipsAllByStar[star.id] ?? []}
+          {@const firstShipAtStar = ownShipsFirstByStar[star.id]}
+          {@const stranded = firstShipAtStar && firstShipAtStar.location_type === 'star' && !alwaysReachableStarIds?.has(firstShipAtStar.location_id)}
+          {@const shipColor = stranded ? '#ffaa00' : '#00ffcc'}
+          {@const presentCats = ownCategoriesSetByStar[star.id] ?? new Set<ShipCategory>()}
+          {@const iconIndex = computeCategoryOffset(catGroup.category, presentCats) - 1}
+          {@const [catX, catY] = [cx, cy + 10 + iconIndex * 10]}
+          {#if catGroup.category === 'colony'}
+            <circle
+              cx={catX} cy={catY} r="4"
+              fill={shipColor}
+              opacity="0.9"
+              style="cursor: pointer"
+              role="button"
+              tabindex="0"
+              aria-label="Select {catGroup.category} ship at {star.name}"
+              onclick={(e) => { e.stopPropagation(); onselectship?.(firstCatShip.id); }}
+              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstCatShip.id); } }}
+              oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsAtStar, e.clientX, e.clientY); }}
+              onmouseenter={(e) => showShipTooltip(e as MouseEvent, catGroup.ships.map(s => s.name).concat(stranded ? ['(Stranded)'] : []))}
+              onmouseleave={hideShipTooltip}
+            />
+          {:else if catGroup.category === 'armed'}
+            <polygon
+              points={`${catX},${catY - 6} ${catX + 4},${catY + 2} ${catX},${catY + 6} ${catX - 4},${catY + 2}`}
+              fill={shipColor}
+              opacity="0.9"
+              style="cursor: pointer"
+              role="button"
+              tabindex="0"
+              aria-label="Select {catGroup.category} ship at {star.name}"
+              onclick={(e) => { e.stopPropagation(); onselectship?.(firstCatShip.id); }}
+              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstCatShip.id); } }}
+              oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsAtStar, e.clientX, e.clientY); }}
+              onmouseenter={(e) => showShipTooltip(e as MouseEvent, catGroup.ships.map(s => s.name).concat(stranded ? ['(Stranded)'] : []))}
+              onmouseleave={hideShipTooltip}
+            />
+          {:else}
+            <polygon
+              points={`${catX},${catY - 4} ${catX + 4},${catY + 4} ${catX - 4},${catY + 4}`}
+              fill={shipColor}
+              opacity="0.9"
+              style="cursor: pointer"
+              role="button"
+              tabindex="0"
+              aria-label="Select {catGroup.category} ship at {star.name}"
+              onclick={(e) => { e.stopPropagation(); onselectship?.(firstCatShip.id); }}
+              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstCatShip.id); } }}
+              oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsAtStar, e.clientX, e.clientY); }}
+              onmouseenter={(e) => showShipTooltip(e as MouseEvent, catGroup.ships.map(s => s.name).concat(stranded ? ['(Stranded)'] : []))}
+              onmouseleave={hideShipTooltip}
+            />
           {/if}
-        {/if}
+          {#if catGroup.ships.length > 1}
+            <text x={catX + 6} y={catY} dominant-baseline="middle" font-size="7" font-family="monospace" fill={shipColor}>{catGroup.ships.length}</text>
+          {/if}
+        {/each}
         {#each detectedOwnersAtStar as [key, group]}
           {@const firstDetShip = group.ships[0]}
           <polygon
@@ -816,19 +914,50 @@ import {
     {#each ownTransit as ship (ship.id)}
       {@const pos = transitPos(ship)}
       {#if pos}
-        <polygon
-          points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y} ${pos.x},${pos.y + 4} ${pos.x - 4},${pos.y}`}
-          fill="#00ffcc"
-          opacity="0.9"
-          style="cursor: pointer"
-          role="button"
-          tabindex="0"
-          aria-label="Select transit ship {ship.name}"
-          onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
-          onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
-          onmouseleave={hideShipTooltip}
-        />
+        {@const cat = getShipCategory(ship)}
+        {#if cat === 'colony'}
+          <circle
+            cx={pos.x} cy={pos.y} r="4"
+            fill="#00ffcc"
+            opacity="0.9"
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="Select transit ship {ship.name}"
+            onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
+            onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
+            onmouseleave={hideShipTooltip}
+          />
+        {:else if cat === 'armed'}
+          <polygon
+            points={`${pos.x},${pos.y - 6} ${pos.x + 4},${pos.y + 2} ${pos.x},${pos.y + 6} ${pos.x - 4},${pos.y + 2}`}
+            fill="#00ffcc"
+            opacity="0.9"
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="Select transit ship {ship.name}"
+            onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
+            onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
+            onmouseleave={hideShipTooltip}
+          />
+        {:else}
+          <polygon
+            points={`${pos.x},${pos.y - 4} ${pos.x + 4},${pos.y + 4} ${pos.x - 4},${pos.y + 4}`}
+            fill="#00ffcc"
+            opacity="0.9"
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="Select transit ship {ship.name}"
+            onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
+            onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
+            onmouseleave={hideShipTooltip}
+          />
+        {/if}
       {/if}
     {/each}
     {#each detectedTransit as ship (ship.id)}

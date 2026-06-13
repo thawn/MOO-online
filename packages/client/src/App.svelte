@@ -977,6 +977,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
             ownShips={$ownShips}
             detectedShips={$detectedShips}
+            shipComponents={$gameConfig.shipComponents}
             spottedShips={$spottedShips}
             movingShip={movingShip}
             onselectstar={handleSelectStar}
