@@ -37,7 +37,6 @@
     defense: 'Defense',
     planetology: 'Planetology',
     propulsion: 'Propulsion',
-    ground: 'Ground',
   };
 
   let allocation = $state({ ...research.allocation });

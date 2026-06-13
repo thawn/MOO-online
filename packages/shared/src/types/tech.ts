@@ -1,7 +1,7 @@
 import type { TechRow } from '../types/generated.js';
 import { TECH_CATEGORIES as TECH_CATEGORIES_GEN } from '../config/generatedConstants.js';
 
-export type TechCategory = 'industry' | 'research' | 'defense' | 'planetology' | 'propulsion' | 'ground';
+export type TechCategory = 'industry' | 'research' | 'defense' | 'planetology' | 'propulsion';
 export type TechOperation = 'multiply' | 'set' | 'append' | 'unmask';
 
 export interface Tech extends Omit<TechRow, 'category' | 'operation' | 'target_value'> {
@@ -20,7 +20,6 @@ export interface PlayerResearchAllocation {
   defense: number;
   planetology: number;
   propulsion: number;
-  ground: number;
   /** Focus category - absorbs remainder when other sliders change. */
   focus: TechCategory;
   /** Comma-separated locked category names (same format as planet lockedSliders). */
@@ -33,7 +32,6 @@ export interface PlayerResearchProgress {
   defense: number;
   planetology: number;
   propulsion: number;
-  ground: number;
 }
 
 export interface PlayerCurrentTechs {
@@ -42,7 +40,6 @@ export interface PlayerCurrentTechs {
   defense: Tech | null;
   planetology: Tech | null;
   propulsion: Tech | null;
-  ground: Tech | null;
 }
 
 export interface ResearchState {
@@ -67,5 +64,4 @@ export const CATEGORY_CONFIG = {
   defense: { pctKey: 'defense_pct' as const, currentKey: 'current_defense_tech_id' as const, progressKey: 'defense_progress' as const },
   planetology: { pctKey: 'planetology_pct' as const, currentKey: 'current_planetology_tech_id' as const, progressKey: 'planetology_progress' as const },
   propulsion: { pctKey: 'propulsion_pct' as const, currentKey: 'current_propulsion_tech_id' as const, progressKey: 'propulsion_progress' as const },
-  ground: { pctKey: 'ground_pct' as const, currentKey: 'current_ground_tech_id' as const, progressKey: 'ground_progress' as const },
 } as const;

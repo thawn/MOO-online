@@ -157,7 +157,6 @@ export async function buildGameStateResponse(
     defense: currentTechIds.defense ? techMap.get(currentTechIds.defense) ?? null : null,
     planetology: currentTechIds.planetology ? techMap.get(currentTechIds.planetology) ?? null : null,
     propulsion: currentTechIds.propulsion ? techMap.get(currentTechIds.propulsion) ?? null : null,
-    ground: currentTechIds.ground ? techMap.get(currentTechIds.ground) ?? null : null,
   };
 
   const researchState: ApiResearchState = {

@@ -147,7 +147,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
         defense: aiCurrentTechIds.defense ? techMap.get(aiCurrentTechIds.defense) ?? null : null,
         planetology: aiCurrentTechIds.planetology ? techMap.get(aiCurrentTechIds.planetology) ?? null : null,
         propulsion: aiCurrentTechIds.propulsion ? techMap.get(aiCurrentTechIds.propulsion) ?? null : null,
-        ground: aiCurrentTechIds.ground ? techMap.get(aiCurrentTechIds.ground) ?? null : null,
       };
 
       const aiBuildQueues: AiGameState['shipBuildQueues'] = {};

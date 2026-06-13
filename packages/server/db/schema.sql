@@ -101,24 +101,21 @@ CREATE TABLE IF NOT EXISTS player_techs (
 -- ── Player research resource allocation ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS player_research_allocation (
   player_id INT NOT NULL PRIMARY KEY,
-  industry_pct INT NOT NULL DEFAULT 17,
-  research_pct INT NOT NULL DEFAULT 17,
-  defense_pct INT NOT NULL DEFAULT 17,
-  planetology_pct INT NOT NULL DEFAULT 17,
-  propulsion_pct INT NOT NULL DEFAULT 17,
-  ground_pct INT NOT NULL DEFAULT 15,
-  current_industry_tech_id INT,
-  current_research_tech_id INT,
-  current_defense_tech_id INT,
-  current_planetology_tech_id INT,
-  current_propulsion_tech_id INT,
-  current_ground_tech_id INT,
-  industry_progress DOUBLE NOT NULL DEFAULT 0,
-  research_progress DOUBLE NOT NULL DEFAULT 0,
-  defense_progress DOUBLE NOT NULL DEFAULT 0,
-  planetology_progress DOUBLE NOT NULL DEFAULT 0,
-  propulsion_progress DOUBLE NOT NULL DEFAULT 0,
-  ground_progress DOUBLE NOT NULL DEFAULT 0,
+   industry_pct INT NOT NULL DEFAULT 20,
+   research_pct INT NOT NULL DEFAULT 20,
+   defense_pct INT NOT NULL DEFAULT 20,
+   planetology_pct INT NOT NULL DEFAULT 20,
+   propulsion_pct INT NOT NULL DEFAULT 20,
+   current_industry_tech_id INT,
+   current_research_tech_id INT,
+   current_defense_tech_id INT,
+   current_planetology_tech_id INT,
+   current_propulsion_tech_id INT,
+   industry_progress DOUBLE NOT NULL DEFAULT 0,
+   research_progress DOUBLE NOT NULL DEFAULT 0,
+   defense_progress DOUBLE NOT NULL DEFAULT 0,
+   planetology_progress DOUBLE NOT NULL DEFAULT 0,
+   propulsion_progress DOUBLE NOT NULL DEFAULT 0,
   research_focus TEXT NOT NULL DEFAULT 'industry',
   locked_categories TEXT DEFAULT ''
 );
@@ -554,13 +551,13 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   (62, 'FTL Interception', 'Intercept enemy ships during FTL transit.', 'propulsion', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
 
--- Ground weapons tech (new category)
+-- Ground weapons tech (in defense category)
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (63, 'Ground Lasers',         'Basic infantry beam weapons.',            'ground', 1, 30, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
-  (64, 'Assault Rifles',        'Automatic fire infantry weapons.',        'ground', 2, 60, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
-  (65, 'Plasma Rifles',         'Energy-powered infantry weapons.',        'ground', 3, 100, 'multiply', 'players', 'troop_attack', '1.33', '+33% ground attack'),
-  (66, 'Powered Armor',         'Infantry exoskeleton armor systems.',     'ground', 4, 200, 'multiply', 'players', 'troop_attack', '1.5', '+50% ground attack'),
-  (67, 'Orbital Strike Support', 'Precision orbital bombardment support.', 'ground', 5, 400, 'multiply', 'players', 'troop_attack', '2.0', '+100% ground attack');
+  (63, 'Ground Lasers',         'Basic infantry beam weapons.',            'defense', 1, 30, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
+  (64, 'Assault Rifles',        'Automatic fire infantry weapons.',        'defense', 2, 60, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
+  (65, 'Plasma Rifles',         'Energy-powered infantry weapons.',        'defense', 3, 100, 'multiply', 'players', 'troop_attack', '1.33', '+33% ground attack'),
+  (66, 'Powered Armor',         'Infantry exoskeleton armor systems.',     'defense', 4, 200, 'multiply', 'players', 'troop_attack', '1.5', '+50% ground attack'),
+  (67, 'Orbital Strike Support', 'Precision orbital bombardment support.', 'defense', 5, 400, 'multiply', 'players', 'troop_attack', '2.0', '+100% ground attack');
 
 -- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
 INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
