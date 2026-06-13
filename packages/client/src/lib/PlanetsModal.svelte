@@ -221,6 +221,11 @@
 
   let selectedTroopShipIds: Set<number> = new Set();
 
+  const selectedTroopCount = $derived((() => {
+    const selected = troopShipsNotOnSelectedPlanet.filter((s) => selectedTroopShipIds.has(s.id));
+    return computeFleetTroops(selected, shipComponents);
+  })());
+
   async function handleLandTroops(planetId: number) {
     if (selectedTroopShipIds.size === 0) return;
     try {
@@ -429,35 +434,35 @@
                      <span class="owner-dot" style="background: {pOwnerColor}"></span>
                      {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
                    </p>
-                    {#if troopShipsNotOnSelectedPlanet.length > 0}
+                     {#if troopShipsNotOnSelectedPlanet.length > 0}
                       <div class="invasion-row">
                         <div class="invasion-stats">
-                          <span class="mini-stat inv-troops" title="Your attacking troops (all ships at this star)">
-                              {selectedPlanetTroopCount.toFixed(1)} troops available
+                          <span class="mini-stat inv-troops" title="Attacking troops (only selected ships)">
+                              {selectedTroopCount.toFixed(1)} attacking
                           </span>
                           <span class="mini-stat inv-def" title="Defender's defending troops">
                               vs {(p.troops ?? 0).toFixed(1)} defending
                           </span>
                         </div>
-                        <div class="ship-selector">
-                          {#each troopShipsNotOnSelectedPlanet as ships}
+                        <button
+                          class="primary invaded-btn"
+                          disabled={selectedTroopShipIds.size === 0}
+                          onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
+                          title="Send selected troop ships to orbit this planet for invasion next turn"
+                        >
+                          Land {selectedTroopShipIds.size > 0 ? selectedTroopShipIds.size + ' pod' + (selectedTroopShipIds.size > 1 ? 's' : '') : 'troops'}
+                        </button>
+                        <div class="ship-list">
+                          {#each troopShipsNotOnSelectedPlanet as ship}
                             <label class="ship-check">
                               <input
                                 type="checkbox"
-                                checked={selectedTroopShipIds.has(ships.id)}
-                                onchange={() => toggleTroopShip(ships.id)}
+                                checked={selectedTroopShipIds.has(ship.id)}
+                                onchange={() => toggleTroopShip(ship.id)}
                               />
-                              {shipDesigns.find((d) => d.id === ships.design_id)?.name ?? `Ship ${ships.id}`}
+                              {shipDesigns.find((d) => d.id === ship.design_id)?.name ?? `Ship ${ship.id}`}
                             </label>
                           {/each}
-                          <button
-                            class="primary invade-btn"
-                            disabled={selectedTroopShipIds.size === 0}
-                            onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
-                            title="Send selected troop ships to orbit this planet for invasion next turn"
-                          >
-                            Land {selectedTroopShipIds.size > 0 ? selectedTroopShipIds.size + ' pod' + (selectedTroopShipIds.size > 1 ? 's' : '') : 'troops'}
-                          </button>
                         </div>
                         {#if troopShipsOnSelectedPlanet.length > 0}
                           <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
@@ -789,8 +794,8 @@
 
   .invasion-row {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    flex-direction: column;
+    gap: 0.3rem;
     margin-top: 0.5rem;
     padding-top: 0.4rem;
     border-top: 1px solid #30363d;
@@ -799,7 +804,7 @@
   .invasion-stats {
     display: flex;
     gap: 0.4rem;
-    flex: 1;
+    align-items: center;
   }
 
   .inv-troops {
@@ -810,7 +815,7 @@
     color: #f85149 !important;
   }
 
-  .invade-btn {
+  .invaded-btn {
     padding: 0.25rem 0.6rem;
     background: #da3633;
     border: 1px solid #da3633;
@@ -819,9 +824,15 @@
     cursor: pointer;
     font-family: inherit;
     font-size: 0.7rem;
+    align-self: flex-start;
   }
 
-  .invade-btn:hover {
+  .invaded-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .invaded-btn:not(:disabled):hover {
     background: #f85149;
   }
 
@@ -831,18 +842,17 @@
     font-style: italic;
   }
 
-  .ship-selector {
+  .ship-list {
     display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 0.15rem;
   }
 
   .ship-check {
     display: flex;
     align-items: center;
-    gap: 0.2rem;
-    font-size: 0.65rem;
+    gap: 0.3rem;
+    font-size: 0.7rem;
     color: #8b949e;
     cursor: pointer;
   }

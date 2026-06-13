@@ -894,6 +894,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   let selectedTroopShipIds: Set<number> = new Set();
 
+  const selectedTroopCount = $derived((() => {
+    const selected = troopPodShipsNotOnSelectedPlanet.filter((s) => selectedTroopShipIds.has(s.id));
+    return computeFleetTroops(selected, $gameConfig.shipComponents);
+  })());
+
   /** Send selected troop pod ships to orbit the target enemy planet. */
   async function handleLandTroops(targetPlanetId: number) {
     if (selectedTroopShipIds.size === 0) return;
@@ -1244,36 +1249,36 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                           {#if troopPodShipsNotOnSelectedPlanet.length > 0 && selectedPlanet?.id === p.id}
                             <div class="invasion-row">
                               <div class="invasion-stats">
-                                <span class="mini-stat inv-troops" title="Your attacking troops (all ships at this star)">
-                                  {selectedStarTroopCount.toFixed(1)} troops available
+                                <span class="mini-stat inv-troops" title="Attacking troops (only selected ships)">
+                                  {selectedTroopCount.toFixed(1)} attacking
                                 </span>
                                 <span class="mini-stat inv-def" title="Defender's defending troops">
                                   vs {(p.troops ?? 0).toFixed(1)} defending
                                 </span>
                               </div>
-                              <div class="ship-selector">
-                                {#each troopPodShipsNotOnSelectedPlanet as ships}
+                              <button
+                                class="primary invaded-btn"
+                                disabled={selectedTroopShipIds.size === 0 || loading}
+                                onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
+                                title="Send selected troop ships to orbit this planet for invasion next turn"
+                              >
+                                Land {selectedTroopShipIds.size > 0 ? selectedTroopShipIds.size + ' pod' + (selectedTroopShipIds.size > 1 ? 's' : '') : 'troops'}
+                              </button>
+                              <div class="ship-list">
+                                {#each troopPodShipsNotOnSelectedPlanet as ship}
                                   <label class="ship-check">
                                     <input
                                       type="checkbox"
-                                      checked={selectedTroopShipIds.has(ships.id)}
+                                      checked={selectedTroopShipIds.has(ship.id)}
                                       onchange={() => {
                                         const next = new Set(selectedTroopShipIds);
-                                        if (next.has(ships.id)) { next.delete(ships.id); } else { next.add(ships.id); }
+                                        if (next.has(ship.id)) { next.delete(ship.id); } else { next.add(ship.id); }
                                         selectedTroopShipIds = next;
                                       }}
                                     />
-                                    {$gameConfig.shipDesigns.find((d) => d.id === ships.design_id)?.name ?? `Ship ${ships.id}`}
+                                    {$gameConfig.shipDesigns.find((d) => d.id === ship.design_id)?.name ?? `Ship ${ship.id}`}
                                   </label>
                                 {/each}
-                                <button
-                                  class="primary invade-btn"
-                                  disabled={selectedTroopShipIds.size === 0 || loading}
-                                  onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
-                                  title="Send selected troop ships to orbit this planet for invasion next turn"
-                                >
-                                  Land {selectedTroopShipIds.size > 0 ? selectedTroopShipIds.size + ' pod' + (selectedTroopShipIds.size > 1 ? 's' : '') : 'troops'}
-                                </button>
                               </div>
                               {#if troopPodShipsOnSelectedPlanet.length > 0}
                                 <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
@@ -2387,8 +2392,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .invasion-row {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    flex-direction: column;
+    gap: 0.3rem;
     margin-top: 0.5rem;
     padding-top: 0.4rem;
     border-top: 1px solid #0a0e14;
@@ -2397,7 +2402,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   .invasion-stats {
     display: flex;
     gap: 0.4rem;
-    flex: 1;
+    align-items: center;
   }
 
   .inv-troops {
@@ -2408,7 +2413,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     color: #f85149 !important;
   }
 
-  .invade-btn {
+  .invaded-btn {
     padding: 0.25rem 0.6rem;
     background: #da3633;
     border: 1px solid #da3633;
@@ -2417,9 +2422,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     cursor: pointer;
     font-family: inherit;
     font-size: 0.7rem;
+    align-self: flex-start;
   }
 
-  .invade-btn:hover {
+  .invaded-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .invaded-btn:not(:disabled):hover {
     background: #f85149;
   }
 
@@ -2429,18 +2440,17 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     font-style: italic;
   }
 
-  .ship-selector {
+  .ship-list {
     display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 0.15rem;
   }
 
   .ship-check {
     display: flex;
     align-items: center;
-    gap: 0.2rem;
-    font-size: 0.65rem;
+    gap: 0.3rem;
+    font-size: 0.7rem;
     color: #8b949e;
     cursor: pointer;
   }
