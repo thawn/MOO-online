@@ -41,7 +41,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -858,6 +858,58 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
+   /** Troop pod ships at the selected star owned by the current player. */
+  const troopPodShipsAtStar = $derived((() => {
+    if (selectedStar === null) return [];
+    const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+    const designIds = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
+    return $ownShips.filter((s) => {
+      if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
+      const shipStarId = s.location_type === 'planet'
+        ? planetsById.get(s.location_id)?.star_id ?? null
+        : s.location_id;
+      if (shipStarId !== selectedStar) return false;
+      const design = designIds.get(s.design_id);
+      return !!design && designHasTroopPods(design);
+    });
+  })());
+
+  /** Troop ships already orbiting the currently selected planet. */
+  const troopPodShipsOnSelectedPlanet = $derived((() => {
+    if (selectedPlanet === null || troopPodShipsAtStar.length === 0) return [];
+    return troopPodShipsAtStar.filter((s) => s.location_type === 'planet' && s.location_id === selectedPlanet.id);
+  })());
+
+  /** Troop ships at the star but not yet orbiting the selected planet. */
+  const troopPodShipsNotOnSelectedPlanet = $derived((() => {
+    if (selectedPlanet === null) return [];
+    return troopPodShipsAtStar.filter((s) => s.location_type !== 'planet' || s.location_id !== selectedPlanet.id);
+  })());
+
+  /** Total troop count across all troop pod ships at the selected star. */
+  const selectedStarTroopCount = $derived(
+    computeFleetTroops(troopPodShipsAtStar, $gameConfig.shipComponents)
+  );
+
+  /** Move all troop pod ships at the selected star to orbit the selected enemy planet. */
+  async function handleMoveTroopsToPlanet(targetPlanetId: number) {
+    const shipsToMove = troopPodShipsNotOnSelectedPlanet;
+    if (shipsToMove.length === 0) return;
+    loading = true;
+    error = '';
+    try {
+      for (const ship of shipsToMove) {
+        await api.moveShip({ currentPlayer: $currentPlayerId, ship_id: ship.id, dest_planet_id: targetPlanetId });
+      }
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
   /** Live research output incorporating local slider overrides */
   const liveResearchPerTurn = $derived(
     (() => {
@@ -1183,13 +1235,40 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                         {:else if colonyShipAtStar !== null && !isColonizable && selectedPlanet?.id === p.id}
                           <p class="unowned-label">Cannot colonize {p.environment} world</p>
                         {/if}
-                      {:else}
-                        {@const owner = $opponents.find((o) => o.id === p.owner_id)}
-                        <p class="unowned-label">
-                          <span class="owner-dot" style="background: {pOwnerColor}"></span>
-                          {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
-                        </p>
-                      {/if}
+                {:else}
+                         {@const owner = $opponents.find((o) => o.id === p.owner_id)}
+                         <p class="unowned-label">
+                           <span class="owner-dot" style="background: {pOwnerColor}"></span>
+                           {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
+                         </p>
+                         {#if troopPodShipsAtStar.length > 0 && selectedPlanet?.id === p.id}
+                           <div class="invasion-row">
+                             <div class="invasion-stats">
+                               <span class="mini-stat inv-troops" title="Your attacking troops">
+                                 {selectedStarTroopCount.toFixed(1)} troops
+                               </span>
+                               <span class="mini-stat inv-def" title="Defender's defending troops">
+                                 vs {(p.troops ?? 0).toFixed(1)} defending
+                               </span>
+                             </div>
+                             {#if troopPodShipsNotOnSelectedPlanet.length > 0 && troopPodShipsNotOnSelectedPlanet.length === troopPodShipsAtStar.length}
+                               <button
+                                 class="primary invade-btn"
+                                 onclick={(e) => { e.stopPropagation(); handleMoveTroopsToPlanet(p.id); }}
+                                 disabled={loading}
+                                 title="Move all troop ships to orbit this planet for invasion next turn"
+                               >
+                                 Orbit {troopPodShipsNotOnSelectedPlanet.length} pod{(troopPodShipsNotOnSelectedPlanet.length > 1 ? 's' : '')}
+                               </button>
+                             {/if}
+                             {#if troopPodShipsOnSelectedPlanet.length > 0}
+                               <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
+                                 {troopPodShipsOnSelectedPlanet.length} pod{(troopPodShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
+                               </span>
+                             {/if}
+                           </div>
+                         {/if}
+                       {/if}
                     </div>
                   {/if}
                 {/if}
@@ -2290,5 +2369,49 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       opacity: 1;
       transform: translateY(0);
     }
+  }
+
+  .invasion-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid #0a0e14;
+  }
+
+  .invasion-stats {
+    display: flex;
+    gap: 0.4rem;
+    flex: 1;
+  }
+
+  .inv-troops {
+    color: #58a6ff !important;
+  }
+
+  .inv-def {
+    color: #f85149 !important;
+  }
+
+  .invade-btn {
+    padding: 0.25rem 0.6rem;
+    background: #da3633;
+    border: 1px solid #da3633;
+    color: #ffffff;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.7rem;
+  }
+
+  .invade-btn:hover {
+    background: #f85149;
+  }
+
+  .inv-ready {
+    font-size: 0.7rem;
+    color: #d29922;
+    font-style: italic;
   }
 </style>

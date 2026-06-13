@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import { ENVIRONMENTS, SLIDER_KEYS, getEnvironmentTier, getPlanetSizeClass, calculatePlanetStats, isEnvironmentColonizable, designHasColonyBase, designColonyPodPop } from '@mooo/shared';
+  import { ENVIRONMENTS, SLIDER_KEYS, getEnvironmentTier, getPlanetSizeClass, calculatePlanetStats, isEnvironmentColonizable, designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops } from '@mooo/shared';
   import ImageWithFallback from './ImageWithFallback.svelte';
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
@@ -185,6 +185,47 @@
     if (shipIds.length === 0) return;
     try {
       await api.landColonists({ currentPlayer: currentPlayerId, planet_id: planetId, ship_ids: shipIds });
+      await gameStore.load(currentPlayerId);
+    } catch { /* ignore */ }
+  }
+
+  // Derive troop pod ships at the same star as the selected (expanded) planet
+  const troopShipsAtSelectedStar = $derived((() => {
+    if (selectedPlanetData === null) return [];
+    const allPlanets = planets;
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+    const designIds = new Map(shipDesigns.map((d) => [d.id, d]));
+    return ownShips.filter((s) => {
+      if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
+      const shipStarId = s.location_type === 'planet'
+        ? planetsById.get(s.location_id)?.star_id ?? null
+        : s.location_id;
+      if (shipStarId !== selectedPlanetData.star_id) return false;
+      const design = designIds.get(s.design_id);
+      return !!design && designHasTroopPods(design);
+    });
+  })());
+
+  const troopShipsOnSelectedPlanet = $derived((() => {
+    if (selectedPlanetData === null) return [];
+    return troopShipsAtSelectedStar.filter((s) => s.location_type === 'planet' && s.location_id === selectedPlanetData.id);
+  })());
+
+  const troopShipsNotOnSelectedPlanet = $derived((() => {
+    return troopShipsAtSelectedStar.filter((s) => s.location_type !== 'planet' || s.location_id !== selectedPlanetData?.id);
+  })());
+
+  const selectedPlanetTroopCount = $derived((() => {
+    return computeFleetTroops(troopShipsAtSelectedStar, shipComponents);
+  })());
+
+  async function handleMoveTroopsToPlanet() {
+    if (selectedPlanetData === null || troopShipsNotOnSelectedPlanet.length === 0) return;
+    const planetId = selectedPlanetData.id;
+    try {
+      for (const ship of troopShipsNotOnSelectedPlanet) {
+        await api.moveShip({ currentPlayer: currentPlayerId, ship_id: ship.id, dest_planet_id: planetId });
+      }
       await gameStore.load(currentPlayerId);
     } catch { /* ignore */ }
   }
@@ -373,12 +414,38 @@
                     <p class="unowned-label">Cannot colonize {p.environment} world</p>
                   {/if}
                 {:else}
-                  {@const owner = opponents.find((o) => o.id === p.owner_id)}
-                  <p class="unowned-label">
-                    <span class="owner-dot" style="background: {pOwnerColor}"></span>
-                    {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
-                  </p>
-                {/if}
+                   {@const owner = opponents.find((o) => o.id === p.owner_id)}
+                   <p class="unowned-label">
+                     <span class="owner-dot" style="background: {pOwnerColor}"></span>
+                     {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
+                   </p>
+                   {#if troopShipsAtSelectedStar.length > 0}
+                     <div class="invasion-row">
+                       <div class="invasion-stats">
+                         <span class="mini-stat inv-troops" title="Your attacking troops">
+                             {selectedPlanetTroopCount.toFixed(1)} troops
+                         </span>
+                         <span class="mini-stat inv-def" title="Defender's defending troops">
+                             vs {(p.troops ?? 0).toFixed(1)} defending
+                         </span>
+                       </div>
+                       {#if troopShipsNotOnSelectedPlanet.length > 0 && troopShipsNotOnSelectedPlanet.length === troopShipsAtSelectedStar.length}
+                         <button
+                           class="primary invade-btn"
+                           onclick={(e) => { e.stopPropagation(); handleMoveTroopsToPlanet(); }}
+                           title="Move all troop ships to orbit this planet for invasion next turn"
+                         >
+                           Orbit {troopShipsNotOnSelectedPlanet.length} pod{(troopShipsNotOnSelectedPlanet.length > 1 ? 's' : '')}
+                         </button>
+                       {/if}
+                       {#if troopShipsOnSelectedPlanet.length > 0}
+                         <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
+                           {troopShipsOnSelectedPlanet.length} pod{(troopShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
+                         </span>
+                       {/if}
+                     </div>
+                   {/if}
+                 {/if}
               </div>
             {/if}
           {/if}
@@ -697,5 +764,49 @@
 
   .land-btn:hover {
     background: #30363d;
+  }
+
+  .invasion-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid #30363d;
+  }
+
+  .invasion-stats {
+    display: flex;
+    gap: 0.4rem;
+    flex: 1;
+  }
+
+  .inv-troops {
+    color: #58a6ff !important;
+  }
+
+  .inv-def {
+    color: #f85149 !important;
+  }
+
+  .invade-btn {
+    padding: 0.25rem 0.6rem;
+    background: #da3633;
+    border: 1px solid #da3633;
+    color: #ffffff;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.7rem;
+  }
+
+  .invade-btn:hover {
+    background: #f85149;
+  }
+
+  .inv-ready {
+    font-size: 0.7rem;
+    color: #d29922;
+    font-style: italic;
   }
 </style>
