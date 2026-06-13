@@ -257,7 +257,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
             if (!tech) continue;
 
             const catPct = allocation[cat];
-            const result = processTechCompletion(tech, progress[cat], effectiveResearch, catPct);
+            const sigmaFraction = player.research_chance ?? 0.1;
+            const result = processTechCompletion(tech, progress[cat], effectiveResearch, catPct, sigmaFraction);
 
             if (result.completed) {
               completedTechs.push({

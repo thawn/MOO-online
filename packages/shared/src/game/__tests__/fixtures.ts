@@ -16,6 +16,7 @@ export const BASE_PLAYER: Player = {
   gdp: 1,
   research: 1,
   research_per_capita: 1,
+  research_chance: 0.1,
   industry_per_capita: 10,
   pop_growth: 0.07,
   waste: 1,

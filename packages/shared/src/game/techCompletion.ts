@@ -12,17 +12,21 @@ import type { PlayersRow } from '../types/generated.js';
 
 /**
  * Compute the probabilistic tech completion chance using a logistic sigmoid
- * centered at the tech cost with σ = 10 % of cost.
+ * centered at the tech cost. Sigma is `cost * sigmaFraction` — a player- or
+ * species-specific factor (e.g. 0.1 means 10 % of cost).
  *
  * P = 1 / (1 + exp(-k * (progress - cost)))
- * k = 4 / σ  (standard logistic steepness mapping)
+ * k = 4 / σ
  *
  * At progress == cost, P = 50 %.
- * At ± 2σ (80 % / 120 % of cost), P ≈ 2.5 % / 97.5 %.
- * This allows early completion before reaching the full cost.
+ * Smaller sigmaFraction → sharper curve → less variance in completion.
  */
-export function computeCompletionChance(progress: number, cost: number): number {
-  const sigma = cost * 0.1;
+export function computeCompletionChance(
+  progress: number,
+  cost: number,
+  sigmaFraction: number,
+): number {
+  const sigma = cost * sigmaFraction;
   const k = 4 / sigma;
   return 1 / (1 + Math.exp(-k * (progress - cost)));
 }
@@ -92,11 +96,12 @@ export function processTechCompletion(
   currentProgress: number,
   effectiveResearch: number,
   allocationPct: number,
+  sigmaFraction: number,
   rng = Math.random,
 ): TechCompletionResult {
   const progress = accumulateTechProgress(currentProgress, effectiveResearch, allocationPct);
 
-  const chance = computeCompletionChance(progress, tech.cost);
+  const chance = computeCompletionChance(progress, tech.cost, sigmaFraction);
   if (simulateTechCompletion(chance, rng)) {
     let setUpdates: Partial<PlayersRow> | null = null;
     let appendUpdate: { column: string; value: string } | null = null;

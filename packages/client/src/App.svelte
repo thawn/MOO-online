@@ -1388,6 +1388,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <ResearchModal
       research={$researchState}
       liveResearchPerTurn={liveResearchPerTurn}
+      researchChance={$currentPlayerData!.research_chance}
       currentPlayer={$currentPlayerId!}
       onClose={() => researchOpen = false}
       onOpenTechTree={(cat: TechCategory) => { techTreeCategory = cat; }}

@@ -79,7 +79,7 @@ function makePlanet(id: number, population: number, extra: Partial<PlanetWithSta
 
 const BASE_PLAYER = {
   id: 1, name: 'P1', color: '#fff', species: 'Human', homeworld_name: 'Earth',
-  optimal_env: 'terran', gdp: 1, research: 1, research_per_capita: 1, industry_per_capita: 10,
+  optimal_env: 'terran', gdp: 1, research: 1, research_per_capita: 1, research_chance: 0.1, industry_per_capita: 10,
   pop_growth: 0.07, waste: 1, additional_pop_cost: 200, industry_cost: 10,
   waste_cost: 0.5, defense_cost: 1000,
   can_redirect_ships: 0, detection_range: 3, empire_focus: 'balanced',

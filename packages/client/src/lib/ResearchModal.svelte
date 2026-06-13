@@ -15,6 +15,7 @@
     research,
     currentPlayer,
     liveResearchPerTurn,
+    researchChance,
     onClose = (() => {}) as () => void,
     onOpenTechTree = (() => {}) as (category: TechCategory) => void,
     highlightCategory,
@@ -22,6 +23,7 @@
     research: ApiResearchState;
     currentPlayer: number;
     liveResearchPerTurn?: number;
+    researchChance?: number;
     onClose: () => void;
     onOpenTechTree: (category: TechCategory) => void;
     /** Category to highlight due to wasted research allocation. */
@@ -102,7 +104,7 @@
     const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
     const allocationPct = allocation[cat];
     const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
-    return computeCompletionChance(projectedProgress, tech.cost);
+    return computeCompletionChance(projectedProgress, tech.cost, researchChance);
   }
 
   /** Format chance as a percentage string. */

@@ -104,6 +104,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         gdp: Number(r.gdp),
         research: Number(r.research),
         research_per_capita: Number(r.research_per_capita),
+        research_chance: Number(r.research_chance),
         industry_per_capita: Number(r.industry_per_capita),
         pop_growth: Number(r.pop_growth),
         waste: Number(r.waste),
