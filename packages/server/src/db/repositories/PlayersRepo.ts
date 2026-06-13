@@ -5,23 +5,22 @@ import { parseColonizableEnv } from '@mooo/shared';
 import type { Player, PlayerPublic } from '@mooo/shared';
 
 /**
- * Generate a deterministic pastel-ish color from a username.
- * Ported from PHP Players::usercolor().
+ * matplotlib's Paired colormap (12 distinct colors).
+ * Source: https://matplotlib.org/stable/users/explain/colors/colormaps.html
+ */
+const PAIRED_COLORS = [
+  '#a6cee3', '#1f78b4', '#b2df8a', '#33a02c', '#fb9a99', '#e31a1c',
+  '#fdbf6f', '#ff7f00', '#cab2d6', '#6a3d9a', '#ffff99', '#b15928'
+];
+
+/**
+ * Generate a deterministic color from a username using matplotlib's Paired palette.
+ * Maps player name deterministically to one of the 12 Paired colors.
  */
 function userColor(username: string): string {
-  const colorStep = 24;
-  const range = 8 * colorStep;
-  const factor = range / 256;
-  const offset = 255 - range;
-
-  const hash = crypto.createHash('md5').update(username).digest('hex').slice(0, 6);
-  const colors: number[] = [];
-  for (let i = 0; i < 3; i++) {
-    let c = parseInt(hash.slice(i * 2, i * 2 + 2), 16);
-    c = Math.floor((Math.floor(c * factor) + offset) / colorStep) * colorStep;
-    colors.push(c);
-  }
-  return `#${colors.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  const hash = crypto.createHash('md5').update(username).digest('hex');
+  const index = parseInt(hash.slice(0, 2), 16) % PAIRED_COLORS.length;
+  return PAIRED_COLORS[index];
 }
 
 export const PlayersRepo = {
