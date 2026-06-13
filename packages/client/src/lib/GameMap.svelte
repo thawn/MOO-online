@@ -79,7 +79,14 @@ import {
     players.reduce((acc, p) => { acc[p.id] = (p as any).name ?? 'Unknown'; return acc; }, {} as Record<number, string>)
   );
 
-   type ShipCategory = 'colony' | 'armed' | 'unarmed';
+    type ShipCategory = 'colony' | 'armed' | 'unarmed';
+
+  /** Category priority for grouped transit icons: higher = wins. */
+  const categoryPriority: Record<ShipCategory, number> = {
+    armed: 3,
+    colony: 2,
+    unarmed: 1,
+  };
 
   function getShipCategory(ship: Ship): ShipCategory {
     const design = ship.design;
@@ -375,10 +382,50 @@ import {
     }
     return { x: originStar.x * 1000, y: originStar.y * 1000 };
   }
+  interface TransitShipGroup {
+    ships: Ship[];
+    category: ShipCategory;
+  }
 
-  // Ships in transit, grouped by category for rendering
-  const ownTransit = $derived(ownShips.filter(s => s.location_type === 'transit'));
-  const detectedTransit = $derived(detectedShips.filter(s => s.location_type === 'transit'));
+  /** Key for grouping ships that travel together: same origin, dest, progress. */
+  function transitGroupKey(ship: Ship): string {
+    return `${ship.location_id}_${ship.dest_star_id ?? -1}_${ship.transit_progress}`;
+  }
+
+  // Own transit ships grouped by route — one icon per group, highest-priority category wins
+  const ownTransitGroups = $derived.by(() => {
+    const groups = new Map<string, TransitShipGroup>();
+    for (const s of ownShips) {
+      if (s.location_type !== 'transit') continue;
+      const key = transitGroupKey(s);
+      const existing = groups.get(key);
+      const cat = getShipCategory(s);
+      if (!existing || categoryPriority[cat] > categoryPriority[existing.category]) {
+        existing ? existing.category = cat : groups.set(key, { ships: [], category: cat });
+      }
+      const group = groups.get(key)!;
+      group.ships.push(s);
+    }
+    return Array.from(groups.values());
+  });
+
+  // Detected transit ships grouped by (owner, route) — one icon per group, highest-priority category wins
+  const detectedTransitGroups = $derived.by(() => {
+    const groups = new Map<string, TransitShipGroup>();
+    for (const s of detectedShips) {
+      if (s.location_type !== 'transit') continue;
+      const key = `${s.owner_id}_${transitGroupKey(s)}`;
+      const existing = groups.get(key);
+      const cat = getShipCategory(s);
+      if (!existing || categoryPriority[cat] > categoryPriority[existing.category]) {
+        existing ? existing.category = cat : groups.set(key, { ships: [], category: cat });
+      }
+      const group = groups.get(key)!;
+      group.ships.push(s);
+    }
+    return Array.from(groups.values());
+  });
+
   const spottedTransit = $derived(spottedShips.filter(s => s.location_type === 'transit'));
 
   /** True when a ship has been selected for movement. */
@@ -629,7 +676,7 @@ import {
     {/snippet}
 
     {#snippet spottedIcon(x: number, y: number, fill: string, opacity: number)}
-      <line x1={x} y1={y - 4} x2={x} y2={y + 4} stroke={fill} stroke-width="8" opacity={opacity} />
+      <line x1={x - 3} y1={y - 3} x2={x + 3} y2={y + 3} stroke={fill} stroke-width="8.4" opacity={opacity} />
     {/snippet}
 
     <!-- Background image -->
@@ -665,10 +712,11 @@ import {
       {/each}
     {/if}
 
-    <!-- Transit route lines: rendered below star groups so they appear behind stars -->
-    {#each ownTransit as ship (ship.id)}
-      {@const originStar = starsById[ship.location_id]}
-      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+    <!-- Transit route lines: one per group (same origin+dest) -->
+    {#each ownTransitGroups as group}
+      {@const firstShip = group.ships[0]}
+      {@const originStar = starsById[firstShip.location_id]}
+      {@const destStar = firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
       {#if originStar && destStar}
         <line
           x1={originStar.x * 1000} y1={originStar.y * 1000}
@@ -677,14 +725,15 @@ import {
         />
       {/if}
     {/each}
-    {#each detectedTransit as ship (ship.id)}
-      {@const originStar = starsById[ship.location_id]}
-      {@const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null}
+    {#each detectedTransitGroups as group}
+      {@const firstShip = group.ships[0]}
+      {@const originStar = starsById[firstShip.location_id]}
+      {@const destStar = firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
       {#if originStar && destStar}
         <line
           x1={originStar.x * 1000} y1={originStar.y * 1000}
           x2={destStar.x * 1000}   y2={destStar.y * 1000}
-          stroke={playerColors[ship.owner_id] ?? '#ff8800'} stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
+          stroke={playerColors[firstShip.owner_id] ?? '#ff8800'} stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
         />
       {/if}
     {/each}
@@ -902,32 +951,38 @@ import {
       </g>
     {/each}
 
-    <!-- Transit ship icons: rendered above star groups -->
-    {#each ownTransit as ship (ship.id)}
-      {@const pos = transitPos(ship)}
+    <!-- Transit ship icons: one per group of ships traveling together -->
+    {#each ownTransitGroups as group}
+      {@const firstShip = group.ships[0]}
+      {@const pos = transitPos(firstShip)}
       {#if pos}
-        {@const cat = getShipCategory(ship)}
-        <g style="cursor: pointer" role="button" tabindex="0" aria-label="Select transit ship {ship.name}"
-           onclick={(e) => { e.stopPropagation(); onselectship?.(ship.id); }}
-           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(ship.id); } }}
-           onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
+        <g style="cursor: pointer" role="button" tabindex="0" aria-label="Select transit ship {firstShip.name}"
+           onclick={(e) => { e.stopPropagation(); onselectship?.(firstShip.id); }}
+           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstShip.id); } }}
+           onmouseenter={(e) => showShipTooltip(e as MouseEvent, group.ships.map(s => s.name))}
            onmouseleave={hideShipTooltip}>
-          {@render shipShape(pos.x, pos.y, cat, '#00ffcc', 0.9)}
+          {@render shipShape(pos.x, pos.y, group.category, '#00ffcc', 0.9)}
         </g>
+        {#if group.ships.length > 1}
+          <text x={pos.x + 6} y={pos.y} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{group.ships.length}</text>
+        {/if}
       {/if}
     {/each}
-    {#each detectedTransit as ship (ship.id)}
-      {@const pos = transitPos(ship)}
+    {#each detectedTransitGroups as group}
+      {@const firstShip = group.ships[0]}
+      {@const pos = transitPos(firstShip)}
       {#if pos}
-        {@const detCat = getShipCategory(ship)}
-        {@const dColor = playerColors[ship.owner_id] ?? '#ff8800'}
-        <g style="cursor: pointer" role="button" tabindex="0" aria-label="View detected enemy ship {ship.name}"
-           onclick={(e) => { e.stopPropagation(); onselectenemyship?.(ship); }}
-           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(ship); } }}
-           onmouseenter={(e) => showShipTooltip(e as MouseEvent, [ship.name])}
+        {@const dColor = playerColors[firstShip.owner_id] ?? '#ff8800'}
+        <g style="cursor: pointer" role="button" tabindex="0" aria-label="View detected enemy ship {firstShip.name}"
+           onclick={(e) => { e.stopPropagation(); onselectenemyship?.(firstShip); }}
+           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(firstShip); } }}
+           onmouseenter={(e) => showShipTooltip(e as MouseEvent, group.ships.map(s => s.name))}
            onmouseleave={hideShipTooltip}>
-          {@render shipShape(pos.x, pos.y, detCat, dColor, 0.7)}
+          {@render shipShape(pos.x, pos.y, group.category, dColor, 0.7)}
         </g>
+        {#if group.ships.length > 1}
+          <text x={pos.x + 6} y={pos.y} dominant-baseline="middle" font-size="7" font-family="monospace" fill={dColor}>{group.ships.length}</text>
+        {/if}
       {/if}
     {/each}
     {#each spottedTransit as ship (ship.id)}
