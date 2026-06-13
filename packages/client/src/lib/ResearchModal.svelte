@@ -5,6 +5,8 @@
     parseLockedCategories,
     serializeLockedCategories,
     transferResearchFocus,
+    computeCompletionChance,
+    accumulateTechProgress,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
@@ -13,6 +15,7 @@
     research,
     currentPlayer,
     liveResearchPerTurn,
+    researchChance,
     onClose = (() => {}) as () => void,
     onOpenTechTree = (() => {}) as (category: TechCategory) => void,
     highlightCategory,
@@ -20,6 +23,7 @@
     research: ApiResearchState;
     currentPlayer: number;
     liveResearchPerTurn?: number;
+    researchChance?: number;
     onClose: () => void;
     onOpenTechTree: (category: TechCategory) => void;
     /** Category to highlight due to wasted research allocation. */
@@ -92,6 +96,25 @@
     saveAllocation();
   }
 
+  /** Compute the chance this tech completes next turn given live allocation + research output. */
+  function nextTurnChance(cat: TechCategory): number {
+    const tech = research.currentTechs[cat];
+    if (!tech) return 0;
+    const currentProgress = research.progress[cat];
+    const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
+    const allocationPct = allocation[cat];
+    const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
+    return computeCompletionChance(projectedProgress, tech.cost, researchChance);
+  }
+
+  /** Format chance as a percentage string. */
+  function formatChance(cat: TechCategory): string {
+    const chance = nextTurnChance(cat);
+    if (chance < 0.001) return '<0.1%';
+    if (chance > 0.999) return '~100%';
+    return (chance * 100).toFixed(1) + '%';
+  }
+
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose}>
@@ -153,6 +176,9 @@
           <div class="tech-info">
             {#if research.currentTechs[cat as keyof typeof research.currentTechs]}
               <span class="tech-name">{research.currentTechs[cat as keyof typeof research.currentTechs]!.name}</span>
+              <span class="tech-meta">
+                {formatChance(cat as TechCategory)}/turn — {research.progress[cat as keyof typeof research.progress].toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}
+              </span>
               <div class="progress-wrap">
                 <div
                   class="progress-bar"
@@ -161,7 +187,6 @@
                     100
                   ).toFixed(1)}%;"
                 ></div>
-                <span class="progress-label">{(research.progress[cat as keyof typeof research.progress]).toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}</span>
               </div>
               <button class="select ongoing" onclick={() => onOpenTechTree(cat as TechCategory)}>Change</button>
             {:else}
@@ -347,26 +372,35 @@
     flex-direction: column;
     gap: 0.2rem;
     flex: 1;
+    min-width: 0;
   }
 
-  .progress-wrap {
+  .tech-meta {
     display: flex;
-    align-items: center;
     gap: 0.4rem;
-  }
-
-  .progress-bar {
-    height: 4px;
-    background: #58a6ff;
-    border-radius: 2px;
-    flex-shrink: 0;
-    min-width: 2px;
-  }
-
-  .progress-label {
+    align-items: center;
     font-size: 0.7rem;
     color: #8b949e;
     white-space: nowrap;
+  }
+
+  .tech-meta .chance-val {
+    color: #d2a8ff;
+  }
+
+  .progress-wrap {
+    width: 100%;
+    height: 4px;
+    background: #30363d;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: #58a6ff;
+    border-radius: 2px;
+    transition: width 0.3s ease;
   }
 
   .tech-name {

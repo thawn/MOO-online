@@ -79,7 +79,7 @@ function makePlanet(id: number, population: number, extra: Partial<PlanetWithSta
 
 const BASE_PLAYER = {
   id: 1, name: 'P1', color: '#fff', species: 'Human', homeworld_name: 'Earth',
-  optimal_env: 'terran', gdp: 1, research: 1, research_per_capita: 1, industry_per_capita: 10,
+  optimal_env: 'terran', gdp: 1, research: 1, research_per_capita: 1, research_chance: 0.1, industry_per_capita: 10,
   pop_growth: 0.07, waste: 1, additional_pop_cost: 200, industry_cost: 10,
   waste_cost: 0.5, defense_cost: 1000,
   can_redirect_ships: 0, detection_range: 3, empire_focus: 'balanced',
@@ -101,7 +101,7 @@ function makeGameState(
     planets: { owned: ownedMap, explored: exploredMap },
     players: { player: { '1': BASE_PLAYER }, opponents: {} },
     ships: { own: [], detected: [], spotted: [] },
-    research: { points: 0, researchPerTurn: 0, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }, progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null }, researchedTechIds: [], visibleTechs: [], completedTechNames: [] },
+    research: { points: 0, researchPerTurn: 0, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }, progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null }, researchedTechIds: [], visibleTechs: [], completedTechs: [] },
     config: { species: ['Human'], speciesFtlSpeeds: {}, planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], allShipComponents: [], planetEnvironments: [], planetSizes: [], techBonuses: {}, fleets: [], galaxyScale: 100 },
     turn: 0,
   };

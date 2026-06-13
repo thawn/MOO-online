@@ -12,7 +12,7 @@ const EMPTY_RESEARCH: ApiResearchState = {
   currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
   researchedTechIds: [],
   visibleTechs: [],
-  completedTechNames: [],
+  completedTechs: [],
 };
 
 const EMPTY_QUEUES: Record<string, ShipBuildQueueItem[]> = {};

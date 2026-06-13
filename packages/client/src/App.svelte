@@ -977,6 +977,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
             ownShips={$ownShips}
             detectedShips={$detectedShips}
+            shipComponents={$gameConfig.shipComponents}
             spottedShips={$spottedShips}
             movingShip={movingShip}
             onselectstar={handleSelectStar}
@@ -1388,6 +1389,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <ResearchModal
       research={$researchState}
       liveResearchPerTurn={liveResearchPerTurn}
+      researchChance={$currentPlayerData!.research_chance}
       currentPlayer={$currentPlayerId!}
       onClose={() => researchOpen = false}
       onOpenTechTree={(cat: TechCategory) => { techTreeCategory = cat; }}

@@ -18,6 +18,7 @@ const BASE_PLAYER: Player = {
   gdp: 1,
   research: 1,
   research_per_capita: 1,
+  research_chance: 0.1,
   industry_per_capita: 10,
   pop_growth: 0.07,
   waste: 1,
@@ -106,7 +107,7 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
       currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
       researchedTechIds: [],
       visibleTechs: [],
-      completedTechNames: [],
+      completedTechs: [],
     },
     shipDesigns: [],
     shipBuildQueues: {},
@@ -210,7 +211,7 @@ describe('getResearchActions', () => {
         currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
         researchedTechIds: [],
         visibleTechs,
-        completedTechNames: [],
+        completedTechs: [],
       },
     });
     const actions = getResearchActions(state);
@@ -304,7 +305,7 @@ describe('research fuel range fallback', () => {
         visibleTechs: [
           { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion' as const, level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '', prerequisiteIds: [] },
         ],
-        completedTechNames: [],
+        completedTechs: [],
       },
     });
     const actions = getResearchActions(state);
@@ -342,7 +343,7 @@ describe('research fuel range fallback', () => {
         visibleTechs: [
           { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology' as const, level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '', prerequisiteIds: [] },
         ],
-        completedTechNames: [],
+        completedTechs: [],
       },
     });
     const actions = getResearchActions(state);
@@ -486,7 +487,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
         currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
         researchedTechIds: [],
         visibleTechs: [] as TechWithPrereqs[],
-        completedTechNames: [],
+        completedTechs: [],
       },
     });
     const actions = getResearchActions(state);
@@ -506,7 +507,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
         currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
         researchedTechIds: [],
         visibleTechs: [] as TechWithPrereqs[],
-        completedTechNames: [],
+        completedTechs: [],
       },
     });
     const actions = getResearchActions(state);
@@ -536,7 +537,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
         currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
         researchedTechIds: [],
         visibleTechs: [] as TechWithPrereqs[],
-        completedTechNames: [],
+        completedTechs: [],
       },
     });
     const actions = getResearchActions(state);

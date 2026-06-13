@@ -11,9 +11,10 @@ import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects } from '@mooo/shared';
-import type { GameStateResponse, PlanetWithStats, ApiResearchState, TECH_CATEGORIES, BattleResult } from '@mooo/shared';
+import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo, BattleResult } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
+
 
 /**
  * Build the full game state response for a given player.
@@ -21,10 +22,10 @@ import { CATEGORY_CONFIG } from '@mooo/shared';
  */
 export async function buildGameStateResponse(
   currentPlayerId: number,
-  completedTechNames: string[] = [],
+  completedTechs: CompletedTechInfo[] = [],
   battles: BattleResult[] = [],
 ): Promise<GameStateResponse> {
-  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, speciesFtlSpeeds, allShips, shipDesigns, hullSizes, shipComponents, allShipComponents, planetEnvironments, planetSizes] =
+  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, speciesFtlSpeeds, allShips, allShipDesigns, playerShipDesigns, hullSizes, shipComponents, allShipComponents, planetEnvironments, planetSizes] =
     await Promise.all([
       StarsRepo.getAll(),
       PlayersRepo.getKnownDataFor(currentPlayerId),
@@ -35,6 +36,7 @@ export async function buildGameStateResponse(
       GameConfigRepo.listSpeciesNames(),
       GameConfigRepo.getSpeciesFtlSpeeds(),
       ShipsRepo.getAll(),
+      ShipDesignsRepo.getAll(),
       ShipDesignsRepo.getForPlayer(currentPlayerId),
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponentsForPlayer(currentPlayerId),
@@ -102,8 +104,8 @@ export async function buildGameStateResponse(
     };
   }
 
-  // Denormalize ship designs onto ships
-  const designsById = new Map(shipDesigns.map((d) => [d.id, d]));
+  // Denormalize ship designs onto ships (all designs so opponent ships get their design too)
+  const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
   const shipsWithDesign = allShips.map((ship) => ({
     ...ship,
     design: designsById.get(ship.design_id),
@@ -165,7 +167,7 @@ export async function buildGameStateResponse(
     currentTechs,
     researchedTechIds,
     visibleTechs,
-    completedTechNames,
+    completedTechs,
   };
 
   return {
@@ -189,7 +191,7 @@ export async function buildGameStateResponse(
       speciesFtlSpeeds,
       planetSpecials,
       starTypes,
-      shipDesigns,
+      shipDesigns: playerShipDesigns,
       shipBuildQueues,
       hullSizes,
       shipComponents,

@@ -34,7 +34,7 @@ import {
   CATEGORY_CONFIG,
   processTechCompletion,
 } from '@mooo/shared';
-import type { TechCategory, Ship } from '@mooo/shared';
+import type { TechCategory, Ship, CompletedTechInfo } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import type { BattleResult } from '@mooo/shared';
 import { pool } from '../db/connection.js';
@@ -51,7 +51,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     // ── 1. Apply planet turns (population growth, industry, etc.) ───────────
-    let playerCompletedTechs: string[] = [];
+    let playerCompletedTechs: CompletedTechInfo[] = [];
     const players = await PlayersRepo.getAll();
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
     const planetEnvironments = await GameConfigRepo.getPlanetEnvironments();
@@ -189,7 +189,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           currentTechs: currentTechsObj,
           researchedTechIds: aiPlayerTechs,
           visibleTechs: visibleTechList,
-          completedTechNames: [],
+          completedTechs: [],
         },
         shipDesigns: aiDesigns,
         shipBuildQueues: aiBuildQueues,
@@ -246,7 +246,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
           const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
           const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
-          const completedTechNames: string[] = [];
+          const completedTechs: CompletedTechInfo[] = [];
           const cats = TECH_CATEGORIES as TechCategory[];
 
           for (const cat of cats) {
@@ -257,10 +257,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
             if (!tech) continue;
 
             const catPct = allocation[cat];
-            const result = processTechCompletion(tech, progress[cat], effectiveResearch, catPct);
+            const sigmaFraction = player.research_chance ?? 0.1;
+            const result = processTechCompletion(tech, progress[cat], effectiveResearch, catPct, sigmaFraction);
 
             if (result.completed) {
-              completedTechNames.push(result.completedTechName!);
+              completedTechs.push({
+                name: result.completedTechName!,
+                lucky: result.completionChance < 0.05,
+              });
 
               if (result.setUpdates) {
                 for (const [col, val] of Object.entries(result.setUpdates)) {
@@ -291,7 +295,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           }
 
           if (player.id === currentPlayer) {
-            playerCompletedTechs = completedTechNames;
+            playerCompletedTechs = completedTechs;
           }
        }
     }

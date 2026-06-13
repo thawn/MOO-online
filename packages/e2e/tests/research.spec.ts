@@ -567,15 +567,15 @@ test.describe('Research completion toasts & auto-open', () => {
     });
 
     // End turns via API until tech completes — capture the completion response
-    let completedNames: string[] = [];
+    let completedNames: Array<{ name: string; lucky: boolean }> = [];
     for (let i = 0; i < 50 && completedNames.length === 0; i++) {
       const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
       const turnGs = await turnRes.json();
       const research = (turnGs as Record<string, unknown>).research as Record<string, unknown>;
-      completedNames = (research as Record<string, unknown>).completedTechNames as string[];
+      completedNames = (research as Record<string, unknown>).completedTechs as Array<{ name: string; lucky: boolean }>;
     }
 
-    expect(completedNames).toContain('Basic Furnaces');
+    expect(completedNames.map(t => t.name)).toContain('Basic Furnaces');
 
     // Verify the tech is in researched set
     const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
@@ -637,7 +637,7 @@ test.describe('Research completion toasts & auto-open', () => {
       if (response.url().includes('/api/next_turn')) {
         try {
           const body = await response.json();
-          const names = ((body as Record<string, unknown>).research as Record<string, unknown>)?.completedTechNames as string[];
+          const names = ((body as Record<string, unknown>).research as Record<string, unknown>)?.completedTechs as string[];
           if (names?.length > 0) toastAppeared = true;
         } catch { /* ignore */ }
       }
@@ -687,12 +687,12 @@ test.describe('Research completion toasts & auto-open', () => {
       },
     });
 
-    // End turns until tech completes — the next_turn response includes completedTechNames
+    // End turns until tech completes — the next_turn response includes completedTechs
     let turnResponse: Record<string, unknown> | null = null;
     for (let i = 0; i < 50; i++) {
       const res = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
       const body = await res.json();
-      const c = ((body as Record<string, unknown>).research as Record<string, unknown>).completedTechNames as string[];
+      const c = ((body as Record<string, unknown>).research as Record<string, unknown>).completedTechs as string[];
       if (c.length > 0) {
         turnResponse = body as Record<string, unknown>;
         break;
@@ -700,14 +700,14 @@ test.describe('Research completion toasts & auto-open', () => {
     }
 
     expect(turnResponse).not.toBeNull();
-    const completedNames = ((turnResponse! as Record<string, unknown>).research as Record<string, unknown>).completedTechNames as string[];
-    expect(completedNames).toContain('Basic Furnaces');
+    const completedTechs = ((turnResponse! as Record<string, unknown>).research as Record<string, unknown>).completedTechs as Array<{ name: string; lucky: boolean }>;
+    expect(completedTechs.map(t => t.name)).toContain('Basic Furnaces');
 
-    // Next fetch should have completedTechNames empty (ephemeral — cleared on game state refresh)
+    // Next fetch should have completedTechs empty (ephemeral — cleared on game state refresh)
     const followRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
     const followGs = await followRes.json();
-    const followNames = ((followGs as Record<string, unknown>).research as Record<string, unknown>).completedTechNames as string[];
-    expect(followNames).toEqual([]);
+    const followTechs = ((followGs as Record<string, unknown>).research as Record<string, unknown>).completedTechs as Array<{ name: string; lucky: boolean }>;
+    expect(followTechs).toEqual([]);
   });
 
   test('research progress bar is visible in modal', async ({ request, page }) => {
@@ -766,7 +766,7 @@ test.describe('Research completion toasts & auto-open', () => {
     expect(barCount).toBeGreaterThan(0);
 
     // Progress label should show numbers like "8.5/30"
-    const progressLabels = dialog.locator('.progress-label');
+    const progressLabels = dialog.locator('.tech-meta');
     expect(await progressLabels.first().textContent()).toMatch(/\d+\.\d+\/\d+/);
   });
 }); // end research toasts & auto-open

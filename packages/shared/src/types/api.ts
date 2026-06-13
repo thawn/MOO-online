@@ -261,6 +261,13 @@ export interface ToggleBlockadeResponse {
   ships_updated: number;
 }
 
+export interface CompletedTechInfo {
+  /** Name of the tech that was completed. */
+  name: string;
+  /** Whether the completion was unusually lucky (chance was < 5 %). */
+  lucky: boolean;
+}
+
 export interface ApiResearchState {
   points: number;
   /** Total research output this empire produces per turn (before allocation split). */
@@ -270,8 +277,8 @@ export interface ApiResearchState {
   currentTechs: PlayerCurrentTechs;
   researchedTechIds: number[];
   visibleTechs: TechWithPrereqs[];
-  /** Tech names completed this turn — used for toast notifications. Cleared on next game state refresh. */
-  completedTechNames: string[];
+  /** Tech completions this turn — used for toast notifications. Cleared on next game state refresh. */
+  completedTechs: CompletedTechInfo[];
 }
 
 export interface GameStateResponse {
