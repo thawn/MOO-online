@@ -42,6 +42,7 @@ const BASE_PLAYER: Player = {
   turn: 0,
   troop_attack: 1.0,
   troop_factor: 0.5,
+  troop_regeneration: 0.1,
 };
 
 const DEFAULT_SPECIALS = [

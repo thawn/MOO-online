@@ -88,6 +88,7 @@ export interface PlayersRow {
   'terraform_level': number;
   'troop_attack': number;
   'troop_factor': number;
+  'troop_regeneration': number;
   'turn': number;
   'waste': number;
   'waste_cost': number;
@@ -168,6 +169,7 @@ export interface SpeciesRow {
   'surrender_chance': number;
   'troop_attack': number;
   'troop_factor': number;
+  'troop_regeneration': number;
   'waste': number;
   'waste_cost': number;
   'xeno_friendliness': number;

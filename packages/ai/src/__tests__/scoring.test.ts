@@ -79,6 +79,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       turn: 5,
       troop_attack: 1.0,
       troop_factor: 0.5,
+      troop_regeneration: 0.1,
     },
     opponents: {},
     stars: [

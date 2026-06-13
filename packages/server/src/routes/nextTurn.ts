@@ -592,8 +592,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const atkPods = computeFleetTroops(attackingShips, componentConfigs);
         if (atkPods <= 0) continue;
 
-        // Compute defender troops (population * troop_factor)
-        const defTroops = computePlanetTroops(planet, defenderPlayer);
+        // Use persisted troops from planet row (may be depleted from prior attacks)
+        const defTroops = planet.troops ?? 0;
         const attackerTechs = await PlayerTechsRepo.getPlayerTechs(attackerOwnerId);
         const defenderTechs = await PlayerTechsRepo.getPlayerTechs(defenderPlayer.id);
         const atkBonuses = computeTechBonuses(allTechs.filter((t) => attackerTechs.includes(t.id)));
@@ -602,88 +602,58 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const atkAttack = attackerPlayer.troop_attack * (atkBonuses['troop_attack'] ?? 1);
         const defAttack = defenderPlayer.troop_attack * (defBonuses['troop_attack'] ?? 1);
 
-        const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense);
-
+        const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense ?? 0);
 
         if (combatResult.attackerWon) {
-          // Attacker takes the planet
+          // Attacker takes the planet — population stays same,
+          // attacking survivors become new defending troops
           defeatedPlanetIds.set(planet.id, attackerOwnerId);
 
-          const newPop = Math.max(0.1, combatResult.attackerSurvivors);
           await PlanetsRepo.update({
             ...planet,
             owner_id: attackerOwnerId,
-            population: newPop,
             defense: 0,
+            troops: combatResult.attackerSurvivors,
           });
           planet.owner_id = attackerOwnerId;
-          planet.population = newPop;
           planet.defense = 0;
+          planet.troops = combatResult.attackerSurvivors;
 
-          // Consume troop pods from each attacking ship using copy-on-write
+          // Destroy all attacking troop transport ships
           for (const entry of attackerEntries) {
-            const origDesign = allDesignsById.get(entry.designId);
-            if (!origDesign) continue;
-
-            const newComponents = origDesign.components.filter((c) => c !== 'troop_pod');
-            if (newComponents.length === 0) {
-              await ShipsRepo.deleteById(entry.ship.id);
-            } else {
-              const newDesign = await ShipDesignsRepo.create(
-                `${origDesign.name} (depodded)`,
-                origDesign.hull_size,
-                newComponents,
-                attackerOwnerId,
-              );
-              const newHp = computeShipHP(origDesign.hull_size, newComponents, hullConfigs, componentConfigs);
-              await ShipsRepo.update({
-                ...entry.ship,
-                design_id: newDesign.id,
-                max_hp: newHp,
-                hp: Math.min(entry.ship.hp, newHp),
-              });
-            }
+            await ShipsRepo.deleteById(entry.ship.id);
           }
         } else {
-          // Defender wins — repelled; troop pods are consumed
-          for (const entry of attackerEntries) {
-            const origDesign = allDesignsById.get(entry.designId);
-            if (!origDesign) continue;
+          // Defender wins — repelled
+          // Update defender troops to combat survivors
+          await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
+          planet.troops = combatResult.defenderSurvivors;
 
-            const newComponents = origDesign.components.filter((c) => c !== 'troop_pod');
-            if (newComponents.length === 0) {
-              await ShipsRepo.deleteById(entry.ship.id);
-            } else {
-              const newDesign = await ShipDesignsRepo.create(
-                `${origDesign.name} (depodded)`,
-                origDesign.hull_size,
-                newComponents,
-                attackerOwnerId,
-              );
-              const newHp = computeShipHP(origDesign.hull_size, newComponents, hullConfigs, componentConfigs);
-              await ShipsRepo.update({
-                ...entry.ship,
-                    design_id: newDesign.id,
-                    max_hp: newHp,
-                    hp: Math.min(entry.ship.hp, newHp),
-                  });
-                }
-              }
+          // Destroy all attacking troop transport ships
+          for (const entry of attackerEntries) {
+            await ShipsRepo.deleteById(entry.ship.id);
+          }
         }
       }
     }
 
-    // ── 6. Update defending troops for all planets ──
-    // Persist the computed defending troops so the UI can display them correctly.
+    // ── 6. Troop regeneration ──
+    // Regenerate defending troops for all owned planets.
+    // Conquered planets already have troops set from combat survivors.
     {
-      for (const planet of allPlanets) {
-        if (planet.owner_id !== null) {
-          const owner = players.find((p) => p.id === planet.owner_id);
-          if (owner) {
-            const defTroops = computePlanetTroops(planet, owner);
-            await PlanetsRepo.updateColumn(planet.id, 'troops', defTroops);
-          }
-        }
+      for (const p of allPlanets) {
+        if (p.owner_id === null) continue;
+        const owner = players.find((pl) => pl.id === p.owner_id);
+        if (!owner) continue;
+
+        const cap = p.population * owner.troop_factor;
+        const currentTroops = p.troops ?? 0;
+        if (currentTroops >= cap) continue;
+
+        const regen = owner.troop_regeneration * p.population;
+        const newTroops = Math.min(cap, currentTroops + regen);
+        await PlanetsRepo.updateColumn(p.id, 'troops', newTroops);
+        p.troops = newTroops;
       }
     }
 

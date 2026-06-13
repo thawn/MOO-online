@@ -26,6 +26,7 @@ export const BASE_PLAYER: Player = {
   defense_cost: 1000,
   troop_factor: 0.5,
   troop_attack: 1.0,
+  troop_regeneration: 0.1,
   detection_range: 0.05,
   ship_detection_range: 0.01,
   ftl_speed: 0.01,
