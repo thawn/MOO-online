@@ -3,17 +3,12 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../db/connection.js';
+import { resetDb } from '../db/resetDatabase.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
-import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
-import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
-import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
-import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
-import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import type { Star } from '@mooo/shared';
 import {
   randInt,
@@ -149,27 +144,8 @@ export async function generateGalaxy(
     }
   }
 
-  // --- Nuke ALL runtime tables for complete isolation ---
-  // Foreign key order: children first, then parents
-  await ShipBuildQueueRepo.deleteAll();
-  await ShipsRepo.deleteAll();
-  await ShipDesignsRepo.deleteAll();
-  await ExploredStarsRepo.deleteAll();
-  await PlayerTechsRepo.deleteAll();
-  await PlayerResearchAllocationRepo.deleteAll();
-  await BattleResultsRepo.deleteAll();
-  await StarsRepo.deleteAll();
-  await PlanetsRepo.deleteAll();
-  await PlayersRepo.deleteAll();
-  const { resetAutoIncrement } = await import('../db/connection.js');
-  await resetAutoIncrement('stars');
-  await resetAutoIncrement('planets');
-  await resetAutoIncrement('ships');
-  await resetAutoIncrement('ship_build_queue');
-  await resetAutoIncrement('players');
-  await resetAutoIncrement('ship_designs');
-  await resetAutoIncrement('battle_results');
-  if ('checkpoint' in pool) pool.checkpoint();
+  // --- Recreate ALL tables for complete isolation ---
+  await resetDb(pool as import('../db/sqlitePool.js').SqlitePool);
   const insertedStars = await StarsRepo.insertMany(starsToInsert);
 
   // --- Create planets for each star ---
