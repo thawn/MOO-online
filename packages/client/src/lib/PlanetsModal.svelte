@@ -248,8 +248,7 @@
   })());
 
   const computedSelectedTroopCount = (planetId: number): number => {
-    const count = invadeCounts[planetId] ?? 0;
-    if (count <= 0) return 0;
+    const count = invadeCounts[planetId] ?? 1;
     // Each ship has its own troop pod count; take the first N ships' pods
     const available = troopShipsNotOnSelectedPlanet;
     const selected = available.slice(0, count);
@@ -257,7 +256,7 @@
   };
 
   async function handleLandTroops(planetId: number) {
-    const count = invadeCounts[planetId] ?? 0;
+    const count = invadeCounts[planetId] ?? 1;
     if (count <= 0) return;
     try {
       const shipIds = troopShipsNotOnSelectedPlanet.slice(0, count).map((s) => s.id);

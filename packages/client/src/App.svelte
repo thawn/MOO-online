@@ -916,8 +916,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let invadeCounts = $state<Record<number, number>>({});
 
   const computedSelectedTroopCount = (planetId: number): number => {
-    const count = invadeCounts[planetId] ?? 0;
-    if (count <= 0) return 0;
+    const count = invadeCounts[planetId] ?? 1;
     const available = troopPodShipsNotOnSelectedPlanet;
     const selected = available.slice(0, count);
     return computeFleetTroops(selected, $gameConfig.shipComponents);
@@ -925,8 +924,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   /** Send selected troop pod ships to orbit the target enemy planet. */
   async function handleLandTroops(targetPlanetId: number) {
-    const count = invadeCounts[targetPlanetId] ?? 0;
-    if (count <= 0) return;
+    const count = invadeCounts[targetPlanetId] ?? 1;
     loading = true;
     error = '';
     try {
