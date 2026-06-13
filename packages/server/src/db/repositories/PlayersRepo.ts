@@ -92,13 +92,13 @@ export const PlayersRepo = {
           `INSERT INTO players (
               name, color, species, homeworld_name, optimal_env,
               gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
-              additional_pop_cost, industry_cost, waste_cost, defense_cost,
+              additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack,
               detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
               surrender_chance, xeno_friendliness
              )
           SELECT ?, ?, name, homeworld_name, optimal_env,
               gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
-              additional_pop_cost, industry_cost, waste_cost, defense_cost,
+              additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack,
               detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
               surrender_chance, xeno_friendliness
               FROM species WHERE name LIKE ? LIMIT 1`,

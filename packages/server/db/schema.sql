@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS species (
   additional_pop_cost DOUBLE NOT NULL DEFAULT 200,
   waste_cost DOUBLE NOT NULL DEFAULT 0.5,
   defense_cost DOUBLE NOT NULL DEFAULT 1000,
+  troop_factor DOUBLE NOT NULL DEFAULT 0.5,
+  troop_attack DOUBLE NOT NULL DEFAULT 1.0,
   planet_size TEXT NOT NULL DEFAULT 'medium',
   planet_special TEXT DEFAULT 'none',
   planet_start_pop DOUBLE NOT NULL DEFAULT 2,

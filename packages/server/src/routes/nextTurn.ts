@@ -532,7 +532,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const invasionShips = await ShipsRepo.getAll();
     const allPlanets = await PlanetsRepo.getAll();
     const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-    const defeatedPlanetIds = new Set<number>();
+    const defeatedPlanetIds = new Map<number, number>();
 
     // Group planet-orbiting ships by the planet they're at
     const shipsByPlanet = new Map<number, Array<{ ship: (typeof invasionShips)[0]; designId: number }>>();
@@ -607,14 +607,18 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
         if (combatResult.attackerWon) {
           // Attacker takes the planet
-          defeatedPlanetIds.add(planet.id);
+          defeatedPlanetIds.set(planet.id, attackerOwnerId);
 
+          const newPop = Math.max(0.1, combatResult.attackerSurvivors);
           await PlanetsRepo.update({
             ...planet,
             owner_id: attackerOwnerId,
-            population: Math.max(0.1, combatResult.attackerSurvivors),
+            population: newPop,
             defense: 0,
           });
+          planet.owner_id = attackerOwnerId;
+          planet.population = newPop;
+          planet.defense = 0;
 
           // Consume troop pods from each attacking ship using copy-on-write
           for (const entry of attackerEntries) {
@@ -659,19 +663,31 @@ export async function nextTurnRoute(app: FastifyInstance) {
               const newHp = computeShipHP(origDesign.hull_size, newComponents, hullConfigs, componentConfigs);
               await ShipsRepo.update({
                 ...entry.ship,
-                design_id: newDesign.id,
-                max_hp: newHp,
-                hp: Math.min(entry.ship.hp, newHp),
-              });
-            }
-          }
-
-          await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
+                    design_id: newDesign.id,
+                    max_hp: newHp,
+                    hp: Math.min(entry.ship.hp, newHp),
+                  });
+                }
+              }
         }
       }
     }
 
-    // ── 6. Post-invasion cleanup: orphaned ships at planet orbit ──
+    // ── 6. Update defending troops for all planets ──
+    // Persist the computed defending troops so the UI can display them correctly.
+    {
+      for (const planet of allPlanets) {
+        if (planet.owner_id !== null) {
+          const owner = players.find((p) => p.id === planet.owner_id);
+          if (owner) {
+            const defTroops = computePlanetTroops(planet, owner);
+            await PlanetsRepo.updateColumn(planet.id, 'troops', defTroops);
+          }
+        }
+      }
+    }
+
+    // ── 7. Post-invasion cleanup: orphaned ships at planet orbit ──
     // After star-level combat and invasion, any remaining planet-orbiting ships
     // whose owner has no armed presence at the star system should either
     // surrender to an armed opponent or be destroyed.

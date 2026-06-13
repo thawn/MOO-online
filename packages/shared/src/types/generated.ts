@@ -166,6 +166,8 @@ export interface SpeciesRow {
   'research_per_capita': number;
   'ship_detection_range': number;
   'surrender_chance': number;
+  'troop_attack': number;
+  'troop_factor': number;
   'waste': number;
   'waste_cost': number;
   'xeno_friendliness': number;
