@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed } from '../shipCombat.js';
+import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed, resolveOrphanSurvivors } from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
@@ -257,6 +257,77 @@ describe('resolveLocationCombat', () => {
     // Player 1's ship should be destroyed; player 2's should survive
     const p2Ships = result.filter((s) => s.owner_id === 2);
     expect(p2Ships).toHaveLength(1);
+  });
+});
+
+describe('resolveOrphanSurvivors', () => {
+  it('destroys orphaned ships when no armed opponents remain', () => {
+    // No armed opponents → orphans are destroyed
+    const orphans = [makeShip(10, 2, 10, [])];
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, [], TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+    );
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(0);
+  });
+
+  it('surrenders orphaned ships to armed opponent', () => {
+    const orphans = [makeShip(10, 2, 10, [])];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const alwaysSurrender = () => 0; // rng < chance → surrenders
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+    );
+    expect(survivors).toHaveLength(1);
+    expect(survivors[0].owner_id).toBe(1);
+    expect(battles).toHaveLength(1);
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+  });
+
+  it('destroys orphans when surrender chance is 0', () => {
+    const orphans = [makeShip(10, 2, 10, [])];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 0.0 }, {}, 'Sol', 1, deterministicRng,
+    );
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(1);
+  });
+
+  it('groups orphaned ships by owner and resolves each batch', () => {
+    // P2 and P3 both have orphaned ships, P1 has armed ships
+    const orphans = [
+      makeShip(10, 2, 10, []),
+      makeShip(11, 3, 15, []),
+    ];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const alwaysSurrender = () => 0;
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 1.0, 3: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+    );
+    expect(survivors).toHaveLength(2);
+    expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
+    expect(battles).toHaveLength(2);
+  });
+
+  it('skips orphans that belong to the same owner as armed opponent', () => {
+    // Orphan and armed ship belong to same player — should skip (not surrender to self)
+    const orphans = [makeShip(10, 1, 10, [])];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+    );
+    // Same owner — no surrender should happen, no survivors returned (orphan remains as-is)
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(0);
+  });
+
+  it('empty input returns empty results', () => {
+    const { battles, survivors } = resolveOrphanSurvivors(
+      [], [makeShip(20, 1, 100, ['weapon_laser'])], TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+    );
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(0);
   });
 });
 

@@ -406,6 +406,63 @@ function survivorPassDetailed(
 }
 
 /**
+ * Resolve surrender for ships whose owner has no armed presence in the
+ * star system. Used as a post-combat cleanup for orphaned troop transports
+ * at planet orbits.
+ *
+ * @param orphanShips     Unarmed ships to resolve (e.g., troop transports at planet orbit).
+ * @param armedOpponents   Armed ships belonging to the winning player(s) in the star system.
+ * @param componentConfigs  Ship component definitions.
+ * @param surrenderChances  Map of owner_id → base surrender probability.
+ * @param xenoFriendliness  Map of owner_id → xeno_friendliness multiplier.
+ * @param starName          Human-readable star name for BattleResult.
+ * @param starId            Star system id.
+ * @param rng               Optional RNG for testing.
+ * @returns Array of BattleResult (surrender battles) and updated survivors (ships that remain).
+ */
+export function resolveOrphanSurvivors(
+  orphanShips: Ship[],
+  armedOpponents: Ship[],
+  componentConfigs: ShipComponent[],
+  surrenderChances: Record<number, number>,
+  xenoFriendliness: Record<number, number>,
+  starName: string,
+  starId: number,
+  rng: () => number = Math.random,
+): { battles: BattleResult[]; survivors: Ship[] } {
+  if (orphanShips.length === 0) return { battles: [], survivors: [] };
+  if (armedOpponents.length === 0) return { battles: [], survivors: [] }; // destroyed - no survivors
+
+  const batches = new Map<number, Ship[]>();
+  for (const ship of orphanShips) {
+    const list = batches.get(ship.owner_id) ?? [];
+    list.push(ship);
+    batches.set(ship.owner_id, list);
+  }
+
+  const battles: BattleResult[] = [];
+  const survivors: Ship[] = [];
+
+  for (const [orphanOwnerId, orphanFleet] of batches) {
+    // Find armed opponent(s)
+    for (const oppShip of armedOpponents) {
+      if (oppShip.owner_id === orphanOwnerId) continue;
+      const armedFleet = armedOpponents.filter((s) => s.owner_id === oppShip.owner_id);
+      if (armedFleet.length === 0) continue;
+
+      const { battle, capturedShips } = resolveSurrenderEncounter(
+        armedFleet, orphanFleet, false, surrenderChances, xenoFriendliness, starName, starId, rng,
+      );
+      battles.push(battle);
+      survivors.push(...capturedShips);
+      break;
+    }
+  }
+
+  return { battles, survivors };
+}
+
+/**
  * Group ships at a location by owner and resolve all pairwise combats.
  * Returns surviving ships.
  *

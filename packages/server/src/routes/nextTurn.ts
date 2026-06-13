@@ -39,6 +39,7 @@ import {
   designHasTroopPods,
   isPlayerBlockadedAtStar,
   computeShipAttack,
+  resolveOrphanSurvivors,
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
@@ -666,6 +667,89 @@ export async function nextTurnRoute(app: FastifyInstance) {
           }
 
           await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
+        }
+      }
+    }
+
+    // ── 6. Post-invasion cleanup: orphaned ships at planet orbit ──
+    // After star-level combat and invasion, any remaining planet-orbiting ships
+    // whose owner has no armed presence at the star system should either
+    // surrender to an armed opponent or be destroyed.
+    {
+      const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
+      const postCombatShips = await ShipsRepo.getAll();
+
+      // Group planet-orbiting ships by star_id
+      const planetOrbitShips = postCombatShips.filter((s) => s.location_type === 'planet');
+      const orbitShipsByStar = new Map<number, Ship[]>();
+      for (const ship of planetOrbitShips) {
+        const planetEntry = allPlanetsById.get(ship.location_id);
+        if (!planetEntry) continue;
+        const existing = orbitShipsByStar.get(planetEntry.star_id) ?? [];
+        existing.push(ship);
+        orbitShipsByStar.set(planetEntry.star_id, existing);
+      }
+
+      for (const [starId, orbitShips] of orbitShipsByStar) {
+        // Determine which owners have armed ships at this star (star-level only)
+        const ownerHasArmedAtStar = new Set<number>();
+        const armedAtStarOpponents: Ship[] = [];
+        for (const s of postCombatShips) {
+          if (s.location_type !== 'star' || s.location_id !== starId) continue;
+          const d = allDesignsById.get(s.design_id);
+          if (d && computeShipAttack(d.components, componentConfigs) > 0) {
+            ownerHasArmedAtStar.add(s.owner_id);
+            armedAtStarOpponents.push({ ...s, design: d });
+          }
+        }
+
+        // Find orphaned ships — those whose owner has no armed presence at the star
+        const orphans: Ship[] = [];
+        for (const ship of orbitShips) {
+          if (!ownerHasArmedAtStar.has(ship.owner_id)) {
+            orphans.push(ship);
+          }
+        }
+        if (orphans.length === 0) continue;
+
+        const enrichedOrphans = orphans.map((s) => ({
+          ...s,
+          design: allDesignsById.get(s.design_id),
+        }));
+
+        const star = stars.find((st) => st.id === starId);
+        const starName = star?.name ?? `Star ${starId}`;
+
+        const { battles, survivors } = resolveOrphanSurvivors(
+          enrichedOrphans, armedAtStarOpponents, componentConfigs,
+          surrenderChances, xenoFriendliness,
+          starName, starId,
+        );
+
+        allBattles.push(...battles);
+
+        // Remove orphaned ships that were destroyed or update surrendered ones
+        const survivorIds = new Set(survivors.map((s) => s.id));
+        for (const orphan of orphans) {
+          if (!survivorIds.has(orphan.id)) {
+            await ShipsRepo.deleteById(orphan.id);
+          } else {
+            const survivorEntry = survivors.find((s) => s.id === orphan.id);
+            if (survivorEntry && (survivorEntry.owner_id !== orphan.owner_id || survivorEntry.hp !== orphan.hp)) {
+              await ShipsRepo.update(survivorEntry);
+            }
+          }
+        }
+
+        // Persist battle results from orphan cleanup
+        if (battles.length > 0) {
+          const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+          const turnNumber = currentPlayerObj?.turn ?? 1;
+          const jsonStr = JSON.stringify;
+          for (const battle of battles) {
+            await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
+            await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
+          }
         }
       }
     }

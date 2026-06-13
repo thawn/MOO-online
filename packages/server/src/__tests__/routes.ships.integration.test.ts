@@ -529,8 +529,129 @@ describe('GET /api/get_player_game_data includes ships', () => {
       max_hp: 20,
       is_retreating: false,
       fleet_id: null, origin_x: null, origin_y: null,
-    });
   });
+});
+
+// ================================================================
+// POST /api/next_turn — orphaned troop transport cleanup
+// ================================================================
+
+describe('POST /api/next_turn orphaned troop transport cleanup', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  it('destroys orphaned troop transports at planet orbit when owner has no armed ships at star', async () => {
+    // Set P2's surrender_chance to 1.0 so the orphaned ship always surrenders (deterministic)
+    await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
+
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const troopTransportDesign = designs2.find(d => d.name === 'Troop Transport');
+    const destroyableDesign = designs2.find(d => d.name === 'Destroyer');
+    expect(troopTransportDesign).toBeDefined();
+    expect(destroyableDesign).toBeDefined();
+
+    // P1 has armed ships at star 1 (Sol)
+    const designs1 = await ShipDesignsRepo.getForPlayer(1);
+    const p1Destroyer = designs1.find(d => d.name === 'Destroyer')!;
+    await ShipsRepo.insert({
+      name: 'P1Destroyer',
+      owner_id: 1,
+      design_id: p1Destroyer.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 60,
+      max_hp: 60,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P2 has armed ships at star 1 (will be destroyed in combat)
+    await ShipsRepo.insert({
+      name: 'P2Destroyer',
+      owner_id: 2,
+      design_id: destroyableDesign!.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 5,
+      max_hp: 5,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P2's troop transport at P1's planet (Earth) orbit — moved there for invasion
+    await ShipsRepo.insert({
+      name: 'P2TroopAtP1Planet',
+      owner_id: 2,
+      design_id: troopTransportDesign!.id,
+      location_type: 'planet',
+      location_id: 1, // Earth, owned by P1
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 50,
+      max_hp: 50,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P2's troop transport also at P2's own star 2 (not involved in combat at star 1)
+    await ShipsRepo.insert({
+      name: 'P2TroopAtP2Star',
+      owner_id: 2,
+      design_id: troopTransportDesign!.id,
+      location_type: 'star',
+      location_id: 2,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 50,
+      max_hp: 50,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // Advance turn as P1 — P2's AI runs first, then combat resolves.
+    // The key assertion: no P2 ships should remain at P1's planet (Earth).
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    // All P2 ships that are at planet 1 should have been cleaned up
+    const ships = await ShipsRepo.getAll();
+    const p2AtP1Planet = ships.filter(s => s.owner_id === 2 && s.location_type === 'planet' && s.location_id === 1);
+    expect(p2AtP1Planet).toHaveLength(0);
+
+    // Verify P2's troop transport at star 2 is still safe (unrelated star system)
+    const p2TroopAtP2Star = ships.find(s => s.name === 'P2TroopAtP2Star' && s.owner_id === 2);
+    expect(p2TroopAtP2Star).toBeDefined();
+  });
+});
 
   it('includes ships.own in game state', async () => {
     const res = await app.inject({
