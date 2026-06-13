@@ -11,8 +11,11 @@ const SCHEMA_SQL = readFileSync(
 // Run generateTypes once and share the result across the suite — it spins up
 // a temp SQLite DB so we don't want to repeat the work per test.
 let output: string;
+let tableColumns: Record<string, string[]>;
 beforeAll(async () => {
-  output = await generateTypes(SCHEMA_SQL);
+  const result = await generateTypes(SCHEMA_SQL);
+  output = result.source;
+  tableColumns = result.tableColumns;
 }, 30_000);
 
 describe('generateTypes', () => {
@@ -104,9 +107,9 @@ describe('generateTypes', () => {
   describe('custom emitTables filter', () => {
     it('only emits interfaces for the requested tables', async () => {
       const result = await generateTypes(SCHEMA_SQL, new Set(['stars']));
-      expect(result).toContain('export interface StarsRow {');
-      expect(result).not.toContain('export interface PlanetsRow {');
-      expect(result).not.toContain('export interface PlayersRow {');
+      expect(result.source).toContain('export interface StarsRow {');
+      expect(result.source).not.toContain('export interface PlanetsRow {');
+      expect(result.source).not.toContain('export interface PlayersRow {');
     });
 
     it('handles a minimal inline schema with a single table', async () => {
@@ -119,11 +122,44 @@ describe('generateTypes', () => {
         );
       `;
       const result = await generateTypes(minimalSchema, new Set(['widgets']));
-      expect(result).toContain('export interface WidgetsRow {');
-      expect(result).toContain("'id'");
-      expect(result).toContain("'label'");
-      expect(result).toContain("'weight'");
-      expect(result).toContain("'active'");
+      expect(result.source).toContain('export interface WidgetsRow {');
+      expect(result.source).toContain("'id'");
+      expect(result.source).toContain("'label'");
+      expect(result.source).toContain("'weight'");
+      expect(result.source).toContain("'active'");
+    });
+  });
+
+  describe('TABLE_COLUMNS', () => {
+    it('emits the TABLE_COLUMNS constant in generated output', () => {
+      expect(output).toContain('export const TABLE_COLUMNS:');
+    });
+
+    it('contains column mappings for all emitted tables', () => {
+      for (const table of EMIT_TABLES) {
+        expect(tableColumns).toHaveProperty(table);
+      }
+    });
+
+    it('has correct column count for planets', () => {
+      expect(tableColumns['planets'].length).toBeGreaterThan(20);
+      expect(tableColumns['planets']).toContain('id');
+      expect(tableColumns['planets']).toContain('star_id');
+      expect(tableColumns['planets']).toContain('terraform_progress');
+      expect(tableColumns['planets']).toContain('terraform_count');
+    });
+
+    it('has correct column count for players', () => {
+      expect(tableColumns['players'].length).toBeGreaterThan(30);
+      expect(tableColumns['players']).toContain('surrender_chance');
+      expect(tableColumns['players']).toContain('xeno_friendliness');
+      expect(tableColumns['players']).toContain('troop_regeneration');
+    });
+
+    it('has correct column count for ships', () => {
+      expect(tableColumns['ships'].length).toBe(16);
+      expect(tableColumns['ships']).toContain('is_blockading');
+      expect(tableColumns['ships']).toContain('fleet_id');
     });
   });
 
