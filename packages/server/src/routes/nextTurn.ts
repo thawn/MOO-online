@@ -33,10 +33,17 @@ import {
   TECH_CATEGORIES,
   CATEGORY_CONFIG,
   processTechCompletion,
+  computePlanetTroops,
+  computeFleetTroops,
+  resolveGroundCombat,
+  designHasTroopPods,
+  isPlayerBlockadedAtStar,
+  computeShipAttack,
+  resolveOrphanSurvivors,
 } from '@mooo/shared';
-import type { TechCategory, Ship, CompletedTechInfo } from '@mooo/shared';
+import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
-import type { BattleResult } from '@mooo/shared';
+import type { BattleResult, GroundBattleResult } from '@mooo/shared';
 import { pool } from '../db/connection.js';
 
 export async function nextTurnRoute(app: FastifyInstance) {
@@ -450,7 +457,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // ── 4. Combat: resolve at each location ──────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();
     const playerNames = new Map(players.map((p) => [p.id, p.name]));
-    const allBattles: BattleResult[] = [];
+    const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
     // Build surrender chance map: owner_id → probability from player species stats
     const surrenderChances: Record<number, number> = {};
@@ -507,22 +514,257 @@ export async function nextTurnRoute(app: FastifyInstance) {
       await FleetsRepo.deleteById(fid);
     }
 
+    // Battle results collected in allBattles are persisted after both
+    // space combat and ground combat sections complete.
+
+    // ── 5. Invasion: handle troop pod landings and ground combat ──────────────
+    // Only ships orbiting an enemy planet (location_type === 'planet') can invade.
+    // Ships at star-level must be moved to planet orbit first (via UI or AI).
+    const invasionShips = await ShipsRepo.getAll();
+    const allPlanets = await PlanetsRepo.getAll();
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+    const defeatedPlanetIds = new Map<number, number>();
+
+    // Group planet-orbiting ships by the planet they're at
+    const shipsByPlanet = new Map<number, Array<{ ship: (typeof invasionShips)[0]; designId: number }>>();
+    for (const ship of invasionShips) {
+      if (ship.location_type !== 'planet') continue;
+      const design = allDesignsById.get(ship.design_id);
+      if (!design || !designHasTroopPods(design)) continue;
+      const list = shipsByPlanet.get(ship.location_id) ?? [];
+      list.push({ ship, designId: ship.design_id });
+      shipsByPlanet.set(ship.location_id, list);
+    }
+    for (const [planetId, shipEntries] of shipsByPlanet) {
+      const planet = planetsById.get(planetId);
+      if (!planet || planet.owner_id === null) continue;
+
+      // Group by attacker player
+      const byOwner = new Map<number, Array<{ ship: (typeof invasionShips)[0]; designId: number }>>();
+      for (const entry of shipEntries) {
+        if (entry.ship.owner_id === planet.owner_id) continue;
+        const list = byOwner.get(entry.ship.owner_id) ?? [];
+        list.push(entry);
+        byOwner.set(entry.ship.owner_id, list);
+      }
+
+      for (const [attackerOwnerId, attackerEntries] of byOwner) {
+        if (defeatedPlanetIds.has(planet.id)) break;
+
+        const attackerPlayer = players.find((p) => p.id === attackerOwnerId);
+        const defenderPlayer = players.find((p) => p.id === planet.owner_id);
+        if (!attackerPlayer || !defenderPlayer) continue;
+
+        // Check blockades
+        const enrichedAllShips = invasionShips.map((s) => ({ ...s, design: allDesignsById.get(s.design_id) }));
+        if (isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)) {
+          continue;
+        }
+
+        // Check if defender has armed combat ships at the planet orbit OR at the star system
+        const shipsInStarSystem = invasionShips.filter((s) => {
+          if (s.owner_id !== planet.owner_id) return false;
+          if (s.location_type === 'transit') return false;
+          if (s.location_type === 'planet' && s.location_id !== planet.id) return false;
+          if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
+          return true;
+        });
+        const defenderHasArmedShips = shipsInStarSystem.some((s) => {
+          const d = allDesignsById.get(s.design_id);
+          return d != null && computeShipAttack(d.components, componentConfigs) > 0;
+        });
+        if (defenderHasArmedShips) continue;
+
+        // Compute attacking troop count
+        const attackingShips = attackerEntries.map((e) => ({
+          ...e.ship,
+          design: allDesignsById.get(e.designId),
+        }));
+        const atkPods = computeFleetTroops(attackingShips, componentConfigs);
+        if (atkPods <= 0) continue;
+
+        // Use persisted troops from planet row (may be depleted from prior attacks)
+        const defTroops = planet.troops ?? 0;
+        const attackerTechs = await PlayerTechsRepo.getPlayerTechs(attackerOwnerId);
+        const defenderTechs = await PlayerTechsRepo.getPlayerTechs(defenderPlayer.id);
+        const atkBonuses = computeTechBonuses(allTechs.filter((t) => attackerTechs.includes(t.id)));
+        const defBonuses = computeTechBonuses(allTechs.filter((t) => defenderTechs.includes(t.id)));
+
+        const atkAttack = attackerPlayer.troop_attack * (atkBonuses['troop_attack'] ?? 1);
+        const defAttack = defenderPlayer.troop_attack * (defBonuses['troop_attack'] ?? 1);
+
+        const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense ?? 0);
+
+        const planetStar = starsById.get(planet.star_id);
+        const groundBattle: GroundBattleResult = {
+          battleType: 'ground',
+          planetId: planet.id,
+          planetName: planet.name ?? `Planet ${planet.id}`,
+          starName: planetStar?.name ?? `Star ${planet.star_id}`,
+          attackerOwnerId,
+          defenderOwnerId: planet.owner_id,
+          attackerTroopsSent: atkPods,
+          defenderTroopsInitial: defTroops,
+          planetDefense: planet.defense ?? 0,
+          attackerSurvivors: combatResult.attackerSurvivors,
+          defenderSurvivors: combatResult.defenderSurvivors,
+          attackerWon: combatResult.attackerWon,
+          rounds: combatResult.rounds.map((r) => ({
+            round: r.round,
+            attackerDamageDealt: r.attackerDamageDealt,
+            defenderDamageDealt: r.defenderDamageDealt,
+          })),
+        };
+        allBattles.push(groundBattle);
+
+        if (combatResult.attackerWon) {
+          // Attacker takes the planet — population stays same,
+          // attacking survivors become new defending troops
+          defeatedPlanetIds.set(planet.id, attackerOwnerId);
+
+          await PlanetsRepo.update({
+            ...planet,
+            owner_id: attackerOwnerId,
+            defense: 0,
+            troops: combatResult.attackerSurvivors,
+          });
+          planet.owner_id = attackerOwnerId;
+          planet.defense = 0;
+          planet.troops = combatResult.attackerSurvivors;
+
+          // Destroy all attacking troop transport ships
+          for (const entry of attackerEntries) {
+            await ShipsRepo.deleteById(entry.ship.id);
+          }
+        } else {
+          // Defender wins — repelled
+          // Update defender troops to combat survivors
+          await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
+          planet.troops = combatResult.defenderSurvivors;
+
+          // Destroy all attacking troop transport ships
+          for (const entry of attackerEntries) {
+            await ShipsRepo.deleteById(entry.ship.id);
+          }
+        }
+      }
+    }
+
+    // ── 6. Troop regeneration ──
+    // Regenerate defending troops for all owned planets.
+    // Conquered planets already have troops set from combat survivors.
+    {
+      for (const p of allPlanets) {
+        if (p.owner_id === null) continue;
+        const owner = players.find((pl) => pl.id === p.owner_id);
+        if (!owner) continue;
+
+        const cap = p.population * owner.troop_factor;
+        const currentTroops = p.troops ?? 0;
+        if (currentTroops >= cap) continue;
+
+        const regen = owner.troop_regeneration * p.population;
+        const newTroops = Math.min(cap, currentTroops + regen);
+        await PlanetsRepo.updateColumn(p.id, 'troops', newTroops);
+        p.troops = newTroops;
+      }
+    }
+
+    // ── 7. Post-invasion cleanup: orphaned ships at planet orbit ──
+    // After star-level combat and invasion, any remaining planet-orbiting ships
+    // whose owner has no armed presence at the star system should either
+    // surrender to an armed opponent or be destroyed.
+    {
+      const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
+      const postCombatShips = await ShipsRepo.getAll();
+
+      // Group planet-orbiting ships by star_id
+      const planetOrbitShips = postCombatShips.filter((s) => s.location_type === 'planet');
+      const orbitShipsByStar = new Map<number, Ship[]>();
+      for (const ship of planetOrbitShips) {
+        const planetEntry = allPlanetsById.get(ship.location_id);
+        if (!planetEntry) continue;
+        const existing = orbitShipsByStar.get(planetEntry.star_id) ?? [];
+        existing.push(ship);
+        orbitShipsByStar.set(planetEntry.star_id, existing);
+      }
+
+      for (const [starId, orbitShips] of orbitShipsByStar) {
+        // Determine which owners have armed ships at this star (star-level only)
+        const ownerHasArmedAtStar = new Set<number>();
+        const armedAtStarOpponents: Ship[] = [];
+        for (const s of postCombatShips) {
+          if (s.location_type !== 'star' || s.location_id !== starId) continue;
+          const d = allDesignsById.get(s.design_id);
+          if (d && computeShipAttack(d.components, componentConfigs) > 0) {
+            ownerHasArmedAtStar.add(s.owner_id);
+            armedAtStarOpponents.push({ ...s, design: d });
+          }
+        }
+
+        // Find orphaned ships — those whose owner has no armed presence at the star
+        const orphans: Ship[] = [];
+        for (const ship of orbitShips) {
+          if (!ownerHasArmedAtStar.has(ship.owner_id)) {
+            orphans.push(ship);
+          }
+        }
+        if (orphans.length === 0) continue;
+
+        const enrichedOrphans = orphans.map((s) => ({
+          ...s,
+          design: allDesignsById.get(s.design_id),
+        }));
+
+        const star = stars.find((st) => st.id === starId);
+        const starName = star?.name ?? `Star ${starId}`;
+
+        const { battles, survivors } = resolveOrphanSurvivors(
+          enrichedOrphans, armedAtStarOpponents, componentConfigs,
+          surrenderChances, xenoFriendliness,
+          starName, starId,
+        );
+
+         allBattles.push(...battles);
+
+        // Remove orphaned ships that were destroyed or update surrendered ones
+        const survivorIds = new Set(survivors.map((s) => s.id));
+        for (const orphan of orphans) {
+          if (!survivorIds.has(orphan.id)) {
+            await ShipsRepo.deleteById(orphan.id);
+          } else {
+            const survivorEntry = survivors.find((s) => s.id === orphan.id);
+            if (survivorEntry && (survivorEntry.owner_id !== orphan.owner_id || survivorEntry.hp !== orphan.hp)) {
+              await ShipsRepo.update(survivorEntry);
+            }
+          }
+        }
+
+      }
+    }
+
     // Persist battle results to DB so they survive page reload
+    // (collected during space combat + ground combat sections)
+    const battlesWithRowId: typeof allBattles = [];
     if (allBattles.length > 0) {
       const currentPlayerObj = players.find((p) => p.id === currentPlayer);
       const turnNumber = currentPlayerObj?.turn ?? 1;
       const jsonStr = JSON.stringify;
-      for (const battle of allBattles) {
-        // Insert one row per involved player so each can clear independently
-        await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
-        await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
+      for (let i = 0; i < allBattles.length; i++) {
+        const battle = allBattles[i];
+        const atkId = await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
+        const defId = await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
+        const rowId = battle.attackerOwnerId === currentPlayer ? atkId :
+                      battle.defenderOwnerId === currentPlayer ? defId : null;
+        const enriched = { ...battle, dbRowId: rowId ?? undefined };
+        battlesWithRowId.push(enriched);
       }
     }
 
     // Increment turn counter for all players
     await pool.execute('UPDATE players SET turn = turn + 1');
 
-    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, allBattles);
+    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, battlesWithRowId);
     return reply.send(data);
   });
 }

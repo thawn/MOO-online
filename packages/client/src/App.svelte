@@ -40,8 +40,8 @@ import ResearchModal from './lib/ResearchModal.svelte';
   import ShipDesignModal from './lib/ShipDesignModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
-  import type { PlanetWithStats, Ship, TechCategory, BattleResult, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
+  import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -138,7 +138,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   /** Category to highlight in ResearchModal after waste modal dismiss. */
   let wasteHighlightCat = $state<TechCategory | null>(null);
   /** Currently selected battle for the BattleModal (from $battles). */
-  let selectedBattle = $state<BattleResult | null>(null);
+  let selectedBattle = $state<BattleReport | null>(null);
   /** Track last seen battle count to detect new battles. */
   let _lastBattlesLength = $state(0);
 
@@ -148,6 +148,26 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       selectedBattle = $battles[0];
     }
   });
+
+  async function closeBattle() {
+    if (!selectedBattle) return;
+    if (selectedBattle.dbRowId) {
+      try {
+        await api.clearBattle($currentPlayerId, selectedBattle.dbRowId);
+      } catch { /* ignore DB errors — still remove locally */ }
+    }
+    // Match by content rather than reference — store updates can replace objects
+    const idx = $battles.findIndex((b) =>
+      b.star_id === selectedBattle.star_id
+      && b.attackerOwnerId === selectedBattle.attackerOwnerId
+      && b.defenderOwnerId === selectedBattle.defenderOwnerId
+    );
+    if (idx !== -1) {
+      const newBattles = $battles.filter((_, i) => i !== idx);
+      gameStore.updateBattles(newBattles);
+      selectedBattle = newBattles.length > 0 ? newBattles[0] : null;
+    }
+  }
   /** Ship the user wants to use for interception. */
   let interceptingShipId = $state<number | null>(null);
   /** Target enemy ship to intercept. */
@@ -244,7 +264,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       exploredPlanetsCount: $exploredPlanets.length,
       starPlanetsCount: starPlanets.length,
       ownedPlanetStarIds: $ownedPlanets.map((p) => p.star_id),
+      battlesCount: $battles.length,
     });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__debugBattles = () => $battles;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__closeBattle = () => closeBattle();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__gameStore = gameStore;
     loading = true;
     try {
       await gameStore.load($currentPlayerId);
@@ -345,6 +372,33 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       try {
         localStorage.removeItem(sidebarScrollKeyPrefix + selectedStar);
       } catch { /* ignore */ }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleCombatArena() {
+    loading = true;
+    error = '';
+    try {
+      const players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS)));
+      settingsNumPlayers = players;
+      ensureSpeciesSelections($gameConfig.species, players);
+      const speciesNames = selectedSpecies.slice(0, players);
+      await gameStore.newGalaxy(
+        1,
+        players,
+        $currentPlayerId,
+        speciesNames.length > 0 ? speciesNames : undefined,
+        'average',
+        1,
+        'combat_arena',
+      );
+      selectedStar = null;
+      selectedPlanetId = null;
+      settingsOpen = false;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -831,6 +885,86 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
+   /** Troop pod ships at the selected star owned by the current player. */
+  const troopPodShipsAtStar = $derived((() => {
+    if (selectedStar === null) return [];
+    const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+    const designIds = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
+    return $ownShips.filter((s) => {
+      if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
+      const shipStarId = s.location_type === 'planet'
+        ? planetsById.get(s.location_id)?.star_id ?? null
+        : s.location_id;
+      if (shipStarId !== selectedStar) return false;
+      const design = designIds.get(s.design_id);
+      return !!design && designHasTroopPods(design);
+    });
+  })());
+
+  /** Troop ships already orbiting the currently selected planet. */
+  const troopPodShipsOnSelectedPlanet = $derived((() => {
+    if (selectedPlanet === null || troopPodShipsAtStar.length === 0) return [];
+    return troopPodShipsAtStar.filter((s) => s.location_type === 'planet' && s.location_id === selectedPlanet.id);
+  })());
+
+  /** Troop ships at the star but not yet orbiting the selected planet. */
+  const troopPodShipsNotOnSelectedPlanet = $derived((() => {
+    if (selectedPlanet === null) return [];
+    return troopPodShipsAtStar.filter((s) => s.location_type !== 'planet' || s.location_id !== selectedPlanet.id);
+  })());
+
+  /** Total troop count across all troop pod ships at the selected star. */
+  const selectedStarTroopCount = $derived(
+    computeFleetTroops(troopPodShipsAtStar, $gameConfig.shipComponents)
+  );
+
+  /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */
+  const enemyCombatPlanetIds = $derived(new Set<number>(
+    (() => {
+      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+      const result = new Set<number>();
+      for (const s of $detectedShips) {
+        if (s.location_type === 'transit' || !s.design) continue;
+        if (computeShipAttack(s.design.components, $gameConfig.shipComponents) <= 0) continue;
+        if (s.location_type === 'planet') {
+          result.add(s.location_id);
+        } else if (s.location_type === 'star') {
+          // Block invasion for all planets in this star system
+          for (const p of allPlanets) {
+            if (p.star_id === s.location_id) result.add(p.id);
+          }
+        }
+      }
+      return result;
+    })()
+  ));
+
+  let invadeCounts = $state<Record<number, number>>({});
+
+  const computedSelectedTroopCount = (planetId: number): number => {
+    const count = invadeCounts[planetId] ?? 1;
+    const available = troopPodShipsNotOnSelectedPlanet;
+    const selected = available.slice(0, count);
+    return computeFleetTroops(selected, $gameConfig.shipComponents);
+  };
+
+  /** Send selected troop pod ships to orbit the target enemy planet. */
+  async function handleLandTroops(targetPlanetId: number) {
+    const count = invadeCounts[targetPlanetId] ?? 1;
+    loading = true;
+    error = '';
+    try {
+      const shipIds = troopPodShipsNotOnSelectedPlanet.slice(0, count).map((s) => s.id);
+      await api.landTroops({ currentPlayer: $currentPlayerId, ship_ids: shipIds, dest_planet_id: targetPlanetId });
+      await gameStore.load($currentPlayerId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
   /** Live research output incorporating local slider overrides */
   const liveResearchPerTurn = $derived(
     (() => {
@@ -1156,13 +1290,56 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                         {:else if colonyShipAtStar !== null && !isColonizable && selectedPlanet?.id === p.id}
                           <p class="unowned-label">Cannot colonize {p.environment} world</p>
                         {/if}
-                      {:else}
-                        {@const owner = $opponents.find((o) => o.id === p.owner_id)}
-                        <p class="unowned-label">
-                          <span class="owner-dot" style="background: {pOwnerColor}"></span>
-                          {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
-                        </p>
-                      {/if}
+                {:else}
+                         {@const owner = $opponents.find((o) => o.id === p.owner_id)}
+                         <p class="unowned-label">
+                           <span class="owner-dot" style="background: {pOwnerColor}"></span>
+                           {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
+                         </p>
+                           {#if troopPodShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id) && selectedPlanet?.id === p.id}
+                             <div class="invasion-row">
+                              <div class="invasion-stats">
+                                <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
+                                  {computedSelectedTroopCount(p.id).toFixed(1)} attacking
+                                </span>
+                                <span class="mini-stat inv-def" title="Defender's defending troops">
+                                  vs {(p.troops ?? 0).toFixed(1)} defending
+                                </span>
+                              </div>
+                              <div class="land-inline-row">
+                                <input
+                                  type="number"
+                                  class="land-count-input"
+                                  min="1"
+                                  max={troopPodShipsNotOnSelectedPlanet.length}
+                                  value={invadeCounts[p.id] ?? 1}
+                                  onclick={(e) => e.stopPropagation()}
+                                  oninput={(e) => {
+                                    const v = Math.min(
+                                      troopPodShipsNotOnSelectedPlanet.length,
+                                      Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
+                                    );
+                                    invadeCounts = { ...invadeCounts, [p.id]: v };
+                                  }}
+                                  title={`Pods to land`}
+                                />
+                                <span class="land-count-label">pod{(invadeCounts[p.id] ?? 1) > 1 ? 's' : ''}</span>
+                                <button
+                                  class="primary invade-btn"
+                                  onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
+                                  title="Send selected troop pods to orbit this planet for invasion next turn"
+                                >
+                                  Invade
+                                </button>
+                              </div>
+                              {#if troopPodShipsOnSelectedPlanet.length > 0}
+                                <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
+                                  {troopPodShipsOnSelectedPlanet.length} pod{(troopPodShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
+                                </span>
+                              {/if}
+                            </div>
+                          {/if}
+                       {/if}
                     </div>
                   {/if}
                 {/if}
@@ -1293,6 +1470,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <div class="modal-actions">
           <button onclick={triggerReplayLoad} disabled={loading}>Load Replay</button>
           <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
+          <button onclick={handleCombatArena} disabled={loading} title="Single-star combat arena with pre-loaded combat and troop fleets">Combat Arena</button>
           <button class="primary" onclick={handleNewGalaxy} disabled={loading}>Create Galaxy</button>
         </div>
       </div>
@@ -1407,20 +1585,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   {/if}
 
   {#if planetsOpen && $currentPlayerData}
-    <PlanetsModal
-      planets={[...$ownedPlanets, ...$exploredPlanets]}
-      currentPlayerId={$currentPlayerId}
-      currentPlayerData={$currentPlayerData}
-      planetSpecials={$gameConfig.planetSpecials}
-      planetEnvironments={$gameConfig.planetEnvironments}
-      planetSizes={$gameConfig.planetSizes}
-      techBonuses={$gameConfig.techBonuses}
-      playerColors={playerColors}
-      shipDesigns={$gameConfig.shipDesigns}
-      shipComponents={$gameConfig.shipComponents}
-      ownShips={$ownShips}
-      opponents={$opponents}
-      onClose={() => planetsOpen = false}
+     <PlanetsModal
+       planets={[...$ownedPlanets, ...$exploredPlanets]}
+       currentPlayerId={$currentPlayerId}
+       currentPlayerData={$currentPlayerData}
+       planetSpecials={$gameConfig.planetSpecials}
+       planetEnvironments={$gameConfig.planetEnvironments}
+       planetSizes={$gameConfig.planetSizes}
+       techBonuses={$gameConfig.techBonuses}
+       playerColors={playerColors}
+       shipDesigns={$gameConfig.shipDesigns}
+       shipComponents={$gameConfig.shipComponents}
+       ownShips={$ownShips}
+       detectedShips={$detectedShips}
+       opponents={$opponents}
+       onClose={() => planetsOpen = false}
       onSelectPlanet={(p: PlanetWithStats) => {
         handleSelectStar(p.star_id); handleSelectPlanet(p);
       }}
@@ -1481,11 +1660,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <BattleModal
       battle={selectedBattle}
       playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
-      onclose={async () => {
-        selectedBattle = null;
-        await api.clearBattles($currentPlayerId);
-        await gameStore.load($currentPlayerId);
-      }}
+      onclose={closeBattle}
     />
   {/if}
 
@@ -2262,5 +2437,49 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       opacity: 1;
       transform: translateY(0);
     }
+  }
+
+  .invasion-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid #0a0e14;
+  }
+
+  .invasion-stats {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .inv-troops {
+    color: #58a6ff !important;
+  }
+
+  .inv-def {
+    color: #f85149 !important;
+  }
+
+  .invade-btn {
+    padding: 0.25rem 0.6rem;
+    background: #da3633;
+    border: 1px solid #da3633;
+    color: #ffffff;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.75rem;
+  }
+
+  .invade-btn:hover {
+    background: #f85149;
+  }
+
+  .inv-ready {
+    font-size: 0.7rem;
+    color: #d29922;
+    font-style: italic;
   }
 </style>

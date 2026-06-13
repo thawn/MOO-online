@@ -32,6 +32,7 @@ export interface PlanetsRow {
   'star_id': number;
   'terraform_count': number | null;
   'terraform_progress': number | null;
+  'troops': number | null;
 }
 export interface PlayerResearchAllocationRow {
   'current_defense_tech_id': number | null;
@@ -85,6 +86,9 @@ export interface PlayersRow {
   'species': string | null;
   'surrender_chance': number;
   'terraform_level': number;
+  'troop_attack': number;
+  'troop_factor': number;
+  'troop_regeneration': number;
   'turn': number;
   'waste': number;
   'waste_cost': number;
@@ -163,6 +167,9 @@ export interface SpeciesRow {
   'research_per_capita': number;
   'ship_detection_range': number;
   'surrender_chance': number;
+  'troop_attack': number;
+  'troop_factor': number;
+  'troop_regeneration': number;
   'waste': number;
   'waste_cost': number;
   'xeno_friendliness': number;

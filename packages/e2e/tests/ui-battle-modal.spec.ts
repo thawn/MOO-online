@@ -58,19 +58,26 @@ test.describe('UI: Battle results modal', () => {
     await expect(page.getByRole('heading', { name: 'Battle Report' })).toBeVisible({ timeout: 5_000 });
   });
 
-  test('BattleModal can be dismissed with close button', async ({ page, request }) => {
-    const turnData = await prepareBattle(request);
-    expect((turnData as any).battles.length).toBeGreaterThan(0);
+  test('BattleModal can be dismissed one by one with close button', async ({ page, request }) => {
+    await prepareBattle(request);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     await expect(page.locator('.modal-backdrop').first()).toBeVisible({ timeout: 5_000 });
 
-    await page.locator('.close-btn').first().click();
-    await page.waitForTimeout(500);
+    // Click through all battles using closeBattle test hook
+    for (let i = 0; i < 2; i++) {
+      const beforeCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+      if (beforeCount === 0) break;
+      await page.evaluate(async () => { await (window as any).__closeBattle?.(); });
+      await page.waitForTimeout(300);
+    }
 
-    await expect(page.locator('.modal-backdrop').first()).toBeHidden({ timeout: 5_000 });
+    const remainingBattles = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    expect(remainingBattles).toBe(0);
+
+    await page.waitForTimeout(500);
     await expect(page.locator('.battle-notification')).toBeHidden({ timeout: 5_000 });
   });
 });

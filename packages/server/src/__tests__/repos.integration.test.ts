@@ -105,8 +105,8 @@ describe('PlanetsRepo', () => {
   it('insertMany inserts planets', async () => {
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
-    ]);
+         special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
+     ]);
     const all = await PlanetsRepo.getAll();
     expect(all).toHaveLength(1);
     expect(all[0].name).toBe('Sol b');
@@ -116,10 +116,10 @@ describe('PlanetsRepo', () => {
   it('getByOwner returns only owned planets', async () => {
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20 },
-      { star_id: starId, name: 'Sol c', environment: 'barren', size: 'small',
-        special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0 },
-    ]);
+         special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
+       { star_id: starId, name: 'Sol c', environment: 'barren', size: 'small',
+         special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0, troops: 0 },
+     ]);
     const owned = await PlanetsRepo.getByOwner(1);
     expect(owned).toHaveLength(1);
     expect(owned[0].name).toBe('Sol b');
@@ -128,10 +128,10 @@ describe('PlanetsRepo', () => {
   it('getNotOwnedBy returns unowned and other-player planets', async () => {
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20 },
-      { star_id: starId, name: 'Sol c', environment: 'barren', size: 'small',
-        special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0 },
-    ]);
+         special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
+       { star_id: starId, name: 'Sol c', environment: 'barren', size: 'small',
+         special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0, troops: 0 },
+     ]);
     const explored = await PlanetsRepo.getNotOwnedBy(1);
     expect(explored).toHaveLength(1);
     expect(explored[0].name).toBe('Sol c');
@@ -140,8 +140,8 @@ describe('PlanetsRepo', () => {
   it('getByStarId returns only planets for that star', async () => {
     const [star2] = await StarsRepo.insertMany([{ type: 'red', name: 'Proxima', x: 0.1, y: 0.9 }]);
     await PlanetsRepo.insertMany([
-      { star_id: starId,   name: 'Sol b',     environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
-      { star_id: star2.id, name: 'Proxima b', environment: 'barren', size: 'small',  special: 'none', max_pop: 4,   owner_id: null, population: 0, industry: 0 },
+       { star_id: starId,   name: 'Sol b',     environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
+       { star_id: star2.id, name: 'Proxima b', environment: 'barren', size: 'small',  special: 'none', max_pop: 4,   owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
     const planets = await PlanetsRepo.getByStarId(starId);
     expect(planets).toHaveLength(1);
@@ -151,7 +151,7 @@ describe('PlanetsRepo', () => {
   it('deleteAll removes all planets', async () => {
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
+        special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
     await PlanetsRepo.deleteAll();
     expect(await PlanetsRepo.getAll()).toHaveLength(0);
@@ -160,7 +160,7 @@ describe('PlanetsRepo', () => {
   it('update persists changed fields', async () => {
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20 },
+        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
     ]);
     const [planet] = await PlanetsRepo.getAll();
     const updated = { ...planet, population: 7.5, industry: 55, pollution: 3 };
@@ -175,10 +175,10 @@ describe('PlanetsRepo', () => {
   it('updateMany persists changes for multiple planets atomically', async () => {
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20 },
-      { star_id: starId, name: 'Sol c', environment: 'arid', size: 'large',
-        special: 'none', max_pop: 10.8, owner_id: 1, population: 3, industry: 30 },
-    ]);
+        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
+       { star_id: starId, name: 'Sol c', environment: 'arid', size: 'large',
+        special: 'none', max_pop: 10.8, owner_id: 1, population: 3, industry: 30, troops: 0 },
+     ]);
     const all = await PlanetsRepo.getAll();
     const updates = all.map((p) => ({ ...p, pollution: p.id * 2 }));
     await PlanetsRepo.updateMany(updates);
@@ -191,7 +191,7 @@ describe('PlanetsRepo', () => {
   it('updateColumn changes a single field', async () => {
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
+        special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
     const [p] = await PlanetsRepo.getAll();
     await PlanetsRepo.updateColumn(p.id, 'industryResources', 75);
@@ -224,7 +224,7 @@ describe('PlanetsRepo', () => {
     // Insert a plain planet, then promote it
     await PlanetsRepo.insertMany([
       { star_id: starId, name: 'Sol b', environment: 'barren', size: 'small',
-        special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0 },
+        special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
     const [p] = await PlanetsRepo.getAll();
 

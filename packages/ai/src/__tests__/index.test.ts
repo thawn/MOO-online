@@ -40,6 +40,9 @@ const BASE_PLAYER: Player = {
   surrender_chance: 0,
   xeno_friendliness: 0,
   turn: 0,
+  troop_attack: 1.0,
+  troop_factor: 0.5,
+  troop_regeneration: 0.1,
 };
 
 const DEFAULT_SPECIALS = [
@@ -67,6 +70,7 @@ function makePlanet(overrides: Partial<Planet> = {}): Planet {
     industry: 50,
     population: 5,
     defense: 0,
+    troops: 0,
     pollution: 0,
     focus: 'industryResources',
     lockedSliders: '',
@@ -206,9 +210,9 @@ describe('getResearchActions', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
-        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
         researchedTechIds: [],
         visibleTechs,
         completedTechs: [],

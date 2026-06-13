@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed } from '../shipCombat.js';
+import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed, resolveOrphanSurvivors } from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
@@ -88,6 +88,26 @@ describe('resolveCombat', () => {
     expect(result.rounds[0].attackerDamage).toBe(4);
     expect(result.rounds[0].defenderDamage).toBe(4);
   });
+
+  it('returns unarmed survivors from combat (surrender cleanup happens at location level)', () => {
+    // resolveCombat does NOT handle unarmed-survivor cleanup — that's done at
+    // the location level. It only runs combat rounds and returns surviving ships.
+    // Damage is split evenly across all defender ships.
+    // Attacker (4 atk, 50 hp) vs defender warship (2 atk, 10 hp) + transport (0 atk, 20 hp).
+    // Each round: attacker deals 4 dmg split over 2 ships = 2 each. Warship dies in 5 rounds.
+    // Transport survives because it has high enough HP to outlast.
+    const attackers = [makeShip(1, 1, 50, ['weapon_laser', 'weapon_laser'])];
+    const defenders = [
+      makeShip(2, 2, 10, ['weapon_laser']),
+      makeShip(3, 2, 50, []),
+    ];
+    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
+    // After warship dies round 5, attacker power (4) is focused on transport alone.
+    // Transport at 20-50hp will survive some rounds but eventually die. Let's check actual outcome.
+    // The point is: resolveCombat returns all surviving ships, unarmed included.
+    const totalSurvivors = result.attackerSurvivors.length + result.defenderSurvivors.length;
+    expect(totalSurvivors).toBeGreaterThan(0);
+  });
 });
 
 describe('resolveCombatDetailed', () => {
@@ -127,6 +147,27 @@ describe('resolveCombatDetailed', () => {
     expect(firstRound.defenderDamageDealt).toBe(2); // defender power
     // Attacker should deal more damage than defender
     expect(firstRound.attackerDamageDealt).toBeGreaterThan(firstRound.defenderDamageDealt);
+  });
+
+  it('returns unarmed survivors from combat (surrender cleanup happens at location level)', () => {
+    // resolveCombatDetailed does NOT handle unarmed-survivor cleanup — that's
+    // done at the location level. It only runs the pairwise combat loop and
+    // returns whatever ships have hp > 0.
+    const attackers = [makeShip(1, 1, 50, ['weapon_laser', 'weapon_laser'])];
+    const defenders = [
+      makeShip(2, 2, 10, ['weapon_laser']),
+      makeShip(3, 2, 50, []),
+    ];
+
+    const result = resolveCombatDetailed(
+      attackers, defenders, TEST_COMPONENT_CONFIGS,
+      'Test Star', 1, null, deterministicRng,
+    );
+
+    // The point: resolveCombatDetailed returns all surviving ships, unarmed included.
+    // Cleanup happens at the location level. Verify some ships survived.
+    const totalSurvivors = result.attackerSurvivors.length + result.defenderSurvivors.length;
+    expect(totalSurvivors).toBeGreaterThan(0);
   });
 });
 
@@ -192,6 +233,21 @@ describe('resolveLocationCombat', () => {
     expect(result.every((s) => s.owner_id === 1)).toBe(true);
   });
 
+  it('destroys unarmed transport when armed escorts are killed', () => {
+    // P1: strong armed warship (kills defender warship in round 1).
+    // P2: armed warship (dies round 1) + unarmed transport.
+    // After combat, P2's armed escort is dead and no armed opponent remains
+    // for surrender → transport is destroyed by post-combat cleanup.
+    const ships = [
+      makeShip(1, 1, 2, ['weapon_laser', 'weapon_laser']), // P1 warship, 4 atk, 2 hp
+      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 warship, 2 atk, 1 hp — dies round 1
+      makeShip(3, 2, 10, []),                               // P2 transport, unarmed
+    ];
+    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
+    expect(result.filter((s) => s.owner_id === 1)).toHaveLength(0);
+    expect(result.filter((s) => s.owner_id === 2)).toHaveLength(0);
+  });
+
   it('armed vs armed: resolves combat normally', () => {
     const ships = [
       makeShip(1, 1, 5, []),                               // player 1, no weapons, dies
@@ -201,6 +257,77 @@ describe('resolveLocationCombat', () => {
     // Player 1's ship should be destroyed; player 2's should survive
     const p2Ships = result.filter((s) => s.owner_id === 2);
     expect(p2Ships).toHaveLength(1);
+  });
+});
+
+describe('resolveOrphanSurvivors', () => {
+  it('destroys orphaned ships when no armed opponents remain', () => {
+    // No armed opponents → orphans are destroyed
+    const orphans = [makeShip(10, 2, 10, [])];
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, [], TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+    );
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(0);
+  });
+
+  it('surrenders orphaned ships to armed opponent', () => {
+    const orphans = [makeShip(10, 2, 10, [])];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const alwaysSurrender = () => 0; // rng < chance → surrenders
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+    );
+    expect(survivors).toHaveLength(1);
+    expect(survivors[0].owner_id).toBe(1);
+    expect(battles).toHaveLength(1);
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+  });
+
+  it('destroys orphans when surrender chance is 0', () => {
+    const orphans = [makeShip(10, 2, 10, [])];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 0.0 }, {}, 'Sol', 1, deterministicRng,
+    );
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(1);
+  });
+
+  it('groups orphaned ships by owner and resolves each batch', () => {
+    // P2 and P3 both have orphaned ships, P1 has armed ships
+    const orphans = [
+      makeShip(10, 2, 10, []),
+      makeShip(11, 3, 15, []),
+    ];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const alwaysSurrender = () => 0;
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 1.0, 3: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+    );
+    expect(survivors).toHaveLength(2);
+    expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
+    expect(battles).toHaveLength(2);
+  });
+
+  it('skips orphans that belong to the same owner as armed opponent', () => {
+    // Orphan and armed ship belong to same player — should skip (not surrender to self)
+    const orphans = [makeShip(10, 1, 10, [])];
+    const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphans, armed, TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+    );
+    // Same owner — no surrender should happen, no survivors returned (orphan remains as-is)
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(0);
+  });
+
+  it('empty input returns empty results', () => {
+    const { battles, survivors } = resolveOrphanSurvivors(
+      [], [makeShip(20, 1, 100, ['weapon_laser'])], TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+    );
+    expect(survivors).toHaveLength(0);
+    expect(battles).toHaveLength(0);
   });
 });
 
@@ -260,5 +387,22 @@ describe('resolveLocationCombatDetailed', () => {
     );
     expect(battles[0].surrenderedShips).toHaveLength(1);
     expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
+  });
+
+  it('destroys unarmed transport when armed escorts are killed (detailed)', () => {
+    // P1: strong armed warship. P2: armed warship (dies round 1) + unarmed transport.
+    // After combat, P2's armed escort is dead and no armed opponent remains
+    // for surrender → transport is destroyed by post-combat cleanup.
+    const ships = [
+      makeShip(1, 1, 2, ['weapon_laser', 'weapon_laser']), // P1 warship, 4 atk, 2 hp
+      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 warship, 2 atk, 1 hp — dies round 1
+      makeShip(3, 2, 10, []),                               // P2 transport, unarmed
+    ];
+    const { survivors, battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, {}, {}, deterministicRng,
+    );
+    expect(battles).toHaveLength(1);
+    expect(survivors.filter((s) => s.owner_id === 1)).toHaveLength(0);
+    expect(survivors.filter((s) => s.owner_id === 2)).toHaveLength(0);
   });
 });

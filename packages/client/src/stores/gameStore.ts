@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot, BattleResult, Fleet } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot, BattleReport, Fleet } from '@mooo/shared';
 import { groupShipsByFleet } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
@@ -80,7 +80,7 @@ function hasPendingInput(pending: PendingUserInput): boolean {
 // ---- Core game state store ----
 
 function createGameStore() {
-  const { subscribe, set } = writable<GameStateResponse | null>(null);
+  const { subscribe, set, update } = writable<GameStateResponse | null>(null);
 
   return {
     subscribe,
@@ -105,17 +105,18 @@ function createGameStore() {
      * @param speciesNames - Optional species selection per player slot.
      * @returns Promise that resolves when store and persisted player id are updated.
      */
-    async newGalaxy(
-      numStars: number,
-      numPlayers: number,
-      currentPlayer: number,
-      speciesNames?: string[],
-      galaxyAge?: string,
-      avgPlanetsPerStar?: number,
-    ) {
-      clearPendingInput();
-      clearSelectedPlanets();
-      const data = await api.newGalaxy(numStars, numPlayers, currentPlayer, speciesNames, galaxyAge, avgPlanetsPerStar);
+     async newGalaxy(
+       numStars: number,
+       numPlayers: number,
+       currentPlayer: number,
+       speciesNames?: string[],
+       galaxyAge?: string,
+       avgPlanetsPerStar?: number,
+       mode?: string,
+     ) {
+       clearPendingInput();
+       clearSelectedPlanets();
+       const data = await api.newGalaxy(numStars, numPlayers, currentPlayer, speciesNames, galaxyAge, avgPlanetsPerStar, mode);
       const playerId = Number(Object.keys(data.players.player)[0]);
       if (!isNaN(playerId)) {
         currentPlayerId.set(playerId);
@@ -154,6 +155,19 @@ function createGameStore() {
       await api.importGame(snapshot);
       const data = await api.getPlayerGameData(currentPlayerId);
       set(data);
+    },
+
+    /**
+     * Replace the battles array in the current game state.
+     * Used for one-by-one battle dismissal without a full reload.
+     *
+     * @param battles - New battles array.
+     */
+    updateBattles(battles: BattleReport[]) {
+      update((s) => s ? { ...s, battles } : null);
+    },
+    rawSet(value: GameStateResponse | null) {
+      set(value);
     },
   };
 }
@@ -208,7 +222,7 @@ const emptyResearch: ApiResearchState = {
 export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
 
 /** Ephemeral battle results from the last turn. Auto-removed after game refresh. */
-export const battles = derived(gameStore, ($g): BattleResult[] => $g?.battles ?? []);
+export const battles = derived(gameStore, ($g): BattleReport[] => $g?.battles ?? []);
 
 /** Ephemeral toast notifications for completed techs. One entry per completedTechs, auto-removed after game refresh. */
 interface Toast {

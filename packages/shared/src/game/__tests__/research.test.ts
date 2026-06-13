@@ -42,6 +42,7 @@ const basePlayer: Player = {
   detection_range: 0.05, ship_detection_range: 0.01, ftl_speed: 0.01,
   max_ship_range: 0.1, empire_focus: 'shipResources',
   colonizable_env: ['terran'], terraform_level: 0, research_points: 0, colony_multiplier: 1, turn: 0, surrender_chance: 0.2, xeno_friendliness: 1.0,
+  troop_factor: 0.5, troop_attack: 1.0, troop_regeneration: 0.1,
 };
 
 describe('arePrerequisitesMet', () => {
@@ -232,10 +233,10 @@ describe('applyResearchAllocationChange', () => {
     );
     expect(result.industry).toBe(80);
     // delta = -60 / 4 others = -15 each → 20-15 = 5
-    expect(result.research).toBe(5);
-    expect(result.defense).toBe(5);
-    expect(result.planetology).toBe(5);
-    expect(result.propulsion).toBe(5);
+    expect(result.research).toBeCloseTo(5);
+    expect(result.defense).toBeCloseTo(5);
+    expect(result.planetology).toBeCloseTo(5);
+    expect(result.propulsion).toBeCloseTo(5);
   });
 
   it('respects locked categories', () => {
@@ -250,12 +251,13 @@ describe('applyResearchAllocationChange', () => {
       'industry',
       new Set(['defense']),
     );
+    // With 5 categories: focus=industry goes to 80, delta=-60, locked=defense(20),
+    // 3 others absorb delta equally: each decreases by 60/3=20, so all go to 0
     expect(result.industry).toBeCloseTo(80);
     expect(result.defense).toBe(20); // locked, unchanged
-    // remaining = 0 / 3 others, each decreases by 20 to 0
-    expect(result.research).toBeCloseTo(0, 0);
-    expect(result.planetology).toBeCloseTo(0, 0);
-    expect(result.propulsion).toBeCloseTo(0, 0);
+    expect(result.research).toBeCloseTo(0);
+    expect(result.planetology).toBeCloseTo(0);
+    expect(result.propulsion).toBeCloseTo(0);
   });
 
   it('preserves focus and lockedCategories fields', () => {
@@ -274,21 +276,21 @@ describe('applyResearchAllocationChange', () => {
 describe('transferResearchFocus', () => {
   it('transfers old focus value to new focus', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 50, research: 30, defense: 10, planetology: 5, propulsion: 5,
+      industry: 50, research: 20, defense: 10, planetology: 10, propulsion: 10,
       focus: 'industry', lockedCategories: '',
     };
     const result = transferResearchFocus(alloc, 'industry', 'research');
     expect(result.industry).toBe(0);
-    expect(result.research).toBe(80);
+    expect(result.research).toBe(70);
     expect(result.defense).toBe(10);
-    expect(result.planetology).toBe(5);
-    expect(result.propulsion).toBe(5);
+    expect(result.planetology).toBe(10);
+    expect(result.propulsion).toBe(10);
     expect(result.focus).toBe('industry');
   });
 
   it('is a no-op when old and new focus are the same', () => {
     const alloc: PlayerResearchAllocation = {
-      industry: 50, research: 30, defense: 10, planetology: 5, propulsion: 5,
+      industry: 50, research: 20, defense: 10, planetology: 10, propulsion: 10,
       focus: 'industry', lockedCategories: '',
     };
     const result = transferResearchFocus(alloc, 'industry', 'industry');

@@ -16,7 +16,10 @@ export async function gameDataRoute(app: FastifyInstance) {
     }
 
     const battleRows = await BattleResultsRepo.getForPlayer(currentPlayer);
-    const battles = battleRows.map((row) => JSON.parse(row.json_blob));
+    const battles = battleRows.map((row) => ({
+      ...JSON.parse(row.json_blob),
+      dbRowId: row.id,
+    }));
     const data = await buildGameStateResponse(currentPlayer, [], battles);
     return reply.send(data);
   });

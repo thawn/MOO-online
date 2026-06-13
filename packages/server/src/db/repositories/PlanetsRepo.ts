@@ -10,10 +10,10 @@ export const PlanetsRepo = {
   async getAll(): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus, lockedSliders,
-              shipResources, defenseResources, industryResources, ecoResources, researchResources,
-              terraform_progress, terraform_count
-       FROM planets`,
+               industry, population, defense, troops, pollution, focus, lockedSliders,
+               shipResources, defenseResources, industryResources, ecoResources, researchResources,
+               terraform_progress, terraform_count
+        FROM planets`,
     );
     return rows as Planet[];
   },
@@ -21,10 +21,10 @@ export const PlanetsRepo = {
   async getByOwner(owner_id: number): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus, lockedSliders,
-              shipResources, defenseResources, industryResources, ecoResources, researchResources,
-              terraform_progress, terraform_count
-       FROM planets WHERE owner_id = ?`,
+               industry, population, defense, troops, pollution, focus, lockedSliders,
+               shipResources, defenseResources, industryResources, ecoResources, researchResources,
+               terraform_progress, terraform_count
+        FROM planets WHERE owner_id = ?`,
       [owner_id],
     );
     return rows as Planet[];
@@ -33,10 +33,10 @@ export const PlanetsRepo = {
   async getNotOwnedBy(owner_id: number): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus, lockedSliders,
-              shipResources, defenseResources, industryResources, ecoResources, researchResources,
-              terraform_progress, terraform_count
-       FROM planets WHERE owner_id != ? OR owner_id IS NULL`,
+               industry, population, defense, troops, pollution, focus, lockedSliders,
+               shipResources, defenseResources, industryResources, ecoResources, researchResources,
+               terraform_progress, terraform_count
+        FROM planets WHERE owner_id != ? OR owner_id IS NULL`,
       [owner_id],
     );
     return rows as Planet[];
@@ -45,10 +45,10 @@ export const PlanetsRepo = {
   async getByStarId(star_id: number): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus, lockedSliders,
-              shipResources, defenseResources, industryResources, ecoResources, researchResources,
-              terraform_progress, terraform_count
-       FROM planets WHERE star_id = ?`,
+               industry, population, defense, troops, pollution, focus, lockedSliders,
+               shipResources, defenseResources, industryResources, ecoResources, researchResources,
+               terraform_progress, terraform_count
+        FROM planets WHERE star_id = ?`,
       [star_id],
     );
     return rows as Planet[];
@@ -57,10 +57,10 @@ export const PlanetsRepo = {
   async getById(id: number): Promise<Planet | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-              industry, population, defense, pollution, focus, lockedSliders,
-              shipResources, defenseResources, industryResources, ecoResources, researchResources,
-              terraform_progress, terraform_count
-       FROM planets WHERE id = ?`,
+               industry, population, defense, troops, pollution, focus, lockedSliders,
+               shipResources, defenseResources, industryResources, ecoResources, researchResources,
+               terraform_progress, terraform_count
+        FROM planets WHERE id = ?`,
       [id],
     );
     return (rows[0] as Planet | undefined) ?? null;
@@ -82,7 +82,7 @@ export const PlanetsRepo = {
       );
       const [rows] = await pool.execute<RowDataPacket[]>(
         `SELECT id, star_id, name, environment, size, special, max_pop, owner_id,
-                industry, population, defense, pollution, focus, lockedSliders,
+                industry, population, defense, troops, pollution, focus, lockedSliders,
                 shipResources, defenseResources, industryResources, ecoResources, researchResources,
                 terraform_progress, terraform_count
          FROM planets WHERE id = ?`,
@@ -97,13 +97,13 @@ export const PlanetsRepo = {
     const [result] = await pool.execute<ResultSetHeader>(
       `UPDATE planets SET
         name=?, environment=?, size=?, special=?, max_pop=?,
-        owner_id=?, industry=?, population=?, defense=?, pollution=?,
+        owner_id=?, industry=?, population=?, defense=?, troops=?, pollution=?,
         focus=?, lockedSliders=?, shipResources=?, defenseResources=?, industryResources=?,
         ecoResources=?, researchResources=?, terraform_progress=?, terraform_count=?
        WHERE id=?`,
       [
         planet.name, planet.environment, planet.size, planet.special, planet.max_pop,
-        planet.owner_id, planet.industry, planet.population, planet.defense, planet.pollution,
+        planet.owner_id, planet.industry, planet.population, planet.defense, planet.troops, planet.pollution,
         planet.focus, planet.lockedSliders, planet.shipResources, planet.defenseResources, planet.industryResources,
         planet.ecoResources, planet.researchResources, planet.terraform_progress, planet.terraform_count,
         planet.id,
@@ -120,13 +120,13 @@ export const PlanetsRepo = {
         await conn.execute(
           `UPDATE planets SET
             name=?, environment=?, size=?, special=?, max_pop=?,
-            owner_id=?, industry=?, population=?, defense=?, pollution=?,
+            owner_id=?, industry=?, population=?, defense=?, troops=?, pollution=?,
             focus=?, lockedSliders=?, shipResources=?, defenseResources=?, industryResources=?,
             ecoResources=?, researchResources=?, terraform_progress=?, terraform_count=?
            WHERE id=?`,
           [
             p.name, p.environment, p.size, p.special, p.max_pop,
-            p.owner_id, p.industry, p.population, p.defense, p.pollution,
+            p.owner_id, p.industry, p.population, p.defense, p.troops, p.pollution,
             p.focus, p.lockedSliders, p.shipResources, p.defenseResources, p.industryResources,
             p.ecoResources, p.researchResources, p.terraform_progress, p.terraform_count,
             p.id,

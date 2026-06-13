@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { generateGalaxy } from '../galaxy/generator.js';
+import { generateCombatArena } from '../galaxy/combatArena.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { isValidGalaxyAge } from '../galaxy/galaxyHelpers.js';
@@ -21,6 +22,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       species_names?: string[];
       galaxy_age?: string;
       avg_planets_per_star?: number;
+      mode?: string;
     };
   }>('/api/new_galaxy', async (request, reply) => {
     if (!request.body || typeof request.body !== 'object') {
@@ -33,6 +35,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       species_names,
       galaxy_age = 'average',
       avg_planets_per_star = 5,
+      mode,
     } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
@@ -55,10 +58,18 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     if (species_names && species_names.some((s) => typeof s !== 'string' || s.trim() === '')) {
       return reply.status(400).send({ message: 'species_names entries must be non-empty strings' });
     }
-    const min_stars = players * MIN_STARS_PER_PLAYER; // ensure enough stars for players to start with
-    const stars = Math.max(min_stars, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
 
-    const firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
+    let firstPlayerId: number;
+    const isCombatArena = mode === 'combat_arena';
+
+    if (isCombatArena) {
+      // Combat arena: single star, all players share the system
+      firstPlayerId = await generateCombatArena(players, species_names);
+    } else {
+      const min_stars = players * MIN_STARS_PER_PLAYER;
+      const stars = Math.max(min_stars, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
+      firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
+    }
 
     // Initialize research allocation for all players, auto-selecting level-1
     // techs (no prereqs) so the research-no-tech waste warning doesn't fire.
@@ -79,25 +90,49 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       await ShipDesignsRepo.copyDefaultsForPlayer(player.id);
     }
 
-    // Spawn 2 Scouts + 1 Colony Ship per player at their homeworld star
+    // Spawn starting ships per player
     const [hullConfigs, componentConfigs] = await Promise.all([
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
     ]);
-    for (const player of allPlayers) {
-      const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
-      const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
-      const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
-      const homePlanets = await PlanetsRepo.getByOwner(player.id);
-      if (homePlanets.length === 0) continue;
-      const starId = homePlanets[0].star_id;
-      if (scoutDesign) {
-        const maxHp = computeShipHP(scoutDesign.hull_size, scoutDesign.components, hullConfigs, componentConfigs);
-        for (let i = 0; i < 2; i++) {
+
+    if (isCombatArena) {
+      // Combat arena fleet: 2 Destroyers + 1 Crusader + 5 Interstellar Troop Transports
+      for (const player of allPlayers) {
+        const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
+        const destroyerDesign = playerDesigns.find(d => d.name === 'Destroyer');
+        const crusaderDesign = playerDesigns.find(d => d.name === 'Crusader');
+        const troopTransportDesign = playerDesigns.find(d => d.name === 'Interstellar Troop Transport');
+        const homePlanets = await PlanetsRepo.getByOwner(player.id);
+        if (homePlanets.length === 0) continue;
+        const starId = homePlanets[0].star_id;
+
+        if (destroyerDesign) {
+          const maxHp = computeShipHP(destroyerDesign.hull_size, destroyerDesign.components, hullConfigs, componentConfigs);
+          for (let i = 0; i < 2; i++) {
+            await ShipsRepo.insert({
+              name: 'Destroyer',
+              owner_id: player.id,
+              design_id: destroyerDesign.id,
+              location_type: 'star',
+              location_id: starId,
+              dest_star_id: null,
+              transit_progress: 0,
+              origin_x: null,
+              origin_y: null,
+              hp: maxHp,
+              max_hp: maxHp,
+              is_retreating: false,
+              fleet_id: null,
+            });
+          }
+        }
+        if (crusaderDesign) {
+          const maxHp = computeShipHP(crusaderDesign.hull_size, crusaderDesign.components, hullConfigs, componentConfigs);
           await ShipsRepo.insert({
-            name: 'Scout',
+            name: 'Crusader',
             owner_id: player.id,
-            design_id: scoutDesign.id,
+            design_id: crusaderDesign.id,
             location_type: 'star',
             location_id: starId,
             dest_star_id: null,
@@ -110,24 +145,74 @@ export async function newGalaxyRoute(app: FastifyInstance) {
             fleet_id: null,
           });
         }
+        if (troopTransportDesign) {
+          const maxHp = computeShipHP(troopTransportDesign.hull_size, troopTransportDesign.components, hullConfigs, componentConfigs);
+          for (let i = 0; i < 5; i++) {
+            await ShipsRepo.insert({
+              name: 'Interstellar Troop Transport',
+              owner_id: player.id,
+              design_id: troopTransportDesign.id,
+              location_type: 'star',
+              location_id: starId,
+              dest_star_id: null,
+              transit_progress: 0,
+              origin_x: null,
+              origin_y: null,
+              hp: maxHp,
+              max_hp: maxHp,
+              is_retreating: false,
+              fleet_id: null,
+            });
+          }
+        }
       }
-      if (colonyShipDesign) {
-        const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components, hullConfigs, componentConfigs);
-        await ShipsRepo.insert({
-          name: 'Colony Ship',
-          owner_id: player.id,
-          design_id: colonyShipDesign.id,
-          location_type: 'star',
-          location_id: starId,
-          dest_star_id: null,
-          transit_progress: 0,
-            origin_x: null,
-            origin_y: null,
-          hp: maxHp,
-          max_hp: maxHp,
-          is_retreating: false,
-          fleet_id: null,
-        });
+    } else {
+      // Standard galaxy: 2 Scouts + 1 Colony Ship per player
+      for (const player of allPlayers) {
+        const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
+        const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
+        const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
+        const homePlanets = await PlanetsRepo.getByOwner(player.id);
+        if (homePlanets.length === 0) continue;
+        const starId = homePlanets[0].star_id;
+        if (scoutDesign) {
+          const maxHp = computeShipHP(scoutDesign.hull_size, scoutDesign.components, hullConfigs, componentConfigs);
+          for (let i = 0; i < 2; i++) {
+            await ShipsRepo.insert({
+              name: 'Scout',
+              owner_id: player.id,
+              design_id: scoutDesign.id,
+              location_type: 'star',
+              location_id: starId,
+              dest_star_id: null,
+              transit_progress: 0,
+              origin_x: null,
+              origin_y: null,
+              hp: maxHp,
+              max_hp: maxHp,
+              is_retreating: false,
+              fleet_id: null,
+            });
+          }
+        }
+        if (colonyShipDesign) {
+          const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components, hullConfigs, componentConfigs);
+          await ShipsRepo.insert({
+            name: 'Colony Ship',
+            owner_id: player.id,
+            design_id: colonyShipDesign.id,
+            location_type: 'star',
+            location_id: starId,
+            dest_star_id: null,
+            transit_progress: 0,
+              origin_x: null,
+              origin_y: null,
+            hp: maxHp,
+            max_hp: maxHp,
+            is_retreating: false,
+            fleet_id: null,
+          });
+        }
       }
     }
 

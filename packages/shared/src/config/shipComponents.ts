@@ -131,6 +131,11 @@ export function designHasColonyBase(design: ShipDesign): boolean {
   return design.components.includes('colony_base');
 }
 
+/** Returns true if the design has troop pods */
+export function designHasTroopPods(design: ShipDesign): boolean {
+  return design.components.includes('troop_pod');
+}
+
 
 
 /** Returns total colony pod population capacity (applies player colony_multiplier) */

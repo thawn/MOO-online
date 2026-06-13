@@ -273,6 +273,10 @@ import type { SliderKey } from '@mooo/shared';
       <span class="value">{planet.defense.toFixed(1)}</span>
       <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
+    <div class="stat">
+      <span class="label">Troops</span>
+      <span class="value">{(planet.troops ?? 0).toFixed(1)}</span>
+    </div>
     {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
       <div class="stat warn">
         <span class="label">Pollution</span>

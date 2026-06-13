@@ -11,7 +11,7 @@ import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects } from '@mooo/shared';
-import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo, BattleResult } from '@mooo/shared';
+import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo, BattleReport, BattleResult } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
 
@@ -23,7 +23,7 @@ import { CATEGORY_CONFIG } from '@mooo/shared';
 export async function buildGameStateResponse(
   currentPlayerId: number,
   completedTechs: CompletedTechInfo[] = [],
-  battles: BattleResult[] = [],
+  battles: BattleReport[] = [],
 ): Promise<GameStateResponse> {
   const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, speciesFtlSpeeds, allShips, allShipDesigns, playerShipDesigns, hullSizes, shipComponents, allShipComponents, planetEnvironments, planetSizes] =
     await Promise.all([

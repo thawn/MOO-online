@@ -76,8 +76,8 @@ async function seedMinimalGame() {
   const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
   const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 }]);
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
-    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50 },
+    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
+    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
   ]);
   return { star1, star2 };
 }
@@ -529,8 +529,129 @@ describe('GET /api/get_player_game_data includes ships', () => {
       max_hp: 20,
       is_retreating: false,
       fleet_id: null, origin_x: null, origin_y: null,
-    });
   });
+});
+
+// ================================================================
+// POST /api/next_turn — orphaned troop transport cleanup
+// ================================================================
+
+describe('POST /api/next_turn orphaned troop transport cleanup', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  it('destroys orphaned troop transports at planet orbit when owner has no armed ships at star', async () => {
+    // Set P2's surrender_chance to 1.0 so the orphaned ship always surrenders (deterministic)
+    await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
+
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const troopTransportDesign = designs2.find(d => d.name === 'Troop Transport');
+    const destroyableDesign = designs2.find(d => d.name === 'Destroyer');
+    expect(troopTransportDesign).toBeDefined();
+    expect(destroyableDesign).toBeDefined();
+
+    // P1 has armed ships at star 1 (Sol)
+    const designs1 = await ShipDesignsRepo.getForPlayer(1);
+    const p1Destroyer = designs1.find(d => d.name === 'Destroyer')!;
+    await ShipsRepo.insert({
+      name: 'P1Destroyer',
+      owner_id: 1,
+      design_id: p1Destroyer.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 60,
+      max_hp: 60,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P2 has armed ships at star 1 (will be destroyed in combat)
+    await ShipsRepo.insert({
+      name: 'P2Destroyer',
+      owner_id: 2,
+      design_id: destroyableDesign!.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 5,
+      max_hp: 5,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P2's troop transport at P1's planet (Earth) orbit — moved there for invasion
+    await ShipsRepo.insert({
+      name: 'P2TroopAtP1Planet',
+      owner_id: 2,
+      design_id: troopTransportDesign!.id,
+      location_type: 'planet',
+      location_id: 1, // Earth, owned by P1
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 50,
+      max_hp: 50,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P2's troop transport also at P2's own star 2 (not involved in combat at star 1)
+    await ShipsRepo.insert({
+      name: 'P2TroopAtP2Star',
+      owner_id: 2,
+      design_id: troopTransportDesign!.id,
+      location_type: 'star',
+      location_id: 2,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 50,
+      max_hp: 50,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // Advance turn as P1 — P2's AI runs first, then combat resolves.
+    // The key assertion: no P2 ships should remain at P1's planet (Earth).
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    // All P2 ships that are at planet 1 should have been cleaned up
+    const ships = await ShipsRepo.getAll();
+    const p2AtP1Planet = ships.filter(s => s.owner_id === 2 && s.location_type === 'planet' && s.location_id === 1);
+    expect(p2AtP1Planet).toHaveLength(0);
+
+    // Verify P2's troop transport at star 2 is still safe (unrelated star system)
+    const p2TroopAtP2Star = ships.find(s => s.name === 'P2TroopAtP2Star' && s.owner_id === 2);
+    expect(p2TroopAtP2Star).toBeDefined();
+  });
+});
 
   it('includes ships.own in game state', async () => {
     const res = await app.inject({
@@ -561,7 +682,7 @@ describe('GET /api/get_player_game_data includes ships', () => {
   it('treats own ship parked at a planet as visibility for that planet star', async () => {
     const [remoteStar] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Rigel', x: 0.3, y: 0.3 }]);
     const [remotePlanet] = await PlanetsRepo.insertMany([
-      { star_id: remoteStar.id, name: 'Rigel II', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0 },
+      { star_id: remoteStar.id, name: 'Rigel II', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
     const designs = await ShipDesignsRepo.getForPlayer(1);
     await ShipsRepo.insert({
@@ -721,9 +842,9 @@ describe('next_turn combined build queue (multi-planet star)', () => {
     // (star1.id=1, star2.id=2; after this insert: star2planet=id1, earth=id2, mars=id3)
     // This ensures star1Id != planet1Id so the keying test is meaningful.
     const [star2planet, earth, mars] = await PlanetsRepo.insertMany([
-      { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 5, industry: 75 },
-      { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 5, industry: 75 },
-      { star_id: star1.id, name: 'Mars', environment: 'barren', size: 'small', special: 'none', max_pop: 4, owner_id: 1, population: 5, industry: 75 },
+      { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 5, industry: 75, troops: 0 },
+      { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 5, industry: 75, troops: 0 },
+      { star_id: star1.id, name: 'Mars', environment: 'barren', size: 'small', special: 'none', max_pop: 4, owner_id: 1, population: 5, industry: 75, troops: 0 },
     ]);
     void star2planet; // inserted only to shift planet IDs away from star IDs
     planet1Id = earth.id;
@@ -887,8 +1008,8 @@ describe('POST /api/colonize', () => {
     starId = star.id;
     // Planet owned by player 1 (homeworld) and an uncolonized planet
     await PlanetsRepo.insertMany([
-      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
-      { star_id: star.id, name: 'Desert', environment: 'desert', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0 },
+      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
+      { star_id: star.id, name: 'Desert', environment: 'desert', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
     const planets = await PlanetsRepo.getByStarId(star.id);
     const unowned = planets.find((p) => p.owner_id === null)!;
@@ -996,7 +1117,7 @@ describe('POST /api/colonize', () => {
   it('rejects if planet environment is not colonizable', async () => {
     // Insert a toxic planet which is not in the default colonizable list
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Toxic World', environment: 'toxic', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0 },
+      { star_id: starId, name: 'Toxic World', environment: 'toxic', size: 'small', special: 'none', max_pop: 2.4, owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
     const planets = await PlanetsRepo.getByStarId(starId);
     const toxicPlanet = planets.find((p) => p.environment === 'toxic')!;
@@ -1236,7 +1357,7 @@ describe('POST /api/land_colonists', () => {
     const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
     starId = star.id;
     await PlanetsRepo.insertMany([
-      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'large', special: 'none', max_pop: 12, owner_id: 1, population: 2, industry: 50 },
+      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'large', special: 'none', max_pop: 12, owner_id: 1, population: 2, industry: 50, troops: 0 },
     ]);
     const [planet] = await PlanetsRepo.getByStarId(star.id);
     planetId = planet.id;
@@ -1288,7 +1409,7 @@ describe('POST /api/land_colonists', () => {
   it('rejects when planet belongs to another player', async () => {
     // Create a planet owned by player 2
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Mars', environment: 'barren', size: 'small', special: 'none', max_pop: 3, owner_id: 2, population: 1, industry: 10 },
+      { star_id: starId, name: 'Mars', environment: 'barren', size: 'small', special: 'none', max_pop: 3, owner_id: 2, population: 1, industry: 10, troops: 0 },
     ]);
     const p2Planets = await PlanetsRepo.getByOwner(2);
     const p2PlanetId = p2Planets[0].id;
@@ -1391,8 +1512,8 @@ describe('next_turn colony pod population deduction', () => {
     starId = star.id;
     // Two planets: p1 has larger population
     const [p1, p2] = await PlanetsRepo.insertMany([
-      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 5, industry: 200 },
-      { star_id: star.id, name: 'Mars',  environment: 'barren', size: 'small',  special: 'none', max_pop: 4,   owner_id: 1, population: 2, industry: 50  },
+      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 5, industry: 200, troops: 0 },
+      { star_id: star.id, name: 'Mars',  environment: 'barren', size: 'small',  special: 'none', max_pop: 4,   owner_id: 1, population: 2, industry: 50, troops: 0  },
     ]);
     planet1Id = p1.id;
     planet2Id = p2.id;
@@ -1608,7 +1729,7 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
     await PlanetsRepo.insertMany([
-      { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
+      { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
     ]);
   });
 

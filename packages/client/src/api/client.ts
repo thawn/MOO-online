@@ -64,6 +64,7 @@ export const api = {
     speciesNames?: string[],
     galaxyAge?: string,
     avgPlanetsPerStar?: number,
+    mode?: string,
   ): Promise<GameStateResponse> {
     return post('/new_galaxy', {
       num_stars: numStars,
@@ -72,6 +73,7 @@ export const api = {
       species_names: speciesNames,
       galaxy_age: galaxyAge,
       avg_planets_per_star: avgPlanetsPerStar,
+      mode,
     });
   },
 
@@ -163,7 +165,15 @@ export const api = {
     return post('/clear_battles', { currentPlayer });
   },
 
+  clearBattle(currentPlayer: number, battleId: number): Promise<{ message: string }> {
+    return post('/clear_battle', { currentPlayer, battleId });
+  },
+
   toggleBlockade(data: ToggleBlockadeRequest): Promise<ToggleBlockadeResponse> {
     return post('/toggle_blockade', data);
+  },
+
+  landTroops(data: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number }): Promise<{ message: string; ship_ids: number[] }> {
+    return post('/land_troops', data);
   },
 };

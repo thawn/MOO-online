@@ -68,9 +68,9 @@ async function seedCombatScenario(app: Awaited<ReturnType<typeof buildApp>>) {
 
   // Players 1 and 2 each own a planet; player 3 owns a separate planet
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth',    environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50 },
-    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50 },
-    { star_id: star3.id, name: 'Vega II',  environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 3, population: 2, industry: 50 },
+    { star_id: star1.id, name: 'Earth',    environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
+    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
+    { star_id: star3.id, name: 'Vega II',  environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 3, population: 2, industry: 50, troops: 0 },
   ]);
 
   const design1 = await ShipDesignsRepo.create('P1 Fighter', 'tiny', ['weapon_laser'], 1);
