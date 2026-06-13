@@ -23,6 +23,7 @@
     hullSizes = [],
     shipComponents = [],
     fleets = [],
+    reachableStarIds,
     onmovestart,
     onmovecancel,
     warnShipWaste,
@@ -202,8 +203,7 @@
 
   /** Whether the ship is stranded at an unreachable system. */
   function isShipStranded(ship: Ship): boolean {
-    if (ship.location_type !== 'star') return false;
-    if (!reachableStarIds) return false;
+    if (!reachableStarIds || ship.location_type !== 'star') return false;
     return !reachableStarIds.has(ship.location_id);
   }
 
