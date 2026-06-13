@@ -892,21 +892,25 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     computeFleetTroops(troopPodShipsAtStar, $gameConfig.shipComponents)
   );
 
-  let selectedTroopShipIds: Set<number> = new Set();
+  let invadeCounts = $state<Record<number, number>>({});
 
-  const selectedTroopCount = $derived((() => {
-    const selected = troopPodShipsNotOnSelectedPlanet.filter((s) => selectedTroopShipIds.has(s.id));
+  const computedSelectedTroopCount = (planetId: number): number => {
+    const count = invadeCounts[planetId] ?? 0;
+    if (count <= 0) return 0;
+    const available = troopPodShipsNotOnSelectedPlanet;
+    const selected = available.slice(0, count);
     return computeFleetTroops(selected, $gameConfig.shipComponents);
-  })());
+  };
 
   /** Send selected troop pod ships to orbit the target enemy planet. */
   async function handleLandTroops(targetPlanetId: number) {
-    if (selectedTroopShipIds.size === 0) return;
+    const count = invadeCounts[targetPlanetId] ?? 0;
+    if (count <= 0) return;
     loading = true;
     error = '';
     try {
-      await api.landTroops({ currentPlayer: $currentPlayerId, ship_ids: [...selectedTroopShipIds], dest_planet_id: targetPlanetId });
-      selectedTroopShipIds = new Set();
+      const shipIds = troopPodShipsNotOnSelectedPlanet.slice(0, count).map((s) => s.id);
+      await api.landTroops({ currentPlayer: $currentPlayerId, ship_ids: shipIds, dest_planet_id: targetPlanetId });
       await gameStore.load($currentPlayerId);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -1249,36 +1253,38 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                           {#if troopPodShipsNotOnSelectedPlanet.length > 0 && selectedPlanet?.id === p.id}
                             <div class="invasion-row">
                               <div class="invasion-stats">
-                                <span class="mini-stat inv-troops" title="Attacking troops (only selected ships)">
-                                  {selectedTroopCount.toFixed(1)} attacking
+                                <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
+                                  {computedSelectedTroopCount(p.id).toFixed(1)} attacking
                                 </span>
                                 <span class="mini-stat inv-def" title="Defender's defending troops">
                                   vs {(p.troops ?? 0).toFixed(1)} defending
                                 </span>
                               </div>
-                              <button
-                                class="primary invaded-btn"
-                                disabled={selectedTroopShipIds.size === 0 || loading}
-                                onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
-                                title="Send selected troop ships to orbit this planet for invasion next turn"
-                              >
-                                Land {selectedTroopShipIds.size > 0 ? selectedTroopShipIds.size + ' pod' + (selectedTroopShipIds.size > 1 ? 's' : '') : 'troops'}
-                              </button>
-                              <div class="ship-list">
-                                {#each troopPodShipsNotOnSelectedPlanet as ship}
-                                  <label class="ship-check">
-                                    <input
-                                      type="checkbox"
-                                      checked={selectedTroopShipIds.has(ship.id)}
-                                      onchange={() => {
-                                        const next = new Set(selectedTroopShipIds);
-                                        if (next.has(ship.id)) { next.delete(ship.id); } else { next.add(ship.id); }
-                                        selectedTroopShipIds = next;
-                                      }}
-                                    />
-                                    {$gameConfig.shipDesigns.find((d) => d.id === ship.design_id)?.name ?? `Ship ${ship.id}`}
-                                  </label>
-                                {/each}
+                              <div class="land-inline-row">
+                                <input
+                                  type="number"
+                                  class="land-count-input"
+                                  min="1"
+                                  max={troopPodShipsNotOnSelectedPlanet.length}
+                                  value={invadeCounts[p.id] ?? 1}
+                                  onclick={(e) => e.stopPropagation()}
+                                  oninput={(e) => {
+                                    const v = Math.min(
+                                      troopPodShipsNotOnSelectedPlanet.length,
+                                      Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
+                                    );
+                                    invadeCounts = { ...invadeCounts, [p.id]: v };
+                                  }}
+                                  title={`Pods to land`}
+                                />
+                                <span class="land-count-label">pod{(invadeCounts[p.id] ?? 1) > 1 ? 's' : ''}</span>
+                                <button
+                                  class="primary invade-btn"
+                                  onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
+                                  title="Send selected troop pods to orbit this planet for invasion next turn"
+                                >
+                                  Invade
+                                </button>
                               </div>
                               {#if troopPodShipsOnSelectedPlanet.length > 0}
                                 <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
@@ -2413,7 +2419,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     color: #f85149 !important;
   }
 
-  .invaded-btn {
+  .invade-btn {
     padding: 0.25rem 0.6rem;
     background: #da3633;
     border: 1px solid #da3633;
@@ -2421,16 +2427,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     border-radius: 3px;
     cursor: pointer;
     font-family: inherit;
-    font-size: 0.7rem;
-    align-self: flex-start;
+    font-size: 0.75rem;
   }
 
-  .invaded-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .invaded-btn:not(:disabled):hover {
+  .invade-btn:hover {
     background: #f85149;
   }
 
@@ -2438,24 +2438,5 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     font-size: 0.7rem;
     color: #d29922;
     font-style: italic;
-  }
-
-  .ship-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-  }
-
-  .ship-check {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 0.7rem;
-    color: #8b949e;
-    cursor: pointer;
-  }
-
-  .ship-check input[type="checkbox"] {
-    cursor: pointer;
   }
 </style>

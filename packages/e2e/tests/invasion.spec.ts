@@ -326,6 +326,77 @@ test.describe('Invasion via Troop Pods', () => {
     expect(atPlanet.length).toBeGreaterThanOrEqual(toMove.length);
   });
 
+  test('invasion resolves on next turn and changes planet ownership', async ({ request }) => {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 2,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as GalaxyData;
+
+    const designs = galaxyData.config.shipDesigns;
+    const designMap = new Map(designs.map((d) => [d.id, d]));
+
+    // Find P2's planet
+    const p2PlanetKey = Object.keys(galaxyData.planets.explored).find(
+      (id) => galaxyData.planets.explored[id].owner_id === 2
+    )!;
+    const p2PlanetId = Number(p2PlanetKey);
+    expect(p2PlanetId).toBeGreaterThan(0);
+
+    // Verify P2 owns the planet before invasion
+    expect(galaxyData.planets.explored[p2PlanetKey].owner_id).toBe(2);
+
+    // Find ALL P1 troop ships
+    const troopShips = galaxyData.ships.own.filter((s) => {
+      const design = designMap.get(s.design_id);
+      return design && design.components.includes('troop_pod');
+    });
+    expect(troopShips.length).toBeGreaterThan(0);
+
+    // Move ALL troop ships to orbit P2's planet via land_troops
+    const allIds = troopShips.map((s) => s.id);
+    const landRes = await request.post(`${apiBaseUrl()}/api/land_troops`, {
+      data: {
+        currentPlayer: 1,
+        ship_ids: allIds,
+        dest_planet_id: p2PlanetId,
+      },
+    });
+    expect(landRes.status()).toBe(200);
+    const landBody = await landRes.json();
+    expect(landBody.ship_ids.length).toBe(allIds.length);
+
+    // Verify ships are at planet orbit BEFORE next_turn
+    const stateBefore = (await getGameState(request, 1)) as GameStateData;
+    for (const shipId of allIds) {
+      const ship = stateBefore.ships.own.find((s) => s.id === shipId);
+      expect(ship?.location_type).toBe('planet');
+      expect(ship?.location_id).toBe(p2PlanetId);
+    }
+
+    // Single next_turn — P1's turn should trigger invasion
+    const turnResp = await nextTurn(request, 1);
+    expect(turnResp).toBeDefined();
+
+    // Check P1's state after turn: verify invasion resolved
+    const p1State = (await getGameState(request, 1)) as GameStateData;
+
+    // Check that planet ownership changed to P1
+    expect(p1State.planets.owned[p2PlanetId]).toBeDefined();
+
+    // Troop ships should have been depodded or destroyed
+    const p1ShipsAfter = p1State.ships.own;
+    const stillTroopShips = p1ShipsAfter.filter((s) => {
+      const design = designMap.get(s.design_id);
+      return design && design.components.includes('troop_pod');
+    });
+    expect(stillTroopShips.length).toBe(0);
+  });
+
   test('land_troops endpoint moves selected ships to orbit enemy planet', async ({ request }) => {
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {

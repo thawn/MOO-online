@@ -530,7 +530,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const invasionShips = await ShipsRepo.getAll();
     const allPlanets = await PlanetsRepo.getAll();
     const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-
     const defeatedPlanetIds = new Set<number>();
 
     // Group planet-orbiting ships by the planet they're at
@@ -543,7 +542,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
       list.push({ ship, designId: ship.design_id });
       shipsByPlanet.set(ship.location_id, list);
     }
-
     for (const [planetId, shipEntries] of shipsByPlanet) {
       const planet = planetsById.get(planetId);
       if (!planet || planet.owner_id === null) continue;
@@ -571,7 +569,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
         }
 
         // Compute attacking troop count
-        const attackingShips = attackerEntries.map((e) => e.ship);
+        const attackingShips = attackerEntries.map((e) => ({
+          ...e.ship,
+          design: allDesignsById.get(e.designId),
+        }));
         const atkPods = computeFleetTroops(attackingShips, componentConfigs);
         if (atkPods <= 0) continue;
 
@@ -586,6 +587,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const defAttack = defenderPlayer.troop_attack * (defBonuses['troop_attack'] ?? 1);
 
         const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense);
+
 
         if (combatResult.attackerWon) {
           // Attacker takes the planet
