@@ -24,6 +24,7 @@ import {
   computeShipHP,
   computeShipCost,
   designColonyShipPopDeduction,
+  designTroopShipTroopDeduction,
   calculatePlanetStats,
   calculateResearchOutput,
   computeTechBonuses,
@@ -330,7 +331,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         if (queue.length === 0) continue;
 
         // Compute per-planet ship resource contribution (GDP * shipResources / 100)
-        const planetContributions: Array<{ id: number; population: number; contribution: number }> = [];
+        const planetContributions: Array<{ id: number; population: number; troops: number; contribution: number }> = [];
         let totalShipOutput = 0;
         for (const planet of starPlanets) {
           const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
@@ -339,6 +340,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           planetContributions.push({
             id: planet.id,
             population: planet.population ?? 0,
+            troops: planet.troops ?? 0,
             contribution,
           });
         }
@@ -355,14 +357,24 @@ export async function nextTurnRoute(app: FastifyInstance) {
           };
         });
 
-        const result = advanceBuildQueue(enriched, totalShipOutput, hullConfigs, componentConfigs);
+        // Track remaining troops for canComplete callback (mutable closure)
+        let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
 
-        // Persist updated queue items
+        const result = advanceBuildQueue(enriched, totalShipOutput, hullConfigs, componentConfigs, (item) => {
+          const design = item.design!;
+          const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
+          if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
+            return false;
+          }
+          return true;
+        });
+
+        // Persist updated queue items (includes held items with new invested points)
         for (const updated of result.updated) {
           await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
         }
 
-        // Completed: delete from queue, spawn ships at this star, deduct population proportionally
+        // Completed: delete from queue, spawn ships at this star, deduct population/troops proportionally
         const updatedIds = new Set(result.updated.map((u) => u.id));
         const completedIds = new Set(queue.filter((i) => !updatedIds.has(i.id)).map((i) => i.id));
         const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
@@ -390,37 +402,69 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 fleet_id: null,
               });
 
-               // Deduct population proportionally from contributing planets
-               const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
-               const popToDeduct = designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult);
-              if (popToDeduct > 0) {
-                let remaining = popToDeduct;
-                while (remaining > 0 && planetContributions.some((p) => p.population > 0)) {
-                  const activeTotal = planetContributions.reduce((s, p) => s + (p.population > 0 ? p.contribution : 0), 0);
-                  if (activeTotal <= 0) break;
+                // Deduct population proportionally from contributing planets
+                const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+                const popToDeduct = designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult);
+               if (popToDeduct > 0) {
+                 let remaining = popToDeduct;
+                 while (remaining > 0 && planetContributions.some((p) => p.population > 0)) {
+                   const activeTotal = planetContributions.reduce((s, p) => s + (p.population > 0 ? p.contribution : 0), 0);
+                   if (activeTotal <= 0) break;
 
-                  let didDeduct = false;
-                  for (const pc of planetContributions) {
-                    if (pc.population <= 0 || remaining <= 0) continue;
-                    const share = (pc.contribution / activeTotal) * remaining;
-                    const deducted = Math.min(share, pc.population);
-                    if (deducted < Number.EPSILON) continue;
-                    pc.population = Math.max(0, pc.population - deducted);
-                    remaining = Math.max(0, remaining - deducted);
-                    didDeduct = true;
-                  }
-                  if (!didDeduct) break;
-                }
+                   let didDeduct = false;
+                   for (const pc of planetContributions) {
+                     if (pc.population <= 0 || remaining <= 0) continue;
+                     const share = (pc.contribution / activeTotal) * remaining;
+                     const deducted = Math.min(share, pc.population);
+                     if (deducted < Number.EPSILON) continue;
+                     pc.population = Math.max(0, pc.population - deducted);
+                     remaining = Math.max(0, remaining - deducted);
+                     didDeduct = true;
+                   }
+                   if (!didDeduct) break;
+                 }
 
-                // Batch persist population updates
-                for (const pc of planetContributions) {
-                  const existing = starPlanets.find((p) => p.id === pc.id);
-                  if (existing && (existing.population ?? 0) !== pc.population) {
-                    existing.population = pc.population;
-                    await PlanetsRepo.updateColumn(pc.id, 'population', pc.population);
-                  }
-                }
-              }
+                 // Batch persist population updates
+                 for (const pc of planetContributions) {
+                   const existing = starPlanets.find((p) => p.id === pc.id);
+                   if (existing && (existing.population ?? 0) !== pc.population) {
+                     existing.population = pc.population;
+                     await PlanetsRepo.updateColumn(pc.id, 'population', pc.population);
+                   }
+                 }
+               }
+
+               // Deduct troops proportionally from contributing planets
+               const troopsToDeduct = designTroopShipTroopDeduction(design, componentConfigs);
+               troopsAvailable -= troopsToDeduct;
+               if (troopsToDeduct > 0) {
+                 let remaining = troopsToDeduct;
+                 while (remaining > 0 && planetContributions.some((p) => p.troops > 0)) {
+                   const activeTotal = planetContributions.reduce((s, p) => s + (p.troops > 0 ? p.contribution : 0), 0);
+                   if (activeTotal <= 0) break;
+
+                   let didDeduct = false;
+                   for (const pc of planetContributions) {
+                     if (pc.troops <= 0 || remaining <= 0) continue;
+                     const share = (pc.contribution / activeTotal) * remaining;
+                     const deducted = Math.min(share, pc.troops);
+                     if (deducted < Number.EPSILON) continue;
+                     pc.troops = Math.max(0, pc.troops - deducted);
+                     remaining = Math.max(0, remaining - deducted);
+                     didDeduct = true;
+                   }
+                   if (!didDeduct) break;
+                 }
+
+                 // Batch persist troop updates
+                 for (const pc of planetContributions) {
+                   const existing = starPlanets.find((p) => p.id === pc.id);
+                   if (existing && (existing.troops ?? 0) !== pc.troops) {
+                     existing.troops = pc.troops;
+                     await PlanetsRepo.updateColumn(pc.id, 'troops', pc.troops);
+                   }
+                 }
+               }
             }
           }
         }

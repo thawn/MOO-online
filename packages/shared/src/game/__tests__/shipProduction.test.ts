@@ -87,6 +87,60 @@ describe('advanceBuildQueue', () => {
     const { updated } = advanceBuildQueue([item1, item2, item3], 50, [], []);
     expect(updated.map((i) => i.position)).toEqual([0, 1]);
   });
+
+  it('holds ship when canComplete returns false and flows points to next', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 60 });
+    const { updated, completed, held } = advanceBuildQueue(
+      [item1, item2], 130, [], [],
+      () => false,
+    );
+    expect(completed).toHaveLength(0);
+    expect(held).toHaveLength(2);
+    expect(updated).toHaveLength(2);
+    // item1: 0 + 130 = 130 invested, cost 50 -> held, overflow 80 to item2
+    // item2: 0 + 80 = 80 invested, cost 60 -> should also be held
+    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(130);
+  });
+
+  it('completes ship when canComplete allows and holds when blocked', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 60 });
+    const { updated, completed, held } = advanceBuildQueue(
+      [item1, item2], 130, [], [],
+      (item) => item.id === 1,
+    );
+    expect(completed).toHaveLength(1);
+    expect(completed[0].design.id).toBe(1);
+    expect(held).toHaveLength(1);
+    expect(held[0].itemId).toBe(2);
+    // item1 completes, 130 - 50 = 80 spillover to item2
+    // item2 gets 80 invested, cost 60 -> held, overflow 20
+    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(80);
+  });
+
+  it('held ships accumulate points across turns', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const { completed, held, updated } = advanceBuildQueue(
+      [item1], 50, [], [], () => false,
+    );
+    expect(completed).toHaveLength(0);
+    expect(held).toHaveLength(1);
+    expect(updated[0].production_points_invested).toBe(50);
+
+    // Next turn: canComplete now returns true
+    const item1Updated = updated[0];
+    const { completed: completed2, held: held2 } = advanceBuildQueue(
+      [item1Updated], 10, [], [], () => true,
+    );
+    expect(completed2).toHaveLength(1);
+    expect(held2).toHaveLength(0);
+  });
+
+  it('returns empty held array by default', () => {
+    const { held } = advanceBuildQueue([], 100, [], []);
+    expect(held).toEqual([]);
+  });
 });
 
 describe('turnsToComplete', () => {

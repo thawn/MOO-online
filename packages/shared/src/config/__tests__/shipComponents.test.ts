@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { designHasColonyBase, designHasFTL, designColonyPodPop, designColonyBasePop, designColonyShipPopDeduction, computeShipHP, computeShipAttack, hullRank, hullAtLeast, validateShipDesign } from '../shipComponents.js';
+import { designHasColonyBase, designHasFTL, designColonyPodPop, designColonyBasePop, designColonyShipPopDeduction, designTroopShipTroopDeduction, computeShipHP, computeShipAttack, hullRank, hullAtLeast, validateShipDesign } from '../shipComponents.js';
 import type { ShipDesign, ShipComponent, ComponentEffects, ShipHullSize } from '../../types/ship.js';
 
 function makeDesign(components: string[]): ShipDesign {
@@ -15,9 +15,10 @@ function makeDesign(components: string[]): ShipDesign {
 const componentConfigs: ShipComponent[] = [
   { id: 1, name: 'colony_pod', slot_cost: 2, production_cost: 30, min_hull_size: 'tiny', effects: { transport_pop: 0.1 } as ComponentEffects, tech_id: null },
   { id: 2, name: 'colony_base', slot_cost: 4, production_cost: 150, min_hull_size: 'small', effects: { colonize: true, pop: 0.1, factories: 0.2 } as ComponentEffects, tech_id: null },
-  { id: 3, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true } as ComponentEffects, tech_id: null },
-  { id: 4, name: 'armor', slot_cost: 1, production_cost: 20, min_hull_size: 'small', effects: { hp_bonus: 10 } as ComponentEffects, tech_id: null },
-  { id: 5, name: 'weapon_laser', slot_cost: 1, production_cost: 25, min_hull_size: 'tiny', effects: { attack: 5 } as ComponentEffects, tech_id: null },
+  { id: 3, name: 'troop_pod', slot_cost: 2, production_cost: 40, min_hull_size: 'tiny', effects: { troops: 1 } as ComponentEffects, tech_id: null },
+  { id: 4, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true } as ComponentEffects, tech_id: null },
+  { id: 5, name: 'armor', slot_cost: 1, production_cost: 20, min_hull_size: 'small', effects: { hp_bonus: 10 } as ComponentEffects, tech_id: null },
+  { id: 6, name: 'weapon_laser', slot_cost: 1, production_cost: 25, min_hull_size: 'tiny', effects: { attack: 5 } as ComponentEffects, tech_id: null },
 ];
 
 const hullConfigs: ShipHullSize[] = [
@@ -205,5 +206,27 @@ describe('validateShipDesign', () => {
   it('rejects component below min hull size', () => {
     const result = validateShipDesign('tiny', ['colony_base'], hullConfigs, componentConfigs);
     expect(result.valid).toBe(false);
+  });
+});
+
+describe('designTroopShipTroopDeduction', () => {
+  it('returns 0 for non-troop design', () => {
+    expect(designTroopShipTroopDeduction(makeDesign(['ftl_drive', 'weapon_laser']), componentConfigs)).toBe(0);
+  });
+
+  it('returns 1 for single troop_pod', () => {
+    expect(designTroopShipTroopDeduction(makeDesign(['troop_pod']), componentConfigs)).toBe(1);
+  });
+
+  it('returns 2 for two troop_pods', () => {
+    expect(designTroopShipTroopDeduction(makeDesign(['troop_pod', 'troop_pod']), componentConfigs)).toBe(2);
+  });
+
+  it('returns 0 for design with ftl_drive and troop_pod', () => {
+    expect(designTroopShipTroopDeduction(makeDesign(['ftl_drive', 'troop_pod']), componentConfigs)).toBe(1);
+  });
+
+  it('ignores colony_pod and weapon components', () => {
+    expect(designTroopShipTroopDeduction(makeDesign(['colony_pod', 'weapon_laser']), componentConfigs)).toBe(0);
   });
 });
