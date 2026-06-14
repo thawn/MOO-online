@@ -104,6 +104,7 @@ function makeGameState(
     research: { points: 0, researchPerTurn: 0, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }, progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null }, researchedTechIds: [], visibleTechs: [], completedTechs: [] },
     config: { species: ['Human'], speciesFtlSpeeds: {}, planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], allShipComponents: [], planetEnvironments: [], planetSizes: [], techBonuses: {}, fleets: [], galaxyScale: 100 },
     turn: 0,
+    battles: [],
   };
 }
 
@@ -344,5 +345,117 @@ describe('getSelectedPlanetForStar', () => {
   it('returns null for different star', () => {
     selectPlanet(1, 5);
     expect(getSelectedPlanetForStar(2)).toBeNull();
+  });
+});
+
+describe('battle read state preservation', () => {
+  beforeEach(() => {
+    gameStore.rawSet(null);
+    vi.clearAllMocks();
+  });
+
+  function makeBattle(dbRowId: number, starName = 'Alpha') {
+    return {
+      dbRowId,
+      star_id: 1,
+      starName,
+      attackerOwnerId: 1,
+      defenderOwnerId: 2,
+      rounds: [],
+      attackerSurvivors: [],
+      defenderSurvivors: [],
+      attackerRetreated: false,
+      defenderRetreated: false,
+      winnerOwnerId: 1,
+      interceptingPlayerId: null,
+    };
+  }
+
+  function makeState(battles: typeof makeBattle extends (...args: never[]) => infer R ? (R & { read?: boolean })[] : never) {
+    const base = makeGameState({});
+    return { ...base, battles: battles as any };
+  }
+
+  it('preserves read state on existing battles after load()', async () => {
+    // Load initial state with battles
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([makeBattle(1), makeBattle(2)]),
+    );
+    await gameStore.load(1);
+    expect(get(gameStore)?.battles).toHaveLength(2);
+
+    // Mark battle 1 as read
+    gameStore.markBattleRead(1);
+    const before = get(gameStore)?.battles;
+    expect(before?.[0].read).toBe(true);
+    expect(before?.[1].read).toBe(undefined);
+
+    // Reload — should preserve read state
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([makeBattle(1), makeBattle(2)]),
+    );
+    await gameStore.load(1);
+
+    const after = get(gameStore)?.battles;
+    expect(after?.[0].read).toBe(true);
+    expect(after?.[1].read).toBe(false);
+  });
+
+  it('drops read state for battles removed from DB after load()', async () => {
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([makeBattle(1), makeBattle(2)]),
+    );
+    await gameStore.load(1);
+
+    gameStore.markBattleRead(1);
+    gameStore.markBattleRead(2);
+
+    // Reload — battle 2 removed (cleared by user)
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([makeBattle(1)]),
+    );
+    await gameStore.load(1);
+
+    const after = get(gameStore)?.battles;
+    expect(after).toHaveLength(1);
+    expect(after?.[0].dbRowId).toBe(1);
+    expect(after?.[0].read).toBe(true);
+  });
+
+  it('new battles from endTurn are unread (server deletes all old battles)', async () => {
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([makeBattle(1)]),
+    );
+    await gameStore.load(1);
+
+    gameStore.markBattleRead(1);
+
+    // endTurn — battle 1 is gone (server clears all), battle 3 is new
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(
+      makeState([makeBattle(3, 'Beta')]),
+    );
+    await gameStore.endTurn(1);
+
+    const after = get(gameStore)?.battles;
+    expect(after).toHaveLength(1);
+    expect(after?.[0].dbRowId).toBe(3);
+    expect(after?.[0].read).toBe(false);
+  });
+
+  it('marks all battles as read and preserves across load()', async () => {
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([makeBattle(1), makeBattle(2), makeBattle(3)]),
+    );
+    await gameStore.load(1);
+
+    gameStore.markAllBattlesRead();
+    expect(get(gameStore)?.battles?.every((b) => b.read === true)).toBe(true);
+
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([makeBattle(1), makeBattle(2), makeBattle(3)]),
+    );
+    await gameStore.load(1);
+
+    expect(get(gameStore)?.battles?.every((b) => b.read === true)).toBe(true);
   });
 });
