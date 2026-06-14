@@ -149,10 +149,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   function openBattle(battle: BattleReport) {
     gameStore.markBattleRead(battle.dbRowId ?? 0);
     selectedBattle = battle;
+    if ($battles.every((b) => b.read)) {
+      battlesListOpen = false;
+    }
   }
 
   function closeBattle() {
     selectedBattle = null;
+    if ($battles.every((b) => b.read)) {
+      battlesListOpen = false;
+    }
   }
 
   function openBattles() {
