@@ -177,7 +177,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
         })),
         ...(() => {
           const designsById = new Map(allShips.map((s) => [s.id, aiDesigns.find((d) => d.id === s.design_id)]));
-          const enrichedAll = allShips.map((s) => ({ ...s, design: designsById.get(s.id) }));
+          const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
+          const enrichedAll = allShips.map((s) => ({
+            ...s,
+            design: designsById.get(s.id),
+            star_id: s.location_type === 'planet'
+              ? (allPlanetsById.get(s.location_id)?.star_id ?? null)
+              : (s.location_type === 'star' ? s.location_id : null),
+          }));
           const vis = computeVisibleShips(
             aiPlayer.id,
             enrichedAll,
@@ -388,22 +395,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
             const design = item.design ?? allDesignsById.get(item.design_id);
             if (design) {
               const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
-              await ShipsRepo.insert({
-                name: design.name,
-                owner_id: player.id,
-                design_id: design.id,
-                location_type: 'star',
-                location_id: starForShip.id,
-                dest_star_id: null,
-                transit_progress: 0,
-                origin_x: null,
-                origin_y: null,
-                hp,
-                max_hp: hp,
-                is_retreating: false,
-                is_blockading: false,
-                fleet_id: null,
-              });
+               await ShipsRepo.insert({
+                 name: design.name,
+                 owner_id: player.id,
+                 design_id: design.id,
+                 location_type: 'star',
+                 location_id: starForShip.id,
+                 dest_star_id: null,
+                 transit_progress: 0,
+                 origin_x: null,
+                 origin_y: null,
+                 hp,
+                 max_hp: hp,
+                 is_retreating: false,
+                 is_blockading: false,
+                 fleet_id: null,
+               });
 
                 // Deduct population proportionally from contributing planets
                 const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);

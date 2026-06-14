@@ -111,10 +111,15 @@ export async function buildGameStateResponse(
   }
 
   // Denormalize ship designs onto ships (all designs so opponent ships get their design too)
+  // Also resolve star_id for planet-located ships so the client can render them
+  // without needing full planet visibility.
   const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
   const shipsWithDesign = allShips.map((ship) => ({
     ...ship,
     design: designsById.get(ship.design_id),
+    star_id: ship.location_type === 'planet'
+      ? (planetsById.get(ship.location_id)?.star_id ?? null)
+      : (ship.location_type === 'star' ? ship.location_id : null),
   }));
 
   // Compute visibility

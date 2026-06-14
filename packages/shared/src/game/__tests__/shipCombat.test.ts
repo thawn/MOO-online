@@ -18,6 +18,7 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
     name: `Ship${id}`,
     location_type: 'star',
     location_id: 1,
+    star_id: 1,
     dest_star_id: null,
     transit_progress: 0,
     origin_x: null,

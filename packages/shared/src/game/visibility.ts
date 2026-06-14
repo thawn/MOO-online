@@ -139,6 +139,7 @@ export function computeVisibleShips(
         name: s.name,
         location_type: s.location_type,
         location_id: s.location_id,
+        star_id: null,
         transit_dest_x: null,
         transit_dest_y: null,
         transit_progress: 0,
@@ -152,6 +153,12 @@ export function computeVisibleShips(
           base.transit_dest_y = dest.y;
           base.transit_progress = s.transit_progress;
         }
+      }
+      if (s.location_type === 'star') {
+        base.star_id = s.location_id;
+      } else if (s.location_type === 'planet') {
+        const planet = planetsById.get(s.location_id);
+        if (planet) base.star_id = planet.star_id;
       }
       return base;
     });

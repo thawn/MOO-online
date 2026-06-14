@@ -27,6 +27,7 @@ function makeShip(overrides: Partial<Ship> = {}): Ship {
     name: 'Scout',
     location_type: 'star',
     location_id: 1,
+    star_id: 1,
     dest_star_id: null,
     transit_progress: 0,
     origin_x: null,

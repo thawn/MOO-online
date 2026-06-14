@@ -198,8 +198,11 @@ import {
     {} as Record<number, number>,
   ));
 
-  function shipStarId(ship: Pick<Ship | ShipSpotted, 'location_type' | 'location_id'>): number | null {
+  function shipStarId(ship: Pick<Ship | ShipSpotted, 'location_type' | 'location_id'> & { star_id?: number | null }): number | null {
     if (ship.location_type === 'star' || ship.location_type === 'transit') return ship.location_id;
+    // Prefer the server-provided star_id (always accurate).
+    // Fall back to client-side planet lookup for backward compatibility.
+    if (ship.star_id != null) return ship.star_id;
     return planetStarByPlanetId[ship.location_id] ?? null;
   }
 
