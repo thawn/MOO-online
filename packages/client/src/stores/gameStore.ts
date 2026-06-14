@@ -79,6 +79,31 @@ function hasPendingInput(pending: PendingUserInput): boolean {
 
 // ---- Core game state store ----
 
+/**
+ * Merge incoming game data with previous state, preserving client-side
+ * `read` flags on battles whose dbRowId still exists.  Battles deleted
+ * from the DB are dropped; brand-new battles stay unread.
+ */
+function mergeBattleReadState(
+  prev: GameStateResponse | null,
+  incoming: GameStateResponse,
+): GameStateResponse {
+  if (!prev) return incoming;
+  const oldRead = new Map<number, boolean>();
+  for (const b of prev.battles ?? []) {
+    if (b.dbRowId != null) {
+      oldRead.set(b.dbRowId, b.read ?? false);
+    }
+  }
+  return {
+    ...incoming,
+    battles: (incoming.battles ?? []).map((b) => ({
+      ...b,
+      read: oldRead.get(b.dbRowId ?? -1) ?? false,
+    })),
+  };
+}
+
 function createGameStore() {
   const { subscribe, set, update } = writable<GameStateResponse | null>(null);
 
@@ -93,7 +118,10 @@ function createGameStore() {
      */
     async load(currentPlayer: number) {
       const data = await api.getPlayerGameData(currentPlayer);
-      set(data);
+      update((prev) => {
+        const merged = mergeBattleReadState(prev, data);
+        return merged;
+      });
     },
 
     /**
@@ -131,7 +159,7 @@ function createGameStore() {
      * @param currentPlayer - Active player id ending the turn.
      * @returns Promise that resolves when new turn state is stored.
      */
-    async endTurn(currentPlayer: number) {
+     async endTurn(currentPlayer: number) {
       // Submit any pending local changes first, then advance the turn
       const pending = getPendingInput();
       if (hasPendingInput(pending)) {
@@ -139,7 +167,10 @@ function createGameStore() {
         clearPendingInput();
       }
       const data = await api.nextTurn(currentPlayer);
-      set(data);
+      update((prev) => {
+        const merged = mergeBattleReadState(prev, data);
+        return merged;
+      });
     },
 
     /**
@@ -154,7 +185,10 @@ function createGameStore() {
       clearPendingInput();
       await api.importGame(snapshot);
       const data = await api.getPlayerGameData(currentPlayerId);
-      set(data);
+      update((prev) => {
+        const merged = mergeBattleReadState(prev, data);
+        return merged;
+      });
     },
 
     /**

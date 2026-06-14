@@ -71,6 +71,17 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
     }
 
+    // Grant 1 defense to every homeworld (standard galaxy only)
+    if (!isCombatArena) {
+      const allPlayersForDefense = await PlayersRepo.getAll();
+      for (const player of allPlayersForDefense) {
+        const homePlanets = await PlanetsRepo.getByOwner(player.id);
+        for (const p of homePlanets) {
+          await PlanetsRepo.updateColumn(p.id, 'defense', 1);
+        }
+      }
+    }
+
     // Initialize research allocation for all players, auto-selecting level-1
     // techs (no prereqs) so the research-no-tech waste warning doesn't fire.
     const allPlayers = await PlayersRepo.getAll();

@@ -651,13 +651,14 @@ describe('offensive AI strategy', () => {
     expect(troopBuilds.length).toBeGreaterThan(0);
   });
 
-  it('defense slider stays minimal when only warships detected (no troop ships)', () => {
+  it('defense slider increases with warship threat (orbital defense contributes to space combat)', () => {
     const state = postExpansionWarOnly();
     const actions = getPlanetSliderActions(state);
     const sliderAction = actions.find((a) => a.type === 'setPlanetSliders');
     if (sliderAction) {
-      // Should be minimal since only space threats (no troop invasion threat)
-      expect(sliderAction.defenseResources).toBeLessThanOrEqual(10);
+      // Defense now valuable for both orbital space defense and ground defense,
+      // so it should be allocated when enemy warships are a visible threat.
+      expect(sliderAction.defenseResources).toBeGreaterThan(5);
     }
   });
 

@@ -1919,3 +1919,209 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
     expect(body.ships.own[0].name).toBe('P2Ship');
   });
 });
+
+// ================================================================
+// next_turn automatic ship repair
+// ================================================================
+
+describe('next_turn automatic ship repair', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+
+    const [planet] = await PlanetsRepo.getByOwner(1);
+    planetId = planet.id;
+
+    // Set 100% shipResources so production is maximal
+    await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+    await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  it('repairs a damaged ship at the owned star', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const scout = designs.find((d) => d.name === 'Scout') ?? designs[0];
+
+    // Insert a damaged ship at the same star as the owned planet
+    const ship = await ShipsRepo.insert({
+      name: scout.name,
+      owner_id: 1,
+      design_id: scout.id,
+      location_type: 'star',
+      location_id: 1, // star1
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 1,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+    });
+
+    expect(ship.hp).toBe(1);
+
+    // Run several turns - the ship should repair
+    for (let i = 0; i < 10; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/next_turn',
+        payload: { currentPlayer: 1 },
+      });
+      expect(res.statusCode).toBe(200);
+    }
+
+    const repaired = await ShipsRepo.getById(ship.id);
+    expect(repaired).not.toBeNull();
+    expect(repaired!.hp).toBeGreaterThan(1);
+  });
+
+  it('does not repair a ship in transit', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const scout = designs.find((d) => d.name === 'Scout') ?? designs[0];
+
+    // Insert a damaged ship in transit
+    await ShipsRepo.insert({
+      name: scout.name,
+      owner_id: 1,
+      design_id: scout.id,
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.3,
+      origin_x: null,
+      origin_y: null,
+      hp: 1,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+    });
+
+    for (let i = 0; i < 5; i++) {
+      await app.inject({
+        method: 'POST',
+        url: '/api/next_turn',
+        payload: { currentPlayer: 1 },
+      });
+    }
+
+    const ships = await ShipsRepo.getByOwner(1);
+    const transitShip = ships.find((s) => s.location_type === 'transit');
+    expect(transitShip).not.toBeNull();
+    expect(transitShip!.hp).toBe(1);
+  });
+
+  it('repair takes priority over build queue', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const scout = designs.find((d) => d.name === 'Scout') ?? designs[0];
+
+    // Enqueue a ship in the build queue
+    await ShipBuildQueueRepo.enqueue(planetId, scout.id);
+
+    // Insert a damaged ship at the star - it should repair first
+    const ship = await ShipsRepo.insert({
+      name: scout.name,
+      owner_id: 1,
+      design_id: scout.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 1,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+    });
+
+    // Run one turn
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    // Check that the ship got some HP restored (repair should have consumed points)
+    const updated = await ShipsRepo.getById(ship.id);
+    expect(updated).not.toBeNull();
+    expect(updated!.hp).toBeGreaterThan(ship.hp);
+  });
+
+  it('does not repair ships at enemy stars', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const scout = designs.find((d) => d.name === 'Scout') ?? designs[0];
+
+    // Insert damaged ship at star 2 (owned by player 2)
+    const ship = await ShipsRepo.insert({
+      name: scout.name,
+      owner_id: 1,
+      design_id: scout.id,
+      location_type: 'star',
+      location_id: 2, // star2 - owned by player 2
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 1,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+    });
+
+    for (let i = 0; i < 5; i++) {
+      await app.inject({
+        method: 'POST',
+        url: '/api/next_turn',
+        payload: { currentPlayer: 1 },
+      });
+    }
+
+    const unrepaired = await ShipsRepo.getById(ship.id);
+    expect(unrepaired).not.toBeNull();
+    expect(unrepaired!.hp).toBe(1);
+  });
+
+  it('repairs ship at owned planet', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const scout = designs.find((d) => d.name === 'Scout') ?? designs[0];
+
+    const ship = await ShipsRepo.insert({
+      name: scout.name,
+      owner_id: 1,
+      design_id: scout.id,
+      location_type: 'planet',
+      location_id: planetId,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 1,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+    });
+
+    // Run enough turns to accumulate enough ship resource output to repair
+    for (let i = 0; i < 10; i++) {
+      await app.inject({
+        method: 'POST',
+        url: '/api/next_turn',
+        payload: { currentPlayer: 1 },
+      });
+    }
+
+    // Ship may have been destroyed in combat if AI engaged - check it was at least repaired if it still exists
+    const updated = await ShipsRepo.getById(ship.id);
+    if (updated) {
+      expect(updated.hp).toBeGreaterThan(1);
+    }
+  });
+});

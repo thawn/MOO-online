@@ -108,9 +108,16 @@ export async function moveShip(
         followUpdated = startFTLTransit(followShip, destStarId, followOriginStar);
         followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
       } else if (followShip.location_type === 'planet') {
-        // planet-located fleet member: use a synthetic star location for departure
-        const syntheticStar = allStars.find((s) => s.id === 0) ?? destStar;
-        followUpdated = startFTLTransit({ ...followShip, location_type: 'star', location_id: 0 }, destStarId, syntheticStar);
+        // planet-located fleet member: look up actual parent star for departure
+        const planet = await PlanetsRepo.getById(followShip.location_id);
+        if (!planet) continue;
+        const parentStar = allStars.find((s) => s.id === planet.star_id);
+        if (!parentStar) continue;
+        followUpdated = startFTLTransit(
+          { ...followShip, location_type: 'star', location_id: planet.star_id },
+          destStarId,
+          parentStar,
+        );
         followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
       } else {
         continue;

@@ -21,6 +21,7 @@ import {
   advanceFTLShip,
   resolveLocationCombat,
   resolveLocationCombatDetailed,
+  resolveLocationCombatWithDefense,
   computeShipHP,
   computeShipCost,
   designColonyShipPopDeduction,
@@ -41,6 +42,7 @@ import {
   isPlayerBlockadedAtStar,
   computeShipAttack,
   resolveOrphanSurvivors,
+  applyShipRepairs,
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
@@ -335,42 +337,68 @@ export async function nextTurnRoute(app: FastifyInstance) {
         planetsByStar.set(planet.star_id, group);
       }
 
-       for (const [starId, starPlanets] of planetsByStar) {
-        // Combined build queue for this star system
-        const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
-        if (queue.length === 0) continue;
+        for (const [starId, starPlanets] of planetsByStar) {
+         // Compute per-planet ship resource contribution (GDP * shipResources / 100)
+         const planetContributions: Array<{ id: number; population: number; troops: number; contribution: number }> = [];
+         let totalShipOutput = 0;
+         for (const planet of starPlanets) {
+           const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
+           const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
+           totalShipOutput += contribution;
+           planetContributions.push({
+             id: planet.id,
+             population: planet.population ?? 0,
+             troops: planet.troops ?? 0,
+             contribution,
+           });
+         }
+         if (totalShipOutput <= 0) continue;
 
-        // Compute per-planet ship resource contribution (GDP * shipResources / 100)
-        const planetContributions: Array<{ id: number; population: number; troops: number; contribution: number }> = [];
-        let totalShipOutput = 0;
-        for (const planet of starPlanets) {
-          const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
-          const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
-          totalShipOutput += contribution;
-          planetContributions.push({
-            id: planet.id,
-            population: planet.population ?? 0,
-            troops: planet.troops ?? 0,
-            contribution,
-          });
-        }
-        if (totalShipOutput <= 0) continue;
+         // ── 2a. Repair damaged ships at this star system ──────────────
+         let remainingPoints = totalShipOutput;
+         const ownedPlanetIds = new Set(starPlanets.map((p) => p.id));
+         const playerShips = await ShipsRepo.getByOwner(player.id);
+         const damagedShips = playerShips
+           .filter((s) =>
+             s.hp < s.max_hp && s.design_id &&
+             s.location_type !== 'transit' &&
+             ((s.location_type === 'star' && s.location_id === starId) ||
+              (s.location_type === 'planet' && ownedPlanetIds.has(s.location_id)))
+           )
+           .map((s) => ({
+             ...s,
+             design: allDesignsById.get(s.design_id) ?? undefined,
+           }))
+           .filter((s) => s.design);
 
-        // Enrich queue items with design + cost
-        const enriched = queue.map((item) => {
-          const design = item.design ?? allDesignsById.get(item.design_id);
-          if (!design) return item;
-          return {
-            ...item,
-            design,
-            total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
-          };
-        });
+          if (damagedShips.length > 0) {
+            const repairResult = applyShipRepairs(damagedShips, remainingPoints, hullConfigs, componentConfigs);
+           for (const repaired of repairResult.repaired) {
+            await ShipsRepo.updateColumn(repaired.id, 'hp', repaired.hp);
+           }
+           remainingPoints = totalShipOutput - repairResult.pointsUsed;
+         }
 
-        // Track remaining troops for canComplete callback (mutable closure)
-        let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+         // ── 2b. Build queue (uses remaining points after repair) ──────
+         const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
+         if (queue.length === 0) continue;
+         if (remainingPoints <= 0) continue;
 
-        const result = advanceBuildQueue(enriched, totalShipOutput, hullConfigs, componentConfigs, (item) => {
+         // Enrich queue items with design + cost
+         const enriched = queue.map((item) => {
+           const design = item.design ?? allDesignsById.get(item.design_id);
+           if (!design) return item;
+           return {
+             ...item,
+             design,
+             total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
+           };
+         });
+
+         // Track remaining troops for canComplete callback (mutable closure)
+         let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+
+         const result = advanceBuildQueue(enriched, remainingPoints, hullConfigs, componentConfigs, (item) => {
           const design = item.design!;
           const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
           if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
@@ -510,7 +538,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // ── 4. Combat: resolve at each location ──────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();
-    const playerNames = new Map(players.map((p) => [p.id, p.name]));
+    const allPlanets = await PlanetsRepo.getAll();
+    const planetByStar = new Map<number, typeof allPlanets>();
+    for (const p of allPlanets) {
+      const existing = planetByStar.get(p.star_id) ?? [];
+      existing.push(p);
+      planetByStar.set(p.star_id, existing);
+    }
+    const playerNames = new Map(players.map((p) => [p.id, p]));
     const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
     // Build surrender chance map: owner_id → probability from player species stats
@@ -522,6 +557,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     const byLocation = new Map<string, Ship[]>();
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
     for (const ship of shipsAfterMovement) {
       if (ship.location_type === 'transit') continue;
       const key = `${ship.location_type}:${ship.location_id}`;
@@ -544,14 +580,52 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const star = stars.find((s) => s.id === starId);
       const starName = star?.name ?? `Star ${starId}`;
 
-      const { survivors, battles } = resolveLocationCombatDetailed(
-        enrichedForCombat, componentConfigs, starName, starId, surrenderChances, xenoFriendliness,
-      );
+      // Gather planet defenses at this star for planetary defense ships
+      const planetsAtStar = planetByStar.get(starId) ?? [];
+      const planetDefenses = planetsAtStar
+        .filter((p) => p.owner_id !== null && (p.defense ?? 0) > 0)
+        .map((p) => ({
+          planetId: p.id,
+          planetName: p.name ?? `Planet ${p.id}`,
+          ownerId: p.owner_id!,
+          defense: p.defense ?? 0,
+        }));
+
+      let survivorList: (typeof enrichedForCombat);
+      let battles: BattleResult[];
+      let defenseRemaining: Record<number, number> | undefined;
+
+      if (isStar && planetDefenses.length > 0) {
+        const result = resolveLocationCombatWithDefense(
+          enrichedForCombat, componentConfigs, hullConfigs, starName, starId, planetDefenses,
+          surrenderChances, xenoFriendliness,
+        );
+        survivorList = result.survivors as typeof enrichedForCombat;
+        battles = result.battles;
+        defenseRemaining = result.defenseRemaining;
+      } else {
+        const result = resolveLocationCombatDetailed(
+          enrichedForCombat, componentConfigs, starName, starId, surrenderChances, xenoFriendliness,
+        );
+        survivorList = result.survivors as typeof enrichedForCombat;
+        battles = result.battles;
+      }
       allBattles.push(...battles);
 
-      const survivorIds = new Set(survivors.map((s) => s.id));
+      // Update planet defense values after combat (proportional to defense ship HP remaining)
+      if (defenseRemaining) {
+        for (const [pid, defVal] of Object.entries(defenseRemaining)) {
+          const planet = planetsById.get(Number(pid));
+          if (planet && Math.abs((planet.defense ?? 0) - defVal) > 0.001) {
+            await PlanetsRepo.updateColumn(Number(pid), 'defense', defVal);
+            planet.defense = defVal;
+          }
+        }
+      }
 
-      for (const survivor of survivors) {
+      const survivorIds = new Set(survivorList.map((s) => s.id));
+
+      for (const survivor of survivorList) {
         await ShipsRepo.update(survivor);
       }
 
@@ -575,8 +649,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Only ships orbiting an enemy planet (location_type === 'planet') can invade.
     // Ships at star-level must be moved to planet orbit first (via UI or AI).
     const invasionShips = await ShipsRepo.getAll();
-    const allPlanets = await PlanetsRepo.getAll();
-    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
     const defeatedPlanetIds = new Map<number, number>();
 
     // Group planet-orbiting ships by the planet they're at
@@ -783,11 +855,13 @@ export async function nextTurnRoute(app: FastifyInstance) {
          for (const battle of battles) {
            const existing = allBattles.find((b: BattleResult | GroundBattleResult) =>
              !('battleType' in b) && (b as BattleResult).star_id === battle.star_id);
-           if (existing) {
-             const ext = existing as BattleResult;
-             const merged = [...(ext.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
-             ext.surrenderedShips = merged.length > 0 ? merged : undefined;
-           } else {
+            if (existing) {
+              const ext = existing as BattleResult;
+              const mergedSurrendered = [...(ext.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+              ext.surrenderedShips = mergedSurrendered.length > 0 ? mergedSurrendered : undefined;
+              const mergedDestroyed = [...(ext.destroyedUnarmedShips ?? []), ...(battle.destroyedUnarmedShips ?? [])];
+              ext.destroyedUnarmedShips = mergedDestroyed.length > 0 ? mergedDestroyed : undefined;
+            } else {
              allBattles.push(battle);
            }
          }
@@ -818,6 +892,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const sb = b as BattleResult;
       return sb.rounds.length > 0
         || (sb.surrenderedShips != null && sb.surrenderedShips.length > 0)
+        || (sb.destroyedUnarmedShips != null && sb.destroyedUnarmedShips.length > 0)
         || sb.attackerSurvivors.length > 0
         || sb.defenderSurvivors.length > 0;
     });

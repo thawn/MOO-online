@@ -3,8 +3,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed, resolveOrphanSurvivors } from '../shipCombat.js';
-import type { Ship, ShipDesign, ShipComponent } from '../../types/ship.js';
+import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed, resolveOrphanSurvivors, resolveLocationCombatWithDefense } from '../shipCombat.js';
+import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
   return { id: 1, name: 'Test', hull_size: 'small', components, owner_id: 1 };
@@ -377,6 +377,69 @@ describe('resolveLocationCombatDetailed', () => {
     expect(survivors[0].owner_id).toBe(1);
   });
 
+  it('tracks destroyed unarmed ships when no surrender', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+    ];
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, {}, deterministicRng,
+    );
+    expect(battles[0].destroyedUnarmedShips).toHaveLength(1);
+    expect(battles[0].destroyedUnarmedShips![0].shipId).toBe(2);
+    expect(battles[0].destroyedUnarmedShips![0].shipName).toBe('Ship2');
+  });
+
+  it('tracks only non-surrendering unarmed ships as destroyed', () => {
+    // armed attacker, two unarmed defenders: one surrenders, one doesn't
+    let rngCalls = 0;
+    const partialRng = () => {
+      rngCalls++;
+      return rngCalls === 1 ? 0.1 : 0.6;
+    };
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+      makeShip(3, 2, 10, []),
+    ];
+    const { battles, survivors } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.5 }, {}, partialRng,
+    );
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(battles[0].surrenderedShips![0].shipId).toBe(2);
+    expect(battles[0].destroyedUnarmedShips).toHaveLength(1);
+    expect(battles[0].destroyedUnarmedShips![0].shipId).toBe(3);
+  });
+
+  it('merges destroyedUnarmedShips into combat battle (3 owners)', () => {
+    // P1 armed, P2 armed, P3 unarmed — P3 ships fail to surrender
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 1, ['weapon_laser']),
+      makeShip(3, 3, 50, []),
+      makeShip(4, 3, 50, []),
+    ];
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 0.0 }, {}, deterministicRng,
+    );
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+    expect(battles[0].destroyedUnarmedShips).toHaveLength(2);
+  });
+
+  it('destroyedUnarmedShips undefined when all unarmed ships surrender', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+    ];
+    const alwaysSurrender = () => 0;
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, alwaysSurrender,
+    );
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(battles[0].destroyedUnarmedShips).toBeUndefined();
+  });
+
   it('xeno_friendliness boosts surrender chance in detailed combat', () => {
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']), // armed, xeno=2.0
@@ -479,5 +542,125 @@ describe('resolveOrphanSurvivors merges with existing battles', () => {
     expect(battles[0].surrenderedShips).toHaveLength(1);
     expect(battles[0].surrenderedShips![0].shipId).toBe(3);
     expect(battles[0].star_id).toBe(1);
+  });
+});
+
+/** Minimal "huge" hull config needed for battleship stats computation */
+const TEST_HULL_CONFIGS: ShipHullSize[] = [
+  { id: 5, name: 'huge', slots: 6, base_cost: 200, base_hp: 220 },
+];
+
+/** Extract all ship names referenced in a BattleResult (survivors, destroyed, surrendered). */
+function battleShipNames(battle: ReturnType<typeof resolveLocationCombatWithDefense>['battles'][number]): string[] {
+  const names: string[] = [
+    ...battle.attackerSurvivors.map((s) => s.shipName),
+    ...battle.defenderSurvivors.map((s) => s.shipName),
+    ...battle.rounds.flatMap((r) => [...r.attackerShipsDestroyed, ...r.defenderShipsDestroyed].map((s) => s.shipName)),
+  ];
+  if (battle.surrenderedShips) {
+    names.push(...battle.surrenderedShips.map((s) => s.shipName));
+  }
+  return names;
+}
+
+describe('resolveLocationCombatWithDefense', () => {
+  it('PD ship name uses planet name in battle report', () => {
+    // Owner 2 must have a real ship at the star for PD to activate
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),   // attacker
+      makeShip(2, 2, 5, ['weapon_laser']),      // defender (low HP, will be destroyed)
+    ];
+    const planetDefenses = [
+      { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 },
+    ];
+
+    const { battles } = resolveLocationCombatWithDefense(
+      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+    );
+
+    expect(battles).toHaveLength(1);
+    const allShipNames = battleShipNames(battles[0]);
+    expect(allShipNames).toContain('[PD] Terra');
+    expect(allShipNames).not.toContain('[PD] Planet 5');
+  });
+
+  it('PD ship name falls back to Planet <id> when planet has no name', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),   // attacker
+      makeShip(2, 2, 5, ['weapon_laser']),      // defender
+    ];
+    const planetDefenses = [
+      { planetId: 7, planetName: 'Planet 7', ownerId: 2, defense: 1 },
+    ];
+
+    const { battles } = resolveLocationCombatWithDefense(
+      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+    );
+
+    expect(battles).toHaveLength(1);
+    const allShipNames = battleShipNames(battles[0]);
+    expect(allShipNames).toContain('[PD] Planet 7');
+  });
+
+  it('PD ship with custom planet name appears in destroyed ships log', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser']),
+      makeShip(2, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser']),
+      makeShip(3, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser']),
+      makeShip(4, 2, 5, ['weapon_laser']),      // defender ship so PD activates
+    ];
+    const planetDefenses = [
+      { planetId: 3, planetName: 'Mars', ownerId: 2, defense: 0.5 },
+    ];
+
+    const { battles, defenseRemaining } = resolveLocationCombatWithDefense(
+      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+    );
+
+    expect(battles).toHaveLength(1);
+    const allShipNames = battleShipNames(battles[0]);
+    expect(allShipNames).toContain('[PD] Mars');
+  });
+
+  it('skips PD ship creation when defense owner has no ships present', () => {
+    // PD only activates when the planet owner has ships at the location.
+    // Owner 2 has defense but no ships → no combat, no PD ships.
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+    ];
+    const planetDefenses = [
+      { planetId: 5, planetName: 'Terra', ownerId: 3, defense: 1 },
+    ];
+
+    const { battles, survivors } = resolveLocationCombatWithDefense(
+      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+    );
+
+    expect(battles).toHaveLength(0);
+    expect(survivors).toHaveLength(1);
+    expect(survivors[0].id).toBe(1);
+  });
+
+  it('defenseRemaining maps back correctly via planetId', () => {
+    const ships = [
+      makeShip(1, 1, 10, ['weapon_laser']), // weak attacker — won't destroy PD
+    ];
+    const planetDefenses = [
+      { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 5 },
+    ];
+
+    const { defenseRemaining } = resolveLocationCombatWithDefense(
+      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+    );
+
+    expect(defenseRemaining[5]).toBeDefined();
+    // Defense should be reduced but not to 0
+    expect(defenseRemaining[5]).toBeGreaterThan(0);
+    expect(defenseRemaining[5]).toBeLessThanOrEqual(5);
   });
 });

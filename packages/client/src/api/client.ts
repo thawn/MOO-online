@@ -31,6 +31,8 @@ import type {
   CombineShipsResponse,
   DisbandFleetRequest,
   DisbandFleetResponse,
+  MergeFleetsRequest,
+  MergeFleetsResponse,
   RemoveFromFleetRequest,
   RemoveFromFleetResponse,
   InterceptRequest,
@@ -171,6 +173,10 @@ export const api = {
 
   toggleBlockade(data: ToggleBlockadeRequest): Promise<ToggleBlockadeResponse> {
     return post('/toggle_blockade', data);
+  },
+
+  mergeFleets(data: MergeFleetsRequest): Promise<MergeFleetsResponse> {
+    return post('/merge_fleets', data);
   },
 
   landTroops(data: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number }): Promise<{ message: string; ship_ids: number[] }> {
