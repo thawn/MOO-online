@@ -328,6 +328,8 @@
   // ── Ship drag-and-drop (for fleet combination) ──
   let shipDraggedId = $state<number | null>(null);
   let shipDragOverId = $state<number | null>(null);
+  let fleetDraggedId = $state<number | null>(null);
+  let fleetDragOverId = $state<number | null>(null);
 
   /** Ships at star grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
   const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStar, fleets));
@@ -384,6 +386,21 @@
       loading = false;
       shipDraggedId = null;
       shipDragOverId = null;
+    }
+  }
+
+  async function handleMergeFleets(sourceFleetId: number, targetFleetId: number) {
+    loading = true;
+    error = '';
+    try {
+      await api.mergeFleets({ currentPlayer, source_fleet_id: sourceFleetId, target_fleet_id: targetFleetId });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+      fleetDraggedId = null;
+      fleetDragOverId = null;
     }
   }
 
@@ -509,15 +526,31 @@
         <div
           class="fleet-header"
           class:collapsed={!isExpanded}
+          class:fleet-drag-over={fleetDragOverId === group.fleet.id}
           class:ship-drag-over={shipDragOverId === group.fleet.id}
-          onclick={() => toggleFleetExpanded(group.fleet.id)}
-          ondragover={(e: DragEvent) => { handleShipDragOver(e); shipDragOverId = group.fleet.id; }}
-          ondragleave={() => { shipDragOverId = null; }}
-          ondrop={() => {
-            if (shipDraggedId !== null && shipsAtStarByFleet.soloShips.some(s => s.id === shipDraggedId)) {
-              handleCombineWithFleet(shipDraggedId, group.fleet.id);
+          class:fleet-dragging={fleetDraggedId === group.fleet.id}
+          draggable={shipsAtStarByFleet.fleets.length >= 2}
+          ondragstart={() => { fleetDraggedId = group.fleet.id; }}
+          ondragover={(e: DragEvent) => {
+            e.preventDefault();
+            if (fleetDraggedId !== null && fleetDraggedId !== group.fleet.id) {
+              fleetDragOverId = group.fleet.id;
+            }
+            if (shipDraggedId !== null) {
+              shipDragOverId = group.fleet.id;
             }
           }}
+          ondragleave={() => { shipDragOverId = null; fleetDragOverId = null; }}
+          ondrop={() => {
+            if (fleetDraggedId !== null && fleetDraggedId !== group.fleet.id) {
+              handleMergeFleets(fleetDraggedId, group.fleet.id);
+            } else if (shipDraggedId !== null && shipsAtStarByFleet.soloShips.some(s => s.id === shipDraggedId)) {
+              handleCombineWithFleet(shipDraggedId, group.fleet.id);
+            }
+            shipDragOverId = null;
+            fleetDragOverId = null;
+          }}
+          ondragend={() => { fleetDraggedId = null; fleetDragOverId = null; }}
           role="button"
           tabindex="0"
           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleFleetExpanded(group.fleet.id); }}
@@ -834,6 +867,17 @@
     outline: 2px solid #1f6feb;
     outline-offset: -2px;
     border-radius: 3px;
+  }
+
+  .fleet-header.fleet-drag-over {
+    outline: 2px solid #3fb950;
+    outline-offset: -2px;
+    border-radius: 3px;
+    background: #0d2e1a;
+  }
+
+  .fleet-header.fleet-dragging {
+    opacity: 0.4;
   }
 
   .fleet-meta {

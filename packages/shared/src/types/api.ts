@@ -171,6 +171,16 @@ export interface AssignToFleetResponse {
   fleet_id: number;
 }
 
+export interface MergeFleetsRequest {
+  currentPlayer: number;
+  source_fleet_id: number;
+  target_fleet_id: number;
+}
+
+export interface MergeFleetsResponse {
+  message: string;
+}
+
 // ---- Response types ----
 
 export interface StoreUserInputResponse {
