@@ -405,4 +405,78 @@ describe('resolveLocationCombatDetailed', () => {
     expect(survivors.filter((s) => s.owner_id === 1)).toHaveLength(0);
     expect(survivors.filter((s) => s.owner_id === 2)).toHaveLength(0);
   });
+
+  it('merges surrender of 3rd owner into main combat battle (3 owners)', () => {
+    // P1 armed, P2 armed, P3 unarmed — all at same star.
+    // P1 vs P2: armed combat (1 battle). P1 vs P3: armed vs unarmed (should merge, NOT new battle).
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),                // P1 armed attacker
+      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 armed defender — dies in combat
+      makeShip(3, 3, 50, []),                               // P3 unarmed transport
+    ];
+    const alwaysSurrender = () => 0; // rng < chance → surrenders
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 1.0 }, {}, alwaysSurrender,
+    );
+    // Should be exactly 1 battle: combat + surrender merged
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(battles[0].surrenderedShips![0].shipId).toBe(3);
+  });
+
+  it('merges P2 unarmed ships into combat battle when P2 has both armed and unarmed', () => {
+    // P1 armed attacker, P2 armed + unarmed at same star.
+    // P1 vs P2 armed: combat (1 battle). survivorPassDetailed merges P2 unarmed.
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),                // P1 armed
+      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 armed — dies
+      makeShip(3, 2, 50, []),                               // P2 unarmed — should be destroyed (no armed left)
+    ];
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, {}, deterministicRng,
+    );
+    // 1 battle for combat; P2 unarmed destroyed (no armed survivor for surrender)
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+    // No surrendered ships since P2 has no armed survivor
+    expect(battles[0].surrenderedShips).toBeUndefined();
+  });
+
+  it('merges surrender into combat battle when P1 armed wins and P3 unarmed surrenders', () => {
+    // P1 wins combat, P3 unarmed surrenders to P1 — single merged report.
+    const ships: any[] = [
+      makeShip(1, 1, 100, ['weapon_laser']),                // P1 armed
+      makeShip(2, 2, 5, ['weapon_laser']),                  // P2 armed — dies
+      makeShip(3, 3, 50, []),                               // P3 unarmed
+    ];
+    // Ensure P1 wins: P2 has low HP, P1 high HP. P3 surrenders reliably.
+    const alwaysSurrender = () => 0;
+    const { battles, survivors } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 1.0 }, {}, alwaysSurrender,
+    );
+    expect(battles.length).toBe(1);
+    expect(battles[0].surrenderedShips).toBeDefined();
+    expect(battles[0].surrenderedShips!.length).toBe(1);
+    expect(battles[0].surrenderedShips![0].newOwnerId).toBe(1);
+  });
+});
+
+describe('resolveOrphanSurvivors merges with existing battles', () => {
+  it('returns battle with surrenderedShips for orphan colony ships', () => {
+    const componentConfigs = TEST_COMPONENT_CONFIGS;
+    const orphanShips = [makeShip(3, 2, 50, [])]; // unarmed colony ship at planet orbit
+    const armedEnemies = [makeShip(1, 1, 100, ['weapon_laser'])]; // armed winner at star
+    const alwaysSurrender = () => 0;
+
+    const { battles, survivors } = resolveOrphanSurvivors(
+      orphanShips, armedEnemies, componentConfigs,
+      { 2: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+    );
+
+    expect(battles).toHaveLength(1);
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(battles[0].surrenderedShips![0].shipId).toBe(3);
+    expect(battles[0].star_id).toBe(1);
+  });
 });

@@ -766,13 +766,24 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const star = stars.find((st) => st.id === starId);
         const starName = star?.name ?? `Star ${starId}`;
 
-        const { battles, survivors } = resolveOrphanSurvivors(
-          enrichedOrphans, armedAtStarOpponents, componentConfigs,
-          surrenderChances, xenoFriendliness,
-          starName, starId,
-        );
+         const { battles, survivors } = resolveOrphanSurvivors(
+           enrichedOrphans, armedAtStarOpponents, componentConfigs,
+           surrenderChances, xenoFriendliness,
+           starName, starId,
+         );
 
-         allBattles.push(...battles);
+         // Merge orphan surrender battles into existing battle for the same star
+         for (const battle of battles) {
+           const existing = allBattles.find((b: BattleResult | GroundBattleResult) =>
+             !('battleType' in b) && (b as BattleResult).star_id === battle.star_id);
+           if (existing) {
+             const ext = existing as BattleResult;
+             const merged = [...(ext.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+             ext.surrenderedShips = merged.length > 0 ? merged : undefined;
+           } else {
+             allBattles.push(battle);
+           }
+         }
 
         // Remove orphaned ships that were destroyed or update surrendered ones
         const survivorIds = new Set(survivors.map((s) => s.id));
