@@ -88,5 +88,9 @@ export async function generateCombatArena(
     await ExploredStarsRepo.markExplored(player.id, [star.id]);
   }
 
+  for (const planet of allPlanets) {
+    await PlanetsRepo.updateColumn(planet.id, 'defense', 0.5);
+  }
+
   return players[0].id;
 }
