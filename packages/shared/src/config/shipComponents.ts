@@ -171,3 +171,14 @@ export function designColonyShipPopDeduction(design: ShipDesign, componentConfig
 
   return (podCount * transportPop + baseCount * basePop) * colonyMultiplier;
 }
+
+/**
+ * Returns total troops to deduct from source planets when a troop ship
+ * completes. Sums troop_pod troops values from component config.
+ */
+export function designTroopShipTroopDeduction(design: ShipDesign, componentConfigs: ShipComponent[]): number {
+  const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
+  const podCount = design.components.filter((c) => c === 'troop_pod').length;
+  const troopValue = (compMap.get('troop_pod')?.effects as ComponentEffects)?.troops ?? 1;
+  return podCount * troopValue;
+}

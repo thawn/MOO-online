@@ -815,6 +815,113 @@ describe('next_turn ship production', () => {
       || p2.hp < p2.max_hp,
     ).toBe(true);
   });
+
+  it('troop ship production is held when not enough troops available', async () => {
+    const planet = (await PlanetsRepo.getByOwner(1))[0];
+    // Disable troop regeneration so tests are deterministic
+    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    // Set troops to 0
+    await PlanetsRepo.updateColumn(planetId, 'troops', 0);
+    // Set population high so it's not a limiting factor
+    await PlanetsRepo.updateColumn(planetId, 'population', 10);
+
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const troopTransport = designs.find((d) => d.name === 'Troop Transport');
+    expect(troopTransport).toBeDefined();
+
+    // Enqueue a troop transport
+    await ShipBuildQueueRepo.enqueue(planetId, troopTransport!.id);
+
+    // Run enough turns that production points would normally complete the ship
+    for (let i = 0; i < 5; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    // Ship should NOT be spawned — held due to 0 troops
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.some((s) => s.name === 'Troop Transport')).toBe(false);
+
+    // Queue item should still exist with accumulated production points
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    expect(queue).toHaveLength(1);
+    expect(queue[0].production_points_invested).toBeGreaterThan(0);
+  });
+
+  it('troop ship completes when enough troops accumulate and deducts troops', async () => {
+    const planet = (await PlanetsRepo.getByOwner(1))[0];
+    // Disable troop regeneration so tests are deterministic
+    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    // Start with 1 troop (exactly enough for 1 troop_pod)
+    await PlanetsRepo.updateColumn(planetId, 'troops', 1);
+    await PlanetsRepo.updateColumn(planetId, 'population', 10);
+
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const troopTransport = designs.find((d) => d.name === 'Troop Transport');
+    expect(troopTransport).toBeDefined();
+
+    await ShipBuildQueueRepo.enqueue(planetId, troopTransport!.id);
+
+    // Advance turns until production completes
+    for (let i = 0; i < 5; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    // Ship should now be spawned
+    const ships = await ShipsRepo.getByOwner(1);
+    const ttShips = ships.filter((s) => s.name === 'Troop Transport');
+    expect(ttShips.length).toBeGreaterThanOrEqual(1);
+
+    // Queue should be empty (troop ship completed)
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    const allDesigns = await ShipDesignsRepo.getForPlayer(1);
+    const troopDesignIds = new Set(allDesigns.filter((d) => d.name === 'Troop Transport').map((d) => d.id));
+    const troopQueueItems = queue.filter((q) => troopDesignIds.has(q.design_id));
+    expect(troopQueueItems).toHaveLength(0);
+
+    // Troops on planet should be reduced to 0 (started with 1, troop_pod cost 1)
+    const updatedPlanet = await PlanetsRepo.getById(planetId);
+    expect(updatedPlanet).not.toBeNull();
+    expect(updatedPlanet!.troops).toBe(0);
+  });
+
+  it('troop ship hold allows overflow points to complete next ship in queue', async () => {
+    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await PlanetsRepo.updateColumn(planetId, 'troops', 0);
+    await PlanetsRepo.updateColumn(planetId, 'population', 10);
+
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const troopTransport = designs.find((d) => d.name === 'Troop Transport');
+    // Find a non-troop design (e.g., Destroyer or Scout)
+    const nonTroop = designs.find((d) => !d.components.includes('troop_pod'));
+    expect(troopTransport).toBeDefined();
+    expect(nonTroop).toBeDefined();
+
+    // Queue: troop transport first (will be held), then non-troop ship (should complete from overflow)
+    await ShipBuildQueueRepo.enqueue(planetId, troopTransport!.id);
+    await ShipBuildQueueRepo.enqueue(planetId, nonTroop!.id);
+
+    // Advance many turns
+    for (let i = 0; i < 10; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    // Troop transport should NOT exist as a ship
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.some((s) => s.name === troopTransport!.name)).toBe(false);
+
+    // Non-troop ship might have completed from overflow points
+    // (depending on costs; at minimum the queue should show the troop transport held)
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    const heldTroop = queue.find((q) => q.design_id === troopTransport!.id);
+    expect(heldTroop).toBeDefined();
+    expect(heldTroop!.production_points_invested).toBeGreaterThan(0);
+
+    // The non-troop item should have received overflow points or completed
+    const nonTroopShips = ships.filter((s) => s.name === nonTroop!.name);
+    const nonTroopInQueue = queue.filter((q) => q.design_id === nonTroop!.id);
+    // Either it completed (ships exist) or it accumulated overflow points
+    expect(nonTroopShips.length + nonTroopInQueue.reduce((s, q) => s + q.production_points_invested, 0)).toBeGreaterThan(0);
+  });
 });
 
 // ================================================================

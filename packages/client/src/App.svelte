@@ -1216,6 +1216,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                       <span class="mini-stat" title="Industry">⚙️ {p.industry.toFixed(1)}</span>
                       <span class="mini-stat" title="Defense">🛡️ {p.defense.toFixed(1)}</span>
                       <span class="mini-stat" title="GDP">💰 {pStats ? pStats.current_gdp.toFixed(1) : '–'}</span>
+                      <span class="mini-stat" title="Stationed Troops">🗡 {(p.troops ?? 0).toFixed(1)}</span>
                       {#if p.pollution > 0}
                         <span class="mini-stat warn" title="Pollution">☢️ {p.pollution.toFixed(2)}</span>
                       {/if}

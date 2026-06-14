@@ -13,6 +13,8 @@ export interface ProductionAdvanceResult {
   updated: ShipBuildQueueItem[];
   /** Designs for ships that have been completed this turn */
   completed: { design: ShipDesign; position: number }[];
+  /** Designs that reached cost but could not complete (held, points flow forward) */
+  held: { itemId: number; design: ShipDesign; position: number }[];
 }
 
 /**
@@ -27,20 +29,26 @@ export interface ProductionAdvanceResult {
  * @param shipResourceOutput Production points available this turn (from shipResources slider).
  * @param hullConfigs        Hull configs loaded from DB (used to compute total_cost if not set).
  * @param componentConfigs   Component configs loaded from DB (used to compute total_cost if not set).
- * @returns Updated queue and completed designs.
+ * @param canComplete        Optional callback. If it returns false for a item that reached cost,
+ *                           the ship is held (points flow to next item). Default allows everything.
+ * @returns Updated queue, completed designs, and held items.
  */
 export function advanceBuildQueue(
   queue: ShipBuildQueueItem[],
   shipResourceOutput: number,
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[],
+  canComplete?: (item: ShipBuildQueueItem) => boolean,
 ): ProductionAdvanceResult {
+  const checkCanComplete = canComplete ?? (() => true);
+
   if (queue.length === 0 || shipResourceOutput <= 0) {
-    return { updated: queue, completed: [] };
+    return { updated: queue, completed: [], held: [] };
   }
 
   const sorted = [...queue].sort((a, b) => a.position - b.position);
   const completed: { design: ShipDesign; position: number }[] = [];
+  const held: { itemId: number; design: ShipDesign; position: number }[] = [];
   const remaining: ShipBuildQueueItem[] = [];
 
   let pointsLeft = shipResourceOutput;
@@ -56,9 +64,16 @@ export function advanceBuildQueue(
     const invested = item.production_points_invested + pointsLeft;
 
     if (invested >= totalCost) {
-      // Ship completed — consume only the points needed
-      pointsLeft = invested - totalCost;
-      completed.push({ design, position: item.position });
+      if (checkCanComplete({ ...item, production_points_invested: invested, total_cost: totalCost })) {
+        // Ship completed — consume only the points needed
+        pointsLeft = invested - totalCost;
+        completed.push({ design, position: item.position });
+      } else {
+        // Held — points flow to next item
+        pointsLeft = invested - totalCost;
+        held.push({ itemId: item.id, design, position: item.position });
+        remaining.push({ ...item, production_points_invested: invested, total_cost: totalCost });
+      }
     } else {
       // Still in progress
       remaining.push({ ...item, production_points_invested: invested, total_cost: totalCost });
@@ -69,7 +84,7 @@ export function advanceBuildQueue(
   // Re-number positions to be contiguous starting at 0
   const renumbered = remaining.map((item, i) => ({ ...item, position: i }));
 
-  return { updated: renumbered, completed };
+  return { updated: renumbered, completed, held };
 }
 
 /**
