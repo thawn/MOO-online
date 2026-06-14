@@ -540,3 +540,15 @@ export const replayTurnCount = derived(
   replayStore,
   ($r) => $r.snapshots.length - 1,
 );
+
+// ── Debug helpers for E2E testing ──────────────────────────────────────────
+if (typeof window !== 'undefined') {
+  (window as any).__getDebugState = () => {
+    let state: any = null;
+    battles.subscribe((s: any) => { state = s; });
+    return { battles: state };
+  };
+  (window as any).__updateBattlesForTest = (battles: BattleReport[]) => {
+    gameStore.updateBattles(battles);
+  };
+}

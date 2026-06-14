@@ -141,7 +141,7 @@
   );
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onclose} onkeydown={handleKeydown}>
+<div class="modal-backdrop" role="presentation" onclick={onclose}>
   <div
     class="modal"
     role="dialog"
@@ -149,7 +149,7 @@
     aria-label="Battle results"
     tabindex="-1"
     onclick={(event) => event.stopPropagation()}
-    onkeydown={(event) => event.stopPropagation()}
+    onkeydown={handleKeydown}
   >
     <div class="modal-header">
       <h2>{battleTypeLabel}</h2>
@@ -328,9 +328,9 @@
 
     <div class="modal-actions">
       {#if showNav}
-        <button class="nav-btn" disabled={isFirst} onclick={goPrev} title="Previous battle (←)">&#8249; Prev</button>
+        <button class="nav-btn" disabled={isFirst} onclick={goPrev} title="Previous battle (←)" aria-label="Previous battle (←)">&#8249; Prev</button>
         <button class="close-btn-action" onclick={onclose}>Close</button>
-        <button class="nav-btn" disabled={isLast} onclick={goNext} title="Next battle (→)">Next &#8250;</button>
+        <button class="nav-btn" disabled={isLast} onclick={goNext} title="Next battle (→)" aria-label="Next battle (→)">Next &#8250;</button>
       {:else}
         <button class="primary" onclick={onclose}>Acknowledge</button>
       {/if}

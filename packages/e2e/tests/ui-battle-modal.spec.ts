@@ -10,9 +10,10 @@
  */
 
 import type { APIRequestContext } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, waitForReady, getGameState, nextTurn } from './fixtures/api.js';
-import { P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
+import { P1_HOMESTAR_ID, P2_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; fleet_id: number | null; location_type: string; location_id: number; owner_id: number };
 
@@ -42,6 +43,38 @@ test.describe('UI: Battle results', () => {
       if ((turnData as any).battles?.length > 0) break;
     }
     return turnData;
+  }
+
+  /**
+   * Helper: produces 1 real battle then duplicates it in the client game store
+   * so we have 2 battles for navigation testing. This avoids the fragility of
+   * engineering 2 server-side combats (AI interference, battle clearing on each
+   * nextTurn, etc.).
+   */
+  async function prepareTwoBattles(request: APIRequestContext) {
+    const turnData: any = await prepareBattle(request);
+    return turnData;
+  }
+
+  /**
+   * After the page has loaded with 1 battle, duplicate it in the game store
+   * so the battles array has 2 entries with distinct dbRowIds and locations.
+   */
+  async function ensureTwoBattlesInStore(page: Page) {
+    await page.evaluate(() => {
+      const battles: any[] = (window as any).__debugBattles?.() ?? [];
+      if (battles.length >= 2) return;
+      const orig = battles[0];
+      if (!orig) return;
+      const dup = {
+        ...orig,
+        dbRowId: (orig.dbRowId ?? 0) + 999,
+        starName: orig.starName ? (orig.starName + '-copy') : 'Copy Star',
+        star_id: (orig.star_id ?? 0) + 999,
+      };
+      (window as any).__updateBattlesForTest([orig, dup]);
+    });
+    await page.waitForTimeout(200);
   }
 
   test('Battles button always visible with count badge when battles exist', async ({ page, request }) => {
@@ -378,30 +411,24 @@ test.describe('UI: Battle results', () => {
   });
 
   test('Nav Prev button navigates to previous battle', async ({ page, request }) => {
-    await prepareBattle(request);
+    test.setTimeout(60_000);
+    await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
+    await ensureTwoBattlesInStore(page);
 
-    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
-    if (battleCount <= 1) {
-      test.skip();
-      return;
-    }
+    // Close any auto-opened modals, then open battles list
+    await page.evaluate(() => {
+      (window as any).__closeBattle?.();
+      (window as any).__openBattlesList?.();
+    });
+    await page.waitForTimeout(200);
 
-    // Open list, click second battle (index 1) so Prev is enabled
-    await page.locator('.battles-btn').click();
-    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
-    const entries = page.locator('.battle-entry');
-    const entryCount = await entries.count();
-    if (entryCount < 2) {
-      test.skip();
-      return;
-    }
-    await entries.nth(1).click();
+    // Click second battle so Prev is enabled
+    await page.locator('.battle-entry').nth(1).click();
     await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
 
-    // Capture location of current battle to verify change
     const locationBefore = await page.locator('.location').textContent();
 
     // Click Prev
@@ -414,27 +441,22 @@ test.describe('UI: Battle results', () => {
   });
 
   test('Nav Next button navigates to next battle', async ({ page, request }) => {
-    await prepareBattle(request);
+    test.setTimeout(60_000);
+    await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
+    await ensureTwoBattlesInStore(page);
 
-    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
-    if (battleCount <= 1) {
-      test.skip();
-      return;
-    }
+    // Open battles list directly
+    await page.evaluate(() => {
+      (window as any).__closeBattle?.();
+      (window as any).__openBattlesList?.();
+    });
+    await page.waitForTimeout(200);
 
-    // Open list, click first battle so Next is enabled
-    await page.locator('.battles-btn').click();
-    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
-    const entries = page.locator('.battle-entry');
-    const entryCount = await entries.count();
-    if (entryCount < 2) {
-      test.skip();
-      return;
-    }
-    await entries.first().click();
+    // Click first battle so Next is enabled
+    await page.locator('.battle-entry').first().click();
     await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
 
     const locationBefore = await page.locator('.location').textContent();
@@ -448,34 +470,38 @@ test.describe('UI: Battle results', () => {
   });
 
   test('ArrowLeft/ArrowRight keyboard shortcuts navigate battles', async ({ page, request }) => {
-    await prepareBattle(request);
+    test.setTimeout(60_000);
+    await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
+    await ensureTwoBattlesInStore(page);
 
-    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
-    if (battleCount <= 1) {
-      test.skip();
-      return;
-    }
+    // Open battles list and click first battle
+    await page.evaluate(() => {
+      (window as any).__closeBattle?.();
+      (window as any).__openBattlesList?.();
+    });
+    await page.waitForTimeout(200);
 
-    // Open list, click first battle
-    await page.locator('.battles-btn').click();
-    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
     await page.locator('.battle-entry').first().click();
     await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
 
+    // Focus the battle detail dialog so keyboard events are received
+    await page.getByRole('dialog', { name: 'Battle results' }).focus();
+    await page.waitForTimeout(100);
+
     const locationBefore = await page.locator('.location').textContent();
 
-    // Press ArrowRight
-    await page.locator('.modal').press('ArrowRight');
+    // Press ArrowRight to go to next battle
+    await page.getByRole('dialog', { name: 'Battle results' }).press('ArrowRight');
     await page.waitForTimeout(300);
 
     const locationAfterRight = await page.locator('.location').textContent();
     expect(locationAfterRight).not.toBe(locationBefore);
 
     // Press ArrowLeft to go back
-    await page.locator('.modal').press('ArrowLeft');
+    await page.getByRole('dialog', { name: 'Battle results' }).press('ArrowLeft');
     await page.waitForTimeout(300);
 
     const locationAfterLeft = await page.locator('.location').textContent();
@@ -483,20 +509,23 @@ test.describe('UI: Battle results', () => {
   });
 
   test('Prev/Next buttons disabled at boundaries', async ({ page, request }) => {
-    await prepareBattle(request);
+    test.setTimeout(60_000);
+    await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
+    await ensureTwoBattlesInStore(page);
 
-    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
-    if (battleCount <= 1) {
-      test.skip();
-      return;
-    }
+    const battleCount = await page.evaluate(() => (window as any).__debugBattles?.().length ?? 0);
+    expect(battleCount).toBeGreaterThanOrEqual(2);
 
-    // Open list, click first battle
-    await page.locator('.battles-btn').click();
-    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    // Open battles list and click first battle
+    await page.evaluate(() => {
+      (window as any).__closeBattle?.();
+      (window as any).__openBattlesList?.();
+    });
+    await page.waitForTimeout(200);
+
     await page.locator('.battle-entry').first().click();
     await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
 
@@ -504,20 +533,14 @@ test.describe('UI: Battle results', () => {
     const prevBtn = page.getByRole('button', { name: 'Previous battle (←)' });
     await expect(prevBtn).toBeDisabled();
 
-    // Open list again, click last battle
-    await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click();
-    await page.waitForTimeout(300);
+    // Navigate to last battle via keyboard
+    await page.getByRole('dialog', { name: 'Battle results' }).focus();
+    await page.waitForTimeout(100);
 
-    const listOpen = await page.getByRole('heading', { name: 'Battle Reports' }).isVisible().catch(() => false);
-    if (!listOpen) {
-      await page.evaluate(() => (window as any).__openBattlesListForTest());
-      await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    for (let i = 0; i < battleCount - 1; i++) {
+      await page.getByRole('dialog', { name: 'Battle results' }).press('ArrowRight');
+      await page.waitForTimeout(200);
     }
-
-    const entries = page.locator('.battle-entry');
-    const totalEntries = await entries.count();
-    await entries.nth(totalEntries - 1).click();
-    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
 
     // Next should be disabled on last battle
     const nextBtn = page.getByRole('button', { name: 'Next battle (→)' });
