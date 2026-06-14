@@ -553,7 +553,11 @@
           ondragend={() => { fleetDraggedId = null; fleetDragOverId = null; }}
           role="button"
           tabindex="0"
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') toggleFleetExpanded(group.fleet.id); }}
+          onclick={() => toggleFleetExpanded(group.fleet.id)}
+          onkeydown={(e: KeyboardEvent) => {
+            e.preventDefault();
+            toggleFleetExpanded(group.fleet.id);
+          }}
         >
           <span class="expand-icon">{isExpanded ? '▾' : '▸'}</span>
           <InlineRename value={group.fleet.name} onSave={(n) => {
