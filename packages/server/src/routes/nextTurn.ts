@@ -42,6 +42,7 @@ import {
   isPlayerBlockadedAtStar,
   computeShipAttack,
   resolveOrphanSurvivors,
+  applyShipRepairs,
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
@@ -336,42 +337,68 @@ export async function nextTurnRoute(app: FastifyInstance) {
         planetsByStar.set(planet.star_id, group);
       }
 
-       for (const [starId, starPlanets] of planetsByStar) {
-        // Combined build queue for this star system
-        const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
-        if (queue.length === 0) continue;
+        for (const [starId, starPlanets] of planetsByStar) {
+         // Compute per-planet ship resource contribution (GDP * shipResources / 100)
+         const planetContributions: Array<{ id: number; population: number; troops: number; contribution: number }> = [];
+         let totalShipOutput = 0;
+         for (const planet of starPlanets) {
+           const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
+           const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
+           totalShipOutput += contribution;
+           planetContributions.push({
+             id: planet.id,
+             population: planet.population ?? 0,
+             troops: planet.troops ?? 0,
+             contribution,
+           });
+         }
+         if (totalShipOutput <= 0) continue;
 
-        // Compute per-planet ship resource contribution (GDP * shipResources / 100)
-        const planetContributions: Array<{ id: number; population: number; troops: number; contribution: number }> = [];
-        let totalShipOutput = 0;
-        for (const planet of starPlanets) {
-          const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
-          const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
-          totalShipOutput += contribution;
-          planetContributions.push({
-            id: planet.id,
-            population: planet.population ?? 0,
-            troops: planet.troops ?? 0,
-            contribution,
-          });
-        }
-        if (totalShipOutput <= 0) continue;
+         // ── 2a. Repair damaged ships at this star system ──────────────
+         let remainingPoints = totalShipOutput;
+         const ownedPlanetIds = new Set(starPlanets.map((p) => p.id));
+         const playerShips = await ShipsRepo.getByOwner(player.id);
+         const damagedShips = playerShips
+           .filter((s) =>
+             s.hp < s.max_hp && s.design_id &&
+             s.location_type !== 'transit' &&
+             ((s.location_type === 'star' && s.location_id === starId) ||
+              (s.location_type === 'planet' && ownedPlanetIds.has(s.location_id)))
+           )
+           .map((s) => ({
+             ...s,
+             design: allDesignsById.get(s.design_id) ?? undefined,
+           }))
+           .filter((s) => s.design);
 
-        // Enrich queue items with design + cost
-        const enriched = queue.map((item) => {
-          const design = item.design ?? allDesignsById.get(item.design_id);
-          if (!design) return item;
-          return {
-            ...item,
-            design,
-            total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
-          };
-        });
+          if (damagedShips.length > 0) {
+            const repairResult = applyShipRepairs(damagedShips, remainingPoints, hullConfigs, componentConfigs);
+           for (const repaired of repairResult.repaired) {
+            await ShipsRepo.updateColumn(repaired.id, 'hp', repaired.hp);
+           }
+           remainingPoints = totalShipOutput - repairResult.pointsUsed;
+         }
 
-        // Track remaining troops for canComplete callback (mutable closure)
-        let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+         // ── 2b. Build queue (uses remaining points after repair) ──────
+         const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
+         if (queue.length === 0) continue;
+         if (remainingPoints <= 0) continue;
 
-        const result = advanceBuildQueue(enriched, totalShipOutput, hullConfigs, componentConfigs, (item) => {
+         // Enrich queue items with design + cost
+         const enriched = queue.map((item) => {
+           const design = item.design ?? allDesignsById.get(item.design_id);
+           if (!design) return item;
+           return {
+             ...item,
+             design,
+             total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
+           };
+         });
+
+         // Track remaining troops for canComplete callback (mutable closure)
+         let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+
+         const result = advanceBuildQueue(enriched, remainingPoints, hullConfigs, componentConfigs, (item) => {
           const design = item.design!;
           const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
           if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {

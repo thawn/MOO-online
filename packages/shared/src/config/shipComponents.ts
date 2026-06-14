@@ -182,3 +182,22 @@ export function designTroopShipTroopDeduction(design: ShipDesign, componentConfi
   const troopValue = (compMap.get('troop_pod')?.effects as ComponentEffects)?.troops ?? 1;
   return podCount * troopValue;
 }
+
+/**
+ * Compute repair cost for a damaged ship.
+ * Cost = 0.5 * (damageHP / maxHP) * designProductionCost
+ * Returns 0 when the ship is at full HP.
+ */
+export function computeShipRepairCost(
+  currentHp: number,
+  maxHp: number,
+  hull_size: string,
+  components: string[],
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[],
+): number {
+  if (currentHp >= maxHp) return 0;
+  const damageHP = maxHp - currentHp;
+  const designCost = computeShipCost(hull_size, components, hullConfigs, componentConfigs);
+  return 0.5 * (damageHP / maxHp) * designCost;
+}

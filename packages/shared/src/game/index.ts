@@ -5,6 +5,7 @@ export * from './sliders.js';
 export * from './turnSimulation.js';
 export * from './userInputValidation.js';
 export * from './shipProduction.js';
+export * from './shipRepair.js';
 export * from './shipMovement.js';
 export * from './shipCombat.js';
 export * from './interception.js';
