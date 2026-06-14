@@ -4,18 +4,18 @@
   let {
     winner,
     turn,
-    playerName,
+    currentPlayerId,
     onDismiss,
     onNewGalaxy,
   }: {
     winner: GameStateResponse['winner'];
     turn: number;
-    playerName: string;
+    currentPlayerId: number;
     onDismiss: () => void;
     onNewGalaxy: () => void;
   } = $props();
 
-  const isWinner = winner?.id === parseInt(playerName);
+  const isWinner = winner?.id === currentPlayerId;
 </script>
 
 <div class="victory-overlay" onclick={onDismiss} role="presentation">

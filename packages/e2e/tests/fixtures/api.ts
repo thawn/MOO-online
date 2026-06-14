@@ -67,21 +67,28 @@ export async function getGameState(request: APIRequestContext, currentPlayer: nu
   return res.json();
 }
 
-export async function seedWithTechs(
+export async function seedWithOpts(
   request: APIRequestContext,
-  techIds: number[],
-  opts?: { terraform_planet_id?: number },
+  opts: { grant_techs?: Record<string, number[]>, terraform_planet_id?: number, eliminate_players?: number[] },
 ): Promise<unknown> {
   const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
-    data: {
-      grant_techs: { '1': techIds },
-      ...(opts?.terraform_planet_id ? { terraform_planet_id: opts.terraform_planet_id } : {}),
-    },
+    data: opts,
   });
   if (res.status() !== 200) {
     throw new Error(`seed_test_galaxy failed (${res.status()}): ${await res.text()}`);
   }
   return res.json();
+}
+
+export async function seedWithTechs(
+  request: APIRequestContext,
+  techIds: number[],
+  seedOpts?: { terraform_planet_id?: number },
+): Promise<unknown> {
+  return seedWithOpts(request, {
+    grant_techs: { '1': techIds },
+    ...seedOpts,
+  });
 }
 
 export async function waitForReady(page: Page): Promise<void> {

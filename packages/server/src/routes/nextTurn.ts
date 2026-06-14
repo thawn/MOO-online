@@ -79,6 +79,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
     await ShipsRepo.clearDispatchedFlags();
 
+    // Clear old battle results so only battles from this turn appear
+    await BattleResultsRepo.clearAll();
+
     // ── 0. Run AI for non-current (opponent) players ─────────────────────────
     const aiPlayers = players.filter((p) => p.id !== currentPlayer);
     for (const aiPlayer of aiPlayers) {
@@ -174,7 +177,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
         })),
         ...(() => {
           const designsById = new Map(allShips.map((s) => [s.id, aiDesigns.find((d) => d.id === s.design_id)]));
-          const enrichedAll = allShips.map((s) => ({ ...s, design: designsById.get(s.id) }));
+          const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
+          const enrichedAll = allShips.map((s) => ({
+            ...s,
+            design: designsById.get(s.id),
+            star_id: s.location_type === 'planet'
+              ? (allPlanetsById.get(s.location_id)?.star_id ?? null)
+              : (s.location_type === 'star' ? s.location_id : null),
+          }));
           const vis = computeVisibleShips(
             aiPlayer.id,
             enrichedAll,
@@ -385,22 +395,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
             const design = item.design ?? allDesignsById.get(item.design_id);
             if (design) {
               const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
-              await ShipsRepo.insert({
-                name: design.name,
-                owner_id: player.id,
-                design_id: design.id,
-                location_type: 'star',
-                location_id: starForShip.id,
-                dest_star_id: null,
-                transit_progress: 0,
-                origin_x: null,
-                origin_y: null,
-                hp,
-                max_hp: hp,
-                is_retreating: false,
-                is_blockading: false,
-                fleet_id: null,
-              });
+               await ShipsRepo.insert({
+                 name: design.name,
+                 owner_id: player.id,
+                 design_id: design.id,
+                 location_type: 'star',
+                 location_id: starForShip.id,
+                 dest_star_id: null,
+                 transit_progress: 0,
+                 origin_x: null,
+                 origin_y: null,
+                 hp,
+                 max_hp: hp,
+                 is_retreating: false,
+                 is_blockading: false,
+                 fleet_id: null,
+               });
 
                 // Deduct population proportionally from contributing planets
                 const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
@@ -763,13 +773,24 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const star = stars.find((st) => st.id === starId);
         const starName = star?.name ?? `Star ${starId}`;
 
-        const { battles, survivors } = resolveOrphanSurvivors(
-          enrichedOrphans, armedAtStarOpponents, componentConfigs,
-          surrenderChances, xenoFriendliness,
-          starName, starId,
-        );
+         const { battles, survivors } = resolveOrphanSurvivors(
+           enrichedOrphans, armedAtStarOpponents, componentConfigs,
+           surrenderChances, xenoFriendliness,
+           starName, starId,
+         );
 
-         allBattles.push(...battles);
+         // Merge orphan surrender battles into existing battle for the same star
+         for (const battle of battles) {
+           const existing = allBattles.find((b: BattleResult | GroundBattleResult) =>
+             !('battleType' in b) && (b as BattleResult).star_id === battle.star_id);
+           if (existing) {
+             const ext = existing as BattleResult;
+             const merged = [...(ext.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+             ext.surrenderedShips = merged.length > 0 ? merged : undefined;
+           } else {
+             allBattles.push(battle);
+           }
+         }
 
         // Remove orphaned ships that were destroyed or update surrendered ones
         const survivorIds = new Set(survivors.map((s) => s.id));
@@ -789,13 +810,25 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // Persist battle results to DB so they survive page reload
     // (collected during space combat + ground combat sections)
+    // Filter out redundant surrender battles — those with no combat rounds,
+    // no surrendered ships, and both sides fully wiped. The main combat
+    // battle already covers these engagements.
+    const filteredBattles = allBattles.filter((b) => {
+      if ('battleType' in b && b.battleType === 'ground') return true;
+      const sb = b as BattleResult;
+      return sb.rounds.length > 0
+        || (sb.surrenderedShips != null && sb.surrenderedShips.length > 0)
+        || sb.attackerSurvivors.length > 0
+        || sb.defenderSurvivors.length > 0;
+    });
+
     const battlesWithRowId: typeof allBattles = [];
-    if (allBattles.length > 0) {
+    if (filteredBattles.length > 0) {
       const currentPlayerObj = players.find((p) => p.id === currentPlayer);
       const turnNumber = currentPlayerObj?.turn ?? 1;
       const jsonStr = JSON.stringify;
-      for (let i = 0; i < allBattles.length; i++) {
-        const battle = allBattles[i];
+      for (let i = 0; i < filteredBattles.length; i++) {
+        const battle = filteredBattles[i];
         const atkId = await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
         const defId = await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
         const rowId = battle.attackerOwnerId === currentPlayer ? atkId :

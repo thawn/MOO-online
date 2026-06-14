@@ -61,6 +61,8 @@ export interface Ship extends Omit<ShipsRow, 'location_type' | 'is_retreating' |
   is_blockading: boolean;
   /** Denormalized design for display/logic */
   design?: ShipDesign;
+  /** Star position for rendering (set by server for planet-located ships) */
+  star_id?: number | null;
 }
 
 /**
@@ -77,6 +79,8 @@ export interface ShipSpotted {
   name: string;
   location_type: LocationType;
   location_id: number;
+  /** Star id for rendering planet-located ships. */
+  star_id?: number | null;
   /** Destination star x (0-1), only set when in transit. */
   transit_dest_x: number | null;
   /** Destination star y (0-1), only set when in transit. */
@@ -163,7 +167,7 @@ export interface GroundBattleRoundLog {
 }
 
 /** DB row ID for client-side one-by-one clearing. Only set by server. */
-type DbRowIdExtension = { dbRowId?: number };
+type DbRowIdExtension = { dbRowId?: number; /** Client-side read tracking. Not persisted. */ read?: boolean };
 
 /** Full ground combat result entry shown to the user after a turn. */
 export interface GroundBattleResult extends DbRowIdExtension {

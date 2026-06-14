@@ -11,6 +11,7 @@ function parseShip(row: RowDataPacket): Ship {
     dispatched_this_turn: Number((r as any).dispatched_this_turn ?? 0),
     location_type: r.location_type as Ship['location_type'],
     fleet_id: r.fleet_id ?? null,
+    star_id: null,
   };
 }
 

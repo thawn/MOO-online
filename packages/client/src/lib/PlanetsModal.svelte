@@ -200,7 +200,7 @@
     return ownShips.filter((s) => {
       if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
       const shipStarId = s.location_type === 'planet'
-        ? planetsById.get(s.location_id)?.star_id ?? null
+        ? (s.star_id ?? planetsById.get(s.location_id)?.star_id)
         : s.location_id;
       if (shipStarId !== selectedPlanetData.star_id) return false;
       const design = s.design ?? designIds.get(s.design_id);
@@ -455,49 +455,49 @@
                      <span class="owner-dot" style="background: {pOwnerColor}"></span>
                      {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
                    </p>
-                       {#if troopShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
-                         <div class="invasion-row">
-                          <div class="invasion-stats">
-                            <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
-                              {computedSelectedTroopCount(p.id).toFixed(1)} attacking
-                            </span>
-                            <span class="mini-stat inv-def" title="Defender's defending troops">
-                              vs {(p.troops ?? 0).toFixed(1)} defending
-                            </span>
-                          </div>
-                          <div class="land-inline-row">
-                            <input
-                              type="number"
-                              class="land-count-input"
-                              min="1"
-                              max={troopShipsNotOnSelectedPlanet.length}
-                              value={invadeCounts[p.id] ?? 1}
-                              onclick={(e) => e.stopPropagation()}
-                              oninput={(e) => {
-                                const v = Math.min(
-                                  troopShipsNotOnSelectedPlanet.length,
-                                  Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
-                                );
-                                invadeCounts = { ...invadeCounts, [p.id]: v };
-                              }}
-                              title={`Pods to land`}
-                            />
-                            <span class="land-count-label">pod{(invadeCounts[p.id] ?? 1) > 1 ? 's' : ''}</span>
-                            <button
-                              class="primary invade-btn"
-                              onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
-                              title="Send selected troop pods to orbit this planet for invasion next turn"
-                            >
-                              Invade
-                            </button>
-                          </div>
-                          {#if troopShipsOnSelectedPlanet.length > 0}
-                            <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
-                              {troopShipsOnSelectedPlanet.length} pod{(troopShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
-                            </span>
-                          {/if}
-                        </div>
-                      {/if}
+                        {#if troopShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
+                          <div class="invasion-row">
+                           <div class="invasion-stats">
+                             <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
+                               {computedSelectedTroopCount(p.id).toFixed(1)} attacking
+                             </span>
+                             <span class="mini-stat inv-def" title="Defender's defending troops">
+                               vs {(p.troops ?? 0).toFixed(1)} defending
+                             </span>
+                           </div>
+                           <div class="land-inline-row">
+                             <input
+                               type="number"
+                               class="land-count-input"
+                               min="1"
+                               max={troopShipsNotOnSelectedPlanet.length}
+                               value={invadeCounts[p.id] ?? 1}
+                               onclick={(e) => e.stopPropagation()}
+                               oninput={(e) => {
+                                 const v = Math.min(
+                                   troopShipsNotOnSelectedPlanet.length,
+                                   Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
+                                 );
+                                 invadeCounts = { ...invadeCounts, [p.id]: v };
+                               }}
+                               title={`Pods to land`}
+                             />
+                             <span class="land-count-label">pod{(invadeCounts[p.id] ?? 1) > 1 ? 's' : ''}</span>
+                             <button
+                               class="primary invade-btn"
+                               onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
+                               title="Send selected troop pods to orbit this planet for invasion next turn"
+                             >
+                               Invade
+                             </button>
+                           </div>
+                         </div>
+                       {/if}
+                       {#if troopShipsOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
+                         <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
+                           {troopShipsOnSelectedPlanet.length} pod{(troopShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
+                         </span>
+                       {/if}
                  {/if}
               </div>
             {/if}
@@ -858,6 +858,8 @@
   }
 
   .inv-ready {
+    display: block;
+    margin-top: 0.5rem;
     font-size: 0.7rem;
     color: #d29922;
     font-style: italic;

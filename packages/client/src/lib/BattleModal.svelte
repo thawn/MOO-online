@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BattleResult, BattleReport } from '@mooo/shared';
+  import type { BattleResult, BattleReport, BattleRoundLog } from '@mooo/shared';
 
   let {
     battle,
@@ -10,6 +10,24 @@
     playerNames: Record<number, string>;
     onclose: () => void;
   } = $props();
+
+  interface DestroyedShip {
+    shipId: number;
+    shipName: string;
+  }
+
+  function getDestroyedShips(rounds: BattleRoundLog[], side: 'attacker' | 'defender'): Map<number, DestroyedShip> {
+    const map = new Map<number, DestroyedShip>();
+    for (const round of rounds) {
+      const list = side === 'attacker' ? round.attackerShipsDestroyed : round.defenderShipsDestroyed;
+      for (const s of list) {
+        if (!map.has(s.shipId)) {
+          map.set(s.shipId, s);
+        }
+      }
+    }
+    return map;
+  }
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -73,6 +91,14 @@
       ? spaceBattle.defenderSurvivors.length === 0 || spaceBattle.defenderSurvivors.every((s: {hp: number}) => s.hp <= 0)
       : false
   );
+
+  // Reconstruct destroyed ships from combat log (unique by shipId)
+  const attackerDestroyed = $derived(
+    spaceBattle ? getDestroyedShips(spaceBattle.rounds, 'attacker') : new Map()
+  );
+  const defenderDestroyed = $derived(
+    spaceBattle ? getDestroyedShips(spaceBattle.rounds, 'defender') : new Map()
+  );
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onclose} onkeydown={handleKeydown}>
@@ -97,21 +123,30 @@
       <div class="fleets">
         <div class="fleet attacker">
           <div class="fleet-label">{attackerName}</div>
-          {#each spaceBattle.attackerSurvivors as s}
-            <div class="ship-entry alive">
-              <span class="ship-name">{s.shipName}</span>
-              <div class="hp-bar">
-                <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
-              </div>
-              <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
-            </div>
-          {/each}
           {#if attackerAllDead}
-            {#if spaceBattle.attackerRetreated}
-              <div class="fleet-status retreat">All ships retreated</div>
-            {:else}
-              <div class="fleet-status destroyed">All ships destroyed</div>
+            {#each attackerDestroyed.values() as s}
+              <div class="ship-entry destroyed">
+                <span class="ship-name">{s.shipName}</span>
+                <span class="destroyed-label">destroyed</span>
+              </div>
+            {/each}
+            {#if attackerDestroyed.size === 0}
+              {#if spaceBattle.attackerRetreated}
+                <div class="fleet-status retreat">All ships retreated</div>
+              {:else}
+                <div class="fleet-status destroyed">All ships destroyed</div>
+              {/if}
             {/if}
+          {:else}
+            {#each spaceBattle.attackerSurvivors as s}
+              <div class="ship-entry alive">
+                <span class="ship-name">{s.shipName}</span>
+                <div class="hp-bar">
+                  <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+                </div>
+                <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
+              </div>
+            {/each}
           {/if}
         </div>
 
@@ -119,21 +154,30 @@
 
         <div class="fleet defender">
           <div class="fleet-label">{defenderName}</div>
-          {#each spaceBattle.defenderSurvivors as s}
-            <div class="ship-entry alive">
-              <span class="ship-name">{s.shipName}</span>
-              <div class="hp-bar">
-                <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
-              </div>
-              <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
-            </div>
-          {/each}
           {#if defenderAllDead}
-            {#if spaceBattle.defenderRetreated}
-              <div class="fleet-status retreat">All ships retreated</div>
-            {:else}
-              <div class="fleet-status destroyed">All ships destroyed</div>
+            {#each defenderDestroyed.values() as s}
+              <div class="ship-entry destroyed">
+                <span class="ship-name">{s.shipName}</span>
+                <span class="destroyed-label">destroyed</span>
+              </div>
+            {/each}
+            {#if defenderDestroyed.size === 0}
+              {#if spaceBattle.defenderRetreated}
+                <div class="fleet-status retreat">All ships retreated</div>
+              {:else}
+                <div class="fleet-status destroyed">All ships destroyed</div>
+              {/if}
             {/if}
+          {:else}
+            {#each spaceBattle.defenderSurvivors as s}
+              <div class="ship-entry alive">
+                <span class="ship-name">{s.shipName}</span>
+                <div class="hp-bar">
+                  <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+                </div>
+                <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
+              </div>
+            {/each}
           {/if}
         </div>
       </div>
@@ -383,6 +427,24 @@
 
   .fleet-status.destroyed {
     color: #f85149;
+  }
+
+  .ship-entry.destroyed {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.2rem 0;
+  }
+
+  .ship-entry.destroyed .ship-name {
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+
+  .destroyed-label {
+    font-size: 0.65rem;
+    color: #f85149;
+    font-style: italic;
   }
 
   .surrendered {

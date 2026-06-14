@@ -131,6 +131,21 @@ function resolveSurrenderEncounter(
   return { battle, capturedShips: surrendered };
 }
 
+/**
+ * Merge surrenderedShips into the last battle for the same star, or push
+ * a new battle entry if no matching battle exists. This prevents separate
+ * battle reports for combat + surrender at the same engagement.
+ */
+function mergeOrPushBattle(battles: BattleResult[], battle: BattleResult): void {
+  if (battles.length > 0 && battles[battles.length - 1].star_id === battle.star_id) {
+    const last = battles[battles.length - 1];
+    const merged = [...(last.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+    last.surrenderedShips = merged.length > 0 ? merged : undefined;
+  } else {
+    battles.push(battle);
+  }
+}
+
 export function resolveCombatDetailed(
   attackers: Ship[],
   defenders: Ship[],
@@ -383,12 +398,10 @@ function survivorPassDetailed(
 
   for (const uid of unarmedOwners) {
     if (!armedExists) {
-      // All armed escorts dead — destroy defenseless ships
       survivors.set(uid, []);
       continue;
     }
 
-    // Find armed opponent for surrender resolution
     for (let j = 0; j < ownerIds.length; j++) {
       if (ownerIds[j] === uid) continue;
       const opp = survivors.get(ownerIds[j]) ?? [];
@@ -397,7 +410,7 @@ function survivorPassDetailed(
       const { battle, capturedShips } = resolveSurrenderEncounter(
         opp, survivors.get(uid) ?? [], false, surrenderChances, xenoFriendliness, starName, starId, rng,
       );
-      battles.push(battle);
+      mergeOrPushBattle(battles, battle);
       survivors.set(ownerIds[j], [...opp, ...capturedShips]);
       survivors.set(uid, []);
       break;
@@ -608,7 +621,7 @@ export function resolveLocationCombatDetailed(
         const { battle, capturedShips } = resolveSurrenderEncounter(
           atkFleet, defFleet, true, surrenderChances, xenoFriendliness, starName, starId, rng,
         );
-        battles.push(battle);
+        mergeOrPushBattle(battles, battle);
         survivors.set(ownerIds[i], [...atkFleet, ...capturedShips]);
         survivors.set(ownerIds[j], []);
       } else if (!atkArmed && defArmed) {
@@ -617,7 +630,7 @@ export function resolveLocationCombatDetailed(
         const { battle, capturedShips } = resolveSurrenderEncounter(
           defFleet, atkFleet, false, surrenderChances, xenoFriendliness, starName, starId, rng,
         );
-        battles.push(battle);
+        mergeOrPushBattle(battles, battle);
         survivors.set(ownerIds[j], [...defFleet, ...capturedShips]);
         survivors.set(ownerIds[i], []);
       } else {

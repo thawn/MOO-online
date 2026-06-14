@@ -25,6 +25,7 @@ function makeShip(
     name: `Ship${id}`,
     location_type: locationType,
     location_id: starId,
+    star_id: locationType === 'transit' ? null : starId,
     dest_star_id: locationType === 'transit' ? 99 : null,
     transit_progress: 0,
     origin_x: null,
