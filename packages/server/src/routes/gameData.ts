@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
+import { checkVictory } from '../services/checkVictory.js';
 
 export async function gameDataRoute(app: FastifyInstance) {
   app.post<{
@@ -20,7 +21,11 @@ export async function gameDataRoute(app: FastifyInstance) {
       ...JSON.parse(row.json_blob),
       dbRowId: row.id,
     }));
-    const data = await buildGameStateResponse(currentPlayer, [], battles);
+    const victory = await checkVictory();
+    const data = await buildGameStateResponse(currentPlayer, [], battles, {
+      gameOver: victory.gameOver,
+      winner: victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
+    });
     return reply.send(data);
   });
 }

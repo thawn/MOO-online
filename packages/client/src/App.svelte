@@ -12,6 +12,8 @@
     researchState,
     toasts,
     battles,
+    gameOver,
+    winner,
     currentPlayerId,
     selectPlanet,
     getSelectedPlanetForStar,
@@ -35,6 +37,7 @@
   import InlineRename from './lib/InlineRename.svelte';
   import Toast from './lib/Toast.svelte';
 import ResearchModal from './lib/ResearchModal.svelte';
+import VictoryScreen from './lib/VictoryScreen.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
   import ShipDesignModal from './lib/ShipDesignModal.svelte';
@@ -172,6 +175,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let interceptingShipId = $state<number | null>(null);
   /** Target enemy ship to intercept. */
   let interceptTargetShipId = $state<number | null>(null);
+  /** Whether the victory overlay has been dismissed. */
+  let victoryDismissed = $state(false);
 
   function buildPlayerNameMap(player: Player, opponents: PlayerPublic[]): Record<number, string> {
     const map: Record<number, string> = { [player.id]: player.name };
@@ -349,6 +354,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
    * @returns Promise resolved after state refresh.
    */
   async function handleNewGalaxy() {
+    victoryDismissed = false;
     loading = true;
     error = '';
     try {
@@ -380,6 +386,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   async function handleCombatArena() {
+    victoryDismissed = false;
     loading = true;
     error = '';
     try {
@@ -1101,6 +1108,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   {#if loading}
     <div class="loading">Loading...</div>
+  {:else if $gameOver && !victoryDismissed && $winner != null}
+    <VictoryScreen
+      winner={$winner}
+      turn={$turn}
+      playerName={$currentPlayerData?.name ?? ''}
+      onDismiss={() => victoryDismissed = true}
+      onNewGalaxy={handleNewGalaxy}
+    />
   {:else}
     <div class="layout">
       <section class="map-section">

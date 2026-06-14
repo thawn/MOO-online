@@ -40,6 +40,7 @@ const BASE_PLAYER: Player = {
   surrender_chance: 0,
   xeno_friendliness: 0,
   turn: 0,
+  status: 'active',
   troop_attack: 1.0,
   troop_factor: 0.5,
   troop_regeneration: 0.1,

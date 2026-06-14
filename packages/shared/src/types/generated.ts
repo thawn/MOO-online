@@ -82,6 +82,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "research_points",
       "ship_detection_range",
       "species",
+      "status",
       "surrender_chance",
       "terraform_level",
       "troop_attack",
@@ -281,6 +282,7 @@ export interface PlayersRow {
   'research_points': number;
   'ship_detection_range': number;
   'species': string | null;
+  'status': string;
   'surrender_chance': number;
   'terraform_level': number;
   'troop_attack': number;
