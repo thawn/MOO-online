@@ -347,4 +347,180 @@ test.describe('UI: Battle results', () => {
     const entries = await page.locator('.battle-entry').count();
     expect(entries).toBeGreaterThan(0);
   });
+
+  test('Navigation buttons appear when multiple battles exist', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    if (battleCount <= 1) {
+      // With 1 battle, nav buttons shouldn't show — use Acknowledge button instead
+      await page.locator('.battles-btn').click();
+      await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
+      return;
+    }
+
+    // Open list, click first entry
+    await page.locator('.battles-btn').click();
+    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    await page.locator('.battle-entry').first().click();
+    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
+
+    // Nav buttons should be visible
+    await expect(page.getByRole('button', { name: 'Next battle (→)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Close' })).toBeVisible({ timeout: 5_000 });
+
+    // Acknowledge button should NOT be present
+    await expect(page.getByRole('button', { name: 'Acknowledge' })).not.toBeVisible();
+  });
+
+  test('Nav Prev button navigates to previous battle', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    if (battleCount <= 1) {
+      test.skip();
+      return;
+    }
+
+    // Open list, click second battle (index 1) so Prev is enabled
+    await page.locator('.battles-btn').click();
+    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    const entries = page.locator('.battle-entry');
+    const entryCount = await entries.count();
+    if (entryCount < 2) {
+      test.skip();
+      return;
+    }
+    await entries.nth(1).click();
+    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
+
+    // Capture location of current battle to verify change
+    const locationBefore = await page.locator('.location').textContent();
+
+    // Click Prev
+    await page.getByRole('button', { name: 'Previous battle (←)' }).click();
+    await page.waitForTimeout(300);
+
+    // Location should have changed
+    const locationAfter = await page.locator('.location').textContent();
+    expect(locationAfter).not.toBe(locationBefore);
+  });
+
+  test('Nav Next button navigates to next battle', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    if (battleCount <= 1) {
+      test.skip();
+      return;
+    }
+
+    // Open list, click first battle so Next is enabled
+    await page.locator('.battles-btn').click();
+    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    const entries = page.locator('.battle-entry');
+    const entryCount = await entries.count();
+    if (entryCount < 2) {
+      test.skip();
+      return;
+    }
+    await entries.first().click();
+    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
+
+    const locationBefore = await page.locator('.location').textContent();
+
+    // Click Next
+    await page.getByRole('button', { name: 'Next battle (→)' }).click();
+    await page.waitForTimeout(300);
+
+    const locationAfter = await page.locator('.location').textContent();
+    expect(locationAfter).not.toBe(locationBefore);
+  });
+
+  test('ArrowLeft/ArrowRight keyboard shortcuts navigate battles', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    if (battleCount <= 1) {
+      test.skip();
+      return;
+    }
+
+    // Open list, click first battle
+    await page.locator('.battles-btn').click();
+    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    await page.locator('.battle-entry').first().click();
+    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
+
+    const locationBefore = await page.locator('.location').textContent();
+
+    // Press ArrowRight
+    await page.locator('.modal').press('ArrowRight');
+    await page.waitForTimeout(300);
+
+    const locationAfterRight = await page.locator('.location').textContent();
+    expect(locationAfterRight).not.toBe(locationBefore);
+
+    // Press ArrowLeft to go back
+    await page.locator('.modal').press('ArrowLeft');
+    await page.waitForTimeout(300);
+
+    const locationAfterLeft = await page.locator('.location').textContent();
+    expect(locationAfterLeft).toBe(locationBefore);
+  });
+
+  test('Prev/Next buttons disabled at boundaries', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    if (battleCount <= 1) {
+      test.skip();
+      return;
+    }
+
+    // Open list, click first battle
+    await page.locator('.battles-btn').click();
+    await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    await page.locator('.battle-entry').first().click();
+    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
+
+    // Prev should be disabled on first battle
+    const prevBtn = page.getByRole('button', { name: 'Previous battle (←)' });
+    await expect(prevBtn).toBeDisabled();
+
+    // Open list again, click last battle
+    await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click();
+    await page.waitForTimeout(300);
+
+    const listOpen = await page.getByRole('heading', { name: 'Battle Reports' }).isVisible().catch(() => false);
+    if (!listOpen) {
+      await page.evaluate(() => (window as any).__openBattlesListForTest());
+      await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
+    }
+
+    const entries = page.locator('.battle-entry');
+    const totalEntries = await entries.count();
+    await entries.nth(totalEntries - 1).click();
+    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
+
+    // Next should be disabled on last battle
+    const nextBtn = page.getByRole('button', { name: 'Next battle (→)' });
+    await expect(nextBtn).toBeDisabled();
+  });
 });
