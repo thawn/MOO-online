@@ -1141,6 +1141,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             onhoverdeststar={handleHoverDestStar}
             ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
             maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
+            selectedstar={selectedStar}
           />
       </section>
 

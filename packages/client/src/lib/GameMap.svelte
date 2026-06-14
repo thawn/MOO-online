@@ -34,6 +34,7 @@ import {
     onhoverdeststar,
     ftlSpeed = 0.01,
     maxShipRange = 0.1,
+    selectedStar = null,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
@@ -67,6 +68,8 @@ import {
     ftlSpeed?: number;
     /** Maximum ship travel range (map units). Stars beyond this range from owned systems are unreachable. */
     maxShipRange?: number;
+    /** Currently selected star system id (from sidebar). Used to render a highlight ring. */
+    selectedStar?: number | null;
   } = $props();
 
   // Build a lookup: playerId → color
@@ -765,11 +768,13 @@ import {
       {@const isOrigin = moveMode && star.id === moveOriginStarId}
       {@const isDestination = moveMode && star.id !== moveOriginStarId}
       {@const inRange = reachableStarIds != null ? reachableStarIds.has(star.id) : true}
+      {@const isSelected = !moveMode && selectedStar === star.id}
 
       <g
         class="star-group"
         class:destination={isDestination}
         class:origin={isOrigin}
+        class:selected={isSelected}
         data-star-id={star.id}
         role="button"
         tabindex="0"
@@ -835,6 +840,16 @@ import {
             stroke="#d29922"
             stroke-width="1.5"
             opacity="0.9"
+          />
+        {/if}
+
+        {#if isSelected}
+          <circle
+            cx={cx} cy={cy} r="12"
+            fill="none"
+            stroke="#ffffff"
+            stroke-width="1.5"
+            opacity="0.7"
           />
         {/if}
 
