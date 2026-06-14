@@ -566,10 +566,10 @@
             <button
               class="fleet-move-btn"
               class:active={movingShipId !== null && group.ships.some(s => s.id === movingShipId)}
-              onclick={(e) => {
-                e.stopPropagation();
-                onmovestart?.(group.ships[0]);
-              }}
+               onclick={(e) => {
+                 e.stopPropagation();
+                 onmovestart?.(group.ships[0]);
+               }}
               disabled={loading || (movingShipId !== null && !group.ships.some(s => s.id === movingShipId))}
               title="Move entire fleet to a star"
             >

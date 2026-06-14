@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted, ShipComponent } from '@mooo/shared';
-  import { starDistance, computeReachableStars, computeShipAttack, designHasColonyBase } from '@mooo/shared';
+  import { starDistance, computeShipAttack, designHasColonyBase } from '@mooo/shared';
   import { onMount } from 'svelte';
 import {
   deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
@@ -24,7 +24,7 @@ import {
     detectedShips = [],
     spottedShips = [],
     shipComponents = [],
-    movingShip = null,
+    movingShipId = null,
     onselectstar,
     onselectship,
     onmovetostar,
@@ -35,6 +35,7 @@ import {
     ftlSpeed = 0.01,
     maxShipRange = 0.1,
     selectedStar = null,
+    reachableStarIds = null,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
@@ -45,8 +46,8 @@ import {
     detectedShips?: Ship[];
     spottedShips?: ShipSpotted[];
     shipComponents?: ShipComponent[];
-    /** When set, the map enters move-destination-selection mode. */
-    movingShip?: Ship | null;
+    /** When non-null, the map enters move-destination-selection mode for the ship with this id. */
+    movingShipId?: number | null;
     onselectstar?: (starId: number) => void;
     /** Called when a ship icon is clicked. */
     onselectship?: (shipId: number) => void;
@@ -70,7 +71,12 @@ import {
     maxShipRange?: number;
     /** Currently selected star system id (from sidebar). Used to render a highlight ring. */
     selectedStar?: number | null;
+    /** Pre-computed reachable star IDs from App.svelte (avoids duplicate computeReachableStars call). */
+    reachableStarIds?: Set<number> | null;
   } = $props();
+
+   // Derive the ship object from ownShips using the non-reactive id
+   const movingShipObj = $derived(movingShipId != null ? (ownShips.find(s => s.id === movingShipId) ?? null) : null);
 
   // Build a lookup: playerId → color
   const playerColors = $derived(
@@ -239,10 +245,15 @@ import {
    * @param starId - Clicked star id.
    * @returns {void}.
    */
-  function handleStarClick(starId: number) {
-    if (movingShip) {
-      const originStarId = shipStarId(movingShip);
-      if (originStarId !== null && starId !== originStarId) {
+    function handleStarClick(starId: number) {
+    if (movingShipId != null) {
+      const ship = movingShipObj;
+      if (ship) {
+        const originStarId = shipStarId(ship);
+        if (originStarId !== null && starId !== originStarId) {
+          onmovetostar?.(starId);
+        }
+      } else {
         onmovetostar?.(starId);
       }
     } else {
@@ -435,9 +446,9 @@ import {
   const spottedTransit = $derived(spottedShips.filter(s => s.location_type === 'transit'));
 
   /** True when a ship has been selected for movement. */
-  const moveMode = $derived(movingShip !== null);
+  const moveMode = $derived(movingShipId != null);
   /** Star id where the moving ship currently sits — clicking it does nothing in move mode. */
-  const moveOriginStarId = $derived(movingShip ? shipStarId(movingShip) : null);
+  const moveOriginStarId = $derived(movingShipObj ? shipStarId(movingShipObj) : null);
   /** Star where the moving ship currently is (for distance calc). */
   const moveOriginStar = $derived(
     moveOriginStarId !== null ? (starsById[moveOriginStarId] ?? null) : null,
@@ -467,18 +478,6 @@ import {
       ),
     ),
   ));
-
-  /** Set of reachable star IDs from player territory (always computed for stranded detection). */
-  const alwaysReachableStarIds = $derived(
-    maxShipRange > 0
-      ? computeReachableStars(stars, moveOwnedStarIds, maxShipRange, enemyBlockadedOwnedStarIds)
-      : null
-  );
-
-  /** Set of reachable star IDs during move mode based on maxShipRange. */
-  const reachableStarIds = $derived(
-    moveMode ? alwaysReachableStarIds : null
-  );
 
   /**
    * Compute ETA in turns from the moving ship to a destination star.
@@ -616,8 +615,8 @@ import {
     * @param e - Keyboard event from SVG map.
     * @returns {void}.
     */
-   function handleMapKeydown(e: KeyboardEvent) {
-     if (e.key === 'Escape' && movingShip) {
+    function handleMapKeydown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && movingShipId != null) {
        e.preventDefault();
        onmovecancel?.();
      }
@@ -629,11 +628,11 @@ import {
     * @param e - Click event from the map background.
     * @returns {void}.
     */
-   function handleBackgroundClick(e: MouseEvent) {
-     if (movingShip && !dragging) {
-       onmovecancel?.();
-     }
-   }
+    function handleBackgroundClick(e: MouseEvent) {
+      if (movingShipId != null && !dragging) {
+        onmovecancel?.();
+      }
+    }
 
   /**
     * Apply wheel zoom around current cursor location.
@@ -926,7 +925,7 @@ import {
           {@const firstCatShip = catGroup.ships[0]}
           {@const allShipsAtStar = ownShipsAllByStar[star.id] ?? []}
           {@const firstShipAtStar = ownShipsFirstByStar[star.id]}
-          {@const stranded = firstShipAtStar && firstShipAtStar.location_type === 'star' && !alwaysReachableStarIds?.has(firstShipAtStar.location_id)}
+          {@const stranded = firstShipAtStar && firstShipAtStar.location_type === 'star' && !reachableStarIds?.has(firstShipAtStar.location_id)}
           {@const shipColor = stranded ? '#ffaa00' : '#00ffcc'}
           {@const presentCats = ownCategoriesSetByStar[star.id] ?? new Set<ShipCategory>()}
           {@const iconIndex = computeCategoryOffset(catGroup.category, presentCats) - 1}

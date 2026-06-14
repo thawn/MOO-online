@@ -45,7 +45,7 @@ import VictoryScreen from './lib/VictoryScreen.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -92,7 +92,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
   /** Ship currently being ordered to move; null = no move mode. */
-  let movingShip = $state<Ship | null>(null);
+   let movingShipId = $state<number | null>(null);
   /** Whether the system focus modal is open for the sidebar star. */
   let showSystemFocusModal = $state(false);
   /** Error message from system focus save; empty = none. */
@@ -443,12 +443,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   /**
-   * Enter move mode for a ship.
-   */
-  function handleMoveStart(ship: Ship) {
-    movingShip = ship;
-    shipPickerMenu = null; // Close the picker
-  }
+    * Enter move mode for a ship.
+    */
+    function handleMoveStart(ship: Ship) {
+      movingShipId = ship.id;
+      shipPickerMenu = null; // Close the picker
+    }
 
   /** Start interception: select the ship to use, then pick a target. */
   function handleInterceptStart(shipId: number) {
@@ -456,9 +456,28 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     interceptTargetShipId = null;
   }
 
+  /** Enemy ships in transit that are detected AND within the interceptor's detection range. */
+  const interceptTargets = $derived.by(() => {
+    if (interceptingShipId == null) return [];
+    const interceptor = $ownShips.find((s) => s.id === interceptingShipId);
+    if (!interceptor) return [];
+    const ownShipIds = new Set($ownShips.map((s) => s.id));
+    const dr = $currentPlayerData?.detection_range ?? 0;
+    const sdr = $currentPlayerData?.ship_detection_range ?? 0;
+    return $detectedShips.filter((target) => {
+      if (target.location_type !== 'transit') return false;
+      if (ownShipIds.has(target.id)) return false;
+      if (target.owner_id === $currentPlayerId) return false;
+      if (target.fleet_id != null && $fleets?.some((f) => f.owner_id === $currentPlayerId && f.id === target.fleet_id)) return false;
+      if (!isWithinInterceptRange(interceptor, target, $stars, dr, sdr)) return false;
+      return true;
+    });
+  });
+
   /** Execute the interception against the selected target. */
   async function executeIntercept() {
     if (interceptingShipId == null || interceptTargetShipId == null) return;
+    if (loading) return;
     loading = true;
     try {
       const res = await api.intercept({
@@ -526,8 +545,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   /**
    * Cancel move mode without issuing an order.
    */
-  function handleMoveCancel() {
-    movingShip = null;
+   function handleMoveCancel() {
+    movingShipId = null;
     hoverDestStar = null;
   }
 
@@ -541,10 +560,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   /**
    * Issue a move order to the selected destination star and reload state.
    */
-  async function handleMoveToStar(destStarId: number) {
-    if (!movingShip) return;
-    const shipId = movingShip.id;
-    movingShip = null;
+   async function handleMoveToStar(destStarId: number) {
+    if (movingShipId == null) return;
+    const shipId = movingShipId;
+    movingShipId = null;
     hoverDestStar = null;
     loading = true;
     error = '';
@@ -743,8 +762,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     : []);
 
   // Effective star for sidebar: hovered dest in move mode, otherwise selected star
-  const sidebarStar = $derived(
-    movingShip ? (hoverDestStar ?? selectedStar) : selectedStar
+   const sidebarStar = $derived(
+    movingShipId != null ? (hoverDestStar ?? selectedStar) : selectedStar
   );
 
   const sidebarStarData = $derived(
@@ -1027,7 +1046,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   $effect(() => {
     function onEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape' && movingShip && !settingsOpen && !researchOpen) {
+      if (e.key === 'Escape' && movingShipId != null && !settingsOpen && !researchOpen) {
         e.preventDefault();
         handleMoveCancel();
       }
@@ -1131,7 +1150,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             detectedShips={$detectedShips}
             shipComponents={$gameConfig.shipComponents}
             spottedShips={$spottedShips}
-            movingShip={movingShip}
+            movingShipId={movingShipId}
+            reachableStarIds={reachableStarIds}
             onselectstar={handleSelectStar}
             onselectship={handleSelectShip}
             onmovetostar={handleMoveToStar}
@@ -1147,7 +1167,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
       <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll}>
         {#if sidebarStarData !== null}
-          <div class="star-tab" class:hovered-target={movingShip && hoverDestStar !== null} onclick={() => { if (!movingShip) handleSelectStar(sidebarStarData.id); }}>
+          <div class="star-tab" class:hovered-target={movingShipId != null && hoverDestStar !== null} onclick={() => { if (movingShipId == null) handleSelectStar(sidebarStarData.id); }}>
             <ImageWithFallback
               className="star-image star-image-tab"
               src="/images/stars/{sidebarStarData.type}.png"
@@ -1155,9 +1175,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               fallback="/images/stars/yellow.png"
             />
             <div class="tab-label">
-              <span class="tab-name"><InlineRename value={sidebarStarData.name ?? ''} onSave={(n) => { if (!movingShip) queueStarUpdate(sidebarStarData.id, 'name', n); }} /></span>
+              <span class="tab-name"><InlineRename value={sidebarStarData.name ?? ''} onSave={(n) => { if (movingShipId == null) queueStarUpdate(sidebarStarData.id, 'name', n); }} /></span>
               <span class="tab-type">{sidebarStarData.type.replace("-", " ")}</span>
-              {#if movingShip && hoverDestStar !== null}
+              {#if movingShipId != null && hoverDestStar !== null}
                 <span class="tab-distance">move target</span>
               {:else if nearestOwnedDistStr}
                 <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
@@ -1166,7 +1186,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           </div>
         {/if}
 
-        {#if sidebarStarData !== null && sidebarStarIsOwned && !movingShip}
+        {#if sidebarStarData !== null && sidebarStarIsOwned && movingShipId == null}
           {@const FOCUS_OPTIONS_WITH_NONE = [
             { value: null,                  label: 'Empire Focus' },
             { value: 'industryResources',   label: 'Industry' },
@@ -1376,7 +1396,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
              starPlanets={sidebarStarPlanets}
              ownedStarPlanets={sidebarStarPlanets.filter((p) => p.owner_id === $currentPlayerId)}
              shipBuildQueues={$gameConfig.shipBuildQueues}
-             movingShipId={movingShip?.id ?? null}
+              movingShipId={movingShipId}
              player={$currentPlayerData}
              selectedShipId={selectedShipId}
              livePlanetSliders={livePlanetSliders}
@@ -1505,7 +1525,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <div
       class="modal-backdrop"
       role="presentation"
-      onclick={() => { shipPickerMenu = null; movingShip = null; }}
+      onclick={() => { shipPickerMenu = null; movingShipId = null; }}
       style="position: fixed; inset: 0; z-index: 2000;"
     >
       <div
@@ -1703,18 +1723,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <button class="close-btn" onclick={() => interceptingShipId = null} aria-label="Close">&times;</button>
         </div>
         <p class="intercept-hint">Select an enemy ship in transit to intercept:</p>
-        {#each $detectedShips as target}
-          {#if target.location_type === 'transit' && target.owner_id !== $currentPlayerId}
-            <div class="intercept-target" class:selected={interceptTargetShipId === target.id} onclick={() => interceptTargetShipId = target.id}>
-              <span class="target-name">{target.name}</span>
-              <span class="target-owner">
-                {($opponents.find((o) => o.id === target.owner_id)?.name ?? `Player ${target.owner_id}`)}
-              </span>
-            </div>
-          {/if}
+        {#each interceptTargets as target}
+          <div class="intercept-target" class:selected={interceptTargetShipId === target.id} onclick={() => interceptTargetShipId = target.id}>
+            <span class="target-name">{target.name}</span>
+            <span class="target-owner">
+              {($opponents.find((o) => o.id === target.owner_id)?.name ?? `Player ${target.owner_id}`)}
+            </span>
+          </div>
         {/each}
-        {#if $detectedShips.filter((s) => s.location_type === 'transit' && s.owner_id !== $currentPlayerId).length === 0}
-          <p class="no-targets">No enemy ships in transit detected.</p>
+        {#if interceptTargets.length === 0}
+          <p class="no-targets">No enemy ships in transit within interception range.</p>
         {/if}
         <div class="modal-actions">
           <button class="primary" onclick={executeIntercept} disabled={interceptTargetShipId == null}>

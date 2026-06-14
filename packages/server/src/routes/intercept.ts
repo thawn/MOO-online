@@ -53,6 +53,9 @@ export async function interceptRoute(app: FastifyInstance) {
     if (target.owner_id === currentPlayer) {
       return reply.status(400).send({ message: 'Cannot intercept your own ships' });
     }
+    if (interceptor.fleet_id != null && target.fleet_id === interceptor.fleet_id) {
+      return reply.status(400).send({ message: 'Cannot intercept your own fleet' });
+    }
     if (target.location_type !== 'transit') {
       return reply.status(400).send({ message: 'Target is not in FTL transit' });
     }
