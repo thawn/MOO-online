@@ -855,11 +855,13 @@ export async function nextTurnRoute(app: FastifyInstance) {
          for (const battle of battles) {
            const existing = allBattles.find((b: BattleResult | GroundBattleResult) =>
              !('battleType' in b) && (b as BattleResult).star_id === battle.star_id);
-           if (existing) {
-             const ext = existing as BattleResult;
-             const merged = [...(ext.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
-             ext.surrenderedShips = merged.length > 0 ? merged : undefined;
-           } else {
+            if (existing) {
+              const ext = existing as BattleResult;
+              const mergedSurrendered = [...(ext.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+              ext.surrenderedShips = mergedSurrendered.length > 0 ? mergedSurrendered : undefined;
+              const mergedDestroyed = [...(ext.destroyedUnarmedShips ?? []), ...(battle.destroyedUnarmedShips ?? [])];
+              ext.destroyedUnarmedShips = mergedDestroyed.length > 0 ? mergedDestroyed : undefined;
+            } else {
              allBattles.push(battle);
            }
          }
@@ -890,6 +892,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const sb = b as BattleResult;
       return sb.rounds.length > 0
         || (sb.surrenderedShips != null && sb.surrenderedShips.length > 0)
+        || (sb.destroyedUnarmedShips != null && sb.destroyedUnarmedShips.length > 0)
         || sb.attackerSurvivors.length > 0
         || sb.defenderSurvivors.length > 0;
     });

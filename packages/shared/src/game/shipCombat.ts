@@ -187,6 +187,7 @@ function resolveSurrenderEncounter(
 ): { battle: BattleResult; capturedShips: Ship[] } {
   const surrendered: Ship[] = [];
   const surrenderLog: { shipId: number; shipName: string; newOwnerId: number }[] = [];
+  const destroyedUnarmed: { shipId: number; shipName: string }[] = [];
   const armedOwnerId = armedFleet[0]?.owner_id ?? 0;
   const armedXeno = xenoFriendliness[armedOwnerId] ?? 1.0;
 
@@ -197,8 +198,9 @@ function resolveSurrenderEncounter(
       const captured = { ...ship, owner_id: armedOwnerId };
       surrendered.push(captured);
       surrenderLog.push({ shipId: ship.id, shipName: ship.name, newOwnerId: armedOwnerId });
+    } else {
+      destroyedUnarmed.push({ shipId: ship.id, shipName: ship.name });
     }
-    // non-surrendered ships are destroyed (not added to any survivor list)
   }
 
   const unarmedOwnerId = unarmedFleet[0]?.owner_id ?? 0;
@@ -221,6 +223,7 @@ function resolveSurrenderEncounter(
     winnerOwnerId: armedOwnerId,
     interceptingPlayerId: null,
     surrenderedShips: surrenderLog,
+    destroyedUnarmedShips: destroyedUnarmed.length > 0 ? destroyedUnarmed : undefined,
   };
 
   return { battle, capturedShips: surrendered };
@@ -234,8 +237,10 @@ function resolveSurrenderEncounter(
 function mergeOrPushBattle(battles: BattleResult[], battle: BattleResult): void {
   if (battles.length > 0 && battles[battles.length - 1].star_id === battle.star_id) {
     const last = battles[battles.length - 1];
-    const merged = [...(last.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
-    last.surrenderedShips = merged.length > 0 ? merged : undefined;
+    const mergedSurrendered = [...(last.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+    last.surrenderedShips = mergedSurrendered.length > 0 ? mergedSurrendered : undefined;
+    const mergedDestroyed = [...(last.destroyedUnarmedShips ?? []), ...(battle.destroyedUnarmedShips ?? [])];
+    last.destroyedUnarmedShips = mergedDestroyed.length > 0 ? mergedDestroyed : undefined;
   } else {
     battles.push(battle);
   }

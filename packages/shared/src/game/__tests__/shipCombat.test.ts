@@ -377,6 +377,69 @@ describe('resolveLocationCombatDetailed', () => {
     expect(survivors[0].owner_id).toBe(1);
   });
 
+  it('tracks destroyed unarmed ships when no surrender', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+    ];
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, {}, deterministicRng,
+    );
+    expect(battles[0].destroyedUnarmedShips).toHaveLength(1);
+    expect(battles[0].destroyedUnarmedShips![0].shipId).toBe(2);
+    expect(battles[0].destroyedUnarmedShips![0].shipName).toBe('Ship2');
+  });
+
+  it('tracks only non-surrendering unarmed ships as destroyed', () => {
+    // armed attacker, two unarmed defenders: one surrenders, one doesn't
+    let rngCalls = 0;
+    const partialRng = () => {
+      rngCalls++;
+      return rngCalls === 1 ? 0.1 : 0.6;
+    };
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+      makeShip(3, 2, 10, []),
+    ];
+    const { battles, survivors } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.5 }, {}, partialRng,
+    );
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(battles[0].surrenderedShips![0].shipId).toBe(2);
+    expect(battles[0].destroyedUnarmedShips).toHaveLength(1);
+    expect(battles[0].destroyedUnarmedShips![0].shipId).toBe(3);
+  });
+
+  it('merges destroyedUnarmedShips into combat battle (3 owners)', () => {
+    // P1 armed, P2 armed, P3 unarmed — P3 ships fail to surrender
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 1, ['weapon_laser']),
+      makeShip(3, 3, 50, []),
+      makeShip(4, 3, 50, []),
+    ];
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 0.0 }, {}, deterministicRng,
+    );
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+    expect(battles[0].destroyedUnarmedShips).toHaveLength(2);
+  });
+
+  it('destroyedUnarmedShips undefined when all unarmed ships surrender', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+    ];
+    const alwaysSurrender = () => 0;
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, alwaysSurrender,
+    );
+    expect(battles[0].surrenderedShips).toHaveLength(1);
+    expect(battles[0].destroyedUnarmedShips).toBeUndefined();
+  });
+
   it('xeno_friendliness boosts surrender chance in detailed combat', () => {
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']), // armed, xeno=2.0

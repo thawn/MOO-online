@@ -99,6 +99,13 @@
   const defenderDestroyed = $derived(
     spaceBattle ? getDestroyedShips(spaceBattle.rounds, 'defender') : new Map()
   );
+
+  // Unarmed ships destroyed during surrender encounters
+  const destroyedUnarmed = $derived(
+    spaceBattle ? new Map(
+      (spaceBattle.destroyedUnarmedShips ?? []).map((s) => [s.shipId, s])
+    ) : new Map()
+  );
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onclose} onkeydown={handleKeydown}>
@@ -130,7 +137,7 @@
                 <span class="destroyed-label">destroyed</span>
               </div>
             {/each}
-            {#if attackerDestroyed.size === 0}
+            {#if attackerDestroyed.size === 0 && destroyedUnarmed.size === 0}
               {#if spaceBattle.attackerRetreated}
                 <div class="fleet-status retreat">All ships retreated</div>
               {:else}
@@ -161,7 +168,7 @@
                 <span class="destroyed-label">destroyed</span>
               </div>
             {/each}
-            {#if defenderDestroyed.size === 0}
+            {#if defenderDestroyed.size === 0 && destroyedUnarmed.size === 0}
               {#if spaceBattle.defenderRetreated}
                 <div class="fleet-status retreat">All ships retreated</div>
               {:else}
@@ -188,6 +195,18 @@
           {#each spaceBattle.surrenderedShips as s}
             <div class="surrendered-entry">
               <span>{s.shipName}</span> &rarr; {playerNames[s.newOwnerId] ?? `Player ${s.newOwnerId}`}
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      {#if spaceBattle.destroyedUnarmedShips && spaceBattle.destroyedUnarmedShips.length > 0}
+        <div class="surrendered">
+          <div class="surrendered-label">Destroyed (failed to surrender)</div>
+          {#each spaceBattle.destroyedUnarmedShips as s}
+            <div class="surrendered-entry">
+              <span class="ship-name">{s.shipName}</span>
+              <span class="destroyed-label">destroyed</span>
             </div>
           {/each}
         </div>
