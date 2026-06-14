@@ -843,16 +843,6 @@ import {
           />
         {/if}
 
-        {#if isSelected}
-          <circle
-            cx={cx} cy={cy} r="12"
-            fill="none"
-            stroke="#ffffff"
-            stroke-width="1.5"
-            opacity="0.7"
-          />
-        {/if}
-
         {#if hasOwned}
           {#if owners.length === 1}
             <!-- Single owner: coloured transparent circle -->
@@ -876,6 +866,16 @@ import {
           stroke-width="1"
           opacity={moveMode && isOrigin ? 0.5 : moveMode && !inRange ? 0.25 : 1}
         />
+
+        {#if isSelected}
+          <circle
+            cx={cx} cy={cy} r="12"
+            fill="none"
+            stroke="#4fc3f7"
+            stroke-width="2"
+            opacity="0.9"
+          />
+        {/if}
 
         {#if hasOwned && owners.length === 1}
           <!-- Single owner: whole name in owner colour -->
