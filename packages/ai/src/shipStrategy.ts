@@ -139,9 +139,8 @@ export function scoreInvadePlanet(
   if (planet.owner_id === null || planet.owner_id === player.id) return -Infinity;
 
   let score = 0;
-  score += planet.max_pop * 3;
-  score += planet.population * 2;
-  score -= (planet.defense ?? 0) * 5;
+  score += planet.max_pop * 3 + planet.population * 2;
+  score -= (planet.defense ?? 0) * 25;
 
   return score;
 }

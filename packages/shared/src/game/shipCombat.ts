@@ -19,32 +19,126 @@
  * Pure function — no side effects, seeded random for testability.
  */
 
-import type { Ship, CombatResult, CombatRound, BattleResult, BattleRoundLog } from '../types/ship.js';
-import type { ShipComponent } from '../types/ship.js';
+import type { Ship, CombatResult, CombatRound, BattleResult, BattleRoundLog, ShipDesign, ComponentEffects } from '../types/ship.js';
+import type { ShipComponent, ShipHullSize } from '../types/ship.js';
 import { computeShipAttack } from '../config/shipComponents.js';
 
 const MAX_ROUNDS = 20;
 
+/**
+ * Extended Ship type for synthetic planetary defense ships.
+ */
+interface DefenseShip extends Ship {
+  _defensePlanetId: number;
+  _defenseScaledAttack: number;
+  _defenseOriginalHp: number;
+}
+
+/**
+ * Battleship design components used as the reference for planetary defense
+ * synthetic ship stats.  Matches the default 'Battleship' design from schema.
+ */
+const BATTLESHIP_HULL = 'huge';
+const BATTLESHIP_COMPONENTS = [
+  'ftl_drive',
+  'weapon_laser', 'weapon_laser', 'weapon_laser',
+  'armor_plating', 'armor_plating', 'armor_plating',
+];
+
+/**
+ * Compute per-unit stats of a battleship (the reference ship for planetary
+ * defense).  Returns `{ hp, attack }` for one unit of defense.
+ */
+function computeBattleshipStats(
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[],
+): { hp: number; attack: number } {
+  const hull = hullConfigs.find((h) => h.name === BATTLESHIP_HULL);
+  if (!hull) return { hp: 220, attack: 6 }; // fallback
+
+  const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
+  const hp = BATTLESHIP_COMPONENTS.reduce(
+    (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects | undefined)?.hp_bonus ?? 0),
+    hull.base_hp,
+  );
+  const attack = computeShipAttack(BATTLESHIP_COMPONENTS, componentConfigs);
+  return { hp, attack };
+}
+
+/**
+ * Create a synthetic "planetary defense" ship representing a planet's defense
+ * installations.  The ship behaves like `defense` × battleship in space combat
+ * (scaled HP and attack).  The ship ID is negative so it can be distinguished
+ * from real ships.
+ */
+function createDefenseShip(
+  planetId: number,
+  planetOwnerId: number,
+  defense: number,
+  starId: number,
+  battleshipStats: { hp: number; attack: number },
+): DefenseShip {
+  const hp = Math.round(defense * battleshipStats.hp * 100) / 100;
+  const scaledAttack = Math.round(defense * battleshipStats.attack * 100) / 100;
+  return {
+    id: -planetId,
+    owner_id: planetOwnerId,
+    name: `[PD] Planet ${planetId}`,
+    design_id: 0,
+    hp,
+    max_hp: hp,
+    location_type: 'star',
+    location_id: starId,
+    is_retreating: false,
+    is_blockading: false,
+    fleet_id: null,
+    dispatched_this_turn: 0,
+    dest_star_id: null,
+    origin_x: null,
+    origin_y: null,
+    transit_progress: 0,
+    design: undefined,
+    _defensePlanetId: planetId,
+    _defenseScaledAttack: scaledAttack,
+    _defenseOriginalHp: hp,
+  };
+}
+
+/**
+ * Check if a ship is a synthetic planetary defense ship.
+ */
+function isDefenseShip(ship: Ship | DefenseShip): ship is DefenseShip {
+  return ship.id < 0;
+}
+
 /** Returns true if at least one ship in the fleet has a weapon with attack > 0. */
-function isFleetArmed(fleet: Ship[], componentConfigs: ShipComponent[]): boolean {
-  return fleet.some((s) => computeShipAttack(s.design?.components ?? [], componentConfigs) > 0);
+function isFleetArmed(fleet: (Ship | DefenseShip)[], componentConfigs: ShipComponent[]): boolean {
+  return fleet.some((s) => {
+    if (isDefenseShip(s)) return s._defenseScaledAttack > 0;
+    return computeShipAttack(s.design?.components ?? [], componentConfigs) > 0;
+  });
 }
 
 function resolveRound(
-  attackers: Ship[],
-  defenders: Ship[],
+  attackers: (Ship | DefenseShip)[],
+  defenders: (Ship | DefenseShip)[],
   rng: () => number,
   componentConfigs: ShipComponent[],
-): { attackers: Ship[]; defenders: Ship[]; round: CombatRound } {
+): { attackers: (Ship | DefenseShip)[]; defenders: (Ship | DefenseShip)[]; round: CombatRound } {
+  const getAttack = (s: Ship | DefenseShip): number => {
+    if (isDefenseShip(s)) return s._defenseScaledAttack;
+    return computeShipAttack(s.design?.components ?? [], componentConfigs);
+  };
+
   const attackerPower = attackers.reduce((sum, s) => {
-    return sum + computeShipAttack(s.design?.components ?? [], componentConfigs) * (0.5 + rng());
+    return sum + getAttack(s) * (0.5 + rng());
   }, 0);
 
   const defenderPower = defenders.reduce((sum, s) => {
-    return sum + computeShipAttack(s.design?.components ?? [], componentConfigs) * (0.5 + rng());
+    return sum + getAttack(s) * (0.5 + rng());
   }, 0);
 
-  const applyDamage = (fleet: Ship[], totalDamage: number): Ship[] => {
+  const applyDamage = (fleet: (Ship | DefenseShip)[], totalDamage: number): (Ship | DefenseShip)[] => {
     if (fleet.length === 0 || totalDamage <= 0) return fleet;
     const dmgPerShip = totalDamage / fleet.length;
     return fleet.map((s) => ({ ...s, hp: Math.max(0, s.hp - Math.floor(dmgPerShip)) }));
@@ -666,5 +760,107 @@ export function resolveLocationCombatDetailed(
   return {
     survivors: [...survivors.values()].flat(),
     battles: allBattles,
+  };
+}
+
+/** Planet with defense value at a star, for space combat participation. */
+interface PlanetDefenseInfo {
+  planetId: number;
+  ownerId: number;
+  defense: number;
+}
+
+/** Returns mapping of planetId -> remaining defense after combat. */
+export type DefenseRemaining = Record<number, number>;
+
+/**
+ * Resolve location combat including planetary defense ships.
+ *
+ * For each planet at the star with defense > 0 whose owner has ships
+ * present, a synthetic defense ship (battleship-equivalent scaled by
+ * defense value) is injected into the combat as part of the owner's
+ * fleet.  Surviving defense ships are mapped back to planet defense
+ * values proportionally.  Destroyed defense ships result in 0 defense.
+ *
+ * @param ships              Real ships at the location.
+ * @param componentConfigs   Ship component definitions.
+ * @param hullConfigs        Hull size definitions (to compute battleship stats).
+ * @param starName           Human-readable star name.
+ * @param starId             Star system id.
+ * @param planetDefenses     Planets with defense > 0 that should participate.
+ * @param surrenderChances   Map of owner_id → base surrender probability.
+ * @param xenoFriendliness   Map of owner_id → xeno_friendliness multiplier.
+ * @param rng                Optional RNG for testing.
+ * @returns Real surviving ships, battles, and remaining defense per planet.
+ */
+export function resolveLocationCombatWithDefense(
+  ships: Ship[],
+  componentConfigs: ShipComponent[],
+  hullConfigs: ShipHullSize[],
+  starName: string,
+  starId: number,
+  planetDefenses: PlanetDefenseInfo[],
+  surrenderChances: Record<number, number> = {},
+  xenoFriendliness: Record<number, number> = {},
+  rng: () => number = Math.random,
+): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
+  const bsStats = computeBattleshipStats(hullConfigs, componentConfigs);
+
+  // Only create defense ships for owners that are involved in combat at this star.
+  const ownerIds = new Set(ships.map((s) => s.owner_id));
+  const defenseShips: DefenseShip[] = [];
+  for (const pd of planetDefenses) {
+    if (pd.defense <= 0) continue;
+    if (!ownerIds.has(pd.ownerId)) continue;
+    const ds = createDefenseShip(pd.planetId, pd.ownerId, pd.defense, starId, bsStats);
+    defenseShips.push(ds);
+  }
+
+  if (defenseShips.length === 0) {
+    // No defense ships needed — use regular combat
+    const result = resolveLocationCombatDetailed(
+      ships, componentConfigs, starName, starId, surrenderChances, xenoFriendliness, rng,
+    );
+    return {
+      survivors: result.survivors,
+      battles: result.battles,
+      defenseRemaining: Object.fromEntries(planetDefenses.map((p) => [p.planetId, p.defense])),
+    };
+  }
+
+  // Inject defense ships into combat alongside real ships
+  const allShips = [...ships, ...defenseShips];
+  const result = resolveLocationCombatDetailed(
+    allShips, componentConfigs, starName, starId, surrenderChances, xenoFriendliness, rng,
+  );
+
+  // Separate real ships from defense ships in survivors
+  const realSurvivors: Ship[] = [];
+  const defenseRemaining: DefenseRemaining = {};
+  const originalDefense = new Map(planetDefenses.map((p) => [p.planetId, p.defense]));
+
+  for (const p of planetDefenses) {
+    defenseRemaining[p.planetId] = p.defense; // default: unchanged
+  }
+
+  for (const ship of result.survivors) {
+    if (isDefenseShip(ship)) {
+      const planetId = ship._defensePlanetId;
+      const originalHp = ship._defenseOriginalHp;
+      if (ship.hp <= 0) {
+        defenseRemaining[planetId] = 0;
+      } else if (originalHp > 0) {
+        const ratio = ship.hp / originalHp;
+        defenseRemaining[planetId] = Math.round(ratio * originalDefense.get(planetId)! * 1000) / 1000;
+      }
+    } else {
+      realSurvivors.push(ship as Ship);
+    }
+  }
+
+  return {
+    survivors: realSurvivors,
+    battles: result.battles,
+    defenseRemaining,
   };
 }

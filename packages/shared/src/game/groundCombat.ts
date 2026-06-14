@@ -46,13 +46,16 @@ export interface GroundCombatResult {
 
 /**
  * Resolve ground combat between attacking troops and defending troops.
- * 
+ *
  * Combat model:
  * - Defender gets a 1.25x home-field advantage on combat power
- * - Planet defense installations add flat defensive value
+ * - Planet defense installations boost defending troops: each unit of defense
+ *   triples the attack and HP of one unit of defending troops (up to min(troops, defense))
+ *   Boosted troops deal 3x damage and take 1/3 the damage
+ *   Defense installations are NOT consumed/degraded in ground combat
  * - Each round, each side rolls: troops * attack_power * random(0.5, 1.5)
  * - Damage reduces opposing troops until one side is eliminated
- * - Max 10 rounds to prevent infinite loops
+ * - Max 15 rounds to prevent infinite loops
  */
 export function resolveGroundCombat(
   attackerTroops: number,
@@ -67,34 +70,55 @@ export function resolveGroundCombat(
 
   let atk = attackerTroops;
   let def = defenderTroops;
-  let defenseInstallations = planetDefense;
 
   if (atk <= 0) {
     return { attackerWon: false, attackerSurvivors: 0, defenderSurvivors: def, rounds };
   }
-  if (def <= 0 && defenseInstallations <= 0) {
+  if (def <= 0) {
     return { attackerWon: true, attackerSurvivors: atk, defenderSurvivors: 0, rounds };
   }
 
   for (let round = 1; round <= 15; round++) {
-    if (atk <= 0 || (def <= 0 && defenseInstallations <= 0)) break;
+    if (atk <= 0 || def <= 0) break;
 
     // Attacker combat power
     const atkPower = atk * attackerTroopAttack * (0.5 + rng());
 
-    // Defender combat power (troops + home advantage) + installations
-    const defTroopPower = def * defenderTroopAttack * (0.5 + rng()) * defenderAdvantage;
-    const totalDefPower = defTroopPower + defenseInstallations * 0.01;
+    // Defense boost: each unit of defense triples 1 unit of defender troops'
+    // attack and HP (survivability). Split troops into boosted and unboosted pools.
+    const boostedTroops = Math.min(def, planetDefense);
+    const unboostedTroops = def - boostedTroops;
+    const defenseMultiplier = 3;
+    const boostedPower = boostedTroops * defenderTroopAttack * defenseMultiplier * (0.5 + rng()) * defenderAdvantage;
+    const unboostedPower = unboostedTroops * defenderTroopAttack * (0.5 + rng()) * defenderAdvantage;
+    const totalDefPower = boostedPower + unboostedPower;
 
-    // Damage to each side is opponent's power as fraction of own defense
-    const defLoss = Math.min(def, atkPower / Math.max(defTroopPower, 1));
+    // Compute raw defender loss based on attacker power
+    const defLossRaw = Math.min(def, atkPower / Math.max(totalDefPower, 1));
+
+    // Split loss between boosted and unboosted: boosted troops are 3x more
+    // resilient (take 1/3 damage), unboosted take full damage
+    let defLossBoosted = 0;
+    let defLossUnboosted = 0;
+    if (boostedTroops > 0) {
+      // Effective HP: boosted troops count 3x, unboosted count 1x
+      const boostedEffectiveHP = boostedTroops * defenseMultiplier;
+      const unboostedEffectiveHP = unboostedTroops;
+      const totalEffectiveHP = boostedEffectiveHP + unboostedEffectiveHP;
+      const lossFraction = Math.min(1, defLossRaw / def);
+
+      // Apply loss proportionally to effective HP, then scale back
+      defLossBoosted = Math.min(boostedTroops, (lossFraction * boostedEffectiveHP) / defenseMultiplier);
+      defLossUnboosted = Math.min(unboostedTroops, lossFraction * unboostedEffectiveHP);
+    } else {
+      defLossUnboosted = defLossRaw;
+    }
+
+    const defLoss = defLossBoosted + defLossUnboosted;
     const atkLoss = Math.min(atk, totalDefPower / Math.max(atkPower, 1));
 
     atk = Math.max(0, atk - atkLoss);
     def = Math.max(0, def - defLoss);
-
-    // Installations degrade
-    defenseInstallations = Math.max(0, defenseInstallations - atkPower * 0.3);
 
     rounds.push({
       round,
@@ -104,7 +128,7 @@ export function resolveGroundCombat(
   }
 
   return {
-    attackerWon: def <= 0 && defenseInstallations <= 0,
+    attackerWon: def <= 0,
     attackerSurvivors: Math.round(atk * 100) / 100,
     defenderSurvivors: Math.round(def * 100) / 100,
     rounds,

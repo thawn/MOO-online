@@ -21,6 +21,7 @@ import {
   advanceFTLShip,
   resolveLocationCombat,
   resolveLocationCombatDetailed,
+  resolveLocationCombatWithDefense,
   computeShipHP,
   computeShipCost,
   designColonyShipPopDeduction,
@@ -510,7 +511,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // ── 4. Combat: resolve at each location ──────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();
-    const playerNames = new Map(players.map((p) => [p.id, p.name]));
+    const allPlanets = await PlanetsRepo.getAll();
+    const planetByStar = new Map<number, typeof allPlanets>();
+    for (const p of allPlanets) {
+      const existing = planetByStar.get(p.star_id) ?? [];
+      existing.push(p);
+      planetByStar.set(p.star_id, existing);
+    }
+    const playerNames = new Map(players.map((p) => [p.id, p]));
     const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
     // Build surrender chance map: owner_id → probability from player species stats
@@ -522,6 +530,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     const byLocation = new Map<string, Ship[]>();
+    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
     for (const ship of shipsAfterMovement) {
       if (ship.location_type === 'transit') continue;
       const key = `${ship.location_type}:${ship.location_id}`;
@@ -544,14 +553,51 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const star = stars.find((s) => s.id === starId);
       const starName = star?.name ?? `Star ${starId}`;
 
-      const { survivors, battles } = resolveLocationCombatDetailed(
-        enrichedForCombat, componentConfigs, starName, starId, surrenderChances, xenoFriendliness,
-      );
+      // Gather planet defenses at this star for planetary defense ships
+      const planetsAtStar = planetByStar.get(starId) ?? [];
+      const planetDefenses = planetsAtStar
+        .filter((p) => p.owner_id !== null && (p.defense ?? 0) > 0)
+        .map((p) => ({
+          planetId: p.id,
+          ownerId: p.owner_id!,
+          defense: p.defense ?? 0,
+        }));
+
+      let survivorList: (typeof enrichedForCombat);
+      let battles: BattleResult[];
+      let defenseRemaining: Record<number, number> | undefined;
+
+      if (isStar && planetDefenses.length > 0) {
+        const result = resolveLocationCombatWithDefense(
+          enrichedForCombat, componentConfigs, hullConfigs, starName, starId, planetDefenses,
+          surrenderChances, xenoFriendliness,
+        );
+        survivorList = result.survivors as typeof enrichedForCombat;
+        battles = result.battles;
+        defenseRemaining = result.defenseRemaining;
+      } else {
+        const result = resolveLocationCombatDetailed(
+          enrichedForCombat, componentConfigs, starName, starId, surrenderChances, xenoFriendliness,
+        );
+        survivorList = result.survivors as typeof enrichedForCombat;
+        battles = result.battles;
+      }
       allBattles.push(...battles);
 
-      const survivorIds = new Set(survivors.map((s) => s.id));
+      // Update planet defense values after combat (proportional to defense ship HP remaining)
+      if (defenseRemaining) {
+        for (const [pid, defVal] of Object.entries(defenseRemaining)) {
+          const planet = planetsById.get(Number(pid));
+          if (planet && Math.abs((planet.defense ?? 0) - defVal) > 0.001) {
+            await PlanetsRepo.updateColumn(Number(pid), 'defense', defVal);
+            planet.defense = defVal;
+          }
+        }
+      }
 
-      for (const survivor of survivors) {
+      const survivorIds = new Set(survivorList.map((s) => s.id));
+
+      for (const survivor of survivorList) {
         await ShipsRepo.update(survivor);
       }
 
@@ -575,8 +621,6 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Only ships orbiting an enemy planet (location_type === 'planet') can invade.
     // Ships at star-level must be moved to planet orbit first (via UI or AI).
     const invasionShips = await ShipsRepo.getAll();
-    const allPlanets = await PlanetsRepo.getAll();
-    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
     const defeatedPlanetIds = new Map<number, number>();
 
     // Group planet-orbiting ships by the planet they're at

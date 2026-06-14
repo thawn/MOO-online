@@ -117,18 +117,18 @@ function scoreAllocation(
     score += industryPct * 2 * (0.8 - industryRatio);
   }
 
-  // Defense: zero during expansion phase; only build when there's a ground
-  // invasion threat (enemy troop ships detected). Space combat is handled
-  // by warships, not planetary defense installations.
+  // Defense helps in both ground combat (3x troop boost) and space combat
+  // (battleship-equivalent orbital defense). Always valuable once expansion
+  // phase ends.
   if (noDefense) {
     score += defensePct * 0;
   } else if (invasionThreat) {
-    // When troop ships are detected, always value defense significantly,
-    // even if proximity-based threatLevel is low (enemy far away).
+    // When troop ships are detected, defense is especially valuable.
     const effectiveThreat = Math.max(threatLevel, 0.3);
-    score += defensePct * effectiveThreat * 8;
+    score += defensePct * effectiveThreat * 12;
   } else {
-    score += defensePct * 0.5;
+    // Base value for orbital defense participation in space combat
+    score += defensePct * (1.5 + threatLevel * 4);
   }
 
   // Research: reduced but still active when colonize is urgent

@@ -123,13 +123,43 @@ describe('resolveGroundCombat', () => {
     expect(result.attackerWon).toBe(true);
   });
 
-  it('planet defense helps defender', () => {
+  it('planet defense triples boosted troop effectiveness', () => {
+    // 5 defender troops all boosted by defense -> 3x attack and 3x HP
+    // With 3x effective power and resilience, should defeat 5 attackers
     const result = resolveGroundCombat(
-      3,     // attacker troops
+      5,     // attacker troops
       1.0,   // attacker attack
-      1,     // defender troops
+      5,     // defender troops (all boosted by 5 defense)
       1.0,   // defender attack
-      100,   // planet defense installations
+      5,     // planet defense (boosts all 5 troops to 3x)
+      rng,
+    );
+    expect(result.attackerWon).toBe(false);
+    expect(result.defenderSurvivors).toBeGreaterThan(0);
+  });
+
+  it('partial defense boosts only portion of troops', () => {
+    // 0.5 defense boosts 0.5 of 2 troops (3x), remaining 1.5 unboosted
+    const result = resolveGroundCombat(
+      5,     // attacker troops
+      1.0,   // attacker attack
+      2,     // defender troops
+      1.0,   // defender attack
+      0.5,   // only 0.5 troops get tripled
+      rng,
+    );
+    // Should be harder for attacker than with 0 defense, but not a one-round wipe
+    expect(result.rounds.length).toBeGreaterThan(1);
+  });
+
+  it('high defense makes small force very tough', () => {
+    // 100 defense, 5 troops -> all 5 troops tripled
+    const result = resolveGroundCombat(
+      10,    // attacker troops
+      1.0,   // attacker attack
+      5,     // defender troops (all tripled)
+      1.0,   // defender attack
+      100,   // plenty of defense to boost all troops
       rng,
     );
     expect(result.attackerWon).toBe(false);
