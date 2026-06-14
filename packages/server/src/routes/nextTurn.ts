@@ -79,6 +79,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
     await ShipsRepo.clearDispatchedFlags();
 
+    // Clear old battle results so only battles from this turn appear
+    await BattleResultsRepo.clearAll();
+
     // ── 0. Run AI for non-current (opponent) players ─────────────────────────
     const aiPlayers = players.filter((p) => p.id !== currentPlayer);
     for (const aiPlayer of aiPlayers) {
@@ -789,13 +792,25 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // Persist battle results to DB so they survive page reload
     // (collected during space combat + ground combat sections)
+    // Filter out redundant surrender battles — those with no combat rounds,
+    // no surrendered ships, and both sides fully wiped. The main combat
+    // battle already covers these engagements.
+    const filteredBattles = allBattles.filter((b) => {
+      if ('battleType' in b && b.battleType === 'ground') return true;
+      const sb = b as BattleResult;
+      return sb.rounds.length > 0
+        || (sb.surrenderedShips != null && sb.surrenderedShips.length > 0)
+        || sb.attackerSurvivors.length > 0
+        || sb.defenderSurvivors.length > 0;
+    });
+
     const battlesWithRowId: typeof allBattles = [];
-    if (allBattles.length > 0) {
+    if (filteredBattles.length > 0) {
       const currentPlayerObj = players.find((p) => p.id === currentPlayer);
       const turnNumber = currentPlayerObj?.turn ?? 1;
       const jsonStr = JSON.stringify;
-      for (let i = 0; i < allBattles.length; i++) {
-        const battle = allBattles[i];
+      for (let i = 0; i < filteredBattles.length; i++) {
+        const battle = filteredBattles[i];
         const atkId = await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
         const defId = await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
         const rowId = battle.attackerOwnerId === currentPlayer ? atkId :

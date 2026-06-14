@@ -163,7 +163,7 @@ export interface GroundBattleRoundLog {
 }
 
 /** DB row ID for client-side one-by-one clearing. Only set by server. */
-type DbRowIdExtension = { dbRowId?: number };
+type DbRowIdExtension = { dbRowId?: number; /** Client-side read tracking. Not persisted. */ read?: boolean };
 
 /** Full ground combat result entry shown to the user after a turn. */
 export interface GroundBattleResult extends DbRowIdExtension {

@@ -32,6 +32,7 @@
   import ShipPanel from './lib/ShipPanel.svelte';
   import DetectedShipModal from './lib/DetectedShipModal.svelte';
   import BattleModal from './lib/BattleModal.svelte';
+  import BattleReportsModal from './lib/BattleReportsModal.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
   import InlineRename from './lib/InlineRename.svelte';
@@ -142,33 +143,23 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let wasteHighlightCat = $state<TechCategory | null>(null);
   /** Currently selected battle for the BattleModal (from $battles). */
   let selectedBattle = $state<BattleReport | null>(null);
-  /** Track last seen battle count to detect new battles. */
-  let _lastBattlesLength = $state(0);
+  /** Whether the battle reports list modal is open. */
+  let battlesListOpen = $state(false);
 
-  $effect(() => {
-    if ($battles.length > 0 && $battles.length !== _lastBattlesLength) {
-      _lastBattlesLength = $battles.length;
-      selectedBattle = $battles[0];
-    }
-  });
+  function openBattle(battle: BattleReport) {
+    gameStore.markBattleRead(battle.dbRowId ?? 0);
+    selectedBattle = battle;
+  }
 
-  async function closeBattle() {
-    if (!selectedBattle) return;
-    if (selectedBattle.dbRowId) {
-      try {
-        await api.clearBattle($currentPlayerId, selectedBattle.dbRowId);
-      } catch { /* ignore DB errors — still remove locally */ }
-    }
-    // Match by content rather than reference — store updates can replace objects
-    const idx = $battles.findIndex((b) =>
-      b.star_id === selectedBattle.star_id
-      && b.attackerOwnerId === selectedBattle.attackerOwnerId
-      && b.defenderOwnerId === selectedBattle.defenderOwnerId
-    );
-    if (idx !== -1) {
-      const newBattles = $battles.filter((_, i) => i !== idx);
-      gameStore.updateBattles(newBattles);
-      selectedBattle = newBattles.length > 0 ? newBattles[0] : null;
+  function closeBattle() {
+    selectedBattle = null;
+  }
+
+  function openBattles() {
+    if ($battles.length === 1) {
+      openBattle($battles[0]);
+    } else {
+      battlesListOpen = true;
     }
   }
   /** Ship the user wants to use for interception. */
@@ -274,7 +265,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__debugBattles = () => $battles;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).__closeBattle = () => closeBattle();
+    (window as any).__openBattlesListForTest = () => { battlesListOpen = true; };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__closeBattle = () => { selectedBattle = null; };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__openBattlesList = () => { battlesListOpen = true; };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__gameStore = gameStore;
     loading = true;
@@ -467,7 +462,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       });
       await gameStore.load($currentPlayerId);
       if (res.battle) {
-        selectedBattle = res.battle;
+        openBattle(res.battle);
+
       }
     } catch (e) {
       error = (e as Error).message;
@@ -1090,11 +1086,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
         <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
-        {#if $battles.length > 0}
-          <button class="battle-notification" onclick={() => selectedBattle = $battles[0]}>
-            Battle Report {#if $battles.length > 1}({$battles.length}){/if}
+          <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
+            Battles
+            {#if $battles.length > 0}
+              <span class="battle-count">{$battles.length}</span>
+            {/if}
           </button>
-        {/if}
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
@@ -1668,6 +1665,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         : $stars.find((s) => s.id === enemyShip.location_id)?.name}
       etaTurns={etaTurns}
       onclose={() => selectedEnemyShip = null}
+    />
+  {/if}
+
+  <!-- Battle reports list modal -->
+  {#if battlesListOpen}
+    <BattleReportsModal
+      battles={$battles}
+      playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
+      onclose={() => battlesListOpen = false}
+      onselect={(battle) => openBattle(battle)}
     />
   {/if}
 
@@ -2332,6 +2339,44 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .battle-notification:hover {
     background: #2a1f00;
+  }
+
+  .battles-btn {
+    position: relative;
+    background: #0d1a2d;
+    border: 1px solid #1e3a5f;
+    color: #4a9eff;
+    padding: 0.6rem 1rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  .battles-btn.has-battles {
+    border-color: #d29922;
+    background: #1c1308;
+    color: #d29922;
+  }
+
+  .battles-btn:hover {
+    background: #1a2d4d;
+  }
+
+  .battle-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    padding: 0 0.3rem;
+    margin-left: 0.3rem;
+    background: #c9443a;
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    border-radius: 10px;
+    vertical-align: middle;
   }
 
   .intercept-modal .modal-header {

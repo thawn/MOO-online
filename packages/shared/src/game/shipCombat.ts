@@ -383,12 +383,10 @@ function survivorPassDetailed(
 
   for (const uid of unarmedOwners) {
     if (!armedExists) {
-      // All armed escorts dead — destroy defenseless ships
       survivors.set(uid, []);
       continue;
     }
 
-    // Find armed opponent for surrender resolution
     for (let j = 0; j < ownerIds.length; j++) {
       if (ownerIds[j] === uid) continue;
       const opp = survivors.get(ownerIds[j]) ?? [];
@@ -397,7 +395,18 @@ function survivorPassDetailed(
       const { battle, capturedShips } = resolveSurrenderEncounter(
         opp, survivors.get(uid) ?? [], false, surrenderChances, xenoFriendliness, starName, starId, rng,
       );
-      battles.push(battle);
+      // Merge surrenderedShips into the last battle for the same star instead of pushing a new one
+      if (battles.length > 0) {
+        const lastBattle = battles[battles.length - 1];
+        if (lastBattle.star_id === battle.star_id) {
+          const mergedShips = [...(lastBattle.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+          lastBattle.surrenderedShips = mergedShips.length > 0 ? mergedShips : undefined;
+        } else {
+          battles.push(battle);
+        }
+      } else {
+        battles.push(battle);
+      }
       survivors.set(ownerIds[j], [...opp, ...capturedShips]);
       survivors.set(uid, []);
       break;

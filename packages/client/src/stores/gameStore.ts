@@ -166,6 +166,30 @@ function createGameStore() {
     updateBattles(battles: BattleReport[]) {
       update((s) => s ? { ...s, battles } : null);
     },
+
+    /**
+     * Mark a single battle as read by its dbRowId.
+     */
+    markBattleRead(battleDbRowId: number) {
+      update((s) => {
+        if (!s) return null;
+        const battles = s.battles.map((b) =>
+          b.dbRowId === battleDbRowId ? { ...b, read: true } : b
+        );
+        return { ...s, battles };
+      });
+    },
+
+    /**
+     * Mark all battles as read.
+     */
+    markAllBattlesRead() {
+      update((s) => {
+        if (!s) return null;
+        const battles = s.battles.map((b) => ({ ...b, read: true }));
+        return { ...s, battles };
+      });
+    },
     rawSet(value: GameStateResponse | null) {
       set(value);
     },
