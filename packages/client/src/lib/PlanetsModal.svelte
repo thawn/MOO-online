@@ -214,7 +214,7 @@
   })());
 
   const troopShipsNotOnSelectedPlanet = $derived((() => {
-    return troopShipsAtSelectedStar.filter((s) => s.location_type !== 'planet' || s.location_id !== selectedPlanetData?.id);
+    return troopShipsAtSelectedStar.filter((s) => s.location_type !== 'planet');
   })());
 
   /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */

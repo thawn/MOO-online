@@ -911,10 +911,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     return troopPodShipsAtStar.filter((s) => s.location_type === 'planet' && s.location_id === selectedPlanet.id);
   })());
 
-  /** Troop ships at the star but not yet orbiting the selected planet. */
+  /** Troop ships at the star but not yet orbiting any planet. */
   const troopPodShipsNotOnSelectedPlanet = $derived((() => {
     if (selectedPlanet === null) return [];
-    return troopPodShipsAtStar.filter((s) => s.location_type !== 'planet' || s.location_id !== selectedPlanet.id);
+    return troopPodShipsAtStar.filter((s) => s.location_type !== 'planet');
   })());
 
   /** Total troop count across all troop pod ships at the selected star. */
