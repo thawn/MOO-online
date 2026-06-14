@@ -60,6 +60,8 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     // ── Optional: grant specific techs to players ────────────────────
     // Body may contain { grant_techs: { "1": [45, 50], ... } }
     const body = (request.body ?? {}) as Record<string, unknown>;
+    const eliminatePlayers = body.eliminate_players as number[] | undefined;
+
     const grantTechs = body.grant_techs as Record<string, number[]> | undefined;
     if (grantTechs && typeof grantTechs === 'object') {
       const techs = await TechRepo.getAll();
@@ -215,6 +217,14 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
           is_retreating: false,
           fleet_id: null,
         });
+      }
+    }
+
+    // Remove planets and ships for eliminated players so the victory condition triggers.
+    if (eliminatePlayers && Array.isArray(eliminatePlayers)) {
+      for (const pid of eliminatePlayers) {
+        await pool.execute('UPDATE planets SET owner_id = NULL, population = 0, industry = 0, troops = 0 WHERE owner_id = ?', [pid]);
+        await pool.execute('DELETE FROM ships WHERE owner_id = ?', [pid]);
       }
     }
 
