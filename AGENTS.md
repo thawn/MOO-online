@@ -199,7 +199,11 @@ Tests use Vitest. E2E tests use Playwright. Add tests for new features and bug f
 - **Shared unit tests:** `src/game/__tests__/` — use `planet()`/`player()` from `fixtures.ts`
 - **Codegen tests:** `scripts/__tests__/generate-types.test.ts` — inline schemas, no DB
 - **Server integration:** `src/__tests__/` — in-memory SQLite via `testDb.ts`
-- **E2E:** `packages/e2e/tests/` — `npm run e2e`, serial workers, dedicated `mooo-e2e.db`
+- **E2E:** `packages/e2e/tests/` — Playwright, 4 parallel workers, each with isolated server+DB
+  - Run all: `npm run e2e`
+  - Single file: `npm run e2e -- tests/file.spec.ts`
+  - By name grep: `npm run e2e -- -g "pattern"`
+  - HTML report: `npm run test:report -w packages/e2e`
 
 All SQL in repos must be SQLite+MySQL compatible.
 

@@ -5,8 +5,8 @@
  * they run fast and exercise the full server stack against the real SQLite DB.
  *
  * Isolation: each describe block that mutates state calls POST /api/new_galaxy
- * in beforeEach to reset the game to a known state.  Workers are set to 1
- * (see playwright.config.ts) so no concurrent writes hit the SQLite file.
+ * in beforeEach to reset the game to a known state.  Each worker gets its own
+ * server process and SQLite DB file (see fixtures/setup.ts).
  */
 
 import { test, expect } from './fixtures/api.js';
