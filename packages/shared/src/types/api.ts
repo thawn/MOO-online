@@ -300,6 +300,8 @@ export interface ApiResearchState {
 export interface GameStateResponse {
   message: string;
   turn: number;
+  gameOver: boolean;
+  winner: { id: number; name: string } | null;
   stars: Star[];
   planets: {
     owned: Record<string, PlanetWithStats>;

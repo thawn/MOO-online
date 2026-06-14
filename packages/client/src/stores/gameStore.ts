@@ -224,6 +224,12 @@ export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.re
 /** Ephemeral battle results from the last turn. Auto-removed after game refresh. */
 export const battles = derived(gameStore, ($g): BattleReport[] => $g?.battles ?? []);
 
+/** Whether the game is over (an opponent has lost all planets). */
+export const gameOver = derived(gameStore, ($g) => $g?.gameOver ?? false);
+
+/** Winner info when game is over; null otherwise. */
+export const winner = derived(gameStore, ($g) => $g?.winner ?? null);
+
 /** Ephemeral toast notifications for completed techs. One entry per completedTechs, auto-removed after game refresh. */
 interface Toast {
   id: number;

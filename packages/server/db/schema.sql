@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS players (
   research_points DOUBLE NOT NULL DEFAULT 0,
   colony_multiplier DOUBLE NOT NULL DEFAULT 1,
   turn INT NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active',
   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0
 );

@@ -20,10 +20,16 @@ import { CATEGORY_CONFIG } from '@mooo/shared';
  * Build the full game state response for a given player.
  * Computes planet stats on the fly — never reads/writes a stats column.
  */
+export interface VictoryState {
+  gameOver: boolean;
+  winner: { id: number; name: string } | null;
+}
+
 export async function buildGameStateResponse(
   currentPlayerId: number,
   completedTechs: CompletedTechInfo[] = [],
   battles: BattleReport[] = [],
+  victory: VictoryState = { gameOver: false, winner: null },
 ): Promise<GameStateResponse> {
   const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, speciesFtlSpeeds, allShips, allShipDesigns, playerShipDesigns, hullSizes, shipComponents, allShipComponents, planetEnvironments, planetSizes] =
     await Promise.all([
@@ -173,6 +179,8 @@ export async function buildGameStateResponse(
   return {
     message: 'success',
     turn: currentPlayer.turn,
+    gameOver: victory.gameOver,
+    winner: victory.winner,
     stars,
     planets: {
       owned: ownedWithStats,

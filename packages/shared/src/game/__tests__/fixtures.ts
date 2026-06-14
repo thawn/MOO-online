@@ -39,6 +39,7 @@ export const BASE_PLAYER: Player = {
   research_points: 0,
   colony_multiplier: 1,
   turn: 0,
+  status: 'active' as const,
   surrender_chance: 0.2,
   xeno_friendliness: 1.0,
 };

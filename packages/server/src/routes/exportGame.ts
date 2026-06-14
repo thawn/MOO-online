@@ -124,6 +124,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         terraform_level: Number(r.terraform_level),
         research_points: Number(r.research_points),
         colony_multiplier: Number(r.colony_multiplier),
+        status: (r.status as string) ?? 'active',
         surrender_chance: Number(r.surrender_chance),
         xeno_friendliness: Number(r.xeno_friendliness),
         turn: Number(r.turn),

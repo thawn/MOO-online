@@ -808,7 +808,12 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Increment turn counter for all players
     await pool.execute('UPDATE players SET turn = turn + 1');
 
-    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, battlesWithRowId);
+    const { checkVictory } = await import('../services/checkVictory.js');
+    const victory = await checkVictory();
+    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, battlesWithRowId, {
+      gameOver: victory.gameOver,
+      winner: victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
+    });
     return reply.send(data);
   });
 }
