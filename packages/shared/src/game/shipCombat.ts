@@ -73,6 +73,7 @@ function computeBattleshipStats(
  */
 function createDefenseShip(
   planetId: number,
+  planetName: string,
   planetOwnerId: number,
   defense: number,
   starId: number,
@@ -83,7 +84,7 @@ function createDefenseShip(
   return {
     id: -planetId,
     owner_id: planetOwnerId,
-    name: `[PD] Planet ${planetId}`,
+    name: `[PD] ${planetName}`,
     design_id: 0,
     hp,
     max_hp: hp,
@@ -766,6 +767,7 @@ export function resolveLocationCombatDetailed(
 /** Planet with defense value at a star, for space combat participation. */
 interface PlanetDefenseInfo {
   planetId: number;
+  planetName: string;
   ownerId: number;
   defense: number;
 }
@@ -812,7 +814,7 @@ export function resolveLocationCombatWithDefense(
   for (const pd of planetDefenses) {
     if (pd.defense <= 0) continue;
     if (!ownerIds.has(pd.ownerId)) continue;
-    const ds = createDefenseShip(pd.planetId, pd.ownerId, pd.defense, starId, bsStats);
+    const ds = createDefenseShip(pd.planetId, pd.planetName, pd.ownerId, pd.defense, starId, bsStats);
     defenseShips.push(ds);
   }
 

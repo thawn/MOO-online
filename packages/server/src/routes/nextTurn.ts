@@ -559,6 +559,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         .filter((p) => p.owner_id !== null && (p.defense ?? 0) > 0)
         .map((p) => ({
           planetId: p.id,
+          planetName: p.name ?? `Planet ${p.id}`,
           ownerId: p.owner_id!,
           defense: p.defense ?? 0,
         }));
