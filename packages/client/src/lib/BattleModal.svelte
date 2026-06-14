@@ -5,10 +5,14 @@
     battle,
     playerNames,
     onclose,
+    battles,
+    onnavigate,
   }: {
     battle: BattleReport;
     playerNames: Record<number, string>;
     onclose: () => void;
+    battles: BattleReport[];
+    onnavigate: (battle: BattleReport) => void;
   } = $props();
 
   interface DestroyedShip {
@@ -29,11 +33,40 @@
     return map;
   }
 
+  const showNav = $derived(battles.length > 1);
+  const battleIndex = $derived(battles.findIndex((b) => b.dbRowId === battle.dbRowId));
+  const isFirst = $derived(battleIndex <= 0);
+  const isLast = $derived(battleIndex >= battles.length - 1);
+
+  function goPrev() {
+    const idx = battleIndex - 1;
+    if (idx >= 0 && idx < battles.length) {
+      onnavigate(battles[idx]);
+    }
+  }
+
+  function goNext() {
+    const idx = battleIndex + 1;
+    if (idx >= 0 && idx < battles.length) {
+      onnavigate(battles[idx]);
+    }
+  }
+
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       onclose();
+    } else if (showNav) {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        e.stopPropagation();
+        goPrev();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        goNext();
+      }
     }
   }
 
@@ -108,7 +141,7 @@
   );
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onclose} onkeydown={handleKeydown}>
+<div class="modal-backdrop" role="presentation" onclick={onclose}>
   <div
     class="modal"
     role="dialog"
@@ -116,7 +149,7 @@
     aria-label="Battle results"
     tabindex="-1"
     onclick={(event) => event.stopPropagation()}
-    onkeydown={(event) => event.stopPropagation()}
+    onkeydown={handleKeydown}
   >
     <div class="modal-header">
       <h2>{battleTypeLabel}</h2>
@@ -294,7 +327,13 @@
     </div>
 
     <div class="modal-actions">
-      <button class="primary" onclick={onclose}>Acknowledge</button>
+      {#if showNav}
+        <button class="nav-btn" disabled={isFirst} onclick={goPrev} title="Previous battle (←)" aria-label="Previous battle (←)">&#8249; Prev</button>
+        <button class="close-btn-action" onclick={onclose}>Close</button>
+        <button class="nav-btn" disabled={isLast} onclick={goNext} title="Next battle (→)" aria-label="Next battle (→)">Next &#8250;</button>
+      {:else}
+        <button class="primary" onclick={onclose}>Acknowledge</button>
+      {/if}
     </div>
   </div>
 </div>
@@ -694,6 +733,44 @@
   }
 
   .modal-actions button.primary:hover {
+    background: #4a6fc7;
+  }
+
+  .nav-btn {
+    flex: 1;
+    padding: 0.4rem 0.8rem;
+    border-radius: 4px;
+    border: 1px solid #2a3950;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: #1e2d42;
+    color: #c5d0de;
+    transition: background 0.15s;
+  }
+
+  .nav-btn:hover:not(:disabled) {
+    background: #2a3a50;
+  }
+
+  .nav-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  .close-btn-action {
+    padding: 0.4rem 1.2rem;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: #3a59b0;
+    color: #e0e8f0;
+    transition: background 0.15s;
+  }
+
+  .close-btn-action:hover {
     background: #4a6fc7;
   }
 </style>

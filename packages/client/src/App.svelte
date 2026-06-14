@@ -1711,6 +1711,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       battle={selectedBattle}
       playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
       onclose={closeBattle}
+      battles={$battles}
+      onnavigate={(battle) => openBattle(battle)}
     />
   {/if}
 
