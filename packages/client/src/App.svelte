@@ -1088,8 +1088,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
           <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
             Battles
-            {#if $battles.length > 0}
-              <span class="battle-count">{$battles.length}</span>
+            {#if $battles.some((b) => !b.read)}
+              <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
             {/if}
           </button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>

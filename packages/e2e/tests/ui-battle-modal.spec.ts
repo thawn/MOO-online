@@ -182,6 +182,46 @@ test.describe('UI: Battle results', () => {
     expect(readEntries).toBeGreaterThanOrEqual(1);
   });
 
+  test('Battle count badge hidden after all battles read', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // Badge should be visible
+    await expect(page.locator('.battle-count')).toBeVisible({ timeout: 5_000 });
+
+    // Read all battles: keep clicking Battles button (opens detail for single battle, or list for multiple)
+    // After reading, the badge should disappear. Loop until badge is gone or we've tried enough times.
+    const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    for (let i = 0; i < battleCount; i++) {
+      await page.locator('.battles-btn').click();
+      await page.waitForTimeout(300);
+
+      // Check if list modal opened
+      const listVisible = await page.getByRole('heading', { name: 'Battle Reports' }).isVisible().catch(() => false);
+      if (listVisible) {
+        // Click first unread entry from the list
+        const hasUnread = await page.locator('.battle-entry.unread').first().isVisible().catch(() => false);
+        if (hasUnread) {
+          await page.locator('.battle-entry.unread').first().click();
+          await page.waitForTimeout(300);
+          await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click().catch(() => {});
+          await page.waitForTimeout(300);
+        }
+        // Close list
+        await page.getByRole('dialog', { name: 'Battle Reports' }).getByRole('button', { name: 'Close' }).click().catch(() => {});
+      } else {
+        // Detail opened directly (single battle case)
+        await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click().catch(() => {});
+      }
+      await page.waitForTimeout(300);
+    }
+
+    // Badge should now be hidden since all battles are read
+    await expect(page.locator('.battle-count')).not.toBeVisible({ timeout: 5_000 });
+  });
+
   test('Battle modal can be closed', async ({ page, request }) => {
     await prepareBattle(request);
 
