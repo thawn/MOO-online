@@ -12,6 +12,8 @@ import {
   getHomeworldStarId,
   getReachableStarIds,
   isExpansionPhase,
+  getEnemyArmedShipsAtStar,
+  getEnemyStarIds,
 } from './scoring.js';
 
 interface AiShipDesign {
@@ -150,22 +152,47 @@ function getInvasionTargets(
 ): Array<{ planetId: number; starId: number; score: number }> {
   const targets: Array<{ planetId: number; starId: number; score: number }> = [];
 
-  for (const [, planet] of Object.entries(state.planets)) {
-    if (planet.owner_id !== null && planet.owner_id !== state.player.id) {
-      const s = scoreInvadePlanet(planet, state.player);
-      if (s > -Infinity) {
-        targets.push({ planetId: planet.id, starId: planet.star_id, score: s });
-      }
+  // Build set of star IDs where AI has armed ships present
+  const aiArmedStars = new Set<number>();
+  for (const ship of state.ships) {
+    const design = ship.design as { components: string[] } | undefined;
+    if (!design?.components.some((c: string) => c.includes('weapon'))) continue;
+    if (ship.location_type === 'star') {
+      aiArmedStars.add(ship.location_id);
+    } else if (ship.location_type === 'planet') {
+      const p = state.planets[String(ship.location_id)]
+        || Object.values(state.exploredPlanets).find((pp) => pp.id === ship.location_id);
+      if (p) aiArmedStars.add(p.star_id);
     }
   }
 
-  for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    if (planet.owner_id !== null && planet.owner_id !== state.player.id) {
-      const s = scoreInvadePlanet(planet, state.player);
-      if (s > -Infinity) {
-        targets.push({ planetId: planet.id, starId: planet.star_id, score: s });
-      }
+  const seenPlanets = new Set<number>();
+
+  const processPlanet = (planet: { id: number; star_id: number; max_pop: number; population: number; owner_id: number | null; defense: number }) => {
+    if (planet.owner_id === null || planet.owner_id === state.player.id) return;
+    if (seenPlanets.has(planet.id)) return;
+    seenPlanets.add(planet.id);
+
+    const s = scoreInvadePlanet(planet, state.player);
+    if (s === -Infinity) return;
+
+    // Penalize heavily if defender has armed ships and attacker doesn't
+    const enemyArmed = getEnemyArmedShipsAtStar(state, planet.star_id);
+    const aiHasArmed = aiArmedStars.has(planet.star_id);
+    let adjustedScore = s;
+    if (enemyArmed.length > 0 && !aiHasArmed) {
+      adjustedScore -= enemyArmed.length * 50;
     }
+
+    targets.push({ planetId: planet.id, starId: planet.star_id, score: adjustedScore });
+  };
+
+  for (const [, planet] of Object.entries(state.planets)) {
+    processPlanet(planet);
+  }
+
+  for (const [, planet] of Object.entries(state.exploredPlanets)) {
+    processPlanet(planet);
   }
 
   targets.sort((a, b) => b.score - a.score);
@@ -350,7 +377,81 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
     }
   }
 
-  // 4. Scouts: send to explore reachable unexplored stars, or
+  // 4. Warships: move toward enemy ships to engage, escort troop transports,
+  // and establish blockades at enemy systems
+  const warships = state.ships.filter((s) => {
+    if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+    const design = s.design as { components: string[] } | undefined;
+    return design?.components.some((c: string) => c.includes('weapon'));
+  });
+
+  // Build set of star IDs where troop transports are headed (escort priority)
+  const escortStarIds = new Set<number>();
+  for (const ship of state.ships) {
+    const design = ship.design as { components: string[] } | undefined;
+    if (design?.components.includes('troop_pod') && ship.location_type === 'transit') {
+      if (ship.dest_star_id != null) escortStarIds.add(ship.dest_star_id);
+    }
+  }
+
+  // Build set of star IDs where enemy ships are detected
+  const enemyStarIds = new Set<number>();
+  for (const eship of state.detectedEnemyShips) {
+    if (eship.location_type === 'star') {
+      enemyStarIds.add(eship.location_id);
+    } else if (eship.location_type === 'planet') {
+      const ep = state.planets[String(eship.location_id)]
+        || Object.values(state.exploredPlanets).find((p) => p.id === eship.location_id);
+      if (ep) enemyStarIds.add(ep.star_id);
+    }
+  }
+
+  for (const ship of warships) {
+    const shipStarId = ship.location_type === 'star'
+      ? ship.location_id
+      : ship.location_type === 'planet'
+        ? starsById.get(ship.location_id)?.id
+        : null;
+    if (!shipStarId) continue;
+    const shipStar = starsById.get(shipStarId);
+    if (!shipStar) continue;
+
+    let bestDestStar: typeof state.stars[0] | null = null;
+    let bestDist = Infinity;
+
+    // Priority 1: escort — stars where troop transports are headed
+    for (const escortId of escortStarIds) {
+      if (escortId === shipStarId) continue;
+      if (!reachableStarIds.has(escortId)) continue;
+      const target = starsById.get(escortId);
+      if (!target) continue;
+      const dist = starDistance(shipStar, target);
+      if (dist < bestDist) { bestDist = dist; bestDestStar = target; }
+    }
+
+    // Priority 2: engage — stars with detected enemy ships
+    if (!bestDestStar || bestDist > 10) {
+      for (const enId of enemyStarIds) {
+        if (enId === shipStarId) continue;
+        if (!reachableStarIds.has(enId)) continue;
+        const target = starsById.get(enId);
+        if (!target) continue;
+        const dist = starDistance(shipStar, target);
+        if (dist < bestDist) { bestDist = dist; bestDestStar = target; }
+      }
+    }
+
+    if (bestDestStar) {
+      actions.push({
+        type: 'moveShip',
+        shipId: ship.id,
+        destStarId: bestDestStar.id,
+      });
+      usedShipIds.add(ship.id);
+    }
+  }
+
+  // 5. Scouts: send to explore reachable unexplored stars, or
   // to nearest unowned star with colonizable planets
   const scouts = state.ships.filter((s) => {
     if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
@@ -607,7 +708,76 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     }
   }
 
-  // If colonization or expansion needs exist, skip all non-colony builds
+  // ── Offensive builds: warships and troop transports ──
+  // Build as soon as opponents are detected (!isExpansionPhase), even if
+  // colonization is still ongoing. Warships protect the growing empire
+  // and clear systems for invasion. Troop transports occupy planets.
+  const postExpansion = !isExpansionPhase(state);
+  const troopTransportDesign = availableDesigns.find((d) =>
+    d.components.some((c) => c === 'troop_pod'),
+  );
+
+  if (postExpansion && troopTransportDesign) {
+    let activeTroopShips = state.ships.filter((s) =>
+      (s.design as { components: string[] } | undefined)?.components.includes('troop_pod') &&
+      s.location_type !== 'transit',
+    ).length;
+
+    const reachableInvasionTargets = getInvasionTargets(state).filter(
+      (t) => reachableStarIds.has(t.starId),
+    ).length;
+    const neededTroopShips = Math.max(2, reachableInvasionTargets);
+    if (activeTroopShips < neededTroopShips) {
+      for (const starId of ownedStarIds) {
+        if (activeTroopShips >= neededTroopShips) break;
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
+        actions.push({
+          type: 'buildShip',
+          starId,
+          designId: troopTransportDesign.id,
+        });
+        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
+        activeTroopShips++;
+      }
+    }
+  }
+
+  if (postExpansion) {
+    const warDesign = warDesigns[0];
+    if (warDesign) {
+      let activeWarships = state.ships.filter((s) =>
+        (s.design as { components: string[] } | undefined)?.components.some((c: string) => c.includes('weapon')) &&
+        s.location_type !== 'transit',
+      ).length;
+
+      let queuedWarships = 0;
+      for (const [, queue] of Object.entries(state.shipBuildQueues)) {
+        for (const item of queue) {
+          if (item.design_id === warDesign.id) queuedWarships++;
+        }
+      }
+
+      const enemyCount = state.detectedEnemyShips.length + state.spottedEnemyShips.length;
+      const neededWarships = Math.max(3, Math.max(2, enemyCount) + 2);
+      let totalWarCapacity = activeWarships + queuedWarships;
+
+      if (totalWarCapacity < neededWarships) {
+        for (const starId of ownedStarIds) {
+          if (totalWarCapacity >= neededWarships) break;
+          if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
+          actions.push({
+            type: 'buildShip',
+            starId,
+            designId: warDesign.id,
+          });
+          buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
+          totalWarCapacity++;
+        }
+      }
+    }
+  }
+
+  // If colonization or expansion needs exist, skip remaining civilian builds
   if (needsExpansion) {
     return actions;
   }
@@ -677,57 +847,6 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
         });
         buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
         break;
-      }
-    }
-  }
-
-  // ── Warships: build if threatened ──
-  // Zero defense during expansion phase; minimal after 3+ stars
-  const ownedStarCount = ownedStarIds.size;
-  const noDefense = isExpansionPhase(state) || ownedStarCount < 3;
-  // Build troop transports after colonization needs are met, when enemies are known
-  if (!noDefense) {
-    const troopTransportDesign = availableDesigns.find((d) =>
-      d.components.some((c) => c === 'troop_pod'),
-    );
-    if (troopTransportDesign) {
-      let activeTroopShips = state.ships.filter((s) =>
-        (s.design as { components: string[] } | undefined)?.components.includes('troop_pod') &&
-        s.location_type !== 'transit',
-      ).length;
-
-      // Build enough transport ships to handle invasion targets
-      const reachableInvasionTargets = getInvasionTargets(state).filter(
-        (t) => reachableStarIds.has(t.starId),
-      ).length;
-      const neededTroopShips = Math.max(2, reachableInvasionTargets);
-      if (activeTroopShips < neededTroopShips) {
-        for (const starId of ownedStarIds) {
-          if (activeTroopShips >= neededTroopShips) break;
-          if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
-          actions.push({
-            type: 'buildShip',
-            starId,
-            designId: troopTransportDesign.id,
-          });
-          buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-          activeTroopShips++;
-        }
-      }
-    }
-  }
-
-  if (!noDefense && state.detectedEnemyShips.length > 0) {
-    const warDesign = warDesigns[0];
-    if (warDesign) {
-      for (const starId of ownedStarIds) {
-        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
-        actions.push({
-          type: 'buildShip',
-          starId,
-          designId: warDesign.id,
-        });
-        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
       }
     }
   }

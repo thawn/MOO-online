@@ -10,6 +10,7 @@ import {
   getAdjacentStars,
   isExpansionPhase,
   getReachableStarIds,
+  hasDetectedTroopShips,
 } from './scoring.js';
 
 /**
@@ -63,6 +64,15 @@ function computeThreatLevel(state: AiGameState): number {
 }
 
 /**
+ * Determine if there is a ground invasion threat — enemy troop ships detected.
+ * Unlike space combat (handled by warships), planetary defense installations
+ * are only needed when the opponent can actually land troops.
+ */
+function hasInvasionThreat(state: AiGameState): boolean {
+  return hasDetectedTroopShips(state);
+}
+
+/**
  * Compute minimum eco percentage needed to avoid pollution accumulation.
  * Delegates to shared computeMinEcoPct.
  */
@@ -85,6 +95,7 @@ function scoreAllocation(
   turn: number,
   threatLevel: number,
   noDefense: boolean,
+  invasionThreat: boolean,
   colonizeUrgent: boolean,
 ): number {
   let score = 0;
@@ -106,11 +117,16 @@ function scoreAllocation(
     score += industryPct * 2 * (0.8 - industryRatio);
   }
 
-  // Defense: zero during expansion phase; scaled with threat otherwise
+  // Defense: zero during expansion phase; only build when there's a ground
+  // invasion threat (enemy troop ships detected). Space combat is handled
+  // by warships, not planetary defense installations.
   if (noDefense) {
     score += defensePct * 0;
-  } else if (threatLevel > 0) {
-    score += defensePct * threatLevel * 8;
+  } else if (invasionThreat) {
+    // When troop ships are detected, always value defense significantly,
+    // even if proximity-based threatLevel is low (enemy far away).
+    const effectiveThreat = Math.max(threatLevel, 0.3);
+    score += defensePct * effectiveThreat * 8;
   } else {
     score += defensePct * 0.5;
   }
@@ -146,6 +162,7 @@ function optimizePlanetSliders(
 ): Required<Pick<SetPlanetSlidersAction, 'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources'>> & { focus?: string } {
   const minEco = computeMinEco(planet);
   const threatLevel = computeThreatLevel(state);
+  const invasionThreat = hasInvasionThreat(state);
   const turn = state.turn;
   const planetMinEco = Math.ceil(minEco);
   const noDefense = isExpansionPhase(state) || getOwnedStarIds(state).size < 3;
@@ -186,7 +203,7 @@ function optimizePlanetSliders(
           const s = scoreAllocation(
             planet, player,
             ship, def, ind, eco, research,
-            turn, threatLevel, noDefense, colonizeUrgent,
+            turn, threatLevel, noDefense, invasionThreat, colonizeUrgent,
           );
           if (s > bestScore) {
             bestScore = s;

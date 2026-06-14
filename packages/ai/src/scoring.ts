@@ -149,3 +149,96 @@ export function getDetectionRange(state: AiGameState): number {
 export function isExpansionPhase(state: AiGameState): boolean {
   return state.detectedEnemyShips.length === 0 && state.spottedEnemyShips.length === 0;
 }
+
+/**
+ * Returns true when any detected enemy ship carries troop pods.
+ */
+export function hasDetectedTroopShips(state: AiGameState): boolean {
+  for (const ship of state.detectedEnemyShips) {
+    const design = ship.design as { components: string[] } | undefined;
+    if (design?.components.includes('troop_pod')) return true;
+  }
+  // Spotted ships only expose hull size and name, not components — can't determine.
+  return false;
+}
+
+/**
+ * Check if a ship is armed (has any weapon component).
+ */
+function isArmedShip(ship: Ship): boolean {
+  const design = ship.design as { components: Array<string> } | undefined;
+  return design?.components.some((c: string) => c.includes('weapon')) ?? false;
+}
+
+/**
+ * Get enemy armed ships at a given star system.
+ */
+export function getEnemyArmedShipsAtStar(
+  state: AiGameState,
+  starId: number,
+): Ship[] {
+  const result: Ship[] = [];
+  for (const ship of state.detectedEnemyShips) {
+    if (!isArmedShip(ship)) continue;
+    if (ship.location_type === 'star' && ship.location_id === starId) {
+      result.push(ship);
+    } else if (ship.location_type === 'planet') {
+      const planet = state.planets[String(ship.location_id)]
+        || Object.values(state.exploredPlanets).find((p) => p.id === ship.location_id);
+      if (planet?.star_id === starId) {
+        result.push(ship);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Get the star IDs of spotted enemy ships.
+ */
+export function getSpottedEnemyStarIds(state: AiGameState): Set<number> {
+  const ids = new Set<number>();
+  for (const spotted of state.spottedEnemyShips) {
+    if (spotted.location_type === 'star') {
+      ids.add(spotted.location_id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Count total detected enemy ships (detected + spotted).
+ */
+export function getDetectedEnemyShipCount(state: AiGameState): number {
+  return state.detectedEnemyShips.length
+    + state.spottedEnemyShips.length;
+}
+
+/**
+ * Get the star IDs where enemy ships are detected or spotted.
+ */
+export function getEnemyStarIds(state: AiGameState): Set<number> {
+  const ids = new Set<number>();
+  const starsById = getStarsById(state);
+
+  for (const ship of state.detectedEnemyShips) {
+    if (ship.location_type === 'star') {
+      ids.add(ship.location_id);
+    } else if (ship.location_type === 'planet') {
+      const planet = state.planets[String(ship.location_id)]
+        || Object.values(state.exploredPlanets).find((p) => p.id === ship.location_id);
+      if (planet) ids.add(planet.star_id);
+    } else if (ship.location_type === 'transit' && ship.dest_star_id != null) {
+      ids.add(ship.dest_star_id);
+    }
+  }
+
+  for (const spotted of state.spottedEnemyShips) {
+    if (spotted.location_type === 'star') {
+      ids.add(spotted.location_id);
+    }
+    // Spotted planet ships don't expose star_id, skip
+  }
+
+  return ids;
+}

@@ -221,8 +221,11 @@ function buildAllocation(state: AiGameState): Record<string, number> {
 
   // During expansion phase or with < 3 stars, cap defense to minimum
   const ownedStarCount = getOwnedStarIds(state).size;
-  if (isExpansionPhase(state) || ownedStarCount < 3) {
+  if (isExpansionPhase(state)) {
     allocation.defense = 5;
+  } else if (!isExpansionPhase(state)) {
+    // Post-expansion: boost defense for weapon and interception tech research
+    allocation.defense = Math.max(allocation.defense, 30);
   }
 
   // Normalize sum to 100
@@ -236,8 +239,9 @@ function buildAllocation(state: AiGameState): Record<string, number> {
   // When reachable colonizable planets exist, reduce defense allocation
   // so planet GDP goes into ship production. Keep propulsion active to expand range,
   // and keep planetology for harsh worlds. This ensures the AI still researches techs
-  // and progresses over a long game.
-  if (hasReachableColonizablePlanets(state)) {
+  // and progresses over a long game. But NOT if enemies are detected — offensive
+  // tech is more valuable than expansion after contact.
+  if (hasReachableColonizablePlanets(state) && isExpansionPhase(state)) {
     allocation.defense = 0;
     allocation.research = 20;
     allocation.planetology = 20;
@@ -258,8 +262,8 @@ function determineResearchFocus(state: AiGameState): TechCategory {
 
   const threatLevel = state.detectedEnemyShips.length > 0;
 
-  // If threats detected and not in expansion phase, focus on defense
-  if (!noDefense && threatLevel) {
+  // If threats detected, focus on defense (weapons, armor, FTL interception)
+  if (threatLevel) {
     return 'defense';
   }
 
