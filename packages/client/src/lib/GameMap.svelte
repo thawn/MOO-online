@@ -928,7 +928,7 @@ import {
             <text x={catX + 6} y={catY} dominant-baseline="middle" font-size="7" font-family="monospace" fill={shipColor}>{catGroup.ships.length}</text>
           {/if}
         {/each}
-        {#each detectedOwnersAtStar as [key, group] ((group as DetectedShipGroup & { category: ShipCategory }).category)}
+        {#each detectedOwnersAtStar as [key, group] (key)}
           {@const firstDetShip = group.ships[0]}
           {@const detCatsSet = detectedCategoriesSetByStarOwner[key.substring(0, key.lastIndexOf('_'))] ?? new Set<ShipCategory>()}
           {@const detCatIdx = computeCategoryOffset((group as DetectedShipGroup & { category: ShipCategory }).category, detCatsSet) - 1}
