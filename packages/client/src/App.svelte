@@ -1109,7 +1109,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <VictoryScreen
       winner={$winner}
       turn={$turn}
-      playerName={$currentPlayerData?.name ?? ''}
+      currentPlayerId={$currentPlayerId}
       onDismiss={() => victoryDismissed = true}
       onNewGalaxy={handleNewGalaxy}
     />
