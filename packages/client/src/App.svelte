@@ -2528,16 +2528,20 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   .star-focus-select {
-    background: #161b22;
-    border: 1px solid #30363d;
+    background: #1a2e1a;
+    border: 1px solid #3fb950;
     border-radius: 3px;
-    color: #c9d1d9;
+    color: #3fb950;
     font-family: monospace;
     font-size: 0.7rem;
     padding: 0.15rem 0.3rem;
     cursor: pointer;
     outline: none;
     margin-left: auto;
+  }
+
+  .star-focus-select:hover {
+    background: #2a3e2a;
   }
 
   .star-focus-wrapper {
@@ -2550,7 +2554,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .star-focus-label {
     font-size: 0.6rem;
-    color: #8b949e;
+    color: #3fb950;
+    opacity: 0.7;
     text-transform: uppercase;
     letter-spacing: 0.03em;
   }
