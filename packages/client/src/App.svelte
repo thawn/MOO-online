@@ -1189,15 +1189,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <span class="empire-focus-header-btn">
           <span class="empire-focus-label">Empire focus: </span>
           <span class="empire-focus-value">
-            {$currentPlayerData ? (FOCUS_LABELS[$currentPlayerData.empire_focus] ?? $currentPlayerData.empire_focus) : '–'}
+            {$currentPlayerData ? (FOCUS_LABELS[$currentPlayerData.empire_focus] ?? $currentPlayerData.empire_focus) : 'Industry'}
           </span>
           <select
             class="empire-focus-select"
-            value={$currentPlayerData?.empire_focus ?? ''}
+            value={$currentPlayerData?.empire_focus ?? 'industryResources'}
             disabled={loading || empireFocusSaving}
             onchange={(e) => setEmpireFocus((e.target as HTMLSelectElement).value)}
           >
-            <option value="">– choose –</option>
             <option value="industryResources">Industry</option>
             <option value="ecoResources">Ecology</option>
             <option value="researchResources">Research</option>
@@ -1923,7 +1922,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     border-radius: 4px;
     color: #3fb950;
     font-weight: 600;
-    padding: 0.35rem 1.8rem 0.35rem 0.8rem;
+    padding: 0.6rem 1rem;
     font-family: monospace;
     font-size: 0.8rem;
     cursor: pointer;
