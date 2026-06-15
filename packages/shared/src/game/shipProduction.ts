@@ -61,6 +61,22 @@ export function advanceBuildQueue(
 
     const design = item.design!;
     const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+
+    // If the item already has enough PP invested, try completing without consuming more.
+    // This prevents a held ship from draining production points every subsequent turn.
+    if (item.production_points_invested >= totalCost) {
+      if (checkCanComplete({ ...item, production_points_invested: totalCost, total_cost: totalCost })) {
+        // Ship can now complete — it already had enough PP
+        completed.push({ design, position: item.position });
+      } else {
+        // Still blocked — cap at cost, let all points flow to next item
+        held.push({ itemId: item.id, design, position: item.position });
+        remaining.push({ ...item, production_points_invested: totalCost, total_cost: totalCost });
+      }
+      // pointsLeft unchanged — flows entirely to next item
+      continue;
+    }
+
     const invested = item.production_points_invested + pointsLeft;
 
     if (invested >= totalCost) {
@@ -69,10 +85,10 @@ export function advanceBuildQueue(
         pointsLeft = invested - totalCost;
         completed.push({ design, position: item.position });
       } else {
-        // Held — points flow to next item
+        // Held — cap at cost, excess points flow to next item
         pointsLeft = invested - totalCost;
         held.push({ itemId: item.id, design, position: item.position });
-        remaining.push({ ...item, production_points_invested: invested, total_cost: totalCost });
+        remaining.push({ ...item, production_points_invested: totalCost, total_cost: totalCost });
       }
     } else {
       // Still in progress
