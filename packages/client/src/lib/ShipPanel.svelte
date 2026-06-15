@@ -334,6 +334,14 @@
   /** Ships at star grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
   const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStar, fleets));
 
+  /** True when there are 2+ ships at this star that are not all already in a single fleet. */
+  const canMergeAllAtStar = $derived(
+    shipsAtStar.length >= 2 &&
+    (shipsAtStarByFleet.fleets.length > 1 ||
+      (shipsAtStarByFleet.fleets.length >= 1 && shipsAtStarByFleet.soloShips.length > 0) ||
+      shipsAtStarByFleet.soloShips.length >= 2),
+  );
+
   let expandedFleetIds = $state(new Set<number>());
 
   function toggleFleetExpanded(fleetId: number) {
@@ -401,6 +409,21 @@
       loading = false;
       fleetDraggedId = null;
       fleetDragOverId = null;
+    }
+  }
+
+  /** Merge all player ships at this star into one fleet. */
+  async function handleMergeAllAtStar() {
+    loading = true;
+    error = '';
+    try {
+      const allShipIds = shipsAtStar.map((s) => s.id);
+      await api.combineShips({ currentPlayer, ship_ids: allShipIds });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
     }
   }
 
@@ -510,6 +533,18 @@
         {#if isBlockadingThisStar}
           <span class="blockade-active-label">{isOwnStar ? 'Defend active' : 'Blockade active'}</span>
         {/if}
+      </div>
+    {/if}
+    {#if canMergeAllAtStar}
+      <div class="blockade-controls">
+        <button
+          class="blockade-btn"
+          onclick={handleMergeAllAtStar}
+          disabled={loading}
+          title="Merge all ships at this star into one fleet"
+        >
+          Combine All
+        </button>
       </div>
     {/if}
     {#if movingShipId !== null}

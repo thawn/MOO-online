@@ -439,3 +439,68 @@ test.describe('Fleet movement', () => {
     expect(followShip?.location_type).toBe('transit');
   });
 });
+
+// ── combine_ships: all ships at a star ────────────────────────────────────
+
+test.describe('combine_ships: all ships at star (UI "Combine All")', () => {
+  test('combines all owned ships at a star into a single fleet', async ({ request }) => {
+    const gs = await getGameState(request, 1);
+    const state = gs as any;
+    const ships = state.ships.own as ShipRow[];
+    expect(ships.length).toBeGreaterThanOrEqual(2);
+
+    // All 4 ships are at star 1 in the test galaxy
+    const shipsAtStar1 = ships.filter((s) => s.location_id === 1);
+    expect(shipsAtStar1.length).toBeGreaterThanOrEqual(2);
+
+    // Combine all ships at star 1
+    const allIds = shipsAtStar1.map((s) => s.id);
+    const res = await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: allIds },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect((body as any).fleet_id).toBeGreaterThan(0);
+
+    const fleetId = (body as any).fleet_id as number;
+
+    const gsAfter = await getGameState(request, 1);
+    const stateAfter = gsAfter as any;
+    const fleets = stateAfter.config.fleets as FleetRow[];
+    const allShipsAfter = stateAfter.ships.own as ShipRow[];
+
+    // All ships at star 1 should now be in the same fleet
+    const fleetMembers = allShipsAfter.filter((s: ShipRow) => s.fleet_id === fleetId);
+    expect(fleetMembers.length).toBe(allIds.length);
+
+    const soloShips = allShipsAfter.filter((s: ShipRow) => s.fleet_id === null);
+    expect(soloShips.length).toBe(0);
+  });
+
+  test('combines ships spanning fleet and solo into one fleet', async ({ request }) => {
+    const gs = await getGameState(request, 1);
+    const state = gs as any;
+    const ships = state.ships.own as ShipRow[];
+
+    // First create a fleet from ships 0 and 1
+    const combineRes = await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+    expect(combineRes.status()).toBe(200);
+
+    // Now combine all ships (fleet members + remaining solo ships)
+    const allIds = ships.map((s) => s.id);
+    const res = await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: allIds },
+    });
+    expect(res.status()).toBe(200);
+
+    const gsAfter = await getGameState(request, 1);
+    const stateAfter = gsAfter as any;
+    const allShipsAfter = stateAfter.ships.own as ShipRow[];
+
+    // All ships should share the same fleet_id
+    const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f) => f != null));
+    expect(fleetIds.size).toBe(1);
+  });
+});
