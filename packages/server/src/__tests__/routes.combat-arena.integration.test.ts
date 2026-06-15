@@ -7,7 +7,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -36,66 +35,28 @@ vi.mock('../galaxy/combatArena.js', () => ({
 // Import after mocks are hoisted
 const { generateGalaxy: mockGenerateGalaxy } = await import('../galaxy/generator.js');
 const { generateCombatArena: mockGenerateCombatArena } = await import('../galaxy/combatArena.js');
-const { StarsRepo } = await import('../db/repositories/StarsRepo.js');
-const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
-const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
-const { ShipsRepo } = await import('../db/repositories/ShipsRepo.js');
-const { PlayerResearchAllocationRepo } = await import('../db/repositories/PlayerResearchAllocationRepo.js');
 
-const { newGalaxyRoute } = await import('../routes/newGalaxy.js');
-const { gameDataRoute } = await import('../routes/gameData.js');
-
-// ----------------------------------------------------------------
-// Helper: build a fresh Fastify app
-// ----------------------------------------------------------------
-async function buildApp() {
-  const app = Fastify({ logger: false });
-  await app.register(newGalaxyRoute);
-  await app.register(gameDataRoute);
-  app.get('/api/health', async () => ({ status: 'ok' }));
-  await app.ready();
-  return app;
-}
-
-// ----------------------------------------------------------------
-// Helper: seed a minimal combat arena via the mock
-// ----------------------------------------------------------------
-async function seedCombatArenaDb(numPlayers: number) {
-  await PlayersRepo.createPlayers(numPlayers);
-  const [star] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5 },
-  ]);
-  const totalPlanets = numPlayers + 2;
-  const planetsToInsert: Parameters<typeof PlanetsRepo.insertMany>[0] = [];
-  for (let i = 0; i < totalPlanets; i++) {
-    planetsToInsert.push({
-      star_id: star.id,
-      name: `Arena ${['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'][i]}`,
-      environment: 'terran',
-      size: 'medium',
-      special: 'none',
-      max_pop: 9.6,
-      owner_id: i < numPlayers ? i + 1 : null,
-      population: i < numPlayers ? 2 : 0,
-      industry: i < numPlayers ? 20 : 0,
-      troops: 0,
-    });
-  }
-  await PlanetsRepo.insertMany(planetsToInsert);
-  return star;
-}
+import {
+  buildMinimalApp,
+  seedCombatArenaDb,
+  StarsRepo,
+  PlanetsRepo,
+  PlayersRepo,
+  ShipsRepo,
+  PlayerResearchAllocationRepo,
+} from './integrationFixtures.js';
 
 // ================================================================
 // Combat arena integration tests
 // ================================================================
 
 describe('POST /api/new_galaxy with mode=combat_arena', () => {
-  let app: Awaited<ReturnType<typeof buildApp>>;
+  let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
     currentPool = createTestDb();
     vi.clearAllMocks();
-    app = await buildApp();
+    app = await buildMinimalApp();
   });
 
   afterEach(async () => {

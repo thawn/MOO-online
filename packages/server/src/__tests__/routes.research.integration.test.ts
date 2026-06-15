@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
@@ -13,19 +12,11 @@ vi.mock('../db/connection.js', () => ({
   },
 }));
 
-const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
-const { PlayerResearchAllocationRepo } = await import('../db/repositories/PlayerResearchAllocationRepo.js');
-const { storeResearchRoute } = await import('../routes/storeResearch.js');
-const { gameDataRoute } = await import('../routes/gameData.js');
-const { buildGameStateResponse } = await import('../routes/gameStateHelper.js');
-
-async function buildApp() {
-  const app = Fastify({ logger: false });
-  await app.register(storeResearchRoute);
-  await app.register(gameDataRoute);
-  await app.ready();
-  return app;
-}
+import {
+  buildApp,
+  seedPlayerForResearch,
+  PlayerResearchAllocationRepo,
+} from './integrationFixtures.js';
 
 describe('POST /api/store_research', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
@@ -35,10 +26,9 @@ describe('POST /api/store_research', () => {
     app = await buildApp();
   });
 
-  async function seedPlayer() {
-    await PlayersRepo.createPlayers(1);
-    await PlayerResearchAllocationRepo.ensureExists(1);
-  }
+  afterEach(async () => {
+    await app.close();
+  });
 
   it('returns 400 without currentPlayer', async () => {
     const res = await app.inject({
@@ -57,7 +47,7 @@ describe('POST /api/store_research', () => {
   });
 
   it('updates allocation percentages', async () => {
-    await seedPlayer();
+    await seedPlayerForResearch();
 
     const res = await app.inject({
       method: 'POST', url: '/api/store_research',
@@ -75,7 +65,7 @@ describe('POST /api/store_research', () => {
   });
 
   it('returns 400 for non-existent tech', async () => {
-    await seedPlayer();
+    await seedPlayerForResearch();
 
     const res = await app.inject({
       method: 'POST', url: '/api/store_research',
@@ -86,7 +76,7 @@ describe('POST /api/store_research', () => {
   });
 
   it('selects a tech for a category', async () => {
-    await seedPlayer();
+    await seedPlayerForResearch();
 
     // Tech 1 (Basic Furnaces, industry, level 1, no prereqs) should be available
     const res = await app.inject({
@@ -100,7 +90,7 @@ describe('POST /api/store_research', () => {
   });
 
   it('rejects tech with unmet prerequisites', async () => {
-    await seedPlayer();
+    await seedPlayerForResearch();
 
     // Tech 9 (Mass Production, level 2) requires tech 1
     const res = await app.inject({
@@ -112,7 +102,7 @@ describe('POST /api/store_research', () => {
   });
 
   it('deselects current tech when tech_id is null', async () => {
-    await seedPlayer();
+    await seedPlayerForResearch();
     await PlayerResearchAllocationRepo.setCurrentTech(1, 'industry', 1);
 
     const res = await app.inject({
@@ -123,9 +113,5 @@ describe('POST /api/store_research', () => {
 
     const techIds = await PlayerResearchAllocationRepo.getCurrentTechIds(1);
     expect(techIds.industry).toBe(null);
-  });
-
-  afterEach(async () => {
-    await app.close();
   });
 });

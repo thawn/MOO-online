@@ -6,8 +6,7 @@
  * one player does not remove reports for uninvolved players.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import Fastify from 'fastify';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -28,60 +27,11 @@ vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
 
-const { StarsRepo }       = await import('../db/repositories/StarsRepo.js');
-const { PlanetsRepo }     = await import('../db/repositories/PlanetsRepo.js');
-const { PlayersRepo }     = await import('../db/repositories/PlayersRepo.js');
-const { ShipsRepo }       = await import('../db/repositories/ShipsRepo.js');
-const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
-const { BattleResultsRepo } = await import('../db/repositories/BattleResultsRepo.js');
-
-const { newGalaxyRoute }   = await import('../routes/newGalaxy.js');
-const { gameDataRoute }    = await import('../routes/gameData.js');
-const { userInputRoute }   = await import('../routes/userInput.js');
-const { nextTurnRoute }    = await import('../routes/nextTurn.js');
-const { clearBattlesRoute } = await import('../routes/clearBattles.js');
-
-async function buildApp() {
-  const app = Fastify({ logger: false });
-  await app.register(newGalaxyRoute);
-  await app.register(gameDataRoute);
-  await app.register(userInputRoute);
-  await app.register(nextTurnRoute);
-  await app.register(clearBattlesRoute);
-  app.get('/api/health', async () => ({ status: 'ok' }));
-  await app.ready();
-  return app;
-}
-
-/** Place two enemy ships at the same star so combat fires on next_turn. */
-async function seedCombatScenario(app: Awaited<ReturnType<typeof buildApp>>) {
-  await PlayersRepo.createPlayers(3);
-  await ShipDesignsRepo.copyDefaultsForPlayer(1);
-  await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  await ShipDesignsRepo.copyDefaultsForPlayer(3);
-
-  const [star1, star2, star3] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 },
-    { type: 'yellow', name: 'Vega', x: 0.5, y: 0.9 },
-  ]);
-
-  // Players 1 and 2 each own a planet; player 3 owns a separate planet
-  await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth',    environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
-    { star_id: star3.id, name: 'Vega II',  environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 3, population: 2, industry: 50, troops: 0 },
-  ]);
-
-  const design1 = await ShipDesignsRepo.create('P1 Fighter', 'tiny', ['weapon_laser'], 1);
-  const design2 = await ShipDesignsRepo.create('P2 Fighter', 'tiny', ['weapon_laser'], 2);
-
-  // Place both ships at star1 so they fight
-  await ShipsRepo.insert({ name: 'P1 Ship', owner_id: 1, design_id: design1.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
-  await ShipsRepo.insert({ name: 'P2 Ship', owner_id: 2, design_id: design2.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
-
-  return { star1, star2, star3 };
-}
+import {
+  buildApp,
+  seedCombatScenario,
+  ShipsRepo,
+} from './integrationFixtures.js';
 
 describe('Battle visibility: only involved players see battle reports', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
@@ -89,10 +39,14 @@ describe('Battle visibility: only involved players see battle reports', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await seedCombatScenario(app);
+    await seedCombatScenario();
 
     // Trigger combat by ending player 1's turn
     await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+  });
+
+  afterEach(async () => {
+    await app.close();
   });
 
   it('player 1 (attacker) sees the battle report', async () => {
@@ -123,8 +77,12 @@ describe('Battle visibility: clearing battles only affects the clearing player',
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await seedCombatScenario(app);
+    await seedCombatScenario();
     await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+  });
+
+  afterEach(async () => {
+    await app.close();
   });
 
   it('player 1 clearing battles does not remove them for player 2', async () => {
