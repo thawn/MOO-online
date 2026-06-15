@@ -173,6 +173,15 @@ import type { SliderKey } from '@mooo/shared';
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
 
+  // Troop regeneration projection — mirrors server nextTurn step 6.
+  // Uses next-turn population (after growth) since the server applies growth
+  // before troop regeneration. Cap and regen are both based on the new population.
+  const currentTroops = $derived(planet.troops ?? 0);
+  const nextTurnPop = $derived(nextTurnPlanet.population);
+  const troopCap = $derived(nextTurnPop * player.troop_factor);
+  const troopRegen = $derived(player.troop_regeneration * nextTurnPop);
+  const nextTurnTroops = $derived(Math.min(troopCap, currentTroops + troopRegen));
+
   /**
    * Apply a slider move and persist the updated five-slider distribution.
    *
@@ -275,7 +284,9 @@ import type { SliderKey } from '@mooo/shared';
     </div>
     <div class="stat">
       <span class="label">Troops</span>
-      <span class="value">{(planet.troops ?? 0).toFixed(1)}</span>
+      <span class="value">{currentTroops.toFixed(1)} / {troopCap.toFixed(1)}</span>
+      <span class="next-turn">{currentTroops < troopCap ? `+${troopRegen.toFixed(1)}` : ''}</span>
+      <span class="next-turn">→ {nextTurnTroops.toFixed(1)}</span>
     </div>
     {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
       <div class="stat warn">
@@ -500,7 +511,28 @@ import type { SliderKey } from '@mooo/shared';
 
   @media (max-width: 900px) {
     .stats-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.3rem 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+
+    .stat {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 0.3rem;
+    }
+
+    .label {
+      font-size: 0.65rem;
+      flex-shrink: 0;
+    }
+
+    .value {
+      font-size: 0.75rem;
+    }
+
+    .next-turn {
+      font-size: 0.65rem;
     }
 
     .slider-row {
