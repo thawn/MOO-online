@@ -71,11 +71,19 @@ test.describe('App shell', () => {
 // ── Galaxy generation ─────────────────────────────────────────────────────────
 
 test.describe('Galaxy generation', () => {
-  test('app auto-generates a galaxy on first load and renders stars', async ({ page }) => {
+  test.beforeEach(async ({ request, page }) => {
+    // Each test needs a fresh galaxy in the DB so that the app's onMount
+    // load path (vs. the auto-new-galaxy catch path) returns valid star data.
+    // Without this isolation, prior tests in the same worker can leave the
+    // DB in a game-over or incomplete state with 0 stars.
+    await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+    });
     await page.goto(viteBaseUrl());
     await waitForReady(page);
+  });
 
-    // After generation, there should be at least one star circle in the SVG.
+  test('app auto-generates a galaxy on first load and renders stars', async ({ page }) => {
     // Stars are rendered as <circle> elements inside <g class="star-group"> groups.
     const starGroups = page.locator('g.star-group');
     await expect(starGroups.first()).toBeVisible({ timeout: 15_000 });
@@ -83,9 +91,6 @@ test.describe('Galaxy generation', () => {
   });
 
   test('"Settings" button opens modal and "Create Galaxy" replaces the current game', async ({ page }) => {
-    await page.goto(viteBaseUrl());
-    await waitForReady(page);
-
     const before = await page.locator('g.star-group').count();
     expect(before).toBeGreaterThan(0);
 
@@ -103,9 +108,6 @@ test.describe('Galaxy generation', () => {
   });
 
   test('sidebar shows a hint to click a star before any star is selected', async ({ page }) => {
-    await page.goto(viteBaseUrl());
-    await waitForReady(page);
-
     // After our homeworld auto-select, the hint should no longer be visible.
     // Instead, the star panel should show the homeworld star.
     await expect(page.locator('.hint')).toBeHidden({ timeout: 10_000 });

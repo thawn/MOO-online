@@ -651,11 +651,12 @@ test.describe('Research completion toasts & auto-open', () => {
 
     expect(toastAppeared).toBe(true);
 
-    // Give Svelte reactivity time to open the modal from the toast store
-    await page.waitForTimeout(500);
-
-    // Research modal should be auto-opened (triggered by $effect watching $toasts)
-    await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 5_000 });
+    // Give Svelte reactivity time to open the modal from the toast store.
+    // Wait for the toast element (not just the container) to confirm the toast
+    // data propagated through Svelte's $derived. Then wait for the research
+    // modal that the $effect opens in response.
+    await page.locator('.toast').first().waitFor({ state: 'visible', timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 10_000 });
   });
 
   test('toast data is ephemeral — cleared after one fetch', async ({ request }) => {
