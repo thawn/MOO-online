@@ -777,24 +777,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     // ── 6. Troop regeneration ──
-    // Regenerate defending troops for all owned planets.
-    // Conquered planets already have troops set from combat survivors.
-    {
-      for (const p of allPlanets) {
-        if (p.owner_id === null) continue;
-        const owner = players.find((pl) => pl.id === p.owner_id);
-        if (!owner) continue;
-
-        const cap = p.population * owner.troop_factor;
-        const currentTroops = p.troops ?? 0;
-        if (currentTroops >= cap) continue;
-
-        const regen = owner.troop_regeneration * p.population;
-        const newTroops = Math.min(cap, currentTroops + regen);
-        await PlanetsRepo.updateColumn(p.id, 'troops', newTroops);
-        p.troops = newTroops;
-      }
-    }
+    // Now handled by applyTurnToPlanet() in shared — includes defense
+    // spending multiplier for both regen rate and capacity cap.
 
     // ── 7. Post-invasion cleanup: orphaned ships at planet orbit ──
     // After star-level combat and invasion, any remaining planet-orbiting ships

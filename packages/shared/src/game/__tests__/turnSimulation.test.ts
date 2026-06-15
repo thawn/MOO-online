@@ -4,6 +4,78 @@ import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet } from './fix
 import { calculatePlanetStats } from '../planetStats.js';
 import { getMinEcoPct } from '../sliders.js';
 
+describe('applyTurnToPlanet — troop production', () => {
+  it('increases troops at baseline when defenseResources = 0', () => {
+    const p = planet({ troops: 0, defenseResources: 0, industryResources: 100 });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const expected = BASE_PLAYER.troop_regeneration * p.population; // 0.1 * 5 = 0.5
+    expect(result.troops).toBeCloseTo(expected);
+  });
+
+  it('troops are multiplied by 2.5x at 50% defense spending', () => {
+    const p = planet({ troops: 0, defenseResources: 50, industryResources: 50 });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const expected = BASE_PLAYER.troop_regeneration * p.population * 2.5;
+    expect(result.troops).toBeCloseTo(expected);
+  });
+
+  it('troops are multiplied by 4x at 100% defense spending', () => {
+    const p = planet({
+      troops: 0,
+      defenseResources: 100,
+      industryResources: 0,
+      ecoResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    // 100% defense → multiplier = 1 + 3*(100/100) = 4; regen = 0.1 * 5 * 4 = 2
+    const expected = BASE_PLAYER.troop_regeneration * p.population * 4;
+    expect(result.troops).toBeCloseTo(expected);
+  });
+
+  it('troops respect the boosted cap at high defense spending', () => {
+    const p = planet({
+      troops: 100,
+      population: 5,
+      defenseResources: 100,
+      industryResources: 0,
+      ecoResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const cap = p.population * BASE_PLAYER.troop_factor * 4; // 5 * 0.5 * 4 = 10
+    expect(result.troops).toBeLessThanOrEqual(cap);
+  });
+
+  it('troops cap at baseline (1x) when defenseResources = 0', () => {
+    const p = planet({
+      troops: 100,
+      population: 5,
+      defenseResources: 0,
+      industryResources: 100,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const cap = p.population * BASE_PLAYER.troop_factor; // 5 * 0.5 = 2.5
+    expect(result.troops).toBeLessThanOrEqual(cap);
+  });
+
+  it('troops accumulate from existing value with defense boost', () => {
+    const p = planet({
+      troops: 1,
+      defenseResources: 100,
+      industryResources: 0,
+      ecoResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    // Start with 1, add 4x regen (0.1 * 5 * 4 = 2) = 3
+    expect(result.troops).toBeCloseTo(3);
+  });
+});
+
 describe('applyTurnToPlanet', () => {
   describe('defense accumulation', () => {
     it('increases defense when defenseResources > 0', () => {

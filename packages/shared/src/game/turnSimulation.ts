@@ -83,6 +83,13 @@ export function applyTurnToPlanet(
     stats.current_gdp /
     player.defense_cost;
 
+  // Troop production: defense spending boosts both regen rate and capacity cap.
+  // multiplier = 1 + 3 * (defenseResources / 100), so 0%→1x, 100%→4x
+  const troopMultiplier = 1 + 3 * (p.defenseResources / 100);
+  const troopCap = p.population * player.troop_factor * troopMultiplier;
+  const troopRegen = p.population * player.troop_regeneration * troopMultiplier;
+  p.troops = Math.min(troopCap, (p.troops ?? 0) + troopRegen);
+
   // Ecology: surplus or deficit
   const eco_allocation = (p.ecoResources / 100) * stats.current_gdp;
   const surplus_eco = eco_allocation - stats.clean_eco_cost;
