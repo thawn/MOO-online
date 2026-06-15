@@ -452,6 +452,11 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
    ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
    ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
+-- New ship components gated behind tech
+INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
+  ('weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   14),
+  ('weapon_plasma',          2, 70,  'medium', '{"attack":8}',                   17);
+
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
   ('Colony Base',     'medium',    '["colony_base"]'),
@@ -581,8 +586,3 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (59, 58), (60, 59), (61, 60), (62, 19), (62, 13),
   (64, 63), (65, 64), (66, 65), (67, 66);
 
-
--- New ship components gated behind tech
-INSERT IGNORE INTO ship_components (id, name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
-  (6, 'weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   14),
-  (7, 'weapon_plasma',          2, 70,  'medium', '{"attack":6}',                   17);
