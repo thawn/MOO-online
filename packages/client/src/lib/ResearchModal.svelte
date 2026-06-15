@@ -39,9 +39,9 @@
     propulsion: 'Propulsion',
   };
 
-  let allocation = $state({ ...research.allocation });
-  let focus: TechCategory = $state(research.allocation.focus || 'industry');
-  let locked: Set<TechCategory> = $state(parseLockedCategories(research.allocation.lockedCategories));
+  let allocation: Record<TechCategory, number> = $state({ industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 });
+  let focus: TechCategory = $state('industry');
+  let locked: Set<TechCategory> = $state(new Set());
   let error = $state('');
 
   /** Sync local state whenever the research prop updates (e.g. after gameStore.load). */
@@ -125,6 +125,7 @@
     aria-label="Research"
     tabindex="-1"
     onclick={(event) => event.stopPropagation()}
+    onkeydown={(event) => event.stopPropagation()}
   >
     <h2>Research</h2>
 
@@ -384,9 +385,7 @@
     white-space: nowrap;
   }
 
-  .tech-meta .chance-val {
-    color: #d2a8ff;
-  }
+
 
   .progress-wrap {
     width: 100%;

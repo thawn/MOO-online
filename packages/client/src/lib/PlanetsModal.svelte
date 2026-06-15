@@ -363,7 +363,7 @@
         {@const isActive = selectedPlanetId === p.id}
         {@const pStats = calculatePlanetStats(p, currentPlayerData, planetSpecials)}
         <div class="planet-entry" class:active={isActive} style="border-left-color: {pOwnerColor}">
-          <div class="planet-entry-header" onclick={() => handlePlanetClick(p)}>
+          <div class="planet-entry-header" onclick={() => handlePlanetClick(p)} role="button" tabindex="0">
             <ImageWithFallback
               className="planet-image {getPlanetSizeClass(p.size)}"
               src="/images/planets/{p.environment}.jpg"
@@ -371,7 +371,7 @@
               fallback="/images/planets/terran.jpg"
             />
             <div class="planet-entry-info">
-              <span class="planet-entry-name">{#if p.owner_id === currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()} role="text">{p.name}</span>{/if}</span>
+              <span class="planet-entry-name">{#if p.owner_id === currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>{/if}</span>
               <div class="planet-entry-meta">
                 <span class="tag">{p.size}</span>
                 <span class="tag env-{getEnvironmentTier(p.environment, currentPlayerData.colonizable_env)}">{p.environment}</span>
@@ -426,7 +426,7 @@
           </div>
           {#if isActive}
             {#if p.owner_id === currentPlayerId}
-              <div class="planet-detail" onclick={(e) => e.stopPropagation()}>
+              <div class="planet-detail no-pointer">
                 <PlanetPanel
                   planet={p}
                   player={currentPlayerData}
@@ -440,7 +440,7 @@
                 />
               </div>
             {:else}
-              <div class="planet-detail unowned-detail" onclick={(e) => e.stopPropagation()}>
+              <div class="planet-detail unowned-detail no-pointer">
                 {#if p.max_pop != null}
                   <p class="unowned-stat">Max Pop: {p.max_pop.toFixed(1)}</p>
                 {/if}
@@ -506,8 +506,8 @@
                          <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
                            {troopShipsOnSelectedPlanet.length} pod{(troopShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
                          </span>
-                       {/if}
-                 {/if}
+                        {/if}
+                  {/if}
               </div>
             {/if}
           {/if}
@@ -765,6 +765,14 @@
     border-top: 1px solid #30363d;
     margin-top: 0;
     padding-top: 0.75rem;
+  }
+
+  .no-pointer {
+    pointer-events: none;
+  }
+
+  .no-pointer > :first-child {
+    pointer-events: auto;
   }
 
   .unowned-detail {

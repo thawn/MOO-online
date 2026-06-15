@@ -8,8 +8,8 @@
   } = $props();
 
   let editing = $state(false);
-  let editValue = $state(value);
-  let inputEl: HTMLInputElement | null = null as HTMLInputElement | null;
+  let editValue = $state('');
+  let inputEl: HTMLInputElement | null = $state(null);
 
   $effect(() => {
     editValue = value;
@@ -44,7 +44,7 @@
   }
 </script>
 
-<span class="inline-rename" class:editing={editing} ondblclick={startEdit}>
+<span class="inline-rename" class:editing={editing} ondblclick={startEdit} role="textbox" tabindex="0">
   {#if editing}
     <input
       type="text"

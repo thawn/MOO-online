@@ -51,9 +51,9 @@
     handleShipDragEnd?: () => void;
   } = $props();
 
-  const isMoving = movingShipId === ship.id;
-  const isOwner = ship.owner_id === ownerId;
-  const isDraggable = isOwner && !isFleetMember;
+  const isMoving = $derived(movingShipId === ship.id);
+  const isOwner = $derived(ship.owner_id === ownerId);
+  const isDraggable = $derived(isOwner && !isFleetMember);
 </script>
 
 <div
@@ -64,6 +64,7 @@
   class:dragging={shipDraggedId === ship.id}
   class:drag-over={!isFleetMember && shipDragOverId === ship.id}
   draggable={isDraggable}
+  role="listitem"
   ondragstart={isDraggable ? () => handleShipDragStart?.(ship.id) : undefined}
   ondragover={isDraggable ? (e: DragEvent) => handleShipDragOver?.(e) : undefined}
   ondragleave={isDraggable ? () => handleShipDragLeave?.() : undefined}
@@ -182,11 +183,7 @@
     white-space: nowrap;
   }
 
-  .expand-icon {
-    font-size: 0.7rem;
-    color: #6e7681;
-    cursor: pointer;
-  }
+
 
   .ship-design {
     font-size: 0.72rem;

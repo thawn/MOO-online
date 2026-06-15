@@ -113,7 +113,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   /** Live slider state per planet id — updated immediately on slider drag. */
   let livePlanetSliders = $state<Record<number, Record<SliderKey, number>>>({});
   /** Reference to the sidebar `<aside>` element for scroll management. */
-  let sidebarEl: HTMLElement | undefined;
+  let sidebarEl: HTMLElement | null = $state(null);
   const sidebarScrollKeyPrefix = 'mooo_sidebar_scroll:';
 
   /** Save the current sidebar scrollTop for the active star system to localStorage. */
@@ -1214,7 +1214,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         <span></span>
       </button>
       {#if menuOpen}
-        <nav class="mobile-menu" onclick={(e) => e.stopPropagation()}>
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <div class="mobile-menu" role="navigation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
           <button onclick={() => { toggleSettings(true); menuOpen = false; }}>Settings</button>
           <button onclick={() => { researchOpen = true; menuOpen = false; }}>Research</button>
           <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>Players</button>
@@ -1229,7 +1230,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <button onclick={() => { menuOpen = false; }}>
             Empire Focus
           </button>
-        </nav>
+        </div>
       {/if}
     </div>
   </header>
@@ -1278,7 +1279,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
       <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll} class:layout-hidden={activeTab === 'map'}>
         {#if sidebarStarData !== null}
-          <div class="star-tab" class:hovered-target={movingShipId != null && hoverDestStar !== null} onclick={() => { if (movingShipId == null) handleSelectStar(sidebarStarData.id); }}>
+          <div class="star-tab" class:hovered-target={movingShipId != null && hoverDestStar !== null} onclick={() => { if (movingShipId == null) handleSelectStar(sidebarStarData.id); }} role="button" tabindex="0" onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); if (movingShipId == null) handleSelectStar(sidebarStarData.id); } }}>
             <ImageWithFallback
               className="star-image star-image-tab"
               src="/images/stars/{sidebarStarData.type}.png"
@@ -1296,8 +1297,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             </div>
             {#if sidebarStarIsOwned && movingShipId == null}
               <div class="star-focus-wrapper">
-                <label class="star-focus-label">System focus:</label>
+                <label class="star-focus-label" for="star-focus-{sidebarStarData.id}">System focus:</label>
                 <select
+                  id="star-focus-{sidebarStarData.id}"
                   class="star-focus-select"
                   value={sidebarStarData.system_focus ?? ''}
                   disabled={systemFocusSaving}
@@ -1323,7 +1325,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               {@const isActive = selectedPlanet?.id === p.id}
               {@const pStats = $currentPlayerData ? calculatePlanetStats(p, $currentPlayerData, $gameConfig.planetSpecials) : null}
               <div class="planet-entry" class:active={isActive} style="border-left-color: {pOwnerColor}"
-                   onclick={() => handleSelectPlanet(p)}>
+                    onclick={() => handleSelectPlanet(p)}
+                    role="button"
+                    tabindex="0"
+                    onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); handleSelectPlanet(p); } }}>
                 <div class="planet-entry-header">
                   <ImageWithFallback
                      className="planet-image {getPlanetSizeClass(p.size)}"
@@ -1332,7 +1337,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                     fallback="/images/planets/terran.jpg"
                   />
                   <div class="planet-entry-info">
-                    <span class="planet-entry-name">{#if p.owner_id === $currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()}>{p.name}</span>{/if}</span>
+                    <span class="planet-entry-name">{#if p.owner_id === $currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>{/if}</span>
                     <div class="planet-entry-meta">
                       <span class="tag">{p.size}</span>
                        <span class="tag env-{getEnvironmentTier(p.environment, $currentPlayerData?.colonizable_env)}">{p.environment}</span>
@@ -1675,6 +1680,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   {#if wasteModalOpen && wasteWarnings.length > 0}
     <div class="modal-backdrop" role="presentation" onclick={() => wasteModalOpen = false}>
+      <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
       <div
         class="modal waste-modal"
         role="dialog"
@@ -1682,13 +1688,17 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         aria-label="Resource Waste Warning"
         tabindex="-1"
         onclick={(event) => event.stopPropagation()}
+        onkeydown={(event) => event.stopPropagation()}
       >
         <h2 style="color: #d29922;">⚠ Resource Waste Warning</h2>
         <p class="waste-intro">Ending this turn will waste resources. Adjust allocations or end anyway.</p>
           <div class="waste-list">
             {#each wasteWarnings as warning}
               <div class="waste-item" onclick={(e) => { e.stopPropagation(); navigateToWarning(warning); }}
-                   style="cursor: pointer;">
+                    style="cursor: pointer;"
+                    role="button"
+                    tabindex="0"
+                    onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); navigateToWarning(warning); } }}>
                 <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
                 <span class="waste-msg">{warning.message}</span>
                 {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
@@ -1833,14 +1843,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   <!-- Intercept target picker modal -->
   {#if interceptingShipId !== null}
     <div class="modal-backdrop" role="presentation" onclick={() => interceptingShipId = null}>
-      <div class="modal intercept-modal" role="dialog" aria-modal="true" aria-label="Select intercept target" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+      <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+       <div class="modal intercept-modal" role="dialog" aria-modal="true" aria-label="Select intercept target" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
         <div class="modal-header">
           <h2>Intercept Target</h2>
           <button class="close-btn" onclick={() => interceptingShipId = null} aria-label="Close">&times;</button>
         </div>
         <p class="intercept-hint">Select an enemy ship in transit to intercept:</p>
         {#each interceptTargets as target}
-          <div class="intercept-target" class:selected={interceptTargetShipId === target.id} onclick={() => interceptTargetShipId = target.id}>
+          <div class="intercept-target" class:selected={interceptTargetShipId === target.id} onclick={() => interceptTargetShipId = target.id} role="button" tabindex="0" onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); interceptTargetShipId = target.id; } }}>
             <span class="target-name">{target.name}</span>
             <span class="target-owner">
               {($opponents.find((o) => o.id === target.owner_id)?.name ?? `Player ${target.owner_id}`)}

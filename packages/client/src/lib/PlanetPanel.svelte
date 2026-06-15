@@ -87,11 +87,11 @@ import type { SliderKey } from '@mooo/shared';
         : 'industryResources';
   }
 
-  let sliders: Record<SliderKey, number> = $state(sliderStateFromPlanet(planet));
-  let focus: SliderKey = $state(focusFromPlanet(planet));
-  let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
+  let sliders: Record<SliderKey, number> = $state({ shipResources: 0, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0 });
+  let focus: SliderKey = $state('industryResources');
+  let locked: Set<SliderKey> = $state(new Set());
 
-  let lastPlanetId = $state(planet.id);
+  let lastPlanetId = $state(0);
   let lastTurn = $state(0);
 
   // Sync local controls from the planet prop when switching to a different planet.

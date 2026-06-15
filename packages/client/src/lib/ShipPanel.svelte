@@ -713,7 +713,7 @@
 
         {#if ownedStarPlanets.length > 1}
           <div class="build-row">
-            <label class="build-field-label">Building at</label>
+            <label class="build-field-label" for="building-at-placeholder">Building at</label>
             <span class="build-star-planets">{ownedStarPlanets.map(p => p.name).join(', ')}</span>
           </div>
         {/if}
@@ -829,18 +829,6 @@
   .move-prompt-text {
     flex: 1;
     color: #79c0ff;
-  }
-
-  .fleet-badge {
-    display: inline-block;
-    margin-left: 0.4rem;
-    padding: 0.05rem 0.3rem;
-    background: #1a1a3a;
-    border: 1px solid #3d3d8f;
-    border-radius: 3px;
-    font-size: 0.65rem;
-    color: #79c0ff;
-    white-space: nowrap;
   }
 
   .fleet-group {
@@ -1004,20 +992,12 @@
     opacity: 0.7;
   }
 
-  .transit-status {
-    font-size: 0.72rem;
-    color: #6e7681;
-    white-space: nowrap;
-    cursor: default;
-  }
-
   .transit-dest {
     font-size: 0.72rem;
     color: #6e7681;
     white-space: nowrap;
   }
 
-  .cancel-transit-btn,
   .redirect-btn {
     background: transparent;
     border: 1px solid #6e7681;
@@ -1030,19 +1010,12 @@
     white-space: nowrap;
   }
 
-  .cancel-transit-btn:hover:not(:disabled) {
-    background: #21262d;
-    color: #f85149;
-    border-color: #f85149;
-  }
-
   .redirect-btn:hover:not(:disabled) {
     background: #21262d;
     color: #58a6ff;
     border-color: #58a6ff;
   }
 
-  .cancel-transit-btn:disabled,
   .redirect-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;

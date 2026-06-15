@@ -12,14 +12,14 @@
 
   let error = $state('');
 
-  const researchedIds = research.researchedTechIds;
-  const visibleTechs = research.visibleTechs;
-  const categoryTechs: TechWithPrereqs[] = visibleTechs.filter((t: TechWithPrereqs) => t.category === category);
+  const researchedIds = $derived(research.researchedTechIds);
+  const visibleTechs = $derived(research.visibleTechs);
+  const categoryTechs: TechWithPrereqs[] = $derived(visibleTechs.filter((t: TechWithPrereqs) => t.category === category));
 
   // Compute tech levels for grouping
   const levels = $derived(Array.from(new Set(categoryTechs.map((t: TechWithPrereqs) => t.level))).sort((a, b) => a - b));
 
-  const techMap = new Map(visibleTechs.map((t: TechWithPrereqs) => [t.id, t]));
+  const techMap = $derived(new Map(visibleTechs.map((t: TechWithPrereqs) => [t.id, t])));
 
   function getPrereqNames(tech: TechWithPrereqs): string[] {
     return tech.prerequisiteIds
@@ -68,6 +68,7 @@
     aria-label="Technology Tree"
     tabindex="-1"
     onclick={(event) => event.stopPropagation()}
+    onkeydown={(event) => event.stopPropagation()}
   >
     <h2>
       <span class="cat-color" style="color: {categoryColors[category as TechCategory]}">●</span>
