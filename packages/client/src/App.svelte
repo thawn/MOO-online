@@ -2134,6 +2134,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
+  /* Narrower sidebar for medium-width screens. */
+  @media (max-width: 1200px) {
+    .layout {
+      grid-template-columns: 1fr 340px;
+    }
+  }
+
   /* On mobile (<=900px), hidden class hides the inactive panel. */
   @media (max-width: 900px) {
     .map-section.layout-hidden {
