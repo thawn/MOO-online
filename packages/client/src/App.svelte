@@ -1284,21 +1284,23 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               {/if}
             </div>
             {#if sidebarStarIsOwned && movingShipId == null}
-              <select
-                class="star-focus-select"
-                value={sidebarStarData.system_focus ?? ''}
-                disabled={systemFocusSaving}
-                onclick={(e) => e.stopPropagation()}
-                onchange={(e) => setSystemFocus(sidebarStarData.id, (e.target as HTMLSelectElement).value || null)}
-                title="System focus"
-              >
-                <option value="">Empire Focus</option>
-                <option value="industryResources">Industry</option>
-                <option value="ecoResources">Ecology</option>
-                <option value="researchResources">Research</option>
-                <option value="shipResources">Ships</option>
-                <option value="defenseResources">Defense</option>
-              </select>
+              <div class="star-focus-wrapper">
+                <label class="star-focus-label">System focus:</label>
+                <select
+                  class="star-focus-select"
+                  value={sidebarStarData.system_focus ?? ''}
+                  disabled={systemFocusSaving}
+                  onclick={(e) => e.stopPropagation()}
+                  onchange={(e) => setSystemFocus(sidebarStarData.id, (e.target as HTMLSelectElement).value || null)}
+                >
+                  <option value="">Empire Focus</option>
+                  <option value="industryResources">Industry</option>
+                  <option value="ecoResources">Ecology</option>
+                  <option value="researchResources">Research</option>
+                  <option value="shipResources">Ships</option>
+                  <option value="defenseResources">Defense</option>
+                </select>
+              </div>
             {/if}
           </div>
         {/if}
@@ -2507,14 +2509,19 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     margin-left: auto;
   }
 
-  .star-focus-select:hover:not(:disabled) {
-    border-color: #58a6ff;
-    color: #e6edf3;
+  .star-focus-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.1rem;
+    margin-left: auto;
   }
 
-  .star-focus-select:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  .star-focus-label {
+    font-size: 0.6rem;
+    color: #8b949e;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
   }
 
   .system-focus-modal {
