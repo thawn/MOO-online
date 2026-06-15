@@ -63,9 +63,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
   let playersModalOpen = $state(false);
-  let empireFocusOpen = $state(false);
   let empireFocusSaving = $state(false);
-  let empireFocusError = $state('');
   /** On narrow screens, which tab to show: 'map' or 'sidebar'. */
   let activeTab = $state<'map' | 'sidebar'>('map');
   /** Whether the hamburger menu dropdown is open (narrow screens only). */
@@ -366,28 +364,26 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       }
     }
 
-  const FOCUS_OPTIONS: { value: string; label: string }[] = [
-    { value: 'industryResources', label: 'Industry' },
-    { value: 'ecoResources', label: 'Ecology' },
-    { value: 'researchResources', label: 'Research' },
-    { value: 'shipResources', label: 'Ships' },
-    { value: 'defenseResources', label: 'Defense' },
-  ];
+  const FOCUS_LABELS: Record<string, string> = {
+    industryResources: 'Industry',
+    ecoResources: 'Ecology',
+    researchResources: 'Research',
+    shipResources: 'Ships',
+    defenseResources: 'Defense',
+  };
 
   /** Set the empire focus for the current player. */
   async function setEmpireFocus(focus: string) {
     if (!$currentPlayerData || empireFocusSaving) return;
     empireFocusSaving = true;
-    empireFocusError = '';
     try {
       await api.storeUserInput({
         currentPlayer: $currentPlayerId,
         players: { [$currentPlayerData.id]: { empire_focus: focus } },
       });
       await gameStore.load($currentPlayerId);
-      empireFocusOpen = false;
-    } catch (e) {
-      empireFocusError = e instanceof Error ? e.message : String(e);
+    } catch (_e) {
+      // Silently fail for dropdown UX
     } finally {
       empireFocusSaving = false;
     }
@@ -1190,9 +1186,25 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
             {/if}
           </button>
-        <button class="empire-focus-header-btn" onclick={() => empireFocusOpen = true} disabled={loading}>
-          Focus: {$currentPlayerData ? (FOCUS_OPTIONS.find(f => f.value === $currentPlayerData.empire_focus)?.label ?? $currentPlayerData.empire_focus) : '–'}
-        </button>
+        <span class="empire-focus-header-btn">
+          <span class="empire-focus-label">Empire focus: </span>
+          <span class="empire-focus-value">
+            {$currentPlayerData ? (FOCUS_LABELS[$currentPlayerData.empire_focus] ?? $currentPlayerData.empire_focus) : '–'}
+          </span>
+          <select
+            class="empire-focus-select"
+            value={$currentPlayerData?.empire_focus ?? ''}
+            disabled={loading || empireFocusSaving}
+            onchange={(e) => setEmpireFocus((e.target as HTMLSelectElement).value)}
+          >
+            <option value="">– choose –</option>
+            <option value="industryResources">Industry</option>
+            <option value="ecoResources">Ecology</option>
+            <option value="researchResources">Research</option>
+            <option value="shipResources">Ships</option>
+            <option value="defenseResources">Defense</option>
+          </select>
+        </span>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
@@ -1215,7 +1227,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
             {/if}
           </button>
-          <button onclick={() => { empireFocusOpen = true; menuOpen = false; }}>
+          <button onclick={() => { menuOpen = false; }}>
             Empire Focus
           </button>
         </nav>
@@ -1623,31 +1635,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     />
   {/if}
 
-  {#if empireFocusOpen && $currentPlayerData}
-    <div class="modal-backdrop" role="presentation" onclick={() => empireFocusOpen = false}>
-      <div class="modal" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Set Empire Focus" tabindex="-1">
-        <div class="modal-header">
-          <h2>Empire Focus</h2>
-          <button class="close-btn" onclick={() => empireFocusOpen = false} aria-label="Close">&times;</button>
-        </div>
-        <p class="modal-desc">When a planet reaches max industry, auto-switch to:</p>
-        {#if empireFocusError}
-          <p class="modal-error">{empireFocusError}</p>
-        {/if}
-        <div class="focus-options">
-          {#each FOCUS_OPTIONS as opt}
-            <button
-              class="focus-option"
-              class:selected={$currentPlayerData!.empire_focus === opt.value}
-              onclick={() => setEmpireFocus(opt.value)}
-              disabled={empireFocusSaving}
-            >{opt.label}</button>
-          {/each}
-        </div>
-        <button class="modal-close" onclick={() => empireFocusOpen = false}>Close</button>
-      </div>
-    </div>
-  {/if}
 
   {#if shipPickerMenu}
     <div
@@ -1929,14 +1916,48 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   .empire-focus-header-btn {
+    display: inline-block;
+    position: relative;
     background: #1a2e1a;
     border: 1px solid #3fb950;
+    border-radius: 4px;
     color: #3fb950;
     font-weight: 600;
+    padding: 0.35rem 1.8rem 0.35rem 0.8rem;
+    font-family: monospace;
+    font-size: 0.8rem;
+    cursor: pointer;
   }
 
-  .empire-focus-header-btn:hover:not(:disabled) {
+  .empire-focus-label {
+    opacity: 0.7;
+  }
+
+  .empire-focus-select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .empire-focus-select:disabled {
+    cursor: not-allowed;
+  }
+
+  .empire-focus-header-btn:has(.empire-focus-select:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .empire-focus-header-btn:hover {
     background: #2a3e2a;
+  }
+
+  .empire-focus-header-btn:has(.empire-focus-select:disabled):hover {
+    background: #1a2e1a;
   }
 
   .mobile-end-turn {
@@ -2524,18 +2545,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     letter-spacing: 0.03em;
   }
 
-  .system-focus-modal {
-    background: #0d1117;
-    border: 1px solid #30363d;
-    border-radius: 6px;
-    padding: 1.25rem 1.5rem;
-    min-width: 220px;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    font-family: monospace;
-  }
-
   .modal-header {
     display: flex;
     justify-content: space-between;
@@ -2566,68 +2575,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     margin: 0;
     font-size: 0.75rem;
     color: #f85149;
-  }
-
-  .modal-title {
-    margin: 0;
-    font-size: 0.9rem;
-    color: #e6edf3;
-  }
-
-  .modal-desc {
-    margin: 0;
-    font-size: 0.75rem;
-    color: #8b949e;
-  }
-
-  .focus-options {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .focus-option {
-    background: #161b22;
-    border: 1px solid #30363d;
-    border-radius: 3px;
-    color: #c9d1d9;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.8rem;
-    padding: 0.3rem 0.6rem;
-    text-align: left;
-  }
-
-  .focus-option:hover:not(:disabled) {
-    background: #21262d;
-    border-color: #58a6ff;
-  }
-
-  .focus-option.selected {
-    border-color: #58a6ff;
-    color: #58a6ff;
-  }
-
-  .focus-option:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .modal-close {
-    background: transparent;
-    border: 1px solid #6e7681;
-    border-radius: 3px;
-    color: #8b949e;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.75rem;
-    padding: 0.2rem 0.5rem;
-    align-self: flex-end;
-  }
-
-  .modal-close:hover {
-    background: #21262d;
-    color: #c9d1d9;
   }
 
   .hint,
