@@ -171,11 +171,7 @@
               </div>
             {/each}
             {#if attackerDestroyed.size === 0 && destroyedUnarmed.size === 0}
-              {#if spaceBattle.attackerRetreated}
-                <div class="fleet-status retreat">All ships retreated</div>
-              {:else}
-                <div class="fleet-status destroyed">All ships destroyed</div>
-              {/if}
+              <div class="fleet-status destroyed">All ships destroyed</div>
             {/if}
           {:else}
             {#each spaceBattle.attackerSurvivors as s}
@@ -202,11 +198,7 @@
               </div>
             {/each}
             {#if defenderDestroyed.size === 0 && destroyedUnarmed.size === 0}
-              {#if spaceBattle.defenderRetreated}
-                <div class="fleet-status retreat">All ships retreated</div>
-              {:else}
-                <div class="fleet-status destroyed">All ships destroyed</div>
-              {/if}
+              <div class="fleet-status destroyed">All ships destroyed</div>
             {/if}
           {:else}
             {#each spaceBattle.defenderSurvivors as s}
@@ -479,11 +471,7 @@
     padding: 0.3rem 0;
   }
 
-  .fleet-status.retreat {
-    color: #d29922;
-  }
-
-  .fleet-status.destroyed {
+  .fleet-status {
     color: #f85149;
   }
 

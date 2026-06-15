@@ -170,24 +170,7 @@
     }
   }
 
-  /**
-   * Order a ship to retreat next combat.
-   */
-  async function toggleRetreat(ship: Ship) {
-    loading = true;
-    error = '';
-    try {
-      await api.storeUserInput({
-        currentPlayer,
-        ships: { [ship.id]: { is_retreating: !ship.is_retreating } },
-      });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
-  }
+
 
   /** Cancel a dispatched ship (only valid within the same turn it was launched). */
   async function handleCancelDispatched(ship: Ship) {
@@ -223,9 +206,8 @@
   }
 
   /**
-   * True when the selected star has at least one planet owned by an opponent.
-   * Retreat is only meaningful when combat could occur.
-   */
+    * True when the selected star has at least one planet owned by an opponent.
+    */
   const atOpponentStar = $derived(
     starPlanets.some((p) => p.owner_id !== null && p.owner_id !== currentPlayer),
   );
@@ -623,19 +605,17 @@
               design={designsById.get(ship.design_id)}
               currentPlayerId={$currentPlayerId}
               {canMove}
-              isStranded={isShipStranded(ship)}
-              {atOpponentStar}
+               isStranded={isShipStranded(ship)}
 
-              {movingShipId}
-              {selectedShipId}
-              isFleetMember={true}
-              {shipDraggedId}
-              {shipDragOverId}
-              handleMoveStart={onmovestart!}
-              handleMoveCancel={onmovecancel!}
-              handleToggleRetreat={toggleRetreat}
-              handleCancelDispatched={handleCancelDispatched}
-              handleLeaveFleet={handleLeaveFleet}
+               {movingShipId}
+               {selectedShipId}
+               isFleetMember={true}
+               {shipDraggedId}
+               {shipDragOverId}
+               handleMoveStart={onmovestart!}
+               handleMoveCancel={onmovecancel!}
+               handleCancelDispatched={handleCancelDispatched}
+               handleLeaveFleet={handleLeaveFleet}
             />
           {/each}
         {/if}
@@ -648,7 +628,6 @@
         currentPlayerId={$currentPlayerId}
         {canMove}
         isStranded={isShipStranded(ship)}
-        {atOpponentStar}
         {loading}
         {movingShipId}
         {selectedShipId}
@@ -656,7 +635,6 @@
         {shipDragOverId}
         handleMoveStart={onmovestart!}
         handleMoveCancel={onmovecancel!}
-        handleToggleRetreat={toggleRetreat}
         handleCancelDispatched={handleCancelDispatched}
         handleShipDragStart={() => { handleShipDragStart(ship.id) }}
         handleShipDragOver={(e) => { handleShipDragOver(e); shipDragOverId = ship.id; }}

@@ -18,7 +18,6 @@
     shipDragOverId = null,
     handleMoveStart,
     handleMoveCancel,
-    handleToggleRetreat,
     handleCancelDispatched,
     handleLeaveFleet,
     handleShipDragStart,
@@ -41,7 +40,6 @@
     shipDragOverId?: number | null;
     handleMoveStart: (ship: Ship) => void;
     handleMoveCancel: () => void;
-    handleToggleRetreat: (ship: Ship) => void;
     handleCancelDispatched: (ship: Ship) => void;
     handleLeaveFleet?: (ship: Ship) => void;
     handleShipDragStart?: (shipId: number) => void;
@@ -97,17 +95,7 @@
           Stranded
         </span>
       {/if}
-      {#if canMove(ship) && atOpponentStar}
-        <button
-          class="retreat-btn"
-          class:retreating={ship.is_retreating}
-          onclick={() => handleToggleRetreat(ship)}
-          disabled={loading || movingShipId !== null}
-          title={ship.is_retreating ? 'Cancel retreat order' : 'Order ship to retreat in combat'}
-        >
-          {ship.is_retreating ? 'Retreating' : 'Retreat'}
-        </button>
-      {/if}
+
       {#if ship.dispatched_this_turn === 1}
         <button
           class="cancel-dispatch-btn"
@@ -235,32 +223,6 @@
     background: #2a1a00;
     border: 1px solid #ffaa00;
     color: #ffaa00;
-    cursor: not-allowed;
-  }
-
-  .retreat-btn {
-    background: #21262d;
-    border: 1px solid #30363d;
-    border-radius: 3px;
-    color: #c9d1d9;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.72rem;
-    padding: 0.15rem 0.4rem;
-    white-space: nowrap;
-  }
-
-  .retreat-btn:hover:not(:disabled) {
-    background: #30363d;
-  }
-
-  .retreat-btn.retreating {
-    border-color: #d29922;
-    color: #d29922;
-  }
-
-  .retreat-btn:disabled {
-    opacity: 0.5;
     cursor: not-allowed;
   }
 
