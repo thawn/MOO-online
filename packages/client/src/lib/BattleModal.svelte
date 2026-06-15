@@ -182,7 +182,7 @@
               <div class="ship-entry alive">
                 <span class="ship-name">{s.shipName}</span>
                 <div class="hp-bar">
-                  <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+                  <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%"></div>
                 </div>
                 <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
               </div>
@@ -213,7 +213,7 @@
               <div class="ship-entry alive">
                 <span class="ship-name">{s.shipName}</span>
                 <div class="hp-bar">
-                  <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%" />
+                  <div class="hp-fill" style="width: {(s.hp / s.maxHp) * 100}%"></div>
                 </div>
                 <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
               </div>
@@ -262,7 +262,7 @@
             </div>
           </div>
           <div class="troop-bar">
-            <div class="troop-fill" style="width: {groundBattle.attackerTroopsSent > 0 ? (groundBattle.attackerSurvivors / groundBattle.attackerTroopsSent) * 100 : 0}%" />
+            <div class="troop-fill" style="width: {groundBattle.attackerTroopsSent > 0 ? (groundBattle.attackerSurvivors / groundBattle.attackerTroopsSent) * 100 : 0}%"></div>
           </div>
         </div>
 
@@ -285,7 +285,7 @@
             </div>
           </div>
           <div class="troop-bar">
-            <div class="troop-fill" style="width: {groundBattle.defenderTroopsInitial > 0 ? (groundBattle.defenderSurvivors / groundBattle.defenderTroopsInitial) * 100 : 0}%" />
+            <div class="troop-fill" style="width: {groundBattle.defenderTroopsInitial > 0 ? (groundBattle.defenderSurvivors / groundBattle.defenderTroopsInitial) * 100 : 0}%"></div>
           </div>
         </div>
       </div>

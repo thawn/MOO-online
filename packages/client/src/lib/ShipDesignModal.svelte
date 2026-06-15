@@ -28,10 +28,10 @@
   let error = $state('');
   let isLoading = $state(false);
 
-  const hullMap = new Map(hullSizes.map((h) => [h.name, h]));
-  const compMap = new Map(allShipComponents.map((c) => [c.name, c]));
+  const hullMap = $derived(new Map(hullSizes.map((h) => [h.name, h])));
+  const compMap = $derived(new Map(allShipComponents.map((c) => [c.name, c])));
 
-  const sortedHulls = HULL_ORDER.filter((h) => hullMap.has(h)).map((h) => hullMap.get(h)!);
+  const sortedHulls = $derived(HULL_ORDER.filter((h) => hullMap.has(h)).map((h) => hullMap.get(h)!));
 
   let selectedHull = $derived(hullMap.get(hullSize));
   let usedSlots = $derived(components.reduce((sum, c) => sum + (compMap.get(c)?.slot_cost ?? 0), 0));
@@ -184,7 +184,7 @@
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose} onkeydown={handleKeydown}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Ship Design" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Ship Design" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
     <div class="modal-header">
       <h2>Ship Design</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
@@ -197,8 +197,8 @@
 
       <div class="design-form">
         <div class="form-group">
-          <label>Template</label>
-          <select value="" onchange={(e) => {
+          <label for="design-template">Template</label>
+          <select id="design-template" value="" onchange={(e) => {
             const design = shipDesigns.find((d) => d.id === Number((e.target as HTMLSelectElement).value));
             if (design) loadTemplate(design);
           }}>
@@ -215,8 +215,8 @@
         </div>
 
         <div class="form-group">
-          <label>Hull Size</label>
-          <div class="hull-selector">
+          <div class="label" id="hull-size-label">Hull Size</div>
+          <div class="hull-selector" role="group" aria-labelledby="hull-size-label">
             {#each sortedHulls as hull}
               <button class="hull-btn {hull.name === hullSize ? 'selected' : ''}"
                       onclick={() => { hullSize = hull.name; error = ''; }}>
@@ -229,8 +229,8 @@
         </div>
 
         <div class="form-group">
-          <label>Available Components</label>
-          <div class="components-grid">
+          <div class="label" id="avail-comps-label">Available Components</div>
+          <div class="components-grid" role="group" aria-labelledby="avail-comps-label">
             {#each availableComponents as comp}
               <button class="comp-btn {canAddComponent(comp.name) ? '' : 'disabled-comp'}"
                       onclick={() => addComponent(comp.name)}>
@@ -258,12 +258,12 @@
         </div>
 
         <div class="form-group">
-          <label>
+          <div class="label" id="equipped-comps-label">
             Equipped Components
             <span class="slot-indicator">
               ({usedSlots}/{maxSlots} slots {slotPercentage.toFixed(0)}%)
             </span>
-          </label>
+          </div>
           <div class="slot-bar">
             <div class="slot-fill {validation.valid ? '' : 'over'}" style="width: {Math.min(slotPercentage, 100)}%"></div>
           </div>
@@ -455,11 +455,6 @@
     background: #1a3a5c;
   }
 
-  .hull-btn[disabled] {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
   .hull-name {
     color: #e6edf3;
     font-size: 0.8rem;
@@ -494,10 +489,6 @@
     border-color: #58a6ff;
   }
 
-  .comp-btn[disabled] {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
 
   .comp-name {
     color: #c9d1d9;

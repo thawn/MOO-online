@@ -15,11 +15,11 @@
     onNewGalaxy: () => void;
   } = $props();
 
-  const isWinner = winner?.id === currentPlayerId;
+  const isWinner = $derived(winner?.id === currentPlayerId);
 </script>
 
 <div class="victory-overlay" onclick={onDismiss} role="presentation">
-  <div class="victory-modal" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Game Over">
+  <div class="victory-modal" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Game Over" tabindex="-1">
     <h2 class="victory-title">
       {#if isWinner}
         Victory!

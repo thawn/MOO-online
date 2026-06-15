@@ -76,6 +76,9 @@
           <div
             class="battle-entry {battle.read ? 'read' : 'unread'}"
             onclick={() => onselect(battle)}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); onselect(battle); } }}
+            role="button"
+            tabindex="0"
           >
             <span class="icon">{getIcon(battle)}</span>
             <div class="entry-content">
@@ -83,7 +86,7 @@
               <div class="entry-winner">{getWinnerLabel(battle)}</div>
             </div>
             {#if !battle.read}
-              <span class="unread-dot" />
+              <span class="unread-dot"></span>
             {/if}
           </div>
         {/each}

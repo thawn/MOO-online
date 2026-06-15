@@ -58,7 +58,7 @@
   >
     <div class="modal-header">
       <div class="ship-title">
-        <span class="owner-dot" style="background: {ownerColor}" />
+        <span class="owner-dot" style="background: {ownerColor}"></span>
         <span class="ship-name">{ship.name}</span>
       </div>
       <button class="close-btn" onclick={handleBackdropClick} aria-label="Close">&times;</button>
@@ -83,7 +83,7 @@
       <span class="label">HP</span>
       <div class="hp-bar-wrap">
         <div class="hp-bar">
-          <div class="hp-fill" style="width: {hpPercent}%; background: {hpColor}" />
+          <div class="hp-fill" style="width: {hpPercent}%; background: {hpColor}"></div>
         </div>
         <span class="hp-text">{ship.hp.toFixed(0)} / {ship.max_hp.toFixed(0)}</span>
       </div>

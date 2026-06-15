@@ -631,7 +631,7 @@ import {
      * @param e - Click event from the map background.
      * @returns {void}.
      */
-    function handleBackgroundClick(e: MouseEvent) {
+    function handleBackgroundClick(_e: MouseEvent | KeyboardEvent) {
       if (movingShipId != null && !dragging) {
         onmovecancel?.();
       }
@@ -719,8 +719,7 @@ import {
     <rect width="1000" height="1000" fill="#05050f" opacity="0.55" />
     <!-- Extra dim overlay in move mode so destination stars pop -->
     {#if moveMode}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <rect width="1000" height="1000" fill="#000011" opacity="0.35" onclick={handleBackgroundClick} />
+      <rect width="1000" height="1000" fill="#000011" opacity="0.35" onclick={handleBackgroundClick} onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); handleBackgroundClick(e as any); } }} role="button" tabindex="0" />
     {/if}
 
     <!-- Range circles: rendered below star groups so they appear behind stars -->

@@ -39,7 +39,7 @@
     propulsion: 'Propulsion',
   };
 
-  let allocation = $state({ ...research.allocation });
+  let allocation: Record<TechCategory, number> = $state({ ...research.allocation });
   let focus: TechCategory = $state(research.allocation.focus || 'industry');
   let locked: Set<TechCategory> = $state(parseLockedCategories(research.allocation.lockedCategories));
   let error = $state('');
@@ -125,6 +125,7 @@
     aria-label="Research"
     tabindex="-1"
     onclick={(event) => event.stopPropagation()}
+    onkeydown={(event) => event.stopPropagation()}
   >
     <h2>Research</h2>
 
@@ -384,9 +385,7 @@
     white-space: nowrap;
   }
 
-  .tech-meta .chance-val {
-    color: #d2a8ff;
-  }
+
 
   .progress-wrap {
     width: 100%;
