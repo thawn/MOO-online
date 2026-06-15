@@ -435,4 +435,79 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     // Move prompt should appear
     await expect(page.locator('.move-prompt')).toBeVisible();
   });
+
+  test('"Combine All" button merges all solo ships into one fleet', async ({ page, request }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // 4 solo ships, no fleets — "Combine All" button should be visible
+    const combineAllBtn = page.getByRole('button', { name: 'Combine All' });
+    await expect(combineAllBtn).toBeVisible();
+
+    // Click "Combine All"
+    await combineAllBtn.click();
+    await page.waitForTimeout(500);
+
+    const gsAfter = await getGameState(request, 1);
+    const fleets = (gsAfter as any).config.fleets as FleetRow[];
+    expect(fleets.length).toBe(1);
+
+    const allShips = (gsAfter as any).ships.own as ShipRow[];
+    const fleetMembers = allShips.filter((s: ShipRow) => s.fleet_id != null);
+    expect(fleetMembers.length).toBe(4);
+    const soloShips = allShips.filter((s: ShipRow) => s.fleet_id === null);
+    expect(soloShips.length).toBe(0);
+  });
+
+  test('"Combine All" button hidden when already one fleet', async ({ page, request }) => {
+    // Combine all ships via API so they're in one fleet
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: ships.map((s: ShipRow) => s.id) },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // All ships in one fleet — "Combine All" button should NOT be visible
+    const combineAllBtn = page.getByRole('button', { name: 'Combine All' });
+    await expect(combineAllBtn).not.toBeVisible();
+  });
+
+  test('"Combine All" button merges fleet + solo ships into one fleet', async ({ page, request }) => {
+    // Create a fleet of 2 ships, leaving 2 solo ships
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // "Combine All" should be visible (fleet + solo mix)
+    const combineAllBtn = page.getByRole('button', { name: 'Combine All' });
+    await expect(combineAllBtn).toBeVisible();
+
+    await combineAllBtn.click();
+    await page.waitForTimeout(500);
+
+    const gsAfter = await getGameState(request, 1);
+    const allShipsAfter = (gsAfter as any).ships.own as ShipRow[];
+    const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f) => f != null));
+    expect(fleetIds.size).toBe(1);
+  });
 });
