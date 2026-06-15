@@ -771,7 +771,7 @@
     pointer-events: none;
   }
 
-  .no-pointer > :first-child {
+  .no-pointer * {
     pointer-events: auto;
   }
 
