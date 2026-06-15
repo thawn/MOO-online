@@ -512,7 +512,7 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (29, 'Dark Energy Tanks',      'Harness dark energy for propulsion.',               'propulsion', 7, 200, 'set', 'players', 'max_ship_range', '0.7',   '7x range ({{range}})'),
   (30, 'Void Drive Capacitors',  'Store vacuum energy for unlimited hops.',           'propulsion', 8, 250, 'set', 'players', 'max_ship_range', '0.80',  '8`x range ({{range}})'),
   (31, 'Singularity Harness',    'Micro-singularity powered range extension.',        'propulsion', 9, 300, 'set', 'players', 'max_ship_range', '1.00',  '10x range ({{range}})'),
-  (32, 'Infinite Range Engine',  'Transcends spatial limitations entirely.',          'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
+  (32, 'Galaxy Range Engine',    'Transcends spatial limitations within the galaxy.', 'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
 
 -- FTL speed chain — Level 2 through 10 (L1 is tech 8)
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
