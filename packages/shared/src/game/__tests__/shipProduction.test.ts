@@ -98,9 +98,10 @@ describe('advanceBuildQueue', () => {
     expect(completed).toHaveLength(0);
     expect(held).toHaveLength(2);
     expect(updated).toHaveLength(2);
-    // item1: 0 + 130 = 130 invested, cost 50 -> held, overflow 80 to item2
-    // item2: 0 + 80 = 80 invested, cost 60 -> should also be held
-    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(130);
+    // item1: 0 + 130 = 130 invested, cost 50 -> held, capped at 50, overflow 80 to item2
+    // item2: 0 + 80 = 80 invested, cost 60 -> also held, capped at 60, overflow 20
+    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(60);
   });
 
   it('completes ship when canComplete allows and holds when blocked', () => {
@@ -115,8 +116,8 @@ describe('advanceBuildQueue', () => {
     expect(held).toHaveLength(1);
     expect(held[0].itemId).toBe(2);
     // item1 completes, 130 - 50 = 80 spillover to item2
-    // item2 gets 80 invested, cost 60 -> held, overflow 20
-    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(80);
+    // item2 gets 80 invested, cost 60 -> held, capped at 60, overflow 20
+    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(60);
   });
 
   it('held ships accumulate points across turns', () => {
@@ -128,13 +129,65 @@ describe('advanceBuildQueue', () => {
     expect(held).toHaveLength(1);
     expect(updated[0].production_points_invested).toBe(50);
 
-    // Next turn: canComplete now returns true
+    // Next turn: canComplete now returns true — ship completes without needing more PP
     const item1Updated = updated[0];
     const { completed: completed2, held: held2 } = advanceBuildQueue(
       [item1Updated], 10, [], [], () => true,
     );
     expect(completed2).toHaveLength(1);
     expect(held2).toHaveLength(0);
+  });
+
+  it('held ship at cost does not consume PP on subsequent turns', () => {
+    // First turn: ship reaches cost but is held
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const { updated } = advanceBuildQueue(
+      [item1], 50, [], [], () => false,
+    );
+    expect(updated[0].production_points_invested).toBe(50);
+
+    // Second turn: still blocked — should NOT accumulate PP beyond cost
+    const { updated: updated2 } = advanceBuildQueue(
+      updated, 40, [], [], () => false,
+    );
+    expect(updated2[0].production_points_invested).toBe(50);
+  });
+
+  it('held ship at cost lets all PP flow to next queue item', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 60 });
+
+    // First turn: item1 reaches cost, held; overflow 80 to item2, item2 held too
+    const { updated } = advanceBuildQueue(
+      [item1, item2], 130, [], [], () => false,
+    );
+    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(60);
+
+    // Second turn: both at cost, still blocked — all 100 PP should flow past
+    // Without a third item to absorb, PP just passes through
+    const { updated: updated2 } = advanceBuildQueue(
+      updated, 100, [], [], () => false,
+    );
+    expect(updated2.find(i => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated2.find(i => i.id === 2)!.production_points_invested).toBe(60);
+  });
+
+  it('held ship at cost lets PP flow to next item that can complete', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 40 });
+
+    // First turn: item1 held (blocked), item2 can complete
+    const { completed, held, updated } = advanceBuildQueue(
+      [item1, item2], 90, [], [],
+      (item) => item.id !== 1, // item1 blocked, item2 allowed
+    );
+    expect(completed).toHaveLength(1);
+    expect(completed[0].position).toBe(1); // item2 was at position 1
+    expect(held).toHaveLength(1);
+    expect(held[0].itemId).toBe(1);
+    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
+    // 90 - 50(capped) = 40 overflow -> item2 costs 40, completes, 0 overflow
   });
 
   it('returns empty held array by default', () => {
