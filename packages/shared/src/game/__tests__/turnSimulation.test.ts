@@ -5,17 +5,22 @@ import { calculatePlanetStats } from '../planetStats.js';
 import { getMinEcoPct } from '../sliders.js';
 
 describe('applyTurnToPlanet — troop production', () => {
+  // base planet population is 5, pop_growth is 0.07, max_pop is 9.6.
+  // after one turn of growth: 5 + 5*0.07 = 5.35 (well below 80% of 9.6).
+  // troop regen uses the post-growth population (5.35).
+  const postGrowthPop = 5.35;
+
   it('increases troops at baseline when defenseResources = 0', () => {
     const p = planet({ troops: 0, defenseResources: 0, industryResources: 100 });
     const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const expected = BASE_PLAYER.troop_regeneration * p.population; // 0.1 * 5 = 0.5
+    const expected = BASE_PLAYER.troop_regeneration * postGrowthPop; // 0.1 * 5.35 = 0.535
     expect(result.troops).toBeCloseTo(expected);
   });
 
   it('troops are multiplied by 2.5x at 50% defense spending', () => {
     const p = planet({ troops: 0, defenseResources: 50, industryResources: 50 });
     const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const expected = BASE_PLAYER.troop_regeneration * p.population * 2.5;
+    const expected = BASE_PLAYER.troop_regeneration * postGrowthPop * 2.5; // 1.3375
     expect(result.troops).toBeCloseTo(expected);
   });
 
@@ -29,8 +34,8 @@ describe('applyTurnToPlanet — troop production', () => {
       researchResources: 0,
     });
     const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    // 100% defense → multiplier = 1 + 3*(100/100) = 4; regen = 0.1 * 5 * 4 = 2
-    const expected = BASE_PLAYER.troop_regeneration * p.population * 4;
+    // 100% defense → multiplier = 4; regen = 0.1 * 5.35 * 4 = 2.14
+    const expected = BASE_PLAYER.troop_regeneration * postGrowthPop * 4;
     expect(result.troops).toBeCloseTo(expected);
   });
 
@@ -45,7 +50,7 @@ describe('applyTurnToPlanet — troop production', () => {
       researchResources: 0,
     });
     const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const cap = p.population * BASE_PLAYER.troop_factor * 4; // 5 * 0.5 * 4 = 10
+    const cap = postGrowthPop * BASE_PLAYER.troop_factor * 4; // 5.35 * 0.5 * 4 = 10.7
     expect(result.troops).toBeLessThanOrEqual(cap);
   });
 
@@ -57,7 +62,7 @@ describe('applyTurnToPlanet — troop production', () => {
       industryResources: 100,
     });
     const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const cap = p.population * BASE_PLAYER.troop_factor; // 5 * 0.5 = 2.5
+    const cap = postGrowthPop * BASE_PLAYER.troop_factor; // 5.35 * 0.5 = 2.675
     expect(result.troops).toBeLessThanOrEqual(cap);
   });
 
@@ -71,8 +76,8 @@ describe('applyTurnToPlanet — troop production', () => {
       researchResources: 0,
     });
     const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    // Start with 1, add 4x regen (0.1 * 5 * 4 = 2) = 3
-    expect(result.troops).toBeCloseTo(3);
+    // Start with 1, add 4x regen (0.1 * 5.35 * 4 = 2.14) = 3.14
+    expect(result.troops).toBeCloseTo(3.14);
   });
 });
 
