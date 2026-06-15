@@ -32,6 +32,7 @@ import {
     onrightclickships,
     onselectenemyship,
     onhoverdeststar,
+    onstarselect,
     ftlSpeed = 0.01,
     maxShipRange = 0.1,
     selectedStar = null,
@@ -65,6 +66,8 @@ import {
     onselectenemyship?: (ship: Ship) => void;
     /** Called when the player hovers/unhovers a destination star in move mode. */
     onhoverdeststar?: (starId: number | null) => void;
+    /** Called when the user right-clicks or long-presses a star (switch-to-sidebar action). */
+    onstarselect?: (starId: number) => void;
     /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
     ftlSpeed?: number;
     /** Maximum ship travel range (map units). Stars beyond this range from owned systems are unreachable. */
@@ -622,17 +625,38 @@ import {
      }
    }
 
-  /**
-    * Cancel move mode when the player clicks empty space on the map.
-    *
-    * @param e - Click event from the map background.
-    * @returns {void}.
-    */
+   /**
+     * Cancel move mode when the player clicks empty space on the map.
+     *
+     * @param e - Click event from the map background.
+     * @returns {void}.
+     */
     function handleBackgroundClick(e: MouseEvent) {
       if (movingShipId != null && !dragging) {
         onmovecancel?.();
       }
     }
+
+   /** Track active long-press timer for star selection. */
+   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+   const LONG_PRESS_MS = 400;
+
+   /** Fired on pointer-down on a star to start the long-press timer. */
+   function startLongPress(starId: number) {
+     if (longPressTimer !== null) clearTimeout(longPressTimer);
+     longPressTimer = setTimeout(() => {
+       longPressTimer = null;
+       onstarselect?.(starId);
+     }, LONG_PRESS_MS);
+   }
+
+   /** Fired on pointer-up/leave to cancel the long-press timer. */
+   function cancelLongPress() {
+     if (longPressTimer !== null) {
+       clearTimeout(longPressTimer);
+       longPressTimer = null;
+     }
+   }
 
   /**
     * Apply wheel zoom around current cursor location.
@@ -784,9 +808,12 @@ import {
           ? `${star.name} (ship origin — cannot select)`
           : `Select star ${star.name}`}
         onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
+        oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onstarselect?.(star.id); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
+        onpointerdown={(e) => { if (e.button === 0) startLongPress(star.id); }}
+        onpointerup={(e) => { if (e.button === 0) cancelLongPress(); }}
+        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); }}
         onmouseenter={() => { if (isDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
-        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } }}
       >
         {#if isDestination}
           <!-- Invisible filled circle to make the entire dashed-ring area clickable -->

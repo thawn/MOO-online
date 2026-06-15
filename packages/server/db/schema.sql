@@ -512,20 +512,20 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (29, 'Dark Energy Tanks',      'Harness dark energy for propulsion.',               'propulsion', 7, 200, 'set', 'players', 'max_ship_range', '0.7',   '7x range ({{range}})'),
   (30, 'Void Drive Capacitors',  'Store vacuum energy for unlimited hops.',           'propulsion', 8, 250, 'set', 'players', 'max_ship_range', '0.80',  '8`x range ({{range}})'),
   (31, 'Singularity Harness',    'Micro-singularity powered range extension.',        'propulsion', 9, 300, 'set', 'players', 'max_ship_range', '1.00',  '10x range ({{range}})'),
-  (32, 'Galaxy Range Engine',    'Transcends spatial limitations within the galaxy.', 'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
+  (32, 'Infinite Range Engine',  'Transcends spatial limitations within the galaxy.', 'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
 
 -- FTL speed chain — Level 2 through 10 (L1 is tech 8)
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   (8,  'FTL Boost',               'Increased hyperlane velocity.',                'propulsion', 1,  45, 'set', 'players', 'ftl_speed', '0.025', '2x FTL speed ({{speed}}/turn)'),
   (33, 'Flux Drive',              'Increased Energy flux of FTL drives.',         'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.05',  '4x FTL speed ({{speed}}/turn)'),
-  (34, 'Hyper Drive',             'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.075',   '6x FTL speed ({{speed}}/turn)'),
-  (35, 'Quantum Slipstream',      'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.1',  '8x FTL speed ({{speed}}/turn)'),
-  (36, 'Warp Core',               'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.125',   '10x FTL speed ({{speed}}/turn)'),
-  (37, 'Phase Drive',             'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.15',   '12x FTL speed ({{speed}}/turn)'),
+  (34, 'Hyper Drive',             'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.075', '6x FTL speed ({{speed}}/turn)'),
+  (35, 'Quantum Slipstream',      'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.1',   '8x FTL speed ({{speed}}/turn)'),
+  (36, 'Warp Core',               'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.125', '10x FTL speed ({{speed}}/turn)'),
+  (37, 'Phase Drive',             'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.15',  '12x FTL speed ({{speed}}/turn)'),
   (38, 'Dark Energy Propulsion',  'Dark energy accelerates FTL transit.',         'propulsion', 7, 200, 'set', 'players', 'ftl_speed', '0.2',   '16x FTL speed ({{speed}}/turn)'),
   (39, 'Void Drive',              'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.4',   '32x FTL speed ({{speed}}/turn)'),
-  (40, 'Singularity Accelerator', 'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.8',    '64x FTL speed ({{speed}}/turn)'),
-  (41, 'Infinite Improbability Drive', 'Near-instantaneous hyperspace travel.',   'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',    'Instant FTL travel ({{speed}}/turn)');
+  (40, 'Singularity Accelerator', 'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.8',   '64x FTL speed ({{speed}}/turn)'),
+  (41, 'Infinite Improbability Drive', 'Near-instantaneous hyperspace travel.',   'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',  'Instant FTL travel ({{speed}}/turn)');
 
 -- Colony base techs for uncolonizable environments
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES

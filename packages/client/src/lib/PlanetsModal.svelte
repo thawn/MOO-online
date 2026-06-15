@@ -533,7 +533,7 @@
     border: 1px solid #30363d;
     border-radius: 6px;
     padding: 1.5rem;
-    min-width: 850px;
+    width: min(100%, calc(100vw - 2rem));
     max-width: 95vw;
     max-height: 90vh;
     overflow-y: auto;
@@ -570,6 +570,23 @@
   .close-btn:hover {
     background: #21262d;
     color: #e6edf3;
+  }
+
+  @media (max-width: 600px) {
+    .modal {
+      width: 98vw !important;
+      padding: 0.75rem;
+    }
+
+    .filter-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .search-input {
+      min-width: unset;
+      width: 100%;
+    }
   }
 
   .filters {

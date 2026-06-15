@@ -497,4 +497,24 @@ import type { SliderKey } from '@mooo/shared';
       background: rgba(210, 153, 34, 0.15);
     }
   }
+
+  @media (max-width: 900px) {
+    .stats-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .slider-row {
+      grid-template-columns: 68px 1fr 36px 16px;
+      gap: 0.3rem;
+      font-size: 0.72rem;
+    }
+
+    .focus-label {
+      font-size: 0.72rem;
+    }
+
+    .slider-value {
+      font-size: 0.72rem;
+    }
+  }
 </style>

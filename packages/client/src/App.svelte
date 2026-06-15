@@ -61,6 +61,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
+  /** On narrow screens, which tab to show: 'map' or 'sidebar'. */
+  let activeTab = $state<'map' | 'sidebar'>('map');
+  /** Whether the hamburger menu dropdown is open (narrow screens only). */
+  let menuOpen = $state(false);
   let settingsNumStars = $state(50);
 
   let settingsNumPlayers = $state(2);
@@ -199,6 +203,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       await gameStore.loadSnapshot(snapshots[0], firstPlayerId);
       currentPlayerId.set(firstPlayerId);
       replayStore.loadSnapshots(snapshots);
+      selectHomeworld();
     } catch (err) {
       console.error('[replay] ERROR:', err);
       error = 'Failed to load replay: ' + (err instanceof Error ? err.message : String(err));
@@ -282,6 +287,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     try {
       await gameStore.load($currentPlayerId);
       ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
+      selectHomeworld();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // No players in DB yet (fresh install) — generate a new galaxy automatically.
@@ -289,6 +295,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       if (msg.includes('not found') || msg.includes('404')) {
         try {
           await gameStore.newGalaxy(50, 2, 1, undefined);
+          selectHomeworld();
         } catch (e2) {
           error = e2 instanceof Error ? e2.message : String(e2);
         }
@@ -341,13 +348,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
    * @param planet - Planet chosen in the sidebar tab list.
    * @returns {void}.
    */
-  async function handleSelectPlanet(planet: PlanetWithStats) {
-    selectedPlanetId = planet.id;
-    if (selectedStar !== null) {
-      selectPlanet(selectedStar, planet.id);
-    }
-    restoreSidebarScroll();
-  }
+   async function handleSelectPlanet(planet: PlanetWithStats) {
+     selectedPlanetId = planet.id;
+     if (selectedStar !== null) {
+       selectPlanet(selectedStar, planet.id);
+     }
+     restoreSidebarScroll();
+   }
+
+   /** Auto-select the current player's homeworld star system. */
+   function selectHomeworld() {
+     const hw = $ownedPlanets.find((p) => p.name === $currentPlayerData?.homeworld_name);
+     if (hw && selectedStar !== hw.star_id) {
+       handleSelectStar(hw.star_id);
+     }
+   }
 
   /**
    * Create a new galaxy using current modal settings.
@@ -376,6 +391,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       selectedStar = null;
       selectedPlanetId = null;
       settingsOpen = false;
+      selectHomeworld();
       try {
         localStorage.removeItem(sidebarScrollKeyPrefix + selectedStar);
       } catch { /* ignore */ }
@@ -407,6 +423,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       selectedStar = null;
       selectedPlanetId = null;
       settingsOpen = false;
+      selectHomeworld();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -1064,6 +1081,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     return () => window.removeEventListener('keydown', onEsc);
   });
 
+  $effect(() => {
+    function onClickOutside(e: MouseEvent) {
+      if (menuOpen) {
+        const target = e.target as Element;
+        const hamburger = (target as HTMLElement).closest('.hamburger-btn');
+        const menu = (target as HTMLElement).closest('.mobile-menu');
+        if (!hamburger && !menu) {
+          menuOpen = false;
+        }
+      }
+    }
+    window.addEventListener('click', onClickOutside);
+    return () => window.removeEventListener('click', onClickOutside);
+  });
+
   function getHighlightForPlanet(planetId: number): SliderKey | null {
     const warn = wasteWarnings.find((w) => w.planetId === planetId && w.sliderKey);
     return warn?.sliderKey ?? null;
@@ -1130,6 +1162,31 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           End Turn (Turn {$turn})
         </button>
       </div>
+      <button class="hamburger-btn" onclick={() => menuOpen = !menuOpen} aria-label="Menu" aria-expanded={menuOpen}>
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+      {#if menuOpen}
+        <nav class="mobile-menu" onclick={(e) => e.stopPropagation()}>
+      <div class="header-player-info">
+        <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
+      </div>
+          <button onclick={() => { toggleSettings(true); menuOpen = false; }}>Settings</button>
+          <button onclick={() => { researchOpen = true; menuOpen = false; }}>Research</button>
+          <button onclick={() => { planetsOpen = true; menuOpen = false; }}>Planets</button>
+          <button onclick={() => { shipsOpen = true; menuOpen = false; }}>Ship Designs</button>
+          <button onclick={() => { openBattles(); menuOpen = false; }}>
+            Battles
+            {#if $battles.some((b) => !b.read)}
+              <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
+            {/if}
+          </button>
+          <button class="primary" onclick={() => { handleEndTurn(); menuOpen = false; }}>
+            End Turn (Turn {$turn})
+          </button>
+        </nav>
+      {/if}
     </div>
   </header>
 
@@ -1149,7 +1206,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     />
   {:else}
     <div class="layout">
-      <section class="map-section">
+      <section class="map-section" class:layout-hidden={activeTab === 'sidebar'}>
         <GameMap
             stars={$stars}
             ownedPlanets={$ownedPlanets}
@@ -1162,6 +1219,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             movingShipId={movingShipId}
             reachableStarIds={reachableStarIds}
             onselectstar={handleSelectStar}
+            onstarselect={(id) => { handleSelectStar(id); activeTab = 'sidebar'; }}
             onselectship={handleSelectShip}
             onmovetostar={handleMoveToStar}
             onmovecancel={handleMoveCancel}
@@ -1174,7 +1232,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           />
       </section>
 
-      <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll}>
+      <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll} class:layout-hidden={activeTab === 'map'}>
         {#if sidebarStarData !== null}
           <div class="star-tab" class:hovered-target={movingShipId != null && hoverDestStar !== null} onclick={() => { if (movingShipId == null) handleSelectStar(sidebarStarData.id); }}>
             <ImageWithFallback
@@ -1429,6 +1487,19 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <p class="hint">Click a star to view its planets.</p>
         {/if}
       </aside>
+
+      <nav class="bottom-tabs">
+        <button
+          class="tab-btn"
+          class:active={activeTab === 'map'}
+          onclick={() => activeTab = 'map'}
+        >Galaxy Map</button>
+        <button
+          class="tab-btn"
+          class:active={activeTab === 'sidebar'}
+          onclick={() => activeTab = 'sidebar'}
+        >Star System</button>
+      </nav>
     </div>
   {/if}
 
@@ -1809,6 +1880,32 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     gap: 0.5rem;
   }
 
+  .hamburger-btn {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+
+  .hamburger-btn span {
+    display: block;
+    width: 20px;
+    height: 2px;
+    background: #c9d1d9;
+    border-radius: 1px;
+  }
+
+  .mobile-menu {
+    display: none;
+  }
+
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -1935,9 +2032,195 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .layout {
     display: grid;
-    grid-template-columns: 1fr 320px;
+    grid-template-columns: 1fr 420px;
     flex: 1;
     overflow: hidden;
+  }
+
+  .bottom-tabs {
+    display: none;
+  }
+
+  /* On desktop (>900px), never hide map or sidebar — tab logic only applies on mobile. */
+  @media (min-width: 901px) {
+    .map-section.layout-hidden,
+    .sidebar.layout-hidden {
+      display: block !important;
+    }
+  }
+
+  /* On mobile (<=900px), hidden class hides the inactive panel. */
+  @media (max-width: 900px) {
+    .map-section.layout-hidden {
+      display: none !important;
+    }
+    .sidebar.layout-hidden {
+      display: none !important;
+    }
+  }
+
+  @media (max-width: 900px) {
+    header {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.4rem 0.5rem;
+      position: relative;
+    }
+
+    h1 {
+      font-size: 0.95rem;
+    }
+
+    .header-controls {
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      position: relative;
+    }
+
+    .buttons {
+      display: none;
+    }
+
+    .header-player-info {
+      display: none;
+    }
+
+    .hamburger-btn {
+      display: flex;
+    }
+
+    .mobile-menu {
+      display: flex;
+      flex-direction: column;
+      position: absolute;
+      top: 100%;
+      right: 0;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 0.5rem;
+      gap: 0.3rem;
+      z-index: 950;
+      min-width: 180px;
+    }
+
+    .mobile-menu button {
+      width: 100%;
+      text-align: left;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.85rem;
+      border-radius: 4px;
+    }
+
+    .mobile-menu button:hover:not(:disabled) {
+      background: #30363d;
+    }
+
+    .layout {
+      grid-template-columns: 1fr;
+    }
+
+    .bottom-tabs {
+      display: flex;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 900;
+      border-top: 1px solid #30363d;
+      background: #0d1117;
+      height: 40px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 0;
+      background: transparent;
+      border: none;
+      border-top: 2px solid transparent;
+      color: #8b949e;
+      font-family: monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+      height: 40px;
+    }
+
+    .tab-btn.active {
+      color: #58a6ff;
+      border-top-color: #58a6ff;
+    }
+
+    .map-section {
+      height: 100%;
+    }
+
+    .sidebar {
+      border-left: none;
+      border-top: 1px solid #30363d;
+      height: 100%;
+      padding-bottom: 48px;
+      box-sizing: border-box;
+    }
+
+    .settings-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .modal-actions {
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (max-width: 600px) {
+    h1 {
+      font-size: 0.85rem;
+    }
+
+    .header-controls {
+      gap: 0.3rem;
+    }
+
+    .buttons {
+      gap: 0.2rem;
+    }
+
+    .buttons button {
+      padding: 0.25rem 0.4rem;
+      font-size: 0.7rem;
+    }
+
+    .player-info {
+      font-size: 0.7rem;
+    }
+
+    .card {
+      min-width: 0;
+      padding: 0.2rem 0.3rem;
+      font-size: 0.7rem;
+    }
+
+    .section-label {
+      display: none;
+    }
+
+    .waste-modal {
+      min-width: unset;
+      width: 95vw;
+      max-width: 95vw;
+    }
+
+    .waste-intro {
+      font-size: 0.75rem;
+    }
+
+    .mini-stat {
+      font-size: 0.65rem;
+    }
+
+    .modal {
+      width: 95vw !important;
+      min-width: 0 !important;
+    }
   }
 
   .map-section {

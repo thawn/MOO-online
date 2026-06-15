@@ -310,12 +310,12 @@ test.describe('Research UI', () => {
   });
 
   test('Research button opens research modal', async ({ page }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 5_000 });
   });
 
   test('Research modal shows research output, focus indicator, and lock buttons', async ({ page }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     await expect(dialog.getByText('Research Output')).toBeVisible();
@@ -332,7 +332,7 @@ test.describe('Research UI', () => {
   });
 
   test('Slider change normalizes allocation (focus absorbs remainder)', async ({ page, request }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
@@ -349,7 +349,7 @@ test.describe('Research UI', () => {
 
     // Re-open fresh so we read from server
     await dialog.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     // research = 30.0% (+10 from default), industry (focus) absorbed from 20→10
@@ -363,7 +363,7 @@ test.describe('Research UI', () => {
   });
 
   test('Focus label is clickable and transfers values', async ({ page, request }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
@@ -375,7 +375,7 @@ test.describe('Research UI', () => {
 
     // Close and reopen
     await dialog.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     // Focus is on 'Industry*' — verify
@@ -395,7 +395,7 @@ test.describe('Research UI', () => {
   });
 
   test('Lock button toggles and protects a slider from focus changes', async ({ page, request }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
@@ -417,7 +417,7 @@ test.describe('Research UI', () => {
 
     // Close and reopen to read from server
     await dialog.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     // Industry should be 10.0%
@@ -430,7 +430,7 @@ test.describe('Research UI', () => {
   });
 
   test('Lock button hidden for focus category', async ({ page, request }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
@@ -444,7 +444,7 @@ test.describe('Research UI', () => {
   });
 
   test('Changing focus unlocks a previously locked category', async ({ page, request }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
@@ -470,7 +470,7 @@ test.describe('Research UI', () => {
   });
 
   test('Select button opens tech tree modal', async ({ page }) => {
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const researchDialog = page.getByRole('dialog', { name: 'Research' });
     await expect(researchDialog).toBeVisible({ timeout: 5_000 });
 
@@ -490,7 +490,7 @@ test.describe('Research UI', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const researchDialog = page.getByRole('dialog', { name: 'Research' });
     await expect(researchDialog).toBeVisible({ timeout: 5_000 });
 
@@ -756,7 +756,7 @@ test.describe('Research completion toasts & auto-open', () => {
     // Reload page to sync client state, then open research modal
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.getByRole('button', { name: 'Research' }).click();
+    await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 10_000 });
 

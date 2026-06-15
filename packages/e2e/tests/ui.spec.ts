@@ -99,7 +99,11 @@ test.describe('Galaxy generation', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await expect(page.getByText('Click a star to view its planets.')).toBeVisible();
+    // After our homeworld auto-select, the hint should no longer be visible.
+    // Instead, the star panel should show the homeworld star.
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 10_000 });
+    // The star-tab (showing selected star system) should be visible
+    await expect(page.locator('.star-tab')).toBeVisible({ timeout: 10_000 });
   });
 });
 
