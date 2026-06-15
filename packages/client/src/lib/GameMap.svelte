@@ -700,7 +700,8 @@ import {
     {/if}
 
     <!-- Range circles: rendered below star groups so they appear behind stars -->
-    {#if moveMode && reachableStarIds && moveOwnedStarIds.length > 0}
+    <!-- Skipped when range >= 1.42 (galaxy diagonal) to avoid rendering huge circles that freeze the browser -->
+    {#if moveMode && reachableStarIds && moveOwnedStarIds.length > 0 && maxShipRange < 1.42}
       {#each moveOwnedStarIds as ownedStarId}
         {@const rangeStar = starsById[ownedStarId]}
         {#if rangeStar}
