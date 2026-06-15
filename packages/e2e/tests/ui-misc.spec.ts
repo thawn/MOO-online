@@ -62,11 +62,12 @@ test.describe('UI: PlayerInfo component', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // PlayerInfo should render - check for turn information
-    // Look for elements that show player name or turn number
-    const playerInfo = page.locator('.player-info, [role="status"]');
+    // PlayerInfo is now inside the Players modal — open it
+    await page.locator('header').getByRole('button', { name: 'Players' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Players' });
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.locator('.player-info')).toBeVisible();
     // The app should show game state information
-    // Verify the End Turn button is still visible (confirms game state loaded)
     await expect(page.getByRole('button', { name: 'End Turn' })).toBeVisible();
   });
 

@@ -34,6 +34,7 @@
   import BattleModal from './lib/BattleModal.svelte';
   import BattleReportsModal from './lib/BattleReportsModal.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
+  import PlayersModal from './lib/PlayersModal.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
   import InlineRename from './lib/InlineRename.svelte';
   import Toast from './lib/Toast.svelte';
@@ -61,6 +62,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
+  let playersModalOpen = $state(false);
+  let empireFocusOpen = $state(false);
+  let empireFocusSaving = $state(false);
+  let empireFocusError = $state('');
   /** On narrow screens, which tab to show: 'map' or 'sidebar'. */
   let activeTab = $state<'map' | 'sidebar'>('map');
   /** Whether the hamburger menu dropdown is open (narrow screens only). */
@@ -356,13 +361,40 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
      restoreSidebarScroll();
    }
 
-   /** Auto-select the current player's homeworld star system. */
-   function selectHomeworld() {
-     const hw = $ownedPlanets.find((p) => p.name === $currentPlayerData?.homeworld_name);
-     if (hw && selectedStar !== hw.star_id) {
-       handleSelectStar(hw.star_id);
-     }
-   }
+    /** Auto-select the current player's homeworld star system. */
+    function selectHomeworld() {
+      const hw = $ownedPlanets.find((p) => p.name === $currentPlayerData?.homeworld_name);
+      if (hw && selectedStar !== hw.star_id) {
+        handleSelectStar(hw.star_id);
+      }
+    }
+
+  const FOCUS_OPTIONS: { value: string; label: string }[] = [
+    { value: 'industryResources', label: 'Industry' },
+    { value: 'ecoResources', label: 'Ecology' },
+    { value: 'researchResources', label: 'Research' },
+    { value: 'shipResources', label: 'Ships' },
+    { value: 'defenseResources', label: 'Defense' },
+  ];
+
+  /** Set the empire focus for the current player. */
+  async function setEmpireFocus(focus: string) {
+    if (!$currentPlayerData || empireFocusSaving) return;
+    empireFocusSaving = true;
+    empireFocusError = '';
+    try {
+      await api.storeUserInput({
+        currentPlayer: $currentPlayerId,
+        players: { [$currentPlayerData.id]: { empire_focus: focus } },
+      });
+      await gameStore.load($currentPlayerId);
+      empireFocusOpen = false;
+    } catch (e) {
+      empireFocusError = e instanceof Error ? e.message : String(e);
+    } finally {
+      empireFocusSaving = false;
+    }
+  }
 
   /**
    * Create a new galaxy using current modal settings.
@@ -1146,10 +1178,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   <header>
     <h1>Master of Orion Online</h1>
     <div class="header-controls">
-      <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
+      <button class="primary mobile-end-turn" onclick={handleEndTurn} disabled={loading}>
+        End Turn (Turn {$turn})
+      </button>
       <div class="buttons">
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
+        <button onclick={() => playersModalOpen = true} disabled={loading}>Players</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
         <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
           <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
@@ -1158,6 +1193,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
             {/if}
           </button>
+        <button class="empire-focus-header-btn" onclick={() => empireFocusOpen = true} disabled={loading}>
+          Focus: {$currentPlayerData ? (FOCUS_OPTIONS.find(f => f.value === $currentPlayerData.empire_focus)?.label ?? $currentPlayerData.empire_focus) : '–'}
+        </button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
@@ -1169,11 +1207,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       </button>
       {#if menuOpen}
         <nav class="mobile-menu" onclick={(e) => e.stopPropagation()}>
-      <div class="header-player-info">
-        <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
-      </div>
           <button onclick={() => { toggleSettings(true); menuOpen = false; }}>Settings</button>
           <button onclick={() => { researchOpen = true; menuOpen = false; }}>Research</button>
+          <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>Players</button>
           <button onclick={() => { planetsOpen = true; menuOpen = false; }}>Planets</button>
           <button onclick={() => { shipsOpen = true; menuOpen = false; }}>Ship Designs</button>
           <button onclick={() => { openBattles(); menuOpen = false; }}>
@@ -1182,8 +1218,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
             {/if}
           </button>
-          <button class="primary" onclick={() => { handleEndTurn(); menuOpen = false; }}>
-            End Turn (Turn {$turn})
+          <button onclick={() => { empireFocusOpen = true; menuOpen = false; }}>
+            Empire Focus
           </button>
         </nav>
       {/if}
@@ -1601,6 +1637,40 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <ReplayOverlay />
   {/if}
 
+  {#if playersModalOpen && $currentPlayerData}
+    <PlayersModal
+      player={$currentPlayerData}
+      opponents={$opponents}
+      onClose={() => playersModalOpen = false}
+    />
+  {/if}
+
+  {#if empireFocusOpen && $currentPlayerData}
+    <div class="modal-backdrop" role="presentation" onclick={() => empireFocusOpen = false}>
+      <div class="modal" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Set Empire Focus" tabindex="-1">
+        <div class="modal-header">
+          <h2>Empire Focus</h2>
+          <button class="close-btn" onclick={() => empireFocusOpen = false} aria-label="Close">&times;</button>
+        </div>
+        <p class="modal-desc">When a planet reaches max industry, auto-switch to:</p>
+        {#if empireFocusError}
+          <p class="modal-error">{empireFocusError}</p>
+        {/if}
+        <div class="focus-options">
+          {#each FOCUS_OPTIONS as opt}
+            <button
+              class="focus-option"
+              class:selected={$currentPlayerData!.empire_focus === opt.value}
+              onclick={() => setEmpireFocus(opt.value)}
+              disabled={empireFocusSaving}
+            >{opt.label}</button>
+          {/each}
+        </div>
+        <button class="modal-close" onclick={() => empireFocusOpen = false}>Close</button>
+      </div>
+    </div>
+  {/if}
+
   {#if shipPickerMenu}
     <div
       class="modal-backdrop"
@@ -1880,6 +1950,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     gap: 0.5rem;
   }
 
+  .empire-focus-header-btn {
+    background: #1a2e1a;
+    border: 1px solid #3fb950;
+    color: #3fb950;
+    font-weight: 600;
+  }
+
+  .empire-focus-header-btn:hover:not(:disabled) {
+    background: #2a3e2a;
+  }
+
+  .mobile-end-turn {
+    display: none;
+  }
+
   .hamburger-btn {
     display: none;
     flex-direction: column;
@@ -2087,6 +2172,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
     .hamburger-btn {
       display: flex;
+    }
+
+    .mobile-end-turn {
+      display: inline-flex;
     }
 
     .mobile-menu {
@@ -2460,6 +2549,38 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     flex-direction: column;
     gap: 0.6rem;
     font-family: monospace;
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+  }
+
+  .modal-header h2 {
+    margin: 0;
+    font-size: 1rem;
+    color: #e6edf3;
+  }
+
+  .close-btn {
+    background: none;
+    border: none;
+    color: #6b7b8d;
+    font-size: 1.3rem;
+    cursor: pointer;
+    padding: 0.1rem 0.4rem;
+  }
+
+  .close-btn:hover {
+    color: #e0e8f0;
+  }
+
+  .modal-error {
+    margin: 0;
+    font-size: 0.75rem;
+    color: #f85149;
   }
 
   .modal-title {
