@@ -173,14 +173,12 @@ import type { SliderKey } from '@mooo/shared';
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
 
-  // Troop regeneration projection — mirrors server nextTurn step 6.
-  // Uses next-turn population (after growth) since the server applies growth
-  // before troop regeneration. Cap and regen are both based on the new population.
+  // Troop projection — computed by applyTurnToPlanet, same function the server uses.
   const currentTroops = $derived(planet.troops ?? 0);
-  const nextTurnPop = $derived(nextTurnPlanet.population);
-  const troopCap = $derived(nextTurnPop * player.troop_factor);
-  const troopRegen = $derived(player.troop_regeneration * nextTurnPop);
-  const nextTurnTroops = $derived(Math.min(troopCap, currentTroops + troopRegen));
+  const nextTurnTroops = $derived(nextTurnPlanet.troops ?? 0);
+  const troopMultiplier = $derived(1 + 3 * (nextTurnPlanet.defenseResources / 100));
+  const troopCap = $derived(nextTurnPlanet.population * player.troop_factor * troopMultiplier);
+  const troopRegen = $derived(nextTurnTroops - currentTroops);
 
   /**
    * Apply a slider move and persist the updated five-slider distribution.
@@ -285,7 +283,6 @@ import type { SliderKey } from '@mooo/shared';
     <div class="stat">
       <span class="label">Troops</span>
       <span class="value">{currentTroops.toFixed(1)} / {troopCap.toFixed(1)}</span>
-      <span class="next-turn">{currentTroops < troopCap ? `+${troopRegen.toFixed(1)}` : ''}</span>
       <span class="next-turn">→ {nextTurnTroops.toFixed(1)}</span>
     </div>
     {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
