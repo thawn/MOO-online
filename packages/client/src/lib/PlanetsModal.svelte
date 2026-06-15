@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import { ENVIRONMENTS, SLIDER_KEYS, getEnvironmentTier, getPlanetSizeClass, calculatePlanetStats, isEnvironmentColonizable, designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack } from '@mooo/shared';
+  import { ENVIRONMENTS, SLIDER_KEYS, getEnvironmentTier, getPlanetSizeClass, calculatePlanetStats, isEnvironmentColonizable, designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack } from '@mooo/shared';
   import ImageWithFallback from './ImageWithFallback.svelte';
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
@@ -166,6 +166,10 @@
       if (shipStarId !== selectedPlanetData.star_id) return false;
       const design = s.design ?? designIds.get(s.design_id);
       return !!design && designColonyPodPop(design, shipComponents) > 0;
+    }).sort((a, b) => {
+      const aDesign = a.design ?? designIds.get(a.design_id);
+      const bDesign = b.design ?? designIds.get(b.design_id);
+      return (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0);
     });
   })());
 
@@ -205,6 +209,10 @@
       if (shipStarId !== selectedPlanetData.star_id) return false;
       const design = s.design ?? designIds.get(s.design_id);
       return !!design && designHasTroopPods(design);
+    }).sort((a, b) => {
+      const aDesign = a.design ?? designIds.get(a.design_id);
+      const bDesign = b.design ?? designIds.get(b.design_id);
+      return (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0);
     });
   })());
 
@@ -269,14 +277,15 @@
     if (selectedPlanetData === null) return null;
     const allPlanets = planets;
     const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-    return ownShips.find((s) => {
+    const candidates = ownShips.filter((s) => {
       if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
       const shipStarId = s.location_type === 'planet'
         ? planetsById.get(s.location_id)?.star_id ?? null
         : s.location_id;
       if (!s.design || !designHasColonyBase(s.design)) return false;
       return shipStarId === selectedPlanetData.star_id;
-    }) ?? null;
+    }).sort((a, b) => (designHasFTL(a.design!) ? 1 : 0) - (designHasFTL(b.design!) ? 1 : 0));
+    return candidates[0] ?? null;
   });
 
   async function handleColonize(planetId: number) {
