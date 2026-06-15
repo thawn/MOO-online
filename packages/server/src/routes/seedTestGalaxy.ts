@@ -142,6 +142,14 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     await ExploredStarsRepo.markExplored(1, [1]);
     await ExploredStarsRepo.markExplored(2, [4]);
 
+    // Grant homeworld defense=1 (same as newGalaxy route)
+    const allPlanets = await PlanetsRepo.getAll();
+    for (const p of allPlanets) {
+      if (p.owner_id !== null) {
+        await PlanetsRepo.updateColumn(p.id, 'defense', 1);
+      }
+    }
+
     // ── Starting ships ──────────────────────────────────────────────
     const allPlayers = await PlayersRepo.getAll();
     for (const player of allPlayers) {
@@ -218,6 +226,36 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
           fleet_id: null,
         });
       }
+    }
+
+    // ── Scenario: place P1 ships at P2 star for instant combat ────────
+    if (body.scenario === 'combat' && allPlayers.length >= 2) {
+      const p1Designs = await ShipDesignsRepo.getForPlayer(1);
+
+      // Add multiple Destroyers and the entire existing P1 fleet at star 4
+      const destroyerDesign = p1Designs.find((d: any) => d.name === 'Destroyer');
+      if (destroyerDesign) {
+        const maxHp = computeShipHP(destroyerDesign.hull_size, destroyerDesign.components, hullConfigs, componentConfigs);
+        for (let i = 0; i < 10; i++) {
+          await ShipsRepo.insert({
+            name: 'Destroyer',
+            owner_id: 1,
+            design_id: destroyerDesign.id,
+            location_type: 'star',
+            location_id: 4,
+            dest_star_id: null,
+            transit_progress: 0,
+            origin_x: null,
+            origin_y: null,
+            hp: maxHp,
+            max_hp: maxHp,
+            is_retreating: false,
+            fleet_id: null,
+          });
+        }
+      }
+      // Explore star 4 for P1 so the enemy homeworld is visible
+      await ExploredStarsRepo.markExplored(1, [4]);
     }
 
     // Remove planets and ships for eliminated players so the victory condition triggers.

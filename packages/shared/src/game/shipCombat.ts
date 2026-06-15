@@ -849,10 +849,13 @@ export function resolveLocationCombatWithDefense(
     defenseRemaining[p.planetId] = p.defense; // default: unchanged
   }
 
+  // Collect survivor defense ship planetIds
+  const survivingDefensePlanetIds = new Set<number>();
   for (const ship of result.survivors) {
     if (isDefenseShip(ship)) {
       const planetId = ship._defensePlanetId;
       const originalHp = ship._defenseOriginalHp;
+      survivingDefensePlanetIds.add(planetId);
       if (ship.hp <= 0) {
         defenseRemaining[planetId] = 0;
       } else if (originalHp > 0) {
@@ -861,6 +864,13 @@ export function resolveLocationCombatWithDefense(
       }
     } else {
       realSurvivors.push(ship as Ship);
+    }
+  }
+
+  // Defense ships not in survivors are destroyed
+  for (const p of planetDefenses) {
+    if (!survivingDefensePlanetIds.has(p.planetId)) {
+      defenseRemaining[p.planetId] = 0;
     }
   }
 

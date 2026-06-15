@@ -284,4 +284,115 @@ describe('next_turn planetary defense combat', () => {
     expect(planetAfter).not.toBeNull();
     expect((planetAfter!.defense ?? 0)).toBeCloseTo(50);
   });
+
+  it('homeworld defense does NOT re-spawn after being fully destroyed', async () => {
+    // Simulate a homeworld with initial defense=1 (as granted by newGalaxy route),
+    // combat that destroys it to 0, then verify next_turn does not re-spawn it.
+    await PlanetsRepo.updateColumn(defenderPlanetId, 'defense', 1);
+
+    // Enemy ship strong enough to destroy defense
+    const design1 = await ShipDesignsRepo.create('Heavy Attacker', 'medium', [
+      'weapon_laser', 'weapon_laser', 'weapon_laser',
+    ], 1);
+    await ShipsRepo.insert({
+      name: 'Destroyer',
+      owner_id: 1,
+      design_id: design1.id,
+      location_type: 'star',
+      location_id: defenderStarId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 200,
+      max_hp: 200,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // Combat turn: defense should be significantly reduced
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    const planetAfterCombat = await PlanetsRepo.getById(defenderPlanetId);
+    expect(planetAfterCombat).not.toBeNull();
+    const defenseAfterCombat = planetAfterCombat!.defense ?? 0;
+    expect(defenseAfterCombat).toBeLessThan(1);
+
+    // For the respawn test, set defense to exactly 0 to simulate total destruction
+    await PlanetsRepo.updateColumn(defenderPlanetId, 'defense', 0);
+
+    // Remove the enemy ship so no combat on next turn
+    const ships = await ShipsRepo.getByOwner(1);
+    for (const s of ships) {
+      await ShipsRepo.deleteById(s.id);
+    }
+
+    // Advance another turn — defense should NOT re-spawn (still 0 since defenseResources=0)
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    const planetAfterTurn = await PlanetsRepo.getById(defenderPlanetId);
+    expect(planetAfterTurn).not.toBeNull();
+    expect(planetAfterTurn!.defense ?? 0).toBe(0);
+  });
+
+  it('defense only grows when defenseResources slider is allocated', async () => {
+    // With defenseResources at default 0, defense should not increase across turns
+    // Since AI may modify player 2's sliders, we test on player 1's planet.
+    // First, give player 1 a planet.
+    const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+    const [p1Planet] = await PlanetsRepo.insertMany([{
+      star_id: star1.id,
+      name: 'Earth',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 1,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    }]);
+
+    // defense=0, defenseResources=0, no defense growth expected
+    await PlanetsRepo.updateColumn(p1Planet.id, 'defense', 0);
+    await PlanetsRepo.updateColumn(p1Planet.id, 'defenseResources', 0);
+
+    // Advance a turn with no combat — defense stays 0
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    const planet1 = await PlanetsRepo.getById(p1Planet.id);
+    expect(planet1).not.toBeNull();
+    expect(planet1!.defense ?? 0).toBe(0);
+
+    // Now set defenseResources for player 1 (current player, not AI-controlled)
+    // Sliders must sum to 100: defenseResources=30, ecoResources=70, others=0
+    await PlanetsRepo.updateColumn(p1Planet.id, 'defenseResources', 30);
+    await PlanetsRepo.updateColumn(p1Planet.id, 'ecoResources', 70);
+    await PlanetsRepo.updateColumn(p1Planet.id, 'industryResources', 0);
+
+    // Advance one turn
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    const planetAfter = await PlanetsRepo.getById(p1Planet.id);
+    expect(planetAfter).not.toBeNull();
+    expect(planetAfter!.defense ?? 0).toBeGreaterThan(0);
+  });
 });
