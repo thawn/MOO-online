@@ -56,6 +56,13 @@ test.describe('App shell', () => {
   });
 
   test('galaxy map SVG is present', async ({ page }) => {
+    await waitForReady(page);
+    // Dismiss victory/defeat screen if a prior test ended the game.
+    // When game state persists, the VictoryScreen overlay is rendered
+    // instead of the galaxy map layout.
+    if (await page.locator('button:has-text("Continue Playing")').isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: 'Continue Playing' }).click();
+    }
     // The SVG has role="img" and aria-label="Galaxy map"
     await expect(page.getByRole('img', { name: 'Galaxy map' })).toBeVisible();
   });

@@ -633,6 +633,7 @@ test.describe('UI: colonist transport', () => {
 
 test.describe('UI: auto-shift production display', () => {
   test('ship queue PP/turn updates after auto-shift from industry to ships', async ({ page, request }) => {
+    test.setTimeout(30_000);
     // 1. Create a fresh galaxy
     const state = await newGalaxy(request);
     const ownedPlanets = Object.values(state.planets.owned as Record<string, {
@@ -697,7 +698,7 @@ test.describe('UI: auto-shift production display', () => {
 
       // Re-select the star — end turn refreshes game state
       await page.evaluate((id) => (window as any).__selectStar(id), starId);
-      await page.waitForTimeout(200);
+      await expect(queueOutput).toBeVisible({ timeout: 3_000 });
 
       const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },

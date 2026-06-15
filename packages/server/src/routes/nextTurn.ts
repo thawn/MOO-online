@@ -567,21 +567,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
     }
 
     for (const [locationKey, locationShips] of byLocation) {
-      const ownerIds = new Set(locationShips.map((s) => s.owner_id));
-      if (ownerIds.size <= 1) continue;
-
-      const enrichedForCombat = locationShips.map((s) => ({
-        ...s,
-        design: allDesignsById.get(s.design_id),
-      }));
+      const shipOwnerIds = new Set(locationShips.map((s) => s.owner_id));
 
       const isStar = locationKey.startsWith('star:');
       const starId = Number(locationKey.split(':')[1]);
       const star = stars.find((s) => s.id === starId);
       const starName = star?.name ?? `Star ${starId}`;
 
-      // Gather planet defenses at this star for planetary defense ships
-      const planetsAtStar = planetByStar.get(starId) ?? [];
+      // Gather planet defenses at this star so we can include defense owners
+      // in the combat trigger check — defense installations fight independently.
+      const planetsAtStar = isStar ? (planetByStar.get(starId) ?? []) : [];
       const planetDefenses = planetsAtStar
         .filter((p) => p.owner_id !== null && (p.defense ?? 0) > 0)
         .map((p) => ({
@@ -590,6 +585,15 @@ export async function nextTurnRoute(app: FastifyInstance) {
           ownerId: p.owner_id!,
           defense: p.defense ?? 0,
         }));
+
+      // Combine ship owners + defense owners to determine if combat should trigger.
+      const ownerIds = new Set([...shipOwnerIds, ...planetDefenses.map((pd) => pd.ownerId)]);
+      if (ownerIds.size <= 1) continue;
+
+      const enrichedForCombat = locationShips.map((s) => ({
+        ...s,
+        design: allDesignsById.get(s.design_id),
+      }));
 
       let survivorList: (typeof enrichedForCombat);
       let battles: BattleResult[];
