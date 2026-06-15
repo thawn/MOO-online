@@ -204,6 +204,16 @@ Tests use Vitest. E2E tests use Playwright. Add tests for new features and bug f
   - Single file: `npm run e2e -- tests/file.spec.ts`
   - By name grep: `npm run e2e -- -g "pattern"`
   - HTML report: `npm run test:report -w packages/e2e`
+  - **Handling large e2e output:** `npm run e2e` produces large output (detailed stacks for every failure). Redirect to avoid token overflow:
+    ```bash
+    npm run e2e > .opencode/e2e.log 2>&1; echo "exit code: $?"
+    ```
+    Then:
+    1. Read the last ~80 lines of `.opencode/e2e.log` for the compact failure summary
+    2. Summary lines follow `[chromium] › tests/file.spec.ts:LINE:3 › test name`
+    3. Grep the log for a specific test name to find its detailed error
+    4. Fix the failing tests
+    5. Re-run with `npm run e2e -- -g "test name 1|test name 2"`
 
 All SQL in repos must be SQLite+MySQL compatible.
 
