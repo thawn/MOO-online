@@ -137,7 +137,7 @@
     border: 1px solid #30363d;
     border-radius: 6px;
     padding: 1.5rem;
-    min-width: 480px;
+    width: min(700px, calc(100vw - 2rem));
     max-width: 700px;
     max-height: 85vh;
     overflow-y: auto;
@@ -282,5 +282,12 @@
     font-size: 0.8rem;
     padding: 2rem 0;
     text-align: center;
+  }
+
+  @media (max-width: 600px) {
+    .modal {
+      width: 95vw !important;
+      padding: 1rem;
+    }
   }
 </style>

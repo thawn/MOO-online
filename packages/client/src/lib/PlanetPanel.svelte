@@ -173,6 +173,13 @@ import type { SliderKey } from '@mooo/shared';
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
 
+  // Troop projection — computed by applyTurnToPlanet, same function the server uses.
+  const currentTroops = $derived(planet.troops ?? 0);
+  const nextTurnTroops = $derived(nextTurnPlanet.troops ?? 0);
+  const troopMultiplier = $derived(1 + 3 * (nextTurnPlanet.defenseResources / 100));
+  const troopCap = $derived(nextTurnPlanet.population * player.troop_factor * troopMultiplier);
+  const troopRegen = $derived(nextTurnTroops - currentTroops);
+
   /**
    * Apply a slider move and persist the updated five-slider distribution.
    *
@@ -275,7 +282,8 @@ import type { SliderKey } from '@mooo/shared';
     </div>
     <div class="stat">
       <span class="label">Troops</span>
-      <span class="value">{(planet.troops ?? 0).toFixed(1)}</span>
+      <span class="value">{currentTroops.toFixed(1)} / {troopCap.toFixed(1)}</span>
+      <span class="next-turn">→ {nextTurnTroops.toFixed(1)}</span>
     </div>
     {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
       <div class="stat warn">
@@ -495,6 +503,47 @@ import type { SliderKey } from '@mooo/shared';
     }
     50% {
       background: rgba(210, 153, 34, 0.15);
+    }
+  }
+
+  @media (max-width: 900px) {
+    .stats-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 0.3rem 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+
+    .stat {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 0.3rem;
+    }
+
+    .label {
+      font-size: 0.65rem;
+      flex-shrink: 0;
+    }
+
+    .value {
+      font-size: 0.75rem;
+    }
+
+    .next-turn {
+      font-size: 0.65rem;
+    }
+
+    .slider-row {
+      grid-template-columns: 68px 1fr 36px 16px;
+      gap: 0.3rem;
+      font-size: 0.72rem;
+    }
+
+    .focus-label {
+      font-size: 0.72rem;
+    }
+
+    .slider-value {
+      font-size: 0.72rem;
     }
   }
 </style>

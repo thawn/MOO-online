@@ -10,7 +10,7 @@ import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, seedWithTechs, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-// Tech 32 = Infinite Range Engine (sets max_ship_range to 999)
+// Tech 32 = Infinite Range Engine (sets max_ship_range to 2.0, exceeding galaxy diagonal ~1.42)
 const TECH_INFINITE_RANGE = 32;
 
 test.describe('Infinite range ship move', () => {
@@ -24,7 +24,7 @@ test.describe('Infinite range ship move', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
     const player = Object.values(state.players.player as Record<string, { max_ship_range: number }>)[0];
-    expect(player.max_ship_range).toBe(999);
+    expect(player.max_ship_range).toBe(2.0);
 
     // Select homeworld star
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });

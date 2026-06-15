@@ -6,7 +6,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -27,43 +26,14 @@ vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
 
-const { StarsRepo }       = await import('../db/repositories/StarsRepo.js');
-const { PlanetsRepo }     = await import('../db/repositories/PlanetsRepo.js');
-const { PlayersRepo }     = await import('../db/repositories/PlayersRepo.js');
-const { ShipsRepo }       = await import('../db/repositories/ShipsRepo.js');
-const { FleetsRepo }      = await import('../db/repositories/FleetsRepo.js');
-const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
-
-const { combineShipsRoute }     = await import('../routes/combineShips.js');
-const { assignToFleetRoute }    = await import('../routes/assignToFleet.js');
-const { disbandFleetRoute }     = await import('../routes/disbandFleet.js');
-const { removeFromFleetRoute }  = await import('../routes/removeFromFleet.js');
-const { fleetRenameRoute }      = await import('../routes/fleetRename.js');
-const { mergeFleetsRoute }      = await import('../routes/mergeFleets.js');
-
-async function buildApp() {
-  const app = Fastify({ logger: false });
-  await app.register(combineShipsRoute);
-  await app.register(assignToFleetRoute);
-  await app.register(disbandFleetRoute);
-  await app.register(removeFromFleetRoute);
-  await app.register(fleetRenameRoute);
-  await app.register(mergeFleetsRoute);
-  app.get('/api/health', async () => ({ status: 'ok' }));
-  await app.ready();
-  return app;
-}
-
-async function seedGame() {
-  await PlayersRepo.createPlayers(2);
-  await ShipDesignsRepo.copyDefaultsForPlayer(1);
-  await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
-  await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-  ]);
-  return { star1 };
-}
+import {
+  buildApp,
+  seedFleetGame,
+  StarsRepo,
+  ShipsRepo,
+  FleetsRepo,
+  ShipDesignsRepo,
+} from './integrationFixtures.js';
 
 /** Helper: create a ship for player 1 at star1, returns the ship. */
 async function createShipForP1(starId: number, name: string) {
@@ -86,12 +56,12 @@ async function createFleetForPlayer(ownerId: number, name: string) {
 
 describe('POST /api/merge_fleets', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
-  let star1: Awaited<ReturnType<typeof seedGame>>['star1'];
+  let star1: Awaited<ReturnType<typeof seedFleetGame>>['star1'];
 
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    ({ star1 } = await seedGame());
+    ({ star1 } = await seedFleetGame());
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -248,12 +218,12 @@ describe('POST /api/merge_fleets', () => {
 
 describe('POST /api/combine_ships', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
-  let star1: Awaited<ReturnType<typeof seedGame>>['star1'];
+  let star1: Awaited<ReturnType<typeof seedFleetGame>>['star1'];
 
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    ({ star1 } = await seedGame());
+    ({ star1 } = await seedFleetGame());
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -316,12 +286,12 @@ describe('POST /api/combine_ships', () => {
 
 describe('POST /api/assign_to_fleet', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
-  let star1: Awaited<ReturnType<typeof seedGame>>['star1'];
+  let star1: Awaited<ReturnType<typeof seedFleetGame>>['star1'];
 
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    ({ star1 } = await seedGame());
+    ({ star1 } = await seedFleetGame());
   });
 
   it('returns 400 without fleet_id', async () => {
@@ -376,7 +346,7 @@ describe('POST /api/remove_from_fleet', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await seedGame();
+    await seedFleetGame();
   });
 
   it('removes a ship from its fleet', async () => {
@@ -408,7 +378,7 @@ describe('POST /api/disband_fleet', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await seedGame();
+    await seedFleetGame();
   });
 
   it('returns 403 when fleet does not belong to player', async () => {
@@ -452,7 +422,7 @@ describe('POST /api/fleet_rename', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await seedGame();
+    await seedFleetGame();
   });
 
   it('returns 403 when fleet does not belong to player', async () => {

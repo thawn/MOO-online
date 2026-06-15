@@ -7,7 +7,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -32,51 +31,15 @@ vi.mock('../galaxy/generator.js', () => ({
 
 // Import after mocks are hoisted
 const { generateGalaxy } = await import('../galaxy/generator.js');
-const { StarsRepo }   = await import('../db/repositories/StarsRepo.js');
-const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
-const { PlayerResearchAllocationRepo } = await import('../db/repositories/PlayerResearchAllocationRepo.js');
-const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
 
-// Route factories (imported after mock)
-const { newGalaxyRoute }  = await import('../routes/newGalaxy.js');
-const { gameDataRoute }   = await import('../routes/gameData.js');
-const { userInputRoute }  = await import('../routes/userInput.js');
-const { nextTurnRoute }   = await import('../routes/nextTurn.js');
-
-// ----------------------------------------------------------------
-// Helper: build a fresh Fastify app with all routes
-// ----------------------------------------------------------------
-async function buildApp() {
-  const app = Fastify({ logger: false });
-  await app.register(newGalaxyRoute);
-  await app.register(gameDataRoute);
-  await app.register(userInputRoute);
-  await app.register(nextTurnRoute);
-  app.get('/api/health', async () => ({ status: 'ok' }));
-  await app.ready();
-  return app;
-}
-
-// ----------------------------------------------------------------
-// Helper: seed a minimal game state (1 player, 1 star, 1 planet)
-// ----------------------------------------------------------------
-async function seedMinimalGame() {
-  await PlayersRepo.createPlayers(1);
-  const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
-  await PlanetsRepo.insertMany([{
-    star_id: star.id,
-    name: 'Earth',
-    environment: 'terran',
-    size: 'medium',
-    special: 'none',
-    max_pop: 9.6,
-    owner_id: 1,
-    population: 2,
-    industry: 20,
-    troops: 0,
-  }]);
-  return { star };
-}
+import {
+  buildMinimalApp,
+  seedSinglePlayer,
+  StarsRepo,
+  PlanetsRepo,
+  PlayersRepo,
+  PlayerResearchAllocationRepo,
+} from './integrationFixtures.js';
 
 // ================================================================
 // Health check
@@ -85,7 +48,7 @@ async function seedMinimalGame() {
 describe('GET /api/health', () => {
   it('returns { status: ok }', async () => {
     currentPool = createTestDb();
-    const app = await buildApp();
+    const app = await buildMinimalApp();
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'ok' });
@@ -98,12 +61,12 @@ describe('GET /api/health', () => {
 // ================================================================
 
 describe('POST /api/get_player_game_data', () => {
-  let app: Awaited<ReturnType<typeof buildApp>>;
+  let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
     currentPool = createTestDb();
-    app = await buildApp();
-    await seedMinimalGame();
+    app = await buildMinimalApp();
+    await seedSinglePlayer();
   });
 
   it('returns 400 when currentPlayer is missing', async () => {
@@ -160,13 +123,13 @@ describe('POST /api/get_player_game_data', () => {
 // ================================================================
 
 describe('POST /api/store_user_input', () => {
-  let app: Awaited<ReturnType<typeof buildApp>>;
+  let app: Awaited<ReturnType<typeof buildMinimalApp>>;
   let planetId: number;
 
   beforeEach(async () => {
     currentPool = createTestDb();
-    app = await buildApp();
-    await seedMinimalGame();
+    app = await buildMinimalApp();
+    await seedSinglePlayer();
     const [p] = await PlanetsRepo.getAll();
     planetId = p.id;
   });
@@ -305,12 +268,12 @@ describe('POST /api/store_user_input', () => {
 // ================================================================
 
 describe('POST /api/next_turn', () => {
-  let app: Awaited<ReturnType<typeof buildApp>>;
+  let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
     currentPool = createTestDb();
-    app = await buildApp();
-    await seedMinimalGame();
+    app = await buildMinimalApp();
+    await seedSinglePlayer();
   });
 
   it('returns 400 when currentPlayer is missing', async () => {
@@ -409,13 +372,13 @@ describe('POST /api/next_turn', () => {
 // ================================================================
 
 describe('slider values are honoured by next_turn (regression)', () => {
-  let app: Awaited<ReturnType<typeof buildApp>>;
+  let app: Awaited<ReturnType<typeof buildMinimalApp>>;
   let planetId: number;
 
   beforeEach(async () => {
     currentPool = createTestDb();
-    app = await buildApp();
-    await seedMinimalGame();
+    app = await buildMinimalApp();
+    await seedSinglePlayer();
     const [p] = await PlanetsRepo.getAll();
     planetId = p.id;
   });
@@ -509,11 +472,11 @@ describe('slider values are honoured by next_turn (regression)', () => {
 // ================================================================
 
 describe('POST /api/new_galaxy', () => {
-  let app: Awaited<ReturnType<typeof buildApp>>;
+  let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
     currentPool = createTestDb();
-    app = await buildApp();
+    app = await buildMinimalApp();
 
     // Configure mock: when generateGalaxy is called, reset DB and seed
     const { resetDb } = await import('../db/resetDatabase.js');

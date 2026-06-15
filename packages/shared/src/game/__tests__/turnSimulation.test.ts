@@ -4,6 +4,115 @@ import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet } from './fix
 import { calculatePlanetStats } from '../planetStats.js';
 import { getMinEcoPct } from '../sliders.js';
 
+describe('applyTurnToPlanet — troop production', () => {
+  // base planet population is 5, pop_growth is 0.07, max_pop is 9.6.
+  // after one turn of growth: 5 + 5*0.07 = 5.35 (well below 80% of 9.6).
+  // troop regen uses the post-growth population (5.35).
+  const postGrowthPop = 5.35;
+
+  it('increases troops at baseline when defenseResources = 0', () => {
+    const p = planet({ troops: 0, defenseResources: 0, industryResources: 100 });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const expected = BASE_PLAYER.troop_regeneration * postGrowthPop; // 0.1 * 5.35 = 0.535
+    expect(result.troops).toBeCloseTo(expected);
+  });
+
+  it('troops are multiplied by 2.5x at 50% defense spending', () => {
+    const p = planet({ troops: 0, defenseResources: 50, industryResources: 50 });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const expected = BASE_PLAYER.troop_regeneration * postGrowthPop * 2.5; // 1.3375
+    expect(result.troops).toBeCloseTo(expected);
+  });
+
+  it('troops are multiplied by 4x at 100% defense spending', () => {
+    const p = planet({
+      troops: 0,
+      defenseResources: 100,
+      industryResources: 0,
+      ecoResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    // 100% defense → multiplier = 4; regen = 0.1 * 5.35 * 4 = 2.14
+    const expected = BASE_PLAYER.troop_regeneration * postGrowthPop * 4;
+    expect(result.troops).toBeCloseTo(expected);
+  });
+
+  it('troops respect the boosted cap at high defense spending', () => {
+    const p = planet({
+      troops: 100,
+      population: 5,
+      defenseResources: 100,
+      industryResources: 0,
+      ecoResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const cap = postGrowthPop * BASE_PLAYER.troop_factor * 4; // 5.35 * 0.5 * 4 = 10.7
+    expect(result.troops).toBeLessThanOrEqual(cap);
+  });
+
+  it('troops cap at baseline (1x) when defenseResources = 0', () => {
+    const p = planet({
+      troops: 100,
+      population: 5,
+      defenseResources: 0,
+      industryResources: 100,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const cap = postGrowthPop * BASE_PLAYER.troop_factor; // 5.35 * 0.5 = 2.675
+    expect(result.troops).toBeLessThanOrEqual(cap);
+  });
+
+  it('troops accumulate from existing value with defense boost', () => {
+    const p = planet({
+      troops: 1,
+      defenseResources: 100,
+      industryResources: 0,
+      ecoResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    // Start with 1, add 4x regen (0.1 * 5.35 * 4 = 2.14) = 3.14
+    expect(result.troops).toBeCloseTo(3.14);
+  });
+
+  it('troops grow as population grows over multiple turns (regression)', () => {
+    // Start at population 3.8 with troops at the initial cap (3.8 * 0.5 = 1.9).
+    // With 0% eco, pollution accumulates and stalls pop growth, so we split
+    // sliders to let population grow while keeping enough eco to stay clean.
+    const sliders = {
+      defenseResources: 0,
+      industryResources: 80,
+      ecoResources: 20,
+      shipResources: 0,
+      researchResources: 0,
+    };
+    let current = applyTurnToPlanet(
+      planet({ troops: 1.9, population: 3.8, ...sliders }),
+      BASE_PLAYER, DEFAULT_PLANET_SPECIALS,
+    ).planet;
+    // After turn 1: population grew, troops grew (or at least didn't decrease)
+    expect(current.population).toBeGreaterThan(3.8);
+    expect(current.troops).toBeGreaterThanOrEqual(1.9);
+
+    let turn2 = applyTurnToPlanet(current, BASE_PLAYER, DEFAULT_PLANET_SPECIALS).planet;
+    // After turn 2: population further grew, troops must have increased beyond
+    // 1.9 since cap expanded with the growing population.
+    expect(turn2.population).toBeGreaterThan(current.population);
+    expect(turn2.troops).toBeGreaterThan(1.9);
+
+    let turn3 = applyTurnToPlanet(turn2, BASE_PLAYER, DEFAULT_PLANET_SPECIALS).planet;
+    // After turn 3: cap has grown well past 1.9. Troops should be strictly
+    // advancing — proving they aren't stuck at the pre-growth cap.
+    expect(turn3.population).toBeGreaterThan(turn2.population);
+    expect(turn3.troops).toBeGreaterThan(turn2.troops);
+  });
+});
+
 describe('applyTurnToPlanet', () => {
   describe('defense accumulation', () => {
     it('increases defense when defenseResources > 0', () => {

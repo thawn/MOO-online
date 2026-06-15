@@ -6,7 +6,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -27,40 +26,15 @@ vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
 
-const { StarsRepo }       = await import('../db/repositories/StarsRepo.js');
-const { PlanetsRepo }     = await import('../db/repositories/PlanetsRepo.js');
-const { PlayersRepo }     = await import('../db/repositories/PlayersRepo.js');
-const { ShipsRepo }       = await import('../db/repositories/ShipsRepo.js');
-const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
-
-const { toggleBlockadeRoute } = await import('../routes/toggleBlockade.js');
-const { moveShipRoute }       = await import('../routes/moveShip.js');
-const { colonizeRoute }       = await import('../routes/colonize.js');
-const { applyAiAction }       = await import('../ai/applier.js');
-
-async function buildApp() {
-  const app = Fastify({ logger: false });
-  await app.register(toggleBlockadeRoute);
-  await app.register(moveShipRoute);
-  await app.register(colonizeRoute);
-  app.get('/api/health', async () => ({ status: 'ok' }));
-  await app.ready();
-  return app;
-}
-
-async function seedGame() {
-  await PlayersRepo.createPlayers(2);
-  await ShipDesignsRepo.copyDefaultsForPlayer(1);
-  await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  // Stars must be within default max_ship_range (0.1) for move_ship tests
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol',   x: 0.1, y: 0.1 }]);
-  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha', x: 0.15, y: 0.1 }]);
-  await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-    { star_id: star2.id, name: 'Mars',  environment: 'desert', size: 'small',  special: 'none', max_pop: 5.6, owner_id: null, population: 0, industry: 0, troops: 0 },
-  ]);
-  return { star1, star2 };
-}
+import {
+  buildApp,
+  seedCloseStars,
+  applyAiAction,
+  StarsRepo,
+  PlanetsRepo,
+  ShipsRepo,
+  ShipDesignsRepo,
+} from './integrationFixtures.js';
 
 // ================================================================
 // POST /api/toggle_blockade
@@ -83,13 +57,11 @@ describe('POST /api/toggle_blockade', () => {
   });
 
   it('returns 400 when no armed ships at star', async () => {
-    await seedGame();
+    await seedCloseStars();
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const scoutDesign = designs.find((d) => d.name === 'Scout')!;
-    const { star1 } = await (async () => {
-      const stars = await StarsRepo.getAll();
-      return { star1: stars[0] };
-    })();
+    const stars = await StarsRepo.getAll();
+    const star1 = stars[0];
     // Scout has only ftl_drive — no weapons
     await ShipsRepo.insert({
       name: 'Scout', owner_id: 1, design_id: scoutDesign.id,
@@ -105,7 +77,7 @@ describe('POST /api/toggle_blockade', () => {
   });
 
   it('activates blockade for armed ships at the star', async () => {
-    await seedGame();
+    await seedCloseStars();
     const stars = await StarsRepo.getAll();
     const star1 = stars[0];
     const designs = await ShipDesignsRepo.getForPlayer(1);
@@ -129,7 +101,7 @@ describe('POST /api/toggle_blockade', () => {
   });
 
   it('deactivates blockade for ships at the star', async () => {
-    await seedGame();
+    await seedCloseStars();
     const stars = await StarsRepo.getAll();
     const star1 = stars[0];
     const designs = await ShipDesignsRepo.getForPlayer(1);
@@ -162,7 +134,7 @@ describe('move_ship with blockade', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await seedGame();
+    await seedCloseStars();
   });
 
   it('blocks FTL departure when an opponent has an active blockade', async () => {
@@ -300,7 +272,7 @@ describe('move_ship with blockade', () => {
 describe('AI applyColonize with blockade', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
-    await seedGame();
+    await seedCloseStars();
   });
 
   it('does not colonize when an opponent is blockading the target star', async () => {
@@ -351,7 +323,7 @@ describe('colonize with blockade', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await seedGame();
+    await seedCloseStars();
   });
 
   it('blocks colonization when an opponent has an active blockade at the target star', async () => {

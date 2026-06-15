@@ -220,7 +220,7 @@
     border: 1px solid #30363d;
     border-radius: 6px;
     padding: 1.5rem;
-    min-width: 420px;
+    width: min(560px, calc(100vw - 2rem));
     max-width: 560px;
     max-height: 90vh;
     overflow-y: auto;
@@ -414,14 +414,21 @@
     font-style: italic;
   }
 
-  .modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid #30363d;
+    .modal-actions {
+      flex-wrap: wrap;
   }
+
+  @media (max-width: 600px) {
+    .modal {
+      width: 95vw !important;
+      padding: 1rem;
+    }
+
+    .allocation {
+      padding: 0.5rem;
+    }
+  }
+
 
   button {
     background: #21262d;

@@ -740,4 +740,29 @@
   .modal-actions button.secondary {
     color: #8b949e;
   }
+
+  @media (max-width: 600px) {
+    .modal {
+      max-width: 98vw;
+      max-height: 95vh;
+    }
+
+    .modal-body {
+      padding: 1rem;
+    }
+
+    .hull-btn {
+      min-width: 80px;
+      padding: 0.375rem;
+    }
+
+    .comp-btn {
+      min-width: 140px;
+    }
+
+    .modal-actions {
+      flex-wrap: wrap;
+      padding: 0.75rem 1rem;
+    }
+  }
 </style>

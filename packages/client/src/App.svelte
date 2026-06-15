@@ -34,6 +34,7 @@
   import BattleModal from './lib/BattleModal.svelte';
   import BattleReportsModal from './lib/BattleReportsModal.svelte';
   import PlayerInfo from './lib/PlayerInfo.svelte';
+  import PlayersModal from './lib/PlayersModal.svelte';
   import ImageWithFallback from './lib/ImageWithFallback.svelte';
   import InlineRename from './lib/InlineRename.svelte';
   import Toast from './lib/Toast.svelte';
@@ -61,6 +62,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
+  let playersModalOpen = $state(false);
+  let empireFocusSaving = $state(false);
+  /** On narrow screens, which tab to show: 'map' or 'sidebar'. */
+  let activeTab = $state<'map' | 'sidebar'>('map');
+  /** Whether the hamburger menu dropdown is open (narrow screens only). */
+  let menuOpen = $state(false);
   let settingsNumStars = $state(50);
 
   let settingsNumPlayers = $state(2);
@@ -93,10 +100,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedPlanetId = $state<number | null>(null);
   /** Ship currently being ordered to move; null = no move mode. */
    let movingShipId = $state<number | null>(null);
-  /** Whether the system focus modal is open for the sidebar star. */
-  let showSystemFocusModal = $state(false);
-  /** Error message from system focus save; empty = none. */
-  let systemFocusSaving = $state(false);
+   /** Whether system focus is being saved. */
+   let systemFocusSaving = $state(false);
   /** Star id being hovered during move mode; null = not hovering. */
   let hoverDestStar = $state<number | null>(null);
   /** Ship highlighted from a map click; null = none. */
@@ -199,6 +204,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       await gameStore.loadSnapshot(snapshots[0], firstPlayerId);
       currentPlayerId.set(firstPlayerId);
       replayStore.loadSnapshots(snapshots);
+      selectHomeworld();
     } catch (err) {
       console.error('[replay] ERROR:', err);
       error = 'Failed to load replay: ' + (err instanceof Error ? err.message : String(err));
@@ -282,6 +288,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     try {
       await gameStore.load($currentPlayerId);
       ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
+      selectHomeworld();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // No players in DB yet (fresh install) — generate a new galaxy automatically.
@@ -289,6 +296,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       if (msg.includes('not found') || msg.includes('404')) {
         try {
           await gameStore.newGalaxy(50, 2, 1, undefined);
+          selectHomeworld();
         } catch (e2) {
           error = e2 instanceof Error ? e2.message : String(e2);
         }
@@ -313,7 +321,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         stars: { [starId]: { system_focus: focus } },
       });
       await gameStore.load($currentPlayerId);
-      showSystemFocusModal = false;
     } finally {
       systemFocusSaving = false;
     }
@@ -341,12 +348,45 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
    * @param planet - Planet chosen in the sidebar tab list.
    * @returns {void}.
    */
-  async function handleSelectPlanet(planet: PlanetWithStats) {
-    selectedPlanetId = planet.id;
-    if (selectedStar !== null) {
-      selectPlanet(selectedStar, planet.id);
+   async function handleSelectPlanet(planet: PlanetWithStats) {
+     selectedPlanetId = planet.id;
+     if (selectedStar !== null) {
+       selectPlanet(selectedStar, planet.id);
+     }
+     restoreSidebarScroll();
+   }
+
+    /** Auto-select the current player's homeworld star system. */
+    function selectHomeworld() {
+      const hw = $ownedPlanets.find((p) => p.name === $currentPlayerData?.homeworld_name);
+      if (hw && selectedStar !== hw.star_id) {
+        handleSelectStar(hw.star_id);
+      }
     }
-    restoreSidebarScroll();
+
+  const FOCUS_LABELS: Record<string, string> = {
+    industryResources: 'Industry',
+    ecoResources: 'Ecology',
+    researchResources: 'Research',
+    shipResources: 'Ships',
+    defenseResources: 'Defense',
+  };
+
+  /** Set the empire focus for the current player. */
+  async function setEmpireFocus(focus: string) {
+    if (!$currentPlayerData || empireFocusSaving) return;
+    empireFocusSaving = true;
+    try {
+      await api.storeUserInput({
+        currentPlayer: $currentPlayerId,
+        players: { [$currentPlayerData.id]: { empire_focus: focus } },
+      });
+      await gameStore.load($currentPlayerId);
+    } catch (_e) {
+      // Silently fail for dropdown UX
+    } finally {
+      empireFocusSaving = false;
+    }
   }
 
   /**
@@ -376,6 +416,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       selectedStar = null;
       selectedPlanetId = null;
       settingsOpen = false;
+      selectHomeworld();
       try {
         localStorage.removeItem(sidebarScrollKeyPrefix + selectedStar);
       } catch { /* ignore */ }
@@ -407,6 +448,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       selectedStar = null;
       selectedPlanetId = null;
       settingsOpen = false;
+      selectHomeworld();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -1064,6 +1106,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     return () => window.removeEventListener('keydown', onEsc);
   });
 
+  $effect(() => {
+    function onClickOutside(e: MouseEvent) {
+      if (menuOpen) {
+        const target = e.target as Element;
+        const hamburger = (target as HTMLElement).closest('.hamburger-btn');
+        const menu = (target as HTMLElement).closest('.mobile-menu');
+        if (!hamburger && !menu) {
+          menuOpen = false;
+        }
+      }
+    }
+    window.addEventListener('click', onClickOutside);
+    return () => window.removeEventListener('click', onClickOutside);
+  });
+
   function getHighlightForPlanet(planetId: number): SliderKey | null {
     const warn = wasteWarnings.find((w) => w.planetId === planetId && w.sliderKey);
     return warn?.sliderKey ?? null;
@@ -1114,10 +1171,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   <header>
     <h1>Master of Orion Online</h1>
     <div class="header-controls">
-      <PlayerInfo player={$currentPlayerData} opponents={$opponents} />
+      <button class="primary mobile-end-turn" onclick={handleEndTurn} disabled={loading}>
+        End Turn (Turn {$turn})
+      </button>
       <div class="buttons">
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
+        <button onclick={() => playersModalOpen = true} disabled={loading}>Players</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
         <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
           <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
@@ -1126,10 +1186,51 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
             {/if}
           </button>
+        <span class="empire-focus-header-btn">
+          <span class="empire-focus-label">Empire focus: </span>
+          <span class="empire-focus-value">
+            {$currentPlayerData ? (FOCUS_LABELS[$currentPlayerData.empire_focus] ?? $currentPlayerData.empire_focus) : 'Industry'}
+          </span>
+          <select
+            class="empire-focus-select"
+            value={$currentPlayerData?.empire_focus ?? 'industryResources'}
+            disabled={loading || empireFocusSaving}
+            onchange={(e) => setEmpireFocus((e.target as HTMLSelectElement).value)}
+          >
+            <option value="industryResources">Industry</option>
+            <option value="ecoResources">Ecology</option>
+            <option value="researchResources">Research</option>
+            <option value="shipResources">Ships</option>
+            <option value="defenseResources">Defense</option>
+          </select>
+        </span>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
       </div>
+      <button class="hamburger-btn" onclick={() => menuOpen = !menuOpen} aria-label="Menu" aria-expanded={menuOpen}>
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+      {#if menuOpen}
+        <nav class="mobile-menu" onclick={(e) => e.stopPropagation()}>
+          <button onclick={() => { toggleSettings(true); menuOpen = false; }}>Settings</button>
+          <button onclick={() => { researchOpen = true; menuOpen = false; }}>Research</button>
+          <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>Players</button>
+          <button onclick={() => { planetsOpen = true; menuOpen = false; }}>Planets</button>
+          <button onclick={() => { shipsOpen = true; menuOpen = false; }}>Ship Designs</button>
+          <button onclick={() => { openBattles(); menuOpen = false; }}>
+            Battles
+            {#if $battles.some((b) => !b.read)}
+              <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
+            {/if}
+          </button>
+          <button onclick={() => { menuOpen = false; }}>
+            Empire Focus
+          </button>
+        </nav>
+      {/if}
     </div>
   </header>
 
@@ -1149,7 +1250,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     />
   {:else}
     <div class="layout">
-      <section class="map-section">
+      <section class="map-section" class:layout-hidden={activeTab === 'sidebar'}>
         <GameMap
             stars={$stars}
             ownedPlanets={$ownedPlanets}
@@ -1162,6 +1263,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             movingShipId={movingShipId}
             reachableStarIds={reachableStarIds}
             onselectstar={handleSelectStar}
+            onstarselect={(id) => { handleSelectStar(id); activeTab = 'sidebar'; }}
             onselectship={handleSelectShip}
             onmovetostar={handleMoveToStar}
             onmovecancel={handleMoveCancel}
@@ -1174,7 +1276,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           />
       </section>
 
-      <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll}>
+      <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll} class:layout-hidden={activeTab === 'map'}>
         {#if sidebarStarData !== null}
           <div class="star-tab" class:hovered-target={movingShipId != null && hoverDestStar !== null} onclick={() => { if (movingShipId == null) handleSelectStar(sidebarStarData.id); }}>
             <ImageWithFallback
@@ -1192,45 +1294,26 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                 <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
               {/if}
             </div>
-          </div>
-        {/if}
-
-        {#if sidebarStarData !== null && sidebarStarIsOwned && movingShipId == null}
-          {@const FOCUS_OPTIONS_WITH_NONE = [
-            { value: null,                  label: 'Empire Focus' },
-            { value: 'industryResources',   label: 'Industry' },
-            { value: 'ecoResources',        label: 'Ecology' },
-            { value: 'researchResources',   label: 'Research' },
-            { value: 'shipResources',       label: 'Ships' },
-            { value: 'defenseResources',    label: 'Defense' },
-          ]}
-          {@const systemFocusLabel = FOCUS_OPTIONS_WITH_NONE.find(f => f.value === sidebarStarData.system_focus)?.label ?? sidebarStarData.system_focus ?? 'Empire Focus'}
-          <button
-            class="system-focus-hint"
-            onclick={() => { showSystemFocusModal = true; }}
-            title="Click to set system focus"
-          >System focus: {systemFocusLabel}</button>
-
-          {#if showSystemFocusModal}
-            <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-              <div class="modal-overlay" onclick={() => { showSystemFocusModal = false; }} role="presentation">
-              <div class="system-focus-modal" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Set System Focus" tabindex="-1">
-                <h3 class="modal-title">System Focus</h3>
-                <p class="modal-desc">Auto-switch target for planets in {sidebarStarData.name}:</p>
-                <div class="focus-options">
-                  {#each FOCUS_OPTIONS_WITH_NONE as opt}
-                    <button
-                      class="focus-option"
-                      class:selected={sidebarStarData.system_focus === opt.value}
-                      onclick={() => setSystemFocus(sidebarStarData.id, opt.value)}
-                      disabled={systemFocusSaving}
-                    >{opt.label}</button>
-                  {/each}
-                </div>
-                <button class="modal-close" onclick={() => { showSystemFocusModal = false; }}>Close</button>
+            {#if sidebarStarIsOwned && movingShipId == null}
+              <div class="star-focus-wrapper">
+                <label class="star-focus-label">System focus:</label>
+                <select
+                  class="star-focus-select"
+                  value={sidebarStarData.system_focus ?? ''}
+                  disabled={systemFocusSaving}
+                  onclick={(e) => e.stopPropagation()}
+                  onchange={(e) => setSystemFocus(sidebarStarData.id, (e.target as HTMLSelectElement).value || null)}
+                >
+                  <option value="">Empire Focus</option>
+                  <option value="industryResources">Industry</option>
+                  <option value="ecoResources">Ecology</option>
+                  <option value="researchResources">Research</option>
+                  <option value="shipResources">Ships</option>
+                  <option value="defenseResources">Defense</option>
+                </select>
               </div>
-            </div>
-          {/if}
+            {/if}
+          </div>
         {/if}
 
         {#if sidebarStarPlanets.length > 0}
@@ -1429,6 +1512,19 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <p class="hint">Click a star to view its planets.</p>
         {/if}
       </aside>
+
+      <nav class="bottom-tabs">
+        <button
+          class="tab-btn"
+          class:active={activeTab === 'map'}
+          onclick={() => activeTab = 'map'}
+        >Galaxy Map</button>
+        <button
+          class="tab-btn"
+          class:active={activeTab === 'sidebar'}
+          onclick={() => activeTab = 'sidebar'}
+        >Star System</button>
+      </nav>
     </div>
   {/if}
 
@@ -1529,6 +1625,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   {#if $replayStore && $replayStore.active}
     <ReplayOverlay />
   {/if}
+
+  {#if playersModalOpen && $currentPlayerData}
+    <PlayersModal
+      player={$currentPlayerData}
+      opponents={$opponents}
+      onClose={() => playersModalOpen = false}
+    />
+  {/if}
+
 
   {#if shipPickerMenu}
     <div
@@ -1809,6 +1914,81 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     gap: 0.5rem;
   }
 
+  .empire-focus-header-btn {
+    display: inline-block;
+    position: relative;
+    background: #1a2e1a;
+    border: 1px solid #3fb950;
+    border-radius: 4px;
+    color: #3fb950;
+    font-weight: 600;
+    padding: 0.6rem 1rem;
+    font-family: monospace;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .empire-focus-label {
+    opacity: 0.7;
+  }
+
+  .empire-focus-select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .empire-focus-select:disabled {
+    cursor: not-allowed;
+  }
+
+  .empire-focus-header-btn:has(.empire-focus-select:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .empire-focus-header-btn:hover {
+    background: #2a3e2a;
+  }
+
+  .empire-focus-header-btn:has(.empire-focus-select:disabled):hover {
+    background: #1a2e1a;
+  }
+
+  .mobile-end-turn {
+    display: none;
+  }
+
+  .hamburger-btn {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+
+  .hamburger-btn span {
+    display: block;
+    width: 20px;
+    height: 2px;
+    background: #c9d1d9;
+    border-radius: 1px;
+  }
+
+  .mobile-menu {
+    display: none;
+  }
+
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -1935,9 +2115,206 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .layout {
     display: grid;
-    grid-template-columns: 1fr 320px;
+    grid-template-columns: 1fr 420px;
     flex: 1;
     overflow: hidden;
+  }
+
+  .bottom-tabs {
+    display: none;
+  }
+
+  /* On desktop (>900px), never hide map or sidebar — tab logic only applies on mobile. */
+  @media (min-width: 901px) {
+    .map-section.layout-hidden,
+    .sidebar.layout-hidden {
+      display: block !important;
+    }
+  }
+
+  /* Narrower sidebar for medium-width screens. */
+  @media (max-width: 1200px) {
+    .layout {
+      grid-template-columns: 1fr 340px;
+    }
+  }
+
+  /* On mobile (<=900px), hidden class hides the inactive panel. */
+  @media (max-width: 900px) {
+    .map-section.layout-hidden {
+      display: none !important;
+    }
+    .sidebar.layout-hidden {
+      display: none !important;
+    }
+  }
+
+  @media (max-width: 900px) {
+    header {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.4rem 0.5rem;
+      position: relative;
+    }
+
+    h1 {
+      font-size: 0.95rem;
+    }
+
+    .header-controls {
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      position: relative;
+    }
+
+    .buttons {
+      display: none;
+    }
+
+    .header-player-info {
+      display: none;
+    }
+
+    .hamburger-btn {
+      display: flex;
+    }
+
+    .mobile-end-turn {
+      display: inline-flex;
+    }
+
+    .mobile-menu {
+      display: flex;
+      flex-direction: column;
+      position: absolute;
+      top: 100%;
+      right: 0;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 0.5rem;
+      gap: 0.3rem;
+      z-index: 950;
+      min-width: 180px;
+    }
+
+    .mobile-menu button {
+      width: 100%;
+      text-align: left;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.85rem;
+      border-radius: 4px;
+    }
+
+    .mobile-menu button:hover:not(:disabled) {
+      background: #30363d;
+    }
+
+    .layout {
+      grid-template-columns: 1fr;
+    }
+
+    .bottom-tabs {
+      display: flex;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 900;
+      border-top: 1px solid #30363d;
+      background: #0d1117;
+      height: 40px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 0;
+      background: transparent;
+      border: none;
+      border-top: 2px solid transparent;
+      color: #8b949e;
+      font-family: monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+      height: 40px;
+    }
+
+    .tab-btn.active {
+      color: #58a6ff;
+      border-top-color: #58a6ff;
+    }
+
+    .map-section {
+      height: 100%;
+    }
+
+    .sidebar {
+      border-left: none;
+      border-top: 1px solid #30363d;
+      height: 100%;
+      padding-bottom: 48px;
+      box-sizing: border-box;
+    }
+
+    .settings-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .modal-actions {
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (max-width: 600px) {
+    h1 {
+      font-size: 0.85rem;
+    }
+
+    .header-controls {
+      gap: 0.3rem;
+    }
+
+    .buttons {
+      gap: 0.2rem;
+    }
+
+    .buttons button {
+      padding: 0.25rem 0.4rem;
+      font-size: 0.7rem;
+    }
+
+    .player-info {
+      font-size: 0.7rem;
+    }
+
+    .card {
+      min-width: 0;
+      padding: 0.2rem 0.3rem;
+      font-size: 0.7rem;
+    }
+
+    .section-label {
+      display: none;
+    }
+
+    .waste-modal {
+      min-width: unset;
+      width: 95vw;
+      max-width: 95vw;
+    }
+
+    .waste-intro {
+      font-size: 0.75rem;
+    }
+
+    .mini-stat {
+      font-size: 0.65rem;
+    }
+
+    .modal {
+      width: 95vw !important;
+      min-width: 0 !important;
+    }
   }
 
   .map-section {
@@ -2139,106 +2516,64 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     color: #7d8590;
   }
 
-  .system-focus-hint {
-    display: block;
-    width: 100%;
-    text-align: left;
-    background: transparent;
-    border: none;
-    padding: 0.1rem 0.5rem 0.3rem;
-    font-family: monospace;
-    font-size: 0.65rem;
-    color: #58a6ff;
-    cursor: pointer;
-  }
-
-  .system-focus-hint:hover {
-    color: #79c0ff;
-    text-decoration: underline;
-  }
-
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1100;
-  }
-
-  .system-focus-modal {
-    background: #0d1117;
-    border: 1px solid #30363d;
-    border-radius: 6px;
-    padding: 1.25rem 1.5rem;
-    min-width: 220px;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    font-family: monospace;
-  }
-
-  .modal-title {
-    margin: 0;
-    font-size: 0.9rem;
-    color: #e6edf3;
-  }
-
-  .modal-desc {
-    margin: 0;
-    font-size: 0.75rem;
-    color: #8b949e;
-  }
-
-  .focus-options {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .focus-option {
+  .star-focus-select {
     background: #161b22;
     border: 1px solid #30363d;
     border-radius: 3px;
     color: #c9d1d9;
-    cursor: pointer;
     font-family: monospace;
-    font-size: 0.8rem;
-    padding: 0.3rem 0.6rem;
-    text-align: left;
+    font-size: 0.7rem;
+    padding: 0.15rem 0.3rem;
+    cursor: pointer;
+    outline: none;
+    margin-left: auto;
   }
 
-  .focus-option:hover:not(:disabled) {
-    background: #21262d;
-    border-color: #58a6ff;
+  .star-focus-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.1rem;
+    margin-left: auto;
   }
 
-  .focus-option.selected {
-    border-color: #58a6ff;
-    color: #58a6ff;
-  }
-
-  .focus-option:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .modal-close {
-    background: transparent;
-    border: 1px solid #6e7681;
-    border-radius: 3px;
+  .star-focus-label {
+    font-size: 0.6rem;
     color: #8b949e;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.75rem;
-    padding: 0.2rem 0.5rem;
-    align-self: flex-end;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
   }
 
-  .modal-close:hover {
-    background: #21262d;
-    color: #c9d1d9;
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+  }
+
+  .modal-header h2 {
+    margin: 0;
+    font-size: 1rem;
+    color: #e6edf3;
+  }
+
+  .close-btn {
+    background: none;
+    border: none;
+    color: #6b7b8d;
+    font-size: 1.3rem;
+    cursor: pointer;
+    padding: 0.1rem 0.4rem;
+  }
+
+  .close-btn:hover {
+    color: #e0e8f0;
+  }
+
+  .modal-error {
+    margin: 0;
+    font-size: 0.75rem;
+    color: #f85149;
   }
 
   .hint,

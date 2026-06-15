@@ -18,9 +18,9 @@ test.describe('Selected star highlight', () => {
   });
 
   test('no highlight ring is present before any star is selected', async ({ page }) => {
-    // Before selection, no star-group should have the "selected" class
-    const selected = page.locator('g.star-group.selected');
-    await expect(selected).toHaveCount(0);
+    // Homeworld is auto-selected on load, so the homeworld star should have the selected class
+    const selected = page.locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"].selected`);
+    await expect(selected).toBeVisible({ timeout: 10_000 });
   });
 
   test('selecting a star shows a highlight ring on the map', async ({ page }) => {

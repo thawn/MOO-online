@@ -161,6 +161,14 @@ export function applyTurnToPlanet(
     effective_max_pop,
   );
 
+  // Troop production: defense spending boosts both regen rate and capacity cap.
+  // Uses post-growth population so cap expands as population grows.
+  // multiplier = 1 + 3 * (defenseResources / 100), so 0%→1x, 100%→4x
+  const troopMultiplier = 1 + 3 * (p.defenseResources / 100);
+  const troopCap = p.population * player.troop_factor * troopMultiplier;
+  const troopRegen = p.population * player.troop_regeneration * troopMultiplier;
+  p.troops = Math.min(troopCap, (p.troops ?? 0) + troopRegen);
+
   // Industry accumulation (capped at max)
   p.industry +=
     (p.industryResources / 100) *
