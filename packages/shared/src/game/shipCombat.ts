@@ -813,12 +813,11 @@ export function resolveLocationCombatWithDefense(
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
   const bsStats = computeBattleshipStats(hullConfigs, componentConfigs);
 
-  // Only create defense ships for owners that are involved in combat at this star.
-  const ownerIds = new Set(ships.map((s) => s.owner_id));
+  // Create defense ships for any planet with defense > 0, even if the owner
+  // has no ships at the star — defense installations can fight independently.
   const defenseShips: DefenseShip[] = [];
   for (const pd of planetDefenses) {
     if (pd.defense <= 0) continue;
-    if (!ownerIds.has(pd.ownerId)) continue;
     const ds = createDefenseShip(pd.planetId, pd.planetName, pd.ownerId, pd.defense, starId, bsStats);
     defenseShips.push(ds);
   }

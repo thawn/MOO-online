@@ -625,14 +625,13 @@ describe('resolveLocationCombatWithDefense', () => {
     expect(allShipNames).toContain('[PD] Mars');
   });
 
-  it('skips PD ship creation when defense owner has no ships present', () => {
-    // PD only activates when the planet owner has ships at the location.
-    // Owner 2 has defense but no ships → no combat, no PD ships.
+  it('creates PD ship even when defense owner has no ships present', () => {
+    // Defense installations can fight independently — no real ships needed.
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']),
     ];
     const planetDefenses = [
-      { planetId: 5, planetName: 'Terra', ownerId: 3, defense: 1 },
+      { planetId: 5, planetName: 'Terra', ownerId: 3, defense: 0.05 },
     ];
 
     const { battles, survivors } = resolveLocationCombatWithDefense(
@@ -640,9 +639,47 @@ describe('resolveLocationCombatWithDefense', () => {
       'Sol', 1, planetDefenses, {}, {}, deterministicRng,
     );
 
+    expect(battles).toHaveLength(1);
+    const allNames = battleShipNames(battles[0]);
+    expect(allNames).toContain('[PD] Terra');
+  });
+
+  it('PD only fights when owner differs from ship owners', () => {
+    // Same owner has defense and ships — should still fight normally.
+    const ships = [
+      makeShip(1, 1, 10, ['weapon_laser']),
+    ];
+    const planetDefenses = [
+      { planetId: 5, planetName: 'Terra', ownerId: 1, defense: 1 },
+    ];
+
+    const { battles, survivors } = resolveLocationCombatWithDefense(
+      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+    );
+
+    // Single owner — no combat, only one side present
     expect(battles).toHaveLength(0);
     expect(survivors).toHaveLength(1);
-    expect(survivors[0].id).toBe(1);
+  });
+
+  it('PD degrades from combat without defending ships', () => {
+    const ships = [
+      makeShip(1, 1, 50, ['weapon_laser']),
+    ];
+    const planetDefenses = [
+      { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 2 },
+    ];
+
+    const { defenseRemaining, battles } = resolveLocationCombatWithDefense(
+      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+    );
+
+    expect(battles).toHaveLength(1);
+    expect(defenseRemaining[5]).toBeDefined();
+    expect(defenseRemaining[5]).toBeLessThan(2);
+    expect(defenseRemaining[5]).toBeGreaterThanOrEqual(0);
   });
 
   it('defenseRemaining maps back correctly via planetId', () => {
