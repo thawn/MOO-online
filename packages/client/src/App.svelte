@@ -102,10 +102,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedPlanetId = $state<number | null>(null);
   /** Ship currently being ordered to move; null = no move mode. */
    let movingShipId = $state<number | null>(null);
-  /** Whether the system focus modal is open for the sidebar star. */
-  let showSystemFocusModal = $state(false);
-  /** Error message from system focus save; empty = none. */
-  let systemFocusSaving = $state(false);
+   /** Whether system focus is being saved. */
+   let systemFocusSaving = $state(false);
   /** Star id being hovered during move mode; null = not hovering. */
   let hoverDestStar = $state<number | null>(null);
   /** Ship highlighted from a map click; null = none. */
@@ -325,7 +323,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         stars: { [starId]: { system_focus: focus } },
       });
       await gameStore.load($currentPlayerId);
-      showSystemFocusModal = false;
     } finally {
       systemFocusSaving = false;
     }
@@ -1286,45 +1283,24 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
                 <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
               {/if}
             </div>
+            {#if sidebarStarIsOwned && movingShipId == null}
+              <select
+                class="star-focus-select"
+                value={sidebarStarData.system_focus ?? ''}
+                disabled={systemFocusSaving}
+                onclick={(e) => e.stopPropagation()}
+                onchange={(e) => setSystemFocus(sidebarStarData.id, (e.target as HTMLSelectElement).value || null)}
+                title="System focus"
+              >
+                <option value="">Empire Focus</option>
+                <option value="industryResources">Industry</option>
+                <option value="ecoResources">Ecology</option>
+                <option value="researchResources">Research</option>
+                <option value="shipResources">Ships</option>
+                <option value="defenseResources">Defense</option>
+              </select>
+            {/if}
           </div>
-        {/if}
-
-        {#if sidebarStarData !== null && sidebarStarIsOwned && movingShipId == null}
-          {@const FOCUS_OPTIONS_WITH_NONE = [
-            { value: null,                  label: 'Empire Focus' },
-            { value: 'industryResources',   label: 'Industry' },
-            { value: 'ecoResources',        label: 'Ecology' },
-            { value: 'researchResources',   label: 'Research' },
-            { value: 'shipResources',       label: 'Ships' },
-            { value: 'defenseResources',    label: 'Defense' },
-          ]}
-          {@const systemFocusLabel = FOCUS_OPTIONS_WITH_NONE.find(f => f.value === sidebarStarData.system_focus)?.label ?? sidebarStarData.system_focus ?? 'Empire Focus'}
-          <button
-            class="system-focus-hint"
-            onclick={() => { showSystemFocusModal = true; }}
-            title="Click to set system focus"
-          >System focus: {systemFocusLabel}</button>
-
-          {#if showSystemFocusModal}
-            <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-              <div class="modal-overlay" onclick={() => { showSystemFocusModal = false; }} role="presentation">
-              <div class="system-focus-modal" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Set System Focus" tabindex="-1">
-                <h3 class="modal-title">System Focus</h3>
-                <p class="modal-desc">Auto-switch target for planets in {sidebarStarData.name}:</p>
-                <div class="focus-options">
-                  {#each FOCUS_OPTIONS_WITH_NONE as opt}
-                    <button
-                      class="focus-option"
-                      class:selected={sidebarStarData.system_focus === opt.value}
-                      onclick={() => setSystemFocus(sidebarStarData.id, opt.value)}
-                      disabled={systemFocusSaving}
-                    >{opt.label}</button>
-                  {/each}
-                </div>
-                <button class="modal-close" onclick={() => { showSystemFocusModal = false; }}>Close</button>
-              </div>
-            </div>
-          {/if}
         {/if}
 
         {#if sidebarStarPlanets.length > 0}
@@ -2518,32 +2494,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     color: #7d8590;
   }
 
-  .system-focus-hint {
-    display: block;
-    width: 100%;
-    text-align: left;
-    background: transparent;
-    border: none;
-    padding: 0.1rem 0.5rem 0.3rem;
+  .star-focus-select {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    color: #c9d1d9;
     font-family: monospace;
-    font-size: 0.65rem;
-    color: #58a6ff;
+    font-size: 0.7rem;
+    padding: 0.15rem 0.3rem;
     cursor: pointer;
+    outline: none;
+    margin-left: auto;
   }
 
-  .system-focus-hint:hover {
-    color: #79c0ff;
-    text-decoration: underline;
+  .star-focus-select:hover:not(:disabled) {
+    border-color: #58a6ff;
+    color: #e6edf3;
   }
 
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1100;
+  .star-focus-select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .system-focus-modal {
