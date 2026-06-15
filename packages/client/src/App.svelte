@@ -45,7 +45,7 @@ import VictoryScreen from './lib/VictoryScreen.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -833,21 +833,22 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
    * The first own colony ship present at the selected star (or null).
    * Used to show the Colonize button on unowned planets.
    */
-   const colonyShipAtStar = $derived(
-    (() => {
-      if (selectedStar === null) return null;
-      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
-      const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-      return $ownShips.find((s) => {
-        if (!( s.location_type === 'star' || s.location_type === 'planet')) return false;
-        const shipStarId = s.location_type === 'planet'
-          ? planetsById.get(s.location_id)?.star_id ?? null
-          : s.location_id;
-        if (!s.design || !designHasColonyBase(s.design)) return false;
-        return shipStarId === selectedStar;
-      }) ?? null;
-    })()
-  );
+    const colonyShipAtStar = $derived(
+     (() => {
+       if (selectedStar === null) return null;
+       const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+       const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+       const candidates = $ownShips.filter((s) => {
+         if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
+         const shipStarId = s.location_type === 'planet'
+           ? planetsById.get(s.location_id)?.star_id ?? null
+           : s.location_id;
+         if (!s.design || !designHasColonyBase(s.design)) return false;
+         return shipStarId === selectedStar;
+       }).sort((a, b) => (designHasFTL(a.design!) ? 1 : 0) - (designHasFTL(b.design!) ? 1 : 0));
+       return candidates[0] ?? null;
+     })()
+   );
 
   /** Whether the selected planet's environment is colonizable by the current player */
   const isColonizable = $derived(
@@ -862,7 +863,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   );
 
   /** Colony pod ships at the selected star owned by the current player. */
-  const colonyPodShipsAtStar = $derived((() => {
+   const colonyPodShipsAtStar = $derived((() => {
     if (selectedStar === null) return [];
     const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
     const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -875,6 +876,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       if (shipStarId !== selectedStar) return false;
       const design = s.design ?? designIds.get(s.design_id);
       return !!design && designColonyPodPop(design, $gameConfig.shipComponents) > 0;
+    }).sort((a, b) => {
+      const aDesign = a.design ?? designIds.get(a.design_id);
+      const bDesign = b.design ?? designIds.get(b.design_id);
+      return (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0);
     });
   })());
 
@@ -914,7 +919,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
    /** Troop pod ships at the selected star owned by the current player. */
-  const troopPodShipsAtStar = $derived((() => {
+   const troopPodShipsAtStar = $derived((() => {
     if (selectedStar === null) return [];
     const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
     const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -927,6 +932,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       if (shipStarId !== selectedStar) return false;
       const design = s.design ?? designIds.get(s.design_id);
       return !!design && designHasTroopPods(design);
+    }).sort((a, b) => {
+      const aDesign = a.design ?? designIds.get(a.design_id);
+      const bDesign = b.design ?? designIds.get(b.design_id);
+      return (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0);
     });
   })());
 

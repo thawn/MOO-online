@@ -217,10 +217,15 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   const assignedPlanetIds = new Set<number>();
 
   // 1. Colony ships: send to star with best colonizable planet in reachable area
+  // Prefer non-FTL colony bases so they're used up first at the current star
   const colonyShips = state.ships.filter((s) => {
     if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
     const design = s.design as { components: string[] } | undefined;
     return design?.components.includes('colony_base');
+  }).sort((a, b) => {
+    const aHasFtl = (a.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    const bHasFtl = (b.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    return aHasFtl ? 1 : bHasFtl ? -1 : 0;
   });
 
   for (const ship of colonyShips) {
@@ -293,10 +298,15 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   }
 
   // 2. Colonist transports: send to homeworld star if there are low-pop planets there
+  // Prefer non-FTL transports so they're used up first at the current star
   const transportShips = state.ships.filter((s) => {
     if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
     const design = s.design as { components: string[] } | undefined;
     return design?.components.includes('colony_pod');
+  }).sort((a, b) => {
+    const aHasFtl = (a.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    const bHasFtl = (b.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    return aHasFtl ? 1 : bHasFtl ? -1 : 0;
   });
 
   const homeworldStarId = getHomeworldStarId(state);
@@ -325,10 +335,15 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   }
 
   // 3. Troop transports: send to enemy-owned planets for invasion
+  // Prefer non-FTL troop transports so they're used up first at the current star
   const troopTransports = state.ships.filter((s) => {
     if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
     const design = s.design as { components: string[] } | undefined;
     return design?.components.includes('troop_pod');
+  }).sort((a, b) => {
+    const aHasFtl = (a.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    const bHasFtl = (b.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    return aHasFtl ? 1 : bHasFtl ? -1 : 0;
   });
 
   const invasionTargets = getInvasionTargets(state);
@@ -860,11 +875,15 @@ export function getColonizeActions(state: AiGameState): ColonizeAction[] {
   const actions: ColonizeAction[] = [];
   const starsById = getStarsById(state);
 
-  // Find colony ships at stars or planets
+  // Find colony ships at stars or planets — prefer non-FTL colony bases first
   const colonyShips = state.ships.filter((s) => {
     const design = s.design as { components: string[] } | undefined;
     return design?.components.includes('colony_base') &&
            (s.location_type === 'star' || s.location_type === 'planet');
+  }).sort((a, b) => {
+    const aHasFtl = (a.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    const bHasFtl = (b.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    return aHasFtl ? 1 : bHasFtl ? -1 : 0;
   });
 
   for (const ship of colonyShips) {
@@ -908,11 +927,15 @@ export function getLandColonistsActions(state: AiGameState): LandColonistsAction
   const actions: LandColonistsAction[] = [];
   const starsById = getStarsById(state);
 
-  // Find colony pod ships that could unload
+  // Find colony pod ships that could unload — prefer non-FTL transports first
   const podShips = state.ships.filter((s) => {
     const design = s.design as { components: string[] } | undefined;
     return design?.components.includes('colony_pod') &&
            (s.location_type === 'star' || s.location_type === 'planet');
+  }).sort((a, b) => {
+    const aHasFtl = (a.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    const bHasFtl = (b.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+    return aHasFtl ? 1 : bHasFtl ? -1 : 0;
   });
 
   for (const podShip of podShips) {
