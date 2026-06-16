@@ -502,37 +502,38 @@
     }, 0),
   );
 
-  const starBuildQueueETA = $derived((): number[] => {
-    if (starBuildQueue.length === 0) return [];
-    if (starShipOutput <= 0) return starBuildQueue.map(() => Infinity);
+   const starBuildQueueETA = $derived((): number[] => {
+     if (starBuildQueue.length === 0) return [];
+     if (starShipOutput <= 0) return starBuildQueue.map(() => Infinity);
 
-    const totalShipOutput = starShipOutput;
+     const totalShipOutput = starShipOutput;
 
-    const etas: number[] = [];
-    let turn = 0;
-    let pointsLeft = 0; // spillover PP from completions within the current turn
-    for (const item of starBuildQueue) {
-      const design = item.design ?? designsById.get(item.design_id);
-      const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-      let remaining = Math.max(0, totalCost - item.production_points_invested);
-      // Apply any spillover from the previous item's completion first
-      remaining = Math.max(0, remaining - pointsLeft);
-      if (remaining === 0) {
-        // Completes within the same turn as the previous item; spillover carries on
-        pointsLeft = pointsLeft - (totalCost - item.production_points_invested);
-        etas.push(turn);
-      } else {
-        // Needs additional turns; advance turn counter
-        const additionalTurns = Math.ceil(remaining / totalShipOutput);
-        turn += additionalTurns;
-        // PP left after this item completes in its completing turn
-        const usedInFinalTurn = remaining % totalShipOutput || totalShipOutput;
-        pointsLeft = totalShipOutput - usedInFinalTurn;
-        etas.push(turn);
-      }
-    }
-    return etas;
-  });
+     const etas: number[] = [];
+     let turn = 0;
+     let pointsLeft = 0; // spillover PP from completions within the current turn
+     for (const item of starBuildQueue) {
+       const design = item.design ?? designsById.get(item.design_id);
+       const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
+       const ppFromCredits = (item.credits_allocated ?? 0) * 0.5;
+       let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
+       // Apply any spillover from the previous item's completion first
+       remaining = Math.max(0, remaining - pointsLeft);
+       if (remaining === 0) {
+         // Completes within the same turn as the previous item; spillover carries on
+         pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
+         etas.push(turn);
+       } else {
+         // Needs additional turns; advance turn counter
+         const additionalTurns = Math.ceil(remaining / totalShipOutput);
+         turn += additionalTurns;
+         // PP left after this item completes in its completing turn
+         const usedInFinalTurn = remaining % totalShipOutput || totalShipOutput;
+         pointsLeft = totalShipOutput - usedInFinalTurn;
+         etas.push(turn);
+       }
+     }
+     return etas;
+   });
 
 
 
@@ -863,7 +864,7 @@
                   <span class="queue-gen-info">Converts PP → credits (2:1)</span>
                 {:else}
                   <span class="queue-progress">
-                    {item.production_points_invested.toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
+                    {(item.production_points_invested + ((item.credits_allocated ?? 0) * 0.5)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
                     · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
                   </span>
                   {#if buyerId === item.id}

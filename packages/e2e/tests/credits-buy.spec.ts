@@ -19,17 +19,17 @@ test.describe('buy button visibility conditions', () => {
     const ownedPlanets = Object.values(state.planets.owned as Record<string, any>);
     const starId = ownedPlanets[0].star_id;
 
-    // Find cheapest design
-    const tinyDesign = state.config.shipDesigns.find((d: any) => d.hull_size === 'tiny')!;
-    const designId = tinyDesign.id;
+    // Find a large design (expensive enough that 500 starting credits won't cover it)
+    const largeDesign = state.config.shipDesigns.find((d: any) => d.hull_size === 'crucible' || d.hull_size === 'large')!;
+    const designId = largeDesign.id;
 
-    const hullConfig = state.config.hullSizes.find((h: any) => h.name === tinyDesign.hull_size)!;
+    const hullConfig = state.config.hullSizes.find((h: any) => h.name === largeDesign.hull_size)!;
     const compMap = new Map(
       state.config.allShipComponents.map((c: any) => [c.name, c]),
     ) as Map<string, any>;
     const totalCost =
       hullConfig.base_cost +
-      (tinyDesign.components ?? []).reduce(
+      (largeDesign.components ?? []).reduce(
         (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
         0,
       );
@@ -43,11 +43,11 @@ test.describe('buy button visibility conditions', () => {
     const buildBody = await buildResp.json();
     const queueItemId = buildBody.queue_item_id;
 
-    // Get current credits (should be 0 on turn 1)
+    // Get current credits (should be 500, not enough for a large ship)
     const gs = await getGameState(request, 1);
     const credits = (gs as any).players.player['1'].credits ?? 0;
 
-    // With 0 credits, the buy button should not appear (insufficient)
+    // Credits insufficient for this expensive ship
     expect(credits).toBeLessThan(creditsNeeded);
 
     // Try to buy — should fail with insufficient credits
@@ -152,7 +152,8 @@ test.describe('buy button visibility conditions', () => {
     expect(buyResult.ok()).toBe(true);
 
     // Credits deducted
-    const afterBuy = (await getGameState(request, 1) as any).players.player['1'].credits;
+    const afterBuyGs = await getGameState(request, 1);
+    const afterBuy = (afterBuyGs as any).players.player['1'].credits;
     expect(afterBuy).toBe(creditsAfterBuild - needed);
 
     // Advance turn — ship completes

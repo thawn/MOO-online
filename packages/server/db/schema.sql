@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS species (
   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
   credits_per_gdp DOUBLE NOT NULL DEFAULT 0.5,
-  credits DOUBLE NOT NULL DEFAULT 0
+  credits DOUBLE NOT NULL DEFAULT 500
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS players (
   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
   credits_per_gdp DOUBLE NOT NULL DEFAULT 0.5,
-  credits DOUBLE NOT NULL DEFAULT 0
+  credits DOUBLE NOT NULL DEFAULT 500
 );
 
 CREATE TABLE IF NOT EXISTS tech (

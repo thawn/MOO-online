@@ -82,7 +82,7 @@ describe('credits generation via next_turn', () => {
   it('generates credits from GDP each turn', async () => {
     // Player has a terran planet with GDP — should earn credits
     const initialCredits = await getPlayerCredits(app, 1);
-    expect(initialCredits).toBeCloseTo(0);
+    expect(initialCredits).toBe(500); // starting credits from schema
 
     // Advance one turn
     await app.inject({

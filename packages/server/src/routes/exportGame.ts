@@ -211,18 +211,19 @@ export async function exportGameRoute(app: FastifyInstance) {
       // Insert players
       for (const p of body.players) {
         await conn.execute(
-          `INSERT INTO players (id, name, color, species, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, additional_pop_cost, industry_cost, waste_cost, defense_cost, detection_range, ship_detection_range, ftl_speed, max_ship_range, empire_focus, can_redirect_ships, can_intercept, colonizable_env, terraform_level, research_points, colony_multiplier, turn, surrender_chance, xeno_friendliness) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            p.name, p.color, p.species, p.homeworld_name, p.optimal_env,
-            p.gdp, p.research, p.research_per_capita, p.industry_per_capita,
-            p.pop_growth, p.waste, p.additional_pop_cost, p.industry_cost,
-            p.waste_cost, p.defense_cost, p.detection_range,
-            p.ship_detection_range, p.ftl_speed, p.max_ship_range,
-            p.empire_focus, p.can_redirect_ships, p.can_intercept, p.colonizable_env,
-            p.terraform_level, p.research_points, p.colony_multiplier, p.turn,
-            p.surrender_chance ?? 0.2, p.xeno_friendliness ?? 1.0,
-          ],
-        );
+          `INSERT INTO players (id, name, color, species, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, additional_pop_cost, industry_cost, waste_cost, defense_cost, detection_range, ship_detection_range, ftl_speed, max_ship_range, empire_focus, can_redirect_ships, can_intercept, colonizable_env, terraform_level, research_points, colony_multiplier, turn, surrender_chance, xeno_friendliness, credits, credits_per_gdp) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           [
+             p.name, p.color, p.species, p.homeworld_name, p.optimal_env,
+             p.gdp, p.research, p.research_per_capita, p.industry_per_capita,
+             p.pop_growth, p.waste, p.additional_pop_cost, p.industry_cost,
+             p.waste_cost, p.defense_cost, p.detection_range,
+             p.ship_detection_range, p.ftl_speed, p.max_ship_range,
+             p.empire_focus, p.can_redirect_ships, p.can_intercept, p.colonizable_env,
+             p.terraform_level, p.research_points, p.colony_multiplier, p.turn,
+             p.surrender_chance ?? 0.2, p.xeno_friendliness ?? 1.0,
+            p.credits ?? 0, p.credits_per_gdp ?? 0.5,
+            ],
+          );
       }
 
       // Insert stars
