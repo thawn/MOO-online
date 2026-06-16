@@ -106,13 +106,11 @@ export interface BuildCreditGeneratorRequest {
   star_id: number;
 }
 
-/** Allocate credits toward a ship build queue item for the "buy" mechanic. */
+/** Buy a ship build queue item using credits. Server computes exact credits needed. */
 export interface AllocateCreditsRequest {
   currentPlayer: number;
-  /** Queue item ID to apply credits to. */
+  /** Queue item ID to buy out. */
   queue_item_id: number;
-  /** Amount of credits to allocate (1 credit = 0.5 PP). */
-  credits_amount: number;
 }
 
 export interface BuildCreditGeneratorResponse {

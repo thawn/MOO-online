@@ -44,6 +44,7 @@ import VictoryScreen from './lib/VictoryScreen.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
   import ShipDesignModal from './lib/ShipDesignModal.svelte';
   import ShipListModal from './lib/ShipsModal.svelte';
+  import FinancesModal from './lib/FinancesModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
@@ -64,6 +65,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
   let shipsListOpen = $state(false);
+  let financesOpen = $state(false);
   let playersModalOpen = $state(false);
   let empireFocusSaving = $state(false);
   /** On narrow screens, which tab to show: 'map' or 'sidebar'. */
@@ -1177,9 +1179,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         End Turn (Turn {$turn})
       </button>
       <div class="buttons">
-        <span class="credits-display">
-          Credits: <span class="credits-value">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
-        </span>
+        <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
+          <span class="coin-icon">&#x1F4B0;</span> <span class="credits-value">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+        </button>
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button onclick={() => playersModalOpen = true} disabled={loading}>Players</button>
@@ -1228,6 +1230,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <button onclick={() => { planetsOpen = true; menuOpen = false; }}>Planets</button>
           <button onclick={() => { shipsOpen = true; menuOpen = false; }}>Ship Designs</button>
           <button onclick={() => { shipsListOpen = true; menuOpen = false; }}>Ships</button>
+          <button onclick={() => { financesOpen = true; menuOpen = false; }}>Finances</button>
           <button onclick={() => { openBattles(); menuOpen = false; }}>
             Battles
             {#if $battles.some((b) => !b.read)}
@@ -1808,6 +1811,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     />
   {/if}
 
+  {#if financesOpen && $currentPlayerData}
+    <FinancesModal
+      ships={$ownShips}
+      stars={$stars}
+      planets={$ownedPlanets}
+      player={$currentPlayerData}
+      planetSpecials={$gameConfig.planetSpecials}
+      hullSizes={$gameConfig.hullSizes}
+      shipComponents={$gameConfig.allShipComponents}
+      currentPlayer={$currentPlayerId!}
+      techBonuses={$gameConfig.techBonuses}
+      onClose={() => financesOpen = false}
+    />
+  {/if}
+
   <!-- Replay file input (hidden, triggered via Settings modal) -->
   <input
     type="file"
@@ -1946,6 +1964,35 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   .buttons {
     display: flex;
     gap: 0.5rem;
+  }
+
+  .credits-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.7rem;
+    background: #1c1a10;
+    border: 1px solid #e3b341;
+    border-radius: 4px;
+    color: #e3b341;
+    font-weight: 600;
+    font-family: monospace;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .credits-btn:hover:not(:disabled) {
+    background: #2a2400;
+  }
+
+  .credits-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .coin-icon {
+    font-size: 1rem;
   }
 
   .empire-focus-header-btn {

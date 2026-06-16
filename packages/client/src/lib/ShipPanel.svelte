@@ -433,8 +433,15 @@
     starBuildQueue.some((item) => item.is_credit_generator),
   );
 
-  /** State for buy credits input per queue item. */
-  let buyingCredits = $state<number | null>(null);
+  /** State for buy credits — tracks which item is being bought. */
+  let buyerId = $state<number | null>(null);
+
+  /** Compute credits needed to buy out a queue item (complete it via credits). */
+  function creditsNeededForItem(item: ShipBuildQueueItem): number {
+    const totalPp = item.total_cost ?? 0;
+    const remaining = Math.max(0, totalPp - item.production_points_invested);
+    return Math.ceil(remaining / 0.5);
+  }
 
   async function handleBuildCreditGenerator() {
     loading = true;
@@ -454,20 +461,13 @@
   }
 
   async function handleAllocateCredits(item: ShipBuildQueueItem) {
-    if (buyingCredits === null) return;
-    const amount = Math.max(0, Math.floor(buyingCredits));
-    if (amount <= 0) {
-      buyingCredits = null;
-      return;
-    }
     loading = true;
     error = '';
-    buyingCredits = null;
+    buyerId = null;
     try {
       await api.allocateCredits({
         currentPlayer,
         queue_item_id: item.id,
-        credits_amount: amount,
       });
       await gameStore.load(currentPlayer);
       onbuildcomplete?.();
@@ -862,27 +862,18 @@
                     {item.production_points_invested.toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
                     · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
                   </span>
-                  {#if buyingCredits === item.id}
-                    <div class="buy-credits-row">
-                      <input
-                        class="buy-credits-input"
-                        type="number"
-                        min="1"
-                        max={playerCredits}
-                        bind:value={buyingCredits}
-                        placeholder="Credits"
-                        onkeydown={(e) => { if (e.key === 'Enter') handleAllocateCredits(item); if (e.key === 'Escape') buyingCredits = null; }}
-                      />
-                      <button class="buy-credits-btn" onclick={() => handleAllocateCredits(item)} disabled={loading || buyingCredits <= 0}>Buy</button>
-                      <button class="buy-cancel-btn" onclick={() => buyingCredits = null}>×</button>
-                    </div>
+                  {#if buyerId === item.id}
+                    <span class="buying-label">Buying...</span>
                   {:else}
-                    <button
-                      class="buy-btn"
-                      onclick={() => buyingCredits = item.id}
-                      disabled={loading || playerCredits <= 0}
-                      title="Spend credits to speed up production (1 credit = 0.5 PP)"
-                    >Buy</button>
+                    {@const needed = creditsNeededForItem(item)}
+                    {#if needed > 0 && playerCredits >= needed}
+                      <button
+                        class="buy-btn"
+                        onclick={() => handleAllocateCredits(item)}
+                        disabled={loading}
+                        title={`Spend ${needed} credits to complete immediately`}
+                      >Buy ({needed})</button>
+                    {/if}
                   {/if}
                 {/if}
                 <button
@@ -1347,53 +1338,12 @@
     cursor: not-allowed;
   }
 
-  .buy-credits-row {
-    display: flex;
-    align-items: center;
-    gap: 0.2rem;
-    flex-shrink: 0;
-  }
-
-  .buy-credits-input {
-    background: #010409;
+  .buying-label {
     color: #d29922;
-    border: 1px solid #d29922;
-    border-radius: 3px;
-    width: 56px;
-    padding: 0.1rem 0.2rem;
-    font-family: monospace;
-    font-size: 0.68rem;
-  }
-
-  .buy-credits-btn {
-    background: #1a3a1a;
-    border: 1px solid #238636;
-    border-radius: 3px;
-    color: #3fb950;
-    cursor: pointer;
-    font-family: monospace;
     font-size: 0.65rem;
-    padding: 0.1rem 0.3rem;
+    font-style: italic;
     white-space: nowrap;
     flex-shrink: 0;
-  }
-
-  .buy-credits-btn:hover:not(:disabled) {
-    background: #1e4620;
-  }
-
-  .buy-cancel-btn {
-    background: none;
-    border: none;
-    color: #6e7681;
-    cursor: pointer;
-    font-size: 0.85rem;
-    padding: 0 0.1rem;
-    flex-shrink: 0;
-  }
-
-  .buy-cancel-btn:hover {
-    color: #f85149;
   }
 
   .queue-label {

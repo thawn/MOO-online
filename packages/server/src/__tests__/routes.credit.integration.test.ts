@@ -8,6 +8,8 @@ import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import { PlanetsRepo, PlayersRepo, ShipsRepo, ShipDesignsRepo, ShipBuildQueueRepo } from './integrationFixtures.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { computeShipCost } from '@mooo/shared';
 
 // ----------------------------------------------------------------
 let currentPool: ReturnType<typeof createTestDb>;
@@ -356,20 +358,8 @@ describe('allocate_credits endpoint', () => {
     planetId = planet.id;
   });
 
-  it('allocates credits to speed up build queue item', async () => {
-    // Accumulate credits first
-    for (let i = 0; i < 5; i++) {
-      await app.inject({
-        method: 'POST',
-        url: '/api/next_turn',
-        payload: { currentPlayer: 1 },
-      });
-    }
-
-    const creditsBefore = await getPlayerCredits(app, 1);
-    expect(creditsBefore).toBeGreaterThan(0);
-
-    // Enqueue a ship
+  it('buys out queue item using exact credits needed', async () => {
+    // Enqueue a tiny ship
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
     await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
@@ -381,32 +371,43 @@ describe('allocate_credits endpoint', () => {
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
 
+    // Compute total cost and give player enough credits
+    const [hulls, comps] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
+    const totalCost = computeShipCost(tinyDesign.hull_size, tinyDesign.components, hulls, comps);
+    const expectedCredits = Math.ceil(totalCost / 0.5);
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', expectedCredits + 10);
+
+    const creditsBefore = await getPlayerCredits(app, 1);
+    expect(creditsBefore).toBeGreaterThan(expectedCredits);
+
     const [queueItem] = await ShipBuildQueueRepo.getByPlanet(planetId);
 
-    // Allocate 1 credit
+    // Buy the item
     const allocRes = await app.inject({
       method: 'POST',
       url: '/api/allocate_credits',
       payload: {
         currentPlayer: 1,
         queue_item_id: queueItem.id,
-        credits_amount: 1,
       },
     });
     expect(allocRes.statusCode).toBe(200);
 
-    // Credits should have decreased
+    // Credits should have decreased by exact amount
     const creditsAfter = await getPlayerCredits(app, 1);
-    expect(creditsAfter).toBeCloseTo(creditsBefore - 1);
+    expect(creditsAfter).toBeCloseTo(creditsBefore - expectedCredits, 1);
 
-    // Queue item should have credits_allocated set
+    // Queue item should have credits_allocated set to exact amount
     const updated = await ShipBuildQueueRepo.getById(queueItem.id);
-    expect(updated?.credits_allocated).toBe(1);
+    expect(updated?.credits_allocated).toBe(expectedCredits);
   });
 
-  it('rejects allocating more credits than player has', async () => {
-    // Accumulate credits
-    for (let i = 0; i < 3; i++) {
+  it('rejects buy when player has insufficient credits', async () => {
+    // Accumulate a few credits (but not enough to buy a full ship)
+    for (let i = 0; i < 2; i++) {
       await app.inject({
         method: 'POST',
         url: '/api/next_turn',
@@ -414,69 +415,57 @@ describe('allocate_credits endpoint', () => {
       });
     }
 
-    const creditsBefore = await getPlayerCredits(app, 1);
-
-    // Enqueue a ship
+    // Enqueue a ship with a high-cost design
     const designs = await ShipDesignsRepo.getForPlayer(1);
-    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
-    await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+    const hugeDesign = designs.find((d) => d.hull_size === 'large') ?? designs[0];
+    await ShipBuildQueueRepo.enqueue(planetId, hugeDesign.id);
     const [queueItem] = await ShipBuildQueueRepo.getByPlanet(planetId);
 
-    // Try to allocate more than available
+    // Try to buy — should fail due to insufficient credits
     const res = await app.inject({
       method: 'POST',
       url: '/api/allocate_credits',
       payload: {
         currentPlayer: 1,
         queue_item_id: queueItem.id,
-        credits_amount: creditsBefore + 1,
       },
     });
     expect(res.statusCode).toBe(400);
+    const body = JSON.parse(res.body);
+    expect(body.message).toContain('Insufficient credits');
   });
 
-  it('rejects allocating to non-existent queue item', async () => {
+  it('rejects buy for non-existent queue item', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/allocate_credits',
       payload: {
         currentPlayer: 1,
         queue_item_id: 99999,
-        credits_amount: 1,
       },
     });
     expect(res.statusCode).toBe(404);
   });
 
-  it('rejects allocating to owned queue item by wrong player', async () => {
+  it('rejects buy by wrong player', async () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
     await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
     const [queueItem] = await ShipBuildQueueRepo.getByPlanet(planetId);
 
-    // Player 2 tries to allocate
+    // Player 2 tries to buy
     const res = await app.inject({
       method: 'POST',
       url: '/api/allocate_credits',
       payload: {
         currentPlayer: 2,
         queue_item_id: queueItem.id,
-        credits_amount: 1,
       },
     });
     expect(res.statusCode).toBe(403);
   });
 
-  it('applies credits as bonus PP at next turn start', async () => {
-    // Accumulate credits
-    for (let i = 0; i < 5; i++) {
-      await app.inject({
-        method: 'POST',
-        url: '/api/next_turn',
-        payload: { currentPlayer: 1 },
-      });
-    }
-
+  it('applies bought credits as bonus PP at next turn', async () => {
     // Set ship production
     await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
     await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
@@ -484,22 +473,35 @@ describe('allocate_credits endpoint', () => {
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
 
-    // Enqueue a ship
+    // Enqueue a tiny ship
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
     await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
     const [queueItem] = await ShipBuildQueueRepo.getByPlanet(planetId);
 
-    // Allocate 2 credits (should convert to 1 PP at ratio 0.5)
-    await app.inject({
+    // Compute total cost and give player enough credits
+    const [hulls, comps] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
+    const totalCost = computeShipCost(tinyDesign.hull_size, tinyDesign.components, hulls, comps);
+    const expectedCredits = Math.ceil(totalCost / 0.5);
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', expectedCredits + 10);
+
+    // Buy the item
+    const buyRes = await app.inject({
       method: 'POST',
       url: '/api/allocate_credits',
       payload: {
         currentPlayer: 1,
         queue_item_id: queueItem.id,
-        credits_amount: 2,
       },
     });
+    expect(buyRes.statusCode).toBe(200);
+
+    // The item should have credits_allocated set
+    const beforeTurn = await ShipBuildQueueRepo.getById(queueItem.id);
+    expect(beforeTurn?.credits_allocated).toBeGreaterThan(0);
 
     // Advance turn — credits should be consumed as bonus PP
     await app.inject({
@@ -508,11 +510,13 @@ describe('allocate_credits endpoint', () => {
       payload: { currentPlayer: 1 },
     });
 
-    // Check that credits_allocated was reset and PP was applied
-    const updatedItem = await ShipBuildQueueRepo.getById(queueItem.id);
-    // credits_allocated should be reset to 0
-    expect(updatedItem?.credits_allocated).toBe(0);
-    // And production_points_invested should reflect bonus PP
-    expect(updatedItem?.production_points_invested).toBeGreaterThan(0);
+    // Check that the queue item was completed (removed from queue) and a ship appeared
+    const queueAfter = await ShipBuildQueueRepo.getByPlanet(planetId);
+    // Original item should be gone (completed via credit buy)
+    expect(queueAfter.some((qi) => qi.id === queueItem.id)).toBe(false);
+
+    // A ship of the matching design should exist
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.some((s) => s.design_id === tinyDesign.id)).toBe(true);
   });
 });
