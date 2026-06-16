@@ -471,20 +471,23 @@ export async function nextTurnRoute(app: FastifyInstance) {
           const creditGenerators = queue.filter((item) => item.is_credit_generator);
           const shipQueueItems = queue.filter((item) => !item.is_credit_generator);
 
-          // Process credit generators first: consume PP to produce credits
-          // Each generator converts PP at rate CREDIT_PPCOST_PER_CREDIT (2 PP -> 1 credit)
-          for (const gen of creditGenerators) {
-            if (remainingPoints <= 0) break;
-            const ppConsumed = Math.min(remainingPoints, Math.max(0, totalShipOutput));
-            const creditsProduced = (ppConsumed / SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT) | 0;
-            // Actually: credit generator consumes ALL available PP, producing PP / 2 credits
-            const genCredits = Math.max(0, remainingPoints / SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT);
-            await pool.execute(
-              'UPDATE players SET credits = credits + ? WHERE id = ?',
-              [genCredits, player.id],
-            );
-            remainingPoints = 0;
-          }
+           // Process credit generators: each consumes 2 PP to produce 1 credit.
+           // Generators share PP pool with ship builds. Generators process first
+           // but only consume CREDIT_PPCOST_PER_CREDIT PP each, leaving rest for ships.
+           let genCreditsTotal = 0;
+           for (const gen of creditGenerators) {
+             const ppNeeded = SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT;
+             if (remainingPoints < ppNeeded) break;
+             remainingPoints -= ppNeeded;
+             genCreditsTotal += 1;
+             await ShipBuildQueueRepo.updateInvested(gen.id, gen.production_points_invested + ppNeeded);
+           }
+           if (genCreditsTotal > 0) {
+             await pool.execute(
+               'UPDATE players SET credits = credits + ? WHERE id = ?',
+               [genCreditsTotal, player.id],
+             );
+           }
 
            // Process credits_allocated: convert allocated credits to bonus PP on ship items
            for (const item of shipQueueItems) {
