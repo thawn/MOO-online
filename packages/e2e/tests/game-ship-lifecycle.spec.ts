@@ -135,7 +135,15 @@ test.describe('Ship production completion', () => {
     expect(queueBefore.length).toBeGreaterThan(0);
 
     let turned = 0;
-    while (turned < 100) {
+    while (turned < 30) {
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const nowState = await gsNow.json();
+      const queueNow = nowState.config.shipBuildQueues[String(starId2)];
+
+      if (!queueNow || queueNow.length === 0) break;
+
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 1,
@@ -146,13 +154,6 @@ test.describe('Ship production completion', () => {
           },
         },
       });
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
-
-      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-      const nowState = await gsNow.json();
-      const queueNow = nowState.config.shipBuildQueues[String(starId2)];
-
-      if (!queueNow || queueNow.length === 0) break;
       turned++;
     }
 
