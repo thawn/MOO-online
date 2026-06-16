@@ -43,6 +43,7 @@ import VictoryScreen from './lib/VictoryScreen.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
   import ShipDesignModal from './lib/ShipDesignModal.svelte';
+  import ShipListModal from './lib/ShipsModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
@@ -62,6 +63,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
   let shipsOpen = $state(false);
+  let shipsListOpen = $state(false);
   let playersModalOpen = $state(false);
   let empireFocusSaving = $state(false);
   /** On narrow screens, which tab to show: 'map' or 'sidebar'. */
@@ -1175,11 +1177,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         End Turn (Turn {$turn})
       </button>
       <div class="buttons">
+        <span class="credits-display">
+          Credits: <span class="credits-value">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+        </span>
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
         <button onclick={() => playersModalOpen = true} disabled={loading}>Players</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
         <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
+        <button onclick={() => shipsListOpen = true} disabled={loading}>Ships</button>
           <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
             Battles
             {#if $battles.some((b) => !b.read)}
@@ -1221,6 +1227,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>Players</button>
           <button onclick={() => { planetsOpen = true; menuOpen = false; }}>Planets</button>
           <button onclick={() => { shipsOpen = true; menuOpen = false; }}>Ship Designs</button>
+          <button onclick={() => { shipsListOpen = true; menuOpen = false; }}>Ships</button>
           <button onclick={() => { openBattles(); menuOpen = false; }}>
             Battles
             {#if $battles.some((b) => !b.read)}
@@ -1782,6 +1789,22 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       researchedTechIds={$researchState.researchedTechIds}
       onClose={() => shipsOpen = false}
       onDesignSaved={() => gameStore.load($currentPlayerId!)}
+    />
+  {/if}
+
+  {#if shipsListOpen && $currentPlayerData}
+    <ShipListModal
+      ships={$ownShips}
+      stars={$stars}
+      planets={$ownedPlanets}
+      player={$currentPlayerData}
+      hullSizes={$gameConfig.hullSizes}
+      shipComponents={$gameConfig.allShipComponents}
+      currentPlayer={$currentPlayerId!}
+      onClose={() => shipsListOpen = false}
+      onScrap={() => {
+        gameStore.load($currentPlayerId!);
+      }}
     />
   {/if}
 

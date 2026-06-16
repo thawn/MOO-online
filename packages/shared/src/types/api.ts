@@ -382,3 +382,15 @@ export interface GameStateResponse {
   };
 }
 
+// ---- Scrap ship ----
+
+export interface ScrapShipRequest {
+  currentPlayer: number;
+  ship_id: number;
+}
+
+export interface ScrapShipResponse {
+  message: string;
+  creditRefund: number;
+}
+

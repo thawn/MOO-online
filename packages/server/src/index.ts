@@ -30,6 +30,7 @@ import { clearBattlesRoute } from './routes/clearBattles.js';
 import { toggleBlockadeRoute } from './routes/toggleBlockade.js';
 import { landTroopsRoute } from './routes/landTroops.js';
 import { mergeFleetsRoute } from './routes/mergeFleets.js';
+import { scrapShipRoute } from './routes/scrapShip.js';
 
 const app = Fastify({ logger: true });
 
@@ -65,6 +66,7 @@ await app.register(clearBattlesRoute);
 await app.register(toggleBlockadeRoute);
 await app.register(landTroopsRoute);
 await app.register(mergeFleetsRoute);
+await app.register(scrapShipRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));
