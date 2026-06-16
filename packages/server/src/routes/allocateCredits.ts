@@ -49,9 +49,11 @@ export async function allocateCreditsRoute(app: FastifyInstance) {
     const totalCost = computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
 
     // This item is already complete — nothing to buy
-    const remainingPP = totalCost - item.production_points_invested;
+    const creditsAlreadyAllocated = item.credits_allocated ?? 0;
+    const ppFromCredits = creditsAlreadyAllocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+    const remainingPP = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
     if (remainingPP <= 0) {
-      return reply.status(400).send({ message: 'Ship build is already complete' });
+      return reply.status(400).send({ message: 'Ship build is already complete or bought' });
     }
 
     // Credits needed: ceil(remainingPP / creditToPpRatio)

@@ -438,8 +438,12 @@
 
   /** Compute credits needed to buy out a queue item (complete it via credits). */
   function creditsNeededForItem(item: ShipBuildQueueItem): number {
-    const totalPp = item.total_cost ?? 0;
-    const remaining = Math.max(0, totalPp - item.production_points_invested);
+    const totalPp = item.total_cost ?? (item.design
+      ? computeShipCost(item.design.hull_size, item.design.components, hullSizes, shipComponents)
+      : 0);
+    const creditsAlready = item.credits_allocated ?? 0;
+    const ppFromCredits = creditsAlready * 0.5;
+    const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
     return Math.ceil(remaining / 0.5);
   }
 

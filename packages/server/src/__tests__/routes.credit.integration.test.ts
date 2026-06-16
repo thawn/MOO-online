@@ -519,4 +519,87 @@ describe('allocate_credits endpoint', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.some((s) => s.design_id === tinyDesign.id)).toBe(true);
   });
+
+  it('rejects double-buy of same queue item', async () => {
+    // Set ship production
+    await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+    await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+
+    // Enqueue a tiny ship
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+    await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+    const [queueItem] = await ShipBuildQueueRepo.getByPlanet(planetId);
+
+    // Give player plenty of credits
+    const [hulls, comps] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
+    const totalCost = computeShipCost(tinyDesign.hull_size, tinyDesign.components, hulls, comps);
+    const expectedCredits = Math.ceil(totalCost / 0.5);
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', expectedCredits * 3);
+
+    const creditsBefore = await getPlayerCredits(app, 1);
+
+    // First buy succeeds
+    const firstBuy = await app.inject({
+      method: 'POST',
+      url: '/api/allocate_credits',
+      payload: { currentPlayer: 1, queue_item_id: queueItem.id },
+    });
+    expect(firstBuy.statusCode).toBe(200);
+
+    // Second buy should be rejected — already bought
+    const secondBuy = await app.inject({
+      method: 'POST',
+      url: '/api/allocate_credits',
+      payload: { currentPlayer: 1, queue_item_id: queueItem.id },
+    });
+    expect(secondBuy.statusCode).toBe(400);
+    expect(JSON.parse(secondBuy.body).message).toContain('already');
+
+    // Credits should only have been deducted once
+    const creditsAfter = await getPlayerCredits(app, 1);
+    expect(creditsAfter).toBeCloseTo(creditsBefore - expectedCredits, 1);
+
+    // Only one ship should appear after next_turn
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.filter((s) => s.design_id === tinyDesign.id).length).toBe(1);
+  });
+
+  it('rejects buy when credits_allocated already completes the item', async () => {
+    // Enqueue a tiny ship
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+    await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+    const [queueItem] = await ShipBuildQueueRepo.getByPlanet(planetId);
+
+    // Manually set credits_allocated to a value that covers the full cost
+    const [hulls, comps] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
+    const totalCost = computeShipCost(tinyDesign.hull_size, tinyDesign.components, hulls, comps);
+    // Setting credits_allocated to more than enough
+    await ShipBuildQueueRepo.updateCreditsAllocated(queueItem.id, 1000);
+
+    // Try to buy again — should fail since credits already fully cover the cost
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 100);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/allocate_credits',
+      payload: { currentPlayer: 1, queue_item_id: queueItem.id },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).message).toContain('already');
+  });
 });
