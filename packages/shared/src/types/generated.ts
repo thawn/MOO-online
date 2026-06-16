@@ -63,6 +63,8 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "colonizable_env",
       "colony_multiplier",
       "color",
+      "credits",
+      "credits_per_gdp",
       "defense_cost",
       "detection_range",
       "empire_focus",
@@ -94,8 +96,10 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "xeno_friendliness"
     ],
     "ship_build_queue": [
+      "credits_allocated",
       "design_id",
       "id",
+      "is_credit_generator",
       "planet_id",
       "position",
       "production_points_invested"
@@ -144,6 +148,8 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     "species": [
       "additional_pop_cost",
       "colonizable_env",
+      "credits",
+      "credits_per_gdp",
       "defense_cost",
       "description",
       "detection_range",
@@ -263,6 +269,8 @@ export interface PlayersRow {
   'colonizable_env': string;
   'colony_multiplier': number;
   'color': string;
+  'credits': number;
+  'credits_per_gdp': number;
   'defense_cost': number;
   'detection_range': number;
   'empire_focus': string;
@@ -294,8 +302,10 @@ export interface PlayersRow {
   'xeno_friendliness': number;
 }
 export interface ShipBuildQueueRow {
+  'credits_allocated': number;
   'design_id': number;
   'id': number;
+  'is_credit_generator': number;
   'planet_id': number;
   'position': number;
   'production_points_invested': number;
@@ -344,6 +354,8 @@ export interface ShipsRow {
 export interface SpeciesRow {
   'additional_pop_cost': number;
   'colonizable_env': string;
+  'credits': number;
+  'credits_per_gdp': number;
   'defense_cost': number;
   'description': string | null;
   'detection_range': number;

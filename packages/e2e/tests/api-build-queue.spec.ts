@@ -252,24 +252,26 @@ test.describe('queue position compaction after ship completion', () => {
     expect(rB.ok()).toBe(true);
     const idB = (await rB.json()).queue_item_id as number;
 
-    // Advance turns until ship A completes (queue shrinks to 1 item)
-    for (let i = 0; i < 100; i++) {
-      await setSliders();
-      await nextTurn(request, 1);
+     // Advance turns until ship A completes (non-generator queue shrinks to 1 item)
+     for (let i = 0; i < 100; i++) {
+       await setSliders();
+       await nextTurn(request, 1);
 
-      const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-      const s = await gs.json() as Record<string, any>;
-      const queue = s.config.shipBuildQueues[String(starId)] as Array<{ id: number }> | undefined;
-      if (!queue || queue.length <= 1) break;
-    }
+       const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+       const s = await gs.json() as Record<string, any>;
+       const queue = s.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_credit_generator?: number }> | undefined;
+       const shipItems = queue?.filter((item) => !item.is_credit_generator) ?? [];
+       if (shipItems.length <= 1) break;
+     }
 
-    // Verify A is gone, B remains
-    const gsMid = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const sMid = await gsMid.json() as Record<string, any>;
-    const queueMid = sMid.config.shipBuildQueues[String(starId)] as Array<{ id: number }> | undefined;
-    expect(queueMid).toBeDefined();
-    expect(queueMid!.map((i) => i.id)).toContain(idB);
-    expect(queueMid!.map((i) => i.id)).not.toContain(idA);
+     // Verify A is gone, B remains (filter out credit generators)
+     const gsMid = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+     const sMid = await gsMid.json() as Record<string, any>;
+     const queueMid = sMid.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_credit_generator?: number }> | undefined;
+     expect(queueMid).toBeDefined();
+     const shipQueueMid = queueMid!.filter((i) => !i.is_credit_generator);
+     expect(shipQueueMid.map((i) => i.id)).toContain(idB);
+     expect(shipQueueMid.map((i) => i.id)).not.toContain(idA);
 
     // Queue a third ship C
     const rC = await request.post(`${apiBaseUrl()}/api/build_ship`, {
@@ -281,9 +283,10 @@ test.describe('queue position compaction after ship completion', () => {
     // C must appear AFTER B (not before it) — regression test for position compaction
     const gsFinal = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const sFinal = await gsFinal.json() as Record<string, any>;
-    const queueFinal = sFinal.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
-    expect(queueFinal).toHaveLength(2);
-    expect(queueFinal[0].id).toBe(idB);
-    expect(queueFinal[1].id).toBe(idC);
+    const queueFinal = sFinal.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_credit_generator?: number }>;
+    const shipQueueFinal = queueFinal.filter((i) => !i.is_credit_generator);
+    expect(shipQueueFinal).toHaveLength(2);
+    expect(shipQueueFinal[0].id).toBe(idB);
+    expect(shipQueueFinal[1].id).toBe(idC);
   });
 });

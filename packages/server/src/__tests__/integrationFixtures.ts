@@ -55,6 +55,8 @@ import { mergeFleetsRoute }          from '../routes/mergeFleets.js';
 import { clearBattlesRoute }         from '../routes/clearBattles.js';
 import { storeResearchRoute }        from '../routes/storeResearch.js';
 import { landTroopsRoute }           from '../routes/landTroops.js';
+import { buildCreditGeneratorRoute } from '../routes/buildCreditGenerator.js';
+import { allocateCreditsRoute }      from '../routes/allocateCredits.js';
 import { applyAiAction }             from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -93,6 +95,8 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(clearBattlesRoute);
   await app.register(storeResearchRoute);
   await app.register(landTroopsRoute);
+  await app.register(buildCreditGeneratorRoute);
+  await app.register(allocateCreditsRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }

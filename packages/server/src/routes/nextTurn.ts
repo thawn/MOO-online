@@ -43,6 +43,10 @@ import {
   computeShipAttack,
   resolveOrphanSurvivors,
   applyShipRepairs,
+  computeTotalCreditGeneration,
+  computeTotalUpkeep,
+  computeAutoCreditGeneratorStars,
+  SHIP_UPKEEP_CONFIG,
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
@@ -320,9 +324,89 @@ export async function nextTurnRoute(app: FastifyInstance) {
        }
     }
 
-    // ── 2. Ship production: advance build queues ─────────────────────────────
-    const allDesigns = await ShipDesignsRepo.getAll(); // for lookup by id
+    // ── 1b. Credits: generation, upkeep, auto-generators ──────────────────────
+    // Fetch ship designs early (needed for upkeep computation)
+    const allDesigns = await ShipDesignsRepo.getAll();
     const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
+
+    for (const player of players) {
+      const playerTechsCr = await PlayerTechsRepo.getPlayerTechs(player.id);
+      const techBonusesCr = computeTechBonuses(allTechs.filter((t) => playerTechsCr.includes(t.id)));
+
+      // Generate credits from GDP
+      const planets = await PlanetsRepo.getByOwner(player.id);
+      const creditIncome = computeTotalCreditGeneration(
+        planets, player, planetSpecials, techBonusesCr,
+      );
+
+      // Compute total upkeep for this player's ships
+      const playerShips = await ShipsRepo.getByOwner(player.id);
+      const ownedPlanetIds = new Set(planets.map((p) => p.id));
+      const ownedStarIds = new Set(planets.map((p) => p.star_id));
+      const shipsWithDesign = playerShips.map((s) => ({
+        ...s,
+        design: allDesignsById.get(s.design_id),
+      }));
+      const upkeepCost = computeTotalUpkeep(
+        shipsWithDesign as Array<import('@mooo/shared').Ship & { design?: import('@mooo/shared').ShipDesign }>,
+        ownedPlanetIds, ownedStarIds, hullConfigs, componentConfigs,
+      );
+
+      // Apply credits: add income, subtract upkeep
+      const netCredits = creditIncome - upkeepCost;
+      await pool.execute(
+        'UPDATE players SET credits = credits + ? WHERE id = ?',
+        [netCredits, player.id],
+      );
+
+       // If credits dropped to 0 or below, auto-add credit generators
+       // (skip during first two turns to let the player set up)
+       if (netCredits < 0) {
+        const [credRows] = await pool.execute(
+          'SELECT credits FROM players WHERE id = ?',
+          [player.id],
+        );
+        const currentCredits = (credRows as Array<{ credits: number }>)[0]?.credits ?? 0;
+        if (currentCredits <= 0 && player.turn > 2) {
+          // Ensure we have enough generators to cover upkeep
+          // Add generators to stars with highest ship production first
+          const planetsByStar = new Map<number, typeof planets>();
+          for (const p of planets) {
+            const group = planetsByStar.get(p.star_id) ?? [];
+            group.push(p);
+            planetsByStar.set(p.star_id, group);
+          }
+
+          // Check existing generators
+          const existingGenStars = new Set<number>();
+          for (const [starId] of planetsByStar) {
+            const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
+            if (queue.some((q) => q.is_credit_generator)) {
+              existingGenStars.add(starId);
+            }
+          }
+
+          // Auto-generate credit generators to cover upkeep shortfall
+          const generatorStars = computeAutoCreditGeneratorStars(              upkeepCost - creditIncome, // shortfall
+              planetsByStar,
+              player,
+              techBonusesCr,
+              planetSpecials,
+              existingGenStars,
+            );
+
+          // Enqueue generators at first planet of each chosen star
+          for (const starId of generatorStars) {
+            const firstPlanet = planets.find((p) => p.star_id === starId);
+            if (firstPlanet) {
+              await ShipBuildQueueRepo.enqueueCreditGenerator(firstPlanet.id);
+            }
+          }
+        }
+      }
+    }
+
+    // ── 2. Ship production: advance build queues ─────────────────────────────
 
     for (const player of players) {
       const playerTechsProd = await PlayerTechsRepo.getPlayerTechs(player.id);
@@ -379,16 +463,57 @@ export async function nextTurnRoute(app: FastifyInstance) {
            remainingPoints = totalShipOutput - repairResult.pointsUsed;
          }
 
-         // ── 2b. Build queue (uses remaining points after repair) ──────
-         const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
-         if (queue.length === 0) continue;
-         if (remainingPoints <= 0) continue;
+          // ── 2b. Build queue (uses remaining points after repair) ──────
+          const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
+          if (queue.length === 0) continue;
+          if (remainingPoints <= 0) continue;
 
-         // Enrich queue items with design + cost
-         const enriched = queue.map((item) => {
-           const design = item.design ?? allDesignsById.get(item.design_id);
-           if (!design) return item;
-           return {
+           // Split queue: credit generators vs ship builds
+          const creditGenerators = queue.filter((item) => item.is_credit_generator);
+          const shipQueueItems = queue.filter((item) => !item.is_credit_generator);
+
+          // Process credit generators: each consumes 2 PP to produce 1 credit.
+          // Generators share PP pool with ship builds. Generators process first
+          // but only consume CREDIT_PPCOST_PER_CREDIT PP each, leaving rest for ships.
+          let genCreditsTotal = 0;
+          for (const gen of creditGenerators) {
+            const ppNeeded = SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT;
+            if (remainingPoints < ppNeeded) break;
+            remainingPoints -= ppNeeded;
+            genCreditsTotal += 1;
+            // Track PP consumed on the generator item (for display purposes)
+            await ShipBuildQueueRepo.updateInvested(gen.id, gen.production_points_invested + ppNeeded);
+          }
+          if (genCreditsTotal > 0) {
+            await pool.execute(
+              'UPDATE players SET credits = credits + ? WHERE id = ?',
+              [genCreditsTotal, player.id],
+            );
+          }
+
+           // Process credits_allocated: convert allocated credits to bonus PP on ship items
+           for (const item of shipQueueItems) {
+             if (item.credits_allocated > 0) {
+               const ppFromCredits = item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+               const bonusInvested = Math.max(0, ppFromCredits);
+               await ShipBuildQueueRepo.updateInvested(item.id, item.production_points_invested + bonusInvested);
+               // Reset credits_allocated after applying
+               await ShipBuildQueueRepo.updateCreditsAllocated(item.id, 0);
+             }
+           }
+
+          // If no ship items remain (only generators), skip normal build queue
+          if (shipQueueItems.length === 0) continue;
+
+          // Re-fetch queue after credits have been applied
+          const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
+          const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_credit_generator);
+
+          // Enrich queue items with design + cost
+          const enriched = shipQueueAfterCredits.map((item) => {
+            const design = item.design ?? allDesignsById.get(item.design_id);
+            if (!design) return item;
+            return {
              ...item,
              design,
              total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
@@ -414,10 +539,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
         // Completed: delete from queue, spawn ships at this star, deduct population/troops proportionally
         const updatedIds = new Set(result.updated.map((u) => u.id));
-        const completedIds = new Set(queue.filter((i) => !updatedIds.has(i.id)).map((i) => i.id));
+        const completedItems = shipQueueAfterCredits.filter((i) => !updatedIds.has(i.id));
+        const completedIds = new Set(completedItems.map((i) => i.id));
         const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
-        for (const item of queue) {
-          if (!updatedIds.has(item.id)) {
+        for (const item of completedItems) {
             // This item was completed — delete it and spawn a ship
             await ShipBuildQueueRepo.deleteById(item.id);
             const design = item.design ?? allDesignsById.get(item.design_id);
@@ -503,11 +628,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
                    }
                  }
                }
-            }
-          }
-        }
+             }
+           }
 
-        // Compact positions for remaining items so enqueue always appends at the end
+         // Compact positions for remaining items so enqueue always appends at the end
         if (completedIds.size > 0 && result.updated.length > 0) {
           await ShipBuildQueueRepo.setPositions(result.updated.map((i) => i.id));
         }

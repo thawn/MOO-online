@@ -34,7 +34,9 @@ CREATE TABLE IF NOT EXISTS species (
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
-  xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0
+  xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
+  credits_per_gdp DOUBLE NOT NULL DEFAULT 0.5,
+  credits DOUBLE NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -72,7 +74,9 @@ CREATE TABLE IF NOT EXISTS players (
   turn INT NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'active',
   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
-  xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0
+  xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
+  credits_per_gdp DOUBLE NOT NULL DEFAULT 0.5,
+  credits DOUBLE NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS tech (
@@ -301,7 +305,9 @@ CREATE TABLE IF NOT EXISTS ship_build_queue (
   planet_id INT NOT NULL,
   design_id INT NOT NULL,
   production_points_invested DOUBLE NOT NULL DEFAULT 0,
-  position INT NOT NULL DEFAULT 0
+  position INT NOT NULL DEFAULT 0,
+  is_credit_generator INT NOT NULL DEFAULT 0,
+  credits_allocated DOUBLE NOT NULL DEFAULT 0
 );
 
 -- ── Fleets (runtime) ──────────────────────────────────────────────────────────
@@ -506,6 +512,12 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
   (43, 'Advanced Laboratories',   'State-of-the-art research facilities.',      'research', 2,  80, 'multiply', 'players', 'research_per_capita', '1.30', '+30% research per capita'),
   (44, 'Hyper Laboratories',      'Quantum-enhanced research complexes.',       'research', 3, 150, 'multiply', 'players', 'research_per_capita', '1.50', '+50% research per capita');
 
+-- Credit economy techs (industry category)
+INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  (70, 'Credit Economy I',   'Generate credits from GDP for ship upkeep.',  'industry', 1,  40, 'set', 'players', 'credits_per_gdp', '0.75', '0.75 credits per GDP'),
+  (71, 'Credit Economy II',  'Advanced credit generation.',                  'industry', 2,  80, 'set', 'players', 'credits_per_gdp', '1.0',  '1.0 credits per GDP'),
+  (72, 'Credit Economy III', 'Maximum credit generation efficiency.',        'industry', 3, 150, 'set', 'players', 'credits_per_gdp', '1.5',  '1.5 credits per GDP');
+
 -- Fuel tank chain (range) — Level 1 through 10
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   (23, 'Improved Fuel Tanks',    'Better fuel storage for extended range.',           'propulsion', 1,  45, 'set', 'players', 'max_ship_range', '0.15',  '+50% range ({{range}})'),
@@ -584,5 +596,6 @@ INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
   (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
   (12, 4), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
   (59, 58), (60, 59), (61, 60), (62, 19), (62, 13),
-  (64, 63), (65, 64), (66, 65), (67, 66);
+  (64, 63), (65, 64), (66, 65), (67, 66),
+  (71, 70), (72, 71);
 
