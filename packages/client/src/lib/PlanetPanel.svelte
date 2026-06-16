@@ -87,9 +87,16 @@ import type { SliderKey } from '@mooo/shared';
         : 'industryResources';
   }
 
-  let sliders: Record<SliderKey, number> = $state(sliderStateFromPlanet(planet));
-  let focus: SliderKey = $state(focusFromPlanet(planet));
-  let locked: Set<SliderKey> = $state(parseLockedSliders(planet.lockedSliders));
+  const getSliders = () => sliderStateFromPlanet(planet);
+  const getFocus = () => focusFromPlanet(planet);
+  const getLocked = () => {
+    const queuedLocked = getPendingInput().planets?.[planet.id.toString()]?.lockedSliders;
+    return queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
+  };
+
+  let sliders: Record<SliderKey, number> = $state(getSliders());
+  let focus: SliderKey = $state(getFocus());
+  let locked: Set<SliderKey> = $state(getLocked());
 
   let lastPlanetId = $state(0);
   let lastTurn = $state(0);
@@ -103,16 +110,15 @@ import type { SliderKey } from '@mooo/shared';
     const hasPending = !!getPendingInput().planets?.[currentPlanetId.toString()];
 
     if (currentPlanetId !== lastPlanetId) {
-      sliders = sliderStateFromPlanet(planet);
-      focus = focusFromPlanet(planet);
-      const queuedLocked = getPendingInput().planets?.[currentPlanetId.toString()]?.lockedSliders;
-      locked = queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
+      sliders = getSliders();
+      focus = getFocus();
+      locked = getLocked();
       lastPlanetId = currentPlanetId;
       lastTurn = currentTurn;
     } else if (currentTurn !== lastTurn && !hasPending) {
       lastTurn = currentTurn;
-      sliders = sliderStateFromPlanet(planet);
-      focus = focusFromPlanet(planet);
+      sliders = getSliders();
+      focus = getFocus();
       locked = parseLockedSliders(planet.lockedSliders);
     }
   });

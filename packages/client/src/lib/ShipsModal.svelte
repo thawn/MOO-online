@@ -145,7 +145,7 @@
               <td class="hp-cell">
                 <span class="hp-text {ship.hp < ship.max_hp ? 'damaged' : ''}">{ship.hp}/{ship.max_hp}</span>
               </td>
-              <td class="location-cell">{#if getShipStarId(ship) != null}<span class="location-link" onclick={() => { const sid = getShipStarId(ship); if (sid) { onselectstar(sid); onClose(); } }}>{getShipLocation(ship)}</span>{:else}{getShipLocation(ship)}{/if}</td>
+              <td class="location-cell">{#if getShipStarId(ship) != null}<button type="button" class="location-link" onclick={() => { const sid = getShipStarId(ship); if (sid) { onselectstar(sid); onClose(); } }}>{getShipLocation(ship)}</button>{:else}{getShipLocation(ship)}{/if}</td>
               <td class="upkeep-cell">{getShipUpkeep(ship).toFixed(1)}</td>
               <td>
                 <button
