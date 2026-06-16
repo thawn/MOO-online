@@ -994,6 +994,15 @@ export async function nextTurnRoute(app: FastifyInstance) {
           }
         }
 
+        // Planetary defense installations also count as armed presence.
+        // An owner with any planet at this star still having defense > 0
+        // should not have their orbiting ships treated as orphans.
+        for (const planet of allPlanetsById.values()) {
+          if (planet.star_id === starId && planet.owner_id !== null && (planet.defense ?? 0) > 0) {
+            ownerHasArmedAtStar.add(planet.owner_id);
+          }
+        }
+
         // Find orphaned ships — those whose owner has no armed presence at the star
         const orphans: Ship[] = [];
         for (const ship of orbitShips) {
