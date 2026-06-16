@@ -14,6 +14,7 @@
     currentPlayer,
     onClose = (() => {}) as () => void,
     onScrap = (() => {}) as () => void,
+    onselectstar = (() => {}) as (starId: number) => void,
   }: {
     ships: Ship[];
     stars?: Star[];
@@ -24,6 +25,7 @@
     currentPlayer: number;
     onClose: () => void;
     onScrap: () => void;
+    onselectstar: (starId: number) => void;
   } = $props();
 
   let error = $state('');
@@ -45,6 +47,13 @@
     }
     const star = starsById.get(ship.location_id);
     return star?.name ?? `Star ${ship.location_id}`;
+  };
+
+  const getShipStarId = (ship: Ship): number | null => {
+    if (ship.location_type === 'star') return ship.location_id;
+    if (ship.location_type === 'transit') return ship.dest_star_id ?? null;
+    const planet = planetsById.get(ship.location_id);
+    return planet?.star_id ?? null;
   };
 
   const getShipUpkeep = (ship: Ship): number => {
@@ -136,7 +145,7 @@
               <td class="hp-cell">
                 <span class="hp-text {ship.hp < ship.max_hp ? 'damaged' : ''}">{ship.hp}/{ship.max_hp}</span>
               </td>
-              <td class="location-cell">{getShipLocation(ship)}</td>
+              <td class="location-cell">{#if getShipStarId(ship) != null}<span class="location-link" onclick={() => { const sid = getShipStarId(ship); if (sid) { onselectstar(sid); onClose(); } }}>{getShipLocation(ship)}</span>{:else}{getShipLocation(ship)}{/if}</td>
               <td class="upkeep-cell">{getShipUpkeep(ship).toFixed(1)}</td>
               <td>
                 <button
@@ -327,6 +336,15 @@
 
   .location-cell {
     color: #8b949e;
+  }
+
+  .location-link {
+    cursor: pointer;
+    color: #58a6ff;
+  }
+
+  .location-link:hover {
+    color: #79c0ff;
   }
 
   .upkeep-cell {

@@ -1805,6 +1805,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       shipComponents={$gameConfig.allShipComponents}
       currentPlayer={$currentPlayerId!}
       onClose={() => shipsListOpen = false}
+      onselectstar={(starId) => { handleSelectStar(starId); shipsListOpen = false; }}
       onScrap={() => {
         gameStore.load($currentPlayerId!);
       }}
