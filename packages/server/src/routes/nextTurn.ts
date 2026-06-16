@@ -359,15 +359,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
         [netCredits, player.id],
       );
 
-       // If credits dropped to 0 or below, auto-add credit generators
-       // (skip during first two turns to let the player set up)
-       if (netCredits < 0) {
+      // If credits dropped to 0 or below, auto-add credit generators
+      if (netCredits < 0) {
         const [credRows] = await pool.execute(
           'SELECT credits FROM players WHERE id = ?',
           [player.id],
         );
         const currentCredits = (credRows as Array<{ credits: number }>)[0]?.credits ?? 0;
-        if (currentCredits <= 0 && player.turn > 2) {
+        if (currentCredits <= 0) {
           // Ensure we have enough generators to cover upkeep
           // Add generators to stars with highest ship production first
           const planetsByStar = new Map<number, typeof planets>();
@@ -386,14 +385,14 @@ export async function nextTurnRoute(app: FastifyInstance) {
             }
           }
 
-          // Auto-generate credit generators to cover upkeep shortfall
-          const generatorStars = computeAutoCreditGeneratorStars(              upkeepCost - creditIncome, // shortfall
-              planetsByStar,
-              player,
-              techBonusesCr,
-              planetSpecials,
-              existingGenStars,
-            );
+          const generatorStars = computeAutoCreditGeneratorStars(
+            upkeepCost - creditIncome, // shortfall
+            planetsByStar,
+            player,
+            techBonusesCr,
+            planetSpecials,
+            existingGenStars,
+          );
 
           // Enqueue generators at first planet of each chosen star
           for (const starId of generatorStars) {
@@ -468,27 +467,23 @@ export async function nextTurnRoute(app: FastifyInstance) {
           if (queue.length === 0) continue;
           if (remainingPoints <= 0) continue;
 
-           // Split queue: credit generators vs ship builds
+          // Split queue: credit generators vs ship builds
           const creditGenerators = queue.filter((item) => item.is_credit_generator);
           const shipQueueItems = queue.filter((item) => !item.is_credit_generator);
 
-          // Process credit generators: each consumes 2 PP to produce 1 credit.
-          // Generators share PP pool with ship builds. Generators process first
-          // but only consume CREDIT_PPCOST_PER_CREDIT PP each, leaving rest for ships.
-          let genCreditsTotal = 0;
+          // Process credit generators first: consume PP to produce credits
+          // Each generator converts PP at rate CREDIT_PPCOST_PER_CREDIT (2 PP -> 1 credit)
           for (const gen of creditGenerators) {
-            const ppNeeded = SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT;
-            if (remainingPoints < ppNeeded) break;
-            remainingPoints -= ppNeeded;
-            genCreditsTotal += 1;
-            // Track PP consumed on the generator item (for display purposes)
-            await ShipBuildQueueRepo.updateInvested(gen.id, gen.production_points_invested + ppNeeded);
-          }
-          if (genCreditsTotal > 0) {
+            if (remainingPoints <= 0) break;
+            const ppConsumed = Math.min(remainingPoints, Math.max(0, totalShipOutput));
+            const creditsProduced = (ppConsumed / SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT) | 0;
+            // Actually: credit generator consumes ALL available PP, producing PP / 2 credits
+            const genCredits = Math.max(0, remainingPoints / SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT);
             await pool.execute(
               'UPDATE players SET credits = credits + ? WHERE id = ?',
-              [genCreditsTotal, player.id],
+              [genCredits, player.id],
             );
+            remainingPoints = 0;
           }
 
            // Process credits_allocated: convert allocated credits to bonus PP on ship items
