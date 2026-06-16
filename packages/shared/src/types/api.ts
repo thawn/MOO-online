@@ -99,6 +99,32 @@ export interface ReorderBuildQueueRequest {
   ordered_ids: number[];
 }
 
+/** Enqueue a credit generator at a star system. Only one per star. */
+export interface BuildCreditGeneratorRequest {
+  currentPlayer: number;
+  /** Star system where the credit generator will be enqueued. */
+  star_id: number;
+}
+
+/** Allocate credits toward a ship build queue item for the "buy" mechanic. */
+export interface AllocateCreditsRequest {
+  currentPlayer: number;
+  /** Queue item ID to apply credits to. */
+  queue_item_id: number;
+  /** Amount of credits to allocate (1 credit = 0.5 PP). */
+  credits_amount: number;
+}
+
+export interface BuildCreditGeneratorResponse {
+  message: string;
+  queue_item_id: number;
+}
+
+export interface AllocateCreditsResponse {
+  message: string;
+  credits_remaining: number;
+}
+
 export interface CancelShipTransitRequest {
   currentPlayer: number;
   ship_id: number;

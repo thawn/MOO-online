@@ -131,6 +131,8 @@ export async function exportGameRoute(app: FastifyInstance) {
         troop_attack: Number(r.troop_attack),
         troop_factor: Number(r.troop_factor),
         troop_regeneration: Number(r.troop_regeneration ?? 0.1),
+        credits: Number(r.credits ?? 0),
+        credits_per_gdp: Number(r.credits_per_gdp ?? 0.5),
       })),
       ship_designs: rowsToArray(designRows as Row[]).map((r: Row) => ({
         id: Number(r.id),
@@ -149,6 +151,8 @@ export async function exportGameRoute(app: FastifyInstance) {
         planet_id: Number(r.planet_id),
         position: Number(r.position),
         production_points_invested: Number(r.production_points_invested),
+        is_credit_generator: Number(r.is_credit_generator ?? 0),
+        credits_allocated: Number(r.credits_allocated ?? 0),
       })),
       player_techs: rowsToArray(playerTechsRows as Row[]).map((r: Row) => ({
         player_id: Number(r.player_id),

@@ -1,5 +1,5 @@
 import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
-import { starDistance as sharedStarDistance, computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
+import { starDistance as sharedStarDistance, computeReachableStars, getBlockadingPlayerIds, computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
 /** Euclidean distance between two stars — re-exported from shared */
@@ -241,4 +241,63 @@ export function getEnemyStarIds(state: AiGameState): Set<number> {
   }
 
   return ids;
+}
+
+/**
+ * Compute an estimate of per-turn credit income for the player.
+ * Sum of GDP × credits_per_gdp across owned planets (no tech bonuses applied
+ * here since the AI doesn't need high precision for this heuristic).
+ */
+export function estimateCreditIncome(state: AiGameState): number {
+  let total = 0;
+  const creditsPerGdp = state.player.credits_per_gdp ?? 0.5;
+  for (const p of Object.values(state.planets)) {
+    if (p.owner_id === state.player.id) {
+      total += p.stats.current_gdp * creditsPerGdp;
+    }
+  }
+  return total;
+}
+
+/**
+ * Compute estimated per-turn ship upkeep cost using shared logic.
+ */
+export function estimateShipUpkeepCost(state: AiGameState): number {
+  let total = 0;
+  const ownedStarIds = getOwnedStarIds(state);
+  const ownedPlanetIds = new Set<number>();
+  for (const p of Object.values(state.planets)) {
+    if (p.owner_id === state.player.id) {
+      ownedPlanetIds.add(p.id);
+    }
+  }
+  for (const ship of state.ships) {
+    let isOwnStar = false;
+    let isTransit = ship.location_type === 'transit';
+
+    if (ship.location_type === 'planet') {
+      isOwnStar = ownedPlanetIds.has(ship.location_id);
+    } else if (ship.location_type === 'star') {
+      isOwnStar = ownedStarIds.has(ship.location_id);
+    }
+
+    total += computeShipUpkeep(
+      ship as any,
+      isOwnStar,
+      isTransit,
+      ship.is_blockading,
+      state.hullSizes,
+      state.shipComponents,
+    );
+  }
+  return total;
+}
+
+/**
+ * Check if the player is credit-deficient (upkeep exceeds income).
+ */
+export function isCreditDeficient(state: AiGameState): boolean {
+  const income = estimateCreditIncome(state);
+  const upkeep = estimateShipUpkeepCost(state);
+  return upkeep > income + (state.player.credits ?? 0);
 }

@@ -40,6 +40,8 @@ const BASE_PLAYER: Player = {
   troop_attack: 1.0,
   troop_factor: 0.5,
   troop_regeneration: 0.1,
+  credits: 0,
+  credits_per_gdp: 0.5,
 };
 
 const DEFAULT_SPECIALS = [
