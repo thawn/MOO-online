@@ -188,6 +188,7 @@
                   <span class="planet-name {p.planet.name == 'Homeworld' ? 'homeworld' : ''}">
                     {p.planet.name}
                   </span>
+                </td>
                 <td class="num">{starsById.get(p.planet.star_id)?.name ?? p.planet.star_id}</td>
                 <td class="num">{p.gdp.toFixed(1)}</td>
                 <td class="num income-cred">+{p.credits.toFixed(1)}</td>

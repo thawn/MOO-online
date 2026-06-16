@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Tech, TechCategory, ApiResearchState } from '@mooo/shared';
+  import { TECH_CATEGORIES } from '@mooo/shared';
   import {
     applyResearchAllocationChange,
     parseLockedCategories,
@@ -39,16 +40,32 @@
     propulsion: 'Propulsion',
   };
 
-  let allocation: Record<TechCategory, number> = $state({ ...research.allocation });
-  let focus: TechCategory = $state(research.allocation.focus || 'industry');
-  let locked: Set<TechCategory> = $state(parseLockedCategories(research.allocation.lockedCategories));
+  const syncResearchState = () => {
+    allocation = {
+      industry: research.allocation.industry,
+      research: research.allocation.research,
+      defense: research.allocation.defense,
+      planetology: research.allocation.planetology,
+      propulsion: research.allocation.propulsion,
+    };
+    focus = research.allocation.focus || 'industry';
+    locked = parseLockedCategories(research.allocation.lockedCategories);
+  };
+
+  let allocation: Record<TechCategory, number> = $state({
+    industry: 0,
+    research: 0,
+    defense: 0,
+    planetology: 0,
+    propulsion: 0,
+  });
+  let focus: TechCategory = $state('industry');
+  let locked: Set<TechCategory> = $state(new Set());
   let error = $state('');
 
   /** Sync local state whenever the research prop updates (e.g. after gameStore.load). */
   $effect(() => {
-    allocation = { ...research.allocation };
-    focus = research.allocation.focus || 'industry';
-    locked = parseLockedCategories(research.allocation.lockedCategories);
+    syncResearchState();
   });
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -69,7 +86,8 @@
   }
 
   function handleAllocationChange(changedCat: TechCategory, newValue: number) {
-    allocation = applyResearchAllocationChange(allocation, changedCat, newValue, focus, locked);
+    const allocWithMeta = { ...allocation, focus, lockedCategories: serializeLockedCategories(locked) };
+    allocation = applyResearchAllocationChange(allocWithMeta, changedCat, newValue, focus, locked);
     clearTimeout(debounceTimer!);
     debounceTimer = setTimeout(() => saveAllocation(), 200);
   }
@@ -79,7 +97,8 @@
       locked = new Set(locked);
       locked.delete(newFocus);
     }
-    allocation = transferResearchFocus(allocation, focus, newFocus);
+    const allocWithMeta = { ...allocation, focus, lockedCategories: serializeLockedCategories(locked) };
+    allocation = transferResearchFocus(allocWithMeta, focus, newFocus);
     focus = newFocus;
     clearTimeout(debounceTimer!);
     debounceTimer = setTimeout(() => saveAllocation(), 200);
@@ -102,9 +121,9 @@
     if (!tech) return 0;
     const currentProgress = research.progress[cat];
     const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
-    const allocationPct = allocation[cat];
+    const allocationPct = allocation[cat] ?? 0;
     const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
-    return computeCompletionChance(projectedProgress, tech.cost, researchChance);
+    return computeCompletionChance(projectedProgress, tech.cost, researchChance ?? 0);
   }
 
   /** Format chance as a percentage string. */
@@ -139,7 +158,7 @@
 
     <fieldset class="allocation">
       <legend>Research Allocation</legend>
-      {#each ['industry', 'research', 'defense', 'planetology', 'propulsion'] as cat}
+      {#each TECH_CATEGORIES as cat}
         <div class="alloc-row" class:highlight={highlightCategory === cat}>
           <button
             class="focus-label"
@@ -151,11 +170,11 @@
             type="range"
             min="0"
             max="100"
-            value={allocation[cat as keyof typeof allocation]}
+            value={allocation[cat]}
             oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value)); error = ''; }}
             class:locked-track={locked.has(cat)}
           />
-          <span class="pct">{allocation[cat as keyof typeof allocation].toFixed(1)}%</span>
+          <span class="pct">{allocation[cat].toFixed(1)}%</span>
           <button
             class="lock-btn"
             class:is-locked={locked.has(cat)}
@@ -171,28 +190,28 @@
 
     <div class="active-techs">
       <h3>Active Research</h3>
-      {#each ['industry', 'research', 'defense', 'planetology', 'propulsion'] as cat}
+      {#each TECH_CATEGORIES as cat}
         <div class="tech-row">
           <span class="cat-label">{CATEGORY_LABELS[cat]}</span>
           <div class="tech-info">
-            {#if research.currentTechs[cat as keyof typeof research.currentTechs]}
-              <span class="tech-name">{research.currentTechs[cat as keyof typeof research.currentTechs]!.name}</span>
+            {#if research.currentTechs[cat]}
+              <span class="tech-name">{research.currentTechs[cat]!.name}</span>
               <span class="tech-meta">
-                {formatChance(cat as TechCategory)}/turn — {research.progress[cat as keyof typeof research.progress].toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}
+                {formatChance(cat)}/turn — {research.progress[cat].toFixed(1)}/{research.currentTechs[cat]!.cost}
               </span>
               <div class="progress-wrap">
                 <div
                   class="progress-bar"
                   style="width: {Math.min(
-                    (research.progress[cat as keyof typeof research.progress] / research.currentTechs[cat as keyof typeof research.currentTechs]!.cost) * 100,
+                    (research.progress[cat] / research.currentTechs[cat]!.cost) * 100,
                     100
                   ).toFixed(1)}%;"
                 ></div>
               </div>
-              <button class="select ongoing" onclick={() => onOpenTechTree(cat as TechCategory)}>Change</button>
+              <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Change</button>
             {:else}
               <span class="no-tech">No project selected</span>
-              <button class="select available" onclick={() => onOpenTechTree(cat as TechCategory)}>Select</button>
+              <button class="select available" onclick={() => onOpenTechTree(cat)}>Select</button>
             {/if}
           </div>
         </div>
