@@ -3,6 +3,7 @@ import type { PlanetWithStats, Player, PlanetSpecialBonus, UserWritableTable, Ap
 import {
   calculatePlanetStats,
   applySliderChange,
+  computeSliderMax,
   parseLockedSliders,
   serializeLockedSliders,
   computeMinEcoPct,
@@ -132,23 +133,7 @@ import type { SliderKey } from '@mooo/shared';
   });
 
   /** Maximum draggable value for each slider so the thumb can't overshoot the focus/locked budget. */
-  const sliderMax = $derived.by(() => {
-    const out = {} as Record<SliderKey, number>;
-    for (const key of SLIDER_KEYS) {
-      if (key === effectiveFocus) {
-        const lockedSum = SLIDER_KEYS
-          .filter((k) => k !== effectiveFocus && effectiveLocked.has(k))
-          .reduce((s, k) => s + effectiveSliders[k], 0);
-        out[key] = 100 - lockedSum;
-      } else {
-        const fixedSum = SLIDER_KEYS
-          .filter((k) => k !== key && k !== effectiveFocus)
-          .reduce((s, k) => s + effectiveSliders[k], 0);
-        out[key] = 100 - fixedSum;
-      }
-    }
-    return out;
-  });
+  const sliderMax = $derived(computeSliderMax(effectiveSliders, effectiveFocus, effectiveLocked));
 
   // Projected stats using the shared pure function — same logic as the server
   const projectedStats = $derived(calculatePlanetStats(

@@ -3,6 +3,7 @@
   import { TECH_CATEGORIES } from '@mooo/shared';
   import {
     applyResearchAllocationChange,
+    computeResearchAllocationMax,
     parseLockedCategories,
     serializeLockedCategories,
     transferResearchFocus,
@@ -135,23 +136,7 @@
   }
 
   /** Maximum draggable value for each slider so the thumb can't overshoot the focus/locked budget. */
-  const allocationMax = $derived.by(() => {
-    const out = {} as Record<TechCategory, number>;
-    for (const cat of TECH_CATEGORIES) {
-      if (cat === effectiveFocus) {
-        const lockedSum = TECH_CATEGORIES
-          .filter((c) => c !== effectiveFocus && effectiveLocked.has(c))
-          .reduce((s, c) => s + effectiveAllocation[c], 0);
-        out[cat] = 100 - lockedSum;
-      } else {
-        const fixedSum = TECH_CATEGORIES
-          .filter((c) => c !== cat && c !== effectiveFocus)
-          .reduce((s, c) => s + effectiveAllocation[c], 0);
-        out[cat] = 100 - fixedSum;
-      }
-    }
-    return out;
-  });
+  const allocationMax = $derived(computeResearchAllocationMax(effectiveAllocation, effectiveFocus, effectiveLocked));
 
   /** Compute the chance this tech completes next turn given live allocation + research output. */
   function nextTurnChance(cat: TechCategory): number {
