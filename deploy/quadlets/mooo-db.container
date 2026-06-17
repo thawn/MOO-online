@@ -1,0 +1,16 @@
+[Unit]
+Description=MOO Online MariaDB
+After=mooo.network
+Requires=mooo.network
+
+[Container]
+Image=docker.io/library/mariadb:11
+Network=mooo.network
+ContainerName=mooo-db
+PublishPort=3306
+EnvironmentFile=mooo.env
+Volume=mooo-db-data:/var/lib/mysql
+Volume=mariadb.init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+[X-Restart]
+RestartSec=10

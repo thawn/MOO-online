@@ -59,3 +59,6 @@ docs/.venv/
 # Opencode
 opencode.json
 .opencode/
+
+# Deploy: generated/secrets — not committed
+deploy/scripts/.env

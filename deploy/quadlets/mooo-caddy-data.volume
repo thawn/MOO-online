@@ -1,0 +1,6 @@
+[Unit]
+Description=MOO Online Caddy Data Volume (Lets Encrypt certs)
+Before=mooo-caddy.container
+
+[Volume]
+Driver=local

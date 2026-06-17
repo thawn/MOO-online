@@ -1,0 +1,6 @@
+[Unit]
+Description=MOO Online Caddy Config Volume
+Before=mooo-caddy.container
+
+[Volume]
+Driver=local
