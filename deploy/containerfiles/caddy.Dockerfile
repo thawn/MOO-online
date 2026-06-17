@@ -9,7 +9,9 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/client/package.json ./packages/client/
 
-RUN npm ci
+# --ignore-scripts skips native module build (better-sqlite3, sharp) —
+# not needed for building the client SPA.
+RUN npm ci --ignore-scripts
 
 COPY . .
 

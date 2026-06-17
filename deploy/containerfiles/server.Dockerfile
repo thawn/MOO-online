@@ -3,6 +3,9 @@
 # ------------------------------------------------------------
 FROM docker.io/library/node:20-alpine AS build
 
+# Build tools needed for native modules (better-sqlite3, sharp)
+RUN apk add --no-cache python3 g++ make
+
 WORKDIR /build
 
 COPY package.json package-lock.json ./
@@ -28,7 +31,8 @@ FROM docker.io/library/node:20-alpine
 
 LABEL org.opencontainers.image.source="https://github.com/thawn/MOO-online"
 
-RUN apk add --no-cache wget ca-certificates && \
+# shared-mime-info needed by sharp at runtime
+RUN apk add --no-cache shared-mime-info && \
     addgroup -S app && adduser -S app -G app
 
 WORKDIR /app
@@ -39,7 +43,10 @@ COPY --from=build /build/packages/ai/dist ./packages/ai/dist
 COPY --from=build /build/packages/server/dist ./packages/server/dist
 COPY --from=build /build/packages/server/db/schema.sql ./packages/server/db/schema.sql
 
-# Copy runtime manifests (needed for workspace resolution)
+# Copy node_modules (includes compiled native .node binaries)
+COPY --from=build /build/node_modules ./node_modules
+
+# Copy workspace manifests (dependency resolution at runtime)
 COPY --from=build /build/package.json ./package.json
 COPY --from=build /build/packages/shared/package.json ./packages/shared/package.json
 COPY --from=build /build/packages/ai/package.json ./packages/ai/package.json
