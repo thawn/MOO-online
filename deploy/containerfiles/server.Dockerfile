@@ -15,9 +15,7 @@ COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
 
 # Force native modules to compile from source (Alpine uses musl, not glibc)
-ENV BUILD_FROM_SOURCE=1
-
-RUN npm ci
+RUN npm ci --build-from-source
 
 COPY . .
 
