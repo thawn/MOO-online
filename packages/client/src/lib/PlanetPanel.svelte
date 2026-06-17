@@ -213,17 +213,24 @@ import type { SliderKey } from '@mooo/shared';
   const troopCap = $derived(nextTurnPlanet.population * player.troop_factor * troopMultiplier);
   const troopRegen = $derived(nextTurnTroops - currentTroops);
 
+  let sliderInputs: Record<string, HTMLInputElement> = $state({});
+
   /**
    * Apply a slider move and persist the updated five-slider distribution.
    *
    * @param key - Slider key actively changed by the user.
    * @param rawValue - Requested slider value from the range input.
+   * @param e - The input event from the range element.
    * @returns {void}. Invalid values are ignored.
    */
-  function handleSliderChange(key: SliderKey, rawValue: number) {
+  function handleSliderChange(key: SliderKey, rawValue: number, e: Event) {
     const valueError = validateSliderValue(key, rawValue);
     if (valueError) return;
-    // First edit — lift server values into local state so we own mutations.
+    const maxVal = sliderMax[key];
+    if (rawValue > maxVal) {
+      if (e.target) (e.target as HTMLInputElement).value = String(maxVal);
+      rawValue = maxVal;
+    }
     if (localSliders === null) localSliders = { ...effectiveSliders };
     localSliders = applySliderChange(localSliders, key, rawValue, effectiveFocus, effectiveLocked);
     try {
@@ -356,11 +363,11 @@ import type { SliderKey } from '@mooo/shared';
           id="slider-{planet.id}-{key}"
           type="range"
           min="0"
-          max={sliderMax[key]}
+          max="100"
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
           value={effectiveSliders[key]}
-          oninput={(e) => handleSliderChange(key, Number((e.currentTarget as HTMLInputElement).value))}
+          oninput={(e) => handleSliderChange(key, Number((e.currentTarget as HTMLInputElement).value), e)}
           class:locked-track={effectiveLocked.has(key)}
         />
         <span class="slider-value">{effectiveSliders[key].toFixed(1)}%</span>
@@ -380,7 +387,7 @@ import type { SliderKey } from '@mooo/shared';
   {#if effectiveSliders.ecoResources < minEcoPct}
     <p class="pollution-warning">
       Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
-      <button class="fix-eco-btn" onclick={() => handleSliderChange('ecoResources', minEcoPct)}>
+      <button class="fix-eco-btn" onclick={() => handleSliderChange('ecoResources', minEcoPct, null as unknown as Event)}>
         Fix
       </button>
     </p>

@@ -94,8 +94,12 @@
     }
   }
 
-  function handleAllocationChange(changedCat: TechCategory, newValue: number) {
-    // First edit — lift server values into local state so we own mutations.
+  function handleAllocationChange(changedCat: TechCategory, newValue: number, e: Event) {
+    const maxVal = allocationMax[changedCat];
+    if (newValue > maxVal) {
+      if (e.target) (e.target as HTMLInputElement).value = String(maxVal);
+      newValue = maxVal;
+    }
     if (localAllocation === null) localAllocation = { ...effectiveAllocation };
     localAllocation = applyResearchAllocationChange(localAllocation, changedCat, newValue, effectiveFocus, effectiveLocked);
     clearTimeout(debounceTimer!);
@@ -203,9 +207,9 @@
           <input
             type="range"
             min="0"
-            max={allocationMax[cat]}
+            max="100"
             value={effectiveAllocation[cat]}
-            oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value)); error = ''; }}
+            oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value), e); error = ''; }}
             class:locked-track={effectiveLocked.has(cat)}
           />
           <span class="pct">{effectiveAllocation[cat].toFixed(1)}%</span>
