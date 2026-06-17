@@ -1,7 +1,7 @@
 # ------------------------------------------------------------
 # Stage 1 — Build the full workspace
 # ------------------------------------------------------------
-FROM docker.io/library/node:20-alpine AS build
+FROM docker.io/library/node:24-alpine AS build
 
 # Build tools needed for native modules (better-sqlite3, sharp)
 RUN apk add --no-cache python3 g++ make
@@ -13,6 +13,9 @@ COPY packages/shared/package.json ./packages/shared/
 COPY packages/ai/package.json ./packages/ai/
 COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
+
+# Force native modules to compile from source (Alpine uses musl, not glibc)
+ENV BUILD_FROM_SOURCE=1
 
 RUN npm ci
 
@@ -27,7 +30,7 @@ RUN npm run build -w packages/server
 # ------------------------------------------------------------
 # Stage 2 — Runtime
 # ------------------------------------------------------------
-FROM docker.io/library/node:20-alpine
+FROM docker.io/library/node:24-alpine
 
 LABEL org.opencontainers.image.source="https://github.com/thawn/MOO-online"
 
