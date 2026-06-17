@@ -25,6 +25,8 @@ function makeQueueItem(overrides: Partial<ShipBuildQueueItem> = {}): ShipBuildQu
     design_id: design.id,
     production_points_invested: 0,
     position: 0,
+    is_credit_generator: 0,
+    credits_allocated: 0,
     design,
     total_cost: 50, // Scout: tiny hull base_cost = 50
     ...overrides,
@@ -193,6 +195,72 @@ describe('advanceBuildQueue', () => {
   it('returns empty held array by default', () => {
     const { held } = advanceBuildQueue([], 100, [], []);
     expect(held).toEqual([]);
+  });
+
+  it('completes item further down queue when already at cost from credits', () => {
+    // Regression: credits_allocated converted to PP in DB before advanceBuildQueue runs.
+    // If position 0 consumes all available PP, an item at position 1 with enough PP
+    // from credits should still complete (not silently pushed to remaining).
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 100, production_points_invested: 0 });
+    // Item 2 was "bought" with credits: production_points_invested already >= total_cost
+    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 50, production_points_invested: 50 });
+
+    const { updated, completed } = advanceBuildQueue(
+      [item1, item2],
+      30, // only 30 PP available - all consumed by item1
+      [],
+      [],
+    );
+
+    expect(completed).toHaveLength(1);
+    expect(completed[0].position).toBe(1); // item2 was at position 1
+    expect(updated).toHaveLength(1);
+    expect(updated[0].id).toBe(1);
+    expect(updated[0].production_points_invested).toBeCloseTo(30);
+  });
+
+  it('completes multiple credit-bought items even when PP is zero', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 100, production_points_invested: 50 });
+    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 50, production_points_invested: 50 });
+    const item3 = makeQueueItem({ id: 3, position: 2, total_cost: 30, production_points_invested: 30 });
+
+    const { updated, completed } = advanceBuildQueue(
+      [item1, item2, item3],
+      0, // no PP this turn
+      [],
+      [],
+    );
+
+    // item1 only has 50/100 - stay in queue
+    // item2 has 50/50 - should complete
+    // item3 has 30/30 - should complete
+    expect(completed).toHaveLength(2);
+    expect(completed.map(c => c.position)).toEqual([1, 2]);
+    expect(updated).toHaveLength(1);
+    expect(updated[0].id).toBe(1);
+    expect(updated[0].production_points_invested).toBe(50);
+  });
+
+  it('holds credit-bought item when canComplete blocks and points flow to next', () => {
+    // Item 0 at full cost from credits, but blocked (e.g. troop ship with 0 troops)
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50, production_points_invested: 50 });
+    // Item 1 needs 20 PP, should complete from overflow of item2
+    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 20, production_points_invested: 0 });
+
+    const { updated, completed, held } = advanceBuildQueue(
+      [item1, item2],
+      70, // item1 already at cost (blocked, 0 consumed), all 70 flows to item2
+      [],
+      [],
+      (item) => item.id !== 1, // item1 blocked
+    );
+
+    expect(completed).toHaveLength(1);
+    expect(completed[0].position).toBe(1); // item2 at position 1
+    expect(held).toHaveLength(1);
+    expect(held[0].itemId).toBe(1); // item1 held at cost
+    // item1 at cost, blocked, all 70 flows to item2 -> completes with 20, 50 excess
+    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
   });
 });
 

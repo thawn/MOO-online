@@ -41,6 +41,12 @@ import type {
   AssignToFleetResponse,
   ToggleBlockadeRequest,
   ToggleBlockadeResponse,
+  BuildCreditGeneratorRequest,
+  BuildCreditGeneratorResponse,
+  AllocateCreditsRequest,
+  AllocateCreditsResponse,
+  ScrapShipRequest,
+  ScrapShipResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -93,6 +99,14 @@ export const api = {
 
   buildShip(data: BuildShipRequest): Promise<BuildShipResponse> {
     return post('/build_ship', data);
+  },
+
+  buildCreditGenerator(data: BuildCreditGeneratorRequest): Promise<BuildCreditGeneratorResponse> {
+    return post('/build_credit_generator', data);
+  },
+
+  allocateCredits(data: AllocateCreditsRequest): Promise<AllocateCreditsResponse> {
+    return post('/allocate_credits', data);
   },
 
   moveShip(data: MoveShipRequest): Promise<MoveShipResponse> {
@@ -181,5 +195,9 @@ export const api = {
 
   landTroops(data: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number }): Promise<{ message: string; ship_ids: number[] }> {
     return post('/land_troops', data);
+  },
+
+  scrapShip(data: ScrapShipRequest): Promise<ScrapShipResponse> {
+    return post('/scrap_ship', data);
   },
 };

@@ -2,13 +2,17 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
 import type { ShipBuildQueueItem, ShipDesign } from '@mooo/shared';
 
+/** Design_id sentinel for a credit-generator queue item. */
+const CREDIT_GENERATOR_DESIGN_ID = 0;
+
 export const ShipBuildQueueRepo = {
   async getByPlanet(planet_id: number): Promise<ShipBuildQueueItem[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
+              q.is_credit_generator, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
-       JOIN ship_designs d ON d.id = q.design_id
+       LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
        WHERE q.planet_id = ?
        ORDER BY q.position`,
       [planet_id],
@@ -21,9 +25,10 @@ export const ShipBuildQueueRepo = {
     const placeholders = planet_ids.map(() => '?').join(', ');
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
+              q.is_credit_generator, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
-       JOIN ship_designs d ON d.id = q.design_id
+       LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
        WHERE q.planet_id IN (${placeholders})
        ORDER BY q.planet_id, q.position`,
       planet_ids,
@@ -31,16 +36,13 @@ export const ShipBuildQueueRepo = {
     return rows.map(parseQueueItem);
   },
 
-  /**
-   * Get all build queue items across all owned planets at a given star, ordered by position.
-   * Items from different planets are interleaved in global position order.
-   */
   async getByStar(star_id: number, owner_id: number): Promise<ShipBuildQueueItem[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
+              q.is_credit_generator, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
-       JOIN ship_designs d ON d.id = q.design_id
+       LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
        JOIN planets p ON p.id = q.planet_id
        WHERE p.star_id = ? AND p.owner_id = ?
        ORDER BY q.position, q.id`,
@@ -52,9 +54,10 @@ export const ShipBuildQueueRepo = {
   async getById(id: number): Promise<ShipBuildQueueItem | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
+              q.is_credit_generator, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
-       JOIN ship_designs d ON d.id = q.design_id
+       LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
        WHERE q.id = ?`,
       [id],
     );
@@ -62,7 +65,6 @@ export const ShipBuildQueueRepo = {
   },
 
   async enqueue(planet_id: number, design_id: number): Promise<ShipBuildQueueItem> {
-    // Get next position
     const [posRows] = await pool.execute<RowDataPacket[]>(
       'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
       [planet_id],
@@ -79,6 +81,36 @@ export const ShipBuildQueueRepo = {
     return item;
   },
 
+  /** Enqueue a credit generator at the given planet (one per star). */
+  async enqueueCreditGenerator(planet_id: number): Promise<ShipBuildQueueItem> {
+    const [posRows] = await pool.execute<RowDataPacket[]>(
+      'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
+      [planet_id],
+    );
+    const nextPos = (posRows[0] as Record<string, unknown>)['next_pos'] as number ?? 0;
+
+    const [result] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_credit_generator)
+       VALUES (?, ?, 0, ?, 1)`,
+      [planet_id, CREDIT_GENERATOR_DESIGN_ID, nextPos],
+    );
+    const item = await ShipBuildQueueRepo.getById(result.insertId);
+    if (!item) throw new Error('Failed to retrieve created credit generator item');
+    return item;
+  },
+
+  /** Check if a star system already has a credit generator for this player. */
+  async hasCreditGenerator(star_id: number, owner_id: number): Promise<boolean> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT q.id FROM ship_build_queue q
+       JOIN planets p ON p.id = q.planet_id
+       WHERE p.star_id = ? AND p.owner_id = ? AND q.is_credit_generator = 1
+       LIMIT 1`,
+      [star_id, owner_id],
+    );
+    return rows.length > 0;
+  },
+
   async updateInvested(id: number, production_points_invested: number): Promise<void> {
     await pool.execute(
       'UPDATE ship_build_queue SET production_points_invested = ? WHERE id = ?',
@@ -86,14 +118,31 @@ export const ShipBuildQueueRepo = {
     );
   },
 
+  async updateCreditsAllocated(id: number, credits_allocated: number): Promise<void> {
+    await pool.execute(
+      'UPDATE ship_build_queue SET credits_allocated = ? WHERE id = ?',
+      [credits_allocated, id],
+    );
+  },
+
+  /** Set credits_allocated for a queue item and immediately consume them as bonus PP. */
+  async applyCreditsToQueueItem(id: number, credits: number): Promise<number> {
+    // Returns the PP added from the credit conversion
+    const ppFromCredits = credits * 0.5; // CREDIT_TO_PP_RATIO
+    await pool.execute(
+      `UPDATE ship_build_queue
+       SET production_points_invested = production_points_invested + ?,
+           credits_allocated = credits_allocated + ?
+       WHERE id = ?`,
+      [ppFromCredits, credits, id],
+    );
+    return ppFromCredits;
+  },
+
   async deleteById(id: number): Promise<void> {
     await pool.execute('DELETE FROM ship_build_queue WHERE id = ?', [id]);
   },
 
-  /**
-   * Set positions for a list of queue item ids in order.
-   * Used after reorder or delete to compact positions.
-   */
   async setPositions(orderedIds: number[]): Promise<void> {
     for (let i = 0; i < orderedIds.length; i++) {
       await pool.execute(
@@ -115,19 +164,27 @@ export const ShipBuildQueueRepo = {
 
 function parseQueueItem(row: RowDataPacket): ShipBuildQueueItem {
   const r = row as unknown as Record<string, unknown>;
-  const design: ShipDesign = {
-    id: r['design_id'] as number,
-    name: r['design_name'] as string,
-    hull_size: r['hull_size'] as string,
-    components: typeof r['components'] === 'string' ? JSON.parse(r['components'] as string) : r['components'] as string[],
-    owner_id: Number(r['design_owner_id']),
-  };
+  const isCreditGen = r['is_credit_generator'] === 1 || r['is_credit_generator'] === true;
+
+  let design: ShipDesign | undefined;
+  if (!isCreditGen && r['design_name']) {
+    design = {
+      id: (r['design_id'] as number),
+      name: r['design_name'] as string,
+      hull_size: r['hull_size'] as string,
+      components: typeof r['components'] === 'string' ? JSON.parse(r['components'] as string) : (r['components'] as string[]),
+      owner_id: Number(r['design_owner_id']),
+    };
+  }
+
   return {
     id: r['id'] as number,
     planet_id: r['planet_id'] as number,
     design_id: r['design_id'] as number,
     production_points_invested: r['production_points_invested'] as number,
     position: r['position'] as number,
+    is_credit_generator: isCreditGen ? 1 : 0,
+    credits_allocated: r['credits_allocated'] as number ?? 0,
     design,
   };
 }

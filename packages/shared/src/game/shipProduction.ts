@@ -42,7 +42,7 @@ export function advanceBuildQueue(
 ): ProductionAdvanceResult {
   const checkCanComplete = canComplete ?? (() => true);
 
-  if (queue.length === 0 || shipResourceOutput <= 0) {
+  if (queue.length === 0) {
     return { updated: queue, completed: [], held: [] };
   }
 
@@ -54,16 +54,13 @@ export function advanceBuildQueue(
   let pointsLeft = shipResourceOutput;
 
   for (const item of sorted) {
-    if (pointsLeft <= 0) {
-      remaining.push(item);
-      continue;
-    }
-
     const design = item.design!;
     const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
 
-    // If the item already has enough PP invested, try completing without consuming more.
-    // This prevents a held ship from draining production points every subsequent turn.
+    // Check for already-complete items BEFORE the pointsLeft guard so that
+    // credit-bought ships further down the queue complete even when position 0
+    // consumes all available production points. Also prevents a held ship at
+    // cost from draining production points every subsequent turn.
     if (item.production_points_invested >= totalCost) {
       if (checkCanComplete({ ...item, production_points_invested: totalCost, total_cost: totalCost })) {
         // Ship can now complete — it already had enough PP

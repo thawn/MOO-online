@@ -1,7 +1,9 @@
 <script lang="ts">
-  import type { Tech, TechCategory, ApiResearchState } from '@mooo/shared';
+  import type { Tech, TechCategory, ApiResearchState, PlayerResearchAllocation } from '@mooo/shared';
+  import { TECH_CATEGORIES } from '@mooo/shared';
   import {
     applyResearchAllocationChange,
+    computeResearchAllocationMax,
     parseLockedCategories,
     serializeLockedCategories,
     transferResearchFocus,
@@ -39,16 +41,41 @@
     propulsion: 'Propulsion',
   };
 
-  let allocation: Record<TechCategory, number> = $state({ ...research.allocation });
-  let focus: TechCategory = $state(research.allocation.focus || 'industry');
-  let locked: Set<TechCategory> = $state(parseLockedCategories(research.allocation.lockedCategories));
+  /*
+   * State management pattern: nullable local + $derived fallback.
+   *
+   * `$derived` evaluates eagerly during render (before any $effect runs), so
+   * zero-initialized $state would break. By keeping local state null until the
+   * user edits, effectiveX always reads a valid value from the research prop.
+   * When the user edits, localX holds the edit and effectiveX prefers it.
+   * When the research prop identity changes (server update), the $effect below
+   * resets localX back to null so the derived picks up fresh server values.
+   *
+   * See docs/contributing.md for the canonical pattern.
+   */
+  let localAllocation: PlayerResearchAllocation | null = $state(null);
+  let localFocus: TechCategory | null = $state(null);
+  let localLocked: Set<TechCategory> | null = $state(null);
   let error = $state('');
 
-  /** Sync local state whenever the research prop updates (e.g. after gameStore.load). */
+  const effectiveAllocation = $derived(localAllocation ?? research.allocation);
+  const effectiveFocus = $derived(localFocus ?? (research.allocation.focus || 'industry'));
+  const effectiveLocked = $derived(localLocked ?? parseLockedCategories(research.allocation.lockedCategories));
+
+  /*
+   * Only reset locals when the research allocation reference changes (skip first
+   * run via prevResearchRef sentinel). The effect only depends on
+   * research.allocation, so a local edit (which doesn't change the prop) won't
+   * re-trigger it — in-progress edits are safe from being discarded.
+   */
+  let prevResearchRef: object | null = null;
   $effect(() => {
-    allocation = { ...research.allocation };
-    focus = research.allocation.focus || 'industry';
-    locked = parseLockedCategories(research.allocation.lockedCategories);
+    if (prevResearchRef !== null && research.allocation !== prevResearchRef) {
+      localAllocation = null;
+      localFocus = null;
+      localLocked = null;
+    }
+    prevResearchRef = research.allocation;
   });
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -58,9 +85,9 @@
     try {
       await api.storeResearch({
         currentPlayer,
-        allocation,
-        research_focus: focus,
-        locked_categories: serializeLockedCategories(locked),
+        allocation: { industry: effectiveAllocation.industry, research: effectiveAllocation.research, defense: effectiveAllocation.defense, planetology: effectiveAllocation.planetology, propulsion: effectiveAllocation.propulsion },
+        research_focus: effectiveFocus,
+        locked_categories: serializeLockedCategories(effectiveLocked),
       });
       await gameStore.load(currentPlayer);
     } catch (e) {
@@ -68,33 +95,48 @@
     }
   }
 
-  function handleAllocationChange(changedCat: TechCategory, newValue: number) {
-    allocation = applyResearchAllocationChange(allocation, changedCat, newValue, focus, locked);
+  function handleAllocationChange(changedCat: TechCategory, newValue: number, e: Event) {
+    const maxVal = allocationMax[changedCat];
+    if (newValue > maxVal) {
+      if (e.target) (e.target as HTMLInputElement).value = String(maxVal);
+      newValue = maxVal;
+    }
+    if (localAllocation === null) localAllocation = { ...effectiveAllocation };
+    localAllocation = applyResearchAllocationChange(localAllocation, changedCat, newValue, effectiveFocus, effectiveLocked);
     clearTimeout(debounceTimer!);
     debounceTimer = setTimeout(() => saveAllocation(), 200);
   }
 
   function handleFocusClick(newFocus: TechCategory) {
-    if (locked.has(newFocus)) {
-      locked = new Set(locked);
-      locked.delete(newFocus);
+    if (effectiveLocked.has(newFocus)) {
+      // First lock edit — lift into local state.
+      if (localLocked === null) localLocked = new Set(effectiveLocked);
+      localLocked = new Set(localLocked);
+      localLocked.delete(newFocus);
     }
-    allocation = transferResearchFocus(allocation, focus, newFocus);
-    focus = newFocus;
+    // First edit — lift into local state.
+    if (localAllocation === null) localAllocation = { ...effectiveAllocation };
+    localAllocation = transferResearchFocus(localAllocation, effectiveFocus, newFocus);
+    localFocus = newFocus;
     clearTimeout(debounceTimer!);
     debounceTimer = setTimeout(() => saveAllocation(), 200);
   }
 
   function handleLockClick(key: TechCategory) {
-    if (key === focus) return;
-    locked = new Set(locked);
-    if (locked.has(key)) {
-      locked.delete(key);
+    if (key === effectiveFocus) return;
+    // First lock edit — lift into local state.
+    if (localLocked === null) localLocked = new Set(effectiveLocked);
+    localLocked = new Set(localLocked);
+    if (localLocked.has(key)) {
+      localLocked.delete(key);
     } else {
-      locked.add(key);
+      localLocked.add(key);
     }
     saveAllocation();
   }
+
+  /** Maximum draggable value for each slider so the thumb can't overshoot the focus/locked budget. */
+  const allocationMax = $derived(computeResearchAllocationMax(effectiveAllocation, effectiveFocus, effectiveLocked));
 
   /** Compute the chance this tech completes next turn given live allocation + research output. */
   function nextTurnChance(cat: TechCategory): number {
@@ -102,9 +144,9 @@
     if (!tech) return 0;
     const currentProgress = research.progress[cat];
     const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
-    const allocationPct = allocation[cat];
+    const allocationPct = effectiveAllocation[cat] ?? 0;
     const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
-    return computeCompletionChance(projectedProgress, tech.cost, researchChance);
+    return computeCompletionChance(projectedProgress, tech.cost, researchChance ?? 0);
   }
 
   /** Format chance as a percentage string. */
@@ -139,60 +181,60 @@
 
     <fieldset class="allocation">
       <legend>Research Allocation</legend>
-      {#each ['industry', 'research', 'defense', 'planetology', 'propulsion'] as cat}
+      {#each TECH_CATEGORIES as cat}
         <div class="alloc-row" class:highlight={highlightCategory === cat}>
           <button
             class="focus-label"
-            class:is-focus={focus === cat}
+            class:is-focus={effectiveFocus === cat}
             onclick={() => handleFocusClick(cat)}
             title="Click to set as focus (absorbs remainder)"
-          >{CATEGORY_LABELS[cat]}{focus === cat ? '*' : ''}</button>
+          >{CATEGORY_LABELS[cat]}{effectiveFocus === cat ? '*' : ''}</button>
           <input
             type="range"
             min="0"
             max="100"
-            value={allocation[cat as keyof typeof allocation]}
-            oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value)); error = ''; }}
-            class:locked-track={locked.has(cat)}
+            value={effectiveAllocation[cat]}
+            oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value), e); error = ''; }}
+            class:locked-track={effectiveLocked.has(cat)}
           />
-          <span class="pct">{allocation[cat as keyof typeof allocation].toFixed(1)}%</span>
+          <span class="pct">{effectiveAllocation[cat].toFixed(1)}%</span>
           <button
             class="lock-btn"
-            class:is-locked={locked.has(cat)}
-            class:hidden={focus === cat}
+            class:is-locked={effectiveLocked.has(cat)}
+            class:hidden={effectiveFocus === cat}
             onclick={() => handleLockClick(cat)}
-            title={locked.has(cat) ? 'Unlock slider' : 'Lock slider'}
-            aria-label={locked.has(cat) ? `Unlock ${CATEGORY_LABELS[cat]}` : `Lock ${CATEGORY_LABELS[cat]}`}
-            aria-pressed={locked.has(cat)}
-          >{locked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
+            title={effectiveLocked.has(cat) ? 'Unlock slider' : 'Lock slider'}
+            aria-label={effectiveLocked.has(cat) ? `Unlock ${CATEGORY_LABELS[cat]}` : `Lock ${CATEGORY_LABELS[cat]}`}
+            aria-pressed={effectiveLocked.has(cat)}
+          >{effectiveLocked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
         </div>
       {/each}
     </fieldset>
 
     <div class="active-techs">
       <h3>Active Research</h3>
-      {#each ['industry', 'research', 'defense', 'planetology', 'propulsion'] as cat}
+      {#each TECH_CATEGORIES as cat}
         <div class="tech-row">
           <span class="cat-label">{CATEGORY_LABELS[cat]}</span>
           <div class="tech-info">
-            {#if research.currentTechs[cat as keyof typeof research.currentTechs]}
-              <span class="tech-name">{research.currentTechs[cat as keyof typeof research.currentTechs]!.name}</span>
+            {#if research.currentTechs[cat]}
+              <span class="tech-name">{research.currentTechs[cat]!.name}</span>
               <span class="tech-meta">
-                {formatChance(cat as TechCategory)}/turn — {research.progress[cat as keyof typeof research.progress].toFixed(1)}/{research.currentTechs[cat as keyof typeof research.currentTechs]!.cost}
+                {formatChance(cat)}/turn — {research.progress[cat].toFixed(1)}/{research.currentTechs[cat]!.cost}
               </span>
               <div class="progress-wrap">
                 <div
                   class="progress-bar"
                   style="width: {Math.min(
-                    (research.progress[cat as keyof typeof research.progress] / research.currentTechs[cat as keyof typeof research.currentTechs]!.cost) * 100,
+                    (research.progress[cat] / research.currentTechs[cat]!.cost) * 100,
                     100
                   ).toFixed(1)}%;"
                 ></div>
               </div>
-              <button class="select ongoing" onclick={() => onOpenTechTree(cat as TechCategory)}>Change</button>
+              <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Change</button>
             {:else}
               <span class="no-tech">No project selected</span>
-              <button class="select available" onclick={() => onOpenTechTree(cat as TechCategory)}>Select</button>
+              <button class="select available" onclick={() => onOpenTechTree(cat)}>Select</button>
             {/if}
           </div>
         </div>

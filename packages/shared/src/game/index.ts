@@ -19,3 +19,5 @@ export * from './fleet.js';
 export * from './shipGrouping.js';
 export * from './blockade.js';
 export * from './groundCombat.js';
+export * from './shipUpkeep.js';
+export * from './credits.js';

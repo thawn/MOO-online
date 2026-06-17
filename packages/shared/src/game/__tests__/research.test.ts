@@ -43,6 +43,7 @@ const basePlayer: Player = {
   max_ship_range: 0.1, empire_focus: 'shipResources',
   colonizable_env: ['terran'], terraform_level: 0, research_points: 0, colony_multiplier: 1, turn: 0, status: 'active', surrender_chance: 0.2, xeno_friendliness: 1.0,
   troop_factor: 0.5, troop_attack: 1.0, troop_regeneration: 0.1,
+  credits: 0, credits_per_gdp: 0.2,
 };
 
 describe('arePrerequisitesMet', () => {

@@ -700,4 +700,92 @@ describe('resolveLocationCombatWithDefense', () => {
     expect(defenseRemaining[5]).toBeGreaterThan(0);
     expect(defenseRemaining[5]).toBeLessThanOrEqual(5);
   });
+
+  it('PD ship never surrenders — always destroyed when unarmed', () => {
+    // A defense ship with very low defense value may have scaledAttack that
+    // rounds to 0, placing it in the unarmed-vs-armed surrender flow.
+    // Even so, it must be destroyed, never captured/surrendered.
+    const ships: any[] = [
+      makeShip(1, 1, 100, ['weapon_laser']),   // armed attacker
+      // Synthetic PD ship with 0 attack (treated as unarmed)
+      {
+        id: -5,
+        owner_id: 2,
+        name: '[PD] Terra',
+        design_id: 0,
+        hp: 1,
+        max_hp: 1,
+        location_type: 'star',
+        location_id: 1,
+        is_retreating: false,
+        is_blockading: false,
+        fleet_id: null,
+        dispatched_this_turn: 0,
+        dest_star_id: null,
+        origin_x: null,
+        origin_y: null,
+        transit_progress: 0,
+        design: undefined,
+        _defensePlanetId: 5,
+        _defenseScaledAttack: 0,
+        _defenseOriginalHp: 1,
+      },
+    ];
+
+    const alwaysSurrender = () => 0; // rng < chance → would surrender
+    const { survivors, battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, alwaysSurrender,
+    );
+
+    // PD ship must NOT appear in surrenderedShips
+    const surrenderNames = battles.flatMap((b) => b.surrenderedShips ?? []);
+    expect(surrenderNames.find((s) => s.shipName === '[PD] Terra')).toBeUndefined();
+
+    // PD ship must appear in destroyedUnarmedShips
+    const destroyedNames = battles.flatMap((b) => b.destroyedUnarmedShips ?? []);
+    expect(destroyedNames.find((s) => s.shipName === '[PD] Terra')).toBeDefined();
+
+    // No PD ship in survivors (destroyed)
+    const pdSurvivors = survivors.filter((s: any) => s.id < 0);
+    expect(pdSurvivors).toHaveLength(0);
+  });
+
+  it('PD ship with positive attack fights normally in combat', () => {
+    // A PD ship with sufficient attack should enter armed-vs-armed combat,
+    // not the surrender path.
+    const ships: any[] = [
+      makeShip(1, 1, 100, ['weapon_laser']),   // armed attacker
+      {
+        id: -5,
+        owner_id: 2,
+        name: '[PD] Terra',
+        design_id: 0,
+        hp: 500,
+        max_hp: 500,
+        location_type: 'star',
+        location_id: 1,
+        is_retreating: false,
+        is_blockading: false,
+        fleet_id: null,
+        dispatched_this_turn: 0,
+        dest_star_id: null,
+        origin_x: null,
+        origin_y: null,
+        transit_progress: 0,
+        design: undefined,
+        _defensePlanetId: 5,
+        _defenseScaledAttack: 6,
+        _defenseOriginalHp: 500,
+      },
+    ];
+
+    const { battles } = resolveLocationCombatDetailed(
+      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, deterministicRng,
+    );
+
+    // Must be armed-vs-armed combat (rounds logged, not surrender)
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+    expect(battles[0].surrenderedShips).toBeUndefined();
+  });
 });

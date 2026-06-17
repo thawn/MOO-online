@@ -94,6 +94,36 @@ function transferFocusGeneric<T extends string>(
   };
 }
 
+/**
+ * Compute the upper bound for each slider so the UI range input thumb can't
+ * overshoot the budget provided by the focus or locked sliders.
+ *
+ * For the focus slider: 100 - sum of locked non-focus sliders.
+ * For a non-focus slider: 100 - sum of all other non-focus sliders.
+ */
+function computeSliderMaxGeneric<T extends string>(
+  keys: readonly T[],
+  values: Record<T, number>,
+  focusKey: T,
+  lockedKeys: ReadonlySet<T>,
+): Record<T, number> {
+  const out = {} as Record<T, number>;
+  for (const key of keys) {
+    if (key === focusKey) {
+      const lockedSum = keys
+        .filter((k) => k !== focusKey && lockedKeys.has(k))
+        .reduce((s, k) => s + values[k], 0);
+      out[key] = 100 - lockedSum;
+    } else {
+      const fixedSum = keys
+        .filter((k) => k !== key && k !== focusKey)
+        .reduce((s, k) => s + values[k], 0);
+      out[key] = 100 - fixedSum;
+    }
+  }
+  return out;
+}
+
 // ================================================================
 // Planet resource sliders (unchanged public API)
 // ================================================================
@@ -239,6 +269,21 @@ export function applySliderChange(
   return applyChangeGeneric(sliders, SLIDER_KEYS, changedKey, newValue, focusKey, lockedKeys);
 }
 
+/**
+ * Compute the upper bound for each slider so the UI range input thumb can't
+ * overshoot the budget provided by the focus or locked sliders.
+ *
+ * For the focus slider: 100 - sum of locked non-focus sliders.
+ * For a non-focus slider: 100 - sum of all other non-focus sliders.
+ */
+export function computeSliderMax(
+  sliders: Sliders,
+  focusKey: SliderKey,
+  lockedKeys: ReadonlySet<SliderKey>,
+): Sliders {
+  return computeSliderMaxGeneric(SLIDER_KEYS, sliders, focusKey, lockedKeys);
+}
+
 // ================================================================
 // Research allocation sliders (reuses same logic)
 // ================================================================
@@ -305,4 +350,16 @@ export function applyResearchAllocationChange(
     lockedCats,
   );
   return { ...base, focus: allocation.focus, lockedCategories: allocation.lockedCategories };
+}
+
+/**
+ * Compute the upper bound for each research allocation slider so the UI range
+ * input thumb can't overshoot the budget provided by the focus or locked categories.
+ */
+export function computeResearchAllocationMax(
+  allocation: PlayerResearchAllocation,
+  focusCat: TechCategory,
+  lockedCats: ReadonlySet<TechCategory>,
+): Record<TechCategory, number> {
+  return computeSliderMaxGeneric(TECH_CATEGORIES, allocation, focusCat, lockedCats);
 }

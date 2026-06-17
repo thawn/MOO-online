@@ -192,6 +192,12 @@ function resolveSurrenderEncounter(
   const armedXeno = xenoFriendliness[armedOwnerId] ?? 1.0;
 
   for (const ship of unarmedFleet) {
+    // Planetary defense installations are automated — they can never
+    // surrender or be captured.  They are always destroyed.
+    if (ship.id < 0) {
+      destroyedUnarmed.push({ shipId: ship.id, shipName: ship.name });
+      continue;
+    }
     const baseChance = surrenderChances[ship.owner_id] ?? 0.2;
     const effectiveChance = Math.min(1, baseChance * armedXeno);
     if (rng() < effectiveChance) {

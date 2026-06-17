@@ -425,6 +425,63 @@
   /** Build queue for this star system (combined across all owned planets). */
   const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
 
+  /** Player credits (from the Player object passed in). */
+  const playerCredits = $derived(player?.credits ?? 0);
+
+  /** Whether this star already has a credit generator in the queue. */
+  const hasCreditGenerator = $derived(
+    starBuildQueue.some((item) => item.is_credit_generator),
+  );
+
+  /** State for buy credits — tracks which item is being bought. */
+  let buyerId = $state<number | null>(null);
+
+  /** Compute credits needed to buy out a queue item (complete it via credits). */
+  function creditsNeededForItem(item: ShipBuildQueueItem): number {
+    const totalPp = item.total_cost ?? (item.design
+      ? computeShipCost(item.design.hull_size, item.design.components, hullSizes, shipComponents)
+      : 0);
+    const creditsAlready = item.credits_allocated ?? 0;
+    const ppFromCredits = creditsAlready * 0.5;
+    const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
+    return Math.ceil(remaining / 0.5);
+  }
+
+  async function handleBuildCreditGenerator() {
+    loading = true;
+    error = '';
+    try {
+      await api.buildCreditGenerator({
+        currentPlayer,
+        star_id: starId,
+      });
+      await gameStore.load(currentPlayer);
+      onbuildcomplete?.();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleAllocateCredits(item: ShipBuildQueueItem) {
+    loading = true;
+    error = '';
+    buyerId = null;
+    try {
+      await api.allocateCredits({
+        currentPlayer,
+        queue_item_id: item.id,
+      });
+      await gameStore.load(currentPlayer);
+      onbuildcomplete?.();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
   /** Selected design object (for cost display). */
   const selectedDesign = $derived(
     selectedDesignId !== null ? designs.find(d => d.id === selectedDesignId) : undefined,
@@ -445,37 +502,38 @@
     }, 0),
   );
 
-  const starBuildQueueETA = $derived((): number[] => {
-    if (starBuildQueue.length === 0) return [];
-    if (starShipOutput <= 0) return starBuildQueue.map(() => Infinity);
+   const starBuildQueueETA = $derived((): number[] => {
+     if (starBuildQueue.length === 0) return [];
+     if (starShipOutput <= 0) return starBuildQueue.map(() => Infinity);
 
-    const totalShipOutput = starShipOutput;
+     const totalShipOutput = starShipOutput;
 
-    const etas: number[] = [];
-    let turn = 0;
-    let pointsLeft = 0; // spillover PP from completions within the current turn
-    for (const item of starBuildQueue) {
-      const design = item.design ?? designsById.get(item.design_id);
-      const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-      let remaining = Math.max(0, totalCost - item.production_points_invested);
-      // Apply any spillover from the previous item's completion first
-      remaining = Math.max(0, remaining - pointsLeft);
-      if (remaining === 0) {
-        // Completes within the same turn as the previous item; spillover carries on
-        pointsLeft = pointsLeft - (totalCost - item.production_points_invested);
-        etas.push(turn);
-      } else {
-        // Needs additional turns; advance turn counter
-        const additionalTurns = Math.ceil(remaining / totalShipOutput);
-        turn += additionalTurns;
-        // PP left after this item completes in its completing turn
-        const usedInFinalTurn = remaining % totalShipOutput || totalShipOutput;
-        pointsLeft = totalShipOutput - usedInFinalTurn;
-        etas.push(turn);
-      }
-    }
-    return etas;
-  });
+     const etas: number[] = [];
+     let turn = 0;
+     let pointsLeft = 0; // spillover PP from completions within the current turn
+     for (const item of starBuildQueue) {
+       const design = item.design ?? designsById.get(item.design_id);
+       const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
+       const ppFromCredits = (item.credits_allocated ?? 0) * 0.5;
+       let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
+       // Apply any spillover from the previous item's completion first
+       remaining = Math.max(0, remaining - pointsLeft);
+       if (remaining === 0) {
+         // Completes within the same turn as the previous item; spillover carries on
+         pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
+         etas.push(turn);
+       } else {
+         // Needs additional turns; advance turn counter
+         const additionalTurns = Math.ceil(remaining / totalShipOutput);
+         turn += additionalTurns;
+         // PP left after this item completes in its completing turn
+         const usedInFinalTurn = remaining % totalShipOutput || totalShipOutput;
+         pointsLeft = totalShipOutput - usedInFinalTurn;
+         etas.push(turn);
+       }
+     }
+     return etas;
+   });
 
 
 
@@ -722,7 +780,10 @@
         {#if warnShipWaste}
           <div class="production-warn">⚠ Excess ship production is being wasted this turn.</div>
         {/if}
-        <span class="production-label">Production</span>
+        <div class="production-header">
+          <span class="production-label">Production</span>
+          <span class="credits-display">Credits: {playerCredits.toFixed(1)}</span>
+        </div>
 
         {#if ownedStarPlanets.length > 1}
           <div class="build-row">
@@ -751,14 +812,25 @@
           </div>
         {/if}
 
-        <button
-          class="build-btn"
-          onclick={handleBuildShip}
-          disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
-          title="Add ship to build queue"
-        >
-          Queue Build
-        </button>
+          <button
+            class="build-btn"
+            onclick={handleBuildShip}
+            disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
+            title="Add ship to build queue"
+          >
+            Queue Build
+          </button>
+
+          {#if !hasCreditGenerator}
+            <button
+              class="build-gen-btn"
+              onclick={handleBuildCreditGenerator}
+              disabled={loading}
+              title="Add a credit generator — converts available PP into credits (2 PP = 1 credit/turn)"
+            >
+              Build Credit Generator
+            </button>
+          {/if}
 
         {#if starBuildQueue.length > 0}
           <div class="queue-list">
@@ -769,25 +841,46 @@
             {#each starBuildQueue as item, idx (item.id)}
               {@const qDesign = item.design ?? designsById.get(item.design_id)}
               {@const eta = starBuildQueueETA()[idx]}
+              {@const isGen = item.is_credit_generator}
               <div
                 class="queue-item"
-                class:drag-over={dragOverItemId === item.id}
-                class:dragging={draggedItemId === item.id}
-                draggable={true}
-                ondragstart={() => handleDragStart(item.id)}
-                ondragover={(e) => handleDragOver(e, item.id)}
-                ondragleave={handleDragLeave}
-                ondrop={() => handleDrop(item.id)}
-                ondragend={handleDragEnd}
+                class:drag-over={!isGen && dragOverItemId === item.id}
+                class:dragging={!isGen && draggedItemId === item.id}
+                class:generator={isGen}
+                draggable={!isGen}
+                ondragstart={() => !isGen && handleDragStart(item.id)}
+                ondragover={(e) => !isGen && handleDragOver(e, item.id)}
+                ondragleave={() => !isGen && handleDragLeave()}
+                ondrop={() => !isGen && handleDrop(item.id)}
+                ondragend={() => !isGen && handleDragEnd()}
                 role="listitem"
               >
-                <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
+                {#if !isGen}
+                  <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
+                {/if}
                 <span class="queue-pos">{idx + 1}.</span>
-                <span class="queue-name">{qDesign?.name ?? `Design #${item.design_id}`}</span>
-                <span class="queue-progress">
-                  {item.production_points_invested.toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
-                  · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
-                </span>
+                <span class="queue-name">{isGen ? 'Credit Generator' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
+                {#if isGen}
+                  <span class="queue-gen-info">Converts PP → credits (2:1)</span>
+                {:else}
+                  <span class="queue-progress">
+                    {(item.production_points_invested + ((item.credits_allocated ?? 0) * 0.5)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
+                    · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
+                  </span>
+                  {#if buyerId === item.id}
+                    <span class="buying-label">Buying...</span>
+                  {:else}
+                    {@const needed = creditsNeededForItem(item)}
+                    {#if needed > 0 && playerCredits >= needed}
+                      <button
+                        class="buy-btn"
+                        onclick={() => handleAllocateCredits(item)}
+                        disabled={loading}
+                        title={`Spend ${needed} credits to complete immediately`}
+                      >Buy ({needed})</button>
+                    {/if}
+                  {/if}
+                {/if}
                 <button
                   class="queue-delete-btn"
                   onclick={() => handleRemoveQueueItem(item.id)}
@@ -799,7 +892,7 @@
             {/each}
           </div>
         {:else}
-          <p class="queue-empty">No ships queued.</p>
+          <p class="queue-empty">No items queued.</p>
         {/if}
       </div>
     {/if}
@@ -1115,13 +1208,24 @@
     50% { background: rgba(210, 153, 34, 0.18); }
   }
 
+  .production-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 0.4rem;
+  }
+
   .production-label {
     font-size: 0.7rem;
     color: #6e7681;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    display: block;
-    margin-bottom: 0.4rem;
+  }
+
+  .credits-display {
+    font-size: 0.72rem;
+    color: #d29922;
+    white-space: nowrap;
   }
 
   .build-row {
@@ -1178,6 +1282,73 @@
   .build-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .build-gen-btn {
+    background: #1a2a1a;
+    border: 1px solid #d29922;
+    border-radius: 3px;
+    color: #d29922;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-gen-btn:hover:not(:disabled) {
+    background: #1e3620;
+  }
+
+  .build-gen-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .queue-item.generator {
+    background: rgba(210, 153, 34, 0.05);
+    cursor: default;
+  }
+
+  .queue-item.generator .queue-drag-handle {
+    display: none;
+  }
+
+  .queue-gen-info {
+    font-size: 0.68rem;
+    color: #d29922;
+    white-space: nowrap;
+  }
+
+  .buy-btn {
+    background: transparent;
+    border: 1px solid #d29922;
+    border-radius: 3px;
+    color: #d29922;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.65rem;
+    padding: 0.1rem 0.3rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .buy-btn:hover:not(:disabled) {
+    background: rgba(210, 153, 34, 0.1);
+  }
+
+  .buy-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .buying-label {
+    color: #d29922;
+    font-size: 0.65rem;
+    font-style: italic;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .queue-label {

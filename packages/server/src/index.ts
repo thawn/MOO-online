@@ -17,6 +17,8 @@ import { landColonistsRoute } from './routes/landColonists.js';
 import { deleteShipDesignRoute } from './routes/deleteShipDesign.js';
 import { storeResearchRoute } from './routes/storeResearch.js';
 import { seedTestGalaxyRoute } from './routes/seedTestGalaxy.js';
+import { buildCreditGeneratorRoute } from './routes/buildCreditGenerator.js';
+import { allocateCreditsRoute } from './routes/allocateCredits.js';
 import { exportGameRoute } from './routes/exportGame.js';
 import { combineShipsRoute } from './routes/combineShips.js';
 import { disbandFleetRoute } from './routes/disbandFleet.js';
@@ -28,6 +30,7 @@ import { clearBattlesRoute } from './routes/clearBattles.js';
 import { toggleBlockadeRoute } from './routes/toggleBlockade.js';
 import { landTroopsRoute } from './routes/landTroops.js';
 import { mergeFleetsRoute } from './routes/mergeFleets.js';
+import { scrapShipRoute } from './routes/scrapShip.js';
 
 const app = Fastify({ logger: true });
 
@@ -49,6 +52,8 @@ await app.register(cancelDispatchedShipRoute);
 await app.register(landColonistsRoute);
 await app.register(deleteShipDesignRoute);
 await app.register(storeResearchRoute);
+await app.register(buildCreditGeneratorRoute);
+await app.register(allocateCreditsRoute);
 await app.register(seedTestGalaxyRoute);
 await app.register(exportGameRoute);
 await app.register(combineShipsRoute);
@@ -61,6 +66,7 @@ await app.register(clearBattlesRoute);
 await app.register(toggleBlockadeRoute);
 await app.register(landTroopsRoute);
 await app.register(mergeFleetsRoute);
+await app.register(scrapShipRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

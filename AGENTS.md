@@ -397,3 +397,5 @@ Three GitHub Actions workflows, all triggered on `push` to `main`/`master` and o
 | `test.yml` | `npm ci` → `npm run build` → Vitest for shared, ai, server, client                                 |
 | `e2e.yml`  | `npm ci` → Playwright browser install → `npm run build` → `npm run e2e` (4 workers, 1 retry)       |
 | `docs.yml` | `npm ci` → `uv sync --directory docs` → `npm run docs:api` → Sphinx with `-W` (warnings as errors) |
+
+See [docs/contributing.md](docs/contributing.md) for the Svelte state management pattern.
