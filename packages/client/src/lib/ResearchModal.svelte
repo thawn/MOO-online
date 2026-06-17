@@ -40,7 +40,18 @@
     propulsion: 'Propulsion',
   };
 
-  /** Local edits — `null` means "use server values". */
+  /*
+   * State management pattern: nullable local + $derived fallback.
+   *
+   * `$derived` evaluates eagerly during render (before any $effect runs), so
+   * zero-initialized $state would break. By keeping local state null until the
+   * user edits, effectiveX always reads a valid value from the research prop.
+   * When the user edits, localX holds the edit and effectiveX prefers it.
+   * When the research prop identity changes (server update), the $effect below
+   * resets localX back to null so the derived picks up fresh server values.
+   *
+   * See docs/contributing.md for the canonical pattern.
+   */
   let localAllocation: PlayerResearchAllocation | null = $state(null);
   let localFocus: TechCategory | null = $state(null);
   let localLocked: Set<TechCategory> | null = $state(null);
@@ -50,7 +61,12 @@
   const effectiveFocus = $derived(localFocus ?? (research.allocation.focus || 'industry'));
   const effectiveLocked = $derived(localLocked ?? parseLockedCategories(research.allocation.lockedCategories));
 
-  /** Previous research prop identity — used to detect external updates (e.g. after next turn). */
+  /*
+   * Only reset locals when the research allocation reference changes (skip first
+   * run via prevResearchRef sentinel). The effect only depends on
+   * research.allocation, so a local edit (which doesn't change the prop) won't
+   * re-trigger it — in-progress edits are safe from being discarded.
+   */
   let prevResearchRef: object | null = null;
   $effect(() => {
     if (prevResearchRef !== null && research.allocation !== prevResearchRef) {
@@ -79,6 +95,7 @@
   }
 
   function handleAllocationChange(changedCat: TechCategory, newValue: number) {
+    // First edit — lift server values into local state so we own mutations.
     if (localAllocation === null) localAllocation = { ...effectiveAllocation };
     localAllocation = applyResearchAllocationChange(localAllocation, changedCat, newValue, effectiveFocus, effectiveLocked);
     clearTimeout(debounceTimer!);
@@ -87,10 +104,12 @@
 
   function handleFocusClick(newFocus: TechCategory) {
     if (effectiveLocked.has(newFocus)) {
+      // First lock edit — lift into local state.
       if (localLocked === null) localLocked = new Set(effectiveLocked);
       localLocked = new Set(localLocked);
       localLocked.delete(newFocus);
     }
+    // First edit — lift into local state.
     if (localAllocation === null) localAllocation = { ...effectiveAllocation };
     localAllocation = transferResearchFocus(localAllocation, effectiveFocus, newFocus);
     localFocus = newFocus;
@@ -100,6 +119,7 @@
 
   function handleLockClick(key: TechCategory) {
     if (key === effectiveFocus) return;
+    // First lock edit — lift into local state.
     if (localLocked === null) localLocked = new Set(effectiveLocked);
     localLocked = new Set(localLocked);
     if (localLocked.has(key)) {

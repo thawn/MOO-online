@@ -87,7 +87,19 @@ import type { SliderKey } from '@mooo/shared';
         : 'industryResources';
   }
 
-  /** Local edits — `null` means "use server values". */
+  /*
+   * State management pattern: nullable local + $derived fallback.
+   *
+   * `$derived` evaluates eagerly during render (before any $effect runs), so
+   * zero-initialized $state would trigger ensureSliderSum crashes. By keeping
+   * local state null until the user edits, effectiveX always reads a valid
+   * value from the planet prop. After the user edits, localX holds the edit
+   * and effectiveX prefers it. When the planet or turn changes (external
+   * update), the $effect below resets localX back to null so the derived
+   * picks up the fresh server values.
+   *
+   * See docs/contributing.md for the canonical pattern.
+   */
   let localSliders: Record<SliderKey, number> | null = $state(null);
   let localFocus: SliderKey | null = $state(null);
   let localLocked: Set<SliderKey> | null = $state(null);
@@ -99,7 +111,12 @@ import type { SliderKey } from '@mooo/shared';
     return queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
   })());
 
-  /** Detect planet/turn changes and discard stale local edits. */
+  /*
+   * Only reset locals when the planet or turn actually changed (skip first
+   * run via prevPlanetId sentinel). This prevents the effect from undoing
+   * an in-progress edit — the effect only depends on planet.id and $turn,
+   * not on localSliders, so a slider change won't re-trigger it.
+   */
   let prevPlanetId = $state(0);
   let prevTurn = $state(0);
   $effect(() => {
@@ -187,6 +204,7 @@ import type { SliderKey } from '@mooo/shared';
   function handleSliderChange(key: SliderKey, rawValue: number) {
     const valueError = validateSliderValue(key, rawValue);
     if (valueError) return;
+    // First edit — lift server values into local state so we own mutations.
     if (localSliders === null) localSliders = { ...effectiveSliders };
     localSliders = applySliderChange(localSliders, key, rawValue, effectiveFocus, effectiveLocked);
     try {
@@ -210,6 +228,7 @@ import type { SliderKey } from '@mooo/shared';
    */
   function handleFocusClick(key: SliderKey) {
     if (effectiveLocked.has(key)) {
+      // First lock edit — lift into local state.
       if (localLocked === null) localLocked = new Set(effectiveLocked);
       localLocked = new Set(localLocked);
       localLocked.delete(key);
@@ -223,6 +242,7 @@ import type { SliderKey } from '@mooo/shared';
       techBonuses,
       planet.pollution > 0.001 ? 0.1 : 0,
     );
+    // First edit — lift into local state.
     if (localSliders === null) localSliders = { ...effectiveSliders };
     localSliders = transferFocusWithMinEco(localSliders, effectiveFocus, key, minEco);
     localFocus = key;
@@ -241,6 +261,7 @@ import type { SliderKey } from '@mooo/shared';
    */
   function handleLockClick(key: SliderKey) {
     if (key === effectiveFocus) return;
+    // First lock edit — lift into local state.
     if (localLocked === null) localLocked = new Set(effectiveLocked);
     localLocked = new Set(localLocked);
     if (localLocked.has(key)) {
