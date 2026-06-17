@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Tech, TechCategory, ApiResearchState } from '@mooo/shared';
+  import type { Tech, TechCategory, ApiResearchState, PlayerResearchAllocation } from '@mooo/shared';
   import { TECH_CATEGORIES } from '@mooo/shared';
   import {
     applyResearchAllocationChange,
@@ -40,32 +40,25 @@
     propulsion: 'Propulsion',
   };
 
-  const syncResearchState = () => {
-    allocation = {
-      industry: research.allocation.industry,
-      research: research.allocation.research,
-      defense: research.allocation.defense,
-      planetology: research.allocation.planetology,
-      propulsion: research.allocation.propulsion,
-    };
-    focus = research.allocation.focus || 'industry';
-    locked = parseLockedCategories(research.allocation.lockedCategories);
-  };
-
-  let allocation: Record<TechCategory, number> = $state({
-    industry: 0,
-    research: 0,
-    defense: 0,
-    planetology: 0,
-    propulsion: 0,
-  });
-  let focus: TechCategory = $state('industry');
-  let locked: Set<TechCategory> = $state(new Set());
+  /** Local edits — `null` means "use server values". */
+  let localAllocation: PlayerResearchAllocation | null = $state(null);
+  let localFocus: TechCategory | null = $state(null);
+  let localLocked: Set<TechCategory> | null = $state(null);
   let error = $state('');
 
-  /** Sync local state whenever the research prop updates (e.g. after gameStore.load). */
+  const effectiveAllocation = $derived(localAllocation ?? research.allocation);
+  const effectiveFocus = $derived(localFocus ?? (research.allocation.focus || 'industry'));
+  const effectiveLocked = $derived(localLocked ?? parseLockedCategories(research.allocation.lockedCategories));
+
+  /** Previous research prop identity — used to detect external updates (e.g. after next turn). */
+  let prevResearchRef: object | null = null;
   $effect(() => {
-    syncResearchState();
+    if (prevResearchRef !== null && research.allocation !== prevResearchRef) {
+      localAllocation = null;
+      localFocus = null;
+      localLocked = null;
+    }
+    prevResearchRef = research.allocation;
   });
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,9 +68,9 @@
     try {
       await api.storeResearch({
         currentPlayer,
-        allocation,
-        research_focus: focus,
-        locked_categories: serializeLockedCategories(locked),
+        allocation: { industry: effectiveAllocation.industry, research: effectiveAllocation.research, defense: effectiveAllocation.defense, planetology: effectiveAllocation.planetology, propulsion: effectiveAllocation.propulsion },
+        research_focus: effectiveFocus,
+        locked_categories: serializeLockedCategories(effectiveLocked),
       });
       await gameStore.load(currentPlayer);
     } catch (e) {
@@ -86,31 +79,33 @@
   }
 
   function handleAllocationChange(changedCat: TechCategory, newValue: number) {
-    const allocWithMeta = { ...allocation, focus, lockedCategories: serializeLockedCategories(locked) };
-    allocation = applyResearchAllocationChange(allocWithMeta, changedCat, newValue, focus, locked);
+    if (localAllocation === null) localAllocation = { ...effectiveAllocation };
+    localAllocation = applyResearchAllocationChange(localAllocation, changedCat, newValue, effectiveFocus, effectiveLocked);
     clearTimeout(debounceTimer!);
     debounceTimer = setTimeout(() => saveAllocation(), 200);
   }
 
   function handleFocusClick(newFocus: TechCategory) {
-    if (locked.has(newFocus)) {
-      locked = new Set(locked);
-      locked.delete(newFocus);
+    if (effectiveLocked.has(newFocus)) {
+      if (localLocked === null) localLocked = new Set(effectiveLocked);
+      localLocked = new Set(localLocked);
+      localLocked.delete(newFocus);
     }
-    const allocWithMeta = { ...allocation, focus, lockedCategories: serializeLockedCategories(locked) };
-    allocation = transferResearchFocus(allocWithMeta, focus, newFocus);
-    focus = newFocus;
+    if (localAllocation === null) localAllocation = { ...effectiveAllocation };
+    localAllocation = transferResearchFocus(localAllocation, effectiveFocus, newFocus);
+    localFocus = newFocus;
     clearTimeout(debounceTimer!);
     debounceTimer = setTimeout(() => saveAllocation(), 200);
   }
 
   function handleLockClick(key: TechCategory) {
-    if (key === focus) return;
-    locked = new Set(locked);
-    if (locked.has(key)) {
-      locked.delete(key);
+    if (key === effectiveFocus) return;
+    if (localLocked === null) localLocked = new Set(effectiveLocked);
+    localLocked = new Set(localLocked);
+    if (localLocked.has(key)) {
+      localLocked.delete(key);
     } else {
-      locked.add(key);
+      localLocked.add(key);
     }
     saveAllocation();
   }
@@ -121,7 +116,7 @@
     if (!tech) return 0;
     const currentProgress = research.progress[cat];
     const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
-    const allocationPct = allocation[cat] ?? 0;
+    const allocationPct = effectiveAllocation[cat] ?? 0;
     const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
     return computeCompletionChance(projectedProgress, tech.cost, researchChance ?? 0);
   }
@@ -162,28 +157,28 @@
         <div class="alloc-row" class:highlight={highlightCategory === cat}>
           <button
             class="focus-label"
-            class:is-focus={focus === cat}
+            class:is-focus={effectiveFocus === cat}
             onclick={() => handleFocusClick(cat)}
             title="Click to set as focus (absorbs remainder)"
-          >{CATEGORY_LABELS[cat]}{focus === cat ? '*' : ''}</button>
+          >{CATEGORY_LABELS[cat]}{effectiveFocus === cat ? '*' : ''}</button>
           <input
             type="range"
             min="0"
             max="100"
-            value={allocation[cat]}
+            value={effectiveAllocation[cat]}
             oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value)); error = ''; }}
-            class:locked-track={locked.has(cat)}
+            class:locked-track={effectiveLocked.has(cat)}
           />
-          <span class="pct">{allocation[cat].toFixed(1)}%</span>
+          <span class="pct">{effectiveAllocation[cat].toFixed(1)}%</span>
           <button
             class="lock-btn"
-            class:is-locked={locked.has(cat)}
-            class:hidden={focus === cat}
+            class:is-locked={effectiveLocked.has(cat)}
+            class:hidden={effectiveFocus === cat}
             onclick={() => handleLockClick(cat)}
-            title={locked.has(cat) ? 'Unlock slider' : 'Lock slider'}
-            aria-label={locked.has(cat) ? `Unlock ${CATEGORY_LABELS[cat]}` : `Lock ${CATEGORY_LABELS[cat]}`}
-            aria-pressed={locked.has(cat)}
-          >{locked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
+            title={effectiveLocked.has(cat) ? 'Unlock slider' : 'Lock slider'}
+            aria-label={effectiveLocked.has(cat) ? `Unlock ${CATEGORY_LABELS[cat]}` : `Lock ${CATEGORY_LABELS[cat]}`}
+            aria-pressed={effectiveLocked.has(cat)}
+          >{effectiveLocked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
         </div>
       {/each}
     </fieldset>

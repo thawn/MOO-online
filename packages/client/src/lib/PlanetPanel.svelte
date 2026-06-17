@@ -87,45 +87,36 @@ import type { SliderKey } from '@mooo/shared';
         : 'industryResources';
   }
 
-  const getSliders = () => sliderStateFromPlanet(planet);
-  const getFocus = () => focusFromPlanet(planet);
-  const getLocked = () => {
+  /** Local edits — `null` means "use server values". */
+  let localSliders: Record<SliderKey, number> | null = $state(null);
+  let localFocus: SliderKey | null = $state(null);
+  let localLocked: Set<SliderKey> | null = $state(null);
+
+  const effectiveSliders = $derived(localSliders ?? sliderStateFromPlanet(planet));
+  const effectiveFocus = $derived(localFocus ?? focusFromPlanet(planet));
+  const effectiveLocked = $derived(localLocked ?? (() => {
     const queuedLocked = getPendingInput().planets?.[planet.id.toString()]?.lockedSliders;
     return queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
-  };
+  })());
 
-  let sliders: Record<SliderKey, number> = $state(getSliders());
-  let focus: SliderKey = $state(getFocus());
-  let locked: Set<SliderKey> = $state(getLocked());
-
-  let lastPlanetId = $state(0);
-  let lastTurn = $state(0);
-
-  // Sync local controls from the planet prop when switching to a different planet.
-  // Also re-sync after a turn change when there's no pending input — this picks up
-  // server-side slider changes (e.g. auto-shift from industry to empire_focus).
+  /** Detect planet/turn changes and discard stale local edits. */
+  let prevPlanetId = $state(0);
+  let prevTurn = $state(0);
   $effect(() => {
     const currentPlanetId = planet.id;
     const currentTurn = $turn;
-    const hasPending = !!getPendingInput().planets?.[currentPlanetId.toString()];
-
-    if (currentPlanetId !== lastPlanetId) {
-      sliders = getSliders();
-      focus = getFocus();
-      locked = getLocked();
-      lastPlanetId = currentPlanetId;
-      lastTurn = currentTurn;
-    } else if (currentTurn !== lastTurn && !hasPending) {
-      lastTurn = currentTurn;
-      sliders = getSliders();
-      focus = getFocus();
-      locked = parseLockedSliders(planet.lockedSliders);
+    if (prevPlanetId !== 0 && (currentPlanetId !== prevPlanetId || currentTurn !== prevTurn)) {
+      localSliders = null;
+      localFocus = null;
+      localLocked = null;
     }
+    prevPlanetId = currentPlanetId;
+    prevTurn = currentTurn;
   });
 
   // Projected stats using the shared pure function — same logic as the server
   const projectedStats = $derived(calculatePlanetStats(
-    { ...planet, ...sliders },
+    { ...planet, ...effectiveSliders },
     player,
     planetSpecials,
     techBonuses,
@@ -156,7 +147,7 @@ import type { SliderKey } from '@mooo/shared';
   const tfRemainingTurns = $derived(
     isTerraforming
       ? estimateTerraformingTurns(
-          { ...planet, ...sliders },
+          { ...planet, ...effectiveSliders },
           player,
           planetSpecials,
           popFactors,
@@ -168,7 +159,7 @@ import type { SliderKey } from '@mooo/shared';
 
   // Estimated planet state after one turn given current slider positions
   const nextTurnResult = $derived(
-    applyTurnToPlanet({ ...planet, ...sliders }, player, planetSpecials, techBonuses, tfParams),
+    applyTurnToPlanet({ ...planet, ...effectiveSliders }, player, planetSpecials, techBonuses, tfParams),
   );
   const nextTurnPlanet = $derived(nextTurnResult.planet);
   const nextTurnTerraformingGdp = $derived(nextTurnResult.terraformingGdp);
@@ -196,19 +187,19 @@ import type { SliderKey } from '@mooo/shared';
   function handleSliderChange(key: SliderKey, rawValue: number) {
     const valueError = validateSliderValue(key, rawValue);
     if (valueError) return;
-    sliders = applySliderChange(sliders, key, rawValue, focus, locked);
+    if (localSliders === null) localSliders = { ...effectiveSliders };
+    localSliders = applySliderChange(localSliders, key, rawValue, effectiveFocus, effectiveLocked);
     try {
-      ensureSliderSum(sliders);
+      ensureSliderSum(localSliders);
     } catch {
       return;
     }
 
-    // Queue all slider values — normalization may have changed any of them
     for (const k of SLIDER_KEYS) {
-      queuePlanetUpdate(planet.id, k, sliders[k]);
+      queuePlanetUpdate(planet.id, k, localSliders[k]);
     }
-    queuePlanetUpdate(planet.id, 'focus', focus);
-    onsliderchange?.(planet.id, { ...sliders });
+    queuePlanetUpdate(planet.id, 'focus', effectiveFocus);
+    onsliderchange?.(planet.id, { ...localSliders });
   }
 
   /**
@@ -218,11 +209,11 @@ import type { SliderKey } from '@mooo/shared';
    * @returns {void}.
    */
   function handleFocusClick(key: SliderKey) {
-    // If the new focus key was locked, clear the lock (focus can't be locked)
-    if (locked.has(key)) {
-      locked = new Set(locked);
-      locked.delete(key);
-      queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
+    if (effectiveLocked.has(key)) {
+      if (localLocked === null) localLocked = new Set(effectiveLocked);
+      localLocked = new Set(localLocked);
+      localLocked.delete(key);
+      queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(localLocked));
     }
     const minEco = getMinEcoPct(
       planet.max_pop,
@@ -232,13 +223,14 @@ import type { SliderKey } from '@mooo/shared';
       techBonuses,
       planet.pollution > 0.001 ? 0.1 : 0,
     );
-    sliders = transferFocusWithMinEco(sliders, focus, key, minEco);
-    focus = key;
+    if (localSliders === null) localSliders = { ...effectiveSliders };
+    localSliders = transferFocusWithMinEco(localSliders, effectiveFocus, key, minEco);
+    localFocus = key;
     for (const k of SLIDER_KEYS) {
-      queuePlanetUpdate(planet.id, k, sliders[k]);
+      queuePlanetUpdate(planet.id, k, localSliders[k]);
     }
-    queuePlanetUpdate(planet.id, 'focus', focus);
-    onsliderchange?.(planet.id, { ...sliders });
+    queuePlanetUpdate(planet.id, 'focus', key);
+    onsliderchange?.(planet.id, { ...localSliders });
   }
 
   /**
@@ -248,15 +240,15 @@ import type { SliderKey } from '@mooo/shared';
    * @returns {void}.
    */
   function handleLockClick(key: SliderKey) {
-    // Focus slider must not be lockable
-    if (key === focus) return;
-    locked = new Set(locked);
-    if (locked.has(key)) {
-      locked.delete(key);
+    if (key === effectiveFocus) return;
+    if (localLocked === null) localLocked = new Set(effectiveLocked);
+    localLocked = new Set(localLocked);
+    if (localLocked.has(key)) {
+      localLocked.delete(key);
     } else {
-      locked.add(key);
+      localLocked.add(key);
     }
-    const serialized = serializeLockedSliders(locked);
+    const serialized = serializeLockedSliders(localLocked);
     if (validateLockedSliders(serialized) === null) {
       queuePlanetUpdate(planet.id, 'lockedSliders', serialized);
     }
@@ -313,13 +305,13 @@ import type { SliderKey } from '@mooo/shared';
 
   <div class="sliders">
     {#each SLIDER_KEYS as key}
-      <div class="slider-row" class:is-locked={locked.has(key)} class:highlight={highlightSlider === key}>
+      <div class="slider-row" class:is-locked={effectiveLocked.has(key)} class:highlight={highlightSlider === key}>
         <button
           class="focus-label"
-          class:is-focus={focus === key}
+          class:is-focus={effectiveFocus === key}
           onclick={() => handleFocusClick(key)}
           title="Click to set as focus (absorbs remainder)"
-        >{SLIDER_LABELS[key]}{focus === key ? '*' : ''}</button>
+        >{SLIDER_LABELS[key]}{effectiveFocus === key ? '*' : ''}</button>
         <input
           id="slider-{planet.id}-{key}"
           type="range"
@@ -327,25 +319,25 @@ import type { SliderKey } from '@mooo/shared';
           max="100"
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
-          value={sliders[key]}
+          value={effectiveSliders[key]}
           oninput={(e) => handleSliderChange(key, Number((e.currentTarget as HTMLInputElement).value))}
-          class:locked-track={locked.has(key)}
+          class:locked-track={effectiveLocked.has(key)}
         />
-        <span class="slider-value">{sliders[key].toFixed(1)}%</span>
+        <span class="slider-value">{effectiveSliders[key].toFixed(1)}%</span>
         <button
           class="lock-btn"
-          class:is-locked={locked.has(key)}
-          class:hidden={focus === key}
+          class:is-locked={effectiveLocked.has(key)}
+          class:hidden={effectiveFocus === key}
           onclick={() => handleLockClick(key)}
-          title={locked.has(key) ? 'Unlock slider' : 'Lock slider'}
-          aria-label={locked.has(key) ? `Unlock ${SLIDER_LABELS[key]}` : `Lock ${SLIDER_LABELS[key]}`}
-          aria-pressed={locked.has(key)}
-        >{locked.has(key) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
+          title={effectiveLocked.has(key) ? 'Unlock slider' : 'Lock slider'}
+          aria-label={effectiveLocked.has(key) ? `Unlock ${SLIDER_LABELS[key]}` : `Lock ${SLIDER_LABELS[key]}`}
+          aria-pressed={effectiveLocked.has(key)}
+        >{effectiveLocked.has(key) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
       </div>
     {/each}
   </div>
 
-  {#if sliders.ecoResources < minEcoPct}
+  {#if effectiveSliders.ecoResources < minEcoPct}
     <p class="pollution-warning">
       Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
       <button class="fix-eco-btn" onclick={() => handleSliderChange('ecoResources', minEcoPct)}>
