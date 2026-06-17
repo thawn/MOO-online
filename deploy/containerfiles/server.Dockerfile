@@ -1,10 +1,10 @@
 # ------------------------------------------------------------
 # Stage 1 — Build the full workspace
 # ------------------------------------------------------------
-FROM docker.io/library/node:24-alpine AS build
+FROM docker.io/library/node:24-bookworm AS build
 
 # Build tools needed for native modules (better-sqlite3, sharp)
-RUN apk add --no-cache python3 g++ make
+RUN apt-get update && apt-get install -y --no-install-recommends python3 g++ make && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
 
@@ -14,8 +14,7 @@ COPY packages/ai/package.json ./packages/ai/
 COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
 
-# Force native modules to compile from source (Alpine uses musl, not glibc)
-RUN npm ci --build-from-source
+RUN npm ci
 
 COPY . .
 
@@ -28,13 +27,13 @@ RUN npm run build -w packages/server
 # ------------------------------------------------------------
 # Stage 2 — Runtime
 # ------------------------------------------------------------
-FROM docker.io/library/node:24-alpine
+FROM docker.io/library/node:24-bookworm-slim
 
 LABEL org.opencontainers.image.source="https://github.com/thawn/MOO-online"
 
 # shared-mime-info needed by sharp at runtime
-RUN apk add --no-cache shared-mime-info && \
-    addgroup -S app && adduser -S app -G app
+RUN apt-get update && apt-get install -y --no-install-recommends shared-mime-info && rm -rf /var/lib/apt/lists/* && \
+    groupadd -r app && useradd -r -g app -d /app app
 
 WORKDIR /app
 
