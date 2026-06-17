@@ -154,7 +154,7 @@ describe('computeCreditGeneration', () => {
       environment: 'terran',
       industry: 50,
     });
-    const pl = player({ credits_per_gdp: 0.5 });
+    const pl = player({ credits_per_gdp: 0.2 });
     // No tech bonuses → creditBonus = 1
     const credits = computeCreditGeneration(p, pl, DEFAULT_PLANET_SPECIALS, {});
     // GDP > 0 for a medium terran planet at 5 pop
@@ -168,8 +168,8 @@ describe('computeCreditGeneration', () => {
       environment: 'terran',
       industry: 50,
     });
-    const pl1 = player({ credits_per_gdp: 0.5 });
-    const pl2 = player({ credits_per_gdp: 1.0 });
+    const pl1 = player({ credits_per_gdp: 0.2 });
+    const pl2 = player({ credits_per_gdp: 0.4 });
     const c1 = computeCreditGeneration(p, pl1, DEFAULT_PLANET_SPECIALS, {});
     const c2 = computeCreditGeneration(p, pl2, DEFAULT_PLANET_SPECIALS, {});
     expect(c2).toBeCloseTo(c1 * 2);
@@ -182,7 +182,7 @@ describe('computeCreditGeneration', () => {
       environment: 'terran',
       industry: 50,
     });
-    const pl = player({ credits_per_gdp: 0.5 });
+    const pl = player({ credits_per_gdp: 0.2 });
     const base = computeCreditGeneration(p, pl, DEFAULT_PLANET_SPECIALS, {});
     const withBonus = computeCreditGeneration(p, pl, DEFAULT_PLANET_SPECIALS, { credits_per_gdp: 2 });
     expect(withBonus).toBeCloseTo(base * 2);
@@ -190,7 +190,7 @@ describe('computeCreditGeneration', () => {
 
   it('returns 0 for planet with 0 population', () => {
     const p = planet({ population: 0 });
-    const pl = player({ credits_per_gdp: 0.5 });
+    const pl = player({ credits_per_gdp: 0.2 });
     const credits = computeCreditGeneration(p, pl, DEFAULT_PLANET_SPECIALS, {});
     expect(credits).toBe(0);
   });
@@ -204,8 +204,8 @@ describe('computeCreditGeneration', () => {
       industry: 50,
       environment: 'terran',
     });
-    const human = player({ species: 'Human', gdp: 1, credits_per_gdp: 0.5 });
-    const deneb = player({ species: 'Deneb', gdp: 1.2, credits_per_gdp: 0.5 });
+    const human = player({ species: 'Human', gdp: 1, credits_per_gdp: 0.2 });
+    const deneb = player({ species: 'Deneb', gdp: 1.2, credits_per_gdp: 0.2 });
     const humanCred = computeCreditGeneration(p, human, DEFAULT_PLANET_SPECIALS, {});
     const denebCred = computeCreditGeneration(p, deneb, DEFAULT_PLANET_SPECIALS, {});
     // Deneb's species bonus is already in current_gdp, not applied again
@@ -231,14 +231,14 @@ describe('computeTotalCreditGeneration', () => {
       environment: 'terran',
       industry: 50,
     });
-    const pl = player({ credits_per_gdp: 0.5 });
+    const pl = player({ credits_per_gdp: 0.2 });
     const total = computeTotalCreditGeneration([p1, p2], pl, DEFAULT_PLANET_SPECIALS, {});
     const single = computeCreditGeneration(p1, pl, DEFAULT_PLANET_SPECIALS, {});
     expect(total).toBeCloseTo(single * 2);
   });
 
   it('returns 0 for empty planet list', () => {
-    const pl = player({ credits_per_gdp: 0.5 });
+    const pl = player({ credits_per_gdp: 0.2 });
     const total = computeTotalCreditGeneration([], pl, DEFAULT_PLANET_SPECIALS, {});
     expect(total).toBe(0);
   });
@@ -328,7 +328,7 @@ describe('computeTotalUpkeep', () => {
 // ── computeAutoCreditGeneratorStars ──────────────────────────────────────
 
 describe('computeAutoCreditGeneratorStars', () => {
-  const pl = player({ credits_per_gdp: 0.5 });
+  const pl = player({ credits_per_gdp: 0.2 });
 
   it('returns empty array when shortfall is 0', () => {
     const result = computeAutoCreditGeneratorStars(0, new Map(), pl);

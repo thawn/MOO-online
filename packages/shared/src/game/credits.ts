@@ -15,7 +15,7 @@ export function computeCreditGeneration(
   techBonuses?: Record<string, number>,
 ): number {
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
-  const creditRate = player.credits_per_gdp ?? 0.5;
+  const creditRate = player.credits_per_gdp ?? 0.2;
   const creditBonus = techBonuses?.['credits_per_gdp'] ?? 1;
   return stats.current_gdp * creditRate * creditBonus;
 }

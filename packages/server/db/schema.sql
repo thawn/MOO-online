@@ -32,11 +32,11 @@ CREATE TABLE IF NOT EXISTS species (
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
   ftl_speed DOUBLE NOT NULL DEFAULT 0.0125,
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
-  colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
-  surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
-  xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
-  credits_per_gdp DOUBLE NOT NULL DEFAULT 0.5,
-  credits DOUBLE NOT NULL DEFAULT 500
+   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
+   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
+   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
+   credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
+   credits DOUBLE NOT NULL DEFAULT 500
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -71,12 +71,12 @@ CREATE TABLE IF NOT EXISTS players (
   terraform_level INT NOT NULL DEFAULT 0,
   research_points DOUBLE NOT NULL DEFAULT 0,
   colony_multiplier DOUBLE NOT NULL DEFAULT 1,
-  turn INT NOT NULL DEFAULT 0,
-  status TEXT NOT NULL DEFAULT 'active',
-  surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
-  xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
-  credits_per_gdp DOUBLE NOT NULL DEFAULT 0.5,
-  credits DOUBLE NOT NULL DEFAULT 500
+   turn INT NOT NULL DEFAULT 0,
+   status TEXT NOT NULL DEFAULT 'active',
+   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
+   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
+   credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
+   credits DOUBLE NOT NULL DEFAULT 500
 );
 
 CREATE TABLE IF NOT EXISTS tech (
@@ -514,9 +514,9 @@ INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation
 
 -- Credit economy techs (industry category)
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (70, 'Credit Economy I',   'Generate credits from GDP for ship upkeep.',  'industry', 1,  40, 'set', 'players', 'credits_per_gdp', '0.75', '0.75 credits per GDP'),
-  (71, 'Credit Economy II',  'Advanced credit generation.',                  'industry', 2,  80, 'set', 'players', 'credits_per_gdp', '1.0',  '1.0 credits per GDP'),
-  (72, 'Credit Economy III', 'Maximum credit generation efficiency.',        'industry', 3, 150, 'set', 'players', 'credits_per_gdp', '1.5',  '1.5 credits per GDP');
+  (70, 'Credit Economy I',   'Generate credits from GDP for ship upkeep.',  'industry', 1,  40, 'set', 'players', 'credits_per_gdp', '0.3',  '0.3 credits per GDP'),
+  (71, 'Credit Economy II',  'Advanced credit generation.',                  'industry', 2,  80, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP'),
+  (72, 'Credit Economy III', 'Maximum credit generation efficiency.',        'industry', 3, 150, 'set', 'players', 'credits_per_gdp', '0.75', '0.75 credits per GDP');
 
 -- Fuel tank chain (range) — Level 1 through 10
 INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES

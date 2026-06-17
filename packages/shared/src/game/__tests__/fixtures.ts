@@ -42,7 +42,7 @@ export const BASE_PLAYER: Player = {
   status: 'active' as const,
   surrender_chance: 0.2,
   xeno_friendliness: 1.0,
-  credits_per_gdp: 0.5,
+  credits_per_gdp: 0.2,
   credits: 0,
 };
 
