@@ -131,6 +131,25 @@ import type { SliderKey } from '@mooo/shared';
     prevTurn = currentTurn;
   });
 
+  /** Maximum draggable value for each slider so the thumb can't overshoot the focus/locked budget. */
+  const sliderMax = $derived.by(() => {
+    const out = {} as Record<SliderKey, number>;
+    for (const key of SLIDER_KEYS) {
+      if (key === effectiveFocus) {
+        const lockedSum = SLIDER_KEYS
+          .filter((k) => k !== effectiveFocus && effectiveLocked.has(k))
+          .reduce((s, k) => s + effectiveSliders[k], 0);
+        out[key] = 100 - lockedSum;
+      } else {
+        const fixedSum = SLIDER_KEYS
+          .filter((k) => k !== key && k !== effectiveFocus)
+          .reduce((s, k) => s + effectiveSliders[k], 0);
+        out[key] = 100 - fixedSum;
+      }
+    }
+    return out;
+  });
+
   // Projected stats using the shared pure function — same logic as the server
   const projectedStats = $derived(calculatePlanetStats(
     { ...planet, ...effectiveSliders },
@@ -337,7 +356,7 @@ import type { SliderKey } from '@mooo/shared';
           id="slider-{planet.id}-{key}"
           type="range"
           min="0"
-          max="100"
+          max={sliderMax[key]}
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
           value={effectiveSliders[key]}

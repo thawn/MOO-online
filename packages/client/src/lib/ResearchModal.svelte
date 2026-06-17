@@ -130,6 +130,25 @@
     saveAllocation();
   }
 
+  /** Maximum draggable value for each slider so the thumb can't overshoot the focus/locked budget. */
+  const allocationMax = $derived.by(() => {
+    const out = {} as Record<TechCategory, number>;
+    for (const cat of TECH_CATEGORIES) {
+      if (cat === effectiveFocus) {
+        const lockedSum = TECH_CATEGORIES
+          .filter((c) => c !== effectiveFocus && effectiveLocked.has(c))
+          .reduce((s, c) => s + effectiveAllocation[c], 0);
+        out[cat] = 100 - lockedSum;
+      } else {
+        const fixedSum = TECH_CATEGORIES
+          .filter((c) => c !== cat && c !== effectiveFocus)
+          .reduce((s, c) => s + effectiveAllocation[c], 0);
+        out[cat] = 100 - fixedSum;
+      }
+    }
+    return out;
+  });
+
   /** Compute the chance this tech completes next turn given live allocation + research output. */
   function nextTurnChance(cat: TechCategory): number {
     const tech = research.currentTechs[cat];
@@ -184,7 +203,7 @@
           <input
             type="range"
             min="0"
-            max="100"
+            max={allocationMax[cat]}
             value={effectiveAllocation[cat]}
             oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value)); error = ''; }}
             class:locked-track={effectiveLocked.has(cat)}
