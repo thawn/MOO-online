@@ -11,7 +11,6 @@ on:
 env:
   REGISTRY: ghcr.io
   SERVER_IMAGE: ghcr.io/thawn/mooo-online/server
-  CADDY_IMAGE: ghcr.io/thawn/mooo-online/caddy
 
 jobs:
   # ----------------------------------------------------------------
@@ -21,30 +20,26 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tags-server: ${{ steps.tags.outputs.tags-server }}
-      tags-caddy: ${{ steps.tags.outputs.tags-caddy }}
       should-push: ${{ steps.tags.outputs.should-push }}
     steps:
       - id: tags
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" && "${{ github.event.action }}" != "closed" ]]; then
             echo "tags-server=ghcr.io/thawn/mooo-online/server:pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
-            echo "tags-caddy=ghcr.io/thawn/mooo-online/caddy:pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
             echo "should-push=true" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
             echo "tags-server=ghcr.io/thawn/mooo-online/server:dev" >> "$GITHUB_OUTPUT"
-            echo "tags-caddy=ghcr.io/thawn/mooo-online/caddy:dev" >> "$GITHUB_OUTPUT"
             echo "should-push=true" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
             TAG="${{ github.ref_name }}"
             echo "tags-server=ghcr.io/thawn/mooo-online/server:${TAG},ghcr.io/thawn/mooo-online/server:latest" >> "$GITHUB_OUTPUT"
-            echo "tags-caddy=ghcr.io/thawn/mooo-online/caddy:${TAG},ghcr.io/thawn/mooo-online/caddy:latest" >> "$GITHUB_OUTPUT"
             echo "should-push=true" >> "$GITHUB_OUTPUT"
           else
             echo "should-push=false" >> "$GITHUB_OUTPUT"
           fi
 
   # ----------------------------------------------------------------
-  # Build and push server + caddy images
+  # Build and push server image
   # ----------------------------------------------------------------
   build:
     needs: metadata
@@ -96,17 +91,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Build & push caddy image
-        id: push-caddy
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/containerfiles/caddy.Dockerfile
-          push: true
-          tags: ${{ needs.metadata.outputs.tags-caddy }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
   # ----------------------------------------------------------------
   # Clean up PR images when PR is closed
   # ----------------------------------------------------------------
@@ -121,11 +105,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          for REPO in mooo-online-server mooo-online-caddy; do
-            echo "Cleaning up PR #${PR_NUMBER} for ${REPO} ..."
-            gh api "users/thawn/packages/container/${REPO}" \
-              --method DELETE \
-              --header "Accept: application/vnd.github+json" \
-              --field tag="pr-${PR_NUMBER}" \
-              || true
-          done
+          REPO="mooo-online-server"
+          echo "Cleaning up PR #${PR_NUMBER} for ${REPO} ..."
+          gh api "users/thawn/packages/container/${REPO}" \
+            --method DELETE \
+            --header "Accept: application/vnd.github+json" \
+            --field tag="pr-${PR_NUMBER}" \
+            || true

@@ -4,14 +4,13 @@ After=mooo-server.container mooo.network
 Requires=mooo-server.container mooo.network
 
 [Container]
-Image=ghcr.io/thawn/mooo-online/caddy:__TAG__
+Image=docker.io/library/caddy:alpine
 Network=mooo.network
 ContainerName=mooo-caddy
 PublishPort=4443:80
 Volume=mooo-caddy-data:/data
 Volume=mooo-caddy-config:/config
 Volume=Caddyfile:/etc/caddy/Caddyfile:ro
-EnvironmentFile=mooo.env
 
 [X-Restart]
 RestartSec=10

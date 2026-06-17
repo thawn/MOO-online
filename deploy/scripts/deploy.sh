@@ -52,8 +52,6 @@ MARIADB_ROOT_PASSWORD=${DB_PASSWORD}
 MARIADB_USER=mooo
 MARIADB_PASSWORD=${DB_PASSWORD}
 MARIADB_DATABASE=mooo
-CADDY_CERT_EMAIL=${CADDY_CERT_EMAIL}
-CADDY_TLS_HOSTNAME=${CADDY_TLS_HOSTNAME}
 EOF
 
 # ---- 3. Generate mariadb.init.sql ----
@@ -92,7 +90,7 @@ done
 # ---- 6. Pull container images ----
 echo "[6/7] Pulling container images ..."
 podman pull "ghcr.io/thawn/mooo-online/server:${IMAGE_TAG}"
-podman pull "ghcr.io/thawn/mooo-online/caddy:${IMAGE_TAG}"
+podman pull "docker.io/library/caddy:alpine"
 podman pull "docker.io/library/mariadb:11"
 
 # ---- 7. Reload systemd and start services ----
