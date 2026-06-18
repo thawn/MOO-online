@@ -4,9 +4,9 @@ After=mooo-db.container mooo.network
 Requires=mooo-db.container mooo.network
 
 [Container]
-Image=ghcr.io/thawn/mooo-online/server:__TAG__
+Image=ghcr.io/thawn/moo-online:__TAG__
 Network=mooo.network
-ContainerName=mooo-server
+ContainerName=mooo
 PublishPort=3000
 Environment=DB_DRIVER=mysql
 Environment=DB_HOST=mooo-db

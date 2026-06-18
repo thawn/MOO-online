@@ -1,7 +1,7 @@
 [Unit]
 Description=MOO Online Caddy Reverse Proxy
-After=mooo-server.container mooo.network
-Requires=mooo-server.container mooo.network
+After=mooo.container mooo.network
+Requires=mooo.container mooo.network
 
 [Container]
 Image=docker.io/library/caddy:alpine

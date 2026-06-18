@@ -72,7 +72,7 @@ ${CADDY_TLS_HOSTNAME} {
 
     encode gzip
 
-    reverse_proxy /api* mooo-server:3000
+    reverse_proxy /api* mooo:3000
 
     log {
         output stdout
@@ -89,7 +89,7 @@ done
 
 # ---- 6. Pull container images ----
 echo "[6/7] Pulling container images ..."
-podman pull "ghcr.io/thawn/mooo-online/server:${IMAGE_TAG}"
+podman pull "ghcr.io/thawn/moo-online:${IMAGE_TAG}"
 podman pull "docker.io/library/caddy:alpine"
 podman pull "docker.io/library/mariadb:11"
 
@@ -106,7 +106,7 @@ systemctl --user enable --now mooo-db.container
 echo "  Waiting for MariaDB to initialize ..."
 sleep 5
 
-systemctl --user enable --now mooo-server.container
+systemctl --user enable --now mooo.container
 echo "  Waiting for server to start ..."
 sleep 3
 
@@ -118,7 +118,7 @@ echo ""
 echo "=== Deploy complete ==="
 echo "  URL:    https://${CADDY_TLS_HOSTNAME}"
 echo "  Status: systemctl --user status mooo-"
-echo "  Logs:   podman logs mooo-server"
+echo "  Logs:   podman logs mooo"
 echo "          podman logs mooo-caddy"
-echo "  Stop:   systemctl --user stop mooo-caddy mooo-server mooo-db"
+echo "  Stop:   systemctl --user stop mooo-caddy mooo mooo-db"
 echo ""
