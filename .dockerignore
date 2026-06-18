@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+coverage-reports/
+spec-reports/
+test-reports/
+playwright-report/
+test-results/
+*.db
+*.db-shm
+*.db-wal
+docs/_build/
+docs/_api/
+docs/.venv/
