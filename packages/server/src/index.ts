@@ -35,7 +35,14 @@ import { landTroopsRoute } from './routes/landTroops.js';
 import { mergeFleetsRoute } from './routes/mergeFleets.js';
 import { scrapShipRoute } from './routes/scrapShip.js';
 
+import { pool } from './db/connection.js';
+import { resetDb } from './db/resetDatabase.js';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Initialize database schema on startup (creates tables if missing)
+await resetDb(pool as import('./db/sqlitePool.js').SqlitePool);
+
 const app = Fastify({ logger: true });
 
 await app.register(cors, { origin: true });
