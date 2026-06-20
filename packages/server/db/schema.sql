@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS player_research_allocation (
 
 -- ── Game configuration ────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS game_config (
-  config_key TEXT NOT NULL PRIMARY KEY,
+  config_key VARCHAR(64) NOT NULL PRIMARY KEY,
   value DOUBLE NOT NULL DEFAULT 0
 );
 
