@@ -109,7 +109,7 @@ export const GameConfigRepo = {
 
   async getGameConfig(key: string): Promise<number> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT value FROM game_config WHERE key = ?',
+      'SELECT value FROM game_config WHERE config_key = ?',
       [key],
     );
     return (rows[0] as Record<string, unknown> | undefined)?.value as number ?? GALAXY_SCALE;
