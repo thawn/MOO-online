@@ -18,12 +18,11 @@ services:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
       - --entrypoints.web.address=:80
-      - --entrypoints.web.http.redirections.entrypoint.to=websecure
-      - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
-      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
-      - --certificatesresolvers.letsencrypt.acme.email=${TRAEFIK_CERT_EMAIL}
-      - --certificatesresolvers.letsencrypt.acme.storage=/data/acme.json
+      - --certificatesresolvers.default.acme.httpchallenge=true
+      - --certificatesresolvers.default.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.default.acme.email=${TRAEFIK_CERT_EMAIL}
+      - --certificatesresolvers.default.acme.storage=/data/acme.json
     ports:
       - "80:80"
       - "443:443"
@@ -68,16 +67,21 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => { if (!r.ok) process.exit(1) })"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 10s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.mooo.entrypoints=websecure"
       - "traefik.http.routers.mooo.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)"
-      - "traefik.http.routers.mooo.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mooo.entrypoints=web"
+      - "traefik.http.routers.mooo.middlewares=redirect-to-https@docker"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+      - "traefik.http.routers.mooo-secure.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)"
+      - "traefik.http.routers.mooo-secure.entrypoints=websecure"
+      - "traefik.http.routers.mooo-secure.tls.certresolver=default"
+      - "traefik.http.routers.mooo-secure.tls=true"
       - "traefik.http.services.mooo.loadbalancer.server.port=3000"
 
 volumes:
