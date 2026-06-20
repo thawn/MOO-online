@@ -18,11 +18,12 @@ RUN npm ci
 
 COPY . .
 
-# codegen + compile shared → ai → server
+# codegen + compile shared → ai → server + client
 RUN npm run codegen -w packages/shared
 RUN npm run build -w packages/shared
 RUN npm run build -w packages/ai
 RUN npm run build -w packages/server
+RUN npm run build -w packages/client
 
 # ------------------------------------------------------------
 # Stage 2 — Runtime
@@ -31,7 +32,6 @@ FROM docker.io/library/node:24-bookworm-slim
 
 LABEL org.opencontainers.image.source="https://github.com/thawn/MOO-online"
 
-# shared-mime-info needed by sharp at runtime
 RUN apt-get update && apt-get install -y --no-install-recommends shared-mime-info && rm -rf /var/lib/apt/lists/* && \
     groupadd -r app && useradd -r -g app -d /app app
 
@@ -42,6 +42,9 @@ COPY --from=build /build/packages/shared/dist ./packages/shared/dist
 COPY --from=build /build/packages/ai/dist ./packages/ai/dist
 COPY --from=build /build/packages/server/dist ./packages/server/dist
 COPY --from=build /build/packages/server/db/schema.sql ./packages/server/db/schema.sql
+
+# Copy client build as static assets
+COPY --from=build /build/packages/client/dist ./public
 
 # Copy node_modules (includes compiled native .node binaries)
 COPY --from=build /build/node_modules ./node_modules

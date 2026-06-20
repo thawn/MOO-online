@@ -1,11 +1,11 @@
 # MOO Online — docker-compose with Traefik reverse proxy
 #
 # Usage:
-#   1. Copy .env.example to .env and fill in values
+#   1. Copy .env.traefik.example to .env and fill in values
 #   2. docker compose up -d
 #
-# Requires Traefik running on the host with docker provider enabled,
-# or let Traefik run as a container in this compose stack (default here).
+# The mooo container serves both the API (/api/*) and the client SPA
+# (static files at /).  Traefik handles HTTPS and lets Encrypt.
 
 services:
   # ---------- Traefik reverse proxy ----------
@@ -50,9 +50,9 @@ services:
       timeout: 5s
       retries: 5
 
-  # ---------- Game server ----------
+  # ---------- Game server + client ----------
   mooo:
-    image: ghcr.io/thawn/moo-online:${IMAGE_TAG:-latest}
+    image: ghcr.io/thawn/mooo-online:${IMAGE_TAG:-latest}
     container_name: mooo
     restart: unless-stopped
     environment:
@@ -80,27 +80,6 @@ services:
       - "traefik.http.routers.mooo.tls.certresolver=letsencrypt"
       - "traefik.http.services.mooo.loadbalancer.server.port=3000"
 
-  # ---------- Static file server (Vite SPA build) ----------
-  static:
-    image: docker.io/library/nginx:alpine-slim
-    container_name: mooo-static
-    restart: unless-stopped
-    volumes:
-      - static-data:/usr/share/nginx/html:ro
-      - ./static-server.conf:/etc/nginx/conf.d/default.conf:ro
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.static.entrypoints=websecure"
-      - "traefik.http.routers.static.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`) && !PathPrefix(`/api`)"
-      - "traefik.http.routers.static.tls.certresolver=letsencrypt"
-      - "traefik.http.services.static.loadbalancer.server.port=80"
-
 volumes:
   db-data:
   traefik-data:
-  static-data:
