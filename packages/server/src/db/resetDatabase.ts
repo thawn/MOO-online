@@ -15,11 +15,12 @@ const SCHEMA_PATH = resolve(__dirname, '../../db/schema.sql');
 const SCHEMA_VERSION_ORDER = 1;
 
 /**
- * Counter for how many times resetDb has been invoked (module-level).
- * Exposed for tests to assert that unnecessary resets do not occur.
- * Reset to 0 between test cases.
+ * Count of how many times resetDb has been invoked since the counter was last
+ * reset.  Exposed solely for tests to assert that unnecessary resets do not
+ * occur.  Mutation is via `{ count }` object so it works across ESM import
+ * boundaries (which make bare `let` bindings read-only via namespace import).
  */
-export let resetDbCallCount = 0;
+export const resetDbCount = { count: 0 };
 
 type TableNameRow = { name: string } & RowDataPacket;
 
@@ -167,7 +168,7 @@ async function storeSchemaHash(pool: SqlitePool | mysql.Pool, hash: string): Pro
  * Works for both MySQL and SQLite drivers.
  */
 export async function resetDb(pool: SqlitePool | mysql.Pool): Promise<void> {
-  resetDbCallCount++;
+  resetDbCount.count++;
   if (config.dbDriver === 'mysql') {
     await resetMysql(pool as mysql.Pool);
   } else {
