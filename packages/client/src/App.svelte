@@ -1879,6 +1879,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       shipComponents={$gameConfig.allShipComponents}
       currentPlayer={$currentPlayerId!}
       techBonuses={$gameConfig.techBonuses}
+      shipBuildQueues={$gameConfig.shipBuildQueues}
       onClose={() => financesOpen = false}
     />
   {/if}

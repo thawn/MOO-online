@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import { computeShipUpkeep, computeShipUpkeepFactor, computeCreditGeneration, computeEmergencyFunding, computeStarShipOutputs, type PlanetSpecialBonus as PlanetSpecialBonusType } from '@mooo/shared';
+  import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, PlanetSpecialBonus, ShipBuildQueueItem } from '@mooo/shared';
+  import { computeShipUpkeep, computeShipUpkeepFactor, computeCreditGeneration, computeEmergencyFunding, computeStarShipOutputs, computePpBreakdown, applyShipRepairs } from '@mooo/shared';
   let {
     ships,
     stars = [],
@@ -11,6 +11,7 @@
     shipComponents = [],
     currentPlayer,
     techBonuses = {},
+    shipBuildQueues = {},
     onClose = (() => {}) as () => void,
   }: {
     ships: Ship[];
@@ -22,6 +23,7 @@
     shipComponents?: ShipComponent[];
     currentPlayer: number;
     techBonuses?: Record<string, number>;
+    shipBuildQueues?: Record<string, ShipBuildQueueItem[]>;
     onClose: () => void;
   } = $props();
 
@@ -49,7 +51,7 @@
       .sort((a, b) => b.credits - a.credits);
   });
 
-  const totalIncome = $derived(planetIncomes.reduce((s, p) => s + p.credits, 0));
+  const totalIncome = $derived(planetIncomes.reduce((s, p) => s + p.credits, 0) + totalTradeGoodsCredits);
 
   // Per-ship upkeep
   interface ShipUpkeep {
@@ -102,10 +104,10 @@
   const netCredits = $derived(totalIncome - totalUpkeep);
   const balance = $derived(player?.credits ?? 0);
 
-  const emergencyFunding = $derived.by(() => {
+  const emergencyFundingData = $derived.by(() => {
     const postNetBalance = balance + netCredits;
-    if (postNetBalance >= 0) return 0;
-    if (!player) return 0;
+    if (postNetBalance >= 0) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
+    if (!player) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
     const owned = planets.filter((p) => p.owner_id === currentPlayer);
     const planetsByStar = new Map<number, PlanetWithStats[]>();
     for (const p of owned) {
@@ -114,9 +116,76 @@
       planetsByStar.set(p.star_id, group);
     }
     const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonuses, planetSpecials);
-    const { creditsGenerated } = computeEmergencyFunding(-postNetBalance, starOutputs);
-    return creditsGenerated;
+    return computeEmergencyFunding(-postNetBalance, starOutputs);
   });
+
+  const emergencyFunding = $derived(emergencyFundingData.creditsGenerated);
+
+  interface TradeGoodsStar {
+    starId: number;
+    pp: number;
+    credits: number;
+  }
+
+  const tradeGoodsIncome = $derived.by(() => {
+    const ps: PlanetSpecialBonus[] = planetSpecials ?? [];
+    if (!player) return [];
+    const shipBuildQueuesMap: Record<string, ShipBuildQueueItem[]> = shipBuildQueues ?? {};
+    const owned = planets.filter((p) => p.owner_id === currentPlayer);
+    const planetsByStar = new Map<number, PlanetWithStats[]>();
+    for (const p of owned) {
+      const group = planetsByStar.get(p.star_id) ?? [];
+      group.push(p);
+      planetsByStar.set(p.star_id, group);
+    }
+    const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonuses, ps);
+    const starOutputMap = new Map(starOutputs.map((s) => [s.starId, s.pp]));
+
+    const damagedShipsByStar = new Map<number, Ship[]>();
+    for (const s of ships) {
+      if (s.owner_id !== currentPlayer) continue;
+      if (s.hp >= s.max_hp) continue;
+      if (!s.design) continue;
+      let starId: number | null = null;
+      if (s.location_type === 'star') {
+        starId = s.location_id;
+      } else if (s.location_type === 'planet') {
+        const pl = planetsById.get(s.location_id);
+        if (pl) starId = pl.star_id;
+      }
+      if (starId !== null && ownedStarIds.has(starId)) {
+        const group = damagedShipsByStar.get(starId) ?? [];
+        group.push(s);
+        damagedShipsByStar.set(starId, group);
+      }
+    }
+
+    const result: TradeGoodsStar[] = [];
+    for (const { starId } of starOutputs) {
+      const queueItems = shipBuildQueuesMap[String(starId)] ?? [];
+      const tgCount = queueItems.filter((item) => item.is_trade_goods).length;
+      if (tgCount === 0) continue;
+
+      const totalPp = starOutputMap.get(starId) ?? 0;
+      const emergencyPp = emergencyFundingData.starPpConsumed.get(starId) ?? 0;
+
+      const damagedShips = damagedShipsByStar.get(starId) ?? [];
+      const ppAfterEmergency = Math.max(0, totalPp - emergencyPp);
+      const repairResult = damagedShips.length > 0
+        ? applyShipRepairs(damagedShips, ppAfterEmergency, hullSizes, shipComponents)
+        : { pointsUsed: 0 };
+
+      const ppAfterRepair = Math.max(0, ppAfterEmergency - repairResult.pointsUsed);
+
+      const breakdown = computePpBreakdown(ppAfterRepair, 0, tgCount);
+      if (breakdown.tradeGoodsCredits > 0) {
+        result.push({ starId, pp: ppAfterRepair, credits: breakdown.tradeGoodsCredits });
+      }
+    }
+    return result;
+  });
+
+  const totalTradeGoodsCredits = $derived(tradeGoodsIncome.reduce((s, t) => s + t.credits, 0));
 
   const adjustedNet = $derived(netCredits + emergencyFunding);
 
@@ -227,6 +296,35 @@
                 <td class="num">{starsById.get(p.planet.star_id)?.name ?? p.planet.star_id}</td>
                 <td class="num">{p.gdp.toFixed(1)}</td>
                 <td class="num income-cred">+{p.credits.toFixed(1)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+    </div>
+
+    <!-- Trade Goods Income -->
+    <div class="section">
+      <div class="section-header">
+        <h3>Trade Goods ({tradeGoodsIncome.length} stars)</h3>
+      </div>
+      {#if tradeGoodsIncome.length === 0}
+        <div class="empty-message">No trade goods generating income.</div>
+      {:else}
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Star</th>
+              <th class="num">Available PP</th>
+              <th class="num">Credits</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each tradeGoodsIncome as t (t.starId)}
+              <tr>
+                <td>{starsById.get(t.starId)?.name ?? t.starId}</td>
+                <td class="num">{t.pp.toFixed(1)}</td>
+                <td class="num income-cred">+{t.credits.toFixed(1)}</td>
               </tr>
             {/each}
           </tbody>

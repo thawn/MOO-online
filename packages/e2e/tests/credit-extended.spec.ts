@@ -428,7 +428,7 @@ test.describe('credits — UI display gaps', () => {
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     // Planet income table should exist
-    const incomeSection = page.locator('.section').filter({ hasText: 'Income' });
+    const incomeSection = page.locator('.section').filter({ hasText: /Income \(\d+ planets\)/ });
     await expect(incomeSection).toBeVisible();
 
     // Should have at least one data table row (homeworld)
@@ -436,12 +436,30 @@ test.describe('credits — UI display gaps', () => {
     expect(await planetRows.count()).toBeGreaterThan(0);
 
     // Ship upkeep table should exist
-    const spendingSection = page.locator('.section').filter({ hasText: 'Spending' });
+    const spendingSection = page.locator('.section').filter({ hasText: /Spending \(\d+ ships\)/ });
     await expect(spendingSection).toBeVisible();
 
     // Should have rows (seed galaxy has 4 ships)
     const shipRows = spendingSection.locator('.data-table tbody tr');
     expect(await shipRows.count()).toBeGreaterThan(0);
+  });
+
+  test('FinancesModal shows trade goods section', async ({ request, page }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // Open FinancesModal
+    await page.locator('.credits-btn').first().click();
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+
+    const tgSection = page.locator('.section').filter({ hasText: 'Trade Goods' });
+    await expect(tgSection).toBeVisible();
+
+    const emptyMsg = tgSection.locator('.empty-message');
+    const tgTable = tgSection.locator('.data-table');
+    const emptyVisible = await emptyMsg.isVisible();
+    const tableVisible = await tgTable.isVisible();
+    expect(emptyVisible || tableVisible).toBe(true);
   });
 
   test('FinancesModal shows GDP breakdown tags', async ({ request, page }) => {
