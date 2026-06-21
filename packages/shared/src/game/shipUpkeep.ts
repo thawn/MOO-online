@@ -74,3 +74,38 @@ export function computeShipUpkeep(
 
   return baseUpkeep * multiplier;
 }
+
+/**
+ * Compute the upkeep factor (multiplier) and human-readable reason for a ship.
+ *
+ * @param isOwnStar    True when the ship is in a star system owned by its owner.
+ * @param isTransit    True when the ship is in FTL transit.
+ * @param isBlockading True when the ship's is_blockading flag is set.
+ * @returns Object with factor (multiplier) and reason string.
+ */
+export function computeShipUpkeepFactor(
+  isOwnStar: boolean,
+  isTransit: boolean,
+  isBlockading: boolean,
+): { factor: number; reason: string } {
+  let factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT;
+  let reason: string;
+
+  if (isTransit) {
+    factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT;
+    reason = 'in transit';
+  } else if (isOwnStar) {
+    factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN;
+    reason = 'at home';
+  } else {
+    factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT;
+    reason = 'enemy space';
+  }
+
+  if (isBlockading) {
+    factor *= SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING;
+    reason += ' + blockading';
+  }
+
+  return { factor, reason };
+}

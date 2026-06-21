@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import { computeShipUpkeep, computeCreditGeneration, computeEmergencyFunding, computeStarShipOutputs, type PlanetSpecialBonus as PlanetSpecialBonusType } from '@mooo/shared';
+  import { computeShipUpkeep, computeShipUpkeepFactor, computeCreditGeneration, computeEmergencyFunding, computeStarShipOutputs, type PlanetSpecialBonus as PlanetSpecialBonusType } from '@mooo/shared';
   let {
     ships,
     stars = [],
@@ -57,13 +57,15 @@
     upkeep: number;
     location: string;
     locationType: string;
+    factor: number;
+    reason: string;
   }
 
   const shipUpkeeps = $derived(ships
     .filter((s) => s.owner_id === currentPlayer)
     .map((s): ShipUpkeep => {
       if (!s.design) {
-        return { ship: s, upkeep: 0, location: '?', locationType: s.location_type };
+        return { ship: s, upkeep: 0, location: '?', locationType: s.location_type, factor: 1, reason: 'unknown' };
       }
       const isOwnStar = s.location_type === 'planet'
         ? ownedPlanetIds.has(s.location_id)
@@ -79,6 +81,7 @@
         hullSizes,
         shipComponents,
       );
+      const { factor, reason } = computeShipUpkeepFactor(isOwnStar, isTransit, s.is_blockading);
       let loc = '?';
       if (s.location_type === 'transit') {
         const dest = starsById.get(s.dest_star_id ?? 0);
@@ -90,7 +93,7 @@
         const st = starsById.get(s.location_id);
         loc = st?.name ?? '?';
       }
-      return { ship: s, upkeep: upk, location: loc, locationType: s.location_type };
+      return { ship: s, upkeep: upk, location: loc, locationType: s.location_type, factor, reason };
     })
     .sort((a, b) => b.upkeep - a.upkeep)
   );
@@ -244,8 +247,9 @@
             <tr>
               <th>Ship</th>
               <th class="num">Hull</th>
-              <th class="num">Location</th>
-              <th class="num">Upkeep</th>
+                <th class="num">Factor</th>
+                <th class="num">Location</th>
+                <th class="num">Upkeep</th>
             </tr>
           </thead>
           <tbody>
@@ -254,6 +258,9 @@
                 <td class="ship-name">{su.ship.name}</td>
                 <td class="num">
                   <span class="hull-tag {su.ship.design?.hull_size}">{su.ship.design?.hull_size ?? '?'}</span>
+                </td>
+                <td class="num">
+                  <span class="factor-badge" title={su.reason}>{su.factor.toFixed(1)}x ({su.reason})</span>
                 </td>
                 <td class="num">
                   <span class="location-badge {badgeClass(su.locationType)}">{su.location}</span>
@@ -518,6 +525,12 @@
   .hull-tag.large { color: #d2a8ff; }
   .hull-tag.huge { color: #f778ba; }
   .hull-tag.gigantic { color: #ff7b72; }
+
+  .factor-badge {
+    font-size: 0.75rem;
+    font-family: monospace;
+    color: #8b949e;
+  }
 
   .location-badge {
     font-size: 0.75rem;
