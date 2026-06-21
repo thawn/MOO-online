@@ -595,6 +595,7 @@ describe('computePpBreakdown', () => {
     const result = computePpBreakdown(0, 0, 0);
     expect(result.shipPp).toBe(0);
     expect(result.tradeGoodsPp).toBe(0);
+    expect(result.tradeGoodsCredits).toBe(0);
     expect(result.emergencyFundingPp).toBe(0);
   });
 
@@ -602,6 +603,7 @@ describe('computePpBreakdown', () => {
     const result = computePpBreakdown(45, 0, 0);
     expect(result.shipPp).toBe(45);
     expect(result.tradeGoodsPp).toBe(0);
+    expect(result.tradeGoodsCredits).toBe(0);
   });
 
   it('emergency funding reduces ship PP', () => {
@@ -609,12 +611,14 @@ describe('computePpBreakdown', () => {
     expect(result.emergencyFundingPp).toBe(15);
     expect(result.shipPp).toBe(30);
     expect(result.tradeGoodsPp).toBe(0);
+    expect(result.tradeGoodsCredits).toBe(0);
   });
 
   it('trade goods consume all available PP (none left for ships)', () => {
     const result = computePpBreakdown(45, 0, 1);
     // 1 TG: floor(45/2) = 22 credits → 44 PP (all PP consumed)
     expect(result.tradeGoodsPp).toBe(44);
+    expect(result.tradeGoodsCredits).toBe(22);
     expect(result.shipPp).toBe(1);
   });
 
@@ -624,6 +628,7 @@ describe('computePpBreakdown', () => {
     // 1 TG: floor(30/2) = 15 credits → 30 PP (all remaining PP consumed)
     expect(result.emergencyFundingPp).toBe(15);
     expect(result.tradeGoodsPp).toBe(30);
+    expect(result.tradeGoodsCredits).toBe(15);
     expect(result.shipPp).toBe(0);
   });
 
@@ -631,6 +636,7 @@ describe('computePpBreakdown', () => {
     const result = computePpBreakdown(20, 0, 2);
     // 2 TG items, 20 PP: item 1 → 10 cr (20 PP), remaining 0, item 2 → 0
     expect(result.tradeGoodsPp).toBe(20);
+    expect(result.tradeGoodsCredits).toBe(10);
     expect(result.shipPp).toBe(0);
   });
 
@@ -638,5 +644,6 @@ describe('computePpBreakdown', () => {
     const result = computePpBreakdown(10, 20, 0);
     expect(result.emergencyFundingPp).toBe(10);
     expect(result.shipPp).toBe(0);
+    expect(result.tradeGoodsCredits).toBe(0);
   });
 });
