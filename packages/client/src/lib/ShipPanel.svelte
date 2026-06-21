@@ -54,6 +54,8 @@
     autoCreditPp?: number;
   } = $props();
 
+  const acPp = autoCreditPp ?? 0;
+
   /** True when the player has the redirect research technology. */
   const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
   /** True when the player has the FTL Interception technology. */
@@ -508,7 +510,7 @@
   );
 
   const ppBreakdown = $derived(
-    computePpBreakdown(starShipOutput, autoCreditPp ?? 0, tradeGoodsCount)
+    computePpBreakdown(starShipOutput, acPp, tradeGoodsCount)
   );
 
   const shipPp = $derived(ppBreakdown.shipPp);
