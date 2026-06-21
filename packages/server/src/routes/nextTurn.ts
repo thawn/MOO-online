@@ -852,32 +852,38 @@ export async function nextTurnRoute(app: FastifyInstance) {
           }
 
           if (completedIds.size > 0 && result.updated.length > 0) {
-            await ShipBuildQueueRepo.setPositions(result.updated.map((i) => i.id));
+            // Update positions to their values from advanceBuildQueue (not renumbered).
+            for (const item of result.updated) {
+              await ShipBuildQueueRepo.updatePosition(item.id, item.position);
+            }
           }
 
-           // Insert repeat spawns into the DB at the correct position,
-           // then bump all items at >= that position.
-           if (result.repeatSpawns && result.repeatSpawns.length > 0) {
-             for (const spawn of result.repeatSpawns) {
-               await ShipBuildQueueRepo.enqueueRepeatSpawn(
-                 spawn.planet_id, spawn.design_id, spawn.position, spawn.production_points_invested,
-               );
-               // Bump positions of items at spawn.position and beyond
-               const updatedAfterSpawn = result.updated.map((u) => {
-                 if (u.position >= spawn.position) {
-                   return { ...u, position: u.position + 1 };
-                 }
-                 return u;
-               });
-               await ShipBuildQueueRepo.setPositions(updatedAfterSpawn.map((i) => i.id));
-               // Update result.updated to reflect new positions for subsequent spawns
-               for (const u of result.updated) {
-                 if (u.position >= spawn.position) {
-                   u.position++;
-                 }
-               }
-             }
-           }
+            // Insert repeat spawns into the DB at the correct position,
+            // then bump all items at >= that position.
+            if (result.repeatSpawns && result.repeatSpawns.length > 0) {
+              for (const spawn of result.repeatSpawns) {
+                await ShipBuildQueueRepo.enqueueRepeatSpawn(
+                  spawn.planet_id, spawn.design_id, spawn.position, spawn.production_points_invested,
+                );
+                // Bump positions of items at spawn.position and beyond
+                const updatedAfterSpawn = result.updated.map((u) => {
+                  if (u.position >= spawn.position) {
+                    return { ...u, position: u.position + 1 };
+                  }
+                  return u;
+                });
+                // Update bumped positions to their actual values.
+                for (const item of updatedAfterSpawn) {
+                  await ShipBuildQueueRepo.updatePosition(item.id, item.position);
+                }
+                // Update result.updated to reflect new positions for subsequent spawns
+                for (const u of result.updated) {
+                  if (u.position >= spawn.position) {
+                    u.position++;
+                  }
+                }
+              }
+            }
         }
       }
 

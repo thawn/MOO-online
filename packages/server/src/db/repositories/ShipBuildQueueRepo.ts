@@ -180,6 +180,13 @@ export const ShipBuildQueueRepo = {
     await pool.execute('DELETE FROM ship_build_queue WHERE id = ?', [id]);
   },
 
+  async updatePosition(id: number, position: number): Promise<void> {
+    await pool.execute(
+      'UPDATE ship_build_queue SET position = ? WHERE id = ?',
+      [position, id],
+    );
+  },
+
   async setPositions(orderedIds: number[]): Promise<void> {
     for (let i = 0; i < orderedIds.length; i++) {
       await pool.execute(

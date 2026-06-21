@@ -405,6 +405,66 @@ describe('advanceBuildQueue', () => {
     expect(updated[1].id).toBe(99);
   });
 
+  it('spawn position must be before the repeat marker in updated queue', () => {
+    // Queue: ship(cost=50), repeat. After completion, spawn should be at
+    // a position lower than the repeat marker's position in result.updated.
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { repeatSpawns, updated } = advanceBuildQueue([item1, repeatItem], 55, [], []);
+
+    // Repeat marker is in updated — find its position
+    const repeatInUpdated = updated.find((u) => u.is_repeat);
+    expect(repeatInUpdated).toBeDefined();
+
+    // The spawn's position should equal the repeat's position so the server's
+    // insert+bump logic places the spawn before the repeat marker.
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].position).toBeLessThanOrEqual(repeatInUpdated!.position);
+  });
+
+  it('spawn position should be before repeat marker when items exist before the ship', () => {
+    // Queue: shipA(partial, cost=100, invested=90), repeat(pos=1), shipB(pos=2, cost=50).
+    // 15 PP: shipA goes to 105 >= 100, excess 5, nextIsRepeat triggers spawn at 5 PP.
+    // Repeat gets renumbered to pos 0 (since shipA completed). ShipB goes to pos 1.
+    // Spawn should be at position < repeat's position.
+    const itemA = makeQueueItem({ id: 1, position: 0, total_cost: 100, production_points_invested: 90 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+    const itemB = makeQueueItem({ id: 2, design: makeDesign({ id: 2, name: 'B' }), position: 2, total_cost: 50 });
+
+    const { repeatSpawns, updated } = advanceBuildQueue(
+      [itemA, repeatItem, itemB] as any[], 15, [], []
+    );
+
+    const repeatInUpdated = updated.find((u) => u.is_repeat);
+    expect(repeatInUpdated).toBeDefined();
+
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].position).toBeLessThanOrEqual(repeatInUpdated!.position);
+    // shipB should be after the repeat
+    const shipBInUpdated = updated.find((u) => u.id === 2);
+    expect(shipBInUpdated).toBeDefined();
+    expect(shipBInUpdated!.position).toBeGreaterThan(repeatInUpdated!.position);
+  });
+
   it('repeat spawns when credit-bought item completes before repeat', () => {
     // Item at full cost from credits, 0 PP available
     const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50, production_points_invested: 50 });
