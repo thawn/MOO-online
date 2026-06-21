@@ -51,7 +51,8 @@
       .sort((a, b) => b.credits - a.credits);
   });
 
-  const totalIncome = $derived(planetIncomes.reduce((s, p) => s + p.credits, 0) + totalTradeGoodsCredits);
+  const totalPlanetIncome = $derived(planetIncomes.reduce((s, p) => s + p.credits, 0));
+  const totalIncome = $derived(totalPlanetIncome + totalTradeGoodsCredits);
 
   // Per-ship upkeep
   interface ShipUpkeep {
@@ -105,7 +106,9 @@
   const balance = $derived(player?.credits ?? 0);
 
   const emergencyFundingData = $derived.by(() => {
-    const postNetBalance = balance + netCredits;
+    // Use totalPlanetIncome (GDP only) to match server behavior: emergency funding
+    // is computed before trade goods credits are added.
+    const postNetBalance = balance + totalPlanetIncome - totalUpkeep;
     if (postNetBalance >= 0) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
     if (!player) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
     const owned = planets.filter((p) => p.owner_id === currentPlayer);

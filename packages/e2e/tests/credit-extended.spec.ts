@@ -462,6 +462,45 @@ test.describe('credits — UI display gaps', () => {
     expect(emptyVisible || tableVisible).toBe(true);
   });
 
+  test('FinancesModal does not crash when trade goods exist in queue', async ({ request, page }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production so trade goods has PP to convert
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    // Build trade goods so the queue is non-empty
+    const resp = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(resp.ok()).toBe(true);
+
+    // Open the app and verify FinancesModal can be opened without Svelte crash
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // This used to throw: Uncaught Svelte error: derived_references_self
+    // Because totalIncome → totalTradeGoodsCredits → tradeGoodsIncome →
+    // emergencyFundingData → netCredits → totalIncome formed a cycle.
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.locator('.credits-btn').first().click();
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+
+    // Trade Goods section should show a table row
+    const tgSection = page.locator('.section').filter({ hasText: 'Trade Goods' });
+    await expect(tgSection).toBeVisible();
+    const tgTable = tgSection.locator('.data-table');
+    await expect(tgTable).toBeVisible();
+
+    // No Svelte-derived errors on the client
+    expect(consoleErrors.some((e) => e.includes('derived_references_self'))).toBe(false);
+  });
+
   test('FinancesModal shows GDP breakdown tags', async ({ request, page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
