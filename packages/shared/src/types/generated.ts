@@ -301,6 +301,7 @@ export interface PlayersRow {
   'waste_cost': number;
   'xeno_friendliness': number;
 }
+
 export interface ShipBuildQueueRow {
   'credits_allocated': number;
   'design_id': number;
