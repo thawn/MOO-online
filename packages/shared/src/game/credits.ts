@@ -145,7 +145,7 @@ export function computeAutoTradeGoodsStars(
 
 /**
  * Compute per-star ship output (PP/turn) from owned planets.
- * Used by both auto credit generation and trade goods placement.
+ * Used by both emergency funding and trade goods placement.
  */
 export function computeStarShipOutputs(
   planetsByStar: Map<number, Planet[]>,
@@ -185,8 +185,8 @@ export interface TradeGoodsResult {
 export interface PpBreakdown {
   /** Total available production points. */
   totalPp: number;
-  /** PP already consumed by auto-credit generation. */
-  autoCreditPp: number;
+  /** PP consumed by emergency funding (PP→credits conversion). */
+  emergencyFundingPp: number;
   /** PP consumed by trade goods items. */
   tradeGoodsPp: number;
   /** PP remaining for ship production. */
@@ -233,36 +233,36 @@ export function computeTradeGoodsPP(
 }
 
 /**
- * Compute how PP at a star system is allocated across consumers.
- * Order: auto-credits first, then trade goods, then ships get the rest.
- */
+  * Compute how PP at a star system is allocated across consumers.
+  * Order: emergency funding first, then trade goods, then ships get the rest.
+  */
 export function computePpBreakdown(
   totalPp: number,
-  autoCreditPp: number,
+  emergencyFundingPp: number,
   tradeGoodsCount: number,
 ): PpBreakdown {
-  const autoUsed = Math.min(autoCreditPp, totalPp);
-  const afterAuto = Math.max(0, totalPp - autoUsed);
-  const tgResult = computeTradeGoodsPP(tradeGoodsCount, afterAuto);
-  const shipRemaining = Math.max(0, afterAuto - tgResult.totalPpConsumed);
+  const emergencyUsed = Math.min(emergencyFundingPp, totalPp);
+  const afterEmergency = Math.max(0, totalPp - emergencyUsed);
+  const tgResult = computeTradeGoodsPP(tradeGoodsCount, afterEmergency);
+  const shipRemaining = Math.max(0, afterEmergency - tgResult.totalPpConsumed);
 
   return {
     totalPp,
-    autoCreditPp: autoUsed,
+    emergencyFundingPp: emergencyUsed,
     tradeGoodsPp: tgResult.totalPpConsumed,
     shipPp: shipRemaining,
   };
 }
 
 /**
- * Automatically convert available PP into credits to cover a shortfall.
- * Consumes PP at 2:1 ratio (2 PP = 1 credit), greedily across all stars.
- *
- * @param shortfall  Credits still needed (upkeep - generation).
- * @param starOutputs  Array of star IDs with available PP.
- * @returns Object with total credits generated and per-star PP consumption.
- */
-export function computeAutoCreditGeneration(
+  * Convert available PP into emergency funding credits to cover a shortfall.
+  * Consumes PP at 2:1 ratio (2 PP = 1 credit), greedily across all stars.
+  *
+  * @param shortfall  Credits still needed (upkeep - generation).
+  * @param starOutputs  Array of star IDs with available PP.
+  * @returns Object with total credits generated and per-star PP consumption.
+  */
+export function computeEmergencyFunding(
   shortfall: number,
   starOutputs: Array<{ starId: number; pp: number }>,
 ): { creditsGenerated: number; starPpConsumed: Map<number, number> } {

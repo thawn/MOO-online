@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import { computeShipUpkeep, computeCreditGeneration, type PlanetSpecialBonus as PlanetSpecialBonusType } from '@mooo/shared';
+  import { computeShipUpkeep, computeCreditGeneration, computeEmergencyFunding, computeStarShipOutputs, type PlanetSpecialBonus as PlanetSpecialBonusType } from '@mooo/shared';
   let {
     ships,
     stars = [],
@@ -99,6 +99,23 @@
   const netCredits = $derived(totalIncome - totalUpkeep);
   const balance = $derived(player?.credits ?? 0);
 
+  const emergencyFunding = $derived.by(() => {
+    if (netCredits >= 0) return 0;
+    if (!player) return 0;
+    const owned = planets.filter((p) => p.owner_id === currentPlayer);
+    const planetsByStar = new Map<number, PlanetWithStats[]>();
+    for (const p of owned) {
+      const group = planetsByStar.get(p.star_id) ?? [];
+      group.push(p);
+      planetsByStar.set(p.star_id, group);
+    }
+    const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonuses, planetSpecials);
+    const { creditsGenerated } = computeEmergencyFunding(-netCredits, starOutputs);
+    return creditsGenerated;
+  });
+
+  const adjustedNet = $derived(netCredits + emergencyFunding);
+
   // Planet count by GDP range
   const gdpBreakdown = $derived.by(() => {
     const owned = planets.filter((p) => p.owner_id === currentPlayer);
@@ -138,7 +155,7 @@
     <div class="summary-card">
       <div class="summary-item">
         <div class="summary-label">Balance</div>
-        <div class="summary-value summary-coin">🪙 {balance.toFixed(1)}</div>
+        <div class="summary-value summary-coin">{balance.toFixed(1)}</div>
       </div>
       <div class="summary-divider"></div>
       <div class="summary-item">
@@ -155,6 +172,20 @@
         <div class="summary-label">Net</div>
         <div class="summary-value net {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}">
           {netCredits >= 0 ? '+' : ''}{netCredits.toFixed(1)}
+        </div>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-item">
+        <div class="summary-label">Emergency Funding</div>
+        <div class="summary-value emergency {emergencyFunding > 0 ? 'active' : ''}">
+          {emergencyFunding > 0 ? (+emergencyFunding).toFixed(1) : '—'}
+        </div>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-item">
+        <div class="summary-label">Adjusted</div>
+        <div class="summary-value adjusted {adjustedNet < 0 ? 'negative' : adjustedNet > 0 ? 'positive' : ''}">
+          {adjustedNet >= 0 ? '+' : ''}{adjustedNet.toFixed(1)}
         </div>
       </div>
     </div>
@@ -332,6 +363,22 @@
   }
 
   .summary-value.net.negative {
+    color: #f85149;
+  }
+
+  .summary-value.emergency {
+    color: #6b7b8d;
+  }
+
+  .summary-value.emergency.active {
+    color: #d29922;
+  }
+
+  .summary-value.adjusted.positive {
+    color: #3fb950;
+  }
+
+  .summary-value.adjusted.negative {
     color: #f85149;
   }
 

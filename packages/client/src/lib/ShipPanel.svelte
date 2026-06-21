@@ -29,7 +29,7 @@
     warnShipWaste,
     onbuildcomplete,
     onInterceptStart,
-    autoCreditPp = 0,
+    emergencyFundingPp = 0,
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -52,7 +52,7 @@
     warnShipWaste?: boolean;
     onInterceptStart?: (shipId: number) => void;
     onbuildcomplete?: () => void;
-    autoCreditPp?: number;
+    emergencyFundingPp?: number;
   } = $props();
 
   /** True when the player has the redirect research technology. */
@@ -509,13 +509,13 @@
   );
 
   const ppBreakdown = $derived(
-    computePpBreakdown(starShipOutput, autoCreditPp, tradeGoodsCount)
+    computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
   );
 
   const shipPp = $derived(ppBreakdown.shipPp);
 
   const systemCreditsPerTurn = $derived(
-    Math.round((ppBreakdown.autoCreditPp + ppBreakdown.tradeGoodsPp) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)
+    Math.round((ppBreakdown.emergencyFundingPp + ppBreakdown.tradeGoodsPp) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)
   );
 
    const starBuildQueueETA = $derived((): number[] => {
@@ -847,17 +847,17 @@
           <div class="queue-list">
             <div class="queue-header">
               <span class="queue-label">Queue</span>
-              <span class="queue-output">
-                {Math.round(starShipOutput)} PP/turn · {(() => {
-                  const parts: string[] = [];
-                  const autoCr = Math.round(ppBreakdown.autoCreditPp);
-                  const tgCr = Math.round(ppBreakdown.tradeGoodsPp);
-                  const shipVal = Math.round(ppBreakdown.shipPp);
-                  if (autoCr > 0) parts.push(`Auto credits: ${autoCr}`);
-                  if (tgCr > 0) parts.push(`Trade Goods: ${tgCr}`);
-                  parts.push(`Ships: ${shipVal}`);
-                  return parts.join(' · ');
-                })()}
+               <span class="queue-output">
+                 {Math.round(starShipOutput)} PP/turn · {(() => {
+                   const parts: string[] = [];
+                   const efCr = Math.round(ppBreakdown.emergencyFundingPp);
+                   const tgCr = Math.round(ppBreakdown.tradeGoodsPp);
+                   const shipVal = Math.round(ppBreakdown.shipPp);
+                   if (efCr > 0) parts.push(`Emergency funding: ${efCr}`);
+                   if (tgCr > 0) parts.push(`Trade Goods: ${tgCr}`);
+                   parts.push(`Ships: ${shipVal}`);
+                   return parts.join(' · ');
+                 })()}
               </span>
             </div>
             {#each starBuildQueue as item, idx (item.id)}

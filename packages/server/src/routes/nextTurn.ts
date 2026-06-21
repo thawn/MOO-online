@@ -45,7 +45,7 @@ import {
   applyShipRepairs,
   computeTotalCreditGeneration,
   computeTotalUpkeep,
-  computeAutoCreditGeneration,
+  computeEmergencyFunding,
   computeStarShipOutputs,
   computeTradeGoodsPP,
   SHIP_UPKEEP_CONFIG,
@@ -331,7 +331,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const allDesigns = await ShipDesignsRepo.getAll();
     const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
 
-    // Tracks per-star PP consumed for auto credit generation, keyed by player id then star id.
+    // Tracks per-star PP consumed for emergency funding, keyed by player id then star id.
     const playerPpConsumedForCredits = new Map<number, Map<number, number>>();
 
     for (const player of players) {
@@ -364,7 +364,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         [netCredits, player.id],
       );
 
-      // If net income is negative, auto-consume PP to cover credit shortfall
+      // If net income is negative, consume PP via emergency funding to cover credit shortfall
       if (netCredits < 0) {
         const planetsByStar = new Map<number, typeof planets>();
         for (const p of planets) {
@@ -375,7 +375,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
         const shortfall = -(netCredits);
         const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonusesCr, planetSpecials);
-        const { creditsGenerated, starPpConsumed } = computeAutoCreditGeneration(shortfall, starOutputs);
+        const { creditsGenerated, starPpConsumed } = computeEmergencyFunding(shortfall, starOutputs);
 
         if (creditsGenerated > 0) {
           await pool.execute(
@@ -433,7 +433,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           if (totalShipOutput <= 0 && shipQueueItems.length === 0) continue;
 
-          // Deduct PP that was auto-consumed to cover credit shortfall
+          // Deduct PP that was consumed via emergency funding to cover credit shortfall
           const autoPpConsumed = playerPpConsumedForCredits.get(player.id)?.get(starId) ?? 0;
           let remainingPoints = Math.max(0, totalShipOutput - autoPpConsumed);
           if (totalShipOutput > 0) {

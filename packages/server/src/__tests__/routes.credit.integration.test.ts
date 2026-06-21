@@ -1,5 +1,5 @@
 /**
- * Integration tests for credits system: generation, upkeep, auto-generator,
+ * Integration tests for credits system: generation, upkeep, emergency funding,
  * build trade goods endpoint, and allocate credits endpoint.
  */
 
@@ -190,7 +190,7 @@ describe('credits ship upkeep via next_turn', () => {
   });
 });
 
-describe('auto PP-to-credits conversion', () => {
+describe('emergency funding PP-to-credits conversion', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let planetId: number;
 
@@ -202,13 +202,13 @@ describe('auto PP-to-credits conversion', () => {
     planetId = planet.id;
   });
 
-  it('auto-generates credits from PP when credit deficient', async () => {
+  it('emergency funds credits from PP when credit deficient', async () => {
     // Build multiple ships to create heavy upkeep
     for (let i = 0; i < 3; i++) {
       await buildAndCompleteShip(app, 1, planetId);
     }
 
-    // Advance several turns — auto PP-to-credits should keep credits non-negative
+    // Advance several turns — emergency funding PP-to-credits should keep credits non-negative
     for (let i = 0; i < 5; i++) {
       await app.inject({
         method: 'POST',

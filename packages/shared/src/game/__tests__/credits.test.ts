@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '../shipUpkeep.js';
-import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoTradeGoodsStars, computeAutoCreditGeneration, computeStarShipOutputs, computeTradeGoodsPP, computePpBreakdown } from '../credits.js';
+import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoTradeGoodsStars, computeEmergencyFunding, computeStarShipOutputs, computeTradeGoodsPP, computePpBreakdown } from '../credits.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
@@ -413,29 +413,29 @@ describe('computeAutoTradeGoodsStars', () => {
   });
 });
 
-// ── computeAutoCreditGeneration ──────────────────────────────────────────
+// ── computeEmergencyFunding ──────────────────────────────────────────
 
-describe('computeAutoCreditGeneration', () => {
+describe('computeEmergencyFunding', () => {
   it('returns 0 credits when shortfall is 0', () => {
-    const result = computeAutoCreditGeneration(0, [{ starId: 1, pp: 10 }]);
+    const result = computeEmergencyFunding(0, [{ starId: 1, pp: 10 }]);
     expect(result.creditsGenerated).toBe(0);
     expect(result.starPpConsumed.size).toBe(0);
   });
 
   it('returns 0 credits when no star outputs available', () => {
-    const result = computeAutoCreditGeneration(10, []);
+    const result = computeEmergencyFunding(10, []);
     expect(result.creditsGenerated).toBe(0);
     expect(result.starPpConsumed.size).toBe(0);
   });
 
   it('converts PP to credits at 2:1 ratio', () => {
-    const result = computeAutoCreditGeneration(5, [{ starId: 1, pp: 10 }]);
+    const result = computeEmergencyFunding(5, [{ starId: 1, pp: 10 }]);
     expect(result.creditsGenerated).toBe(5);
     expect(result.starPpConsumed.get(1)).toBe(10);
   });
 
   it('consumes PP greedily from highest output star first', () => {
-    const result = computeAutoCreditGeneration(3, [
+    const result = computeEmergencyFunding(3, [
       { starId: 1, pp: 4 },
       { starId: 2, pp: 10 },
     ]);
@@ -446,7 +446,7 @@ describe('computeAutoCreditGeneration', () => {
   });
 
   it('spreads across multiple stars to cover shortfall', () => {
-    const result = computeAutoCreditGeneration(5, [
+    const result = computeEmergencyFunding(5, [
       { starId: 1, pp: 6 },
       { starId: 2, pp: 8 },
     ]);
@@ -458,13 +458,13 @@ describe('computeAutoCreditGeneration', () => {
   });
 
   it('partially covers shortfall when PP is insufficient', () => {
-    const result = computeAutoCreditGeneration(10, [{ starId: 1, pp: 6 }]);
+    const result = computeEmergencyFunding(10, [{ starId: 1, pp: 6 }]);
     expect(result.creditsGenerated).toBe(3);
     expect(result.starPpConsumed.get(1)).toBe(6);
   });
 
   it('spreads credits across stars by descending PP', () => {
-    const result = computeAutoCreditGeneration(5, [
+    const result = computeEmergencyFunding(5, [
       { starId: 1, pp: 6 },
       { starId: 2, pp: 8 },
     ]);
@@ -595,18 +595,18 @@ describe('computePpBreakdown', () => {
     const result = computePpBreakdown(0, 0, 0);
     expect(result.shipPp).toBe(0);
     expect(result.tradeGoodsPp).toBe(0);
-    expect(result.autoCreditPp).toBe(0);
+    expect(result.emergencyFundingPp).toBe(0);
   });
 
-  it('all PP to ships when no auto-credits or trade goods', () => {
+  it('all PP to ships when no emergency funding or trade goods', () => {
     const result = computePpBreakdown(45, 0, 0);
     expect(result.shipPp).toBe(45);
     expect(result.tradeGoodsPp).toBe(0);
   });
 
-  it('auto-credits reduce ship PP', () => {
+  it('emergency funding reduces ship PP', () => {
     const result = computePpBreakdown(45, 15, 0);
-    expect(result.autoCreditPp).toBe(15);
+    expect(result.emergencyFundingPp).toBe(15);
     expect(result.shipPp).toBe(30);
     expect(result.tradeGoodsPp).toBe(0);
   });
@@ -618,11 +618,11 @@ describe('computePpBreakdown', () => {
     expect(result.shipPp).toBe(25);
   });
 
-  it('auto-credits then trade goods', () => {
+  it('emergency funding then trade goods', () => {
     const result = computePpBreakdown(45, 15, 1);
-    // after auto: 30 PP left
+    // after emergency funding: 30 PP left
     // 1 TG: min(floor(30/2), 10) = 10 credits → 20 PP
-    expect(result.autoCreditPp).toBe(15);
+    expect(result.emergencyFundingPp).toBe(15);
     expect(result.tradeGoodsPp).toBe(20);
     expect(result.shipPp).toBe(10);
   });
@@ -634,9 +634,9 @@ describe('computePpBreakdown', () => {
     expect(result.shipPp).toBe(0);
   });
 
-  it('auto-credits capped at total', () => {
+  it('emergency funding capped at total', () => {
     const result = computePpBreakdown(10, 20, 0);
-    expect(result.autoCreditPp).toBe(10);
+    expect(result.emergencyFundingPp).toBe(10);
     expect(result.shipPp).toBe(0);
   });
 });
