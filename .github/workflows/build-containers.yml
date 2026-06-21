@@ -1,0 +1,114 @@
+name: Build & Push Containers
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+env:
+  REGISTRY: ghcr.io
+  SERVER_IMAGE: ghcr.io/thawn/moo-online
+
+jobs:
+  # ----------------------------------------------------------------
+  # Determine tag(s) to push
+  # ----------------------------------------------------------------
+  metadata:
+    runs-on: ubuntu-latest
+    outputs:
+      tags-server: ${{ steps.tags.outputs.tags-server }}
+      should-push: ${{ steps.tags.outputs.should-push }}
+    steps:
+      - id: tags
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" && "${{ github.event.action }}" != "closed" ]]; then
+            echo "tags-server=ghcr.io/thawn/moo-online:pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+            echo "should-push=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
+            echo "tags-server=ghcr.io/thawn/moo-online:dev" >> "$GITHUB_OUTPUT"
+            echo "should-push=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+            echo "tags-server=ghcr.io/thawn/moo-online:${TAG},ghcr.io/thawn/moo-online:latest" >> "$GITHUB_OUTPUT"
+            echo "should-push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should-push=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ----------------------------------------------------------------
+  # Build and push server image
+  # ----------------------------------------------------------------
+  build:
+    needs: metadata
+    if: needs.metadata.outputs.should-push == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build workspace
+        run: |
+          npm run codegen -w packages/shared
+          npm run build -w packages/shared
+          npm run build -w packages/ai
+          npm run build -w packages/server
+          npm run build -w packages/client
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push server image
+        id: push-server
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/containerfiles/server.Dockerfile
+          push: true
+          tags: ${{ needs.metadata.outputs.tags-server }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ----------------------------------------------------------------
+  # Clean up PR images when PR is closed
+  # ----------------------------------------------------------------
+  cleanup-pr:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    permissions:
+      packages: write
+    steps:
+      - name: Delete PR container images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          REPO="moo-online"
+          echo "Cleaning up PR #${PR_NUMBER} for ${REPO} ..."
+          gh api "users/thawn/packages/container/${REPO}" \
+            --method DELETE \
+            --header "Accept: application/vnd.github+json" \
+            --field tag="pr-${PR_NUMBER}" \
+            || true

@@ -1,0 +1,6 @@
+[Unit]
+Description=MOO Online MariaDB Data Volume
+Before=mooo-db.container
+
+[Volume]
+Driver=local

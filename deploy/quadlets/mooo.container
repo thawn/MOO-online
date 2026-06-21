@@ -1,0 +1,21 @@
+[Unit]
+Description=MOO Online Game Server
+After=mooo-db.container mooo.network
+Requires=mooo-db.container mooo.network
+
+[Container]
+Image=ghcr.io/thawn/moo-online:__TAG__
+Network=mooo.network
+ContainerName=mooo
+PublishPort=3000
+Environment=DB_DRIVER=mysql
+Environment=DB_HOST=mooo-db
+Environment=DB_PORT=3306
+Environment=DB_USER=mooo
+Environment=DB_NAME=mooo
+Environment=HOST=0.0.0.0
+Environment=PORT=3000
+EnvironmentFile=mooo.env
+
+[X-Restart]
+RestartSec=10

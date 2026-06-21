@@ -1,5 +1,8 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import staticPlugin from '@fastify/static';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { newGalaxyRoute } from './routes/newGalaxy.js';
 import { gameDataRoute } from './routes/gameData.js';
@@ -32,9 +35,34 @@ import { landTroopsRoute } from './routes/landTroops.js';
 import { mergeFleetsRoute } from './routes/mergeFleets.js';
 import { scrapShipRoute } from './routes/scrapShip.js';
 
+import { pool } from './db/connection.js';
+import { resetDb } from './db/resetDatabase.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Initialize database schema on startup (creates tables if missing)
+await resetDb(pool as import('./db/sqlitePool.js').SqlitePool);
+
 const app = Fastify({ logger: true });
 
 await app.register(cors, { origin: true });
+
+// Serve client static files from public/ (built into container)
+// __dirname is packages/server/dist/ at runtime, so ../../.. = project root (/app)
+const publicDir = path.join(__dirname, '..', '..', '..', 'public');
+await app.register(staticPlugin, {
+  root: publicDir,
+  prefix: '/',
+  decorateReply: false,
+  setHeaders: (res, pathname) => {
+    if (/\.(?:css|js|png|jpg|jpeg|gif|ico|svg|woff2?|webp|webm|mp4|ttf|otf|eot)$/.test(pathname)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+    if (/\.html$/.test(pathname)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  },
+});
 
 // Register routes
 await app.register(newGalaxyRoute);

@@ -1,0 +1,5 @@
+[Unit]
+Description=MOO Online Podman Network
+
+[Network]
+Driver=bridge

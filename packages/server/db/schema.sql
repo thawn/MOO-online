@@ -131,14 +131,14 @@ CREATE TABLE IF NOT EXISTS player_research_allocation (
 
 -- ── Game configuration ────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS game_config (
-  key TEXT NOT NULL PRIMARY KEY,
+  config_key VARCHAR(64) NOT NULL PRIMARY KEY,
   value DOUBLE NOT NULL DEFAULT 0
 );
 
-INSERT IGNORE INTO game_config (key, value) VALUES
+INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('galaxy_scale', 100);
 
-INSERT IGNORE INTO game_config (key, value) VALUES
+INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('max_stars', 200),
   ('min_players', 2),
   ('max_players', 8),

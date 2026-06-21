@@ -1,0 +1,89 @@
+# MOO Online — docker-compose with Traefik reverse proxy
+#
+# Usage:
+#   1. Copy .env.traefik.example to .env and fill in values
+#   2. docker compose up -d
+#
+# The mooo container serves both the API (/api/*) and the client SPA
+# (static files at /).  Traefik handles HTTPS and lets Encrypt.
+
+services:
+  # ---------- Traefik reverse proxy ----------
+  traefik:
+    image: docker.io/library/traefik:v3
+    container_name: mooo-traefik
+    restart: unless-stopped
+    command:
+      - --api.insecure=false
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.default.acme.httpchallenge=true
+      - --certificatesresolvers.default.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.default.acme.email=${TRAEFIK_CERT_EMAIL}
+      - --certificatesresolvers.default.acme.storage=/data/acme.json
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - traefik-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # ---------- MariaDB ----------
+  db:
+    image: docker.io/library/mariadb:11
+    container_name: mooo-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_PASSWORD}
+      MARIADB_USER: mooo
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_DATABASE: mooo
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./db-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---------- Game server + client ----------
+  mooo:
+    image: ghcr.io/thawn/mooo-online:${IMAGE_TAG:-latest}
+    container_name: mooo
+    restart: unless-stopped
+    environment:
+      DB_DRIVER: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: mooo
+      DB_NAME: mooo
+      DB_PASSWORD: ${DB_PASSWORD}
+      HOST: "0.0.0.0"
+      PORT: "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => { if (!r.ok) process.exit(1) })"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.mooo.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)"
+      - "traefik.http.routers.mooo.entrypoints=web"
+      - "traefik.http.routers.mooo.middlewares=redirect-to-https@docker"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+      - "traefik.http.routers.mooo-secure.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)"
+      - "traefik.http.routers.mooo-secure.entrypoints=websecure"
+      - "traefik.http.routers.mooo-secure.tls.certresolver=default"
+      - "traefik.http.routers.mooo-secure.tls=true"
+      - "traefik.http.services.mooo.loadbalancer.server.port=3000"
+
+volumes:
+  db-data:
+  traefik-data:
