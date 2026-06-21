@@ -839,7 +839,7 @@
               disabled={loading}
               title="Add a trade goods — converts available PP into credits (2 PP = 1 credit/turn)"
             >
-              Build Trade Goods
+              Build Trade Goods (2PP = 1 credit)
             </button>
           {/if}
 
@@ -883,7 +883,7 @@
                 <span class="queue-pos">{idx + 1}.</span>
                 <span class="queue-name">{isGen ? 'Trade Goods' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
                 {#if isGen}
-                  <span class="queue-gen-info">Converts unused PP → credits (2 PP = 1 credit/turn)</span>
+                  <span class="queue-gen-info">Trade Goods</span>
                 {:else}
                   <span class="queue-progress">
                     {(item.production_points_invested + ((item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
