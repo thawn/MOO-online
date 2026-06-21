@@ -554,11 +554,11 @@ describe('computeTradeGoodsPP', () => {
     expect(result.ppPerItem).toEqual([10]);
   });
 
-  it('caps a single item at 10 credits per turn', () => {
+  it('consuming all available PP (no per-item cap)', () => {
     const result = computeTradeGoodsPP(1, 100);
-    expect(result.creditsGenerated).toBe(10);
-    expect(result.totalPpConsumed).toBe(20);
-    expect(result.ppPerItem).toEqual([20]);
+    expect(result.creditsGenerated).toBe(50);
+    expect(result.totalPpConsumed).toBe(100);
+    expect(result.ppPerItem).toEqual([100]);
   });
 
   it('stops when PP is insufficient (less than 2)', () => {
@@ -568,23 +568,23 @@ describe('computeTradeGoodsPP', () => {
     expect(result.ppPerItem).toEqual([0]);
   });
 
-  it('spreads across multiple trade goods items', () => {
+  it('first item takes all PP, subsequent items get 0', () => {
     const result = computeTradeGoodsPP(3, 45);
-    // Item 1: min(floor(45/2), 10) = min(22, 10) = 10 credits → 20 PP, remaining 25
-    // Item 2: min(floor(25/2), 10) = min(12, 10) = 10 credits → 20 PP, remaining 5
-    // Item 3: min(floor(5/2), 10) = min(2, 10) = 2 credits → 4 PP, remaining 1
+    // Item 1: floor(45/2) = 22 credits → 44 PP, remaining 1
+    // remaining < 2 → break, subsequent items not pushed
     expect(result.creditsGenerated).toBe(22);
     expect(result.totalPpConsumed).toBe(44);
-    expect(result.ppPerItem).toEqual([20, 20, 4]);
+    expect(result.ppPerItem).toEqual([44]);
   });
 
-  it('handles two items where second gets leftover', () => {
+  it('handles two items where first takes all, second gets 0', () => {
     const result = computeTradeGoodsPP(2, 6);
-    // Item 1: min(floor(6/2), 10) = 3 credits → 6 PP, remaining 0
-    // Item 2: remaining < 2, skip
+    // Item 1: floor(6/2) = 3 credits → 6 PP, remaining 0
+    // Item 2: remaining < 2, skipped
     expect(result.creditsGenerated).toBe(3);
     expect(result.totalPpConsumed).toBe(6);
-    expect(result.ppPerItem).toEqual([6, 0]);
+    // Only one item pushed (break exits loop when remaining < ppPerCredit)
+    expect(result.ppPerItem).toEqual([6]);
   });
 });
 
@@ -611,23 +611,23 @@ describe('computePpBreakdown', () => {
     expect(result.tradeGoodsPp).toBe(0);
   });
 
-  it('trade goods consume PP from available pool', () => {
+  it('trade goods consume all available PP (none left for ships)', () => {
     const result = computePpBreakdown(45, 0, 1);
-    // 1 TG: min(floor(45/2), 10) = 10 credits → 20 PP
-    expect(result.tradeGoodsPp).toBe(20);
-    expect(result.shipPp).toBe(25);
+    // 1 TG: floor(45/2) = 22 credits → 44 PP (all PP consumed)
+    expect(result.tradeGoodsPp).toBe(44);
+    expect(result.shipPp).toBe(1);
   });
 
-  it('emergency funding then trade goods', () => {
+  it('emergency funding then trade goods (TG takes all remaining PP)', () => {
     const result = computePpBreakdown(45, 15, 1);
     // after emergency funding: 30 PP left
-    // 1 TG: min(floor(30/2), 10) = 10 credits → 20 PP
+    // 1 TG: floor(30/2) = 15 credits → 30 PP (all remaining PP consumed)
     expect(result.emergencyFundingPp).toBe(15);
-    expect(result.tradeGoodsPp).toBe(20);
-    expect(result.shipPp).toBe(10);
+    expect(result.tradeGoodsPp).toBe(30);
+    expect(result.shipPp).toBe(0);
   });
 
-  it('trade goods can exhaust all PP leaving ships with 0', () => {
+  it('multiple trade goods: first takes all PP, rest get 0', () => {
     const result = computePpBreakdown(20, 0, 2);
     // 2 TG items, 20 PP: item 1 → 10 cr (20 PP), remaining 0, item 2 → 0
     expect(result.tradeGoodsPp).toBe(20);

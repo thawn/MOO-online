@@ -217,7 +217,7 @@ export function computeTradeGoodsPP(
       result.totalPpConsumed += 0;
       continue;
     }
-    const creditsFromTG = Math.min(Math.floor(remaining / ppPerCredit), 10);
+    const creditsFromTG = Math.floor(remaining / ppPerCredit);
     if (creditsFromTG <= 0) {
       result.ppPerItem.push(0);
       continue;
@@ -227,15 +227,17 @@ export function computeTradeGoodsPP(
     result.ppPerItem.push(ppConsumed);
     result.creditsGenerated += creditsFromTG;
     result.totalPpConsumed += ppConsumed;
+    if (remaining < ppPerCredit) break;
   }
 
   return result;
 }
 
 /**
-  * Compute how PP at a star system is allocated across consumers.
-  * Order: emergency funding first, then trade goods, then ships get the rest.
-  */
+   * Compute how PP at a star system is allocated across consumers.
+   * Order: emergency funding first, then trade goods (consumes all remaining PP),
+   * then ships get whatever is left.
+   */
 export function computePpBreakdown(
   totalPp: number,
   emergencyFundingPp: number,
