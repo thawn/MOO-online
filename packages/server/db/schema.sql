@@ -315,6 +315,7 @@ CREATE TABLE IF NOT EXISTS ship_build_queue (
   production_points_invested DOUBLE NOT NULL DEFAULT 0,
   position INT NOT NULL DEFAULT 0,
   is_trade_goods INT NOT NULL DEFAULT 0,
+  is_repeat INT NOT NULL DEFAULT 0,
   credits_allocated DOUBLE NOT NULL DEFAULT 0
 );
 

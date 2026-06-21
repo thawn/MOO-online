@@ -255,7 +255,7 @@ describe('getUnownedPlanetsAt', () => {
 describe('getBuildQueueForStar', () => {
   it('returns the queue for a star', () => {
     const state = buildState({
-      shipBuildQueues: { '1': [{ id: 1, design_id: 1, planet_id: 1, position: 0, production_points_invested: 0, is_trade_goods: 0, credits_allocated: 0 }] },
+      shipBuildQueues: { '1': [{ id: 1, design_id: 1, planet_id: 1, position: 0, production_points_invested: 0, is_trade_goods: 0, credits_allocated: 0, is_repeat: 0 }] },
     });
     expect(getBuildQueueForStar(state, 1).length).toBe(1);
   });

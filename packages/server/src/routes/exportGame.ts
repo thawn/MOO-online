@@ -153,6 +153,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         production_points_invested: Number(r.production_points_invested),
         is_trade_goods: Number(r.is_trade_goods ?? 0),
         credits_allocated: Number(r.credits_allocated ?? 0),
+        is_repeat: Number(r.is_repeat ?? 0),
       })),
       player_techs: rowsToArray(playerTechsRows as Row[]).map((r: Row) => ({
         player_id: Number(r.player_id),
@@ -278,8 +279,8 @@ export async function exportGameRoute(app: FastifyInstance) {
       // Insert ship_build_queue
       for (const q of body.ship_build_queue) {
         await conn.execute(
-          `INSERT INTO ship_build_queue (id, design_id, planet_id, position, production_points_invested) VALUES (NULL, ?, ?, ?, ?)`,
-          [q.design_id, q.planet_id, q.position, q.production_points_invested],
+          `INSERT INTO ship_build_queue (id, design_id, planet_id, position, production_points_invested, is_trade_goods, is_repeat) VALUES (NULL, ?, ?, ?, ?, ?, ?)`,
+          [q.design_id, q.planet_id, q.position, q.production_points_invested, q.is_trade_goods ?? 0, q.is_repeat ?? 0],
         );
       }
 

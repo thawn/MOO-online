@@ -26,6 +26,7 @@ function makeQueueItem(overrides: Partial<ShipBuildQueueItem> = {}): ShipBuildQu
     production_points_invested: 0,
     position: 0,
     is_trade_goods: 0,
+    is_repeat: 0,
     credits_allocated: 0,
     design,
     total_cost: 50, // Scout: tiny hull base_cost = 50
@@ -262,6 +263,163 @@ describe('advanceBuildQueue', () => {
     // item1 at cost, blocked, all 70 flows to item2 -> completes with 20, 50 excess
     expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
   });
+
+  it('skips repeat items — zero cost, no PP consumed, stays in queue', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { updated, completed } = advanceBuildQueue([item1, repeatItem], 70, [], []);
+
+    expect(completed).toHaveLength(1);
+    expect(completed[0].design.name).toBe('Scout');
+    expect(updated).toHaveLength(1);
+    expect(updated[0].id).toBe(99);
+    expect(updated[0].is_repeat).toBe(1);
+  });
+
+  it('repeat spawns copy of completed design when preceding item finishes', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { repeatSpawns } = advanceBuildQueue([item1, repeatItem], 50, [], []);
+
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].design.name).toBe('Scout');
+    expect(repeatSpawns[0].planetId).toBe(1);
+    expect(repeatSpawns[0].insertPosition).toBe(1);
+  });
+
+  it('repeat does not spawn when item before it does not complete', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 100 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { repeatSpawns } = advanceBuildQueue([item1, repeatItem], 50, [], []);
+
+    expect(repeatSpawns).toHaveLength(0);
+  });
+
+  it('multiple items before repeat — only last completed spawns', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 25 });
+    const item2 = makeQueueItem({ id: 2, design: makeDesign({ id: 2, name: 'Frigate' }), position: 1, total_cost: 25 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 2,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { repeatSpawns, completed } = advanceBuildQueue([item1, item2, repeatItem], 100, [], []);
+
+    expect(completed).toHaveLength(2); // both ships complete
+    expect(repeatSpawns).toHaveLength(1); // only item2 (immediately before repeat) is cloned
+    expect(repeatSpawns[0].design.name).toBe('Frigate');
+  });
+
+  it('repeat item is renumbered to contiguous position after removal of predecessors', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { updated } = advanceBuildQueue([item1, repeatItem], 50, [], []);
+
+    expect(updated).toHaveLength(1);
+    expect(updated[0].id).toBe(99);
+    expect(updated[0].position).toBe(0);
+  });
+
+  it('repeat with trade goods between item and repeat — trade goods skipped', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const tradeGoods = {
+      id: 98,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 1,
+      is_repeat: 0,
+      credits_allocated: 0,
+    };
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 2,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { updated, completed, repeatSpawns } = advanceBuildQueue([item1, tradeGoods, repeatItem], 50, [], []);
+
+    // item1 completes, but next item is trade goods (not repeat), so no spawn
+    expect(completed).toHaveLength(1);
+    expect(repeatSpawns).toHaveLength(0);
+    // trade goods and repeat both remain in queue
+    expect(updated).toHaveLength(2);
+    expect(updated[0].id).toBe(98);
+    expect(updated[1].id).toBe(99);
+  });
+
+  it('repeat spawns when credit-bought item completes before repeat', () => {
+    // Item at full cost from credits, 0 PP available
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50, production_points_invested: 50 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { completed, repeatSpawns } = advanceBuildQueue([item1, repeatItem], 0, [], []);
+
+    expect(completed).toHaveLength(1);
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].design.name).toBe('Scout');
+  });
 });
 
 describe('turnsToComplete', () => {
@@ -278,5 +436,25 @@ describe('turnsToComplete', () => {
   it('returns 1 for last turn', () => {
     const item = makeQueueItem({ total_cost: 100, production_points_invested: 90 });
     expect(turnsToComplete(item, 50, [], [])).toBe(1);
+  });
+
+  it('returns infinity for repeat item (no design)', () => {
+    const item = makeQueueItem({
+      design: undefined,
+      design_id: 0,
+      is_repeat: 1,
+      total_cost: undefined,
+    });
+    expect(turnsToComplete(item, 50, [], [])).toBe(Infinity);
+  });
+
+  it('returns infinity for trade goods item (no design)', () => {
+    const item = makeQueueItem({
+      design: undefined,
+      design_id: 0,
+      is_trade_goods: 1,
+      total_cost: undefined,
+    });
+    expect(turnsToComplete(item, 50, [], [])).toBe(Infinity);
   });
 });

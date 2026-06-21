@@ -34,6 +34,7 @@ import { toggleBlockadeRoute } from './routes/toggleBlockade.js';
 import { landTroopsRoute } from './routes/landTroops.js';
 import { mergeFleetsRoute } from './routes/mergeFleets.js';
 import { scrapShipRoute } from './routes/scrapShip.js';
+import { repeatQueueItemRoute } from './routes/repeatQueueItem.js';
 
 import { pool } from './db/connection.js';
 import { ensureSchema } from './db/resetDatabase.js';
@@ -95,6 +96,7 @@ await app.register(toggleBlockadeRoute);
 await app.register(landTroopsRoute);
 await app.register(mergeFleetsRoute);
 await app.register(scrapShipRoute);
+await app.register(repeatQueueItemRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));
