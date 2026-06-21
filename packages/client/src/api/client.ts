@@ -4,6 +4,7 @@ import type {
   StoreUserInputResponse,
   BuildShipRequest,
   BuildShipResponse,
+  RepeatQueueItemRequest,
   MoveShipRequest,
   MoveShipResponse,
   CreateShipDesignRequest,
@@ -99,6 +100,10 @@ export const api = {
 
   buildShip(data: BuildShipRequest): Promise<BuildShipResponse> {
     return post('/build_ship', data);
+  },
+
+  repeatQueueItem(data: RepeatQueueItemRequest): Promise<{ message: string; queue_item_id: number }> {
+    return post('/repeat_queue_item', data);
   },
 
   buildTradeGoods(data: BuildTradeGoodsRequest): Promise<BuildTradeGoodsResponse> {

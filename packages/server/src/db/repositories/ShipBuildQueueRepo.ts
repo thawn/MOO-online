@@ -9,7 +9,7 @@ export const ShipBuildQueueRepo = {
   async getByPlanet(planet_id: number): Promise<ShipBuildQueueItem[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              q.is_trade_goods, q.credits_allocated,
+              q.is_trade_goods, q.is_repeat, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
@@ -25,7 +25,7 @@ export const ShipBuildQueueRepo = {
     const placeholders = planet_ids.map(() => '?').join(', ');
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              q.is_trade_goods, q.credits_allocated,
+              q.is_trade_goods, q.is_repeat, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
@@ -39,7 +39,7 @@ export const ShipBuildQueueRepo = {
   async getByStar(star_id: number, owner_id: number): Promise<ShipBuildQueueItem[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              q.is_trade_goods, q.credits_allocated,
+              q.is_trade_goods, q.is_repeat, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
@@ -54,7 +54,7 @@ export const ShipBuildQueueRepo = {
   async getById(id: number): Promise<ShipBuildQueueItem | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              q.is_trade_goods, q.credits_allocated,
+              q.is_trade_goods, q.is_repeat, q.credits_allocated,
               d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
        FROM ship_build_queue q
        LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
@@ -111,6 +111,40 @@ export const ShipBuildQueueRepo = {
     return rows.length > 0;
   },
 
+  /**
+   * Enqueue a repeat item at the end of the queue for a planet.
+   * The repeat item will clone the design of whichever item comes before it.
+   */
+  async enqueueRepeat(planet_id: number): Promise<ShipBuildQueueItem> {
+    const [posRows] = await pool.execute<RowDataPacket[]>(
+      'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
+      [planet_id],
+    );
+    const nextPos = (posRows[0] as Record<string, unknown>)['next_pos'] as number ?? 0;
+
+    const [result] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_repeat)
+       VALUES (?, ?, 0, ?, 1)`,
+      [planet_id, TRADE_GOODS_DESIGN_ID, nextPos],
+    );
+    const item = await ShipBuildQueueRepo.getById(result.insertId);
+    if (!item) throw new Error('Failed to retrieve created repeat item');
+    return item;
+  },
+
+  /**
+   * Enqueue a repeat-spawned item (copy of a design that was repeated).
+   */
+  async enqueueRepeatSpawn(planet_id: number, design_id: number, position: number): Promise<ShipBuildQueueItem> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position)
+       VALUES (?, ?, 0, ?)`,
+      [planet_id, design_id, position],
+    );
+    const item = await ShipBuildQueueRepo.getById(result.insertId);
+    if (!item) throw new Error('Failed to retrieve created repeat spawn item');
+    return item;
+  },
   async updateInvested(id: number, production_points_invested: number): Promise<void> {
     await pool.execute(
       'UPDATE ship_build_queue SET production_points_invested = ? WHERE id = ?',
@@ -165,9 +199,10 @@ export const ShipBuildQueueRepo = {
 function parseQueueItem(row: RowDataPacket): ShipBuildQueueItem {
   const r = row as unknown as Record<string, unknown>;
   const isTradeGoods = r['is_trade_goods'] === 1 || r['is_trade_goods'] === true;
+  const isRepeat = r['is_repeat'] === 1 || r['is_repeat'] === true;
 
   let design: ShipDesign | undefined;
-  if (!isTradeGoods && r['design_name']) {
+  if (!isTradeGoods && !isRepeat && r['design_name']) {
     design = {
       id: (r['design_id'] as number),
       name: r['design_name'] as string,
@@ -184,6 +219,7 @@ function parseQueueItem(row: RowDataPacket): ShipBuildQueueItem {
     production_points_invested: r['production_points_invested'] as number,
     position: r['position'] as number,
     is_trade_goods: isTradeGoods ? 1 : 0,
+    is_repeat: isRepeat ? 1 : 0,
     credits_allocated: r['credits_allocated'] as number ?? 0,
     design,
   };

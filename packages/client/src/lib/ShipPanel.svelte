@@ -435,6 +435,11 @@
     starBuildQueue.some((item) => item.is_trade_goods),
   );
 
+  /** True when queue has at least one real (non-repeat, non-trade-goods) item to repeat. */
+  const canRepeat = $derived(
+    starBuildQueue.some((item) => !item.is_trade_goods && !item.is_repeat),
+  );
+
   /** State for buy credits — tracks which item is being bought. */
   let buyerId = $state<number | null>(null);
 
@@ -447,6 +452,24 @@
     const ppFromCredits = creditsAlready * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
     const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
     return Math.ceil(remaining / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
+  }
+
+  /** Queue a repeat item at this star system (clones the item immediately before it). */
+  async function handleRepeatQueueItem() {
+    loading = true;
+    error = '';
+    try {
+      await api.repeatQueueItem({
+        currentPlayer,
+        star_id: starId,
+      });
+      await gameStore.load(currentPlayer);
+      onbuildcomplete?.();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
   }
 
   async function handleBuildTradeGoods() {
@@ -519,46 +542,45 @@
   );
 
     const starBuildQueueETA = $derived((): number[] => {
-       if (starBuildQueue.length === 0) return [];
-       const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods);
-       if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
-       if (!shipPp || shipPp <= 0) return starBuildQueue.map((item) => item.is_trade_goods ? Infinity : Infinity);
+        if (starBuildQueue.length === 0) return [];
+        const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods && !item.is_repeat);
+        if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
+        if (!shipPp || shipPp <= 0) return starBuildQueue.map((item) => item.is_trade_goods ? Infinity : Infinity);
 
-       // Compute ETAs for ships only (sequential processing order within queue)
-       const shipEtas: number[] = [];
-       let turn = 0;
-       let pointsLeft = 0;
-       for (const item of shipQueue) {
-         const design = item.design ?? designsById.get(item.design_id);
-         const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-         const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-         let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-         remaining = Math.max(0, remaining - pointsLeft);
-         if (remaining === 0) {
-           pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
-           shipEtas.push(turn);
-         } else {
-           const additionalTurns = Math.ceil(remaining / shipPp);
-           turn += additionalTurns;
-           const usedInFinalTurn = remaining % shipPp || shipPp;
-           pointsLeft = shipPp - usedInFinalTurn;
-           shipEtas.push(turn);
-         }
-       }
+        // Compute ETAs for ships only (repeat/trade-goods items are skipped)
+        const shipEtas: number[] = [];
+        let turn = 0;
+        let pointsLeft = 0;
+        for (const item of shipQueue) {
+          const design = item.design ?? designsById.get(item.design_id);
+          const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
+          const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+          let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
+          remaining = Math.max(0, remaining - pointsLeft);
+          if (remaining === 0) {
+            pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
+            shipEtas.push(turn);
+          } else {
+            const additionalTurns = Math.ceil(remaining / shipPp);
+            turn += additionalTurns;
+            const usedInFinalTurn = remaining % shipPp || shipPp;
+            pointsLeft = shipPp - usedInFinalTurn;
+            shipEtas.push(turn);
+          }
+        }
 
-       // Map back to full queue positions: trade goods get Infinity, ships get their ETA
-       const result: number[] = [];
-       let shipIdx = 0;
-       for (const item of starBuildQueue) {
-         if (item.is_trade_goods) {
-           result.push(Infinity);
-         } else {
-           result.push(shipEtas[shipIdx] ?? Infinity);
-           shipIdx++;
-         }
-       }
-       return result;
-     });
+        const result: number[] = [];
+        let shipIdx = 0;
+        for (const item of starBuildQueue) {
+          if (item.is_trade_goods || item.is_repeat) {
+            result.push(Infinity);
+          } else {
+            result.push(shipEtas[shipIdx] ?? Infinity);
+            shipIdx++;
+          }
+        }
+        return result;
+      });
 
 
 
@@ -846,6 +868,15 @@
             Queue Build
           </button>
 
+          <button
+            class="repeat-btn"
+            onclick={handleRepeatQueueItem}
+            disabled={loading || !canRepeat}
+            title="Add repeat — permanently clones the item before it each time it completes"
+          >
+            Repeat Previous
+          </button>
+
           {#if !hasTradeGoods}
             <button
               class="build-gen-btn"
@@ -875,54 +906,60 @@
               </span>
             </div>
             {#each starBuildQueue as item, idx (item.id)}
-              {@const qDesign = item.design ?? designsById.get(item.design_id)}
-              {@const eta = starBuildQueueETA()[idx]}
-              {@const isGen = item.is_trade_goods}
-               <div
-                 class="queue-item"
-                 class:drag-over={dragOverItemId === item.id}
-                 class:dragging={draggedItemId === item.id}
-                 class:generator={isGen}
-                 draggable={true}
-                 ondragstart={() => handleDragStart(item.id)}
-                 ondragover={(e) => handleDragOver(e, item.id)}
-                 ondragleave={() => handleDragLeave()}
-                 ondrop={() => handleDrop(item.id)}
-                 ondragend={() => handleDragEnd()}
-                 role="listitem"
-               >
-                 <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
-                <span class="queue-pos">{idx + 1}.</span>
-                <span class="queue-name">{isGen ? 'Trade Goods' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
-                 {#if isGen}
-                   <span class="queue-gen-info">Trade Goods · +{systemCreditsPerTurn} credits/turn</span>
-                {:else}
-                  <span class="queue-progress">
-                    {(item.production_points_invested + ((item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
-                    · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
-                  </span>
-                  {#if buyerId === item.id}
-                    <span class="buying-label">Buying...</span>
-                  {:else}
-                    {@const needed = creditsNeededForItem(item)}
-                    {#if needed > 0 && playerCredits >= needed}
-                      <button
-                        class="buy-btn"
-                        onclick={() => handleAllocateCredits(item)}
-                        disabled={loading}
-                        title={`Spend ${needed} credits to complete immediately`}
-                      >Buy ({needed})</button>
-                    {/if}
+                {@const qDesign = item.design ?? designsById.get(item.design_id)}
+                {@const eta = starBuildQueueETA()[idx]}
+                {@const isGen = item.is_trade_goods}
+                {@const isRepeat = item.is_repeat}
+                 <div
+                  class="queue-item"
+                  class:drag-over={!isGen && dragOverItemId === item.id}
+                  class:dragging={!isGen && draggedItemId === item.id}
+                  class:generator={isGen}
+                  class:repeat={isRepeat}
+                  draggable={!isGen}
+                  ondragstart={() => !isGen && handleDragStart(item.id)}
+                  ondragover={(e) => !isGen && handleDragOver(e, item.id)}
+                  ondragleave={() => !isGen && handleDragLeave()}
+                  ondrop={() => !isGen && handleDrop(item.id)}
+                  ondragend={() => !isGen && handleDragEnd()}
+                  role="listitem"
+                >
+                  {#if !isGen}
+                    <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
                   {/if}
-                {/if}
-                <button
-                  class="queue-delete-btn"
-                  onclick={() => handleRemoveQueueItem(item.id)}
-                  disabled={loading}
-                  title="Remove from queue"
-                  aria-label="Remove from build queue"
-                >×</button>
-              </div>
+                 <span class="queue-pos">{idx + 1}.</span>
+                 <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
+                  {#if isGen}
+                    <span class="queue-gen-info">Trade Goods</span>
+                  {:else if isRepeat}
+                    <span class="queue-gen-info">Repeat</span>
+                 {:else}
+                   <span class="queue-progress">
+                     {(item.production_points_invested + ((item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
+                     · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
+                   </span>
+                   {#if buyerId === item.id}
+                     <span class="buying-label">Buying...</span>
+                   {:else}
+                     {@const needed = creditsNeededForItem(item)}
+                     {#if needed > 0 && playerCredits >= needed}
+                       <button
+                         class="buy-btn"
+                         onclick={() => handleAllocateCredits(item)}
+                         disabled={loading}
+                         title={`Spend ${needed} credits to complete immediately`}
+                       >Buy ({needed})</button>
+                     {/if}
+                   {/if}
+                 {/if}
+                 <button
+                   class="queue-delete-btn"
+                   onclick={() => handleRemoveQueueItem(item.id)}
+                   disabled={loading}
+                   title="Remove from queue"
+                   aria-label="Remove from build queue"
+                 >×</button>
+               </div>
             {/each}
           </div>
         {:else}
@@ -1318,6 +1355,30 @@
     cursor: not-allowed;
   }
 
+  .repeat-btn {
+    background: #1a1a3a;
+    border: 1px solid #6e7681;
+    border-radius: 3px;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
+  }
+
+  .repeat-btn:hover:not(:disabled) {
+    background: #1e1e46;
+    border-color: #58a6ff;
+    color: #79c0ff;
+  }
+
+  .repeat-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
   .build-gen-btn {
     background: #1a2a1a;
     border: 1px solid #d29922;
@@ -1342,7 +1403,12 @@
 
   .queue-item.generator {
     background: rgba(210, 153, 34, 0.05);
-    cursor: grab;
+    cursor: default;
+  }
+
+  .queue-item.repeat {
+    background: rgba(88, 166, 255, 0.05);
+    cursor: default;
   }
 
   .queue-gen-info {

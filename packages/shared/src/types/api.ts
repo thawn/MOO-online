@@ -61,6 +61,17 @@ export interface BuildShipRequest {
   design_id: number;
 }
 
+/** Add a repeat item to the build queue at a star system. */
+export interface RepeatQueueItemRequest {
+  currentPlayer: number;
+  star_id: number;
+}
+
+export interface RepeatQueueItemResponse {
+  message: string;
+  queue_item_id: number;
+}
+
 export interface MoveShipRequest {
   currentPlayer: number;
   ship_id: number;

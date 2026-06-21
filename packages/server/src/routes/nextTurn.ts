@@ -423,7 +423,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           // ── 2. Convert credits_allocated to PP — ALWAYS run, regardless of ship PP ──
           const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
-          const shipQueueItems = queue.filter((item) => !item.is_trade_goods);
+          const shipQueueItems = queue.filter((item) => !item.is_trade_goods && !item.is_repeat);
           for (const item of shipQueueItems) {
             if (item.credits_allocated > 0) {
               const ppFromCredits = item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
@@ -467,7 +467,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
             // No PP to spend this turn — but credits_allocated was already applied above.
             // Check for items that are complete from credit PP alone.
             const queueNoPP = await ShipBuildQueueRepo.getByStar(starId, player.id);
-            const shipQueueNoPP = queueNoPP.filter((item) => !item.is_trade_goods);
+            const shipQueueNoPP = queueNoPP.filter((item) => !item.is_trade_goods && !item.is_repeat);
             if (shipQueueNoPP.length === 0) continue;
 
             // Track remaining troops for canComplete callback
@@ -556,7 +556,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           // Re-fetch queue after credits have been applied
           const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
-          const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods);
+          const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods && !item.is_repeat);
 
           // Enrich queue items with design + cost
           const enriched = shipQueueAfterCredits.map((item) => {
@@ -675,6 +675,13 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           if (completedIds.size > 0 && result.updated.length > 0) {
             await ShipBuildQueueRepo.setPositions(result.updated.map((i) => i.id));
+          }
+
+          // Insert repeat spawns
+          if (result.repeatSpawns) {
+            for (const spawn of result.repeatSpawns) {
+              await ShipBuildQueueRepo.enqueueRepeatSpawn(spawn.design.id, spawn.planetId, spawn.insertPosition);
+            }
           }
         }
       }
