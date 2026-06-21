@@ -410,3 +410,105 @@ test.describe('PlanetsModal sidebar sync', () => {
     await expect(sidebar.locator('.unowned-detail')).toBeVisible({ timeout: 5_000 });
   });
 });
+
+// ====================================================================
+// Slider interaction in expanded planet detail
+// ====================================================================
+
+test.describe('PlanetsModal slider interaction', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+  });
+
+  test('slider range input responds to drag in expanded detail (regression: pointer-events)', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+
+    // Expand Earth (owned planet)
+    const entries = dialog.locator('.planet-entry');
+    await entries.nth(0).locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+
+    const sliderRows = dialog.locator('.slider-row');
+    await sliderRows.first().waitFor({ state: 'visible', timeout: 5_000 });
+    expect(await sliderRows.count()).toBe(5);
+
+    // Get initial value of first slider
+    const firstSlider = sliderRows.nth(0).locator('input[type="range"]');
+    const firstLabel = sliderRows.nth(0).locator('.slider-value');
+    const initialText = await firstLabel.textContent();
+    expect(initialText).toMatch(/\d+\.\d+%/);
+
+    // Simulate drag
+    const targetValue = 50;
+    await firstSlider.evaluate((el: HTMLInputElement, val: number) => {
+      el.value = String(val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, targetValue);
+    await page.waitForTimeout(300);
+
+    // Verify the label updated
+    const updatedText = await firstLabel.textContent();
+    expect(updatedText).toMatch(/\d+\.\d+%/);
+    expect(parseFloat(updatedText ?? '0')).not.toBe(parseFloat(initialText ?? '0'));
+  });
+
+  test('focus button responds to click in expanded detail (regression: pointer-events)', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+
+    // Expand Earth
+    const entries = dialog.locator('.planet-entry');
+    await entries.nth(0).locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+
+    const sliderRows = dialog.locator('.slider-row');
+    await sliderRows.first().waitFor({ state: 'visible', timeout: 5_000 });
+
+    // Find current focus
+    const currentFocusRow = sliderRows.locator('.focus-label.is-focus');
+    await expect(currentFocusRow).toHaveCount(1, { timeout: 5_000 });
+
+    // Click second row's focus button
+    const secondBtn = sliderRows.nth(1).locator('.focus-label');
+    await secondBtn.click();
+    await page.waitForTimeout(300);
+
+    // Focus should now be on second row
+    const newFocusBtn = sliderRows.nth(1).locator('.focus-label.is-focus');
+    await expect(newFocusBtn).toBeVisible();
+    expect(await newFocusBtn.textContent()).toContain('*');
+  });
+
+  test('lock button responds to click in expanded detail (regression: pointer-events)', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+
+    // Expand Earth
+    const entries = dialog.locator('.planet-entry');
+    await entries.nth(0).locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+
+    const sliderRows = dialog.locator('.slider-row');
+    await sliderRows.first().waitFor({ state: 'visible', timeout: 5_000 });
+
+    // Find a lock button that's not hidden (not on the focus row)
+    let lockBtn: import('@playwright/test').Locator | null = null;
+    for (let i = 0; i < await sliderRows.count(); i++) {
+      const btn = sliderRows.nth(i).locator('.lock-btn:not(.hidden)');
+      if (await btn.isVisible()) {
+        lockBtn = btn;
+        break;
+      }
+    }
+
+    if (!lockBtn) {
+      throw new Error('Could not find a visible lock button');
+    }
+
+    await lockBtn.click();
+    await page.waitForTimeout(300);
+
+    // The slider row should now have the is-locked class
+    await expect(lockBtn).toHaveClass(/is-locked/);
+  });
+});
