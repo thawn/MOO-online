@@ -36,12 +36,12 @@ import { mergeFleetsRoute } from './routes/mergeFleets.js';
 import { scrapShipRoute } from './routes/scrapShip.js';
 
 import { pool } from './db/connection.js';
-import { resetDb } from './db/resetDatabase.js';
+import { ensureSchema } from './db/resetDatabase.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Initialize database schema on startup (creates tables if missing)
-await resetDb(pool as import('./db/sqlitePool.js').SqlitePool);
+// Ensure database schema matches schema.sql — only resets when schema changes.
+await ensureSchema(pool as import('./db/sqlitePool.js').SqlitePool);
 
 const app = Fastify({ logger: true });
 
