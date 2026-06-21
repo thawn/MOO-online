@@ -458,4 +458,43 @@ describe('battle read state preservation', () => {
 
     expect(get(gameStore)?.battles?.every((b) => b.read === true)).toBe(true);
   });
+
+  it('preserves observed and partialObservation flags after load()', async () => {
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([
+        { ...makeBattle(1), observed: true, partialObservation: true },
+        { ...makeBattle(2), observed: true, partialObservation: false },
+      ]),
+    );
+    await gameStore.load(1);
+
+    // Both observed flags should be present
+    const battles = get(gameStore)?.battles;
+    expect(battles?.[0].observed).toBe(true);
+    expect(battles?.[0].partialObservation).toBe(true);
+    expect(battles?.[1].observed).toBe(true);
+    expect(battles?.[1].partialObservation).toBe(false);
+
+    // Mark battle 1 as read
+    gameStore.markBattleRead(1);
+
+    // Reload — should preserve both read and observed flags
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
+      makeState([
+        { ...makeBattle(1), observed: true, partialObservation: true },
+        { ...makeBattle(2), observed: true, partialObservation: false },
+      ]),
+    );
+    await gameStore.load(1);
+
+    const after = get(gameStore)?.battles;
+    expect(after?.[0].observed).toBe(true);
+    expect(after?.[0].partialObservation).toBe(true);
+    expect(after?.[0].read).toBe(true);
+    expect(after?.[1].observed).toBe(true);
+    expect(after?.[1].partialObservation).toBe(false);
+    expect(after?.[1].read).toBe(false);
+  });
+
+
 });

@@ -165,3 +165,57 @@ export function computeVisibleShips(
 
   return { own: ownShips, detected, spotted };
 }
+
+/**
+ * Determine whether a star location is detectable by a given player.
+ * Returns 'detected' (full detail), 'spotted' (limited detail), or 'none'.
+ */
+export function canDetectStar(
+  playerId: number,
+  targetStar: Star,
+  ownedPlanets: Planet[],
+  ownShips: Ship[],
+  allStars: Star[],
+  allPlanets: Planet[],
+  detectionRange: number,
+  shipDetectionRange: number,
+): 'detected' | 'spotted' | 'none' {
+  const starsById = new Map(allStars.map((s) => [s.id, s]));
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+
+  const tx = targetStar.x;
+  const ty = targetStar.y;
+
+  // Check distance to owned planets
+  for (const planet of ownedPlanets) {
+    const star = starsById.get(planet.star_id);
+    if (!star) continue;
+    const d = dist(star.x, star.y, tx, ty);
+    if (d <= detectionRange) return 'detected';
+  }
+
+  // Check distance to own ships
+  for (const ship of ownShips) {
+    const pos = shipPosition(ship, starsById, planetsById);
+    if (!pos) continue;
+    const d = dist(pos.x, pos.y, tx, ty);
+    if (d <= shipDetectionRange) return 'detected';
+  }
+
+  // Check spotting range (2x)
+  for (const planet of ownedPlanets) {
+    const star = starsById.get(planet.star_id);
+    if (!star) continue;
+    const d = dist(star.x, star.y, tx, ty);
+    if (d <= detectionRange * 2) return 'spotted';
+  }
+
+  for (const ship of ownShips) {
+    const pos = shipPosition(ship, starsById, planetsById);
+    if (!pos) continue;
+    const d = dist(pos.x, pos.y, tx, ty);
+    if (d <= shipDetectionRange * 2) return 'spotted';
+  }
+
+  return 'none';
+}

@@ -31,6 +31,7 @@ import {
   calculateResearchOutput,
   computeTechBonuses,
   computeVisibleShips,
+  canDetectStar,
   arePrerequisitesMet,
   computeVisibleTechIds,
   TECH_CATEGORIES,
@@ -51,7 +52,7 @@ import {
   computeTradeGoodsPP,
   SHIP_UPKEEP_CONFIG,
 } from '@mooo/shared';
-import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
+import type { TechCategory, Ship, CompletedTechInfo, Planet, Star as StarType } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import type { BattleResult, GroundBattleResult } from '@mooo/shared';
 import { pool } from '../db/connection.js';
@@ -1078,6 +1079,59 @@ export async function nextTurnRoute(app: FastifyInstance) {
                       battle.defenderOwnerId === currentPlayer ? defId : null;
         const enriched = { ...battle, dbRowId: rowId ?? undefined };
         battlesWithRowId.push(enriched);
+
+        // ── Determine whether the current player can observe this battle ──
+        if (battle.attackerOwnerId !== currentPlayer && battle.defenderOwnerId !== currentPlayer) {
+          // This battle is between two opponents — check if current player can detect it
+          let targetStar: { id: number; x: number; y: number } | null = null;
+
+          if ('battleType' in battle && battle.battleType === 'ground') {
+            const planet = allPlanets.find((p) => p.id === battle.planetId);
+            if (planet) {
+              const star = starsById.get(planet.star_id);
+              if (star) targetStar = { id: star.id, x: star.x, y: star.y };
+            }
+          } else {
+            const spaceBattle = battle as BattleResult;
+            if (spaceBattle.star_id != null) {
+              const star = starsById.get(spaceBattle.star_id);
+              if (star) targetStar = { id: star.id, x: star.x, y: star.y };
+            }
+          }
+
+          if (targetStar) {
+            const observerPlayer = players.find((p) => p.id === currentPlayer)!;
+            const ownedPlanetsForObserver = allPlanets.filter((p) => p.owner_id === currentPlayer);
+            const ownShipsForObserver = shipsAfterMovement.filter((s) => s.owner_id === currentPlayer);
+
+            const visibility = canDetectStar(
+              currentPlayer,
+              targetStar as StarType,
+              ownedPlanetsForObserver,
+              ownShipsForObserver,
+              stars,
+              allPlanets,
+              observerPlayer.detection_range,
+              observerPlayer.ship_detection_range,
+            );
+
+            if (visibility !== 'none') {
+              const partial = visibility === 'spotted';
+              const observedBattle = {
+                ...battle,
+                observed: true,
+                partialObservation: partial,
+              } as typeof battle & { observed: boolean; partialObservation: boolean };
+
+              const obsId = await BattleResultsRepo.insert(turnNumber, currentPlayer, jsonStr(battle));
+              const enrichedObserved = {
+                ...observedBattle,
+                dbRowId: obsId,
+              };
+              battlesWithRowId.push(enrichedObserved);
+            }
+          }
+        }
       }
     }
 

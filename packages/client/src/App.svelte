@@ -163,6 +163,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
+  function openPartialBattle(battle: BattleReport) {
+    gameStore.markBattleRead(battle.dbRowId ?? 0);
+    if ($battles.every((b) => b.read)) {
+      battlesListOpen = false;
+    }
+  }
+
   function closeBattle() {
     selectedBattle = null;
     if ($battles.every((b) => b.read)) {
@@ -171,7 +178,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   function openBattles() {
-    if ($battles.length === 1) {
+    if ($battles.length === 1 && !($battles[0] as import('@mooo/shared').BattleResult).partialObservation) {
       openBattle($battles[0]);
     } else {
       battlesListOpen = true;
@@ -280,6 +287,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__debugBattles = () => $battles;
+    (window as any).__updateBattlesForTest = (newBattles: any[]) => {
+      gameStore.updateBattles(newBattles as any);
+    };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__openBattlesListForTest = () => { battlesListOpen = true; };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1925,6 +1935,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
       onclose={() => battlesListOpen = false}
       onselect={(battle) => openBattle(battle)}
+      onpartialselect={(battle) => openPartialBattle(battle)}
     />
   {/if}
 

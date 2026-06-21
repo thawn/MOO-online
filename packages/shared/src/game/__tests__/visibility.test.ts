@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { computeVisibleShips } from '../visibility.js';
+import { computeVisibleShips, canDetectStar } from '../visibility.js';
 import type { Ship } from '../../types/ship.js';
 import type { Star } from '../../types/star.js';
 import type { Planet } from '../../types/planet.js';
@@ -274,5 +274,70 @@ describe('computeVisibleShips', () => {
     const result = computeVisibleShips(1, [transitShip], [ownPlanet], allPlanets, stars, DETECTION_RANGE, SHIP_DETECTION_RANGE);
     expect(result.detected).toHaveLength(0);
     expect(result.spotted).toHaveLength(1);
+  });
+});
+
+describe('canDetectStar', () => {
+  it('returns detected when star is within planet detection range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.52, 0.5), // 0.02 away
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const result = canDetectStar(1, stars[1], [ownPlanet], [], stars, [ownPlanet], DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result).toBe('detected');
+  });
+
+  it('returns spotted when star is within 2x planet detection range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.58, 0.5), // 0.08 away — within 2x but not 1x
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const result = canDetectStar(1, stars[1], [ownPlanet], [], stars, [ownPlanet], DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result).toBe('spotted');
+  });
+
+  it('returns none when star is beyond 2x detection range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.9, 0.5), // 0.4 away
+    ];
+    const ownPlanet = makePlanet(1, 1, 1);
+    const result = canDetectStar(1, stars[1], [ownPlanet], [], stars, [ownPlanet], DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result).toBe('none');
+  });
+
+  it('returns detected when star is within ship detection range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.505, 0.5), // 0.005 away
+    ];
+    const ownShip = makeShip(1, 1, 1);
+    const result = canDetectStar(1, stars[1], [], [ownShip], stars, [], DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result).toBe('detected');
+  });
+
+  it('returns spotted when star is within 2x ship detection range', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.515, 0.5), // 0.015 away — within 2x but not 1x ship detection
+    ];
+    const ownShip = makeShip(1, 1, 1);
+    const result = canDetectStar(1, stars[1], [], [ownShip], stars, [], DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result).toBe('spotted');
+  });
+
+  it('returns detected over spotted when both criteria match', () => {
+    const stars = [
+      makeStar(1, 0.5, 0.5),
+      makeStar(2, 0.06, 0.5), // 0.06 away: beyond planet detect (0.05) but within ship 2x (0.02 * 2 = 0.04)... no
+      // Let's use: star at 0.501 — within both planet detect AND ship 2x
+    ];
+    stars[1] = makeStar(2, 0.501, 0.5);
+    const ownPlanet = makePlanet(1, 1, 1);
+    const ownShip = makeShip(1, 1, 1);
+    const result = canDetectStar(1, stars[1], [ownPlanet], [ownShip], stars, [ownPlanet], DETECTION_RANGE, SHIP_DETECTION_RANGE);
+    expect(result).toBe('detected');
   });
 });
