@@ -142,26 +142,24 @@ test.describe('allocate_credits — API edge cases', () => {
   test('buy with partially-invested PP deducts only remaining credits', async ({ request }) => {
     const { planetId, starId } = await getHomeworld(request);
 
-    // Set ship production
-    await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
-    });
-
     const gs = await getGameState(request, 1);
     const designs = ((gs as any).config.shipDesigns as any[]);
     const compMap = new Map(((gs as any).config.allShipComponents as any[]).map((c: any) => [c.name, c])) as Map<string, any>;
     const hullConfigs = (gs as any).config.hullSizes;
 
-    // Find a design expensive enough that it won't complete in 1 turn
+    // Pick the cheapest design that won't complete in 1 turn at full ship output
+    // (homeworld GDP ~40, so threshold is > 40)
     let chosen = designs[0];
+    let minCost = Infinity;
     for (const d of designs) {
       const hCfg = hullConfigs.find((h: any) => h.name === d.hull_size);
+      if (!hCfg) continue;
       const cost = hCfg.base_cost + (d.components ?? []).reduce(
         (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0), 0,
       );
-      if (cost >= 5) {
+      if (cost > 40 && cost < minCost) {
         chosen = d;
-        break;
+        minCost = cost;
       }
     }
     const designId = chosen.id;
@@ -174,40 +172,30 @@ test.describe('allocate_credits — API edge cases', () => {
       );
     const fullCreditsNeeded = Math.ceil(totalCost / 0.5);
 
-    // Enqueue ship
+    // Set 100% ship production and enqueue
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
     const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: designId },
     });
     expect(buildResp.ok()).toBe(true);
     const { queue_item_id } = await buildResp.json();
 
-    // Advance ONE turn so some PP gets invested (but ship likely doesn't complete)
-    await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
-    });
+    // Advance ONE turn so some PP gets invested (ship won't complete — chosen cost > ~40 PP/turn)
     await nextTurn(request, 1);
 
-    // Check queue item still exists and has PP invested
-    const gsBefore = await getGameState(request, 1);
-    const queue = ((gsBefore as any).config.shipBuildQueues[String(starId)] ?? []);
+    // Verify queue item exists and has PP invested
+    const gsAfter = await getGameState(request, 1);
+    const queue = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
     const item = queue.find((q: any) => q.id === queue_item_id);
-    if (!item || (item.production_points_invested ?? 0) <= 0) {
-      // If no PP was invested or ship completed, skip
-      test.skip();
-      return;
-    }
-
+    expect(item).toBeDefined();
     const ppInvested = item.production_points_invested;
+    expect(ppInvested).toBeGreaterThan(0);
 
-    // Accumulate enough credits to buy (advance a few more turns to build up credits)
+    // Buy — should only deduct the remaining (totalCost - ppInvested) / 0.5 credits
     const creditsBeforeBuy = await getPlayerCredits(request);
-    if (creditsBeforeBuy < fullCreditsNeeded) {
-      // Not enough credits — skip
-      test.skip();
-      return;
-    }
-
-    // Buy — should only deduct (totalCost - ppInvested) / 0.5 credits
     const buyResp = await request.post(`${apiBaseUrl()}/api/allocate_credits`, {
       data: { currentPlayer: 1, queue_item_id },
     });
@@ -216,7 +204,7 @@ test.describe('allocate_credits — API edge cases', () => {
     const creditsAfterBuy = await getPlayerCredits(request);
     const creditsDeducted = creditsBeforeBuy - creditsAfterBuy;
 
-    // Deducted should be less than full cost because PP was already invested
+    // Deducted should be strictly less than full cost because PP was already invested
     expect(creditsDeducted).toBeLessThan(fullCreditsNeeded);
     expect(creditsDeducted).toBeGreaterThan(0);
   });
