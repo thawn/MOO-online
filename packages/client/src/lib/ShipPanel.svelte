@@ -29,6 +29,7 @@
     warnShipWaste,
     onbuildcomplete,
     onInterceptStart,
+    autoCreditPp = 0,
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -53,8 +54,6 @@
     onbuildcomplete?: () => void;
     autoCreditPp?: number;
   } = $props();
-
-  const acPp = autoCreditPp ?? 0;
 
   /** True when the player has the redirect research technology. */
   const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
@@ -510,7 +509,7 @@
   );
 
   const ppBreakdown = $derived(
-    computePpBreakdown(starShipOutput, acPp, tradeGoodsCount)
+    computePpBreakdown(starShipOutput, autoCreditPp, tradeGoodsCount)
   );
 
   const shipPp = $derived(ppBreakdown.shipPp);
