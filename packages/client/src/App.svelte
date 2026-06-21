@@ -48,7 +48,7 @@ import VictoryScreen from './lib/VictoryScreen.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG, computeAutoCreditGeneration, computeStarShipOutputs } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -1077,6 +1077,27 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     })()
   );
 
+  /** Per-star PP consumed by auto-credit generation (from shared, matches server logic). */
+  const autoCreditPpByStar = $derived(
+    (() => {
+      const ppConsumed = new Map<number, number>();
+      if (creditsIncomePerTurn >= 0) return ppConsumed;
+      const studiedTechs = $researchState.visibleTechs.filter(
+        (t) => $researchState.researchedTechIds.includes(t.id),
+      );
+      const techBonuses = computeTechBonuses(studiedTechs);
+      const planetsByStar = new Map<number, typeof $ownedPlanets>();
+      for (const p of $ownedPlanets) {
+        const group = planetsByStar.get(p.star_id) ?? [];
+        group.push(p);
+        planetsByStar.set(p.star_id, group);
+      }
+      const starOutputs = computeStarShipOutputs(planetsByStar, $currentPlayerData!, techBonuses, $gameConfig.planetSpecials);
+      const result = computeAutoCreditGeneration(-creditsIncomePerTurn, starOutputs);
+      return result.starPpConsumed;
+    })()
+  );
+
   /** Live research output incorporating local slider overrides */
   const liveResearchPerTurn = $derived(
     (() => {
@@ -1543,7 +1564,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
              hullSizes={$gameConfig.hullSizes}
              shipComponents={$gameConfig.shipComponents}
              fleets={$fleets}
-             reachableStarIds={reachableStarIds}
+              reachableStarIds={reachableStarIds}
+              autoCreditPp={autoCreditPpByStar.get(sidebarStar ?? -1) ?? 0}
              onmovestart={handleMoveStart}
              onmovecancel={handleMoveCancel}
              onInterceptStart={handleInterceptStart}

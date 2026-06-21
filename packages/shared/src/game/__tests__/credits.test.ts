@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '../shipUpkeep.js';
-import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoTradeGoodsStars, computeAutoCreditGeneration, computeStarShipOutputs } from '../credits.js';
+import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoTradeGoodsStars, computeAutoCreditGeneration, computeStarShipOutputs, computeTradeGoodsPP, computePpBreakdown } from '../credits.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
@@ -527,5 +527,116 @@ describe('computeStarShipOutputs', () => {
     // Should be sum of both planets' output
     const expected = result[0].pp;
     expect(expected).toBeGreaterThan(0);
+  });
+});
+
+// ── computeTradeGoodsPP ─────────────────────────────────────────────────────
+
+describe('computeTradeGoodsPP', () => {
+  it('returns zero when no trade goods', () => {
+    const result = computeTradeGoodsPP(0, 100);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.totalPpConsumed).toBe(0);
+    expect(result.ppPerItem).toEqual([]);
+  });
+
+  it('returns zero when no PP available', () => {
+    const result = computeTradeGoodsPP(1, 0);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.totalPpConsumed).toBe(0);
+    expect(result.ppPerItem).toEqual([0]);
+  });
+
+  it('converts PP to credits at 2:1 ratio for one item', () => {
+    const result = computeTradeGoodsPP(1, 10);
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.totalPpConsumed).toBe(10);
+    expect(result.ppPerItem).toEqual([10]);
+  });
+
+  it('caps a single item at 10 credits per turn', () => {
+    const result = computeTradeGoodsPP(1, 100);
+    expect(result.creditsGenerated).toBe(10);
+    expect(result.totalPpConsumed).toBe(20);
+    expect(result.ppPerItem).toEqual([20]);
+  });
+
+  it('stops when PP is insufficient (less than 2)', () => {
+    const result = computeTradeGoodsPP(1, 1);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.totalPpConsumed).toBe(0);
+    expect(result.ppPerItem).toEqual([0]);
+  });
+
+  it('spreads across multiple trade goods items', () => {
+    const result = computeTradeGoodsPP(3, 45);
+    // Item 1: min(floor(45/2), 10) = min(22, 10) = 10 credits → 20 PP, remaining 25
+    // Item 2: min(floor(25/2), 10) = min(12, 10) = 10 credits → 20 PP, remaining 5
+    // Item 3: min(floor(5/2), 10) = min(2, 10) = 2 credits → 4 PP, remaining 1
+    expect(result.creditsGenerated).toBe(22);
+    expect(result.totalPpConsumed).toBe(44);
+    expect(result.ppPerItem).toEqual([20, 20, 4]);
+  });
+
+  it('handles two items where second gets leftover', () => {
+    const result = computeTradeGoodsPP(2, 6);
+    // Item 1: min(floor(6/2), 10) = 3 credits → 6 PP, remaining 0
+    // Item 2: remaining < 2, skip
+    expect(result.creditsGenerated).toBe(3);
+    expect(result.totalPpConsumed).toBe(6);
+    expect(result.ppPerItem).toEqual([6, 0]);
+  });
+});
+
+// ── computePpBreakdown ──────────────────────────────────────────────────────
+
+describe('computePpBreakdown', () => {
+  it('no consumption when total is 0', () => {
+    const result = computePpBreakdown(0, 0, 0);
+    expect(result.shipPp).toBe(0);
+    expect(result.tradeGoodsPp).toBe(0);
+    expect(result.autoCreditPp).toBe(0);
+  });
+
+  it('all PP to ships when no auto-credits or trade goods', () => {
+    const result = computePpBreakdown(45, 0, 0);
+    expect(result.shipPp).toBe(45);
+    expect(result.tradeGoodsPp).toBe(0);
+  });
+
+  it('auto-credits reduce ship PP', () => {
+    const result = computePpBreakdown(45, 15, 0);
+    expect(result.autoCreditPp).toBe(15);
+    expect(result.shipPp).toBe(30);
+    expect(result.tradeGoodsPp).toBe(0);
+  });
+
+  it('trade goods consume PP from available pool', () => {
+    const result = computePpBreakdown(45, 0, 1);
+    // 1 TG: min(floor(45/2), 10) = 10 credits → 20 PP
+    expect(result.tradeGoodsPp).toBe(20);
+    expect(result.shipPp).toBe(25);
+  });
+
+  it('auto-credits then trade goods', () => {
+    const result = computePpBreakdown(45, 15, 1);
+    // after auto: 30 PP left
+    // 1 TG: min(floor(30/2), 10) = 10 credits → 20 PP
+    expect(result.autoCreditPp).toBe(15);
+    expect(result.tradeGoodsPp).toBe(20);
+    expect(result.shipPp).toBe(10);
+  });
+
+  it('trade goods can exhaust all PP leaving ships with 0', () => {
+    const result = computePpBreakdown(20, 0, 2);
+    // 2 TG items, 20 PP: item 1 → 10 cr (20 PP), remaining 0, item 2 → 0
+    expect(result.tradeGoodsPp).toBe(20);
+    expect(result.shipPp).toBe(0);
+  });
+
+  it('auto-credits capped at total', () => {
+    const result = computePpBreakdown(10, 20, 0);
+    expect(result.autoCreditPp).toBe(10);
+    expect(result.shipPp).toBe(0);
   });
 });

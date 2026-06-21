@@ -168,6 +168,93 @@ export function computeStarShipOutputs(
 }
 
 /**
+ * Result of trade goods PP consumption simulation.
+ */
+export interface TradeGoodsResult {
+  /** Total credits generated across all trade goods items. */
+  creditsGenerated: number;
+  /** Total PP consumed across all trade goods items. */
+  totalPpConsumed: number;
+  /** PP consumed per item, in same order as input items. */
+  ppPerItem: number[];
+}
+
+/**
+ * Result of PP breakdown computation.
+ */
+export interface PpBreakdown {
+  /** Total available production points. */
+  totalPp: number;
+  /** PP already consumed by auto-credit generation. */
+  autoCreditPp: number;
+  /** PP consumed by trade goods items. */
+  tradeGoodsPp: number;
+  /** PP remaining for ship production. */
+  shipPp: number;
+}
+
+/**
+ * Simulate trade goods PP consumption for a set of trade goods queue items.
+ * Each item converts up to 10 credits per turn at 2 PP per credit. Items are
+ * processed in order, consuming PP greedily. Matches server logic in nextTurn.ts.
+ */
+export function computeTradeGoodsPP(
+  tradeGoodsCount: number,
+  availablePp: number,
+): TradeGoodsResult {
+  const result: TradeGoodsResult = {
+    creditsGenerated: 0,
+    totalPpConsumed: 0,
+    ppPerItem: [],
+  };
+  const ppPerCredit = SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT;
+  let remaining = availablePp;
+
+  for (let i = 0; i < tradeGoodsCount; i++) {
+    if (remaining < ppPerCredit) {
+      result.ppPerItem.push(0);
+      result.creditsGenerated += 0;
+      result.totalPpConsumed += 0;
+      continue;
+    }
+    const creditsFromTG = Math.min(Math.floor(remaining / ppPerCredit), 10);
+    if (creditsFromTG <= 0) {
+      result.ppPerItem.push(0);
+      continue;
+    }
+    const ppConsumed = creditsFromTG * ppPerCredit;
+    remaining -= ppConsumed;
+    result.ppPerItem.push(ppConsumed);
+    result.creditsGenerated += creditsFromTG;
+    result.totalPpConsumed += ppConsumed;
+  }
+
+  return result;
+}
+
+/**
+ * Compute how PP at a star system is allocated across consumers.
+ * Order: auto-credits first, then trade goods, then ships get the rest.
+ */
+export function computePpBreakdown(
+  totalPp: number,
+  autoCreditPp: number,
+  tradeGoodsCount: number,
+): PpBreakdown {
+  const autoUsed = Math.min(autoCreditPp, totalPp);
+  const afterAuto = Math.max(0, totalPp - autoUsed);
+  const tgResult = computeTradeGoodsPP(tradeGoodsCount, afterAuto);
+  const shipRemaining = Math.max(0, afterAuto - tgResult.totalPpConsumed);
+
+  return {
+    totalPp,
+    autoCreditPp: autoUsed,
+    tradeGoodsPp: tgResult.totalPpConsumed,
+    shipPp: shipRemaining,
+  };
+}
+
+/**
  * Automatically convert available PP into credits to cover a shortfall.
  * Consumes PP at 2:1 ratio (2 PP = 1 credit), greedily across all stars.
  *

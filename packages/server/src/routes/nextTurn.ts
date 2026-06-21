@@ -47,6 +47,7 @@ import {
   computeTotalUpkeep,
   computeAutoCreditGeneration,
   computeStarShipOutputs,
+  computeTradeGoodsPP,
   SHIP_UPKEEP_CONFIG,
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
@@ -533,23 +534,20 @@ export async function nextTurnRoute(app: FastifyInstance) {
           // Split queue: trade goods vs ship builds
           const tradeGoodsItems = queue.filter((item) => item.is_trade_goods);
 
-          // Process trade goods: consume all available PP at 2 PP = 1 credit rate
-          // Each trade goods can produce multiple credits per turn.
-          let tgCreditsTotal = 0;
-          const ppPerCredit = SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT;
-          for (const tg of tradeGoodsItems) {
-            if (remainingPoints < ppPerCredit) break;
-            const creditsFromTG = Math.min(Math.floor(remainingPoints / ppPerCredit), 10);
-            if (creditsFromTG <= 0) break;
-            const ppConsumed = creditsFromTG * ppPerCredit;
-            remainingPoints -= ppConsumed;
-            tgCreditsTotal += creditsFromTG;
-            await ShipBuildQueueRepo.updateInvested(tg.id, tg.production_points_invested + ppConsumed);
-          }
-          if (tgCreditsTotal > 0) {
+          // Process trade goods: consume available PP at 2 PP = 1 credit rate
+          const tgResult = computeTradeGoodsPP(tradeGoodsItems.length, remainingPoints);
+          if (tgResult.creditsGenerated > 0) {
+            for (let i = 0; i < tradeGoodsItems.length; i++) {
+              const tg = tradeGoodsItems[i];
+              const ppConsumed = tgResult.ppPerItem[i] ?? 0;
+              if (ppConsumed > 0) {
+                await ShipBuildQueueRepo.updateInvested(tg.id, tg.production_points_invested + ppConsumed);
+              }
+            }
+            remainingPoints -= tgResult.totalPpConsumed;
             await pool.execute(
               'UPDATE players SET credits = credits + ? WHERE id = ?',
-              [tgCreditsTotal, player.id],
+              [tgResult.creditsGenerated, player.id],
             );
           }
 
