@@ -1081,7 +1081,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   const emergencyFundingPpByStar = $derived(
     (() => {
       const ppConsumed = new Map<number, number>();
-      if (creditsIncomePerTurn >= 0) return ppConsumed;
+      const postNetBalance = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
+      if (postNetBalance >= 0) return ppConsumed;
       const studiedTechs = $researchState.visibleTechs.filter(
         (t) => $researchState.researchedTechIds.includes(t.id),
       );
@@ -1093,7 +1094,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         planetsByStar.set(p.star_id, group);
       }
       const starOutputs = computeStarShipOutputs(planetsByStar, $currentPlayerData!, techBonuses, $gameConfig.planetSpecials);
-      const result = computeEmergencyFunding(-creditsIncomePerTurn, starOutputs);
+      const result = computeEmergencyFunding(-postNetBalance, starOutputs);
       return result.starPpConsumed;
     })()
   );
@@ -1231,7 +1232,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       <div class="buttons">
         <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
             <span class="coin-icon">&#x1F4B0;</span>
-            <span class="credits-value {creditsIncomePerTurn < 0 ? 'emergency-active' : ''}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+            <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
             <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
               {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
             </span>

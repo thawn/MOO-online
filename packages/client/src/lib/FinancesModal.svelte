@@ -100,7 +100,8 @@
   const balance = $derived(player?.credits ?? 0);
 
   const emergencyFunding = $derived.by(() => {
-    if (netCredits >= 0) return 0;
+    const postNetBalance = balance + netCredits;
+    if (postNetBalance >= 0) return 0;
     if (!player) return 0;
     const owned = planets.filter((p) => p.owner_id === currentPlayer);
     const planetsByStar = new Map<number, PlanetWithStats[]>();
@@ -110,7 +111,7 @@
       planetsByStar.set(p.star_id, group);
     }
     const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonuses, planetSpecials);
-    const { creditsGenerated } = computeEmergencyFunding(-netCredits, starOutputs);
+    const { creditsGenerated } = computeEmergencyFunding(-postNetBalance, starOutputs);
     return creditsGenerated;
   });
 

@@ -364,8 +364,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
         [netCredits, player.id],
       );
 
-      // If net income is negative, consume PP via emergency funding to cover credit shortfall
-      if (netCredits < 0) {
+      // If balance would go negative after net income, consume PP via emergency funding
+      const postNetBalance = player.credits + netCredits;
+      if (postNetBalance < 0) {
         const planetsByStar = new Map<number, typeof planets>();
         for (const p of planets) {
           const group = planetsByStar.get(p.star_id) ?? [];
@@ -373,7 +374,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           planetsByStar.set(p.star_id, group);
         }
 
-        const shortfall = -(netCredits);
+        const shortfall = -postNetBalance;
         const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonusesCr, planetSpecials);
         const { creditsGenerated, starPpConsumed } = computeEmergencyFunding(shortfall, starOutputs);
 
