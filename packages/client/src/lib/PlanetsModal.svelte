@@ -771,7 +771,7 @@
     pointer-events: none;
   }
 
-  .no-pointer * {
+  .no-pointer :global(*) {
     pointer-events: auto;
   }
 
