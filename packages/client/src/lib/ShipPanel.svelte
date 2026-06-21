@@ -424,7 +424,7 @@
   }
 
   /** Build queue for this star system (combined across all owned planets). */
-  const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
+   const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
 
   /** Player credits (from the Player object passed in). */
   const playerCredits = $derived(player?.credits ?? 0);
@@ -512,6 +512,10 @@
   );
 
   const shipPp = $derived(ppBreakdown.shipPp);
+
+  const systemCreditsPerTurn = $derived(
+    Math.round((ppBreakdown.autoCreditPp + ppBreakdown.tradeGoodsPp) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)
+  );
 
    const starBuildQueueETA = $derived((): number[] => {
       const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods);
@@ -788,7 +792,7 @@
         {/if}
         <div class="production-header">
           <span class="production-label">Production</span>
-          <span class="credits-display">Credits: {playerCredits.toFixed(1)}</span>
+          <span class="credits-display">+{systemCreditsPerTurn} cr/turn</span>
         </div>
 
         {#if ownedStarPlanets.length > 1}
