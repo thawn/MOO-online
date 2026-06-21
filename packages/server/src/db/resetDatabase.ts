@@ -14,6 +14,14 @@ const SCHEMA_PATH = resolve(__dirname, '../../db/schema.sql');
 
 const SCHEMA_VERSION_ORDER = 1;
 
+/**
+ * Count of how many times resetDb has been invoked since the counter was last
+ * reset.  Exposed solely for tests to assert that unnecessary resets do not
+ * occur.  Mutation is via `{ count }` object so it works across ESM import
+ * boundaries (which make bare `let` bindings read-only via namespace import).
+ */
+export const resetDbCount = { count: 0 };
+
 type TableNameRow = { name: string } & RowDataPacket;
 
 /** Drop all tables and execute schema.sql seed statements against a MySQL pool. */
@@ -160,11 +168,13 @@ async function storeSchemaHash(pool: SqlitePool | mysql.Pool, hash: string): Pro
  * Works for both MySQL and SQLite drivers.
  */
 export async function resetDb(pool: SqlitePool | mysql.Pool): Promise<void> {
+  resetDbCount.count++;
   if (config.dbDriver === 'mysql') {
     await resetMysql(pool as mysql.Pool);
   } else {
     await resetSqlite(pool as SqlitePool);
   }
+  await storeSchemaHash(pool, computeSchemaHash());
 }
 
 /**
@@ -182,10 +192,13 @@ export async function ensureSchema(pool: SqlitePool | mysql.Pool): Promise<void>
   const currentHash = computeSchemaHash();
   const storedHash = await getStoredSchemaHash(pool);
 
-  if (storedHash === currentHash) {
+  if (storedHash !== currentHash) {
+    console.log(`[ensureSchema] hash mismatch: stored=${storedHash?.substring(0, 16)}..., current=${currentHash?.substring(0, 16)}... — resetting database`);
+  } else {
+    console.log(`[ensureSchema] hash matches — skipping reset`);
     return;
   }
 
   await resetDb(pool);
-  await storeSchemaHash(pool, currentHash);
+  console.log(`[ensureSchema] stored new hash (via resetDb)`);
 }
