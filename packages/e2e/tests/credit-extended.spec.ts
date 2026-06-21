@@ -60,12 +60,11 @@ test.describe('trade goods — API behavior', () => {
       creditsHistory.push(await getPlayerCredits(request));
     }
 
-    // With trade goods converting PP to credits (at 2:1), credits should increase
-    // (or decline less than they would without the trade goods).
+    // With trade goods converting all available PP to credits (at 2:1), credits
+    // decline less than they would without trade goods.
     // In the seed galaxy, with 4 ships generating ~41 credits/turn in upkeep,
-    // the trade goods converts available PP (~14 PP) into ~7 credits/turn,
-    // so net delta per turn = -41 (upkeep) + 7 (trade goods) = -34 vs -41 without.
-    // The trade goods effect: deltas should be less negative than -41.
+    // trade goods converts all remaining PP (~14 PP) into ~7 credits/turn.
+    // Net delta per turn = -41 (upkeep) + 7 (trade goods) = -34 vs -41 without.
     const deltas: number[] = [];
     for (let i = 1; i < creditsHistory.length; i++) {
       deltas.push(creditsHistory[i] - creditsHistory[i - 1]);
@@ -490,5 +489,112 @@ test.describe('credits — UI display gaps', () => {
     const incomeText = await creditsIncome.textContent();
     // Should contain a number (possibly with +/- prefix, arrow, or decimal)
     expect(incomeText).toMatch(/-?\d/);
+  });
+});
+
+// ── Trade Goods drag-and-drop reordering ─────────────────────────────
+
+test.describe('trade goods — drag and drop reordering', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
+  test('trade goods can be reordered via API to front of queue', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
+
+    // Build a ship first (position 1 in queue)
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
+    });
+    expect(buildResp.ok()).toBe(true);
+    const shipItem = await buildResp.json();
+
+    // Build trade goods (position 2 in queue)
+    const tradeGoodsResp = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(tradeGoodsResp.ok()).toBe(true);
+    const tradeGoodsItem = await tradeGoodsResp.json();
+
+    // Verify initial order: ship first, trade goods second
+    const gsBefore = await getGameState(request, 1);
+    const queueBefore = ((gsBefore as any).config.shipBuildQueues[String(starId)] ?? []);
+    expect(queueBefore[0].id).toBe(shipItem.queue_item_id);
+    expect(queueBefore[1].id).toBe(tradeGoodsItem.queue_item_id);
+
+    // Reorder: trade goods first, ship second
+    const reorderResp = await request.post(`${apiBaseUrl()}/api/reorder_build_queue`, {
+      data: {
+        currentPlayer: 1,
+        star_id: starId,
+        ordered_ids: [tradeGoodsItem.queue_item_id, shipItem.queue_item_id],
+      },
+    });
+    expect(reorderResp.ok()).toBe(true);
+
+    // Verify new order
+    const gsAfter = await getGameState(request, 1);
+    const queueAfter = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+    expect(queueAfter[0].id).toBe(tradeGoodsItem.queue_item_id);
+    expect(queueAfter[0].is_trade_goods).toBe(1);
+    expect(queueAfter[1].id).toBe(shipItem.queue_item_id);
+  });
+
+  test('trade goods drag-and-drop visible in ShipPanel UI', async ({ request, page }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
+
+    // Build a ship and trade goods
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
+    });
+    expect(buildResp.ok()).toBe(true);
+
+    await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+
+    // Open page and select the star
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await page.waitForTimeout(500);
+
+    // Both queue items should have drag handles visible
+    const allDragHandles = page.locator('.queue-drag-handle');
+    expect(await allDragHandles.count()).toBe(2);
+
+    // Both items should be draggable
+    const allQueueItems = page.locator('.queue-item');
+    expect(await allQueueItems.count()).toBe(2);
+
+    // Both items should have draggable=true
+    const shipDraggable = await allQueueItems.nth(0).getAttribute('draggable');
+    const tradeGoodsDraggable = await allQueueItems.nth(1).getAttribute('draggable');
+    expect(shipDraggable).toBe('true');
+    expect(tradeGoodsDraggable).toBe('true');
+
+    // Trade goods item should have cursor: grab (not default)
+    const tradeGoodsItem = page.locator('.queue-item.generator');
+    const cursorStyle = await tradeGoodsItem.evaluate((el) => getComputedStyle(el).cursor);
+    expect(cursorStyle).toBe('grab');
   });
 });
