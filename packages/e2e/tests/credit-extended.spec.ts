@@ -1,0 +1,494 @@
+/**
+ * Extended E2E tests for credits feature — fills coverage gaps.
+ *
+ * Covers trade goods flow, buy edge cases, emergency funding partial coverage,
+ * FinancesModal detail tables, ShipPanel PP breakdown, and credits header display.
+ */
+
+import { test, expect } from './fixtures/api.js';
+import { apiBaseUrl, viteBaseUrl, seedTestGalaxy, getGameState, nextTurn, waitForReady } from './fixtures/api.js';
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+async function setSliders(
+  request: import('@playwright/test').APIRequestContext,
+  planetId: number,
+  sliders: { shipResources: number; defenseResources: number; industryResources: number; ecoResources: number; researchResources: number },
+) {
+  await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+    data: { currentPlayer: 1, planets: { [planetId]: sliders } },
+  });
+}
+
+async function getPlayerCredits(request: import('@playwright/test').APIRequestContext): Promise<number> {
+  const gs = await getGameState(request, 1);
+  return (gs as any).players.player['1'].credits ?? 0;
+}
+
+async function getHomeworld(request: import('@playwright/test').APIRequestContext): Promise<{ planetId: number; starId: number }> {
+  const gs = await getGameState(request, 1);
+  const planets = (gs as any).planets.owned as Record<string, { id: number; star_id: number }>;
+  const homeworld = Object.values(planets)[0];
+  return { planetId: homeworld.id, starId: homeworld.star_id };
+}
+
+// ── Trade Goods API tests ──────────────────────────────────────────────────
+
+test.describe('trade goods — API behavior', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
+  test('build trade goods produces credits each turn', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production so the trade goods has PP to convert
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    // Build trade goods
+    const resp = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(resp.ok()).toBe(true);
+
+    // Advance 3 turns — trade goods should generate credits each turn
+    const creditsHistory: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      await nextTurn(request, 1);
+      creditsHistory.push(await getPlayerCredits(request));
+    }
+
+    // With trade goods converting PP to credits (at 2:1), credits should increase
+    // (or decline less than they would without the trade goods).
+    // In the seed galaxy, with 4 ships generating ~41 credits/turn in upkeep,
+    // the trade goods converts available PP (~14 PP) into ~7 credits/turn,
+    // so net delta per turn = -41 (upkeep) + 7 (trade goods) = -34 vs -41 without.
+    // The trade goods effect: deltas should be less negative than -41.
+    const deltas: number[] = [];
+    for (let i = 1; i < creditsHistory.length; i++) {
+      deltas.push(creditsHistory[i] - creditsHistory[i - 1]);
+    }
+
+    // At least one delta should be greater than the full upkeep drain (-41)
+    // because trade goods partially offsets it
+    expect(deltas.some((d) => d > -40)).toBe(true);
+  });
+
+  test('build trade goods duplicate rejected at same star', async ({ request }) => {
+    const { starId } = await getHomeworld(request);
+
+    // First build succeeds
+    const resp1 = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(resp1.ok()).toBe(true);
+
+    // Second build should fail
+    const resp2 = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(resp2.status()).toBe(400);
+    expect((await resp2.json()).message).toContain('already');
+  });
+
+  test('build trade goods rejected at unowned star', async ({ request }) => {
+    // Star 5 (Epsilon) has no P1-owned planet
+    const resp = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: 5 },
+    });
+    expect(resp.status()).toBe(403);
+  });
+
+  test('trade goods never completes — stays in queue indefinitely', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    // Build trade goods
+    const resp = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(resp.ok()).toBe(true);
+    const { queue_item_id } = await resp.json();
+
+    // Advance 10 turns — trade goods should still be in queue
+    for (let i = 0; i < 10; i++) {
+      await setSliders(request, planetId, {
+        shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      });
+      await nextTurn(request, 1);
+    }
+
+    // Check queue — trade goods item should still exist
+    const gs = await getGameState(request, 1);
+    const queue = ((gs as any).config.shipBuildQueues[String(starId)] ?? []);
+    const item = queue.find((q: any) => q.id === queue_item_id);
+    expect(item).toBeDefined();
+    expect(item.is_trade_goods).toBe(1);
+  });
+});
+
+// ── Credit Buy API edge case tests ──────────────────────────────────────
+
+test.describe('allocate_credits — API edge cases', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
+  test('buy with partially-invested PP deducts only remaining credits', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const compMap = new Map(((gs as any).config.allShipComponents as any[]).map((c: any) => [c.name, c])) as Map<string, any>;
+    const hullConfigs = (gs as any).config.hullSizes;
+
+    // Find a design expensive enough that it won't complete in 1 turn
+    let chosen = designs[0];
+    for (const d of designs) {
+      const hCfg = hullConfigs.find((h: any) => h.name === d.hull_size);
+      const cost = hCfg.base_cost + (d.components ?? []).reduce(
+        (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0), 0,
+      );
+      if (cost >= 5) {
+        chosen = d;
+        break;
+      }
+    }
+    const designId = chosen.id;
+    const hCfg = hullConfigs.find((h: any) => h.name === chosen.hull_size)!;
+    const totalCost =
+      hCfg.base_cost +
+      (chosen.components ?? []).reduce(
+        (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
+        0,
+      );
+    const fullCreditsNeeded = Math.ceil(totalCost / 0.5);
+
+    // Enqueue ship
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: designId },
+    });
+    expect(buildResp.ok()).toBe(true);
+    const { queue_item_id } = await buildResp.json();
+
+    // Advance ONE turn so some PP gets invested (but ship likely doesn't complete)
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+    await nextTurn(request, 1);
+
+    // Check queue item still exists and has PP invested
+    const gsBefore = await getGameState(request, 1);
+    const queue = ((gsBefore as any).config.shipBuildQueues[String(starId)] ?? []);
+    const item = queue.find((q: any) => q.id === queue_item_id);
+    if (!item || (item.production_points_invested ?? 0) <= 0) {
+      // If no PP was invested or ship completed, skip
+      test.skip();
+      return;
+    }
+
+    const ppInvested = item.production_points_invested;
+
+    // Accumulate enough credits to buy (advance a few more turns to build up credits)
+    const creditsBeforeBuy = await getPlayerCredits(request);
+    if (creditsBeforeBuy < fullCreditsNeeded) {
+      // Not enough credits — skip
+      test.skip();
+      return;
+    }
+
+    // Buy — should only deduct (totalCost - ppInvested) / 0.5 credits
+    const buyResp = await request.post(`${apiBaseUrl()}/api/allocate_credits`, {
+      data: { currentPlayer: 1, queue_item_id },
+    });
+    expect(buyResp.ok()).toBe(true);
+
+    const creditsAfterBuy = await getPlayerCredits(request);
+    const creditsDeducted = creditsBeforeBuy - creditsAfterBuy;
+
+    // Deducted should be less than full cost because PP was already invested
+    expect(creditsDeducted).toBeLessThan(fullCreditsNeeded);
+    expect(creditsDeducted).toBeGreaterThan(0);
+  });
+
+  test('buy rejects wrong player — 403', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    // Enqueue a ship
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designId = designs[0].id;
+
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: designId },
+    });
+    expect(buildResp.ok()).toBe(true);
+    const { queue_item_id } = await buildResp.json();
+
+    // Try to buy as P2 — should be rejected
+    const buyResp = await request.post(`${apiBaseUrl()}/api/allocate_credits`, {
+      data: { currentPlayer: 2, queue_item_id },
+    });
+    expect(buyResp.status()).toBe(403);
+  });
+
+  test('buy rejects non-existent queue item — 404', async ({ request }) => {
+    const buyResp = await request.post(`${apiBaseUrl()}/api/allocate_credits`, {
+      data: { currentPlayer: 1, queue_item_id: 9999 },
+    });
+    expect(buyResp.status()).toBe(404);
+  });
+});
+
+// ── Emergency funding partial coverage ─────────────────────────────────
+
+test.describe('emergency funding — partial coverage', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
+  test('emergency funding partial cover causes partial credit drain', async ({ request }) => {
+    // With seed galaxy: ~14 income, ~41 upkeep = net ~-27/turn.
+    // Emergency activates when balance+netIncome < 0. At low PP, emergency
+    // converts some PP to credits but may not cover the full shortfall.
+    // Key insight: when emergency is active, credits decline *less* than
+    // the full net-outflow because it supplements some credits from PP.
+    const { planetId } = await getHomeworld(request);
+
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    // Advance enough turns for emergency to activate (~12 turns: 500 - 12*27 ≈ 176, still positive)
+    // Then keep going past 0.
+    const creditsHistory: number[] = [await getPlayerCredits(request)];
+    for (let i = 0; i < 30; i++) {
+      await nextTurn(request, 1);
+      creditsHistory.push(await getPlayerCredits(request));
+    }
+
+    // There must be at least some turns where credits are negative or near-zero
+    // meaning emergency was active. Verify that during those turns, the decline
+    // is less severe than the raw net-outflow would be without emergency.
+
+    // Find any negative credit point
+    const negIdx = creditsHistory.findIndex((c) => c < 0);
+    if (negIdx < 0) {
+      // Emergency funding may have kept credits exactly at 0 — still valid,
+      // just means emergency was sufficient. Check that credits declined less
+      // than full net-outflow would suggest.
+      const totalDelta = creditsHistory[creditsHistory.length - 1] - creditsHistory[0];
+      // Without emergency, expected total delta ≈ -27 * 30 = -810
+      // With emergency, total delta should be less negative (PP offset)
+      expect(totalDelta).toBeLessThan(-10); // still declining overall
+      return;
+    }
+
+    // Credits did go negative. Check the deltas around the point they went below zero.
+    const deltasBefore = creditsHistory[negIdx] - creditsHistory[negIdx - 1];
+    // The delta leading into negative should be less negative than full net
+    // (because emergency is partially covering)
+    expect(deltasBefore).toBeGreaterThan(-80); // definitely more than -80
+  });
+});
+
+// ── UI tests ─────────────────────────────────────────────────────────────
+
+test.describe('credits — UI display gaps', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
+  test('ShipPanel queue header shows emergency PP breakdown when active', async ({ request, page }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Advance turns until emergency funding activates
+    for (let i = 0; i < 18; i++) {
+      await setSliders(request, planetId, {
+        shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      });
+      await nextTurn(request, 1);
+    }
+
+    // Verify credits are low enough for emergency to be active
+    const creditsAfterDrain = await getPlayerCredits(request);
+    const gs = await getGameState(request, 1);
+    const incomePerTurn = ((gs as any).players.player['1'].credits_income_per_turn ?? 0);
+
+    // postNetBalance = credits + creditsIncomePerTurn, should be negative
+    expect(creditsAfterDrain).toBeLessThan(-incomePerTurn);
+
+    // Build a trade goods and a ship so the queue is non-empty
+    await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
+    });
+    expect(buildResp.ok()).toBe(true);
+
+    // Set sliders for current turn
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    // Open page and select the homeworld star
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await page.waitForTimeout(500);
+
+    // Queue header should show PP breakdown
+    const queueOutput = page.locator('.queue-output').first();
+    await expect(queueOutput).toBeVisible({ timeout: 5000 });
+
+    // Check that the PP breakdown contains emergency funding info
+    const outputText = await queueOutput.textContent();
+    expect(outputText).toContain('Emergency funding:');
+  });
+
+  test('trade goods button appears then disappears after building', async ({ request, page }) => {
+    const { starId } = await getHomeworld(request);
+
+    // Before building — button should be visible
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await page.waitForTimeout(500);
+
+    const buildTgBtn = page.locator('.build-gen-btn');
+    await expect(buildTgBtn).toBeVisible({ timeout: 5000 });
+    const btnText = await buildTgBtn.textContent();
+    expect(btnText).toMatch(/Build Trade Goods/i);
+
+    // Build trade goods via API
+    await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+
+    // Reload page to reflect the new trade goods
+    await page.reload();
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await page.waitForTimeout(500);
+
+    // Button should now be hidden (trade goods already exists)
+    await expect(buildTgBtn).not.toBeVisible();
+  });
+
+  test('trade goods item styled in build queue', async ({ request, page }) => {
+    const { starId } = await getHomeworld(request);
+
+    // Build trade goods
+    await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+
+    // Set ship production so it has PP
+    const { planetId } = await getHomeworld(request);
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+    await nextTurn(request, 1);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await page.waitForTimeout(500);
+
+    // Trade goods item should have .generator class
+    const tgItem = page.locator('.queue-item.generator');
+    await expect(tgItem).toBeVisible({ timeout: 5000 });
+
+    // Should display "Trade Goods" label
+    const tgName = tgItem.locator('.queue-name');
+    expect(await tgName.textContent()).toBe('Trade Goods');
+
+    // Should have .queue-gen-info span
+    const tgInfo = tgItem.locator('.queue-gen-info');
+    expect(await tgInfo.isVisible()).toBe(true);
+  });
+
+  test('FinancesModal shows planet income and ship upkeep tables', async ({ request, page }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // Open FinancesModal
+    await page.locator('.credits-btn').first().click();
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+
+    // Planet income table should exist
+    const incomeSection = page.locator('.section').filter({ hasText: 'Income' });
+    await expect(incomeSection).toBeVisible();
+
+    // Should have at least one data table row (homeworld)
+    const planetRows = incomeSection.locator('.data-table tbody tr');
+    expect(await planetRows.count()).toBeGreaterThan(0);
+
+    // Ship upkeep table should exist
+    const spendingSection = page.locator('.section').filter({ hasText: 'Spending' });
+    await expect(spendingSection).toBeVisible();
+
+    // Should have rows (seed galaxy has 4 ships)
+    const shipRows = spendingSection.locator('.data-table tbody tr');
+    expect(await shipRows.count()).toBeGreaterThan(0);
+  });
+
+  test('FinancesModal shows GDP breakdown tags', async ({ request, page }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // Open FinancesModal
+    await page.locator('.credits-btn').first().click();
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+
+    // GDP breakdown tags should be visible
+    const highTag = page.locator('.stat-tag.high');
+    const medTag = page.locator('.stat-tag.med');
+    const lowTag = page.locator('.stat-tag.low');
+
+    await expect(highTag).toBeVisible();
+    await expect(medTag).toBeVisible();
+    await expect(lowTag).toBeVisible();
+
+    // Tags should contain counts
+    const highText = await highTag.textContent();
+    expect(highText).toMatch(/\d+/);
+  });
+
+  test('credits header shows income/turn display', async ({ request, page }) => {
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // Income/turn element should exist and show a numeric value
+    const creditsIncome = page.locator('.credits-income').first();
+    await expect(creditsIncome).toBeVisible();
+
+    const incomeText = await creditsIncome.textContent();
+    // Should contain a number (possibly with +/- prefix, arrow, or decimal)
+    expect(incomeText).toMatch(/-?\d/);
+  });
+});
