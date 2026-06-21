@@ -188,6 +188,14 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
         wastedAmount: totalOutput,
       });
     } else {
+      // If a repeat marker or trade goods generator is in the queue, any excess
+      // production is consumed (repeat spawns more ships, trade goods converts PP
+      // to credits).  Do not warn about ship-excess in these cases.
+      const hasRepeatOrTradeGoods = queue.some(
+        (item) => item.is_repeat || item.is_trade_goods
+      );
+      if (hasRepeatOrTradeGoods) continue;
+
       // Check for excess production beyond what the queue needs
       let remainingNeed = 0;
       for (const item of queue) {

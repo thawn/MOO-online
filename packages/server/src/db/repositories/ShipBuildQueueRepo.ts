@@ -132,19 +132,22 @@ export const ShipBuildQueueRepo = {
     return item;
   },
 
-  /**
-   * Enqueue a repeat-spawned item (copy of a design that was repeated).
-   */
-  async enqueueRepeatSpawn(planet_id: number, design_id: number, position: number): Promise<ShipBuildQueueItem> {
-    const [result] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position)
-       VALUES (?, ?, 0, ?)`,
-      [planet_id, design_id, position],
-    );
-    const item = await ShipBuildQueueRepo.getById(result.insertId);
-    if (!item) throw new Error('Failed to retrieve created repeat spawn item');
-    return item;
-  },
+   /**
+    * Enqueue a repeat-spawned item (copy of a design that was repeated).
+    * @param production_points_invested excess PP carried over from the completed item (may be > 0).
+    */
+   async enqueueRepeatSpawn(
+     planet_id: number, design_id: number, position: number, production_points_invested: number,
+   ): Promise<ShipBuildQueueItem> {
+     const [result] = await pool.execute<ResultSetHeader>(
+       `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position)
+        VALUES (?, ?, ?, ?)`,
+       [planet_id, design_id, production_points_invested, position],
+     );
+     const item = await ShipBuildQueueRepo.getById(result.insertId);
+     if (!item) throw new Error('Failed to retrieve created repeat spawn item');
+     return item;
+   },
   async updateInvested(id: number, production_points_invested: number): Promise<void> {
     await pool.execute(
       'UPDATE ship_build_queue SET production_points_invested = ? WHERE id = ?',
@@ -175,6 +178,13 @@ export const ShipBuildQueueRepo = {
 
   async deleteById(id: number): Promise<void> {
     await pool.execute('DELETE FROM ship_build_queue WHERE id = ?', [id]);
+  },
+
+  async updatePosition(id: number, position: number): Promise<void> {
+    await pool.execute(
+      'UPDATE ship_build_queue SET position = ? WHERE id = ?',
+      [position, id],
+    );
   },
 
   async setPositions(orderedIds: number[]): Promise<void> {

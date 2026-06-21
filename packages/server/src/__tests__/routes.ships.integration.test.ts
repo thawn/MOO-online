@@ -1844,4 +1844,107 @@ describe('next_turn automatic ship repair', () => {
       expect(updated.hp).toBeGreaterThan(1);
     }
   });
-});
+
+  // ── Repeat item multi-spawn ─────────────────────────────────────────
+  describe('repeat item multi-spawn', () => {
+    let planetId: number;
+    beforeEach(async () => {
+      currentPool = createTestDb();
+      app = await buildApp();
+      await seedMinimalGame();
+      const [planet] = await PlanetsRepo.getByOwner(1);
+      planetId = planet.id;
+      await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+      await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+      await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+      await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+      await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+    });
+
+    it('should spawn ships from repeat after preceding item completes', async () => {
+      const designs = await ShipDesignsRepo.getForPlayer(1);
+      const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+
+      // Enqueue ship + add repeat marker
+      await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+      const queueBefore = await ShipBuildQueueRepo.getByPlanet(planetId);
+      const originalItemId = queueBefore[0].id;
+
+      // Add repeat marker
+      await currentPool.execute(
+        'INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_trade_goods, is_repeat) VALUES (?, 0, 0, ?, 0, 1)',
+        [planetId, queueBefore[0].position + 1],
+      );
+
+      // Count ships before
+      const shipsBefore = await ShipsRepo.getByOwner(1);
+
+      // Advance turns until the original ship completes
+      for (let i = 0; i < 15; i++) {
+        const ntRes = await app.inject({
+          method: 'POST',
+          url: '/api/next_turn',
+          payload: { currentPlayer: 1 },
+        });
+        if (ntRes.statusCode !== 200) {
+          throw new Error(`next_turn failed at turn ${i + 1}: ${ntRes.body}`);
+        }
+
+        const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+        const hasOriginal = queue.some((q: any) => q.id === originalItemId);
+        if (!hasOriginal) {
+          // Original completed — check ships were created
+          const shipsAfter = await ShipsRepo.getByOwner(1);
+          expect(shipsAfter.length).toBeGreaterThan(shipsBefore.length);
+          // Repeat marker should persist
+          const repeats = queue.filter((q: any) => (q.is_repeat ?? 0) === 1);
+          expect(repeats.length).toBe(1);
+          break;
+        }
+      }
+    });
+  });
+
+  it('should spawn ships from repeat after preceding item completes', async () => {
+      const designs = await ShipDesignsRepo.getForPlayer(1);
+      const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+
+      // Enqueue ship + add repeat marker
+      await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+      const queueBefore = await ShipBuildQueueRepo.getByPlanet(planetId);
+      const originalItemId = queueBefore[0].id;
+
+      // Add repeat marker
+      await currentPool.execute(
+        'INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_trade_goods, is_repeat) VALUES (?, 0, 0, ?, 0, 1)',
+        [planetId, queueBefore[0].position + 1],
+      );
+
+      // Count ships before
+      const shipsBefore = await ShipsRepo.getByOwner(1);
+
+      // Advance turns until the original ship completes
+      for (let i = 0; i < 15; i++) {
+        const ntRes = await app.inject({
+          method: 'POST',
+          url: '/api/next_turn',
+          payload: { currentPlayer: 1 },
+        });
+        if (ntRes.statusCode !== 200) {
+          throw new Error(`next_turn failed at turn ${i + 1}: ${ntRes.body}`);
+        }
+
+        const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+        const hasOriginal = queue.some((q: any) => q.id === originalItemId);
+        if (!hasOriginal) {
+          // Original completed — check ships were created
+          const shipsAfter = await ShipsRepo.getByOwner(1);
+          expect(shipsAfter.length).toBeGreaterThan(shipsBefore.length);
+          // Repeat marker should persist
+          const repeats = queue.filter((q: any) => (q.is_repeat ?? 0) === 1);
+          expect(repeats.length).toBe(1);
+          break;
+        }
+      }
+    });
+  });
