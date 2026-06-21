@@ -4,10 +4,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '../shipUpkeep.js';
-import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoCreditGeneratorStars } from '../credits.js';
+import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoTradeGoodsStars, computeEmergencyFunding, computeStarShipOutputs, computeTradeGoodsPP, computePpBreakdown } from '../credits.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
-import type { Planet, PlanetWithStats } from '../../types/planet.js';
-import type { Player } from '../../types/player.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
 // ── Test hull/component configs ─────────────────────────────────────────
@@ -325,18 +323,18 @@ describe('computeTotalUpkeep', () => {
   });
 });
 
-// ── computeAutoCreditGeneratorStars ──────────────────────────────────────
+// ── computeAutoTradeGoodsStars ──────────────────────────────────────
 
-describe('computeAutoCreditGeneratorStars', () => {
+describe('computeAutoTradeGoodsStars', () => {
   const pl = player({ credits_per_gdp: 0.2 });
 
   it('returns empty array when shortfall is 0', () => {
-    const result = computeAutoCreditGeneratorStars(0, new Map(), pl);
+    const result = computeAutoTradeGoodsStars(0, new Map(), pl);
     expect(result).toEqual([]);
   });
 
   it('returns empty array when no planets exist', () => {
-    const result = computeAutoCreditGeneratorStars(100, new Map(), pl);
+    const result = computeAutoTradeGoodsStars(100, new Map(), pl);
     expect(result).toEqual([]);
   });
 
@@ -359,7 +357,7 @@ describe('computeAutoCreditGeneratorStars', () => {
     ]);
 
     // Shortfall large enough to need both, but star 1 should come first
-    const result = computeAutoCreditGeneratorStars(100, planetsByStar, pl);
+    const result = computeAutoTradeGoodsStars(100, planetsByStar, pl);
     expect(result.length).toBeGreaterThanOrEqual(1);
     if (result.length > 1) {
       expect(result[0]).toBe(1); // highest output first
@@ -383,7 +381,7 @@ describe('computeAutoCreditGeneratorStars', () => {
       [2, [p2]],
     ]);
 
-    const result = computeAutoCreditGeneratorStars(100, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS, new Set([1]));
+    const result = computeAutoTradeGoodsStars(100, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS, new Set([1]));
     // Star 1 already has a generator, so only star 2 should be picked
     expect(result).not.toContain(1);
     if (result.length > 0) {
@@ -409,8 +407,236 @@ describe('computeAutoCreditGeneratorStars', () => {
     ]);
 
     // Small shortfall — star 1 alone should cover it
-    const result = computeAutoCreditGeneratorStars(1, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
+    const result = computeAutoTradeGoodsStars(1, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
     expect(result.length).toBe(1);
     expect(result[0]).toBe(1);
+  });
+});
+
+// ── computeEmergencyFunding ──────────────────────────────────────────
+
+describe('computeEmergencyFunding', () => {
+  it('returns 0 credits when shortfall is 0', () => {
+    const result = computeEmergencyFunding(0, [{ starId: 1, pp: 10 }]);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.starPpConsumed.size).toBe(0);
+  });
+
+  it('returns 0 credits when no star outputs available', () => {
+    const result = computeEmergencyFunding(10, []);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.starPpConsumed.size).toBe(0);
+  });
+
+  it('converts PP to credits at 2:1 ratio', () => {
+    const result = computeEmergencyFunding(5, [{ starId: 1, pp: 10 }]);
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.starPpConsumed.get(1)).toBe(10);
+  });
+
+  it('consumes PP greedily from highest output star first', () => {
+    const result = computeEmergencyFunding(3, [
+      { starId: 1, pp: 4 },
+      { starId: 2, pp: 10 },
+    ]);
+    // Star 2 has highest PP (10 > 4), consumed first
+    expect(result.creditsGenerated).toBe(3);
+    expect(result.starPpConsumed.get(2)).toBe(6); // 3 credits * 2 PP/credit = 6 PP from star 2
+    expect(result.starPpConsumed.get(1)).toBe(undefined); // Star 1 not touched
+  });
+
+  it('spreads across multiple stars to cover shortfall', () => {
+    const result = computeEmergencyFunding(5, [
+      { starId: 1, pp: 6 },
+      { starId: 2, pp: 8 },
+    ]);
+    // Star 2 has higher PP (8 > 6), consumed first: 4 credits (8 PP used up)
+    // Then 1 more credit from star 1 (2 PP)
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.starPpConsumed.get(2)).toBe(8);
+    expect(result.starPpConsumed.get(1)).toBe(2);
+  });
+
+  it('partially covers shortfall when PP is insufficient', () => {
+    const result = computeEmergencyFunding(10, [{ starId: 1, pp: 6 }]);
+    expect(result.creditsGenerated).toBe(3);
+    expect(result.starPpConsumed.get(1)).toBe(6);
+  });
+
+  it('spreads credits across stars by descending PP', () => {
+    const result = computeEmergencyFunding(5, [
+      { starId: 1, pp: 6 },
+      { starId: 2, pp: 8 },
+    ]);
+    // Star 2 has higher PP (8 > 6), consumed first: 4 credits (8 PP)
+    // Then 1 more credit from star 1 (2 PP)
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.starPpConsumed.get(2)).toBe(8);
+    expect(result.starPpConsumed.get(1)).toBe(2);
+  });
+});
+
+// ── computeStarShipOutputs ───────────────────────────────────────────────
+
+describe('computeStarShipOutputs', () => {
+  const pl = player({ credits_per_gdp: 0.2 });
+
+  it('returns empty array when no planets', () => {
+    const result = computeStarShipOutputs(new Map(), pl, {}, DEFAULT_PLANET_SPECIALS);
+    expect(result).toEqual([]);
+  });
+
+  it('returns only stars with positive ship output', () => {
+    const p1 = planet({
+      id: 1, star_id: 1, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 50, industryResources: 50,
+    });
+    const p2 = planet({
+      id: 2, star_id: 2, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 0, industryResources: 100,
+    });
+    const planetsByStar = new Map([
+      [1, [p1]],
+      [2, [p2]],
+    ]);
+    const result = computeStarShipOutputs(planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
+    expect(result.length).toBe(1);
+    expect(result[0].starId).toBe(1);
+    expect(result[0].pp).toBeGreaterThan(0);
+  });
+
+  it('sums PP across multiple planets at the same star', () => {
+    const p1 = planet({
+      id: 1, star_id: 1, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 50, industryResources: 50,
+    });
+    const p2 = planet({
+      id: 2, star_id: 1, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 50, industryResources: 50,
+    });
+    const planetsByStar = new Map([
+      [1, [p1, p2]],
+    ]);
+    const result = computeStarShipOutputs(planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
+    expect(result.length).toBe(1);
+    expect(result[0].starId).toBe(1);
+    // Should be sum of both planets' output
+    const expected = result[0].pp;
+    expect(expected).toBeGreaterThan(0);
+  });
+});
+
+// ── computeTradeGoodsPP ─────────────────────────────────────────────────────
+
+describe('computeTradeGoodsPP', () => {
+  it('returns zero when no trade goods', () => {
+    const result = computeTradeGoodsPP(0, 100);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.totalPpConsumed).toBe(0);
+    expect(result.ppPerItem).toEqual([]);
+  });
+
+  it('returns zero when no PP available', () => {
+    const result = computeTradeGoodsPP(1, 0);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.totalPpConsumed).toBe(0);
+    expect(result.ppPerItem).toEqual([0]);
+  });
+
+  it('converts PP to credits at 2:1 ratio for one item', () => {
+    const result = computeTradeGoodsPP(1, 10);
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.totalPpConsumed).toBe(10);
+    expect(result.ppPerItem).toEqual([10]);
+  });
+
+  it('consuming all available PP (no per-item cap)', () => {
+    const result = computeTradeGoodsPP(1, 100);
+    expect(result.creditsGenerated).toBe(50);
+    expect(result.totalPpConsumed).toBe(100);
+    expect(result.ppPerItem).toEqual([100]);
+  });
+
+  it('stops when PP is insufficient (less than 2)', () => {
+    const result = computeTradeGoodsPP(1, 1);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.totalPpConsumed).toBe(0);
+    expect(result.ppPerItem).toEqual([0]);
+  });
+
+  it('first item takes all PP, subsequent items get 0', () => {
+    const result = computeTradeGoodsPP(3, 45);
+    // Item 1: floor(45/2) = 22 credits → 44 PP, remaining 1
+    // remaining < 2 → break, subsequent items not pushed
+    expect(result.creditsGenerated).toBe(22);
+    expect(result.totalPpConsumed).toBe(44);
+    expect(result.ppPerItem).toEqual([44]);
+  });
+
+  it('handles two items where first takes all, second gets 0', () => {
+    const result = computeTradeGoodsPP(2, 6);
+    // Item 1: floor(6/2) = 3 credits → 6 PP, remaining 0
+    // Item 2: remaining < 2, skipped
+    expect(result.creditsGenerated).toBe(3);
+    expect(result.totalPpConsumed).toBe(6);
+    // Only one item pushed (break exits loop when remaining < ppPerCredit)
+    expect(result.ppPerItem).toEqual([6]);
+  });
+});
+
+// ── computePpBreakdown ──────────────────────────────────────────────────────
+
+describe('computePpBreakdown', () => {
+  it('no consumption when total is 0', () => {
+    const result = computePpBreakdown(0, 0, 0);
+    expect(result.shipPp).toBe(0);
+    expect(result.tradeGoodsPp).toBe(0);
+    expect(result.emergencyFundingPp).toBe(0);
+  });
+
+  it('all PP to ships when no emergency funding or trade goods', () => {
+    const result = computePpBreakdown(45, 0, 0);
+    expect(result.shipPp).toBe(45);
+    expect(result.tradeGoodsPp).toBe(0);
+  });
+
+  it('emergency funding reduces ship PP', () => {
+    const result = computePpBreakdown(45, 15, 0);
+    expect(result.emergencyFundingPp).toBe(15);
+    expect(result.shipPp).toBe(30);
+    expect(result.tradeGoodsPp).toBe(0);
+  });
+
+  it('trade goods consume all available PP (none left for ships)', () => {
+    const result = computePpBreakdown(45, 0, 1);
+    // 1 TG: floor(45/2) = 22 credits → 44 PP (all PP consumed)
+    expect(result.tradeGoodsPp).toBe(44);
+    expect(result.shipPp).toBe(1);
+  });
+
+  it('emergency funding then trade goods (TG takes all remaining PP)', () => {
+    const result = computePpBreakdown(45, 15, 1);
+    // after emergency funding: 30 PP left
+    // 1 TG: floor(30/2) = 15 credits → 30 PP (all remaining PP consumed)
+    expect(result.emergencyFundingPp).toBe(15);
+    expect(result.tradeGoodsPp).toBe(30);
+    expect(result.shipPp).toBe(0);
+  });
+
+  it('multiple trade goods: first takes all PP, rest get 0', () => {
+    const result = computePpBreakdown(20, 0, 2);
+    // 2 TG items, 20 PP: item 1 → 10 cr (20 PP), remaining 0, item 2 → 0
+    expect(result.tradeGoodsPp).toBe(20);
+    expect(result.shipPp).toBe(0);
+  });
+
+  it('emergency funding capped at total', () => {
+    const result = computePpBreakdown(10, 20, 0);
+    expect(result.emergencyFundingPp).toBe(10);
+    expect(result.shipPp).toBe(0);
   });
 });

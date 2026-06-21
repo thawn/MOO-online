@@ -151,7 +151,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         planet_id: Number(r.planet_id),
         position: Number(r.position),
         production_points_invested: Number(r.production_points_invested),
-        is_credit_generator: Number(r.is_credit_generator ?? 0),
+        is_trade_goods: Number(r.is_trade_goods ?? 0),
         credits_allocated: Number(r.credits_allocated ?? 0),
       })),
       player_techs: rowsToArray(playerTechsRows as Row[]).map((r: Row) => ({

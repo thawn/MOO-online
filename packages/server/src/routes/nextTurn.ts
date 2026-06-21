@@ -45,7 +45,9 @@ import {
   applyShipRepairs,
   computeTotalCreditGeneration,
   computeTotalUpkeep,
-  computeAutoCreditGeneratorStars,
+  computeEmergencyFunding,
+  computeStarShipOutputs,
+  computeTradeGoodsPP,
   SHIP_UPKEEP_CONFIG,
 } from '@mooo/shared';
 import type { TechCategory, Ship, CompletedTechInfo, Planet } from '@mooo/shared';
@@ -329,6 +331,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const allDesigns = await ShipDesignsRepo.getAll();
     const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
 
+    // Tracks per-star PP consumed for emergency funding, keyed by player id then star id.
+    const playerPpConsumedForCredits = new Map<number, Map<number, number>>();
+
     for (const player of players) {
       const playerTechsCr = await PlayerTechsRepo.getPlayerTechs(player.id);
       const techBonusesCr = computeTechBonuses(allTechs.filter((t) => playerTechsCr.includes(t.id)));
@@ -359,49 +364,29 @@ export async function nextTurnRoute(app: FastifyInstance) {
         [netCredits, player.id],
       );
 
-      // If credits dropped to 0 or below, auto-add credit generators
-      if (netCredits < 0) {
-        const [credRows] = await pool.execute(
-          'SELECT credits FROM players WHERE id = ?',
-          [player.id],
-        );
-        const currentCredits = (credRows as Array<{ credits: number }>)[0]?.credits ?? 0;
-        if (currentCredits <= 0) {
-          // Ensure we have enough generators to cover upkeep
-          // Add generators to stars with highest ship production first
-          const planetsByStar = new Map<number, typeof planets>();
-          for (const p of planets) {
-            const group = planetsByStar.get(p.star_id) ?? [];
-            group.push(p);
-            planetsByStar.set(p.star_id, group);
-          }
-
-          // Check existing generators
-          const existingGenStars = new Set<number>();
-          for (const [starId] of planetsByStar) {
-            const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
-            if (queue.some((q) => q.is_credit_generator)) {
-              existingGenStars.add(starId);
-            }
-          }
-
-          const generatorStars = computeAutoCreditGeneratorStars(
-            upkeepCost - creditIncome, // shortfall
-            planetsByStar,
-            player,
-            techBonusesCr,
-            planetSpecials,
-            existingGenStars,
-          );
-
-          // Enqueue generators at first planet of each chosen star
-          for (const starId of generatorStars) {
-            const firstPlanet = planets.find((p) => p.star_id === starId);
-            if (firstPlanet) {
-              await ShipBuildQueueRepo.enqueueCreditGenerator(firstPlanet.id);
-            }
-          }
+      // If balance would go negative after net income, consume PP via emergency funding
+      const postNetBalance = player.credits + netCredits;
+      if (postNetBalance < 0) {
+        const planetsByStar = new Map<number, typeof planets>();
+        for (const p of planets) {
+          const group = planetsByStar.get(p.star_id) ?? [];
+          group.push(p);
+          planetsByStar.set(p.star_id, group);
         }
+
+        const shortfall = -postNetBalance;
+        const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonusesCr, planetSpecials);
+        const { creditsGenerated, starPpConsumed } = computeEmergencyFunding(shortfall, starOutputs);
+
+        if (creditsGenerated > 0) {
+          await pool.execute(
+            'UPDATE players SET credits = credits + ? WHERE id = ?',
+            [creditsGenerated, player.id],
+          );
+        }
+
+        // Store per-star PP consumption so the ship production loop can deduct it.
+        playerPpConsumedForCredits.set(player.id, starPpConsumed);
       }
     }
 
@@ -438,7 +423,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           // ── 2. Convert credits_allocated to PP — ALWAYS run, regardless of ship PP ──
           const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
-          const shipQueueItems = queue.filter((item) => !item.is_credit_generator);
+          const shipQueueItems = queue.filter((item) => !item.is_trade_goods);
           for (const item of shipQueueItems) {
             if (item.credits_allocated > 0) {
               const ppFromCredits = item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
@@ -449,8 +434,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           if (totalShipOutput <= 0 && shipQueueItems.length === 0) continue;
 
-          // ── 2a. Repair damaged ships at this star system ──────────────
-          let remainingPoints = totalShipOutput;
+          // Deduct PP that was consumed via emergency funding to cover credit shortfall
+          const autoPpConsumed = playerPpConsumedForCredits.get(player.id)?.get(starId) ?? 0;
+          let remainingPoints = Math.max(0, totalShipOutput - autoPpConsumed);
           if (totalShipOutput > 0) {
             const ownedPlanetIds = new Set(starPlanets.map((p) => p.id));
             const playerShips = await ShipsRepo.getByOwner(player.id);
@@ -481,7 +467,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
             // No PP to spend this turn — but credits_allocated was already applied above.
             // Check for items that are complete from credit PP alone.
             const queueNoPP = await ShipBuildQueueRepo.getByStar(starId, player.id);
-            const shipQueueNoPP = queueNoPP.filter((item) => !item.is_credit_generator);
+            const shipQueueNoPP = queueNoPP.filter((item) => !item.is_trade_goods);
             if (shipQueueNoPP.length === 0) continue;
 
             // Track remaining troops for canComplete callback
@@ -546,22 +532,23 @@ export async function nextTurnRoute(app: FastifyInstance) {
             continue;
           }
 
-          // Split queue: credit generators vs ship builds
-          const creditGenerators = queue.filter((item) => item.is_credit_generator);
+          // Split queue: trade goods vs ship builds
+          const tradeGoodsItems = queue.filter((item) => item.is_trade_goods);
 
-          // Process credit generators: each consumes 2 PP to produce 1 credit.
-          let genCreditsTotal = 0;
-          for (const gen of creditGenerators) {
-            const ppNeeded = SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT;
-            if (remainingPoints < ppNeeded) break;
-            remainingPoints -= ppNeeded;
-            genCreditsTotal += 1;
-            await ShipBuildQueueRepo.updateInvested(gen.id, gen.production_points_invested + ppNeeded);
-          }
-          if (genCreditsTotal > 0) {
+          // Process trade goods: consume available PP at 2 PP = 1 credit rate
+          const tgResult = computeTradeGoodsPP(tradeGoodsItems.length, remainingPoints);
+          if (tgResult.creditsGenerated > 0) {
+            for (let i = 0; i < tradeGoodsItems.length; i++) {
+              const tg = tradeGoodsItems[i];
+              const ppConsumed = tgResult.ppPerItem[i] ?? 0;
+              if (ppConsumed > 0) {
+                await ShipBuildQueueRepo.updateInvested(tg.id, tg.production_points_invested + ppConsumed);
+              }
+            }
+            remainingPoints -= tgResult.totalPpConsumed;
             await pool.execute(
               'UPDATE players SET credits = credits + ? WHERE id = ?',
-              [genCreditsTotal, player.id],
+              [tgResult.creditsGenerated, player.id],
             );
           }
 
@@ -569,7 +556,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           // Re-fetch queue after credits have been applied
           const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
-          const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_credit_generator);
+          const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods);
 
           // Enrich queue items with design + cost
           const enriched = shipQueueAfterCredits.map((item) => {

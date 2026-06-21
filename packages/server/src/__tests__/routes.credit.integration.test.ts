@@ -1,6 +1,6 @@
 /**
- * Integration tests for credits system: generation, upkeep, auto-generator,
- * build credit generator endpoint, and allocate credits endpoint.
+ * Integration tests for credits system: generation, upkeep, emergency funding,
+ * build trade goods endpoint, and allocate credits endpoint.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -190,7 +190,7 @@ describe('credits ship upkeep via next_turn', () => {
   });
 });
 
-describe('auto credit generator enqueue', () => {
+describe('emergency funding PP-to-credits conversion', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let planetId: number;
 
@@ -202,39 +202,33 @@ describe('auto credit generator enqueue', () => {
     planetId = planet.id;
   });
 
-  it('auto-enqueues credit generator when credit deficient', async () => {
+  it('emergency funds credits from PP when credit deficient', async () => {
     // Build multiple ships to create heavy upkeep
     for (let i = 0; i < 3; i++) {
       await buildAndCompleteShip(app, 1, planetId);
     }
 
-    // Advance a few turns — auto-generator should fire
+    // Advance several turns — emergency funding PP-to-credits should keep credits non-negative
     for (let i = 0; i < 5; i++) {
       await app.inject({
         method: 'POST',
         url: '/api/next_turn',
         payload: { currentPlayer: 1 },
       });
-
-      // Check if a credit generator was auto-enqueued
-      const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
-      const hasGen = queue.some((item) => item.is_credit_generator);
-      // Eventually one should appear if credits are in deficit
-      if (hasGen) break;
     }
 
+    // No trade goodss should have been auto-enqueued (new behavior)
     const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
-    const hasGen = queue.some((item) => item.is_credit_generator);
-    // With multiple ships at 100% shipResources, the star might have high output,
-    // making it possible for auto-generator to enqueue. In some cases the income
-    // from the planet may cover upkeep. We verify the system works by checking
-    // credits never go unreasonably negative.
+    const hasGen = queue.some((item) => item.is_trade_goods);
+    expect(hasGen).toBe(false);
+
+    // Credits should be non-negative (PP was consumed to cover shortfall)
     const credits = await getPlayerCredits(app, 1);
-    expect(credits).toBeGreaterThanOrEqual(-0.01); // Should be >= 0 (with floating point tolerance)
+    expect(credits).toBeGreaterThanOrEqual(-0.01);
   });
 });
 
-describe('build_credit_generator endpoint', () => {
+describe('build_trade_goods endpoint', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let planetId: number;
 
@@ -246,46 +240,46 @@ describe('build_credit_generator endpoint', () => {
     planetId = planet.id;
   });
 
-  it('enqueues credit generator via API', async () => {
+  it('enqueues trade goods via API', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/api/build_credit_generator',
+      url: '/api/build_trade_goods',
       payload: { currentPlayer: 1, star_id: 1 },
     });
     expect(res.statusCode).toBe(200);
 
     const queue = await ShipBuildQueueRepo.getByStar(1, 1);
-    const gen = queue.find((item) => item.is_credit_generator);
+    const gen = queue.find((item) => item.is_trade_goods);
     expect(gen).toBeDefined();
   });
 
-  it('rejects duplicate credit generator at same star', async () => {
+  it('rejects duplicate trade goods at same star', async () => {
     // First enqueue succeeds
     await app.inject({
       method: 'POST',
-      url: '/api/build_credit_generator',
+      url: '/api/build_trade_goods',
       payload: { currentPlayer: 1, star_id: 1 },
     });
 
     // Second enqueue should fail
     const res = await app.inject({
       method: 'POST',
-      url: '/api/build_credit_generator',
+      url: '/api/build_trade_goods',
       payload: { currentPlayer: 1, star_id: 1 },
     });
     expect(res.statusCode).toBe(400);
   });
 
-  it('rejects credit generator at unowned star', async () => {
+  it('rejects trade goods at unowned star', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/api/build_credit_generator',
+      url: '/api/build_trade_goods',
       payload: { currentPlayer: 1, star_id: 2 },
     });
     expect(res.statusCode).toBe(403);
   });
 
-  it('credit generator produces credits each turn', async () => {
+  it('trade goods produces credits each turn', async () => {
     // Set up ship production to feed the generator
     await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
     await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
@@ -293,10 +287,10 @@ describe('build_credit_generator endpoint', () => {
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
 
-    // Enqueue credit generator
+    // Enqueue trade goods
     await app.inject({
       method: 'POST',
-      url: '/api/build_credit_generator',
+      url: '/api/build_trade_goods',
       payload: { currentPlayer: 1, star_id: 1 },
     });
 
@@ -316,17 +310,17 @@ describe('build_credit_generator endpoint', () => {
     expect(afterCredits).toBeGreaterThan(beforeCredits);
   });
 
-  it('credit generator does not complete (stays in queue)', async () => {
+  it('trade goods does not complete (stays in queue)', async () => {
     await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
     await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
 
-    // Enqueue credit generator
+    // Enqueue trade goods
     await app.inject({
       method: 'POST',
-      url: '/api/build_credit_generator',
+      url: '/api/build_trade_goods',
       payload: { currentPlayer: 1, star_id: 1 },
     });
 
@@ -341,7 +335,7 @@ describe('build_credit_generator endpoint', () => {
 
     // Generator should still exist in the queue (never completes)
     const queue = await ShipBuildQueueRepo.getByStar(1, 1);
-    const gen = queue.find((item) => item.is_credit_generator);
+    const gen = queue.find((item) => item.is_trade_goods);
     expect(gen).toBeDefined();
   });
 });

@@ -220,7 +220,7 @@
             {#if research.currentTechs[cat]}
               <span class="tech-name">{research.currentTechs[cat]!.name}</span>
               <span class="tech-meta">
-                {formatChance(cat)}/turn — {research.progress[cat].toFixed(1)}/{research.currentTechs[cat]!.cost}
+                Research progress: {research.progress[cat].toFixed(1)}/{research.currentTechs[cat]!.cost} - Chance to complete next turn: {formatChance(cat)}
               </span>
               <div class="progress-wrap">
                 <div

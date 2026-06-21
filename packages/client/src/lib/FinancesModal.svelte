@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-  import { computeShipUpkeep, computeCreditGeneration, type PlanetSpecialBonus as PlanetSpecialBonusType } from '@mooo/shared';
+  import { computeShipUpkeep, computeShipUpkeepFactor, computeCreditGeneration, computeEmergencyFunding, computeStarShipOutputs, type PlanetSpecialBonus as PlanetSpecialBonusType } from '@mooo/shared';
   let {
     ships,
     stars = [],
@@ -57,13 +57,15 @@
     upkeep: number;
     location: string;
     locationType: string;
+    factor: number;
+    reason: string;
   }
 
   const shipUpkeeps = $derived(ships
     .filter((s) => s.owner_id === currentPlayer)
     .map((s): ShipUpkeep => {
       if (!s.design) {
-        return { ship: s, upkeep: 0, location: '?', locationType: s.location_type };
+        return { ship: s, upkeep: 0, location: '?', locationType: s.location_type, factor: 1, reason: 'unknown' };
       }
       const isOwnStar = s.location_type === 'planet'
         ? ownedPlanetIds.has(s.location_id)
@@ -79,6 +81,7 @@
         hullSizes,
         shipComponents,
       );
+      const { factor, reason } = computeShipUpkeepFactor(isOwnStar, isTransit, s.is_blockading);
       let loc = '?';
       if (s.location_type === 'transit') {
         const dest = starsById.get(s.dest_star_id ?? 0);
@@ -90,7 +93,7 @@
         const st = starsById.get(s.location_id);
         loc = st?.name ?? '?';
       }
-      return { ship: s, upkeep: upk, location: loc, locationType: s.location_type };
+      return { ship: s, upkeep: upk, location: loc, locationType: s.location_type, factor, reason };
     })
     .sort((a, b) => b.upkeep - a.upkeep)
   );
@@ -98,6 +101,24 @@
   const totalUpkeep = $derived(shipUpkeeps.reduce((s, sh) => s + sh.upkeep, 0));
   const netCredits = $derived(totalIncome - totalUpkeep);
   const balance = $derived(player?.credits ?? 0);
+
+  const emergencyFunding = $derived.by(() => {
+    const postNetBalance = balance + netCredits;
+    if (postNetBalance >= 0) return 0;
+    if (!player) return 0;
+    const owned = planets.filter((p) => p.owner_id === currentPlayer);
+    const planetsByStar = new Map<number, PlanetWithStats[]>();
+    for (const p of owned) {
+      const group = planetsByStar.get(p.star_id) ?? [];
+      group.push(p);
+      planetsByStar.set(p.star_id, group);
+    }
+    const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonuses, planetSpecials);
+    const { creditsGenerated } = computeEmergencyFunding(-postNetBalance, starOutputs);
+    return creditsGenerated;
+  });
+
+  const adjustedNet = $derived(netCredits + emergencyFunding);
 
   // Planet count by GDP range
   const gdpBreakdown = $derived.by(() => {
@@ -138,7 +159,7 @@
     <div class="summary-card">
       <div class="summary-item">
         <div class="summary-label">Balance</div>
-        <div class="summary-value summary-coin">🪙 {balance.toFixed(1)}</div>
+        <div class="summary-value summary-coin">{balance.toFixed(1)}</div>
       </div>
       <div class="summary-divider"></div>
       <div class="summary-item">
@@ -155,6 +176,20 @@
         <div class="summary-label">Net</div>
         <div class="summary-value net {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}">
           {netCredits >= 0 ? '+' : ''}{netCredits.toFixed(1)}
+        </div>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-item">
+        <div class="summary-label">Emergency Funding</div>
+        <div class="summary-value emergency {emergencyFunding > 0 ? 'active' : ''}">
+          {emergencyFunding > 0 ? (+emergencyFunding).toFixed(1) : '—'}
+        </div>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-item">
+        <div class="summary-label">Adjusted</div>
+        <div class="summary-value adjusted {adjustedNet < 0 ? 'negative' : adjustedNet > 0 ? 'positive' : ''}">
+          {adjustedNet >= 0 ? '+' : ''}{adjustedNet.toFixed(1)}
         </div>
       </div>
     </div>
@@ -212,8 +247,9 @@
             <tr>
               <th>Ship</th>
               <th class="num">Hull</th>
-              <th class="num">Location</th>
-              <th class="num">Upkeep</th>
+                <th class="num">Factor</th>
+                <th class="num">Location</th>
+                <th class="num">Upkeep</th>
             </tr>
           </thead>
           <tbody>
@@ -222,6 +258,9 @@
                 <td class="ship-name">{su.ship.name}</td>
                 <td class="num">
                   <span class="hull-tag {su.ship.design?.hull_size}">{su.ship.design?.hull_size ?? '?'}</span>
+                </td>
+                <td class="num">
+                  <span class="factor-badge" title={su.reason}>{su.factor.toFixed(1)}x ({su.reason})</span>
                 </td>
                 <td class="num">
                   <span class="location-badge {badgeClass(su.locationType)}">{su.location}</span>
@@ -332,6 +371,22 @@
   }
 
   .summary-value.net.negative {
+    color: #f85149;
+  }
+
+  .summary-value.emergency {
+    color: #6b7b8d;
+  }
+
+  .summary-value.emergency.active {
+    color: #d29922;
+  }
+
+  .summary-value.adjusted.positive {
+    color: #3fb950;
+  }
+
+  .summary-value.adjusted.negative {
     color: #f85149;
   }
 
@@ -470,6 +525,12 @@
   .hull-tag.large { color: #d2a8ff; }
   .hull-tag.huge { color: #f778ba; }
   .hull-tag.gigantic { color: #ff7b72; }
+
+  .factor-badge {
+    font-size: 0.75rem;
+    font-family: monospace;
+    color: #8b949e;
+  }
 
   .location-badge {
     font-size: 0.75rem;

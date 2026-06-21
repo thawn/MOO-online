@@ -259,17 +259,17 @@ test.describe('queue position compaction after ship completion', () => {
 
        const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
        const s = await gs.json() as Record<string, any>;
-       const queue = s.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_credit_generator?: number }> | undefined;
-       const shipItems = queue?.filter((item) => !item.is_credit_generator) ?? [];
+       const queue = s.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_trade_goods?: number }> | undefined;
+       const shipItems = queue?.filter((item) => !item.is_trade_goods) ?? [];
        if (shipItems.length <= 1) break;
      }
 
-     // Verify A is gone, B remains (filter out credit generators)
+     // Verify A is gone, B remains (filter out trade goods)
      const gsMid = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
      const sMid = await gsMid.json() as Record<string, any>;
-     const queueMid = sMid.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_credit_generator?: number }> | undefined;
+     const queueMid = sMid.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_trade_goods?: number }> | undefined;
      expect(queueMid).toBeDefined();
-     const shipQueueMid = queueMid!.filter((i) => !i.is_credit_generator);
+     const shipQueueMid = queueMid!.filter((i) => !i.is_trade_goods);
      expect(shipQueueMid.map((i) => i.id)).toContain(idB);
      expect(shipQueueMid.map((i) => i.id)).not.toContain(idA);
 
@@ -283,8 +283,8 @@ test.describe('queue position compaction after ship completion', () => {
     // C must appear AFTER B (not before it) — regression test for position compaction
     const gsFinal = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const sFinal = await gsFinal.json() as Record<string, any>;
-    const queueFinal = sFinal.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_credit_generator?: number }>;
-    const shipQueueFinal = queueFinal.filter((i) => !i.is_credit_generator);
+    const queueFinal = sFinal.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_trade_goods?: number }>;
+    const shipQueueFinal = queueFinal.filter((i) => !i.is_trade_goods);
     expect(shipQueueFinal).toHaveLength(2);
     expect(shipQueueFinal[0].id).toBe(idB);
     expect(shipQueueFinal[1].id).toBe(idC);

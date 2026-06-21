@@ -146,6 +146,14 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('max_avg_planets', 10),
   ('min_stars_per_player', 5);
 
+-- ── Schema versioning ──────────────────────────────────────────────────────────
+-- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect
+-- whether the database schema needs to be migrated on startup.
+CREATE TABLE IF NOT EXISTS schema_versions (
+  version_order INT NOT NULL PRIMARY KEY,
+  schema_hash TEXT NOT NULL
+);
+
 -- stats column removed: planet stats are computed on the fly in packages/shared/src/game/planetStats.ts
 CREATE TABLE IF NOT EXISTS planets (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -306,7 +314,7 @@ CREATE TABLE IF NOT EXISTS ship_build_queue (
   design_id INT NOT NULL,
   production_points_invested DOUBLE NOT NULL DEFAULT 0,
   position INT NOT NULL DEFAULT 0,
-  is_credit_generator INT NOT NULL DEFAULT 0,
+  is_trade_goods INT NOT NULL DEFAULT 0,
   credits_allocated DOUBLE NOT NULL DEFAULT 0
 );
 

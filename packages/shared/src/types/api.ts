@@ -99,10 +99,10 @@ export interface ReorderBuildQueueRequest {
   ordered_ids: number[];
 }
 
-/** Enqueue a credit generator at a star system. Only one per star. */
-export interface BuildCreditGeneratorRequest {
+/** Enqueue trade goods production at a star system. Only one per star. */
+export interface BuildTradeGoodsRequest {
   currentPlayer: number;
-  /** Star system where the credit generator will be enqueued. */
+  /** Star system where trade goods will be enqueued. */
   star_id: number;
 }
 
@@ -113,7 +113,7 @@ export interface AllocateCreditsRequest {
   queue_item_id: number;
 }
 
-export interface BuildCreditGeneratorResponse {
+export interface BuildTradeGoodsResponse {
   message: string;
   queue_item_id: number;
 }

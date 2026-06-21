@@ -41,8 +41,8 @@ import type {
   AssignToFleetResponse,
   ToggleBlockadeRequest,
   ToggleBlockadeResponse,
-  BuildCreditGeneratorRequest,
-  BuildCreditGeneratorResponse,
+  BuildTradeGoodsRequest,
+  BuildTradeGoodsResponse,
   AllocateCreditsRequest,
   AllocateCreditsResponse,
   ScrapShipRequest,
@@ -101,8 +101,8 @@ export const api = {
     return post('/build_ship', data);
   },
 
-  buildCreditGenerator(data: BuildCreditGeneratorRequest): Promise<BuildCreditGeneratorResponse> {
-    return post('/build_credit_generator', data);
+  buildTradeGoods(data: BuildTradeGoodsRequest): Promise<BuildTradeGoodsResponse> {
+    return post('/build_trade_goods', data);
   },
 
   allocateCredits(data: AllocateCreditsRequest): Promise<AllocateCreditsResponse> {

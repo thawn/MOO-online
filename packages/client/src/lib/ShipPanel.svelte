@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent, Fleet } from '@mooo/shared';
-  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack } from '@mooo/shared';
+  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
@@ -29,6 +29,7 @@
     warnShipWaste,
     onbuildcomplete,
     onInterceptStart,
+    emergencyFundingPp = 0,
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -51,6 +52,7 @@
     warnShipWaste?: boolean;
     onInterceptStart?: (shipId: number) => void;
     onbuildcomplete?: () => void;
+    emergencyFundingPp?: number;
   } = $props();
 
   /** True when the player has the redirect research technology. */
@@ -423,14 +425,14 @@
   }
 
   /** Build queue for this star system (combined across all owned planets). */
-  const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
+   const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
 
   /** Player credits (from the Player object passed in). */
   const playerCredits = $derived(player?.credits ?? 0);
 
-  /** Whether this star already has a credit generator in the queue. */
-  const hasCreditGenerator = $derived(
-    starBuildQueue.some((item) => item.is_credit_generator),
+  /** Whether this star already has a trade goods in the queue. */
+  const hasTradeGoods = $derived(
+    starBuildQueue.some((item) => item.is_trade_goods),
   );
 
   /** State for buy credits — tracks which item is being bought. */
@@ -442,16 +444,16 @@
       ? computeShipCost(item.design.hull_size, item.design.components, hullSizes, shipComponents)
       : 0);
     const creditsAlready = item.credits_allocated ?? 0;
-    const ppFromCredits = creditsAlready * 0.5;
+    const ppFromCredits = creditsAlready * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
     const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
-    return Math.ceil(remaining / 0.5);
+    return Math.ceil(remaining / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
   }
 
-  async function handleBuildCreditGenerator() {
+  async function handleBuildTradeGoods() {
     loading = true;
     error = '';
     try {
-      await api.buildCreditGenerator({
+      await api.buildTradeGoods({
         currentPlayer,
         star_id: starId,
       });
@@ -502,38 +504,61 @@
     }, 0),
   );
 
-   const starBuildQueueETA = $derived((): number[] => {
-     if (starBuildQueue.length === 0) return [];
-     if (starShipOutput <= 0) return starBuildQueue.map(() => Infinity);
+  const tradeGoodsCount = $derived(
+    starBuildQueue.filter((item) => item.is_trade_goods).length
+  );
 
-     const totalShipOutput = starShipOutput;
+  const ppBreakdown = $derived(
+    computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
+  );
 
-     const etas: number[] = [];
-     let turn = 0;
-     let pointsLeft = 0; // spillover PP from completions within the current turn
-     for (const item of starBuildQueue) {
-       const design = item.design ?? designsById.get(item.design_id);
-       const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-       const ppFromCredits = (item.credits_allocated ?? 0) * 0.5;
-       let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-       // Apply any spillover from the previous item's completion first
-       remaining = Math.max(0, remaining - pointsLeft);
-       if (remaining === 0) {
-         // Completes within the same turn as the previous item; spillover carries on
-         pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
-         etas.push(turn);
-       } else {
-         // Needs additional turns; advance turn counter
-         const additionalTurns = Math.ceil(remaining / totalShipOutput);
-         turn += additionalTurns;
-         // PP left after this item completes in its completing turn
-         const usedInFinalTurn = remaining % totalShipOutput || totalShipOutput;
-         pointsLeft = totalShipOutput - usedInFinalTurn;
-         etas.push(turn);
+  const shipPp = $derived(ppBreakdown.shipPp);
+
+  const systemCreditsPerTurn = $derived(
+    Math.round((ppBreakdown.emergencyFundingPp + ppBreakdown.tradeGoodsPp) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)
+  );
+
+    const starBuildQueueETA = $derived((): number[] => {
+       if (starBuildQueue.length === 0) return [];
+       const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods);
+       if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
+       if (!shipPp || shipPp <= 0) return starBuildQueue.map((item) => item.is_trade_goods ? Infinity : Infinity);
+
+       // Compute ETAs for ships only (sequential processing order within queue)
+       const shipEtas: number[] = [];
+       let turn = 0;
+       let pointsLeft = 0;
+       for (const item of shipQueue) {
+         const design = item.design ?? designsById.get(item.design_id);
+         const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
+         const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+         let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
+         remaining = Math.max(0, remaining - pointsLeft);
+         if (remaining === 0) {
+           pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
+           shipEtas.push(turn);
+         } else {
+           const additionalTurns = Math.ceil(remaining / shipPp);
+           turn += additionalTurns;
+           const usedInFinalTurn = remaining % shipPp || shipPp;
+           pointsLeft = shipPp - usedInFinalTurn;
+           shipEtas.push(turn);
+         }
        }
-     }
-     return etas;
-   });
+
+       // Map back to full queue positions: trade goods get Infinity, ships get their ETA
+       const result: number[] = [];
+       let shipIdx = 0;
+       for (const item of starBuildQueue) {
+         if (item.is_trade_goods) {
+           result.push(Infinity);
+         } else {
+           result.push(shipEtas[shipIdx] ?? Infinity);
+           shipIdx++;
+         }
+       }
+       return result;
+     });
 
 
 
@@ -782,7 +807,7 @@
         {/if}
         <div class="production-header">
           <span class="production-label">Production</span>
-          <span class="credits-display">Credits: {playerCredits.toFixed(1)}</span>
+          <span class="credits-display">+{systemCreditsPerTurn} cr/turn</span>
         </div>
 
         {#if ownedStarPlanets.length > 1}
@@ -821,14 +846,14 @@
             Queue Build
           </button>
 
-          {#if !hasCreditGenerator}
+          {#if !hasTradeGoods}
             <button
               class="build-gen-btn"
-              onclick={handleBuildCreditGenerator}
+              onclick={handleBuildTradeGoods}
               disabled={loading}
-              title="Add a credit generator — converts available PP into credits (2 PP = 1 credit/turn)"
+              title="Add a trade goods — converts available PP into credits (2 PP = 1 credit/turn)"
             >
-              Build Credit Generator
+              Build Trade Goods (2PP = 1 credit)
             </button>
           {/if}
 
@@ -836,35 +861,44 @@
           <div class="queue-list">
             <div class="queue-header">
               <span class="queue-label">Queue</span>
-              <span class="queue-output">{Math.round(starShipOutput)} PP/turn</span>
+               <span class="queue-output">
+                 {Math.round(starShipOutput)} PP/turn · {(() => {
+                   const parts: string[] = [];
+                   const efCr = Math.round(ppBreakdown.emergencyFundingPp);
+                   const tgCr = Math.round(ppBreakdown.tradeGoodsPp);
+                   const shipVal = Math.round(ppBreakdown.shipPp);
+                   if (efCr > 0) parts.push(`Emergency funding: ${efCr}`);
+                   if (tgCr > 0) parts.push(`Trade Goods: ${tgCr}`);
+                   parts.push(`Ships: ${shipVal}`);
+                   return parts.join(' · ');
+                 })()}
+              </span>
             </div>
             {#each starBuildQueue as item, idx (item.id)}
               {@const qDesign = item.design ?? designsById.get(item.design_id)}
               {@const eta = starBuildQueueETA()[idx]}
-              {@const isGen = item.is_credit_generator}
-              <div
-                class="queue-item"
-                class:drag-over={!isGen && dragOverItemId === item.id}
-                class:dragging={!isGen && draggedItemId === item.id}
-                class:generator={isGen}
-                draggable={!isGen}
-                ondragstart={() => !isGen && handleDragStart(item.id)}
-                ondragover={(e) => !isGen && handleDragOver(e, item.id)}
-                ondragleave={() => !isGen && handleDragLeave()}
-                ondrop={() => !isGen && handleDrop(item.id)}
-                ondragend={() => !isGen && handleDragEnd()}
-                role="listitem"
-              >
-                {#if !isGen}
-                  <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
-                {/if}
+              {@const isGen = item.is_trade_goods}
+               <div
+                 class="queue-item"
+                 class:drag-over={dragOverItemId === item.id}
+                 class:dragging={draggedItemId === item.id}
+                 class:generator={isGen}
+                 draggable={true}
+                 ondragstart={() => handleDragStart(item.id)}
+                 ondragover={(e) => handleDragOver(e, item.id)}
+                 ondragleave={() => handleDragLeave()}
+                 ondrop={() => handleDrop(item.id)}
+                 ondragend={() => handleDragEnd()}
+                 role="listitem"
+               >
+                 <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
                 <span class="queue-pos">{idx + 1}.</span>
-                <span class="queue-name">{isGen ? 'Credit Generator' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
-                {#if isGen}
-                  <span class="queue-gen-info">Converts PP → credits (2:1)</span>
+                <span class="queue-name">{isGen ? 'Trade Goods' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
+                 {#if isGen}
+                   <span class="queue-gen-info">Trade Goods · +{systemCreditsPerTurn} credits/turn</span>
                 {:else}
                   <span class="queue-progress">
-                    {(item.production_points_invested + ((item.credits_allocated ?? 0) * 0.5)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
+                    {(item.production_points_invested + ((item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
                     · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
                   </span>
                   {#if buyerId === item.id}
@@ -1308,11 +1342,7 @@
 
   .queue-item.generator {
     background: rgba(210, 153, 34, 0.05);
-    cursor: default;
-  }
-
-  .queue-item.generator .queue-drag-handle {
-    display: none;
+    cursor: grab;
   }
 
   .queue-gen-info {

@@ -99,7 +99,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "credits_allocated",
       "design_id",
       "id",
-      "is_credit_generator",
+      "is_trade_goods",
       "planet_id",
       "position",
       "production_points_invested"
@@ -301,11 +301,12 @@ export interface PlayersRow {
   'waste_cost': number;
   'xeno_friendliness': number;
 }
+
 export interface ShipBuildQueueRow {
   'credits_allocated': number;
   'design_id': number;
   'id': number;
-  'is_credit_generator': number;
+  'is_trade_goods': number;
   'planet_id': number;
   'position': number;
   'production_points_invested': number;
