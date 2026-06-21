@@ -1905,7 +1905,7 @@ describe('next_turn automatic ship repair', () => {
     });
   });
 
-    it('should spawn ships from repeat after preceding item completes', async () => {
+  it('should spawn ships from repeat after preceding item completes', async () => {
       const designs = await ShipDesignsRepo.getForPlayer(1);
       const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
 

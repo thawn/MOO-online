@@ -8,17 +8,36 @@
 import type { ShipBuildQueueItem, ShipDesign, ShipHullSize, ShipComponent } from '../types/ship.js';
 import { computeShipCost } from '../config/shipComponents.js';
 
+/** A spawn entry created by repeat-chain processing. Negative id marks it
+ * as synthetic (not yet persisted). Insert this into `result.updated` and
+ * the server will create the DB row. */
+export interface RepeatSpawnEntry extends ShipBuildQueueItem {
+  id: number; // always negative
+  is_repeat: 0;
+  is_trade_goods: 0;
+}
+
+/** Result of processing one repeat-chain trigger (preceding item before a
+ * repeat marker completed). Inline completions are ships that fulfilled
+ * entirely out of PP — they never had a DB queue row. `partialSpawn` is
+ * the at-most-one partial item that must be re-inserted before the repeat
+ * marker so the chain can persist across turns. If pp divides evenly by
+ * cost, partialSpawn still exists with 0 PP invested. */
+export interface RepeatChainResult {
+  inlineCompletions: ShipDesign[];
+  partialSpawn: RepeatSpawnEntry;
+}
+
 export interface ProductionAdvanceResult {
-  /** Queue items still in progress (production_points_invested updated) */
+  /** Queue items still in progress, plus any partial repeat spawn inserted
+   * before the repeat marker. Items with negative `id` are synthetic spawns
+   * that need DB insertion. All positions are contiguous 0..N-1. */
   updated: ShipBuildQueueItem[];
-  /** Designs for ships that have been completed this turn */
+  /** Designs for ships that have been completed this turn (includes both
+   * queue completions and inline repeat completions). */
   completed: { design: ShipDesign; position: number }[];
-  /** Designs that reached cost but could not complete (held, points flow forward) */
+  /** Designs that reached cost but could not complete (held, points flow forward). */
   held: { itemId: number; design: ShipDesign; position: number }[];
-  /** Spawned repeat items needing DB insertion. Each entry carries the design_id,
-   * planet_id, position (where to insert, right before the repeat marker), and
-   * production_points_invested (excess PP from the item that just completed). */
-  repeatSpawns: { design_id: number; planet_id: number; position: number; production_points_invested: number }[];
 }
 
 /** Whether a queue item is a repeat (permanent loop item). */
@@ -29,6 +48,18 @@ function isRepeatItem(item: ShipBuildQueueItem): boolean {
 /** Whether a queue item is trade goods. */
 function isTradeGoodsItem(item: ShipBuildQueueItem): boolean {
   return (item.is_trade_goods ?? 0) === 1;
+}
+
+/** Counter for generating unique negative IDs for synthetic spawn items. */
+let _syntheticIdCounter = -1;
+
+function nextSyntheticId(): number {
+  return --_syntheticIdCounter;
+}
+
+/** Reset synthetic ID counter (for deterministic testing). */
+export function resetSyntheticIdCounter(): void {
+  _syntheticIdCounter = -1;
 }
 
 /**
@@ -46,9 +77,10 @@ function isTradeGoodsItem(item: ShipBuildQueueItem): boolean {
  * carried forward rather than lost. Repeat items have zero cost and consume
  * no production points.
  *
- * The caller must NOT filter out repeat items from the queue — they must be
- * present for the spawning logic to detect `nextIsRepeat`. Trade goods may
- * still be filtered out (handled separately by the server).
+ * The partial repeat spawn is inserted directly into `updated` at the
+ * correct position (before the repeat marker) with a negative ID. The
+ * server creates the DB row and replaces the negative ID with the new
+ * auto-increment ID.
  *
  * @param queue              Current build queue for the planet, sorted by position.
  *                           Must include repeat items. Trade goods may be excluded.
@@ -57,7 +89,8 @@ function isTradeGoodsItem(item: ShipBuildQueueItem): boolean {
  * @param componentConfigs   Component configs loaded from DB (used to compute total_cost if not set).
  * @param canComplete        Optional callback. If it returns false for a item that reached cost,
  *                           the ship is held (points flow to next item). Default allows everything.
- * @returns Updated queue, completed designs, held items, and repeat-spawned items.
+ * @returns Updated queue (with any partial repeat spawn already inserted),
+ *          completed designs (including inline repeat completions), and held items.
  */
 export function advanceBuildQueue(
   queue: ShipBuildQueueItem[],
@@ -69,15 +102,15 @@ export function advanceBuildQueue(
   const checkCanComplete = canComplete ?? (() => true);
 
   if (queue.length === 0) {
-    return { updated: queue, completed: [], held: [], repeatSpawns: [] };
+    return { updated: queue, completed: [], held: [] };
   }
 
   const sorted = [...queue].sort((a, b) => a.position - b.position);
   const completed: { design: ShipDesign; position: number }[] = [];
-  const repeatSpawns: { design_id: number; planet_id: number; position: number; production_points_invested: number }[] = [];
   const held: { itemId: number; design: ShipDesign; position: number }[] = [];
+  /** Items that stay in queue, in order. May include synthetic partial
+   * repeat spawns (negative id) inserted before the repeat marker. */
   const remaining: ShipBuildQueueItem[] = [];
-  const completedItemId = new Set<number>();
 
   let pointsLeft = shipResourceOutput;
 
@@ -108,25 +141,27 @@ export function advanceBuildQueue(
     if (item.production_points_invested >= totalCost) {
       if (checkCanComplete({ ...item, production_points_invested: totalCost, total_cost: totalCost })) {
         completed.push({ design, position: item.position });
-        completedItemId.add(item.id);
         if (nextIsRepeat) {
-          // Process repeat spawns inline — keep completing ships until PP
-          // produces a partial or runs out. Even with 0 PP we spawn one item
-          // at 0 invested so the repeat chain persists.
-          const beforeCount = completed.length;
-          const beforeSpawns = repeatSpawns.length;
-          processRepeatSpawns(
-            design, item.planet_id, totalCost, remaining.length,
-            pointsLeft, completed, repeatSpawns, checkCanComplete,
+          const chain = processRepeatSpawns(
+            design, item.planet_id, totalCost, pointsLeft, checkCanComplete,
           );
-          const spawnedCompleted = completed.length - beforeCount;
-          const partialSpawnPp = repeatSpawns.length > beforeSpawns ? repeatSpawns[repeatSpawns.length - 1].production_points_invested : 0;
-          pointsLeft = pointsLeft - spawnedCompleted * totalCost - partialSpawnPp;
+          for (const d of chain.inlineCompletions) {
+            completed.push({ design: d, position: item.position });
+          }
+          // Insert partial spawn, then repeat marker.
+          remaining.push(chain.partialSpawn);
+          // The repeat marker (sorted[i+1]) will be pushed on next iteration.
         }
       } else {
         held.push({ itemId: item.id, design, position: item.position });
         remaining.push({ ...item, production_points_invested: totalCost, total_cost: totalCost });
       }
+      continue;
+    }
+
+    if (pointsLeft <= 0) {
+      // No PP left to apply — keep item as-is
+      remaining.push(item);
       continue;
     }
 
@@ -136,24 +171,15 @@ export function advanceBuildQueue(
       const excess = invested - totalCost;
       if (checkCanComplete({ ...item, production_points_invested: invested, total_cost: totalCost })) {
         completed.push({ design, position: item.position });
-        completedItemId.add(item.id);
         if (nextIsRepeat) {
-          // Process repeat spawns inline — feed excess PP, keep completing
-          // ships until the spawn is partial or can't complete further.
-          const beforeCount = completed.length;
-          const beforeSpawns = repeatSpawns.length;
-          processRepeatSpawns(
-            design, item.planet_id, totalCost, remaining.length,
-            excess, completed, repeatSpawns, checkCanComplete,
+          const chain = processRepeatSpawns(
+            design, item.planet_id, totalCost, excess, checkCanComplete,
           );
-          // pointsLeft is whatever processRepeatSpawns left unconsumed
-          // (it modifies completed and repeatSpawns in place; remaining
-          //  PP after the loop is the excess not used by any spawn).
-          // Calculate: total PP consumed by spawned ships = (new completed - beforeCount) * totalCost
-          // minus the PP that went into the partial spawn.
-          const spawnedCompleted = completed.length - beforeCount;
-          const partialSpawnPp = repeatSpawns.length > beforeSpawns ? repeatSpawns[repeatSpawns.length - 1].production_points_invested : 0;
-          pointsLeft = excess - spawnedCompleted * totalCost - partialSpawnPp;
+          for (const d of chain.inlineCompletions) {
+            completed.push({ design: d, position: item.position });
+          }
+          remaining.push(chain.partialSpawn);
+          // The repeat marker (sorted[i+1]) will be pushed on next iteration.
         } else {
           pointsLeft = excess;
         }
@@ -170,59 +196,51 @@ export function advanceBuildQueue(
 
   const renumbered = remaining.map((item, i) => ({ ...item, position: i }));
 
-  return { updated: renumbered, completed, held, repeatSpawns };
+  return { updated: renumbered, completed, held };
 }
 
 /**
- * Helper: inline repeat spawn processing. Given a design that completed before
- * a repeat marker, consumes `pp` points by spawning as many copies as possible,
- * completing each fully before spawning the next. Stops when the spawn is
- * partial (pp < totalCost) or canComplete blocks. Appends to `completed` and
- * `repeatSpawns` in place.
+ * Process a repeat-chain trigger. The preceding item just completed before a
+ * repeat marker. Consume `pp` points by completing as many copies as possible.
+ * Always produces exactly one partial spawn (to persist the chain).
  */
 function processRepeatSpawns(
   design: ShipDesign,
   planetId: number,
   totalCost: number,
-  insertPosition: number,
   pp: number,
-  completed: { design: ShipDesign; position: number }[],
-  repeatSpawns: { design_id: number; planet_id: number; position: number; production_points_invested: number }[],
   checkCanComplete: (item: ShipBuildQueueItem) => boolean,
-): void {
+): RepeatChainResult {
+  const inlineCompletions: ShipDesign[] = [];
   let remainingPp = pp;
 
-  // Guard against infinite loop for zero-cost designs
+  // Guard against zero-cost designs (design validation should prevent this)
   if (totalCost <= 0) {
-    // Spawn one item with 0 PP invested (it will complete instantly next turn as a credit item)
-    repeatSpawns.push({ design_id: design.id, planet_id: planetId, position: insertPosition, production_points_invested: 0 });
-    return;
+      const spawn: RepeatSpawnEntry = {
+        id: nextSyntheticId(),
+        planet_id: planetId,
+        design_id: design.id,
+        production_points_invested: 0,
+        position: 0,
+        is_trade_goods: 0,
+        is_repeat: 0,
+        credits_allocated: 0,
+        design,
+        total_cost: 0 as number,
+      };
+    return { inlineCompletions, partialSpawn: spawn };
   }
 
-  // Always spawn at least one item (the repeat chain must persist).
-  // If remainingPp === 0, we spawn one partial at 0 PP and stop.
-  if (remainingPp === 0) {
-    repeatSpawns.push({
-      design_id: design.id, planet_id: planetId, position: insertPosition,
-      production_points_invested: 0,
-    });
-    return;
-  }
-
-  // Safety cap: at most pp/totalCost + 2 iterations
-  const maxIterations = Math.floor(remainingPp / totalCost) + 3;
+  const maxIterations = Math.floor(remainingPp / totalCost) + 2;
 
   for (let iter = 0; iter < maxIterations; iter++) {
-    if (remainingPp < 0) break;
-
     if (remainingPp >= totalCost) {
-      // This spawn completes fully
       const fakeItem: ShipBuildQueueItem = {
         id: -1,
         planet_id: planetId,
         design_id: design.id,
         production_points_invested: totalCost,
-        position: insertPosition,
+        position: 0,
         is_trade_goods: 0,
         is_repeat: 0,
         credits_allocated: 0,
@@ -231,27 +249,57 @@ function processRepeatSpawns(
       };
       if (!checkCanComplete(fakeItem)) {
         // canComplete blocks — store partial with remaining PP
-        repeatSpawns.push({
-          design_id: design.id, planet_id: planetId, position: insertPosition,
-          production_points_invested: Math.min(remainingPp, totalCost - 1),
-        });
-        remainingPp -= repeatSpawns[repeatSpawns.length - 1].production_points_invested;
-        break;
+        const investedPp = Math.min(remainingPp, totalCost - 1);
+        remainingPp -= investedPp;
+        const spawn: RepeatSpawnEntry = {
+          id: nextSyntheticId(),
+          planet_id: planetId,
+          design_id: design.id,
+          production_points_invested: investedPp,
+          position: 0,
+          is_trade_goods: 0,
+          is_repeat: 0,
+          credits_allocated: 0,
+          design,
+          total_cost: totalCost,
+        };
+        return { inlineCompletions, partialSpawn: spawn };
       }
-      completed.push({ design, position: insertPosition });
+      inlineCompletions.push(design);
       remainingPp -= totalCost;
-      // Continue to next iteration — remainingPp is now 0 or positive,
-      // the next iteration will either complete another or spawn a partial.
-    } else if (remainingPp >= 0) {
-      // 0 <= remainingPp < totalCost — spawn as partial (0 or more PP)
-      repeatSpawns.push({
-        design_id: design.id, planet_id: planetId, position: insertPosition,
-        production_points_invested: remainingPp,
-      });
-      remainingPp = 0;
-      break;
+    } else {
+      // 0 <= remainingPp < totalCost — final partial spawn
+        const spawn: RepeatSpawnEntry = {
+          id: nextSyntheticId(),
+          planet_id: planetId,
+          design_id: design.id,
+          production_points_invested: remainingPp,
+          position: 0,
+          is_trade_goods: 0,
+          is_repeat: 0,
+          credits_allocated: 0,
+          design,
+          total_cost: totalCost,
+        };
+      return { inlineCompletions, partialSpawn: spawn };
     }
   }
+
+  // Should not reach here: loop completes at least one iteration producing
+  // a partial spawn. Fallback.
+  const fallback: RepeatSpawnEntry = {
+    id: nextSyntheticId(),
+    planet_id: planetId,
+    design_id: design.id,
+    production_points_invested: 0,
+    position: 0,
+    is_trade_goods: 0,
+    is_repeat: 0,
+    credits_allocated: 0,
+          design,
+          total_cost: totalCost,
+        };
+        return { inlineCompletions, partialSpawn: fallback };
 }
 
 /**
