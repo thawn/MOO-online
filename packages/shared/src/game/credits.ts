@@ -78,25 +78,25 @@ export function computeTotalUpkeep(
 }
 
 /**
- * Determine which star systems to add credit generators to, when the player
+ * Determine which star systems to add trade goods to, when the player
  * is credit-deficient. Picks stars with highest ship output (PP/turn) first,
- * adding generators until the credit income covers the shortfall.
+ * adding trade goods until the credit income covers the shortfall.
  *
- * Each generator produces credits worth 2 PP → 1 credit per turn, so effectively
- * 0.5 credits per PP consumed. We need enough generators so that
- * `generators × available_pp_per_gen × 0.5 >= shortfall`.
- * Simplified: we add one generator to the star with highest output first.
+ * Each trade goods produces credits worth 2 PP → 1 credit per turn, so effectively
+ * 0.5 credits per PP consumed. We need enough trade goods so that
+ * `goods × available_pp_per_goods × 0.5 >= shortfall`.
+ * Simplified: we add one trade goods to the star with highest output first.
  *
  * @param shortfall           Credits still needed (upkeep - generation).
  * @param planetSpecials      Planet special bonuses list.
  * @param planetsByStar       Map from star_id → owned planets at that star.
  * @param player              The player.
  * @param techBonuses         Tech bonus multipliers.
- * @param existingGenerators  Set of star IDs that already have a credit generator.
+ * @param existingGoods  Set of star IDs that already have trade goods.
  * @param starsById           Star ID → star position lookup (for error handling).
- * @returns Star IDs to add generators to.
+ * @returns Star IDs to add trade goods to.
  */
-export function computeAutoCreditGeneratorStars(
+export function computeAutoTradeGoodsStars(
   shortfall: number,
   planetsByStar: Map<number, Planet[]>,
   player: Player,
@@ -122,9 +122,9 @@ export function computeAutoCreditGeneratorStars(
   // Sort descending by PP output
   starOutputs.sort((a, b) => b.pp - a.pp);
 
-  // Each generator at a star consumes 2 PP per credit per turn.
-  // A generator never completes, producing credits continuously.
-  // We add generators until we cover the shortfall.
+  // Each trade goods at a star consumes 2 PP per credit per turn.
+  // Trade goods never completes, producing credits continuously.
+  // We add trade goods until we cover the shortfall.
   const creditsPerPP = 1 / SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT; // 0.5 credits per PP
   const result: number[] = [];
   let covered = 0;
@@ -133,7 +133,7 @@ export function computeAutoCreditGeneratorStars(
     if (existingGenerators?.has(starId)) continue;
     if (covered >= shortfall) break;
 
-    // This generator will consume up to `pp` production points per turn,
+    // This trade goods will consume up to `pp` production points per turn,
     // producing pp × creditsPerPP credits.
     const creditGain = pp * creditsPerPP;
     result.push(starId);
@@ -141,4 +141,66 @@ export function computeAutoCreditGeneratorStars(
   }
 
   return result;
+}
+
+/**
+ * Compute per-star ship output (PP/turn) from owned planets.
+ * Used by both auto credit generation and trade goods placement.
+ */
+export function computeStarShipOutputs(
+  planetsByStar: Map<number, Planet[]>,
+  player: Player,
+  techBonuses: Record<string, number>,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+): Array<{ starId: number; pp: number }> {
+  const outputs: Array<{ starId: number; pp: number }> = [];
+  for (const [starId, planets] of planetsByStar) {
+    let pp = 0;
+    for (const planet of planets) {
+      const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
+      pp += ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
+    }
+    if (pp > 0) {
+      outputs.push({ starId, pp });
+    }
+  }
+  return outputs;
+}
+
+/**
+ * Automatically convert available PP into credits to cover a shortfall.
+ * Consumes PP at 2:1 ratio (2 PP = 1 credit), greedily across all stars.
+ *
+ * @param shortfall  Credits still needed (upkeep - generation).
+ * @param starOutputs  Array of star IDs with available PP.
+ * @returns Object with total credits generated and per-star PP consumption.
+ */
+export function computeAutoCreditGeneration(
+  shortfall: number,
+  starOutputs: Array<{ starId: number; pp: number }>,
+): { creditsGenerated: number; starPpConsumed: Map<number, number> } {
+  if (shortfall <= 0) {
+    return { creditsGenerated: 0, starPpConsumed: new Map() };
+  }
+
+  const ppCostPerCredit = SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT;
+  const starPpConsumed = new Map<number, number>();
+  let remaining = shortfall;
+
+  // Sort descending by PP so we consume from most productive stars first
+  const sorted = [...starOutputs].sort((a, b) => b.pp - a.pp);
+
+  for (const { starId, pp } of sorted) {
+    if (remaining <= 0) break;
+    const ppNeeded = Math.ceil(remaining) * ppCostPerCredit;
+    const ppToConsume = Math.min(pp, ppNeeded);
+    const creditsFromStar = Math.floor(ppToConsume / ppCostPerCredit);
+    if (creditsFromStar > 0) {
+      starPpConsumed.set(starId, ppToConsume);
+      remaining -= creditsFromStar;
+    }
+  }
+
+  const creditsGenerated = shortfall - remaining;
+  return { creditsGenerated, starPpConsumed };
 }

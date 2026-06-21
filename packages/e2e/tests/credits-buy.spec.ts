@@ -4,7 +4,7 @@
  * The buy button appears when:
  * - playerCredits >= needed (credits needed to buy out remaining PP)
  * - needed > 0 (there's remaining PP to buy)
- * - The item is NOT a credit generator
+ * - The item is NOT a trade goods
  *
  * Tests verify the credit amounts via API to confirm the conditions.
  * UI tests verify the button appears/disappears in the browser.
@@ -169,13 +169,13 @@ test.describe('buy button visibility conditions', () => {
     expect(ships.filter((s: any) => s.design_id === designId).length).toBeGreaterThan(0);
   });
 
-  test('buy NOT available for credit generator queue item', async ({ request }) => {
+  test('buy NOT available for trade goods queue item', async ({ request }) => {
     const state = (await newGalaxy(request)) as Record<string, any>;
     const ownedPlanets = Object.values(state.planets.owned as Record<string, any>);
     const starId = ownedPlanets[0].star_id;
 
-    // Build a credit generator
-    const genResp = await request.post(`${apiBaseUrl()}/api/build_credit_generator`, {
+    // Build a trade goods
+    const genResp = await request.post(`${apiBaseUrl()}/api/build_trade_goods`, {
       data: { currentPlayer: 1, star_id: starId },
     });
     expect(genResp.ok()).toBe(true);
@@ -187,7 +187,7 @@ test.describe('buy button visibility conditions', () => {
       data: { currentPlayer: 1, queue_item_id: genItemId },
     });
     expect(buyRes.status()).toBe(400);
-    expect((await buyRes.json()).message).toContain('credit generator');
+    expect((await buyRes.json()).message).toContain('trade goods');
   });
 
   test('double-buy of same queue item is rejected — credits only deducted once', async ({ request }) => {

@@ -32,9 +32,9 @@ export async function allocateCreditsRoute(app: FastifyInstance) {
       return reply.status(403).send({ message: 'Queue item not owned by current player' });
     }
 
-    // Credit generators cannot be bought
-    if (item.is_credit_generator) {
-      return reply.status(400).send({ message: 'Cannot buy a credit generator' });
+    // trade goodss cannot be bought
+    if (item.is_trade_goods) {
+      return reply.status(400).send({ message: 'Cannot buy a trade goods' });
     }
 
     // Compute total cost from the ship design

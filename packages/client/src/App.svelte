@@ -48,7 +48,7 @@ import VictoryScreen from './lib/VictoryScreen.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -1048,6 +1048,35 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
+  /** Net credits per turn (income from GDP - ship upkeep) */
+  const creditsIncomePerTurn = $derived(
+    (() => {
+      if (!$currentPlayerData) return 0;
+      const studiedTechs = $researchState.visibleTechs.filter(
+        (t) => $researchState.researchedTechIds.includes(t.id),
+      );
+      const techBonuses = computeTechBonuses(studiedTechs);
+      const creditIncome = computeTotalCreditGeneration(
+        $ownedPlanets,
+        $currentPlayerData,
+        $gameConfig.planetSpecials,
+        techBonuses,
+      );
+
+      const ownedPlanetIds = new Set($ownedPlanets.map((p) => p.id));
+      const ownedStarIds = new Set($ownedPlanets.map((p) => p.star_id));
+      const upkeep = computeTotalUpkeep(
+        $ownShips.map((s) => ({ ...s, design: s.design })),
+        ownedPlanetIds,
+        ownedStarIds,
+        $gameConfig.hullSizes,
+        $gameConfig.shipComponents,
+      );
+
+      return creditIncome - upkeep;
+    })()
+  );
+
   /** Live research output incorporating local slider overrides */
   const liveResearchPerTurn = $derived(
     (() => {
@@ -1180,7 +1209,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       </button>
       <div class="buttons">
         <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
-          <span class="coin-icon">&#x1F4B0;</span> <span class="credits-value">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+            <span class="coin-icon">&#x1F4B0;</span>
+            <span class="credits-value">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+            <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
+              {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+            </span>
         </button>
         <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
         <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
@@ -1994,6 +2027,20 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   .coin-icon {
     font-size: 1rem;
+  }
+
+  .credits-income {
+    font-size: 0.75rem;
+    margin-left: 0.3rem;
+    font-weight: 500;
+  }
+
+  .credits-income.income-positive {
+    color: #3fb950;
+  }
+
+  .credits-income.income-negative {
+    color: #f85149;
   }
 
   .empire-focus-header-btn {

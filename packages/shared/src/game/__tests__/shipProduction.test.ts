@@ -25,7 +25,7 @@ function makeQueueItem(overrides: Partial<ShipBuildQueueItem> = {}): ShipBuildQu
     design_id: design.id,
     production_points_invested: 0,
     position: 0,
-    is_credit_generator: 0,
+    is_trade_goods: 0,
     credits_allocated: 0,
     design,
     total_cost: 50, // Scout: tiny hull base_cost = 50

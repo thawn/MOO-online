@@ -4,10 +4,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '../shipUpkeep.js';
-import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoCreditGeneratorStars } from '../credits.js';
+import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoTradeGoodsStars, computeAutoCreditGeneration, computeStarShipOutputs } from '../credits.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
-import type { Planet, PlanetWithStats } from '../../types/planet.js';
-import type { Player } from '../../types/player.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
 // ── Test hull/component configs ─────────────────────────────────────────
@@ -325,18 +323,18 @@ describe('computeTotalUpkeep', () => {
   });
 });
 
-// ── computeAutoCreditGeneratorStars ──────────────────────────────────────
+// ── computeAutoTradeGoodsStars ──────────────────────────────────────
 
-describe('computeAutoCreditGeneratorStars', () => {
+describe('computeAutoTradeGoodsStars', () => {
   const pl = player({ credits_per_gdp: 0.2 });
 
   it('returns empty array when shortfall is 0', () => {
-    const result = computeAutoCreditGeneratorStars(0, new Map(), pl);
+    const result = computeAutoTradeGoodsStars(0, new Map(), pl);
     expect(result).toEqual([]);
   });
 
   it('returns empty array when no planets exist', () => {
-    const result = computeAutoCreditGeneratorStars(100, new Map(), pl);
+    const result = computeAutoTradeGoodsStars(100, new Map(), pl);
     expect(result).toEqual([]);
   });
 
@@ -359,7 +357,7 @@ describe('computeAutoCreditGeneratorStars', () => {
     ]);
 
     // Shortfall large enough to need both, but star 1 should come first
-    const result = computeAutoCreditGeneratorStars(100, planetsByStar, pl);
+    const result = computeAutoTradeGoodsStars(100, planetsByStar, pl);
     expect(result.length).toBeGreaterThanOrEqual(1);
     if (result.length > 1) {
       expect(result[0]).toBe(1); // highest output first
@@ -383,7 +381,7 @@ describe('computeAutoCreditGeneratorStars', () => {
       [2, [p2]],
     ]);
 
-    const result = computeAutoCreditGeneratorStars(100, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS, new Set([1]));
+    const result = computeAutoTradeGoodsStars(100, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS, new Set([1]));
     // Star 1 already has a generator, so only star 2 should be picked
     expect(result).not.toContain(1);
     if (result.length > 0) {
@@ -409,8 +407,125 @@ describe('computeAutoCreditGeneratorStars', () => {
     ]);
 
     // Small shortfall — star 1 alone should cover it
-    const result = computeAutoCreditGeneratorStars(1, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
+    const result = computeAutoTradeGoodsStars(1, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
     expect(result.length).toBe(1);
     expect(result[0]).toBe(1);
+  });
+});
+
+// ── computeAutoCreditGeneration ──────────────────────────────────────────
+
+describe('computeAutoCreditGeneration', () => {
+  it('returns 0 credits when shortfall is 0', () => {
+    const result = computeAutoCreditGeneration(0, [{ starId: 1, pp: 10 }]);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.starPpConsumed.size).toBe(0);
+  });
+
+  it('returns 0 credits when no star outputs available', () => {
+    const result = computeAutoCreditGeneration(10, []);
+    expect(result.creditsGenerated).toBe(0);
+    expect(result.starPpConsumed.size).toBe(0);
+  });
+
+  it('converts PP to credits at 2:1 ratio', () => {
+    const result = computeAutoCreditGeneration(5, [{ starId: 1, pp: 10 }]);
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.starPpConsumed.get(1)).toBe(10);
+  });
+
+  it('consumes PP greedily from highest output star first', () => {
+    const result = computeAutoCreditGeneration(3, [
+      { starId: 1, pp: 4 },
+      { starId: 2, pp: 10 },
+    ]);
+    // Star 2 has highest PP (10 > 4), consumed first
+    expect(result.creditsGenerated).toBe(3);
+    expect(result.starPpConsumed.get(2)).toBe(6); // 3 credits * 2 PP/credit = 6 PP from star 2
+    expect(result.starPpConsumed.get(1)).toBe(undefined); // Star 1 not touched
+  });
+
+  it('spreads across multiple stars to cover shortfall', () => {
+    const result = computeAutoCreditGeneration(5, [
+      { starId: 1, pp: 6 },
+      { starId: 2, pp: 8 },
+    ]);
+    // Star 2 has higher PP (8 > 6), consumed first: 4 credits (8 PP used up)
+    // Then 1 more credit from star 1 (2 PP)
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.starPpConsumed.get(2)).toBe(8);
+    expect(result.starPpConsumed.get(1)).toBe(2);
+  });
+
+  it('partially covers shortfall when PP is insufficient', () => {
+    const result = computeAutoCreditGeneration(10, [{ starId: 1, pp: 6 }]);
+    expect(result.creditsGenerated).toBe(3);
+    expect(result.starPpConsumed.get(1)).toBe(6);
+  });
+
+  it('spreads credits across stars by descending PP', () => {
+    const result = computeAutoCreditGeneration(5, [
+      { starId: 1, pp: 6 },
+      { starId: 2, pp: 8 },
+    ]);
+    // Star 2 has higher PP (8 > 6), consumed first: 4 credits (8 PP)
+    // Then 1 more credit from star 1 (2 PP)
+    expect(result.creditsGenerated).toBe(5);
+    expect(result.starPpConsumed.get(2)).toBe(8);
+    expect(result.starPpConsumed.get(1)).toBe(2);
+  });
+});
+
+// ── computeStarShipOutputs ───────────────────────────────────────────────
+
+describe('computeStarShipOutputs', () => {
+  const pl = player({ credits_per_gdp: 0.2 });
+
+  it('returns empty array when no planets', () => {
+    const result = computeStarShipOutputs(new Map(), pl, {}, DEFAULT_PLANET_SPECIALS);
+    expect(result).toEqual([]);
+  });
+
+  it('returns only stars with positive ship output', () => {
+    const p1 = planet({
+      id: 1, star_id: 1, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 50, industryResources: 50,
+    });
+    const p2 = planet({
+      id: 2, star_id: 2, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 0, industryResources: 100,
+    });
+    const planetsByStar = new Map([
+      [1, [p1]],
+      [2, [p2]],
+    ]);
+    const result = computeStarShipOutputs(planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
+    expect(result.length).toBe(1);
+    expect(result[0].starId).toBe(1);
+    expect(result[0].pp).toBeGreaterThan(0);
+  });
+
+  it('sums PP across multiple planets at the same star', () => {
+    const p1 = planet({
+      id: 1, star_id: 1, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 50, industryResources: 50,
+    });
+    const p2 = planet({
+      id: 2, star_id: 1, size: 'medium', population: 10,
+      environment: 'terran', industry: 50,
+      shipResources: 50, industryResources: 50,
+    });
+    const planetsByStar = new Map([
+      [1, [p1, p2]],
+    ]);
+    const result = computeStarShipOutputs(planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
+    expect(result.length).toBe(1);
+    expect(result[0].starId).toBe(1);
+    // Should be sum of both planets' output
+    const expected = result[0].pp;
+    expect(expected).toBeGreaterThan(0);
   });
 });

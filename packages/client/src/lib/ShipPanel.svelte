@@ -428,9 +428,9 @@
   /** Player credits (from the Player object passed in). */
   const playerCredits = $derived(player?.credits ?? 0);
 
-  /** Whether this star already has a credit generator in the queue. */
-  const hasCreditGenerator = $derived(
-    starBuildQueue.some((item) => item.is_credit_generator),
+  /** Whether this star already has a trade goods in the queue. */
+  const hasTradeGoods = $derived(
+    starBuildQueue.some((item) => item.is_trade_goods),
   );
 
   /** State for buy credits — tracks which item is being bought. */
@@ -447,11 +447,11 @@
     return Math.ceil(remaining / 0.5);
   }
 
-  async function handleBuildCreditGenerator() {
+  async function handleBuildTradeGoods() {
     loading = true;
     error = '';
     try {
-      await api.buildCreditGenerator({
+      await api.buildTradeGoods({
         currentPlayer,
         star_id: starId,
       });
@@ -821,12 +821,12 @@
             Queue Build
           </button>
 
-          {#if !hasCreditGenerator}
+          {#if !hasTradeGoods}
             <button
               class="build-gen-btn"
-              onclick={handleBuildCreditGenerator}
+              onclick={handleBuildTradeGoods}
               disabled={loading}
-              title="Add a credit generator — converts available PP into credits (2 PP = 1 credit/turn)"
+              title="Add a trade goods — converts available PP into credits (2 PP = 1 credit/turn)"
             >
               Build Credit Generator
             </button>
@@ -841,7 +841,7 @@
             {#each starBuildQueue as item, idx (item.id)}
               {@const qDesign = item.design ?? designsById.get(item.design_id)}
               {@const eta = starBuildQueueETA()[idx]}
-              {@const isGen = item.is_credit_generator}
+              {@const isGen = item.is_trade_goods}
               <div
                 class="queue-item"
                 class:drag-over={!isGen && dragOverItemId === item.id}

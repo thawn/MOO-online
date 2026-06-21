@@ -13,7 +13,7 @@ export const SHIP_UPKEEP_CONFIG = {
   MULTIPLIER_OPPONENT: 2,
   /** Additional multiplier when blockading/defending. */
   MULTIPLIER_BLOCKADING: 2,
-  /** Credits generated per 2 PP spent by a credit generator. */
+  /** Credits generated per 2 PP spent by trade goods. */
   CREDIT_PPCOST_PER_CREDIT: 2,
   /** Credits-to-PP conversion ratio: 1 credit = X PP. */
   CREDIT_TO_PP_RATIO: 0.5,
