@@ -910,23 +910,21 @@
                 {@const eta = starBuildQueueETA()[idx]}
                 {@const isGen = item.is_trade_goods}
                 {@const isRepeat = item.is_repeat}
-                 <div
-                  class="queue-item"
-                  class:drag-over={!isGen && dragOverItemId === item.id}
-                  class:dragging={!isGen && draggedItemId === item.id}
-                  class:generator={isGen}
-                  class:repeat={isRepeat}
-                  draggable={!isGen}
-                  ondragstart={() => !isGen && handleDragStart(item.id)}
-                  ondragover={(e) => !isGen && handleDragOver(e, item.id)}
-                  ondragleave={() => !isGen && handleDragLeave()}
-                  ondrop={() => !isGen && handleDrop(item.id)}
-                  ondragend={() => !isGen && handleDragEnd()}
-                  role="listitem"
-                >
-                  {#if !isGen}
+                  <div
+                   class="queue-item"
+                   class:drag-over={dragOverItemId === item.id}
+                   class:dragging={draggedItemId === item.id}
+                   class:generator={isGen}
+                   class:repeat={isRepeat}
+                    draggable="true"
+                    ondragstart={() => handleDragStart(item.id)}
+                    ondragover={(e) => handleDragOver(e, item.id)}
+                    ondragleave={() => handleDragLeave()}
+                    ondrop={() => handleDrop(item.id)}
+                    ondragend={() => handleDragEnd()}
+                    role="listitem"
+                  >
                     <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
-                  {/if}
                  <span class="queue-pos">{idx + 1}.</span>
                  <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
                   {#if isGen}
@@ -1403,12 +1401,12 @@
 
   .queue-item.generator {
     background: rgba(210, 153, 34, 0.05);
-    cursor: default;
+    cursor: grab;
   }
 
   .queue-item.repeat {
     background: rgba(88, 166, 255, 0.05);
-    cursor: default;
+    cursor: grab;
   }
 
   .queue-gen-info {

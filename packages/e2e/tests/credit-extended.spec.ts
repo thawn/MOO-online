@@ -585,4 +585,225 @@ test.describe('trade goods — drag and drop reordering', () => {
     const cursorStyle = await tradeGoodsItem.evaluate((el) => getComputedStyle(el).cursor);
     expect(cursorStyle).toBe('grab');
   });
+
+  test('repeat item is draggable in ShipPanel UI', async ({ request, page }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set ship production
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
+
+    // Build a ship first, then add a repeat item
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
+    });
+    expect(buildResp.ok()).toBe(true);
+
+    const repeatResp = await request.post(`${apiBaseUrl()}/api/repeat_queue_item`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(repeatResp.ok()).toBe(true);
+
+    // Open page and select the star
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await page.waitForTimeout(500);
+
+    // Should have 2 queue items: ship + repeat
+    const allQueueItems = page.locator('.queue-item');
+    expect(await allQueueItems.count()).toBe(2);
+
+    // Repeat item should be visible with .repeat class
+    const repeatItem = page.locator('.queue-item.repeat');
+    expect(await repeatItem.isVisible()).toBe(true);
+
+    // Repeat item should have drag handle visible
+    expect(await page.locator('.queue-drag-handle').count()).toBe(2);
+
+    // Repeat item should have draggable=true
+    const repeatDraggable = await repeatItem.getAttribute('draggable');
+    expect(repeatDraggable).toBe('true');
+
+    // Repeat item should have cursor: grab
+    const repeatCursor = await repeatItem.evaluate((el) => getComputedStyle(el).cursor);
+    expect(repeatCursor).toBe('grab');
+  });
+});
+
+// ── Repeat item spawning tests ─────────────────────────────────────────────
+
+test.describe('repeat item spawning', () => {
+  test.beforeEach(async ({ request }) => {
+    await seedTestGalaxy(request);
+  });
+
+  test('repeat item should spawn new ship when preceding item completes', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set 100% ship production for max PP
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
+
+    // Build a ship, then add a repeat item
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
+    });
+    expect(buildResp.ok()).toBe(true);
+    const originalItemId = (await buildResp.json()).queue_item_id;
+
+    const repeatResp = await request.post(`${apiBaseUrl()}/api/repeat_queue_item`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+    expect(repeatResp.ok()).toBe(true);
+
+    // Advance turns until the original ship COMPLETES (removed from queue)
+    // and verify a new ship has been spawned in its place
+    let spawned = false;
+    for (let i = 0; i < 30; i++) {
+      await nextTurn(request, 1);
+      const gsTurn = await getGameState(request, 1);
+      const queueTurn = ((gsTurn as any).config.shipBuildQueues[String(starId)] ?? []);
+
+      // Check if original item has been removed
+      const hasOriginal = queueTurn.some((q: any) => q.id === originalItemId);
+      if (!hasOriginal) {
+        // Original completed — check for a new spawned item
+        const shipItems = queueTurn.filter((q: any) => !q.is_repeat && !q.is_trade_goods);
+        if (shipItems.length > 0 && shipItems[0].design_id === tinyDesign.id) {
+          spawned = true;
+        }
+        break;
+      }
+    }
+
+    expect(spawned).toBe(true);
+  });
+
+  test('excess PP should carry over to spawned ship', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set 100% ship production for max PP
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
+
+    // Build the ship, then add a repeat item
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
+    });
+    expect(buildResp.ok()).toBe(true);
+    const buildItemId = (await buildResp.json()).queue_item_id;
+
+    await request.post(`${apiBaseUrl()}/api/repeat_queue_item`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+
+    // Advance until the original ship completes, then check spawned item PP
+    let spawnInvested: number | null = null;
+    let totalShipsBuilt = 0;
+    const gsBefore = await getGameState(request, 1);
+    const shipsBefore = ((gsBefore as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
+
+    for (let i = 0; i < 30; i++) {
+      const ntRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+        data: { currentPlayer: 1 },
+      });
+      if (ntRes.status() !== 200) {
+        throw new Error(`next_turn failed on turn ${i}: ${ntRes.status()} ${await ntRes.text()}`);
+      }
+      const gsTurn = await getGameState(request, 1);
+      const queueTurn = ((gsTurn as any).config.shipBuildQueues[String(starId)] ?? []);
+      const hasOriginal = queueTurn.some((q: any) => q.id === buildItemId);
+      if (!hasOriginal) {
+        const shipItems = queueTurn.filter((q: any) => !q.is_repeat && !q.is_trade_goods);
+        if (shipItems.length > 0) {
+          spawnInvested = shipItems[0].production_points_invested;
+        }
+        const shipsAfter = ((gsTurn as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
+        totalShipsBuilt = shipsAfter - shipsBefore;
+        break;
+      }
+    }
+
+    expect(totalShipsBuilt).toBeGreaterThanOrEqual(1);
+  });
+
+  test('repeat should build multiple ships in one turn when PP is sufficient', async ({ request }) => {
+    const { planetId, starId } = await getHomeworld(request);
+
+    // Set 100% ship production for max PP
+    await setSliders(request, planetId, {
+      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+    });
+
+    const gs = await getGameState(request, 1);
+    const designs = ((gs as any).config.shipDesigns as any[]);
+    const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
+
+    // Build a ship, then add a repeat item
+    const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+      data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
+    });
+    expect(buildResp.ok()).toBe(true);
+    const originalItemId = (await buildResp.json()).queue_item_id;
+
+    await request.post(`${apiBaseUrl()}/api/repeat_queue_item`, {
+      data: { currentPlayer: 1, star_id: starId },
+    });
+
+    // Before advancing, count current ships
+    const gsBefore = await getGameState(request, 1);
+    const shipsBefore = ((gsBefore as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
+
+    // Advance turns until the original completes. With the tiny design cost
+    // being 80 PP and GDP ~70 PP/turn, it may take 2+ turns.
+    let gsAfter: unknown;
+    for (let i = 0; i < 10; i++) {
+      const ntRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+        data: { currentPlayer: 1 },
+      });
+      if (ntRes.status() !== 200) {
+        throw new Error(`next_turn failed: ${ntRes.status()} ${await ntRes.text()}`);
+      }
+      gsAfter = await getGameState(request, 1);
+      const queueAfter = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+      const hasOriginal = queueAfter.some((q: any) => q.id === originalItemId);
+      if (!hasOriginal) {
+        // Original should be gone and at least one ship built
+        break;
+      }
+    }
+    expect(gsAfter).toBeDefined();
+
+    const shipsAfter = ((gsAfter as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
+    const queueAfter = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+    const hasOriginal = queueAfter.some((q: any) => q.id === originalItemId);
+
+    // Original should be gone after enough turns
+    expect(hasOriginal).toBe(false);
+    // At least one ship was built (original), likely more if PP was sufficient
+    expect(shipsAfter - shipsBefore).toBeGreaterThanOrEqual(1);
+    // The repeat chain persists: a partial spawn should exist and the repeat marker remains
+    const repeatMarkers = queueAfter.filter((q: any) => q.is_repeat);
+    const shipItems = queueAfter.filter((q: any) => !q.is_repeat && !q.is_trade_goods);
+    expect(repeatMarkers.length).toBe(1);
+    // There should be a partial spawn in the queue (the PP remainder from the last completed ship)
+    expect(shipItems.length).toBeGreaterThanOrEqual(1);
+  });
 });

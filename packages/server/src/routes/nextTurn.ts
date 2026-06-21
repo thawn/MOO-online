@@ -5,6 +5,7 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
 import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import type { ShipBuildQueueItem } from '@mooo/shared';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
@@ -462,75 +463,135 @@ export async function nextTurnRoute(app: FastifyInstance) {
             }
           }
 
-          // ── 2b. Build queue ────────────────────────────────────────────
-          if (remainingPoints <= 0) {
-            // No PP to spend this turn — but credits_allocated was already applied above.
-            // Check for items that are complete from credit PP alone.
-            const queueNoPP = await ShipBuildQueueRepo.getByStar(starId, player.id);
-            const shipQueueNoPP = queueNoPP.filter((item) => !item.is_trade_goods && !item.is_repeat);
-            if (shipQueueNoPP.length === 0) continue;
+           // ── 2b. Build queue ────────────────────────────────────────────
+           if (remainingPoints <= 0) {
+             // No PP to spend this turn — but credits_allocated was already applied above.
+             // Check for items that are complete from credit PP alone.
+             const queueNoPP = await ShipBuildQueueRepo.getByStar(starId, player.id);
+             // Keep repeat items so we can detect spawning (trade goods handled separately)
+             const shipQueueNoPP = queueNoPP.filter((item) => !item.is_trade_goods);
+             if (shipQueueNoPP.filter((i) => !i.is_repeat).length === 0) continue;
 
-            // Track remaining troops for canComplete callback
-            let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+             // Track remaining troops for canComplete callback
+             let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
 
-            const completedNoPP: typeof shipQueueNoPP = [];
-            const stillInQueue: typeof shipQueueNoPP = [];
-            for (const item of shipQueueNoPP) {
-              const design = item.design ?? allDesignsById.get(item.design_id);
-              if (!design) {
-                stillInQueue.push(item);
-                continue;
-              }
-              const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
-              if (item.production_points_invested >= totalCost) {
-                // Check canComplete (troops available for troop ships)
-                const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
-                if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
-                  // Held — not enough troops
-                  stillInQueue.push(item);
-                } else {
-                  completedNoPP.push(item);
-                  if (troopsNeeded > 0) {
-                    troopsAvailable -= troopsNeeded;
-                  }
+             const completedNoPP: ShipBuildQueueItem[] = [];
+             const stillInQueue: ShipBuildQueueItem[] = [];
+             for (const item of shipQueueNoPP) {
+               // Repeat items stay in queue — they never complete
+               if (item.is_repeat) {
+                 stillInQueue.push(item);
+                 continue;
+               }
+               const design = item.design ?? allDesignsById.get(item.design_id);
+               if (!design) {
+                 stillInQueue.push(item);
+                 continue;
+               }
+               const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+               if (item.production_points_invested >= totalCost) {
+                 // Check canComplete (troops available for troop ships)
+                 const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
+                 if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
+                   // Held — not enough troops
+                   stillInQueue.push(item);
+                 } else {
+                   completedNoPP.push(item);
+                   if (troopsNeeded > 0) {
+                     troopsAvailable -= troopsNeeded;
+                   }
+                 }
+               } else {
+                 stillInQueue.push(item);
+               }
+             }
+
+             if (completedNoPP.length === 0) continue;
+
+             // Detect repeat spawns: for each completed item, check if it was
+             // immediately before a repeat marker in the original queue.
+             const sortedOriginal = [...shipQueueNoPP].sort((a, b) => a.position - b.position);
+             const spawnItems: { design_id: number; planet_id: number; insertIdx: number }[] = [];
+             for (const comp of completedNoPP) {
+               const compIdx = sortedOriginal.indexOf(comp);
+               const nextItem = sortedOriginal[compIdx + 1];
+               if (nextItem && nextItem.is_repeat) {
+                 // Find where to insert: index of next item in stillInQueue
+                 const insertIdx = stillInQueue.indexOf(nextItem);
+                 spawnItems.push({
+                   design_id: comp.design_id,
+                   planet_id: comp.planet_id,
+                   insertIdx: insertIdx >= 0 ? insertIdx : stillInQueue.length,
+                 });
+               }
+             }
+
+             // Insert spawns into stillInQueue before the repeat marker, in reverse order
+             for (let si = spawnItems.length - 1; si >= 0; si--) {
+               const sp = spawnItems[si];
+               const spawnRow = {
+                 id: -(si + 1),
+                 design_id: sp.design_id,
+                 planet_id: sp.planet_id,
+                 position: sp.insertIdx,
+                 production_points_invested: 0,
+                 is_repeat: 0,
+                 is_trade_goods: 0,
+                 credits_allocated: 0,
+               };
+               stillInQueue.splice(sp.insertIdx, 0, spawnRow as any);
+             }
+
+             const starNoPP = stars.find((s) => s.id === starId) ?? stars[0];
+             for (const item of completedNoPP) {
+               await ShipBuildQueueRepo.deleteById(item.id);
+               const design = item.design ?? allDesignsById.get(item.design_id);
+               if (design) {
+                 const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
+                 await ShipsRepo.insert({
+                   name: design.name,
+                   owner_id: player.id,
+                   design_id: design.id,
+                   location_type: 'star',
+                   location_id: starNoPP.id,
+                   dest_star_id: null,
+                   transit_progress: 0,
+                   origin_x: null,
+                   origin_y: null,
+                   hp,
+                   max_hp: hp,
+                   is_retreating: false,
+                   is_blockading: false,
+                   fleet_id: null,
+                 });
+               }
+             }
+
+             // Insert spawned items and renumber all remaining
+              const spawnDbItems: ShipBuildQueueItem[] = [];
+              for (const sq of stillInQueue) {
+                if (sq.id < 0) {
+                  const idx = stillInQueue.indexOf(sq as any);
+                  const inserted = await ShipBuildQueueRepo.enqueueRepeatSpawn(
+                    sq.planet_id, sq.design_id, idx, sq.production_points_invested,
+                  );
+                  spawnDbItems.push(inserted);
                 }
-              } else {
-                stillInQueue.push(item);
               }
-            }
-
-            if (completedNoPP.length === 0) continue;
-
-            const starNoPP = stars.find((s) => s.id === starId) ?? stars[0];
-            for (const item of completedNoPP) {
-              await ShipBuildQueueRepo.deleteById(item.id);
-              const design = item.design ?? allDesignsById.get(item.design_id);
-              if (design) {
-                const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
-                await ShipsRepo.insert({
-                  name: design.name,
-                  owner_id: player.id,
-                  design_id: design.id,
-                  location_type: 'star',
-                  location_id: starNoPP.id,
-                  dest_star_id: null,
-                  transit_progress: 0,
-                  origin_x: null,
-                  origin_y: null,
-                  hp,
-                  max_hp: hp,
-                  is_retreating: false,
-                  is_blockading: false,
-                  fleet_id: null,
-                });
+              // Rebuild ordered ID array with spawned item DB IDs replacing placeholder negatives
+              const orderedIds: number[] = [];
+              let spawnIdx = 0;
+              for (const sq of stillInQueue) {
+                if (sq.id < 0) {
+                  orderedIds.push(spawnDbItems[spawnIdx++].id);
+                } else {
+                  orderedIds.push(sq.id);
+                }
               }
-            }
+              await ShipBuildQueueRepo.setPositions(orderedIds);
 
-            if (stillInQueue.length > 0 && completedNoPP.length > 0) {
-              await ShipBuildQueueRepo.setPositions(stillInQueue.map((i) => i.id));
-            }
-            continue;
-          }
+              continue;
+           }
 
           // Split queue: trade goods vs ship builds
           const tradeGoodsItems = queue.filter((item) => item.is_trade_goods);
@@ -554,20 +615,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
           if (shipQueueItems.length === 0) continue;
 
-          // Re-fetch queue after credits have been applied
-          const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
-          const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods && !item.is_repeat);
+           // Re-fetch queue after credits have been applied
+           const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
+           // Keep repeat items — advanceBuildQueue needs them to detect spawning.
+           // Trade goods are handled separately above.
+           const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods);
 
-          // Enrich queue items with design + cost
-          const enriched = shipQueueAfterCredits.map((item) => {
-            const design = item.design ?? allDesignsById.get(item.design_id);
-            if (!design) return item;
-            return {
-              ...item,
-              design,
-              total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
-            };
-          });
+           // Enrich queue items with design + cost (repeat items have no design, pass through)
+           const enriched = shipQueueAfterCredits.map((item) => {
+             const design = item.design ?? allDesignsById.get(item.design_id);
+             if (!design) return item;
+             return {
+               ...item,
+               design,
+               total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
+             };
+           });
 
           // Track remaining troops for canComplete callback
           let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
@@ -673,16 +736,148 @@ export async function nextTurnRoute(app: FastifyInstance) {
             }
           }
 
+           // Create ships for inline repeat completions — these are entries in
+           // result.completed that came from processRepeatSpawns (never existed
+           // as DB queue items). Count them as the excess of result.completed
+           // over completedItems.
+          const inlineCompletedCount = Math.max(0, result.completed.length - completedItems.length);
+          if (inlineCompletedCount > 0) {
+            // Collect designs from result.completed to find which ones are inline.
+            // completedItems accounts for completedItems.length entries from result.completed;
+            // the remaining inlineCompletedCount entries are inline repeats.
+            const completedDesignCount = new Map<number, number>();
+            for (const item of completedItems) {
+              completedDesignCount.set(item.design_id, (completedDesignCount.get(item.design_id) ?? 0) + 1);
+            }
+            for (const comp of result.completed) {
+              const count = completedDesignCount.get(comp.design.id) ?? 0;
+              completedDesignCount.set(comp.design.id, count + 1);
+            }
+            // Actually simpler: iterate result.completed and for each, either it maps
+            // to a completedItems entry or it's an inline completion.
+            // Since completedItems are the ones that had a DB row, the inline ones
+            // are the extra. Just count per-design and create the excess.
+            const resultDesignCount = new Map<number, number>();
+            for (const comp of result.completed) {
+              resultDesignCount.set(comp.design.id, (resultDesignCount.get(comp.design.id) ?? 0) + 1);
+            }
+            const queueDesignCount = new Map<number, number>();
+            for (const item of completedItems) {
+              queueDesignCount.set(item.design_id, (queueDesignCount.get(item.design_id) ?? 0) + 1);
+            }
+            for (const [designId, totalCount] of resultDesignCount) {
+              const queueCount = queueDesignCount.get(designId) ?? 0;
+              const inlineCount = totalCount - queueCount;
+              if (inlineCount > 0) {
+                const design = allDesignsById.get(designId);
+                if (design) {
+                  for (let k = 0; k < inlineCount; k++) {
+                    const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
+                    await ShipsRepo.insert({
+                      name: design.name,
+                      owner_id: player.id,
+                      design_id: design.id,
+                      location_type: 'star',
+                      location_id: starForShip.id,
+                      dest_star_id: null,
+                      transit_progress: 0,
+                      origin_x: null,
+                      origin_y: null,
+                      hp,
+                      max_hp: hp,
+                      is_retreating: false,
+                      is_blockading: false,
+                      fleet_id: null,
+                    });
+
+                    const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+                    const popToDeduct = designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult);
+                    if (popToDeduct > 0) {
+                      let remPop = popToDeduct;
+                      while (remPop > 0 && planetContributions.some((p) => p.population > 0)) {
+                        const activeTotal = planetContributions.reduce((s, p) => s + (p.population > 0 ? p.contribution : 0), 0);
+                        if (activeTotal <= 0) break;
+                        let didDeduct = false;
+                        for (const pc of planetContributions) {
+                          if (pc.population <= 0 || remPop <= 0) continue;
+                          const share = (pc.contribution / activeTotal) * remPop;
+                          const deducted = Math.min(share, pc.population);
+                          if (deducted < Number.EPSILON) continue;
+                          pc.population = Math.max(0, pc.population - deducted);
+                          remPop = Math.max(0, remPop - deducted);
+                          didDeduct = true;
+                        }
+                        if (!didDeduct) break;
+                      }
+                      for (const pc of planetContributions) {
+                        const existing = starPlanets.find((p) => p.id === pc.id);
+                        if (existing && (existing.population ?? 0) !== pc.population) {
+                          existing.population = pc.population;
+                          await PlanetsRepo.updateColumn(pc.id, 'population', pc.population);
+                        }
+                      }
+                    }
+
+                    const troopsToDeduct = designTroopShipTroopDeduction(design, componentConfigs);
+                    troopsAvailable -= troopsToDeduct;
+                    if (troopsToDeduct > 0) {
+                      let remT = troopsToDeduct;
+                      while (remT > 0 && planetContributions.some((p) => p.troops > 0)) {
+                        const activeTotal = planetContributions.reduce((s, p) => s + (p.troops > 0 ? p.contribution : 0), 0);
+                        if (activeTotal <= 0) break;
+                        let didDeduct = false;
+                        for (const pc of planetContributions) {
+                          if (pc.troops <= 0 || remT <= 0) continue;
+                          const share = (pc.contribution / activeTotal) * remT;
+                          const deducted = Math.min(share, pc.troops);
+                          if (deducted < Number.EPSILON) continue;
+                          pc.troops = Math.max(0, pc.troops - deducted);
+                          remT = Math.max(0, remT - deducted);
+                          didDeduct = true;
+                        }
+                        if (!didDeduct) break;
+                      }
+                      for (const pc of planetContributions) {
+                        const existing = starPlanets.find((p) => p.id === pc.id);
+                        if (existing && (existing.troops ?? 0) !== pc.troops) {
+                          existing.troops = pc.troops;
+                          await PlanetsRepo.updateColumn(pc.id, 'troops', pc.troops);
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+
           if (completedIds.size > 0 && result.updated.length > 0) {
             await ShipBuildQueueRepo.setPositions(result.updated.map((i) => i.id));
           }
 
-          // Insert repeat spawns
-          if (result.repeatSpawns) {
-            for (const spawn of result.repeatSpawns) {
-              await ShipBuildQueueRepo.enqueueRepeatSpawn(spawn.design.id, spawn.planetId, spawn.insertPosition);
-            }
-          }
+           // Insert repeat spawns into the DB at the correct position,
+           // then bump all items at >= that position.
+           if (result.repeatSpawns && result.repeatSpawns.length > 0) {
+             for (const spawn of result.repeatSpawns) {
+               await ShipBuildQueueRepo.enqueueRepeatSpawn(
+                 spawn.planet_id, spawn.design_id, spawn.position, spawn.production_points_invested,
+               );
+               // Bump positions of items at spawn.position and beyond
+               const updatedAfterSpawn = result.updated.map((u) => {
+                 if (u.position >= spawn.position) {
+                   return { ...u, position: u.position + 1 };
+                 }
+                 return u;
+               });
+               await ShipBuildQueueRepo.setPositions(updatedAfterSpawn.map((i) => i.id));
+               // Update result.updated to reflect new positions for subsequent spawns
+               for (const u of result.updated) {
+                 if (u.position >= spawn.position) {
+                   u.position++;
+                 }
+               }
+             }
+           }
         }
       }
 

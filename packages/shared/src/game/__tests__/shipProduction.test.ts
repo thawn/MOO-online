@@ -302,9 +302,10 @@ describe('advanceBuildQueue', () => {
     const { repeatSpawns } = advanceBuildQueue([item1, repeatItem], 50, [], []);
 
     expect(repeatSpawns).toHaveLength(1);
-    expect(repeatSpawns[0].design.name).toBe('Scout');
-    expect(repeatSpawns[0].planetId).toBe(1);
-    expect(repeatSpawns[0].insertPosition).toBe(1);
+    expect(repeatSpawns[0].design_id).toBe(1);
+    expect(repeatSpawns[0].planet_id).toBe(1);
+    expect(repeatSpawns[0].position).toBe(0);
+    expect(repeatSpawns[0].production_points_invested).toBe(0);
   });
 
   it('repeat does not spawn when item before it does not complete', () => {
@@ -325,9 +326,10 @@ describe('advanceBuildQueue', () => {
     expect(repeatSpawns).toHaveLength(0);
   });
 
-  it('multiple items before repeat — only last completed spawns', () => {
+  it('multiple items before repeat — only last completed spawns (multi-spawn)', () => {
     const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 25 });
-    const item2 = makeQueueItem({ id: 2, design: makeDesign({ id: 2, name: 'Frigate' }), position: 1, total_cost: 25 });
+    const item2 = makeDesign({ id: 2, name: 'Frigate' });
+    const item2Queue = makeQueueItem({ id: 2, design: item2, position: 1, total_cost: 25 });
     const repeatItem = {
       id: 99,
       planet_id: 1,
@@ -339,11 +341,14 @@ describe('advanceBuildQueue', () => {
       credits_allocated: 0,
     };
 
-    const { repeatSpawns, completed } = advanceBuildQueue([item1, item2, repeatItem], 100, [], []);
+    const { repeatSpawns, completed } = advanceBuildQueue([item1, item2Queue, repeatItem], 100, [], []);
 
-    expect(completed).toHaveLength(2); // both ships complete
-    expect(repeatSpawns).toHaveLength(1); // only item2 (immediately before repeat) is cloned
-    expect(repeatSpawns[0].design.name).toBe('Frigate');
+    // item1 (25) + item2 (25) complete from queue = 50 PP used. Excess 50 flows to repeat.
+    // processRepeatSpawns: 50/25 = 2 more Frigates complete, then 0 PP left -> 1 partial spawn at 0.
+    expect(completed).toHaveLength(4); // item1 + item2 + 2 inline repeats
+    expect(repeatSpawns).toHaveLength(1); // partial spawn at 0 PP
+    expect(repeatSpawns[0].design_id).toBe(2);
+    expect(repeatSpawns[0].production_points_invested).toBe(0);
   });
 
   it('repeat item is renumbered to contiguous position after removal of predecessors', () => {
@@ -418,7 +423,140 @@ describe('advanceBuildQueue', () => {
 
     expect(completed).toHaveLength(1);
     expect(repeatSpawns).toHaveLength(1);
-    expect(repeatSpawns[0].design.name).toBe('Scout');
+    expect(repeatSpawns[0].design_id).toBe(1);
+    expect(repeatSpawns[0].production_points_invested).toBe(0);
+  });
+
+  it('excess PP carries over to repeat spawn (capped at total_cost - 1)', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    // 120 PP applied — item1 (cost 50) completes, 70 excess
+    // Inline repeat: 70/50 = 1 more completes (50 PP), remainder 20 -> partial spawn
+    const { completed, repeatSpawns } = advanceBuildQueue([item1, repeatItem], 120, [], []);
+
+    expect(completed).toHaveLength(2); // original + 1 inline repeat
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].design_id).toBe(1);
+    expect(repeatSpawns[0].production_points_invested).toBe(20); // 120 - 50*2 = 20
+  });
+
+  it('small excess PP fully carried to repeat spawn', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    // 55 PP — item1 (cost 50) completes, 5 excess, all goes to spawn
+    const { completed, repeatSpawns } = advanceBuildQueue([item1, repeatItem], 55, [], []);
+
+    expect(completed).toHaveLength(1);
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].production_points_invested).toBe(5);
+  });
+
+  it('repeat should spawn multiple ships in one turn when PP is sufficient', () => {
+    // item1 costs 10, 50 PP available — should complete item1 + 4 more from repeat (5 total), 
+    // remaining 0 PP, one partial spawn at 0 PP to persist repeat chain
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 10 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { completed, repeatSpawns } = advanceBuildQueue([item1, repeatItem], 50, [], []);
+
+    // 50 / 10 = 5 completions (original + 4 inline), 1 partial at 0 PP to persist chain
+    expect(completed).toHaveLength(5);
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].production_points_invested).toBe(0);
+  });
+
+  it('repeat should spawn multiple ships with partial remainder', () => {
+    // item1 costs 10, 43 PP available — should complete item1 + 3 more (4 total),
+    // 3 PP remaining goes to spawn
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 10 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { completed, repeatSpawns } = advanceBuildQueue([item1, repeatItem], 43, [], []);
+
+    expect(completed).toHaveLength(4);
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].production_points_invested).toBe(3);
+  });
+
+  it('repeat with already-progressed item should still multi-spawn', () => {
+    // item1 has 5/10 PP, 70 PP available. Needs 5 more to complete, then 65 left = 6 more ships (cost 10 each) + 5 remainder
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 10, production_points_invested: 5 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { completed, repeatSpawns } = advanceBuildQueue([item1, repeatItem], 70, [], []);
+
+    // item1 completes (5 needed from 70), 65 left -> 6 full ships, 5 goes to partial spawn
+    expect(completed).toHaveLength(7);
+    expect(repeatSpawns).toHaveLength(1);
+    expect(repeatSpawns[0].production_points_invested).toBe(5);
+  });
+
+  it('repeat should not infinite loop when cost is 0 or negative', () => {
+    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 0 });
+    const repeatItem = {
+      id: 99,
+      planet_id: 1,
+      design_id: 0,
+      production_points_invested: 0,
+      position: 1,
+      is_trade_goods: 0,
+      is_repeat: 1,
+      credits_allocated: 0,
+    };
+
+    const { completed, repeatSpawns } = advanceBuildQueue([item1, repeatItem], 100, [], []);
+
+    // Zero-cost ship completes immediately, no PP consumed, spawn also zero-cost -> 
+    // should only do the original + at most one more to avoid infinite loop
+    expect(completed.length).toBeGreaterThanOrEqual(1);
+    expect(completed.length).toBeLessThanOrEqual(2);
   });
 });
 
