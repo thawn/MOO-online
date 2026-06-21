@@ -518,33 +518,47 @@
     Math.round((ppBreakdown.emergencyFundingPp + ppBreakdown.tradeGoodsPp) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)
   );
 
-   const starBuildQueueETA = $derived((): number[] => {
-      const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods);
-      if (shipQueue.length === 0) return [];
-      if (!shipPp || shipPp <= 0) return shipQueue.map(() => Infinity);
+    const starBuildQueueETA = $derived((): number[] => {
+       if (starBuildQueue.length === 0) return [];
+       const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods);
+       if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
+       if (!shipPp || shipPp <= 0) return starBuildQueue.map((item) => item.is_trade_goods ? Infinity : Infinity);
 
-      const etas: number[] = [];
-      let turn = 0;
-      let pointsLeft = 0;
-      for (const item of shipQueue) {
-        const design = item.design ?? designsById.get(item.design_id);
-        const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-        const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-        let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-        remaining = Math.max(0, remaining - pointsLeft);
-        if (remaining === 0) {
-          pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
-          etas.push(turn);
-        } else {
-          const additionalTurns = Math.ceil(remaining / shipPp);
-          turn += additionalTurns;
-          const usedInFinalTurn = remaining % shipPp || shipPp;
-          pointsLeft = shipPp - usedInFinalTurn;
-          etas.push(turn);
-        }
-      }
-      return etas;
-    });
+       // Compute ETAs for ships only (sequential processing order within queue)
+       const shipEtas: number[] = [];
+       let turn = 0;
+       let pointsLeft = 0;
+       for (const item of shipQueue) {
+         const design = item.design ?? designsById.get(item.design_id);
+         const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
+         const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+         let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
+         remaining = Math.max(0, remaining - pointsLeft);
+         if (remaining === 0) {
+           pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
+           shipEtas.push(turn);
+         } else {
+           const additionalTurns = Math.ceil(remaining / shipPp);
+           turn += additionalTurns;
+           const usedInFinalTurn = remaining % shipPp || shipPp;
+           pointsLeft = shipPp - usedInFinalTurn;
+           shipEtas.push(turn);
+         }
+       }
+
+       // Map back to full queue positions: trade goods get Infinity, ships get their ETA
+       const result: number[] = [];
+       let shipIdx = 0;
+       for (const item of starBuildQueue) {
+         if (item.is_trade_goods) {
+           result.push(Infinity);
+         } else {
+           result.push(shipEtas[shipIdx] ?? Infinity);
+           shipIdx++;
+         }
+       }
+       return result;
+     });
 
 
 
@@ -864,26 +878,24 @@
               {@const qDesign = item.design ?? designsById.get(item.design_id)}
               {@const eta = starBuildQueueETA()[idx]}
               {@const isGen = item.is_trade_goods}
-              <div
-                class="queue-item"
-                class:drag-over={!isGen && dragOverItemId === item.id}
-                class:dragging={!isGen && draggedItemId === item.id}
-                class:generator={isGen}
-                draggable={!isGen}
-                ondragstart={() => !isGen && handleDragStart(item.id)}
-                ondragover={(e) => !isGen && handleDragOver(e, item.id)}
-                ondragleave={() => !isGen && handleDragLeave()}
-                ondrop={() => !isGen && handleDrop(item.id)}
-                ondragend={() => !isGen && handleDragEnd()}
-                role="listitem"
-              >
-                {#if !isGen}
-                  <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
-                {/if}
+               <div
+                 class="queue-item"
+                 class:drag-over={dragOverItemId === item.id}
+                 class:dragging={draggedItemId === item.id}
+                 class:generator={isGen}
+                 draggable={true}
+                 ondragstart={() => handleDragStart(item.id)}
+                 ondragover={(e) => handleDragOver(e, item.id)}
+                 ondragleave={() => handleDragLeave()}
+                 ondrop={() => handleDrop(item.id)}
+                 ondragend={() => handleDragEnd()}
+                 role="listitem"
+               >
+                 <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
                 <span class="queue-pos">{idx + 1}.</span>
                 <span class="queue-name">{isGen ? 'Trade Goods' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
-                {#if isGen}
-                  <span class="queue-gen-info">Trade Goods</span>
+                 {#if isGen}
+                   <span class="queue-gen-info">Trade Goods · +{systemCreditsPerTurn} credits/turn</span>
                 {:else}
                   <span class="queue-progress">
                     {(item.production_points_invested + ((item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
@@ -1330,11 +1342,7 @@
 
   .queue-item.generator {
     background: rgba(210, 153, 34, 0.05);
-    cursor: default;
-  }
-
-  .queue-item.generator .queue-drag-handle {
-    display: none;
+    cursor: grab;
   }
 
   .queue-gen-info {
