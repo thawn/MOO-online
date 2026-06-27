@@ -112,7 +112,7 @@ export function applyZoom(
   cursorSvgY: number,
   pixelWidth: number,
   pixelHeight: number,
-): ViewState {
+  ): ViewState {
   const oldVh = deriveVh(state.vw, pixelWidth, pixelHeight);
   const newVw = clamp(state.vw * factor, MIN_VW, MAX_VW);
   const newVh = deriveVh(newVw, pixelWidth, pixelHeight);

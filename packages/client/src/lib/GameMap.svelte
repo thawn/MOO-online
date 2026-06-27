@@ -651,13 +651,17 @@ import {
       const currentDist = pointerDistance(p1, p2);
       const logDelta = Math.log(pinchStartDist / currentDist);
       const dampedFactor = Math.exp(logDelta * 200 / svgWidth);
-      const center = pointerCenter(p1, p2);
-      const cursor = pixelToSvg({ vx, vy, vw }, center.x, center.y, svgWidth, svgHeight);
-      const next = applyZoom({ vx, vy, vw }, dampedFactor, cursor.x, cursor.y, svgWidth, svgHeight);
+      const next = applyZoom(
+        { vx, vy, vw },
+        dampedFactor,
+        pinchCenterSvg.x,
+        pinchCenterSvg.y,
+        svgWidth,
+        svgHeight,
+      );
       vx = next.vx;
       vy = next.vy;
       vw = next.vw;
-      // Reset baseline so the next frame applies only incremental change
       pinchStartDist = currentDist;
       return;
     }
