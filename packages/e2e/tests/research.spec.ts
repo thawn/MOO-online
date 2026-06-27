@@ -631,31 +631,27 @@ test.describe('Research completion toasts & auto-open', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // Intercept the next_turn response to detect completion
-    let toastAppeared = false;
-    page.on('response', async (response) => {
-      if (response.url().includes('/api/next_turn')) {
-        try {
-          const body = await response.json();
-          const names = ((body as Record<string, unknown>).research as Record<string, unknown>)?.completedTechs as string[];
-          if (names?.length > 0) toastAppeared = true;
-        } catch { /* ignore */ }
-      }
-    });
-
-    // Click End Turn until tech completes (~20 turns at 50% allocation with pop-based research)
-    for (let i = 0; i < 50 && !toastAppeared; i++) {
+    // Click End Turn until the completion toast appears in the UI.
+    // Use a visible-element check (not a response interceptor) to avoid a
+    // race between the async response.json() callback and the click loop
+    // that can cause an extra End Turn to overwrite completedTechs.
+    let toastVisible = false;
+    for (let i = 0; i < 50 && !toastVisible; i++) {
       await page.getByRole('button', { name: 'End Turn' }).click({ force: true });
       await waitForReady(page);
+      const toastCount = await page.locator('.toast').count();
+      if (toastCount > 0) {
+        toastVisible = true;
+      }
     }
 
-    expect(toastAppeared).toBe(true);
+    expect(toastVisible).toBe(true);
 
-    // Give Svelte reactivity time to open the modal from the toast store.
-    // Wait for the toast element (not just the container) to confirm the toast
-    // data propagated through Svelte's $derived. Then wait for the research
-    // modal that the $effect opens in response.
-    await page.locator('.toast').first().waitFor({ state: 'visible', timeout: 5_000 });
+    // Allow Svelte's $effect to react to the toast store and open the
+    // research modal (runs as a microtask after the render that created
+    // the toast).  Use a short explicit wait before the dialog assertion
+    // to avoid timing issues on slow CI runners.
+    await page.waitForTimeout(500);
     await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 10_000 });
   });
 
