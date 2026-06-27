@@ -356,6 +356,7 @@
     flex: 1;
     height: 4px;
     accent-color: #58a6ff;
+    touch-action: none;
   }
 
   input[type="range"].locked-track {

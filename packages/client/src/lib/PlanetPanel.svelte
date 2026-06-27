@@ -471,6 +471,7 @@ import type { SliderKey } from '@mooo/shared';
   input[type='range'] {
     width: 100%;
     accent-color: #58a6ff;
+    touch-action: none;
   }
 
   input[type='range'].locked-track {
