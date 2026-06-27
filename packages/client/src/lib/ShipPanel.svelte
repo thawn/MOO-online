@@ -339,7 +339,7 @@
     if (!isDragging) return;
 
     if (draggedItemId !== null) {
-      dragOverItemId = findDragTarget('queue-item', e.clientX, e.clientY, draggedItemId);
+      dragOverItemId = findDragTarget('queue-drag-target', e.clientX, e.clientY, draggedItemId);
     }
     if (fleetDraggedId !== null) {
       const fleetTarget = findDragTarget('fleet-header', e.clientX, e.clientY, fleetDraggedId);
@@ -904,7 +904,7 @@
       />
              {/each}
             {#if starBuildQueue.length > 1}
-              <div class="queue-item queue-end-zone" data-drag-id="end" class:drag-over={dragOverItemId === 'end'}></div>
+              <div class="queue-end-zone queue-drag-target" data-drag-id="end" class:drag-over={dragOverItemId === 'end'}></div>
             {/if}
             </div>
     {#if shipsInTransit.length > 0}
@@ -1070,7 +1070,7 @@
                 {@const isGen = item.is_trade_goods}
                 {@const isRepeat = item.is_repeat}
                   <div
-                    class="queue-item"
+                    class="queue-item queue-drag-target"
                     data-drag-id={item.id}
                     draggable="true"
                     class:drag-over={dragOverItemId === item.id}

@@ -637,9 +637,9 @@ test.describe('trade goods — drag and drop reordering', () => {
     expect(shipDraggable).toBe('true');
     expect(tradeGoodsDraggable).toBe('true');
 
-    // Trade goods item should have cursor: grab (not default)
-    const tradeGoodsItem = page.locator('.queue-item.generator');
-    const cursorStyle = await tradeGoodsItem.evaluate((el) => getComputedStyle(el).cursor);
+    // Trade goods drag handle should have cursor: grab
+    const tradeGoodsHandle = page.locator('.queue-item.generator .queue-drag-handle');
+    const cursorStyle = await tradeGoodsHandle.evaluate((el) => getComputedStyle(el).cursor);
     expect(cursorStyle).toBe('grab');
   });
 
@@ -688,8 +688,9 @@ test.describe('trade goods — drag and drop reordering', () => {
     const repeatDraggable = await repeatItem.getAttribute('draggable');
     expect(repeatDraggable).toBe('true');
 
-    // Repeat item should have cursor: grab
-    const repeatCursor = await repeatItem.evaluate((el) => getComputedStyle(el).cursor);
+    // Repeat item drag handle should have cursor: grab
+    const repeatHandle = page.locator('.queue-item.repeat .queue-drag-handle');
+    const repeatCursor = await repeatHandle.evaluate((el) => getComputedStyle(el).cursor);
     expect(repeatCursor).toBe('grab');
   });
 });

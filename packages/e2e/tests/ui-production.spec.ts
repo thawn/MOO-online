@@ -130,16 +130,16 @@ test.describe('UI: ship production section', () => {
     expect(queueBefore).toHaveLength(3);
     const [idA, idB, idC] = queueBefore.map((i) => i.id);
 
-    // Drag first item (A) onto third item (C) using pointer events
+    // Drag first item (A) onto third item (C) using pointer events on drag handle
     const firstItem = page.locator('.queue-item').nth(0);
     const thirdItem = page.locator('.queue-item').nth(2);
     await thirdItem.scrollIntoViewIfNeeded();
-    const firstBox = await firstItem.boundingBox();
+    const firstHandle = await firstItem.locator('.queue-drag-handle').boundingBox();
     const thirdBox = await thirdItem.boundingBox();
-    if (!firstBox || !thirdBox) throw new Error('Queue items not found');
+    if (!firstHandle || !thirdBox) throw new Error('Queue items not found');
 
-    const startX = firstBox.x + firstBox.width / 2;
-    const startY = firstBox.y + firstBox.height / 2;
+    const startX = firstHandle.x + firstHandle.width / 2;
+    const startY = firstHandle.y + firstHandle.height / 2;
     const endX = thirdBox.x + thirdBox.width / 2;
     const endY = thirdBox.y + thirdBox.height / 2;
 
@@ -175,17 +175,17 @@ test.describe('UI: ship production section', () => {
     expect(queueBefore).toHaveLength(3);
     const [idA, idB, idC] = queueBefore.map((i) => i.id);
 
-    // Drag third item (C) onto first item (A) using pointer events
+    // Drag third item (C) onto first item (A) using pointer events on drag handle
     // Scroll into view first since the queue may extend below viewport
     const thirdItem = page.locator('.queue-item').nth(2);
     await thirdItem.scrollIntoViewIfNeeded();
     const firstItem = page.locator('.queue-item').nth(0);
-    const thirdBox = await thirdItem.boundingBox();
+    const thirdHandle = await thirdItem.locator('.queue-drag-handle').boundingBox();
     const firstBox = await firstItem.boundingBox();
-    if (!thirdBox || !firstBox) throw new Error('Queue items not found');
+    if (!thirdHandle || !firstBox) throw new Error('Queue items not found');
 
-    const startX = thirdBox.x + thirdBox.width / 2;
-    const startY = thirdBox.y + thirdBox.height / 2;
+    const startX = thirdHandle.x + thirdHandle.width / 2;
+    const startY = thirdHandle.y + thirdHandle.height / 2;
     const endX = firstBox.x + firstBox.width / 2;
     const endY = firstBox.y + firstBox.height / 2;
 
