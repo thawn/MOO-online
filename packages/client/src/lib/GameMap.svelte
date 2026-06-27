@@ -692,14 +692,16 @@ import {
     pinchPointerPositions.delete(e.pointerId);
 
     if (pinchActive && pinchPointerIds.size <= 1) {
-      // One finger lifted during pinch — end pinch, resume drag
       pinchActive = false;
       if (pinchPointerIds.size === 1) {
-        const remainingPos = pinchPointerPositions.get([...pinchPointerIds][0])!;
-        dragPending = false;
-        dragging = true;
-        dragStartX = e.clientX + remainingPos.x;
-        dragStartY = e.clientY + remainingPos.y;
+        const remainingId = [...pinchPointerIds][0];
+        const remainingPos = pinchPointerPositions.get(remainingId)!;
+        const rect = svgEl.getBoundingClientRect();
+        dragPending = true;
+        pendingPointerId = remainingId;
+        dragging = false;
+        dragStartX = remainingPos.x + rect.left;
+        dragStartY = remainingPos.y + rect.top;
         dragStartState = { vx, vy, vw };
       } else {
         dragging = false;
