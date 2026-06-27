@@ -2028,11 +2028,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     gap: 1rem;
     flex: 1;
     justify-content: flex-end;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .header-controls::-webkit-scrollbar {
+    display: none;
   }
 
   .buttons {
     display: flex;
     gap: 0.5rem;
+    flex-shrink: 0;
   }
 
   .credits-btn {
