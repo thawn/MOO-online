@@ -1236,6 +1236,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   <header>
     <h1>Master of Orion Online</h1>
     <div class="header-controls">
+      <button class="credits-btn mobile-credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
+        <span class="coin-icon">&#x1F4B0;</span>
+        <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+        <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
+          {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+        </span>
+      </button>
       <button class="primary mobile-end-turn" onclick={handleEndTurn} disabled={loading}>
         End Turn (Turn {$turn})
       </button>
@@ -2156,6 +2163,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     display: none;
   }
 
+  .mobile-credits-btn {
+    display: none;
+  }
+
   .hamburger-btn {
     display: none;
     flex-direction: column;
@@ -2376,6 +2387,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
 
     .mobile-end-turn {
+      display: inline-flex;
+    }
+
+    .mobile-credits-btn {
       display: inline-flex;
     }
 

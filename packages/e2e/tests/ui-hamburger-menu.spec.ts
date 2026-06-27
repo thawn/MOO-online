@@ -1,6 +1,7 @@
 import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { waitForReady } from './fixtures/api.js';
 
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(viteBaseUrl());
@@ -73,4 +74,12 @@ test('mobile menu buttons are clickable', async ({ page }) => {
   });
   await hamburger.click();
   await expect(page.locator('.mobile-menu')).toBeVisible();
+});
+
+test('credits button is visible on mobile next to end turn', async ({ page }) => {
+  await expect(page.locator('.mobile-end-turn')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.mobile-credits-btn')).toBeVisible({ timeout: 5000 });
+
+  const creditsText = await page.locator('.mobile-credits-btn').textContent();
+  expect(creditsText).toContain('0.0');
 });
