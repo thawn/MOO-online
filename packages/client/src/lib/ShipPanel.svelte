@@ -252,7 +252,7 @@
   // ── Pointer-based drag for build queue, fleet merge, ship combine ──
   // Build queue drag state
   let draggedItemId = $state<number | null>(null);
-  let dragOverItemId = $state<number | null>(null);
+  let dragOverItemId = $state<number | 'end' | null>(null);
 
   // Fleet/ship drag state
   let shipDraggedId = $state<number | null>(null);
@@ -267,12 +267,19 @@
   let dragActive = false;
   const DRAG_THRESHOLD = 4;
 
-  /** Element under point, filtered to the drag target class or null */
+  /** Element under point, filtered to the drag target class or null. May return 'end' for the queue end-zone. */
   function findDragTarget(className: string, x: number, y: number, excludeId: number | null) {
     const els = document.querySelectorAll(`.${className}[data-drag-id]`);
     for (const el of els) {
       const idAttr = el.getAttribute('data-drag-id');
       if (idAttr === null) continue;
+      if (idAttr === 'end') {
+        const rect = el.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          return 'end';
+        }
+        continue;
+      }
       const parsed = parseInt(idAttr, 10);
       if (isNaN(parsed) || parsed === excludeId) continue;
       const rect = el.getBoundingClientRect();
@@ -336,7 +343,7 @@
     }
     if (fleetDraggedId !== null) {
       const fleetTarget = findDragTarget('fleet-header', e.clientX, e.clientY, fleetDraggedId);
-      if (fleetTarget !== null) {
+      if (typeof fleetTarget === 'number') {
         fleetDragOverId = fleetTarget;
         shipDragOverId = null;
         return;
@@ -344,14 +351,14 @@
     }
     if (shipDraggedId !== null) {
       const fleetTarget = findDragTarget('fleet-header', e.clientX, e.clientY, null);
-      if (fleetTarget !== null) {
+      if (typeof fleetTarget === 'number') {
         fleetDragOverId = fleetTarget;
         shipDragOverId = null;
         return;
       }
       fleetDragOverId = null;
       const shipTarget = findDragTarget('ship-row', e.clientX, e.clientY, shipDraggedId);
-      if (shipTarget !== null) {
+      if (typeof shipTarget === 'number') {
         shipDragOverId = shipTarget;
       }
     }
@@ -402,14 +409,15 @@
       return;
     }
     const queueItems = (shipBuildQueues as Record<string, any>)[`${starId}`] ?? [];
-    const ordered = queueItems.map((item: any) => item.id).filter((id: number) => id !== draggedItemId && id !== dragOverItemId);
-    const draggedIdx = ordered.findIndex((id: number) => id === draggedItemId);
-    const overIdx = ordered.findIndex((id: number) => id === dragOverItemId);
     const reordered = [...queueItems.map((item: any) => item.id)];
     const qi = reordered.indexOf(draggedItemId);
     if (qi !== -1) reordered.splice(qi, 1);
-    const targetIdx = reordered.indexOf(dragOverItemId);
-    if (targetIdx !== -1) reordered.splice(targetIdx, 0, draggedItemId);
+    if (dragOverItemId === 'end') {
+      reordered.push(draggedItemId);
+    } else {
+      const targetIdx = reordered.indexOf(dragOverItemId);
+      if (targetIdx !== -1) reordered.splice(targetIdx, 0, draggedItemId);
+    }
     loading = true;
     error = '';
     (async () => {
@@ -823,7 +831,6 @@
           class:fleet-drag-over={fleetDragOverId === group.fleet.id}
           class:ship-drag-over={shipDragOverId === group.fleet.id}
           class:fleet-dragging={fleetDraggedId === group.fleet.id}
-          onpointerdown={(e) => handleFleetPointerDown(e, group.fleet.id)}
           role="button"
           tabindex="0"
           onclick={() => toggleFleetExpanded(group.fleet.id)}
@@ -832,6 +839,7 @@
             toggleFleetExpanded(group.fleet.id);
           }}
         >
+          <span class="fleet-drag-handle" title="Drag to merge fleet" onpointerdown={(e) => handleFleetPointerDown(e, group.fleet.id)} onclick={(e) => e.stopPropagation()}>⠿</span>
           <span class="expand-icon">{isExpanded ? '▾' : '▸'}</span>
           <InlineRename value={group.fleet.name} onSave={(n) => {
             api.fleetRename({ currentPlayer, fleet_id: group.fleet.id, name: n });
@@ -894,8 +902,11 @@
         handleCancelDispatched={handleCancelDispatched}
         handleShipPointerDown={(e: PointerEvent) => handleShipPointerDown(e, ship.id)}
       />
-    {/each}
-    </div>
+             {/each}
+            {#if starBuildQueue.length > 1}
+              <div class="queue-item queue-end-zone" data-drag-id="end" class:drag-over={dragOverItemId === 'end'}></div>
+            {/if}
+            </div>
     {#if shipsInTransit.length > 0}
       <div class="transit-section">
         <span class="transit-label">In transit</span>
@@ -1066,10 +1077,9 @@
                     class:dragging={draggedItemId === item.id}
                     class:generator={isGen}
                     class:repeat={isRepeat}
-                     onpointerdown={(e) => handleQueuePointerDown(e, item.id)}
-                     role="listitem"
-                   >
-                    <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
+                      role="listitem"
+                    >
+                     <span class="queue-drag-handle" title="Drag to reorder" onpointerdown={(e) => handleQueuePointerDown(e, item.id)}>⠿</span>
                  <span class="queue-pos">{idx + 1}.</span>
                  <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
                   {#if isGen}
@@ -1165,7 +1175,6 @@
     cursor: pointer;
     user-select: none;
     border-radius: 3px;
-    touch-action: none;
   }
 
   .fleet-header:hover {
@@ -1191,6 +1200,16 @@
 
   .fleet-header.fleet-dragging {
     opacity: 0.4;
+  }
+
+  .fleet-drag-handle {
+    color: #6e7681;
+    font-size: 0.8rem;
+    cursor: grab;
+    flex-shrink: 0;
+    line-height: 1;
+    user-select: none;
+    touch-action: none;
   }
 
   .fleet-meta {
@@ -1627,9 +1646,7 @@
     font-size: 0.72rem;
     padding: 0.15rem 0;
     border-top: 1px solid #21262d;
-    cursor: grab;
     min-width: 0;
-    touch-action: none;
   }
 
   .queue-item.drag-over {
@@ -1640,12 +1657,25 @@
     opacity: 0.4;
   }
 
+  .queue-end-zone {
+    height: 8px;
+    min-height: 8px;
+    padding: 0;
+    cursor: default;
+  }
+
+  .queue-end-zone.drag-over {
+    border-top: 2px solid #1f6feb;
+  }
+
   .queue-drag-handle {
     color: #6e7681;
     font-size: 0.8rem;
     cursor: grab;
     flex-shrink: 0;
     line-height: 1;
+    user-select: none;
+    touch-action: none;
   }
 
   .queue-pos {

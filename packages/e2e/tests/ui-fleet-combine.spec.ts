@@ -35,16 +35,16 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const fleetGroups = page.locator('.fleet-group');
     expect(await fleetGroups.count()).toBe(0);
 
-    // Drag first solo ship onto second solo ship using pointer events
+    // Drag first solo ship onto second solo ship using pointer events on drag handle
     const firstRow = soloShipRows.nth(0);
     const secondRow = soloShipRows.nth(1);
     await secondRow.scrollIntoViewIfNeeded();
-    const firstBox = await firstRow.boundingBox();
+    const firstHandle = await firstRow.locator('.ship-drag-handle').boundingBox();
     const secondBox = await secondRow.boundingBox();
-    if (!firstBox || !secondBox) throw new Error('Ship rows not found');
+    if (!firstHandle || !secondBox) throw new Error('Ship rows not found');
 
-    const startX = firstBox.x + firstBox.width / 2;
-    const startY = firstBox.y + firstBox.height / 2;
+    const startX = firstHandle.x + firstHandle.width / 2;
+    const startY = firstHandle.y + firstHandle.height / 2;
     const endX = secondBox.x + secondBox.width / 2;
     const endY = secondBox.y + secondBox.height / 2;
 
@@ -189,17 +189,18 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
     await expect(soloRows).toHaveCount(2);
 
-    // Drag the solo ship onto the fleet header using pointer events
+    // Drag the solo ship onto the fleet header using pointer events on drag handle
     const soloRow = soloRows.nth(0);
     const fleetHeader = page.locator('.fleet-header').first();
     await soloRow.scrollIntoViewIfNeeded();
-    const soloBox = await soloRow.boundingBox();
+    const soloHandle = await soloRow.locator('.ship-drag-handle').boundingBox();
     const fleetBox = await fleetHeader.boundingBox();
-    if (!soloBox || !fleetBox) throw new Error('Elements not found');
-    const startX = soloBox.x + soloBox.width / 2;
-    const startY = soloBox.y + soloBox.height / 2;
-    const endX = fleetBox.x + fleetBox.width / 2;
-    const endY = fleetBox.y + fleetBox.height / 2;
+    if (!soloHandle || !fleetBox) throw new Error('Elements not found');
+    const startX = soloHandle.x + soloHandle.width / 2;
+    const startY = soloHandle.y + soloHandle.height / 2;
+    const endFleetHandle = await fleetHeader.locator('.fleet-drag-handle').boundingBox();
+    const endX = endFleetHandle ? endFleetHandle.x + endFleetHandle.width / 2 : fleetBox.x + fleetBox.width / 2;
+    const endY = endFleetHandle ? endFleetHandle.y + endFleetHandle.height / 2 : fleetBox.y + fleetBox.height / 2;
 
     await page.mouse.move(startX, startY);
     await page.mouse.down();
@@ -238,16 +239,16 @@ test.describe('UI: Drag highlight', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Get element centers for pointer events
+    // Get element centers for pointer events (drag handle for ship, fleet drag handle for fleet)
     const soloRow = page.locator('.ship-row:not(.transit):not(.fleet-member)').first();
     const fleetHeader = page.locator('.fleet-header').first();
     await soloRow.scrollIntoViewIfNeeded();
-    const soloBox = await soloRow.boundingBox();
+    const soloHandle = await soloRow.locator('.ship-drag-handle').boundingBox();
     const fleetBox = await fleetHeader.boundingBox();
-    if (!soloBox || !fleetBox) throw new Error('Elements not found');
+    if (!soloHandle || !fleetBox) throw new Error('Elements not found');
 
-    const startX = soloBox.x + soloBox.width / 2;
-    const startY = soloBox.y + soloBox.height / 2;
+    const startX = soloHandle.x + soloHandle.width / 2;
+    const startY = soloHandle.y + soloHandle.height / 2;
     const endX = fleetBox.x + fleetBox.width / 2;
     const endY = fleetBox.y + fleetBox.height / 2;
 
@@ -279,12 +280,12 @@ test.describe('UI: Drag highlight', () => {
     const sourceRow = soloRows.nth(0);
     const targetRow = soloRows.nth(1);
     await targetRow.scrollIntoViewIfNeeded();
-    const sourceBox = await sourceRow.boundingBox();
+    const sourceHandle = await sourceRow.locator('.ship-drag-handle').boundingBox();
     const targetBox = await targetRow.boundingBox();
-    if (!sourceBox || !targetBox) throw new Error('Elements not found');
+    if (!sourceHandle || !targetBox) throw new Error('Ship rows not found');
 
-    const startX = sourceBox.x + sourceBox.width / 2;
-    const startY = sourceBox.y + sourceBox.height / 2;
+    const startX = sourceHandle.x + sourceHandle.width / 2;
+    const startY = sourceHandle.y + sourceHandle.height / 2;
     const endX = targetBox.x + targetBox.width / 2;
     const endY = targetBox.y + targetBox.height / 2;
 

@@ -55,8 +55,10 @@
   class:drag-over={!isFleetMember && shipDragOverId === ship.id}
   data-drag-id={ship.id}
   role="listitem"
-  onpointerdown={(e) => { if (isDraggable && handleShipPointerDown) handleShipPointerDown(e); }}
 >
+  {#if isDraggable && handleShipPointerDown}
+    <span class="ship-drag-handle" title="Drag to combine fleet" onpointerdown={(e) => handleShipPointerDown!(e)}>⠿</span>
+  {/if}
   <div class="ship-info">
     <span class="ship-name">
       {#if isOwner}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
@@ -112,6 +114,15 @@
     padding: 0.3rem 0;
     border-top: 1px solid #21262d;
     font-size: 0.8rem;
+  }
+
+  .ship-drag-handle {
+    color: #6e7681;
+    font-size: 0.8rem;
+    cursor: grab;
+    flex-shrink: 0;
+    line-height: 1;
+    user-select: none;
     touch-action: none;
   }
 
