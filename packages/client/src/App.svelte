@@ -42,7 +42,7 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import VictoryScreen from './lib/VictoryScreen.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
-  import ShipDesignModal from './lib/ShipDesignModal.svelte';
+
   import ShipListModal from './lib/ShipsModal.svelte';
   import FinancesModal from './lib/FinancesModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
@@ -63,7 +63,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedStar = $state<number | null>(null);
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
-  let shipsOpen = $state(false);
+
   let shipsListOpen = $state(false);
   let financesOpen = $state(false);
   let playersModalOpen = $state(false);
@@ -1247,6 +1247,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         End Turn (Turn {$turn})
       </button>
       <div class="buttons">
+        <button onclick={() => toggleSettings(true)} disabled={loading} title="Settings">⚙</button>
+        <button onclick={() => playersModalOpen = true} disabled={loading}>👥 Players</button>
         <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
             <span class="coin-icon">&#x1F4B0;</span>
             <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
@@ -1254,12 +1256,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
               {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
             </span>
         </button>
-        <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
-        <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
-        <button onclick={() => playersModalOpen = true} disabled={loading}>Players</button>
-        <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
-        <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
-        <button onclick={() => shipsListOpen = true} disabled={loading}>Ships</button>
+        <button onclick={() => researchOpen = true} disabled={loading}>🔬 Research</button>
+        <button onclick={() => planetsOpen = true} disabled={loading}>🪐 Planets</button>
+        <button onclick={() => shipsListOpen = true} disabled={loading}>🚀 Ships</button>
           <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
             Battles
             {#if $battles.some((b) => !b.read)}
@@ -1296,12 +1295,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       {#if menuOpen}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div class="mobile-menu" role="navigation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-          <button onclick={() => { toggleSettings(true); menuOpen = false; }}>Settings</button>
-          <button onclick={() => { researchOpen = true; menuOpen = false; }}>Research</button>
-          <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>Players</button>
-          <button onclick={() => { planetsOpen = true; menuOpen = false; }}>Planets</button>
-          <button onclick={() => { shipsOpen = true; menuOpen = false; }}>Ship Designs</button>
-          <button onclick={() => { shipsListOpen = true; menuOpen = false; }}>Ships</button>
+          <button onclick={() => { toggleSettings(true); menuOpen = false; }}>⚙ Settings</button>
+          <button onclick={() => { researchOpen = true; menuOpen = false; }}>🔬 Research</button>
+          <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>👥 Players</button>
+          <button onclick={() => { planetsOpen = true; menuOpen = false; }}>🪐 Planets</button>
+          <button onclick={() => { shipsListOpen = true; menuOpen = false; }}>🚀 Ships</button>
           <button onclick={() => { financesOpen = true; menuOpen = false; }}>Finances</button>
           <button onclick={() => { openBattles(); menuOpen = false; }}>
             Battles
@@ -1856,17 +1854,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     />
   {/if}
 
-  {#if shipsOpen && $currentPlayerData}
-    <ShipDesignModal
-      currentPlayer={$currentPlayerId!}
-      shipDesigns={$gameConfig.shipDesigns}
-      hullSizes={$gameConfig.hullSizes}
-      allShipComponents={$gameConfig.allShipComponents}
-      researchedTechIds={$researchState.researchedTechIds}
-      onClose={() => shipsOpen = false}
-      onDesignSaved={() => gameStore.load($currentPlayerId!)}
-    />
-  {/if}
 
   {#if shipsListOpen && $currentPlayerData}
     <ShipListModal
@@ -1876,10 +1863,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       player={$currentPlayerData}
       hullSizes={$gameConfig.hullSizes}
       shipComponents={$gameConfig.allShipComponents}
+      shipDesigns={$gameConfig.shipDesigns}
+      researchedTechIds={$researchState.researchedTechIds}
       currentPlayer={$currentPlayerId!}
       onClose={() => shipsListOpen = false}
       onselectstar={(starId) => { handleSelectStar(starId); shipsListOpen = false; }}
       onScrap={() => {
+        gameStore.load($currentPlayerId!);
+      }}
+      onDesignSaved={() => {
         gameStore.load($currentPlayerId!);
       }}
     />
