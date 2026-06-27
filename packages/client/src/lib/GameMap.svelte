@@ -656,6 +656,8 @@ import {
       vx = next.vx;
       vy = next.vy;
       vw = next.vw;
+      // Reset baseline so the next frame applies only incremental change
+      pinchStartDist = currentDist;
       return;
     }
 
