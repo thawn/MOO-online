@@ -554,6 +554,14 @@ import {
   let dragStartState = { vx: 0, vy: 0, vw: MAX_VW };
   const DRAG_THRESHOLD = 4; // pixels of movement before committing to a drag
 
+  // Pinch zoom state
+  let pinchActive = false;
+  let pinchPointerIds = new Set<number>();
+  let pinchPointerPositions = new Map<number, { x: number; y: number }>();
+  let pinchStartDist = 0;
+  let pinchStartVw = MAX_VW;
+  let pinchCenterSvg = { x: 0, y: 0 };
+
   let svgEl: SVGSVGElement;
 
   onMount(() => {
@@ -565,28 +573,92 @@ import {
     return () => ro.disconnect();
   });
 
+  /** Calculate distance between two points. */
+  function pointerDistance(
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+  ): number {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  /** Calculate the center point between two pointers. */
+  function pointerCenter(
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+  ): { x: number; y: number } {
+    return {
+      x: (p1.x + p2.x) / 2,
+      y: (p1.y + p2.y) / 2,
+    };
+  }
+
   /**
-   * Start a potential drag gesture from pointer-down.
-   *
-   * @param e - Pointer event from SVG map.
-   * @returns {void}.
-   */
+    * Start a potential drag gesture or begin pinch zoom from pointer-down.
+    *
+    * @param e - Pointer event from SVG map.
+    * @returns {void}.
+    */
   function onPointerDown(e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.pointerType !== 'touch') return;
+
+    const rect = svgEl.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const pos = { x: px, y: py };
+
+    pinchPointerPositions.set(e.pointerId, pos);
+
+    if (pinchPointerIds.size === 1) {
+      // Second finger down — start pinch
+      const firstId = [...pinchPointerIds][0];
+      const firstPos = pinchPointerPositions.get(firstId)!;
+      pinchStartDist = pointerDistance(firstPos, pos);
+      pinchStartVw = vw;
+      const center = pointerCenter(firstPos, pos);
+      pinchCenterSvg = pixelToSvg({ vx, vy, vw }, center.x, center.y, svgWidth, svgHeight);
+      pinchActive = true;
+      pinchPointerIds.add(e.pointerId);
+      dragging = false;
+      dragPending = false;
+      return;
+    }
+
     dragPending = true;
     pendingPointerId = e.pointerId;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragStartState = { vx, vy, vw };
+    pinchPointerIds.add(e.pointerId);
   }
 
   /**
-   * Update map panning while dragging (after threshold is exceeded).
-   *
-   * @param e - Pointer move event from SVG map.
-   * @returns {void}.
-   */
+    * Update map panning while dragging or pinch zoom.
+    *
+    * @param e - Pointer move event from SVG map.
+    * @returns {void}.
+    */
   function onPointerMove(e: PointerEvent) {
+    const rect = svgEl.getBoundingClientRect();
+    pinchPointerPositions.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+
+    if (pinchActive && pinchPointerIds.size === 2) {
+      // Pinch zoom
+      const ids = [...pinchPointerIds];
+      const p1 = pinchPointerPositions.get(ids[0])!;
+      const p2 = pinchPointerPositions.get(ids[1])!;
+      const currentDist = pointerDistance(p1, p2);
+      const factor = pinchStartDist / currentDist;
+      const center = pointerCenter(p1, p2);
+      const cursor = pixelToSvg({ vx, vy, vw }, center.x, center.y, svgWidth, svgHeight);
+      const next = applyZoom({ vx, vy, vw }, factor, cursor.x, cursor.y, svgWidth, svgHeight);
+      vx = next.vx;
+      vy = next.vy;
+      vw = next.vw;
+      return;
+    }
+
     if (!dragPending && !dragging) return;
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
@@ -603,13 +675,33 @@ import {
   }
 
   /**
-   * Finish any active drag interaction.
-   *
-   * @returns {void}.
-   */
-  function onPointerUp() {
-    dragging = false;
-    dragPending = false;
+    * Handle pointer release — may transition between drag and pinch state.
+    *
+    * @param e - Pointer event from SVG map.
+    * @returns {void}.
+    */
+  function onPointerUp(e: PointerEvent) {
+    pinchPointerIds.delete(e.pointerId);
+    pinchPointerPositions.delete(e.pointerId);
+
+    if (pinchActive && pinchPointerIds.size <= 1) {
+      // One finger lifted during pinch — end pinch, resume drag
+      pinchActive = false;
+      if (pinchPointerIds.size === 1) {
+        const remainingPos = pinchPointerPositions.get([...pinchPointerIds][0])!;
+        dragPending = false;
+        dragging = true;
+        dragStartX = e.clientX + remainingPos.x;
+        dragStartY = e.clientY + remainingPos.y;
+        dragStartState = { vx, vy, vw };
+      } else {
+        dragging = false;
+        dragPending = false;
+      }
+    } else if (!pinchActive) {
+      dragging = false;
+      dragPending = false;
+    }
   }
 
   /**
