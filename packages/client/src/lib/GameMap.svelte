@@ -644,15 +644,16 @@ import {
     pinchPointerPositions.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
 
     if (pinchActive && pinchPointerIds.size === 2) {
-      // Pinch zoom
+      // Pinch zoom — log-based, screen-size normalized
       const ids = [...pinchPointerIds];
       const p1 = pinchPointerPositions.get(ids[0])!;
       const p2 = pinchPointerPositions.get(ids[1])!;
       const currentDist = pointerDistance(p1, p2);
-      const factor = pinchStartDist / currentDist;
+      const logDelta = Math.log(pinchStartDist / currentDist);
+      const dampedFactor = Math.exp(logDelta * 200 / svgWidth);
       const center = pointerCenter(p1, p2);
       const cursor = pixelToSvg({ vx, vy, vw }, center.x, center.y, svgWidth, svgHeight);
-      const next = applyZoom({ vx, vy, vw }, factor, cursor.x, cursor.y, svgWidth, svgHeight);
+      const next = applyZoom({ vx, vy, vw }, dampedFactor, cursor.x, cursor.y, svgWidth, svgHeight);
       vx = next.vx;
       vy = next.vy;
       vw = next.vw;
@@ -731,26 +732,73 @@ import {
       }
     }
 
-   /** Track active long-press timer for star selection. */
-   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-   const LONG_PRESS_MS = 400;
+    /** Track active long-press timer for star selection. */
+    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+    const LONG_PRESS_MS = 400;
 
-   /** Fired on pointer-down on a star to start the long-press timer. */
-   function startLongPress(starId: number) {
-     if (longPressTimer !== null) clearTimeout(longPressTimer);
-     longPressTimer = setTimeout(() => {
-       longPressTimer = null;
-       onstarselect?.(starId);
-     }, LONG_PRESS_MS);
-   }
+    /** Fired on pointer-down on a star to start the long-press timer. */
+    function startLongPress(starId: number) {
+      if (longPressTimer !== null) clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        onstarselect?.(starId);
+      }, LONG_PRESS_MS);
+    }
 
-   /** Fired on pointer-up/leave to cancel the long-press timer. */
-   function cancelLongPress() {
-     if (longPressTimer !== null) {
-       clearTimeout(longPressTimer);
-       longPressTimer = null;
-     }
-   }
+    /** Fired on pointer-up/leave to cancel the long-press timer. */
+    function cancelLongPress() {
+      if (longPressTimer !== null) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    }
+
+    // Double-tap tracking for touch devices
+    let lastTapTime: number = 0;
+    let lastTapStarId: number | null = null;
+    const DOUBLE_TAP_MS = 350;
+    let singleTapTimer: ReturnType<typeof setTimeout> | null = null;
+    let touchHandled = false;
+
+    /**
+     * Handle touch tap on a star with double-tap detection.
+     * A double-tap on the same star fires onstarselect (switch to sidebar).
+     * A single tap fires onselectstar after a short delay to allow for double-tap.
+     */
+    function handleTouchTap(e: PointerEvent, starId: number) {
+      if (singleTapTimer !== null) {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+      }
+
+      const now = Date.now();
+      if (now - lastTapTime < DOUBLE_TAP_MS && lastTapStarId === starId) {
+        onstarselect?.(starId);
+        lastTapTime = 0;
+        lastTapStarId = null;
+        touchHandled = true;
+        return;
+      }
+
+      lastTapTime = now;
+      lastTapStarId = starId;
+      touchHandled = true;
+      singleTapTimer = setTimeout(() => {
+        singleTapTimer = null;
+        lastTapTime = 0;
+        lastTapStarId = null;
+        touchHandled = false;
+        handleStarClick(starId);
+      }, DOUBLE_TAP_MS);
+    }
+
+    /** Cancel pending single-tap timer (e.g. on pointer leave). */
+    function cancelSingleTap() {
+      if (singleTapTimer !== null) {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+      }
+    }
 
   /**
     * Apply wheel zoom around current cursor location.
@@ -900,12 +948,12 @@ import {
           : isOrigin
           ? `${star.name} (ship origin — cannot select)`
           : `Select star ${star.name}`}
-        onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
+        onclick={(e) => { e.stopPropagation(); if (!touchHandled) handleStarClick(star.id); }}
         oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onstarselect?.(star.id); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
-        onpointerdown={(e) => { if (e.button === 0) startLongPress(star.id); }}
-        onpointerup={(e) => { if (e.button === 0) cancelLongPress(); }}
-        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); }}
+        onpointerdown={(e) => { if (e.button === 0) { if (e.pointerType === 'touch') handleTouchTap(e, star.id); else startLongPress(star.id); } }}
+        onpointerup={(e) => { if (e.button === 0) { if (e.pointerType !== 'touch') cancelLongPress(); } }}
+        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); cancelSingleTap(); }}
         onmouseenter={() => { if (isDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
       >
         {#if isDestination}
