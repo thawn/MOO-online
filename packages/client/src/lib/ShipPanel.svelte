@@ -1061,6 +1061,7 @@
                   <div
                     class="queue-item"
                     data-drag-id={item.id}
+                    draggable="true"
                     class:drag-over={dragOverItemId === item.id}
                     class:dragging={draggedItemId === item.id}
                     class:generator={isGen}

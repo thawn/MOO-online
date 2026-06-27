@@ -2016,17 +2016,23 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   h1 {
+    display: flex;
+    align-items: center;
     margin: 0;
     font-size: 1.1rem;
     color: #e6edf3;
-    white-space: nowrap;
+    flex: 0 0 16%;
+    min-width: 0;
+    white-space: normal;
   }
+
+
 
   .header-controls {
     display: flex;
     align-items: center;
     gap: 1rem;
-    flex: 1;
+    flex: 0 0 84%;
     justify-content: flex-end;
     min-width: 0;
     overflow-x: auto;
@@ -2042,7 +2048,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   .buttons {
     display: flex;
     gap: 0.5rem;
-    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .buttons button,
+  .buttons .empire-focus-header-btn {
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
   }
 
   .credits-btn {
@@ -2336,13 +2351,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
 
     h1 {
+      flex: unset;
       font-size: 0.95rem;
     }
 
     .header-controls {
+      flex: unset;
       flex-wrap: wrap;
       gap: 0.4rem;
       position: relative;
+      overflow: visible;
     }
 
     .buttons {
