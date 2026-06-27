@@ -130,22 +130,23 @@ test.describe('UI: ship production section', () => {
     expect(queueBefore).toHaveLength(3);
     const [idA, idB, idC] = queueBefore.map((i) => i.id);
 
-    // Drag first item (A) onto third item (C) — dragging downward
-    // Expected result: B, C, A
+    // Drag first item (A) onto third item (C) using pointer events
     const firstItem = page.locator('.queue-item').nth(0);
     const thirdItem = page.locator('.queue-item').nth(2);
+    await thirdItem.scrollIntoViewIfNeeded();
+    const firstBox = await firstItem.boundingBox();
+    const thirdBox = await thirdItem.boundingBox();
+    if (!firstBox || !thirdBox) throw new Error('Queue items not found');
 
-    await firstItem.evaluate((el: HTMLElement) => {
-      const event = new DragEvent('dragstart', { bubbles: true });
-      (event as any).dataTransfer = new DataTransfer();
-      el.dispatchEvent(event);
-    });
-    await thirdItem.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
-    });
-    await thirdItem.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('drop', { bubbles: true }));
-    });
+    const startX = firstBox.x + firstBox.width / 2;
+    const startY = firstBox.y + firstBox.height / 2;
+    const endX = thirdBox.x + thirdBox.width / 2;
+    const endY = thirdBox.y + thirdBox.height / 2;
+
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 5 });
+    await page.mouse.up();
 
     // Wait for the UI to update
     await page.waitForTimeout(1_000);
@@ -174,30 +175,34 @@ test.describe('UI: ship production section', () => {
     expect(queueBefore).toHaveLength(3);
     const [idA, idB, idC] = queueBefore.map((i) => i.id);
 
-    // Drag third item (C) onto first item (A) — dragging upward
-    // Expected result: C, A, B
+    // Drag third item (C) onto first item (A) using pointer events
+    // Scroll into view first since the queue may extend below viewport
     const thirdItem = page.locator('.queue-item').nth(2);
+    await thirdItem.scrollIntoViewIfNeeded();
     const firstItem = page.locator('.queue-item').nth(0);
+    const thirdBox = await thirdItem.boundingBox();
+    const firstBox = await firstItem.boundingBox();
+    if (!thirdBox || !firstBox) throw new Error('Queue items not found');
 
-    await thirdItem.evaluate((el: HTMLElement) => {
-      const event = new DragEvent('dragstart', { bubbles: true });
-      (event as any).dataTransfer = new DataTransfer();
-      el.dispatchEvent(event);
-    });
-    await firstItem.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
-    });
-    await firstItem.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('drop', { bubbles: true }));
-    });
+    const startX = thirdBox.x + thirdBox.width / 2;
+    const startY = thirdBox.y + thirdBox.height / 2;
+    const endX = firstBox.x + firstBox.width / 2;
+    const endY = firstBox.y + firstBox.height / 2;
 
+    await page.mouse.move(startX, startY);
+
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 5 });
+    await page.mouse.up();
+
+    // Wait for the UI to update
     await page.waitForTimeout(1_000);
 
     const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json() as Record<string, any>;
     const queueAfter = stateAfter.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
     expect(queueAfter).toHaveLength(3);
-    // C dragged onto A (drag-up): result should be C, A, B
+    // C dragged onto A (drag-up): C takes A's slot → C, A, B
     expect(queueAfter.map((i) => i.id)).toEqual([idC, idA, idB]);
   });
 });

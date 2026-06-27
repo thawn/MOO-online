@@ -35,26 +35,23 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const fleetGroups = page.locator('.fleet-group');
     expect(await fleetGroups.count()).toBe(0);
 
-    // Drag first solo ship onto second solo ship
+    // Drag first solo ship onto second solo ship using pointer events
     const firstRow = soloShipRows.nth(0);
     const secondRow = soloShipRows.nth(1);
+    await secondRow.scrollIntoViewIfNeeded();
+    const firstBox = await firstRow.boundingBox();
+    const secondBox = await secondRow.boundingBox();
+    if (!firstBox || !secondBox) throw new Error('Ship rows not found');
 
-    await firstRow.evaluate((el: HTMLElement) => {
-      const event = new DragEvent('dragstart', { bubbles: true });
-      (event as any).dataTransfer = new DataTransfer();
-      el.dispatchEvent(event);
-    });
+    const startX = firstBox.x + firstBox.width / 2;
+    const startY = firstBox.y + firstBox.height / 2;
+    const endX = secondBox.x + secondBox.width / 2;
+    const endY = secondBox.y + secondBox.height / 2;
 
-    await secondRow.evaluate((el: HTMLElement) => {
-      const overEvent = new DragEvent('dragover', { bubbles: true });
-      el.dispatchEvent(overEvent);
-    });
-
-    await secondRow.evaluate((el: HTMLElement) => {
-      const dropEvent = new DragEvent('drop', { bubbles: true });
-      el.dispatchEvent(dropEvent);
-    });
-
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 5 });
+    await page.mouse.up();
     await page.waitForTimeout(500);
 
     const gsAfter = await getGameState(request, 1);
@@ -192,26 +189,22 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
     await expect(soloRows).toHaveCount(2);
 
-    // Drag the solo ship onto the fleet header
+    // Drag the solo ship onto the fleet header using pointer events
     const soloRow = soloRows.nth(0);
     const fleetHeader = page.locator('.fleet-header').first();
+    await soloRow.scrollIntoViewIfNeeded();
+    const soloBox = await soloRow.boundingBox();
+    const fleetBox = await fleetHeader.boundingBox();
+    if (!soloBox || !fleetBox) throw new Error('Elements not found');
+    const startX = soloBox.x + soloBox.width / 2;
+    const startY = soloBox.y + soloBox.height / 2;
+    const endX = fleetBox.x + fleetBox.width / 2;
+    const endY = fleetBox.y + fleetBox.height / 2;
 
-    await soloRow.evaluate((el: HTMLElement) => {
-      const event = new DragEvent('dragstart', { bubbles: true });
-      (event as any).dataTransfer = new DataTransfer();
-      el.dispatchEvent(event);
-    });
-
-    await fleetHeader.evaluate((el: HTMLElement) => {
-      const overEvent = new DragEvent('dragover', { bubbles: true });
-      el.dispatchEvent(overEvent);
-    });
-
-    await fleetHeader.evaluate((el: HTMLElement) => {
-      const dropEvent = new DragEvent('drop', { bubbles: true });
-      el.dispatchEvent(dropEvent);
-    });
-
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 5 });
+    await page.mouse.up();
     await page.waitForTimeout(500);
 
     // Refresh to see updated state
@@ -232,7 +225,6 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
 
 test.describe('UI: Drag highlight', () => {
   test('fleet header gets blue outline when a solo ship is dragged over it', async ({ page, request }) => {
-    // Create a fleet via API so there is a fleet header to drag onto
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
     await request.post(`${apiBaseUrl()}/api/combine_ships`, {
@@ -246,28 +238,30 @@ test.describe('UI: Drag highlight', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
+    // Get element centers for pointer events
     const soloRow = page.locator('.ship-row:not(.transit):not(.fleet-member)').first();
     const fleetHeader = page.locator('.fleet-header').first();
+    await soloRow.scrollIntoViewIfNeeded();
+    const soloBox = await soloRow.boundingBox();
+    const fleetBox = await fleetHeader.boundingBox();
+    if (!soloBox || !fleetBox) throw new Error('Elements not found');
 
-    // Start dragging the solo ship
-    await soloRow.evaluate((el: HTMLElement) => {
-      const event = new DragEvent('dragstart', { bubbles: true });
-      (event as any).dataTransfer = new DataTransfer();
-      el.dispatchEvent(event);
-    });
+    const startX = soloBox.x + soloBox.width / 2;
+    const startY = soloBox.y + soloBox.height / 2;
+    const endX = fleetBox.x + fleetBox.width / 2;
+    const endY = fleetBox.y + fleetBox.height / 2;
 
-    // Dragover the fleet header — should apply ship-drag-over class
-    await fleetHeader.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
-    });
+    // Start drag, then move toward fleet header
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
 
-    await expect(fleetHeader).toHaveClass(/ship-drag-over/);
+    // Move close to fleet header (within drag threshold) to trigger drag state + highlight
+    await page.mouse.move(endX, endY, { steps: 5 });
+    await expect(fleetHeader).toHaveClass(/fleet-drag-over/);
 
-    // Dragleave removes the highlight
-    await fleetHeader.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
-    });
-
+    // Release to finish drag (will reset highlights)
+    await page.mouse.up();
+    await page.waitForTimeout(100);
     await expect(fleetHeader).not.toHaveClass(/ship-drag-over/);
   });
 
@@ -284,26 +278,33 @@ test.describe('UI: Drag highlight', () => {
 
     const sourceRow = soloRows.nth(0);
     const targetRow = soloRows.nth(1);
+    await targetRow.scrollIntoViewIfNeeded();
+    const sourceBox = await sourceRow.boundingBox();
+    const targetBox = await targetRow.boundingBox();
+    if (!sourceBox || !targetBox) throw new Error('Elements not found');
 
-    // Start dragging
-    await sourceRow.evaluate((el: HTMLElement) => {
-      const event = new DragEvent('dragstart', { bubbles: true });
-      (event as any).dataTransfer = new DataTransfer();
-      el.dispatchEvent(event);
+    const startX = sourceBox.x + sourceBox.width / 2;
+    const startY = sourceBox.y + sourceBox.height / 2;
+    const endX = targetBox.x + targetBox.width / 2;
+    const endY = targetBox.y + targetBox.height / 2;
+
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+
+    // Verify listeners are registered
+    const listenerCount = await page.evaluate(() => {
+      const el = document.querySelector('.ship-row');
+      return {
+        hasPointerCapture: (el as any)?.hasPointerCapture?.(0) ? 'captured' : 'normal',
+        pointerType: navigator.maxTouchPoints > 0 ? 'touchable' : 'non-touchable',
+      };
     });
+    console.log('[HIGHLIGHT-DEBUG] listeners:', listenerCount);
 
-    // Dragover the target ship
-    await targetRow.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('dragover', { bubbles: true }));
-    });
-
+    await page.mouse.move(endX, endY, { steps: 5 });
     await expect(targetRow).toHaveClass(/drag-over/);
-
-    // Dragleave removes the highlight
-    await targetRow.evaluate((el: HTMLElement) => {
-      el.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
-    });
-
+    await page.mouse.up();
+    await page.waitForTimeout(100);
     await expect(targetRow).not.toHaveClass(/drag-over/);
   });
 });

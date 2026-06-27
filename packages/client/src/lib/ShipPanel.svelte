@@ -249,71 +249,241 @@
     }
   }
 
-  // Drag-and-drop state
+  // ── Pointer-based drag for build queue, fleet merge, ship combine ──
+  // Build queue drag state
   let draggedItemId = $state<number | null>(null);
   let dragOverItemId = $state<number | null>(null);
 
-  function handleDragStart(itemId: number) {
-    draggedItemId = itemId;
-  }
-
-  function handleDragOver(e: DragEvent, itemId: number) {
-    e.preventDefault();
-    dragOverItemId = itemId;
-  }
-
-  function handleDragLeave() {
-    dragOverItemId = null;
-  }
-
-  async function handleDrop(targetItemId: number) {
-    dragOverItemId = null;
-    if (draggedItemId === null || draggedItemId === targetItemId) {
-      draggedItemId = null;
-      return;
-    }
-    const queue = starBuildQueue;
-    const fromIdx = queue.findIndex((i) => i.id === draggedItemId);
-    const toIdx = queue.findIndex((i) => i.id === targetItemId);
-    draggedItemId = null;
-    if (fromIdx === -1 || toIdx === -1) return;
-
-    const reordered = [...queue];
-    const [moved] = reordered.splice(fromIdx, 1);
-    // After removing fromIdx, elements after it shift left by 1.
-    // When dragging down (fromIdx < toIdx), toIdx in the original array
-    // is now toIdx-1 in the shortened array; use that to insert *before*
-    // the target item (matching the blue-bar indicator).
-    const insertIdx = fromIdx < toIdx ? toIdx - 1 : toIdx;
-    reordered.splice(insertIdx, 0, moved);
-
-    loading = true;
-    error = '';
-    try {
-      await api.reorderBuildQueue({
-        currentPlayer,
-        star_id: starId,
-        ordered_ids: reordered.map((i) => i.id),
-      });
-      await gameStore.load(currentPlayer);
-      onbuildcomplete?.();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
-  }
-
-  function handleDragEnd() {
-    draggedItemId = null;
-    dragOverItemId = null;
-  }
-
-  // ── Ship drag-and-drop (for fleet combination) ──
+  // Fleet/ship drag state
   let shipDraggedId = $state<number | null>(null);
   let shipDragOverId = $state<number | null>(null);
   let fleetDraggedId = $state<number | null>(null);
   let fleetDragOverId = $state<number | null>(null);
+
+  // Unified pointer drag tracking
+  let isDragging = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragActive = false;
+  const DRAG_THRESHOLD = 4;
+
+  /** Element under point, filtered to the drag target class or null */
+  function findDragTarget(className: string, x: number, y: number, excludeId: number | null) {
+    const els = document.querySelectorAll(`.${className}[data-drag-id]`);
+    for (const el of els) {
+      const idAttr = el.getAttribute('data-drag-id');
+      if (idAttr === null) continue;
+      const parsed = parseInt(idAttr, 10);
+      if (isNaN(parsed) || parsed === excludeId) continue;
+      const rect = el.getBoundingClientRect();
+      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+        return parsed;
+      }
+    }
+    return null;
+  }
+
+  /** Ship row pointerdown — starts solo ship drag */
+  function handleShipPointerDown(e: PointerEvent, shipId: number) {
+    e.preventDefault();
+    resetDrag();
+    shipDraggedId = shipId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragActive = true;
+    window.addEventListener('pointermove', handleDragPointerMove, { passive: true });
+    window.addEventListener('pointerup', handleWindowPointerUp);
+  }
+
+  /** Fleet header pointerdown — starts fleet drag */
+  function handleFleetPointerDown(e: PointerEvent, fleetId: number) {
+    e.preventDefault();
+    resetDrag();
+    fleetDraggedId = fleetId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragActive = true;
+    window.addEventListener('pointermove', handleDragPointerMove, { passive: true });
+    window.addEventListener('pointerup', handleWindowPointerUp);
+  }
+
+  /** Build queue item pointerdown — starts queue item drag */
+  function handleQueuePointerDown(e: PointerEvent, itemId: number) {
+    e.preventDefault();
+    resetDrag();
+    draggedItemId = itemId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragActive = true;
+    window.addEventListener('pointermove', handleDragPointerMove, { passive: true });
+    window.addEventListener('pointerup', handleWindowPointerUp);
+  }
+
+  /** Container-level pointermove — tracks all drag types */
+  function handleDragPointerMove(e: PointerEvent) {
+    if (!dragActive) return;
+
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    if (!isDragging) {
+      if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+      isDragging = true;
+    }
+    if (!isDragging) return;
+
+    if (draggedItemId !== null) {
+      dragOverItemId = findDragTarget('queue-item', e.clientX, e.clientY, draggedItemId);
+    }
+    if (fleetDraggedId !== null) {
+      const fleetTarget = findDragTarget('fleet-header', e.clientX, e.clientY, fleetDraggedId);
+      if (fleetTarget !== null) {
+        fleetDragOverId = fleetTarget;
+        shipDragOverId = null;
+        return;
+      }
+    }
+    if (shipDraggedId !== null) {
+      const fleetTarget = findDragTarget('fleet-header', e.clientX, e.clientY, null);
+      if (fleetTarget !== null) {
+        fleetDragOverId = fleetTarget;
+        shipDragOverId = null;
+        return;
+      }
+      fleetDragOverId = null;
+      const shipTarget = findDragTarget('ship-row', e.clientX, e.clientY, shipDraggedId);
+      if (shipTarget !== null) {
+        shipDragOverId = shipTarget;
+      }
+    }
+  }
+
+  function handleDragPointerUp() {
+    if (isDragging) {
+      if (draggedItemId !== null) {
+        executeQueueReorder();
+      } else if (fleetDraggedId !== null || (shipDraggedId !== null && fleetDragOverId !== null)) {
+        executeMergeFleet();
+      } else if (shipDraggedId !== null) {
+        executeShipCombine();
+      } else {
+        resetDrag();
+      }
+    } else {
+      resetDrag();
+    }
+  }
+
+  /** Reset all drag state */
+  function resetDrag() {
+    window.removeEventListener('pointermove', handleDragPointerMove);
+    window.removeEventListener('pointerup', handleDragPointerUp);
+    draggedItemId = null;
+    dragOverItemId = null;
+    shipDraggedId = null;
+    shipDragOverId = null;
+    fleetDraggedId = null;
+    fleetDragOverId = null;
+    isDragging = false;
+    dragActive = false;
+  }
+
+  /** Window-level pointerup — executes drag action and resets state. Single execution guard to prevent double-reset. */
+  function handleWindowPointerUp() {
+    if (dragActive) {
+      handleDragPointerUp();
+    }
+    resetDrag();
+  }
+
+  /** Execute build queue reorder: move item to new position in the queue. */
+  function executeQueueReorder() {
+    if (draggedItemId === null || dragOverItemId === null) {
+      resetDrag();
+      return;
+    }
+    const queueItems = (shipBuildQueues as Record<string, any>)[`${starId}`] ?? [];
+    const ordered = queueItems.map((item: any) => item.id).filter((id: number) => id !== draggedItemId && id !== dragOverItemId);
+    const draggedIdx = ordered.findIndex((id: number) => id === draggedItemId);
+    const overIdx = ordered.findIndex((id: number) => id === dragOverItemId);
+    const reordered = [...queueItems.map((item: any) => item.id)];
+    const qi = reordered.indexOf(draggedItemId);
+    if (qi !== -1) reordered.splice(qi, 1);
+    const targetIdx = reordered.indexOf(dragOverItemId);
+    if (targetIdx !== -1) reordered.splice(targetIdx, 0, draggedItemId);
+    loading = true;
+    error = '';
+    (async () => {
+      try {
+        await api.reorderBuildQueue({
+          currentPlayer,
+          star_id: starId,
+          ordered_ids: reordered,
+        });
+        await gameStore.load(currentPlayer);
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      } finally {
+        loading = false;
+        resetDrag();
+      }
+    })();
+  }
+
+  /** Execute fleet merge: merge dragged fleet into target fleet. */
+  async function executeMergeFleet() {
+    if (fleetDraggedId === null && shipDraggedId === null) return;
+    if (fleetDragOverId === null) {
+      resetDrag();
+      return;
+    }
+    loading = true;
+    error = '';
+    try {
+      if (fleetDraggedId !== null) {
+        await api.mergeFleets({
+          currentPlayer,
+          source_fleet_id: fleetDraggedId,
+          target_fleet_id: fleetDragOverId,
+        });
+      } else if (shipDraggedId !== null) {
+        await api.assignToFleet({
+          currentPlayer,
+          ship_ids: [shipDraggedId],
+          fleet_id: fleetDragOverId,
+        });
+      }
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+      resetDrag();
+    }
+  }
+
+  /** Execute ship combine: combine 2 solo ships into a fleet. */
+  async function executeShipCombine() {
+    if (shipDraggedId === null) {
+      resetDrag();
+      return;
+    }
+    const targetShip = shipsAtStar.find((s) => s.id === shipDragOverId);
+    if (!targetShip) {
+      resetDrag();
+      return;
+    }
+    loading = true;
+    error = '';
+    try {
+      await api.combineShips({ currentPlayer, ship_ids: [shipDraggedId, targetShip.id] });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+      resetDrag();
+    }
+  }
 
   /** Ships at star grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
   const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStar, fleets));
@@ -640,6 +810,7 @@
         <button class="cancel-btn" onclick={() => onmovecancel?.()}>Cancel</button>
       </div>
     {/if}
+    <div class="ships-section" role="list">
     {#each shipsAtStarByFleet.fleets as group (group.fleet.id)}
       {@const isExpanded = expandedFleetIds.has(group.fleet.id)}
       {@const totalHp = group.ships.reduce((sum, s) => sum + s.hp, 0)}
@@ -647,32 +818,12 @@
       <div class="fleet-group">
         <div
           class="fleet-header"
+          data-drag-id={group.fleet.id}
           class:collapsed={!isExpanded}
           class:fleet-drag-over={fleetDragOverId === group.fleet.id}
           class:ship-drag-over={shipDragOverId === group.fleet.id}
           class:fleet-dragging={fleetDraggedId === group.fleet.id}
-          draggable={shipsAtStarByFleet.fleets.length >= 2}
-          ondragstart={() => { fleetDraggedId = group.fleet.id; }}
-          ondragover={(e: DragEvent) => {
-            e.preventDefault();
-            if (fleetDraggedId !== null && fleetDraggedId !== group.fleet.id) {
-              fleetDragOverId = group.fleet.id;
-            }
-            if (shipDraggedId !== null) {
-              shipDragOverId = group.fleet.id;
-            }
-          }}
-          ondragleave={() => { shipDragOverId = null; fleetDragOverId = null; }}
-          ondrop={() => {
-            if (fleetDraggedId !== null && fleetDraggedId !== group.fleet.id) {
-              handleMergeFleets(fleetDraggedId, group.fleet.id);
-            } else if (shipDraggedId !== null && shipsAtStarByFleet.soloShips.some(s => s.id === shipDraggedId)) {
-              handleCombineWithFleet(shipDraggedId, group.fleet.id);
-            }
-            shipDragOverId = null;
-            fleetDragOverId = null;
-          }}
-          ondragend={() => { fleetDraggedId = null; fleetDragOverId = null; }}
+          onpointerdown={(e) => handleFleetPointerDown(e, group.fleet.id)}
           role="button"
           tabindex="0"
           onclick={() => toggleFleetExpanded(group.fleet.id)}
@@ -741,13 +892,10 @@
         handleMoveStart={onmovestart!}
         handleMoveCancel={onmovecancel!}
         handleCancelDispatched={handleCancelDispatched}
-        handleShipDragStart={() => { handleShipDragStart(ship.id) }}
-        handleShipDragOver={(e) => { handleShipDragOver(e); shipDragOverId = ship.id; }}
-        handleShipDragLeave={() => { shipDragOverId = null }}
-        handleShipDrop={() => handleShipCombine(ship)}
-        handleShipDragEnd={handleShipDragEnd}
+        handleShipPointerDown={(e: PointerEvent) => handleShipPointerDown(e, ship.id)}
       />
     {/each}
+    </div>
     {#if shipsInTransit.length > 0}
       <div class="transit-section">
         <span class="transit-label">In transit</span>
@@ -889,7 +1037,7 @@
           {/if}
 
         {#if starBuildQueue.length > 0}
-          <div class="queue-list">
+          <div class="queue-list" role="list">
             <div class="queue-header">
               <span class="queue-label">Queue</span>
                <span class="queue-output">
@@ -911,19 +1059,15 @@
                 {@const isGen = item.is_trade_goods}
                 {@const isRepeat = item.is_repeat}
                   <div
-                   class="queue-item"
-                   class:drag-over={dragOverItemId === item.id}
-                   class:dragging={draggedItemId === item.id}
-                   class:generator={isGen}
-                   class:repeat={isRepeat}
-                    draggable="true"
-                    ondragstart={() => handleDragStart(item.id)}
-                    ondragover={(e) => handleDragOver(e, item.id)}
-                    ondragleave={() => handleDragLeave()}
-                    ondrop={() => handleDrop(item.id)}
-                    ondragend={() => handleDragEnd()}
-                    role="listitem"
-                  >
+                    class="queue-item"
+                    data-drag-id={item.id}
+                    class:drag-over={dragOverItemId === item.id}
+                    class:dragging={draggedItemId === item.id}
+                    class:generator={isGen}
+                    class:repeat={isRepeat}
+                     onpointerdown={(e) => handleQueuePointerDown(e, item.id)}
+                     role="listitem"
+                   >
                     <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
                  <span class="queue-pos">{idx + 1}.</span>
                  <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
@@ -1020,6 +1164,7 @@
     cursor: pointer;
     user-select: none;
     border-radius: 3px;
+    touch-action: none;
   }
 
   .fleet-header:hover {
@@ -1464,6 +1609,10 @@
     color: #58a6ff;
   }
 
+  .ships-section {
+    position: relative;
+  }
+
   .queue-list {
     display: flex;
     flex-direction: column;
@@ -1479,6 +1628,7 @@
     border-top: 1px solid #21262d;
     cursor: grab;
     min-width: 0;
+    touch-action: none;
   }
 
   .queue-item.drag-over {
