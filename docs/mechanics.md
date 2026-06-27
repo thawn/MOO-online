@@ -1,73 +1,514 @@
 # Game Mechanics
 
+## Planet resource allocation
+
+Each planet has five resource sliders that must sum to exactly 100%:
+
+| Slider | ID | Purpose |
+|--------|----|---------|
+| **Ships** | `shipResources` | Production points for ship construction queue |
+| **Defense** | `defenseResources` | Accumulates planetary defense installations |
+| **Industry** | `industryResources` | Accumulates infrastructure, which increases GDP |
+| **Economy (ECO)** | `ecoResources` | Cleans pollution, grows population, fuels terraforming |
+| **Research** | `researchResources` | Generates research points |
+
+### Focus system
+
+One slider is designated as the **focus** (marked with *). The focus acts as a
+dump valve — when you adjust any non-focus slider, the focus absorbs the
+difference to maintain the 100% total. When you drag the focus slider directly,
+the change is distributed equally among the other unlocked sliders.
+
+A planet also has an **empire focus** — the default target when auto-switching
+occurs. Some stars can override this with a **system focus**.
+
+### Locked sliders
+
+Any slider can be **locked**, freezing its value. Locked sliders are excluded
+from the focus-distribution calculation. Changing the focus when sliders are
+locked caps the focus at 100 minus the locked sum.
+
+### Auto-switch focus
+
+At end of turn, the planet automatically switches focus when the current focus
+goal is met:
+
+- Focus = Industry and max industry reached → switches to effective focus (system or empire focus)
+- Focus = ECO and pollution cleaned and terraforming done (or not possible) → switches to effective focus
+- Effective max pop critically low due to pollution → force-switches to ECO
+
+### Eco overflow and waste drain
+
+When population is at 95%+ capacity, pollution is clean, and no terraforming is
+possible, excess ECO beyond the minimum needed is automatically drained to the
+planet's production focus.
+
+## Planet stats
+
+Planet stats are computed on the fly each turn by `calculatePlanetStats()` —
+never stored in the database. Key stats:
+
+| Stat | Formula |
+|------|---------|
+| **Max GDP** | `population × 10 + industry` |
+| **Clean eco cost** | `industry × waste × waste_cost` |
+| **Max industry** | `population × industry_per_capita` |
+| **Current GDP** | `population × 10 + industry × (1 - pollution / (2 × max_pop))` |
+| **Defense output** | `defenseResources / 100 × current_gdp / defense_cost` |
+| **Ship PP output** | `shipResources / 100 × current_gdp` |
+| **Research output** | `researchResources / 100 × current_gdp / research_cost` |
+| **ECO output** | `ecoResources / 100 × current_gdp` |
+
+Player species stats and tech bonuses multiply into these calculations. Planet
+special bonuses (derived from `planet_specials` row) add bonuses to GDP,
+research, defense, and ship production.
+
+All stats are affected by pollution — a polluted planet produces less GDP, and
+its effective maximum population is reduced by `pollution / 10`.
+
+## Population growth
+
+Population follows a logistic growth curve. Each turn:
+
+```
+new_pop = pop + pop × bonus_pop_growth × (effective_max_pop - pop) / effective_max_pop
+```
+
+where `effective_max_pop = max_pop - pollution / 10` (minimum 0.1).
+
+The `bonus_pop_growth` stat comes from the player's species and tech bonuses.
+If the planet runs an eco surplus after cleaning pollution, additional population
+may be produced at `additional_pop_cost` GDP per person.
+
+When `effective_max_pop` drops to 0.1 (extreme pollution), the planet's sliders
+are forced to 100% ECO to enable recovery.
+
+## Terraforming
+
+Terraforming improves a planet's environment one step at a time along the
+ordered progression from worst to best (defined in `planet_environments`
+table, ordered by `terraform_order`).
+
+### Requirements
+
+- Player's `terraform_level` (from researched techs) must be sufficient. Higher
+  terraform levels let you terraform harsher environments:
+
+| Level | Worst terraformable |
+|-------|-------------------|
+| 1 | Minimal+ |
+| 2 | Barren+ |
+| 3 | Tundra+ |
+| 4 | Dead+ |
+| 5 | Inferno+ |
+| 6 | Toxic+ |
+| 7 | Radiated+ |
+| 8 | All (including terran → gaia) |
+
+- Population must be at least 80% of `max_pop` (`TERRAFORM_POP_THRESHOLD`).
+- The planet's current environment must not be gaia.
+
+### Cost
+
+Each advancement costs `400 + (terraform_count × 200)` in ECO surplus GDP, where
+`terraform_count` tracks how many times THIS planet has been terraformed. Cost
+increases for repeated terraforming of the same planet.
+
+### Activation
+
+When the planet runs an ECO surplus (after cleaning pollution), the surplus is
+directed to terraforming if population is above the 80% threshold and
+terraforming is possible. Progress accumulates across turns. When progress
+reaches the cost, the environment advances one step. Overflow progress carries
+forward. Advancing to gaia from terran requires terraform level 8.
+
+## Colonization
+
+A planet is colonizable if:
+
+- It is owned by no one
+- Its environment tier is **safe** (always colonizable), OR the player has
+  researched the colony tech that unlocks that environment tier
+- The player has a colony ship at the star with colony pods
+
+Colony pods are carried in the `colony_pod` ship component. Landing colonists
+transfers the pods' population to the planet and establishes ownership.
+
+If an armed player is blockading the star, colonization is blocked.
+
+## Technology and research
+
+### Categories
+
+There are five research categories: `industry`, `research`, `defense`,
+`planetology`, and `propulsion`. The player allocates their research effort
+across these categories with a 100% total slider (same mechanics as planet
+sliders). Each category has a current tech the player is researching.
+
+### Tech tree
+
+Techs form a directed acyclic graph via the `tech_prerequisites` table. A tech
+is **researchable** when all its prerequisites have been researched. The player
+can see techs up to 2 levels ahead of their researched frontier.
+
+### Completion
+
+Research progress accumulates each turn based on the planet's research output
+× the category's allocation percentage. Each turn, the game checks if the tech
+is complete using a **logistic sigmoid** centered at the tech cost:
+
+```
+P = 1 / (1 + exp(-k × (progress - cost)))
+  where k = 4 / (cost × sigmaFraction)
+```
+
+At progress == cost, P = 50%. A smaller `sigmaFraction` (species stat) means a
+sharper curve with less variance. Each turn, an RNG check against P determines
+completion. Techs can complete early (lucky roll) or slightly past cost.
+
+### Tech effects
+
+When a tech completes, its effect is applied:
+
+| Operation | Target column | Effect |
+|-----------|--------------|--------|
+| `set` | any player column | Sets the column to `target_value` |
+| `append` | JSON array column | Appends `target_value` to the existing array |
+| `multiply` | any player column | Multiplies the column by `target_value` (computed on-the-fly each turn) |
+| `unmask` | — | Unlocks visibility of new techs |
+
+Some tech effect strings contain placeholder tokens (`{{range}}`, `{{speed}}`,
+etc.) that are resolved to human-readable kpc values when displayed.
+
+## Ship production
+
+### Build queue
+
+Each star system has a ship production queue powered by the `shipResources`
+slider output from all planets at that star. Each turn:
+
+1. Total available PP is computed (sum of `shipResources / 100 × GDP` per planet)
+2. Emergency funding consumes PP first to cover credit shortfalls (2 PP per credit)
+3. Trade goods items consume remaining PP to generate credits
+4. Remaining PP is applied to the build queue in position order
+
+### Ship construction
+
+When PP is applied to a queue item, it accumulates as `production_points_invested`.
+When the invested points meet or exceed the ship's total cost (hull + component
+costs), the ship is complete and added to the fleet. Excess PP overflows to the
+next item in the queue.
+
+### Repeat items
+
+A **repeat** is a special queue marker. When the item before a repeat completes,
+a new copy of that item is spawned before the repeat. Surplus PP from the
+completed item carries into the spawn, so excess is not wasted. Multiple ships
+can be completed in one turn if PP is sufficient (inline completions).
+
+### Credit acceleration
+
+Credits can be spent to instantly add production points to a queue item at a
+2:1 credit-to-PP ratio (`POST /api/allocate_credits`). This works beyond
+production — you can pre-buy ships entirely with credits.
+
+### Ship repair
+
+Damaged ships at a star system can be repaired using available production
+points. Each ship regains HP equal to the remaining PP (capped at `max_hp`).
+
+### Trade goods
+
+A trade goods item in the build queue continuously converts available PP into
+credits at a rate of 2 PP per credit per turn. Trade goods never "complete" —
+they persist indefinitely, generating credits each turn. Only one trade goods
+per star system is typically effective.
+
+### Credit generation & ship upkeep
+
+Each turn, a player's credits flow is calculated:
+
+**Income:**
+
+1. **GDP income**: `sum(planet current_gdp × credits_per_gdp × tech_bonus)` across
+   all owned planets
+2. **Trade goods**: Generated as described above (PP → credits)
+
+**Expense — ship upkeep**
+
+Every ship costs credits each turn: `5% of production cost × location multiplier`
+
+| Location | Multiplier |
+|----------|-----------|
+| Own star system | 0.5× |
+| In transit | 1× |
+| Enemy star system | 2× |
+| Blockading | additional 2× |
+
+Ships far from home with active blockades cost up to 4× (40% of production cost
+per turn), creating strong strategic incentives to keep fleets close to home.
+
+**Shortfall resolution**
+
+If upkeep exceeds income, the deficit is covered by **emergency funding** —
+automatically converting available PP into credits at 2:1 ratio. This reduces
+PP available for ship production. If emergency funding still falls short, the
+player's excess GDP is auto-converted to cover the remaining gap.
+
+### Scrapping ships
+
+A ship can be scrapped for 20% of its production cost in credits
+(`POST /api/scrap_ship`). This provides a way to recover value from stranded or
+obsolete ships.
+
+## Ship movement
+
+### Intra-system
+
+Moving between a star and a planet (or between planets) within the same star
+system takes exactly one turn. Ships at a planet must move to the star before
+starting FTL transit.
+
+### FTL transit
+
+Ships can jump between stars using their FTL drive. Travel time depends on
+distance and the player's `ftl_speed` (species property, modifiable by tech):
+
+```
+progressPerTurn = ftl_speed / distance(origin, destination)
+```
+
+When `transit_progress` reaches 1.0, the ship arrives at its destination star.
+FTL speed is measured in map units (0–1 space) per turn.
+
+### Redirecting
+
+A ship in transit can be redirected to a new destination. The ship's current
+interpolated position becomes the new origin, so travel time is recalculated
+from the redirect point — not the original departure star.
+
+### Reachable stars
+
+A star is reachable from a player's empire if its distance to the nearest owned
+star system is within the player's FTL range. Stars at enemy-blockaded systems
+cannot be used as departure points.
+
+### Infinite range
+
+Researching the infinite range tech gives ships unlimited FTL range.
+
+## Ship combat
+
+### Encounter resolution
+
+When ships from opposing players occupy the same star system, combat resolves
+automatically each turn. Combat resolves as a series of rounds (up to 20):
+
+Each round:
+1. Ships flagged `is_retreating` exit combat before the round (if not destroyed)
+2. Each ship rolls damage: `attack × random(0.5, 1.5)`
+3. Total damage from each fleet is spread evenly across opposing ships
+4. Ships with HP ≤ 0 are destroyed
+
+Combat continues until one side is eliminated or both sides retreat.
+
+### Planetary defense in space combat
+
+A planet's defense installations participate in space combat at their star. Each
+unit of defense is equivalent to a fraction of a battleship (huge hull with
+standard combat components). Defense HP and attack are scaled linearly. If
+defense ships are destroyed, the planet's defense value is reduced proportionally.
+
+### Armed vs unarmed encounters
+
+When an armed fleet encounters an unarmed fleet, no combat rounds occur.
+Instead, each unarmed ship independently rolls a surrender check:
+
+```
+surrenderChance = owner.surrender_chance × armedFleetOwner.xeno_friendliness
+```
+
+Ships that surrender switch ownership. Ships that fail are destroyed. The armed
+fleet takes no damage. This is particularly relevant for colony ships and troop
+transports without weapons.
+
+### Surrender and xeno-friendliness
+
+Species traits `surrender_chance` (0–1) and `xeno_friendliness` (0–1, capped)
+control capture behavior. A high `surrender_chance` with high
+`xeno_friendliness` from opponents means more ships are captured intact rather
+than destroyed in combat.
+
+### Retreating
+
+Ships with `is_retreating` flagged exit the current round of combat, preserving
+their remaining HP. Retreated ships survive the engagement but remain at the
+star system (damaged).
+
+## Blockades
+
+A player establishes a blockade at a star by moving an armed ship to the star
+and activating the blockade via `POST /api/toggle_blockade`. The ship must have
+at least one weapon with attack > 0 and set `is_blockading = true`.
+
+**Effects on opponents:**
+
+- Opponent ships at the blockaded star cannot start FTL transit out of the system
+- Opponents cannot colonize planets at the star
+- Intra-system movement (star ↔ planet) is unaffected
+- Invasion (landing troops) is also blocked
+
+**Ending a blockade**: The blockade ends automatically when all blockading ships
+leave or are destroyed. The blockading player can also deactivate it manually.
+
+**Upkeep cost**: Blockading ships incur a 2× multiplier on their upkeep cost,
+making prolonged blockades expensive.
+
+## FTL interception
+
+Armed ships with FTL drive can intercept enemy ships in transit, provided the
+player has researched the interception tech.
+
+**Requirements**:
+
+- The interceptor must have `ftl_drive` and at least one weapon
+- The target ship must be in FTL transit
+- The interceptor must be within **detection range** of the target's transit
+  position
+
+When resolved, the interceptor jumps to the target's position, the target is
+forced out of transit, and combat is resolved as a single engagement.
+
 ## Invasion and ground combat
 
 Conquering enemy planets requires a multi-step process:
 
-  1. **Space combat**: Eliminate or bypass enemy ships at the target star.
-  2. **Troop deployment**: Send ships carrying `troop_pod` components to the enemy star.
-  3. **Ground combat**: Automatically resolved each turn when attacking ships with
-     troop pods share a location with an enemy-owned planet.
+1. **Space combat**: Eliminate or bypass enemy ships and planetary defenses
+   at the target star.
+2. **Troop deployment**: Send ships carrying `troop_pod` components to the
+   enemy planet orbit via `POST /api/land_troops`.
+3. **Ground combat**: Automatically resolved each turn when attacking ships
+   with troop pods share a planet orbit with an enemy-owned planet.
 
 ### Troop pods
 
-The `troop_pod` component (2 slots, 40 cost) carries 1 troop per pod on the ship.
-Each ship can carry multiple troop pods. Ships must have an `ftl_drive` to travel
-between stars.
-
-A ship's total troop count equals the number of `troop_pod` components in its
-design.
+The `troop_pod` component carries troops aboard a ship. A ship's total troop
+count equals the number of `troop_pod` components in its design.
 
 ### Planet troops
 
-Each planet's troop count is computed each turn as:
+Each planet's troop count regenerates each turn. Regeneration is boosted by the
+defense slider:
 
 ```
-troops = population * player.troop_factor
+multiplier = 1 + 3 × (defenseResources / 100)     # range: 1x to 4x
+troopCap = population × troop_factor × multiplier
+troopRegen = population × troop_regeneration × multiplier
+newTroops = min(troopCap, oldTroops + troopRegen)
 ```
 
-The `troop_factor` is a per-player species stat (default 0.5). The `troop_attack`
-stat (default 1.0) modifies combat effectiveness.
+The `troop_factor` and `troop_regeneration` are species stats.
 
 ### Ground combat resolution
 
-When attacking ships with troop pods arrive at an enemy planet, combat resolves
-automatically during the turn advance:
+When attacking ships with troop pods arrive at an enemy planet orbit, ground
+combat resolves during the turn advance:
 
-  - **Combat power** = troops * attack_stat (for both attacker and defender)
-  - **Defender advantage**: The defender gets a 1.25x multiplier to combat power
-    (home-field advantage).
-  - **Defense installations**: The planet's `defense` value adds flat defensive value
-    to the defender's combat power.
-  - Combat resolves in rounds (up to 15) until one side runs out of troops.
-  - Each round, both sides lose troops proportional to the opponent's combat power.
+- **Combat power** = `troops × troop_attack` (for both sides)
+- **Defender advantage**: 1.25× multiplier to defender's combat power
+- **Defense installations**: The planet's defense value adds flat defensive power
+- Combat resolves in rounds (up to 15) until one side runs out of troops
+- Each round, both sides lose troops proportional to the opponent's combat power
 
 ### Combat outcome
 
-  - **Attacker wins**: Planet ownership transfers to the attacker. Population becomes
-    the attacker's surviving troops. Defense installations are destroyed (set to 0).
-    Attacker ships lose their troop pods (components are removed from the design;
-    ships with no remaining components are destroyed).
-  - **Defender wins**: Attacker ships lose their troop pods. Defender's troops are
-    reduced to the surviving count. Planet ownership and defense installations remain
-    intact.
+- **Attacker wins**: Planet ownership transfers to the attacker. Population
+  becomes the attacker's surviving troops. Defense installations are destroyed
+  (set to 0). Attacker ships lose their troop pods.
+- **Defender wins**: Attacker ships lose their troop pods. Defender's troops are
+  reduced to surviving count. Planet ownership and defense remain intact.
 
-### Blockades
+### Invasion and blockades
 
-If the attacker's player is blockaded at the target star by an enemy player,
-invasion cannot proceed. Blockaded ships remain in orbit without landing troops.
+If the attacker's player is blockaded at the target star, invasion cannot proceed.
+The blockading ships remain in orbit without resolving ground combat.
 
 ### Ground weapons research
 
-The `ground` research category contains 5 levels of ground weapons technology.
-Researching ground weapons improves the player's `troop_attack` multiplier,
-making their troops more effective in combat.
+The `ground` research category improves the player's `troop_attack` multiplier,
+making troops more effective in combat.
 
-### AI invasion behavior
+## Fleet management
 
-The AI will:
-  - Build troop transport ships (with `ftl_drive` + `troop_pod`) once enemies are
-    detected and colonization needs are met.
-  - Move transports to the nearest reachable enemy-owned planets, prioritized by
-    population and max_pop score.
-  - Maintain enough transports to cover reachable invasion targets (minimum 2).
+### Fleets
+
+Ships can be organized into named fleets for grouping and easy reference. The
+game auto-generates fleet names using Greek alphabet: "Fleet Alpha", "Fleet
+Beta", etc. After "Fleet Omega", numeric names wrap in ("Fleet 1", "Fleet 2").
+
+### Fleet operations
+
+| Operation | Endpoint | Description |
+|-----------|----------|-------------|
+| **Combine** | `POST /api/combine_ships` | Create a new fleet from selected ships |
+| **Assign** | `POST /api/assign_to_fleet` | Add ships to an existing fleet |
+| **Remove** | `POST /api/remove_from_fleet` | Remove a single ship from its fleet |
+| **Merge** | `POST /api/merge_fleets` | Merge one fleet into another |
+| **Rename** | `POST /api/fleet_rename` | Rename a fleet |
+| **Disband** | `POST /api/disband_fleet` | Disband a fleet, freeing all ships |
+
+All fleet operations update the `fleet_id` on ships. Ships not in a fleet have
+`fleet_id = null`.
+
+### Movement from fleets
+
+All ships in a fleet share the same movement orders. When a fleet moves, all
+component ships move together.
+
+## Visibility and fog of war
+
+A player's visibility into the galaxy is limited by detection ranges:
+
+| Source | Range | Effect |
+|--------|-------|--------|
+| Owned planets | `detection_range` | **Detected**: full ship detail visible |
+| Owned ships | `ship_detection_range` | **Detected**: full ship detail visible |
+| Owned planets | `2 × detection_range` | **Spotted**: limited info (position + design name) |
+| Owned ships | `2 × ship_detection_range` | **Spotted**: limited info |
+
+A player always sees their own ships in full detail. Enemy ships outside both
+detection and spotting ranges are completely invisible.
+
+For in-transit ships, the interpolated position on the map determines
+visibility. Ships at planets are positioned at their parent star's coordinates.
+
+## Defense installations
+
+Defense installations accumulate each turn based on the `defenseResources`
+slider and the planet's GDP:
+
+```
+defense += (defenseResources / 100) × current_gdp / defense_cost
+```
+
+Defense installations persist across turns (they do not decay). They participate
+in space combat at the planet's star (equivalent to battleship-fraction units).
+In ground combat, defense value adds flat defensive power to the planet's defenders.
+
+### Defense regeneration
+
+After a combat, defense installations that survive are reduced proportionally to
+their remaining combat HP. Destroyed defense installations are set to 0 and
+regenerate over subsequent turns through normal defense production.
+
+## Resource waste detection
+
+The game detects wasted resources to warn the player:
+
+- **Wasted GDP**: GDP not absorbed by any slider allocation (all sliders at
+  minimum with no productive use)
+- **Wasted PP**: Ships production points generating but no queue items to apply
+  to (or trade goods consuming all available PP)
+- **Wasted research**: Research output generating but no current tech selected
+
+Warnings are surfaced in the client UI to help the player optimize allocations.
