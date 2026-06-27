@@ -1249,22 +1249,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       <div class="buttons">
         <button onclick={() => toggleSettings(true)} disabled={loading} title="Settings">⚙</button>
         <button onclick={() => playersModalOpen = true} disabled={loading}>👥 Players</button>
-        <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
-            <span class="coin-icon">&#x1F4B0;</span>
-            <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
-            <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
-              {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
-            </span>
-        </button>
         <button onclick={() => researchOpen = true} disabled={loading}>🔬 Research</button>
         <button onclick={() => planetsOpen = true} disabled={loading}>🪐 Planets</button>
         <button onclick={() => shipsListOpen = true} disabled={loading}>🚀 Ships</button>
-          <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
-            Battles
-            {#if $battles.some((b) => !b.read)}
-              <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
-            {/if}
-          </button>
+        <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
+          Battles
+          {#if $battles.some((b) => !b.read)}
+          <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
+          {/if}
+        </button>
         <span class="empire-focus-header-btn">
           <span class="empire-focus-label">Empire focus: </span>
           <span class="empire-focus-value">
@@ -1283,6 +1276,13 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             <option value="defenseResources">Defense</option>
           </select>
         </span>
+        <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
+            <span class="coin-icon">&#x1F4B0;</span>
+            <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+            <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
+              {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+            </span>
+        </button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
           End Turn (Turn {$turn})
         </button>
