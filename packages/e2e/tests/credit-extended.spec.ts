@@ -424,7 +424,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Open FinancesModal
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     // Planet income table should exist
@@ -449,7 +449,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Open FinancesModal
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     const tgSection = page.locator('.section').filter({ hasText: 'Trade Goods' });
@@ -488,7 +488,7 @@ test.describe('credits — UI display gaps', () => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     // Trade Goods section should show a table row
@@ -506,7 +506,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Open FinancesModal
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     // GDP breakdown tags should be visible
@@ -528,7 +528,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Income/turn element should exist and show a numeric value
-    const creditsIncome = page.locator('.credits-income').first();
+    const creditsIncome = page.locator('.credits-btn:not(.mobile-credits-btn) .credits-income');
     await expect(creditsIncome).toBeVisible();
 
     const incomeText = await creditsIncome.textContent();

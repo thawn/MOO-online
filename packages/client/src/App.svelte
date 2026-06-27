@@ -1244,14 +1244,26 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         </span>
       </button>
       <button class="primary mobile-end-turn" onclick={handleEndTurn} disabled={loading}>
-        End Turn (Turn {$turn})
+        End Turn ({$turn})
       </button>
       <div class="buttons">
-        <button onclick={() => toggleSettings(true)} disabled={loading} title="Settings">⚙</button>
-        <button onclick={() => playersModalOpen = true} disabled={loading}>👥 Players</button>
-        <button onclick={() => researchOpen = true} disabled={loading}>🔬 Research</button>
-        <button onclick={() => planetsOpen = true} disabled={loading}>🪐 Planets</button>
-        <button onclick={() => shipsListOpen = true} disabled={loading}>🚀 Ships</button>
+        <button onclick={() => toggleSettings(true)} disabled={loading} aria-label="Settings" title="Settings" class="settings-btn">⚙</button>
+        <button onclick={() => playersModalOpen = true} disabled={loading}>
+          <span class="btn-icon">👥</span>
+          <span class="btn-label">Players</span>
+        </button>
+        <button onclick={() => researchOpen = true} disabled={loading}>
+          <span class="btn-icon">🔬</span>
+          <span class="btn-label">Research</span>
+        </button>
+        <button onclick={() => planetsOpen = true} disabled={loading}>
+          <span class="btn-icon">🪐</span>
+          <span class="btn-label">Planets</span>
+        </button>
+        <button onclick={() => shipsListOpen = true} disabled={loading}>
+          <span class="btn-icon">🚀</span>
+          <span class="btn-label">Ships</span>
+        </button>
         <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
           Battles
           {#if $battles.some((b) => !b.read)}
@@ -1284,7 +1296,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             </span>
         </button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
-          End Turn (Turn {$turn})
+          End Turn ({$turn})
         </button>
       </div>
       <button class="hamburger-btn" onclick={() => menuOpen = !menuOpen} aria-label="Menu" aria-expanded={menuOpen}>
@@ -2059,6 +2071,12 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     line-height: 1.2;
   }
 
+  .settings-btn {
+    font-size: 1.7rem;
+    line-height: 0.8;
+    padding: 0rem 0.8rem;
+  }
+
   .credits-btn {
     display: inline-flex;
     align-items: center;
@@ -2328,10 +2346,18 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
-  /* Narrower sidebar for medium-width screens. */
+  /* Narrower sidebar for medium-width screens, icons-only buttons. */
   @media (max-width: 1200px) {
     .layout {
       grid-template-columns: 1fr 340px;
+    }
+
+    .buttons .btn-label {
+      display: none;
+    }
+
+    .buttons .btn-icon {
+      font-size: 1.7rem;
     }
   }
 

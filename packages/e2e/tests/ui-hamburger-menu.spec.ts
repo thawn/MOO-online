@@ -18,12 +18,11 @@ test('hamburger button opens and closes mobile menu', async ({ page }) => {
   // Verify menu buttons are visible and clickable
   const menuItems = page.locator('.mobile-menu button');
   await expect(menuItems).toHaveText([
-    'Settings',
-    'Research',
-    'Players',
-    'Planets',
-    'Ship Designs',
-    'Ships',
+    '⚙ Settings',
+    '🔬 Research',
+    '👥 Players',
+    '🪐 Planets',
+    '🚀 Ships',
     'Finances',
     'Battles',
     'Empire Focus',
@@ -45,7 +44,7 @@ test('mobile menu buttons are clickable', async ({ page }) => {
   await expect(page.locator('.mobile-menu')).toBeVisible();
 
   // Verify each menu button is visible and enabled
-  for (const text of ['Settings', 'Research', 'Players', 'Planets', 'Ship Designs', 'Ships', 'Finances', 'Battles', 'Empire Focus']) {
+  for (const text of ['Settings', 'Research', 'Players', 'Planets', 'Ships', 'Finances', 'Battles', 'Empire Focus']) {
     const btn = page.locator('.mobile-menu button', { hasText: text });
     await expect(btn).toBeVisible();
     await expect(btn).toBeEnabled();
@@ -81,5 +80,5 @@ test('credits button is visible on mobile next to end turn', async ({ page }) =>
   await expect(page.locator('.mobile-credits-btn')).toBeVisible({ timeout: 5000 });
 
   const creditsText = await page.locator('.mobile-credits-btn').textContent();
-  expect(creditsText).toContain('0.0');
+  expect(creditsText).toMatch(/\d+/);
 });

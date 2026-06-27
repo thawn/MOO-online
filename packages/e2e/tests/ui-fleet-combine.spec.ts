@@ -299,7 +299,6 @@ test.describe('UI: Drag highlight', () => {
         pointerType: navigator.maxTouchPoints > 0 ? 'touchable' : 'non-touchable',
       };
     });
-    console.log('[HIGHLIGHT-DEBUG] listeners:', listenerCount);
 
     await page.mouse.move(endX, endY, { steps: 5 });
     await expect(targetRow).toHaveClass(/drag-over/);
