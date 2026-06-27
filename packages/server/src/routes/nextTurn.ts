@@ -1077,8 +1077,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const defId = await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
         const rowId = battle.attackerOwnerId === currentPlayer ? atkId :
                       battle.defenderOwnerId === currentPlayer ? defId : null;
-        const enriched = { ...battle, dbRowId: rowId ?? undefined };
-        battlesWithRowId.push(enriched);
+        if (rowId !== null) {
+          const enriched = { ...battle, dbRowId: rowId };
+          battlesWithRowId.push(enriched);
+        }
 
         // ── Determine whether the current player can observe this battle ──
         if (battle.attackerOwnerId !== currentPlayer && battle.defenderOwnerId !== currentPlayer) {
