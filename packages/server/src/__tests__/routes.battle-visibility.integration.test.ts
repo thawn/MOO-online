@@ -30,6 +30,7 @@ vi.mock('../galaxy/generator.js', () => ({
 import {
   buildApp,
   seedCombatScenario,
+  seedAiVsAiBattle,
   ShipsRepo,
 } from './integrationFixtures.js';
 
@@ -102,5 +103,62 @@ describe('Battle visibility: clearing battles only affects the clearing player',
     // Player 2 still sees the battle
     const after2 = (await app.inject({ method: 'POST', url: '/api/get_player_game_data', payload: { currentPlayer: 2 } })).json().battles as unknown[];
     expect(after2.length).toBeGreaterThan(0);
+  });
+});
+
+describe('AI-vs-AI battle visibility', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedAiVsAiBattle();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('P1 (current player) receives only observed battle entries, no raw duplicates', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    const battles = body.battles as unknown[];
+
+    // P2 vs P3 battle should appear exactly once for P1 (as observed)
+    const aiVsAi = battles.filter((b: any) =>
+      b.attackerOwnerId !== 1 && b.defenderOwnerId !== 1
+    );
+    expect(aiVsAi.length).toBe(1);
+
+    // The single entry should be the observed variant with a valid dbRowId
+    const entry = aiVsAi[0] as any;
+    expect(entry.observed).toBe(true);
+    expect(entry.dbRowId).toBeDefined();
+    expect(typeof entry.dbRowId).toBe('number');
+    expect(entry.dbRowId).toBeGreaterThan(0);
+
+    // No raw (non-observed) AI-vs-AI entries should leak through
+    const rawEntries = battles.filter((b: any) =>
+      b.attackerOwnerId !== 1 && b.defenderOwnerId !== 1 && !b.observed
+    );
+    expect(rawEntries.length).toBe(0);
+  });
+
+  it('observed battle persists in DB and is returned by get_player_game_data', async () => {
+    const turnRes = await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    expect(turnRes.statusCode).toBe(200);
+    const turnBattles = turnRes.json().battles as unknown[];
+    expect(turnBattles.filter((b: any) => b.observed).length).toBe(1);
+
+    // Now fetch via get_player_game_data — should return the same battle
+    const dataRes = await app.inject({ method: 'POST', url: '/api/get_player_game_data', payload: { currentPlayer: 1 } });
+    expect(dataRes.statusCode).toBe(200);
+    const dataBattles = dataRes.json().battles as unknown[];
+    const aiVsAi = dataBattles.filter((b: any) =>
+      b.attackerOwnerId !== 1 && b.defenderOwnerId !== 1
+    );
+    expect(aiVsAi.length).toBe(1);
+    expect((aiVsAi[0] as any).dbRowId).toBeDefined();
   });
 });

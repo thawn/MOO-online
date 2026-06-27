@@ -172,7 +172,15 @@ export interface GroundBattleRoundLog {
 }
 
 /** DB row ID for client-side one-by-one clearing. Only set by server. */
-type DbRowIdExtension = { dbRowId?: number; /** Client-side read tracking. Not persisted. */ read?: boolean };
+type DbRowIdExtension = {
+  dbRowId?: number;
+  /** Client-side read tracking. Not persisted. */
+  read?: boolean;
+  /** Battle observed via detection (not directly participated in). */
+  observed?: boolean;
+  /** Partially observed (spotting range only) — show summary but not detail. */
+  partialObservation?: boolean;
+};
 
 /** Full ground combat result entry shown to the user after a turn. */
 export interface GroundBattleResult extends DbRowIdExtension {

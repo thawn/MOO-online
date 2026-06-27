@@ -1,16 +1,19 @@
 <script lang="ts">
-  import type { BattleReport } from '@mooo/shared';
+  import type { BattleReport, BattleResult, GroundBattleResult } from '@mooo/shared';
 
   let {
     battles,
     playerNames,
     onclose,
     onselect,
+    onpartialselect,
   }: {
     battles: BattleReport[];
     playerNames: Record<number, string>;
     onclose: () => void;
     onselect: (battle: BattleReport) => void;
+    /** Called for partial observation battles — should mark read but not open detail. */
+    onpartialselect: (battle: BattleReport) => void;
   } = $props();
 
   function handleKeydown(e: KeyboardEvent) {
@@ -25,31 +28,49 @@
     return playerNames[ownerId] ?? `Player ${ownerId}`;
   }
 
-  function getSummaryLabel(battle: BattleReport): string {
-    if ('battleType' in battle && battle.battleType === 'ground') {
-      return `Ground battle: ${getPlayerName(battle.attackerOwnerId)} vs ${getPlayerName(battle.defenderOwnerId)} at ${battle.planetName}`;
-    }
-    const atkName = getPlayerName(battle.attackerOwnerId);
-    const defName = getPlayerName(battle.defenderOwnerId);
-    const location = battle.interceptingPlayerId != null ? 'FTL Interception' : battle.starName;
-    return `${atkName} vs ${defName} at ${location}`;
-  }
-
-  function getWinnerLabel(battle: BattleReport): string {
-    if ('battleType' in battle && battle.battleType === 'ground') {
-      const winnerId = battle.attackerWon ? battle.attackerOwnerId : battle.defenderOwnerId;
-      return `${getPlayerName(winnerId)} wins`;
-    }
-    if (battle.winnerOwnerId == null) return 'Draw';
-    return `${getPlayerName(battle.winnerOwnerId)} wins`;
-  }
-
   function isGround(battle: BattleReport): boolean {
     return 'battleType' in battle && battle.battleType === 'ground';
   }
 
+  function isPartialObservation(battle: BattleReport): boolean {
+    return (battle as BattleResult).observed === true && (battle as BattleResult).partialObservation === true;
+  }
+
+  function getSummaryLabel(battle: BattleReport): string {
+    if (isGround(battle)) {
+      const gb = battle as GroundBattleResult;
+      return `Ground battle: ${getPlayerName(gb.attackerOwnerId)} vs ${getPlayerName(gb.defenderOwnerId)} at ${gb.planetName}`;
+    }
+    const sb = battle as BattleResult;
+    const atkName = getPlayerName(sb.attackerOwnerId);
+    const defName = getPlayerName(sb.defenderOwnerId);
+    const location = sb.interceptingPlayerId != null ? 'FTL Interception' : sb.starName;
+    return `${atkName} vs ${defName} at ${location}`;
+  }
+
+  function getWinnerLabel(battle: BattleReport): string {
+    if (isPartialObservation(battle)) return 'Details unavailable';
+    if (isGround(battle)) {
+      const gb = battle as GroundBattleResult;
+      const winnerId = gb.attackerWon ? gb.attackerOwnerId : gb.defenderOwnerId;
+      return `${getPlayerName(winnerId)} wins`;
+    }
+    const sb = battle as BattleResult;
+    if (sb.winnerOwnerId == null) return 'Draw';
+    return `${getPlayerName(sb.winnerOwnerId)} wins`;
+  }
+
   function getIcon(battle: BattleReport): string {
+    if (isPartialObservation(battle)) return '?';
     return isGround(battle) ? '⚓' : '⚔';
+  }
+
+  function handleEntryClick(battle: BattleReport) {
+    if (isPartialObservation(battle)) {
+      onpartialselect(battle);
+    } else {
+      onselect(battle);
+    }
   }
 </script>
 
@@ -74,16 +95,16 @@
       <div class="battle-list">
         {#each battles as battle, i (battle.dbRowId ?? i)}
           <div
-            class="battle-entry {battle.read ? 'read' : 'unread'}"
-            onclick={() => onselect(battle)}
-            onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); onselect(battle); } }}
+            class="battle-entry {battle.read ? 'read' : 'unread'} {isPartialObservation(battle) ? 'partial' : ''}"
+            onclick={() => handleEntryClick(battle)}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); handleEntryClick(battle); } }}
             role="button"
             tabindex="0"
           >
             <span class="icon">{getIcon(battle)}</span>
             <div class="entry-content">
               <div class="entry-summary">{getSummaryLabel(battle)}</div>
-              <div class="entry-winner">{getWinnerLabel(battle)}</div>
+              <div class="entry-winner {isPartialObservation(battle) ? 'partial-label' : ''}">{getWinnerLabel(battle)}</div>
             </div>
             {#if !battle.read}
               <span class="unread-dot"></span>
@@ -194,6 +215,17 @@
     opacity: 0.85;
   }
 
+  .battle-entry.partial {
+    border-color: #2a2a1e;
+    background: #13130d;
+    cursor: default;
+  }
+
+  .battle-entry.partial:hover {
+    border-color: #3a3a1e;
+    background: #1a1a0d;
+  }
+
   .icon {
     font-size: 1rem;
     flex-shrink: 0;
@@ -223,6 +255,11 @@
     font-size: 0.7rem;
     color: #6b7b8d;
     margin-top: 0.1rem;
+  }
+
+  .partial-label {
+    color: #8a7f3c;
+    font-style: italic;
   }
 
   .unread-dot {

@@ -233,3 +233,35 @@ export async function seedCombatScenario() {
 
   return { star1, star2, star3 };
 }
+
+/** 3 players with designs, P2 and P3 ships at same star (near P1's star for detection).
+ *  When P1 does next_turn, an AI-vs-AI battle occurs at star2 — within P1 detection range. */
+export async function seedAiVsAiBattle() {
+  await PlayersRepo.createPlayers(3);
+  await ShipDesignsRepo.copyDefaultsForPlayer(1);
+  await ShipDesignsRepo.copyDefaultsForPlayer(2);
+  await ShipDesignsRepo.copyDefaultsForPlayer(3);
+
+  // star1: P1's homeworld (P1's detection range covers star2)
+  // star2: P2 and P3 ships meet here — within 0.05 detection range of star1
+  const [star1, star2, star3] = await StarsRepo.insertMany([
+    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
+    { type: 'yellow', name: 'Alpha Centauri', x: 0.13, y: 0.1 },  // d=0.03 from star1, within detection
+    { type: 'yellow', name: 'Vega', x: 0.9, y: 0.9 },
+  ]);
+
+  await PlanetsRepo.insertMany([
+    { star_id: star1.id, name: 'Earth',    environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
+    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
+    { star_id: star3.id, name: 'Vega II',  environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 3, population: 2, industry: 50, troops: 0 },
+  ]);
+
+  const design2 = await ShipDesignsRepo.create('P2 Fighter', 'tiny', ['weapon_laser'], 2);
+  const design3 = await ShipDesignsRepo.create('P3 Fighter', 'tiny', ['weapon_laser'], 3);
+
+  // Both ships at star2 so they fight immediately when next_turn runs
+  await ShipsRepo.insert({ name: 'P2 Ship', owner_id: 2, design_id: design2.id, location_type: 'star', location_id: star2.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
+  await ShipsRepo.insert({ name: 'P3 Ship', owner_id: 3, design_id: design3.id, location_type: 'star', location_id: star2.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
+
+  return { star1, star2, star3 };
+}
