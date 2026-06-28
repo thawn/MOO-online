@@ -959,7 +959,7 @@ import {
         onclick={(e) => { e.stopPropagation(); if (!touchHandled) handleStarClick(star.id); }}
         oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onstarselect?.(star.id); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
-        onpointerdown={(e) => { if (e.button === 0) { if (e.pointerType === 'touch' && window.innerWidth <= 900) handleTouchTap(e, star.id); else startLongPress(star.id); } }}
+        onpointerdown={(e) => { if (e.button === 0) { if (e.pointerType === 'touch' && window.innerWidth <= 900) { e.preventDefault(); handleTouchTap(e, star.id); } else startLongPress(star.id); } }}
         onpointerup={(e) => { if (e.button === 0) { if (e.pointerType !== 'touch') cancelLongPress(); } }}
         onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); cancelSingleTap(); }}
         onmouseenter={() => { if (isDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
