@@ -739,27 +739,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   function dismissWasteModal(navigate: boolean) {
     wasteModalOpen = false;
-    const first = wasteWarnings[0];
     if (!navigate) {
       wasteHighlightCat = null;
       return;
     }
-    if (!first) return;
-    if (first.researchCategory) {
-      wasteHighlightCat = first.researchCategory;
-      researchOpen = true;
-      return;
-    }
-    if (first.starId !== undefined) {
-      handleSelectStar(first.starId);
-      if (first.planetId !== undefined) {
-        const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === first.planetId);
-        if (p) handleSelectPlanet(p);
-      }
-    }
+    if (!wasteWarnings[0]) return;
+    navigateToWarning(wasteWarnings[0]);
   }
 
-  /** Navigate to the warning's planet panel or research modal (for clicking on a warning item). */
+  /** Navigate to the warning's planet panel or research modal (for clicking on a warning item or "Review & Fix"). */
   function navigateToWarning(warning: WasteWarning) {
     if (warning.researchCategory) {
       wasteHighlightCat = warning.researchCategory;
@@ -767,6 +755,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       return;
     }
     if (warning.starId !== undefined) {
+      activeTab = 'sidebar';
       handleSelectStar(warning.starId);
       if (warning.planetId !== undefined) {
         const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === warning.planetId);
