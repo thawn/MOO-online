@@ -37,19 +37,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends shared-mime-inf
 
 WORKDIR /app
 
-# Copy compiled outputs
+# ---------- Layer 1: static assets & client build (changes least often) ----------
+
+# Client build output served as static files at /
+COPY --from=build /build/packages/client/dist ./public
+
+# Galaxy map needed by the server-side galaxy generator at runtime
+COPY --from=build /build/assets/images/galaxy_maps ./assets/images/galaxy_maps
+
+# ---------- Layer 2: node_modules (changes only on dependency updates) ----------
+COPY --from=build /build/node_modules ./node_modules
+
+# ---------- Layer 3: compiled code & config (changes every build) ----------
 COPY --from=build /build/packages/shared/dist ./packages/shared/dist
 COPY --from=build /build/packages/ai/dist ./packages/ai/dist
 COPY --from=build /build/packages/server/dist ./packages/server/dist
 COPY --from=build /build/packages/server/db/schema.sql ./packages/server/db/schema.sql
 
-# Copy client build as static assets
-COPY --from=build /build/packages/client/dist ./public
-
-# Copy node_modules (includes compiled native .node binaries)
-COPY --from=build /build/node_modules ./node_modules
-
-# Copy workspace manifests (dependency resolution at runtime)
+# Workspace manifests for runtime dependency resolution
 COPY --from=build /build/package.json ./package.json
 COPY --from=build /build/packages/shared/package.json ./packages/shared/package.json
 COPY --from=build /build/packages/ai/package.json ./packages/ai/package.json

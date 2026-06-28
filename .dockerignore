@@ -13,3 +13,6 @@ test-results/
 docs/_build/
 docs/_api/
 docs/.venv/
+assets/images/material/
+assets/images/other/
+**/.DS_Store
