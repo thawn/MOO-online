@@ -57,6 +57,11 @@ import { storeResearchRoute }        from '../routes/storeResearch.js';
 import { landTroopsRoute }           from '../routes/landTroops.js';
 import { buildTradeGoodsRoute } from '../routes/buildTradeGoods.js';
 import { allocateCreditsRoute }      from '../routes/allocateCredits.js';
+import { scrapShipRoute }             from '../routes/scrapShip.js';
+import { interceptRoute }             from '../routes/intercept.js';
+import { exportGameRoute }            from '../routes/exportGame.js';
+import { repeatQueueItemRoute }       from '../routes/repeatQueueItem.js';
+import { deleteShipDesignRoute }      from '../routes/deleteShipDesign.js';
 import { applyAiAction }             from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -97,6 +102,11 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(landTroopsRoute);
   await app.register(buildTradeGoodsRoute);
   await app.register(allocateCreditsRoute);
+  await app.register(scrapShipRoute);
+  await app.register(interceptRoute);
+  await app.register(exportGameRoute);
+  await app.register(repeatQueueItemRoute);
+  await app.register(deleteShipDesignRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }
