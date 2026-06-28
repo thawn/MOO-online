@@ -1019,11 +1019,8 @@
         handleCancelDispatched={handleCancelDispatched}
         handleShipPointerDown={(e: PointerEvent) => handleShipPointerDown(e, ship.id)}
       />
-             {/each}
-            {#if starBuildQueue.length > 1}
-              <div class="queue-end-zone queue-drag-target" data-drag-id="end" class:drag-over={dragOverItemId === 'end'}></div>
-             {/if}
-             </div>
+              {/each}
+           </div>
     {#if orbitingShipsByPlanet.length > 0}
       <div class="transit-section">
         <span class="transit-label" style="color: var(--text-accent);">Orbiting</span>
@@ -1386,9 +1383,12 @@
                    title="Remove from queue"
                    aria-label="Remove from build queue"
                  >×</button>
-               </div>
-            {/each}
-          </div>
+                </div>
+             {/each}
+             {#if starBuildQueue.length > 1}
+               <div class="queue-end-zone queue-drag-target" data-drag-id="end" class:drag-over={dragOverItemId === 'end'}></div>
+             {/if}
+           </div>
         {:else}
           <p class="queue-empty">No items queued.</p>
         {/if}

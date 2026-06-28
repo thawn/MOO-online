@@ -205,4 +205,50 @@ test.describe('UI: ship production section', () => {
     // C dragged onto A (drag-up): C takes A's slot → C, A, B
     expect(queueAfter.map((i) => i.id)).toEqual([idC, idA, idB]);
   });
+
+  test('drag-to-end reorder moves item to the end of the queue', async ({ page, request }) => {
+    const starId = await openShipPanel(page, request);
+
+    // Queue three ships
+    for (let i = 0; i < 3; i++) {
+      await page.selectOption('#build-design-select', { index: 0 });
+      await page.locator('.build-btn').click();
+      await expect(page.locator('.queue-item').nth(i)).toBeVisible({ timeout: 10_000 });
+    }
+
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json() as Record<string, any>;
+    const queueBefore = state.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
+    expect(queueBefore).toHaveLength(3);
+    const [idA, idB, idC] = queueBefore.map((i) => i.id);
+
+    // Drag first item (A) to the end zone below the last item
+    const firstItem = page.locator('.queue-item').nth(0);
+    const lastItem = page.locator('.queue-item').nth(2);
+    await lastItem.scrollIntoViewIfNeeded();
+    const firstHandle = await firstItem.locator('.queue-drag-handle').boundingBox();
+    const lastBox = await lastItem.boundingBox();
+    if (!firstHandle || !lastBox) throw new Error('Queue items not found');
+
+    const startX = firstHandle.x + firstHandle.width / 2;
+    const startY = firstHandle.y + firstHandle.height / 2;
+    // Target a point below the last queue item (where the end zone should be)
+    const endX = lastBox.x + lastBox.width / 2;
+    const endY = lastBox.y + lastBox.height + 8;
+
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 5 });
+    await page.mouse.up();
+
+    // Wait for the UI to update
+    await page.waitForTimeout(1_000);
+
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateAfter = await gsAfter.json() as Record<string, any>;
+    const queueAfter = stateAfter.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
+    expect(queueAfter).toHaveLength(3);
+    // A dragged to end: B, C, A
+    expect(queueAfter.map((i) => i.id)).toEqual([idB, idC, idA]);
+  });
 });
