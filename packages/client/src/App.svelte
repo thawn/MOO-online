@@ -503,6 +503,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     */
     function handleMoveStart(ship: Ship) {
       movingShipId = ship.id;
+      activeTab = 'map'; // Switch to galaxy map so the user can pick a destination (mobile)
       shipPickerMenu = null; // Close the picker
     }
 
