@@ -1,9 +1,8 @@
 # ------------------------------------------------------------
-# Stage 1 — Build the full workspace
+# Stage 1 — Install dependencies (cached unless package-lock.json changes)
 # ------------------------------------------------------------
-FROM docker.io/library/node:24-bookworm AS build
+FROM docker.io/library/node:24-bookworm AS deps
 
-# Build tools needed for native modules (better-sqlite3, sharp)
 RUN apt-get update && apt-get install -y --no-install-recommends python3 g++ make && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
@@ -16,6 +15,14 @@ COPY packages/client/package.json ./packages/client/
 
 RUN npm ci
 
+# ------------------------------------------------------------
+# Stage 2 — Compile source (rebuilt on every code change)
+# ------------------------------------------------------------
+FROM docker.io/library/node:24-bookworm AS build
+
+WORKDIR /build
+
+COPY --from=deps /build/node_modules ./node_modules
 COPY . .
 
 # codegen + compile shared → ai → server + client
@@ -26,7 +33,7 @@ RUN npm run build -w packages/server
 RUN npm run build -w packages/client
 
 # ------------------------------------------------------------
-# Stage 2 — Runtime
+# Stage 3 — Runtime
 # ------------------------------------------------------------
 FROM docker.io/library/node:24-bookworm-slim
 
@@ -46,7 +53,7 @@ COPY --from=build /build/packages/client/dist ./public
 COPY --from=build /build/assets/images/galaxy_maps ./assets/images/galaxy_maps
 
 # ---------- Layer 2: node_modules (changes only on dependency updates) ----------
-COPY --from=build /build/node_modules ./node_modules
+COPY --from=deps /build/node_modules ./node_modules
 
 # ---------- Layer 3: compiled code & config (changes every build) ----------
 COPY --from=build /build/packages/shared/dist ./packages/shared/dist
