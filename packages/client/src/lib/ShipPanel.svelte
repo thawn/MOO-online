@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent, Fleet } from '@mooo/shared';
-  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import { designHasFTL, designHasTroopPods, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack, computePpBreakdown, computeFleetTroops, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
@@ -83,10 +83,18 @@
   })());
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const starPlanetIds = $derived(new Set(starPlanets.map((p) => p.id)));
-  const shipsAtStar = $derived(ships.filter((s) =>
-    (s.location_type === 'star' && s.location_id === starId)
-    || (s.location_type === 'planet' && starPlanetIds.has(s.location_id)),
+  /** Ships at the star itself (not orbiting any planet). */
+  const shipsAtStarLevel = $derived(ships.filter((s) =>
+    s.location_type === 'star' && s.location_id === starId,
   ));
+
+  /** Ships orbiting planets in this star system (location_type === 'planet'). */
+  const shipsOrbitingPlanets = $derived(ships.filter((s) =>
+    s.location_type === 'planet' && starPlanetIds.has(s.location_id),
+  ));
+
+  /** All ships at the star system (star-level + orbiting). Used for fleet ops and production visibility. */
+  const shipsAtStar = $derived(shipsAtStarLevel.concat(shipsOrbitingPlanets));
 
   /** Ships currently in transit whose origin is this star. */
   const shipsInTransit = $derived(ships.filter((s) =>
@@ -534,13 +542,13 @@
     }
   }
 
-  /** Ships at star grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
-  const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStar, fleets));
+  /** Ships at star-level grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
+  const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStarLevel, fleets));
 
   /** True when there are 2+ FTL ships at this star that are not all already in a single fleet. */
   const canMergeAllAtStar = $derived(
     (() => {
-      const ftlShips = shipsAtStar.filter((s) => canMove(s));
+      const ftlShips = shipsAtStarLevel.filter((s) => canMove(s));
       if (ftlShips.length < 2) return false;
       const grouped = groupShipsByFleet(ftlShips, fleets);
       return grouped.fleets.length > 1 ||
@@ -550,7 +558,38 @@
   );
 
   /** True when there are 2+ FTL-capable ships at this star. */
-  const canMoveAllAtStar = $derived(shipsAtStar.filter((s) => canMove(s)).length >= 2);
+  const canMoveAllAtStar = $derived(shipsAtStarLevel.filter((s) => canMove(s)).length >= 2);
+
+  const planetsByIdMap = $derived(new Map(starPlanets.map((p) => [p.id, p])));
+
+  /** Orbiting ships grouped by planet, only those at enemy planets with troop pods. */
+  const orbitingShipsByPlanet = $derived(
+    (() => {
+      const result: { planet: PlanetWithStats; ships: Ship[] }[] = [];
+      const seen = new Set<number>();
+      for (const s of shipsOrbitingPlanets) {
+        const planet = planetsByIdMap.get(s.location_id);
+        if (!planet) continue;
+        if (planet.owner_id == null || planet.owner_id === currentPlayer) continue;
+        const design = designsById.get(s.design_id);
+        if (!design || !designHasTroopPods(design)) continue;
+        if (seen.has(planet.id)) continue;
+        seen.add(planet.id);
+        const existing = result.find((g) => g.planet.id === planet.id);
+        if (existing) {
+          existing.ships.push(s);
+        } else {
+          result.push({ planet, ships: [s] });
+        }
+      }
+      return result;
+    })()
+  );
+
+  /** All orbiting troop pod ships for enemy planets (flat list). */
+  const orbitingEnemyShips = $derived(
+    orbitingShipsByPlanet.flatMap((g) => g.ships)
+  );
 
   let expandedFleetIds = $state(new Set<number>());
 
@@ -627,7 +666,7 @@
     loading = true;
     error = '';
     try {
-      const ftlShipIds = shipsAtStar.filter((s) => canMove(s)).map((s) => s.id);
+      const ftlShipIds = shipsAtStarLevel.filter((s) => canMove(s)).map((s) => s.id);
       await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
       await gameStore.load(currentPlayer);
     } catch (e) {
@@ -639,14 +678,14 @@
 
   /** Merge all FTL ships at this star into one fleet and enter move mode. */
   async function handleMoveAllAtStar() {
-    const ftlShipIds = shipsAtStar.filter((s) => canMove(s)).map((s) => s.id);
+    const ftlShipIds = shipsAtStarLevel.filter((s) => canMove(s)).map((s) => s.id);
     if (ftlShipIds.length < 2) return;
     loading = true;
     error = '';
     try {
       await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
       await gameStore.load(currentPlayer);
-      const firstShip = shipsAtStar.filter((s) => canMove(s))[0];
+      const firstShip = shipsAtStarLevel.filter((s) => canMove(s))[0];
       if (firstShip) onmovestart?.(firstShip);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -830,7 +869,7 @@
 
 </script>
 
-{#if shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection}
+{#if shipsAtStar.length > 0 || orbitingShipsByPlanet.length > 0 || shipsInTransit.length > 0 || hasProductionSection}
   <div class="ship-panel">
     <h3 class="section-title">Ship Designs</h3>
     {#if error}
@@ -983,8 +1022,44 @@
              {/each}
             {#if starBuildQueue.length > 1}
               <div class="queue-end-zone queue-drag-target" data-drag-id="end" class:drag-over={dragOverItemId === 'end'}></div>
-            {/if}
+             {/if}
+             </div>
+    {#if orbitingShipsByPlanet.length > 0}
+      <div class="transit-section">
+        <span class="transit-label" style="color: var(--text-accent);">Orbiting</span>
+        {#each orbitingShipsByPlanet as group (group.planet.id)}
+          {@const totalHp = group.ships.reduce((sum, s) => sum + s.hp, 0)}
+          {@const totalMaxHp = group.ships.reduce((sum, s) => sum + s.max_hp, 0)}
+          {@const troopCount = computeFleetTroops(group.ships, shipComponents)}
+          <div class="fleet-group fleet-group-orbiting">
+            <div class="fleet-header fleet-header-orbiting">
+              <span class="orbiting-planet" title="Target planet">⊕ {group.planet.name}</span>
+              <span class="fleet-meta">
+                {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp} · {troopCount} pod{(troopCount !== 1 ? 's' : '')}
+              </span>
+              <span class="orbiting-note">invade next turn</span>
             </div>
+            {#each group.ships as ship (ship.id)}
+              <ShipRow
+                {ship}
+                design={designsById.get(ship.design_id)}
+                currentPlayerId={$currentPlayerId}
+                {canMove}
+                isStranded={false}
+                {movingShipId}
+                {selectedShipId}
+                isFleetMember={true}
+                shipDraggedId={null}
+                shipDragOverId={null}
+                handleMoveStart={onmovestart ?? (() => {})}
+                handleMoveCancel={onmovecancel ?? (() => {})}
+                handleCancelDispatched={handleCancelDispatched}
+              />
+            {/each}
+          </div>
+        {/each}
+      </div>
+    {/if}
     {#if shipsInTransit.length > 0}
        {@const transitByFleet = groupShipsByFleet(shipsInTransit, fleets)}
        <div class="transit-section">
@@ -1934,5 +2009,29 @@
   .queue-delete-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .fleet-group-orbiting {
+    opacity: 0.85;
+  }
+
+  .fleet-header-orbiting {
+    background: #2a1a1a;
+    border-left-color: #da3633;
+  }
+
+  .orbiting-planet {
+    font-family: monospace;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    font-weight: 600;
+    color: #f0883e;
+  }
+
+  .orbiting-note {
+    font-size: 0.68rem;
+    font-style: italic;
+    color: #da3633;
+    white-space: nowrap;
   }
 </style>
