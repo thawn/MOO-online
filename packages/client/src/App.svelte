@@ -2506,9 +2506,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     .sidebar {
       border-left: none;
       border-top: 1px solid #30363d;
-      height: 100%;
-      padding-bottom: 48px;
-      box-sizing: border-box;
+      height: calc(100% - 40px);
+      margin-bottom: 0;
     }
 
     .settings-grid {
