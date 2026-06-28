@@ -1,4 +1,4 @@
-import { test, expect, viteBaseUrl } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, apiBaseUrl } from './fixtures/api.js';
 import { seedTestGalaxy, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
@@ -111,7 +111,7 @@ test.describe('Mobile: move action tab switching', () => {
     await expect(page.locator('.error-banner')).toBeHidden();
 
     // Ship should now be in transit
-    const gsAfter = await request.post('http://127.0.0.1:4000/api/get_player_game_data', {
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const gsBody = await gsAfter.json();
