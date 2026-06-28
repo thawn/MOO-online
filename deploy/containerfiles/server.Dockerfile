@@ -30,12 +30,9 @@ COPY packages/ai/package.json ./packages/ai/
 COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
 
-# --omit=dev skips devDependencies; sharp only installs for the target platform
+# --omit=dev installs only production dependencies; remove unused sharp musl variants
 RUN npm ci --omit=dev && \
     rm -rf \
-        node_modules/@sveltejs node_modules/@types \
-        node_modules/magic-string node_modules/axobject-query \
-        node_modules/obliterator node_modules/undici-types \
         node_modules/@img/sharp-linuxmusl-* \
         node_modules/@img/sharp-libvips-linuxmusl-*
 
