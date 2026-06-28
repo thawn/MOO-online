@@ -20,15 +20,11 @@
     handleMoveCancel,
     handleCancelDispatched,
     handleLeaveFleet,
-    handleShipDragStart,
-    handleShipDragOver,
-    handleShipDragLeave,
-    handleShipDrop,
-    handleShipDragEnd,
+    handleShipPointerDown,
   }: {
     ship: Ship;
     design: ShipDesign | undefined;
-    ownerId: number | null;
+    currentPlayerId: number | null;
     canMove: (ship: Ship) => boolean;
     isStranded?: boolean;
     atOpponentStar?: boolean;
@@ -42,11 +38,7 @@
     handleMoveCancel: () => void;
     handleCancelDispatched: (ship: Ship) => void;
     handleLeaveFleet?: (ship: Ship) => void;
-    handleShipDragStart?: (shipId: number) => void;
-    handleShipDragOver?: (e: DragEvent) => void;
-    handleShipDragLeave?: () => void;
-    handleShipDrop?: () => void;
-    handleShipDragEnd?: () => void;
+    handleShipPointerDown?: (e: PointerEvent) => void;
   } = $props();
 
   const isMoving = $derived(movingShipId === ship.id);
@@ -61,14 +53,12 @@
   class:selected={selectedShipId === ship.id}
   class:dragging={shipDraggedId === ship.id}
   class:drag-over={!isFleetMember && shipDragOverId === ship.id}
-  draggable={isDraggable}
+  data-drag-id={ship.id}
   role="listitem"
-  ondragstart={isDraggable ? () => handleShipDragStart?.(ship.id) : undefined}
-  ondragover={isDraggable ? (e: DragEvent) => handleShipDragOver?.(e) : undefined}
-  ondragleave={isDraggable ? () => handleShipDragLeave?.() : undefined}
-  ondrop={isDraggable ? () => handleShipDrop?.() : undefined}
-  ondragend={isDraggable ? () => handleShipDragEnd?.() : undefined}
 >
+  {#if isDraggable && handleShipPointerDown}
+    <span class="ship-drag-handle" title="Drag to combine fleet" onpointerdown={(e) => handleShipPointerDown!(e)}>⠿</span>
+  {/if}
   <div class="ship-info">
     <span class="ship-name">
       {#if isOwner}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
@@ -124,6 +114,16 @@
     padding: 0.3rem 0;
     border-top: 1px solid #21262d;
     font-size: 0.8rem;
+  }
+
+  .ship-drag-handle {
+    color: #6e7681;
+    font-size: 0.8rem;
+    cursor: grab;
+    flex-shrink: 0;
+    line-height: 1;
+    user-select: none;
+    touch-action: none;
   }
 
   .ship-row.moving {

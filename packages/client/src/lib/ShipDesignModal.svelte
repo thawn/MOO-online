@@ -11,6 +11,7 @@
     researchedTechIds,
     onClose = (() => {}) as () => void,
     onDesignSaved = (() => {}) as () => void,
+    onBack = null,
   }: {
     currentPlayer: number;
     shipDesigns: ShipDesign[];
@@ -19,6 +20,7 @@
     researchedTechIds: number[];
     onClose: () => void;
     onDesignSaved: () => void;
+    onBack: (() => void) | null;
   } = $props();
 
   let name = $state('');
@@ -187,7 +189,11 @@
   <div class="modal" role="dialog" aria-modal="true" aria-label="Ship Design" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
     <div class="modal-header">
       <h2>Ship Design</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+      {#if onBack}
+        <button class="secondary back-btn" onclick={onBack}>← Back</button>
+      {:else}
+        <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+      {/if}
     </div>
 
     <div class="modal-body">
@@ -378,6 +384,21 @@
 
   .close-btn:hover {
     color: #e6edf3;
+  }
+
+  .back-btn {
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.85rem;
+    padding: 0.35rem 0.8rem;
+  }
+
+  .back-btn:hover {
+    background: #30363d;
   }
 
   .modal-body {

@@ -226,6 +226,7 @@
     background: #30363d;
     border-radius: 2px;
     outline: none;
+    touch-action: pan-down pan-up;
   }
 
   .seek-slider::-webkit-slider-thumb {

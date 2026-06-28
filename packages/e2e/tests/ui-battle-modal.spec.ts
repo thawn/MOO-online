@@ -77,12 +77,21 @@ test.describe('UI: Battle results', () => {
     await page.waitForTimeout(200);
   }
 
+  /** Close any auto-opened battle modal(s) after page load. */
+  async function closeAutoOpenedBattleModal(page: Page) {
+    await page.evaluate(() => {
+      (window as any).__closeBattleModalForTest?.();
+    });
+    await page.waitForTimeout(300);
+  }
+
   test('Battles button always visible with count badge when battles exist', async ({ page, request }) => {
     const turnData = await prepareBattle(request);
     expect((turnData as any).battles.length).toBeGreaterThan(0);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
+    await closeAutoOpenedBattleModal(page);
 
     // Battles button should always be visible
     await expect(page.locator('.battles-btn')).toBeVisible({ timeout: 5_000 });
@@ -93,14 +102,25 @@ test.describe('UI: Battle results', () => {
     expect(parseInt(countText ?? '0')).toBeGreaterThan(0);
   });
 
+  test('Battle modal auto-opens on page load after turn with unread battle', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForTimeout(500);
+
+    // Battle modal should auto-open for unread player battles
+    const listVisible = await page.getByRole('heading', { name: 'Battle Reports' }).isVisible().catch(() => false);
+    const detailVisible = await page.getByRole('heading', { name: 'Battle Report', exact: true }).isVisible().catch(() => false);
+    expect(listVisible || detailVisible).toBe(true);
+  });
+
   test('Single battle opens detail directly on button click', async ({ page, request }) => {
     await prepareBattle(request);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-
-    // Should NOT auto-open modal anymore
-    await expect(page.locator('.modal-backdrop')).not.toBeVisible();
+    await closeAutoOpenedBattleModal(page);
 
     // With filtered battles there's typically 1 — click opens detail directly
     await page.locator('.battles-btn').click();
@@ -122,13 +142,16 @@ test.describe('UI: Battle results', () => {
     const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
 
     if (battleCount <= 1) {
-      // With 1 battle the button opens detail directly — verify that worked
+      // With 1 battle, auto-open already opened the detail modal — just close it
+      await closeAutoOpenedBattleModal(page);
+      // Now click battles button to reopen detail
       await page.locator('.battles-btn').click();
       await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
       return;
     }
 
     // Open battles list (multiple battles)
+    await closeAutoOpenedBattleModal(page);
     await page.locator('.battles-btn').click();
     await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
 
@@ -160,6 +183,9 @@ test.describe('UI: Battle results', () => {
     const battlesBefore = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
     expect(battlesBefore).toBeGreaterThan(0);
 
+    // Close auto-opened battle modal before ending turn
+    await closeAutoOpenedBattleModal(page);
+
     // End turn
     await page.getByRole('button', { name: 'End Turn' }).click();
     await waitForReady(page);
@@ -181,6 +207,10 @@ test.describe('UI: Battle results', () => {
     // With 1 battle, the detail modal opens and auto-closes after close if all read.
     // We need to test read entries in the list, so reopen list manually after reading.
     if (battleCount <= 1) {
+      // Auto-opened battle detail is already open — just close it
+      await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click();
+      await page.waitForTimeout(300);
+      // Reopen via battles button
       await page.locator('.battles-btn').click();
       await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
       // Close detail — battle is now read, list closes too (auto-close), so reopen manually
@@ -196,6 +226,7 @@ test.describe('UI: Battle results', () => {
     }
 
     // Multiple battles: open list, click entry, verify read state persists
+    await closeAutoOpenedBattleModal(page);
     await page.locator('.battles-btn').click();
     await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
 
@@ -230,8 +261,11 @@ test.describe('UI: Battle results', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // Badge should be visible
+    // Badge should be visible (even behind auto-opened modal)
     await expect(page.locator('.battle-count')).toBeVisible({ timeout: 5_000 });
+
+    // Close auto-opened modal before interacting
+    await closeAutoOpenedBattleModal(page);
 
     // Read all battles: keep clicking Battles button (opens detail for single battle, or list for multiple)
     // After reading, the badge should disappear. Loop until badge is gone or we've tried enough times.
@@ -269,7 +303,10 @@ test.describe('UI: Battle results', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
+    await page.waitForTimeout(500);
 
+    // Auto-closed, now click battles button to reopen
+    await closeAutoOpenedBattleModal(page);
     await page.locator('.battles-btn').click();
     await page.waitForTimeout(500);
 
@@ -299,8 +336,7 @@ test.describe('UI: Battle results', () => {
     expect(battleCount).toBeGreaterThan(0);
 
     if (battleCount === 1) {
-      // Single battle — click opens detail directly. Close it, both modals should be closed.
-      await page.locator('.battles-btn').click();
+      // Single battle — auto-opened detail is already open. Close it, both modals should be closed.
       await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
       await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click();
       await page.waitForTimeout(500);
@@ -309,8 +345,9 @@ test.describe('UI: Battle results', () => {
       return;
     }
 
-    // Multiple battles — open list, read them one by one.
+    // Multiple battles — close auto-opened, open list, read them one by one.
     // When closing the last unread battle's detail, the list should also close.
+    await closeAutoOpenedBattleModal(page);
     for (let i = 0; i < battleCount; i++) {
       // If list is closed from a previous iteration, reopen it
       const listVisible = await page.getByRole('dialog', { name: 'Battle Reports' }).isVisible().catch(() => false);
@@ -346,6 +383,8 @@ test.describe('UI: Battle results', () => {
 
     // Read all battles by clicking
     const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
+    // Close auto-opened battle modal first
+    await closeAutoOpenedBattleModal(page);
     for (let i = 0; i < battleCount; i++) {
       await page.locator('.battles-btn').click();
       await page.waitForTimeout(300);
@@ -389,14 +428,14 @@ test.describe('UI: Battle results', () => {
 
     const battleCount = await page.evaluate(() => (window as any).__getDebugState().battlesCount);
     if (battleCount <= 1) {
-      // With 1 battle, nav buttons shouldn't show — use Acknowledge button instead
-      await page.locator('.battles-btn').click();
+      // With 1 battle, auto-open already shows detail — just verify Acknowledge button
       await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
       await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
       return;
     }
 
     // Open list, click first entry
+    await closeAutoOpenedBattleModal(page);
     await page.locator('.battles-btn').click();
     await expect(page.getByRole('heading', { name: 'Battle Reports' })).toBeVisible({ timeout: 5_000 });
     await page.locator('.battle-entry').first().click();
@@ -545,5 +584,43 @@ test.describe('UI: Battle results', () => {
     // Next should be disabled on last battle
     const nextBtn = page.getByRole('button', { name: 'Next battle (→)' });
     await expect(nextBtn).toBeDisabled();
+  });
+
+  test('Research modal opens after closing battle modal when tech completed same turn', async ({ page, request }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForTimeout(500);
+
+    // Battle modal should auto-open
+    const listVisible = await page.getByRole('heading', { name: 'Battle Reports' }).isVisible().catch(() => false);
+    const detailVisible = await page.getByRole('heading', { name: 'Battle Report', exact: true }).isVisible().catch(() => false);
+    expect(listVisible || detailVisible).toBe(true);
+
+    // Inject a completed tech to simulate toasts (same turn as battle)
+    await page.evaluate(() => {
+      (window as any).__injectCompletedTechs([{ name: 'Test Tech', lucky: false }]);
+    });
+    await page.waitForTimeout(300);
+
+    // Close the battle modal(s)
+    const wasDetailOpen = await page.getByRole('heading', { name: 'Battle Report', exact: true }).isVisible().catch(() => false);
+    if (wasDetailOpen) {
+      await page.getByRole('button', { name: 'Acknowledge' }).click();
+    } else {
+      await page.getByRole('dialog', { name: 'Battle Reports' }).getByRole('button', { name: 'Close' }).click();
+    }
+    await page.waitForTimeout(500);
+
+    // Close list if still open
+    const listStillOpen = await page.getByRole('dialog', { name: 'Battle Reports' }).isVisible().catch(() => false);
+    if (listStillOpen) {
+      await page.getByRole('dialog', { name: 'Battle Reports' }).getByRole('button', { name: 'Close' }).click();
+      await page.waitForTimeout(300);
+    }
+
+    // Research modal should now be open
+    await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 5_000 });
   });
 });

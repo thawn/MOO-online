@@ -20,6 +20,14 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.describe('Opponent battle observation', () => {
+  /** Close any auto-opened battle modal(s) after page load. */
+  async function closeAutoOpenedBattleModal(page: import('@playwright/test').Page) {
+    await page.evaluate(() => {
+      (window as any).__closeBattleModalForTest?.();
+    });
+    await page.waitForTimeout(300);
+  }
+
   /**
    * Helper: move P2 Destroyer to a target star, then also move another P2
    * ship to the same star so combat can occur when an enemy ship is also there.
@@ -137,6 +145,9 @@ test.describe('Opponent battle observation', () => {
     // Unread count > 0
     await expect(page.locator('.battle-count')).toBeVisible();
 
+    // Close auto-opened battle modal
+    await closeAutoOpenedBattleModal(page);
+
     // Open battle and close it
     await page.locator('.battles-btn').click();
     await page.waitForTimeout(300);
@@ -202,7 +213,8 @@ test.describe('Opponent battle observation', () => {
     });
     await page.waitForTimeout(200);
 
-    // Open battles list
+    // Close auto-opened battle modal, then open battles list
+    await closeAutoOpenedBattleModal(page);
     await page.locator('.battles-btn').click();
     await page.waitForTimeout(300);
 

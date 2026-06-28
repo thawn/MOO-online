@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player } from '@mooo/shared';
+  import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, ShipDesign } from '@mooo/shared';
   import { computeShipUpkeep } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
+  import ShipDesignModal from './ShipDesignModal.svelte';
 
   let {
     ships,
@@ -11,9 +12,12 @@
     player = null,
     hullSizes = [],
     shipComponents = [],
+    shipDesigns = [],
+    researchedTechIds = [],
     currentPlayer,
     onClose = (() => {}) as () => void,
     onScrap = (() => {}) as () => void,
+    onDesignSaved = (() => {}) as () => void,
     onselectstar = (() => {}) as (starId: number) => void,
   }: {
     ships: Ship[];
@@ -22,14 +26,18 @@
     player?: Player | null;
     hullSizes?: ShipHullSize[];
     shipComponents?: ShipComponent[];
+    shipDesigns: ShipDesign[];
+    researchedTechIds: number[];
     currentPlayer: number;
     onClose: () => void;
     onScrap: () => void;
+    onDesignSaved: () => void;
     onselectstar: (starId: number) => void;
   } = $props();
 
   let error = $state('');
   let scrappingId = $state<number | null>(null);
+  let showingDesigns = $state(false);
 
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const planetsById = $derived(new Map(planets.map((p) => [p.id, p])))!;
@@ -93,76 +101,92 @@
   const sortedShips = $derived(ships.filter((s) => s.owner_id === currentPlayer));
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="modal"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Ships"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}
-  >
-    <div class="modal-header">
-      <h2>Ships ({sortedShips.length})</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
-    </div>
+{#if showingDesigns}
+  <ShipDesignModal
+    currentPlayer={currentPlayer}
+    shipDesigns={shipDesigns}
+    hullSizes={hullSizes}
+    allShipComponents={shipComponents}
+    researchedTechIds={researchedTechIds}
+    onClose={onClose}
+    onDesignSaved={onDesignSaved}
+    onBack={() => showingDesigns = false}
+  />
+{:else}
+  <div class="modal-backdrop" role="presentation" onclick={onClose}>
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Ships"
+      tabindex="-1"
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}
+    >
+      <div class="modal-header">
+        <h2>Ships ({sortedShips.length})</h2>
+        <div class="header-actions">
+          <button class="designs-btn" onclick={() => showingDesigns = true}>Ship Designs</button>
+          <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+        </div>
+      </div>
 
-    {#if error}
-      <div class="error-message">{error}</div>
-    {/if}
+      {#if error}
+        <div class="error-message">{error}</div>
+      {/if}
 
-    <div class="credits-summary">
-      <span class="credits-label">Credits:</span>
-      <span class="credits-value">{(player?.credits ?? 0).toFixed(1)}</span>
-      <span class="upkeep-label">Upkeep/turn:</span>
-      <span class="upkeep-value">{totalUpkeep.toFixed(1)}</span>
-      <span class="net-label">Net:</span>
-      <span class="net-value {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}">{netCredits.toFixed(1)}</span>
-    </div>
+      <div class="credits-summary">
+        <span class="credits-label">Credits:</span>
+        <span class="credits-value">{(player?.credits ?? 0).toFixed(1)}</span>
+        <span class="upkeep-label">Upkeep/turn:</span>
+        <span class="upkeep-value">{totalUpkeep.toFixed(1)}</span>
+        <span class="net-label">Net:</span>
+        <span class="net-value {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}">{netCredits.toFixed(1)}</span>
+      </div>
 
-    {#if sortedShips.length === 0}
-      <div class="empty-message">No ships in the fleet.</div>
-    {:else}
-      <table class="ships-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Design</th>
-            <th>HP</th>
-            <th>Location</th>
-            <th>Upkeep</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each sortedShips as ship (ship.id)}
-            <tr class="ship-row">
-              <td>{ship.name}</td>
-              <td class="design-cell">
-                <span class="hull-tag {ship.design?.hull_size}">{ship.design?.hull_size ?? '?'}</span>
-              </td>
-              <td class="hp-cell">
-                <span class="hp-text {ship.hp < ship.max_hp ? 'damaged' : ''}">{ship.hp}/{ship.max_hp}</span>
-              </td>
-              <td class="location-cell">{#if getShipStarId(ship) != null}<button type="button" class="location-link" onclick={() => { const sid = getShipStarId(ship); if (sid) { onselectstar(sid); onClose(); } }}>{getShipLocation(ship)}</button>{:else}{getShipLocation(ship)}{/if}</td>
-              <td class="upkeep-cell">{getShipUpkeep(ship).toFixed(1)}</td>
-              <td>
-                <button
-                  class="scrap-btn"
-                  onclick={() => handleScrap(ship.id)}
-                  disabled={scrappingId === ship.id}
-                >
-                  {scrappingId === ship.id ? '...' : 'Scrap'}
-                </button>
-              </td>
+      {#if sortedShips.length === 0}
+        <div class="empty-message">No ships in the fleet.</div>
+      {:else}
+        <table class="ships-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Design</th>
+              <th>HP</th>
+              <th>Location</th>
+              <th>Upkeep</th>
+              <th></th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
+          </thead>
+          <tbody>
+            {#each sortedShips as ship (ship.id)}
+              <tr class="ship-row">
+                <td>{ship.name}</td>
+                <td class="design-cell">
+                  <span class="hull-tag {ship.design?.hull_size}">{ship.design?.hull_size ?? '?'}</span>
+                </td>
+                <td class="hp-cell">
+                  <span class="hp-text {ship.hp < ship.max_hp ? 'damaged' : ''}">{ship.hp}/{ship.max_hp}</span>
+                </td>
+                <td class="location-cell">{#if getShipStarId(ship) != null}<button type="button" class="location-link" onclick={() => { const sid = getShipStarId(ship); if (sid) { onselectstar(sid); onClose(); } }}>{getShipLocation(ship)}</button>{:else}{getShipLocation(ship)}{/if}</td>
+                <td class="upkeep-cell">{getShipUpkeep(ship).toFixed(1)}</td>
+                <td>
+                  <button
+                    class="scrap-btn"
+                    onclick={() => handleScrap(ship.id)}
+                    disabled={scrappingId === ship.id}
+                  >
+                    {scrappingId === ship.id ? '...' : 'Scrap'}
+                  </button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   .modal-backdrop {
@@ -196,6 +220,27 @@
     margin: 0;
     font-size: 1rem;
     color: #e6edf3;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .designs-btn {
+    padding: 0.35rem 0.8rem;
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.85rem;
+  }
+
+  .designs-btn:hover {
+    background: #30363d;
   }
 
   .close-btn {

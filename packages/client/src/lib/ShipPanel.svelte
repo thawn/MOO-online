@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent, Fleet } from '@mooo/shared';
-  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import { designHasFTL, designHasTroopPods, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack, computePpBreakdown, computeFleetTroops, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
@@ -63,6 +63,9 @@
   let error = $state('');
   let loading = $state(false);
   let expandedTransitShipIds = $state(new Set<number>());
+  let expandedTransitFleetIds = $state(new Set<number>());
+  /** Track which transit ships are currently being cancelled. */
+  let cancellingTransitShipIds = $state(new Set<number>());
 
   // Production UI state
   let selectedDesignId = $state<number | null>(null);
@@ -80,10 +83,18 @@
   })());
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const starPlanetIds = $derived(new Set(starPlanets.map((p) => p.id)));
-  const shipsAtStar = $derived(ships.filter((s) =>
-    (s.location_type === 'star' && s.location_id === starId)
-    || (s.location_type === 'planet' && starPlanetIds.has(s.location_id)),
+  /** Ships at the star itself (not orbiting any planet). */
+  const shipsAtStarLevel = $derived(ships.filter((s) =>
+    s.location_type === 'star' && s.location_id === starId,
   ));
+
+  /** Ships orbiting planets in this star system (location_type === 'planet'). */
+  const shipsOrbitingPlanets = $derived(ships.filter((s) =>
+    s.location_type === 'planet' && starPlanetIds.has(s.location_id),
+  ));
+
+  /** All ships at the star system (star-level + orbiting). Used for fleet ops and production visibility. */
+  const shipsAtStar = $derived(shipsAtStarLevel.concat(shipsOrbitingPlanets));
 
   /** Ships currently in transit whose origin is this star. */
   const shipsInTransit = $derived(ships.filter((s) =>
@@ -188,6 +199,66 @@
     }
   }
 
+  /** Cancel all fleet members in transit (works for both dispatched and in-transit ships). */
+  async function handleCancelTransitFleet(ships: Ship[]) {
+    loading = true;
+    for (const s of ships) {
+      await handleCancelTransitShip(s);
+    }
+    loading = false;
+  }
+
+  async function handleCancelTransitShip(ship: Ship) {
+    const cancelling = new Set(cancellingTransitShipIds);
+    cancelling.add(ship.id);
+    cancellingTransitShipIds = cancelling;
+    try {
+      if (ship.dispatched_this_turn === 1) {
+        await api.cancelDispatchedShip({ currentPlayer, ship_id: ship.id });
+      } else {
+        await api.cancelShipTransit({ currentPlayer, ship_id: ship.id });
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    await gameStore.load(currentPlayer);
+  }
+
+  /** Cancel all orbiting troop ships for a planet. */
+  async function handleCancelOrbitFleet(ships: Ship[]) {
+    loading = true;
+    for (const s of ships) {
+      await handleCancelOrbitShip(s);
+    }
+    loading = false;
+  }
+
+  /** Recall a single orbiting troop ship back to the star. */
+  async function handleCancelOrbitShip(ship: Ship) {
+    loading = true;
+    error = '';
+    try {
+      await api.cancelOrbit({ currentPlayer, ship_id: ship.id });
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    await gameStore.load(currentPlayer);
+    loading = false;
+  }
+
+  /** Check if a ship can be cancelled in transit (owner + dispatched or full transit). */
+  function canCancelTransit(ship: Ship): boolean {
+    if (ship.owner_id !== currentPlayer) return false;
+    if (ship.location_type !== 'transit') return false;
+    return ship.dispatched_this_turn === 1 || ship.transit_progress >= 0;
+  }
+
+  function toggleTransitFleetExpanded(fleetId: number) {
+    const next = new Set(expandedTransitFleetIds);
+    if (next.has(fleetId)) next.delete(fleetId); else next.add(fleetId);
+    expandedTransitFleetIds = next;
+  }
+
   /** Whether this ship can move to another star (has FTL drive). */
   function canMove(ship: Ship): boolean {
     const design = designsById.get(ship.design_id);
@@ -249,81 +320,294 @@
     }
   }
 
-  // Drag-and-drop state
+  // ── Pointer-based drag for build queue, fleet merge, ship combine ──
+  // Build queue drag state
   let draggedItemId = $state<number | null>(null);
-  let dragOverItemId = $state<number | null>(null);
+  let dragOverItemId = $state<number | 'end' | null>(null);
 
-  function handleDragStart(itemId: number) {
-    draggedItemId = itemId;
-  }
-
-  function handleDragOver(e: DragEvent, itemId: number) {
-    e.preventDefault();
-    dragOverItemId = itemId;
-  }
-
-  function handleDragLeave() {
-    dragOverItemId = null;
-  }
-
-  async function handleDrop(targetItemId: number) {
-    dragOverItemId = null;
-    if (draggedItemId === null || draggedItemId === targetItemId) {
-      draggedItemId = null;
-      return;
-    }
-    const queue = starBuildQueue;
-    const fromIdx = queue.findIndex((i) => i.id === draggedItemId);
-    const toIdx = queue.findIndex((i) => i.id === targetItemId);
-    draggedItemId = null;
-    if (fromIdx === -1 || toIdx === -1) return;
-
-    const reordered = [...queue];
-    const [moved] = reordered.splice(fromIdx, 1);
-    // After removing fromIdx, elements after it shift left by 1.
-    // When dragging down (fromIdx < toIdx), toIdx in the original array
-    // is now toIdx-1 in the shortened array; use that to insert *before*
-    // the target item (matching the blue-bar indicator).
-    const insertIdx = fromIdx < toIdx ? toIdx - 1 : toIdx;
-    reordered.splice(insertIdx, 0, moved);
-
-    loading = true;
-    error = '';
-    try {
-      await api.reorderBuildQueue({
-        currentPlayer,
-        star_id: starId,
-        ordered_ids: reordered.map((i) => i.id),
-      });
-      await gameStore.load(currentPlayer);
-      onbuildcomplete?.();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
-  }
-
-  function handleDragEnd() {
-    draggedItemId = null;
-    dragOverItemId = null;
-  }
-
-  // ── Ship drag-and-drop (for fleet combination) ──
+  // Fleet/ship drag state
   let shipDraggedId = $state<number | null>(null);
   let shipDragOverId = $state<number | null>(null);
   let fleetDraggedId = $state<number | null>(null);
   let fleetDragOverId = $state<number | null>(null);
 
-  /** Ships at star grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
-  const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStar, fleets));
+  // Unified pointer drag tracking
+  let isDragging = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragActive = false;
+  const DRAG_THRESHOLD = 4;
 
-  /** True when there are 2+ ships at this star that are not all already in a single fleet. */
+  /** Element under point, filtered to the drag target class or null. May return 'end' for the queue end-zone. */
+  function findDragTarget(className: string, x: number, y: number, excludeId: number | null) {
+    const els = document.querySelectorAll(`.${className}[data-drag-id]`);
+    for (const el of els) {
+      const idAttr = el.getAttribute('data-drag-id');
+      if (idAttr === null) continue;
+      if (idAttr === 'end') {
+        const rect = el.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          return 'end';
+        }
+        continue;
+      }
+      const parsed = parseInt(idAttr, 10);
+      if (isNaN(parsed) || parsed === excludeId) continue;
+      const rect = el.getBoundingClientRect();
+      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+        return parsed;
+      }
+    }
+    return null;
+  }
+
+  /** Ship row pointerdown — starts solo ship drag */
+  function handleShipPointerDown(e: PointerEvent, shipId: number) {
+    e.preventDefault();
+    resetDrag();
+    shipDraggedId = shipId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragActive = true;
+    window.addEventListener('pointermove', handleDragPointerMove, { passive: true });
+    window.addEventListener('pointerup', handleWindowPointerUp);
+  }
+
+  /** Fleet header pointerdown — starts fleet drag */
+  function handleFleetPointerDown(e: PointerEvent, fleetId: number) {
+    e.preventDefault();
+    resetDrag();
+    fleetDraggedId = fleetId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragActive = true;
+    window.addEventListener('pointermove', handleDragPointerMove, { passive: true });
+    window.addEventListener('pointerup', handleWindowPointerUp);
+  }
+
+  /** Build queue item pointerdown — starts queue item drag */
+  function handleQueuePointerDown(e: PointerEvent, itemId: number) {
+    e.preventDefault();
+    resetDrag();
+    draggedItemId = itemId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragActive = true;
+    window.addEventListener('pointermove', handleDragPointerMove, { passive: true });
+    window.addEventListener('pointerup', handleWindowPointerUp);
+  }
+
+  /** Container-level pointermove — tracks all drag types */
+  function handleDragPointerMove(e: PointerEvent) {
+    if (!dragActive) return;
+
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    if (!isDragging) {
+      if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+      isDragging = true;
+    }
+    if (!isDragging) return;
+
+    if (draggedItemId !== null) {
+      dragOverItemId = findDragTarget('queue-drag-target', e.clientX, e.clientY, draggedItemId);
+    }
+    if (fleetDraggedId !== null) {
+      const fleetTarget = findDragTarget('fleet-header', e.clientX, e.clientY, fleetDraggedId);
+      if (typeof fleetTarget === 'number') {
+        fleetDragOverId = fleetTarget;
+        shipDragOverId = null;
+        return;
+      }
+    }
+    if (shipDraggedId !== null) {
+      const fleetTarget = findDragTarget('fleet-header', e.clientX, e.clientY, null);
+      if (typeof fleetTarget === 'number') {
+        fleetDragOverId = fleetTarget;
+        shipDragOverId = null;
+        return;
+      }
+      fleetDragOverId = null;
+      const shipTarget = findDragTarget('ship-row', e.clientX, e.clientY, shipDraggedId);
+      if (typeof shipTarget === 'number') {
+        shipDragOverId = shipTarget;
+      }
+    }
+  }
+
+  function handleDragPointerUp() {
+    if (isDragging) {
+      if (draggedItemId !== null) {
+        executeQueueReorder();
+      } else if (fleetDraggedId !== null || (shipDraggedId !== null && fleetDragOverId !== null)) {
+        executeMergeFleet();
+      } else if (shipDraggedId !== null) {
+        executeShipCombine();
+      } else {
+        resetDrag();
+      }
+    } else {
+      resetDrag();
+    }
+  }
+
+  /** Reset all drag state */
+  function resetDrag() {
+    window.removeEventListener('pointermove', handleDragPointerMove);
+    window.removeEventListener('pointerup', handleDragPointerUp);
+    draggedItemId = null;
+    dragOverItemId = null;
+    shipDraggedId = null;
+    shipDragOverId = null;
+    fleetDraggedId = null;
+    fleetDragOverId = null;
+    isDragging = false;
+    dragActive = false;
+  }
+
+  /** Window-level pointerup — executes drag action and resets state. Single execution guard to prevent double-reset. */
+  function handleWindowPointerUp() {
+    if (dragActive) {
+      handleDragPointerUp();
+    }
+    resetDrag();
+  }
+
+  /** Execute build queue reorder: move item to new position in the queue. */
+  function executeQueueReorder() {
+    if (draggedItemId === null || dragOverItemId === null) {
+      resetDrag();
+      return;
+    }
+    const queueItems = (shipBuildQueues as Record<string, any>)[`${starId}`] ?? [];
+    const reordered = [...queueItems.map((item: any) => item.id)];
+    const qi = reordered.indexOf(draggedItemId);
+    if (qi !== -1) reordered.splice(qi, 1);
+    if (dragOverItemId === 'end') {
+      reordered.push(draggedItemId);
+    } else {
+      const targetIdx = reordered.indexOf(dragOverItemId);
+      if (targetIdx !== -1) reordered.splice(targetIdx, 0, draggedItemId);
+    }
+    loading = true;
+    error = '';
+    (async () => {
+      try {
+        await api.reorderBuildQueue({
+          currentPlayer,
+          star_id: starId,
+          ordered_ids: reordered,
+        });
+        await gameStore.load(currentPlayer);
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      } finally {
+        loading = false;
+        resetDrag();
+      }
+    })();
+  }
+
+  /** Execute fleet merge: merge dragged fleet into target fleet. */
+  async function executeMergeFleet() {
+    if (fleetDraggedId === null && shipDraggedId === null) return;
+    if (fleetDragOverId === null) {
+      resetDrag();
+      return;
+    }
+    loading = true;
+    error = '';
+    try {
+      if (fleetDraggedId !== null) {
+        await api.mergeFleets({
+          currentPlayer,
+          source_fleet_id: fleetDraggedId,
+          target_fleet_id: fleetDragOverId,
+        });
+      } else if (shipDraggedId !== null) {
+        await api.assignToFleet({
+          currentPlayer,
+          ship_ids: [shipDraggedId],
+          fleet_id: fleetDragOverId,
+        });
+      }
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+      resetDrag();
+    }
+  }
+
+  /** Execute ship combine: combine 2 solo ships into a fleet. */
+  async function executeShipCombine() {
+    if (shipDraggedId === null) {
+      resetDrag();
+      return;
+    }
+    const targetShip = shipsAtStar.find((s) => s.id === shipDragOverId);
+    if (!targetShip) {
+      resetDrag();
+      return;
+    }
+    loading = true;
+    error = '';
+    try {
+      await api.combineShips({ currentPlayer, ship_ids: [shipDraggedId, targetShip.id] });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+      resetDrag();
+    }
+  }
+
+  /** Ships at star-level grouped by fleet. Each fleet group has a fleet object and its ships. Solo ships listed separately. */
+  const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStarLevel, fleets));
+
+  /** True when there are 2+ FTL ships at this star that are not all already in a single fleet. */
   const canMergeAllAtStar = $derived(
-    shipsAtStar.length >= 2 &&
-    (shipsAtStarByFleet.fleets.length > 1 ||
-      (shipsAtStarByFleet.fleets.length >= 1 && shipsAtStarByFleet.soloShips.length > 0) ||
-      shipsAtStarByFleet.soloShips.length >= 2),
+    (() => {
+      const ftlShips = shipsAtStarLevel.filter((s) => canMove(s));
+      if (ftlShips.length < 2) return false;
+      const grouped = groupShipsByFleet(ftlShips, fleets);
+      return grouped.fleets.length > 1 ||
+        (grouped.fleets.length >= 1 && grouped.soloShips.length > 0) ||
+        grouped.soloShips.length >= 2;
+    })()
+  );
+
+  /** True when there are 2+ FTL-capable ships at this star. */
+  const canMoveAllAtStar = $derived(shipsAtStarLevel.filter((s) => canMove(s)).length >= 2);
+
+  const planetsByIdMap = $derived(new Map(starPlanets.map((p) => [p.id, p])));
+
+  /** Orbiting ships grouped by planet, only those at enemy planets with troop pods. */
+  const orbitingShipsByPlanet = $derived(
+    (() => {
+      const result: { planet: PlanetWithStats; ships: Ship[] }[] = [];
+      for (const s of shipsOrbitingPlanets) {
+        const planet = planetsByIdMap.get(s.location_id);
+        if (!planet) continue;
+        if (planet.owner_id == null || planet.owner_id === currentPlayer) continue;
+        const design = designsById.get(s.design_id);
+        if (!design || !designHasTroopPods(design)) continue;
+        const existing = result.find((g) => g.planet.id === planet.id);
+        if (existing) {
+          existing.ships.push(s);
+        } else {
+          result.push({ planet, ships: [s] });
+        }
+      }
+      return result;
+    })()
+  );
+
+  /** All orbiting troop pod ships for enemy planets (flat list). */
+  const orbitingEnemyShips = $derived(
+    orbitingShipsByPlanet.flatMap((g) => g.ships)
   );
 
   let expandedFleetIds = $state(new Set<number>());
@@ -396,14 +680,32 @@
     }
   }
 
-  /** Merge all player ships at this star into one fleet. */
+  /** Merge all FTL ships at this star into one fleet. */
   async function handleMergeAllAtStar() {
     loading = true;
     error = '';
     try {
-      const allShipIds = shipsAtStar.map((s) => s.id);
-      await api.combineShips({ currentPlayer, ship_ids: allShipIds });
+      const ftlShipIds = shipsAtStarLevel.filter((s) => canMove(s)).map((s) => s.id);
+      await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
       await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /** Merge all FTL ships at this star into one fleet and enter move mode. */
+  async function handleMoveAllAtStar() {
+    const ftlShipIds = shipsAtStarLevel.filter((s) => canMove(s)).map((s) => s.id);
+    if (ftlShipIds.length < 2) return;
+    loading = true;
+    error = '';
+    try {
+      await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
+      await gameStore.load(currentPlayer);
+      const firstShip = shipsAtStarLevel.filter((s) => canMove(s))[0];
+      if (firstShip) onmovestart?.(firstShip);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -586,7 +888,7 @@
 
 </script>
 
-{#if shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection}
+{#if shipsAtStar.length > 0 || orbitingShipsByPlanet.length > 0 || shipsInTransit.length > 0 || hasProductionSection}
   <div class="ship-panel">
     <h3 class="section-title">Ship Designs</h3>
     {#if error}
@@ -622,16 +924,28 @@
         {/if}
       </div>
     {/if}
-    {#if canMergeAllAtStar}
+    {#if canMergeAllAtStar || canMoveAllAtStar}
       <div class="blockade-controls">
-        <button
-          class="blockade-btn"
-          onclick={handleMergeAllAtStar}
-          disabled={loading}
-          title="Merge all ships at this star into one fleet"
-        >
-          Combine All
-        </button>
+        {#if canMergeAllAtStar}
+          <button
+            class="blockade-btn"
+            onclick={handleMergeAllAtStar}
+            disabled={loading}
+            title="Merge all FTL ships at this star into one fleet"
+          >
+            Combine All
+          </button>
+        {/if}
+        {#if canMoveAllAtStar && movingShipId === null}
+          <button
+            class="blockade-btn"
+            onclick={handleMoveAllAtStar}
+            disabled={loading}
+            title="Combine all FTL ships at this star into one fleet and move it"
+          >
+            Move All
+          </button>
+        {/if}
       </div>
     {/if}
     {#if movingShipId !== null}
@@ -640,6 +954,7 @@
         <button class="cancel-btn" onclick={() => onmovecancel?.()}>Cancel</button>
       </div>
     {/if}
+    <div class="ships-section" role="list">
     {#each shipsAtStarByFleet.fleets as group (group.fleet.id)}
       {@const isExpanded = expandedFleetIds.has(group.fleet.id)}
       {@const totalHp = group.ships.reduce((sum, s) => sum + s.hp, 0)}
@@ -647,32 +962,11 @@
       <div class="fleet-group">
         <div
           class="fleet-header"
+          data-drag-id={group.fleet.id}
           class:collapsed={!isExpanded}
           class:fleet-drag-over={fleetDragOverId === group.fleet.id}
           class:ship-drag-over={shipDragOverId === group.fleet.id}
           class:fleet-dragging={fleetDraggedId === group.fleet.id}
-          draggable={shipsAtStarByFleet.fleets.length >= 2}
-          ondragstart={() => { fleetDraggedId = group.fleet.id; }}
-          ondragover={(e: DragEvent) => {
-            e.preventDefault();
-            if (fleetDraggedId !== null && fleetDraggedId !== group.fleet.id) {
-              fleetDragOverId = group.fleet.id;
-            }
-            if (shipDraggedId !== null) {
-              shipDragOverId = group.fleet.id;
-            }
-          }}
-          ondragleave={() => { shipDragOverId = null; fleetDragOverId = null; }}
-          ondrop={() => {
-            if (fleetDraggedId !== null && fleetDraggedId !== group.fleet.id) {
-              handleMergeFleets(fleetDraggedId, group.fleet.id);
-            } else if (shipDraggedId !== null && shipsAtStarByFleet.soloShips.some(s => s.id === shipDraggedId)) {
-              handleCombineWithFleet(shipDraggedId, group.fleet.id);
-            }
-            shipDragOverId = null;
-            fleetDragOverId = null;
-          }}
-          ondragend={() => { fleetDraggedId = null; fleetDragOverId = null; }}
           role="button"
           tabindex="0"
           onclick={() => toggleFleetExpanded(group.fleet.id)}
@@ -681,6 +975,7 @@
             toggleFleetExpanded(group.fleet.id);
           }}
         >
+          <span class="fleet-drag-handle" title="Drag to merge fleet" onpointerdown={(e) => handleFleetPointerDown(e, group.fleet.id)} onclick={(e) => e.stopPropagation()}>⠿</span>
           <span class="expand-icon">{isExpanded ? '▾' : '▸'}</span>
           <InlineRename value={group.fleet.name} onSave={(n) => {
             api.fleetRename({ currentPlayer, fleet_id: group.fleet.id, name: n });
@@ -741,85 +1036,255 @@
         handleMoveStart={onmovestart!}
         handleMoveCancel={onmovecancel!}
         handleCancelDispatched={handleCancelDispatched}
-        handleShipDragStart={() => { handleShipDragStart(ship.id) }}
-        handleShipDragOver={(e) => { handleShipDragOver(e); shipDragOverId = ship.id; }}
-        handleShipDragLeave={() => { shipDragOverId = null }}
-        handleShipDrop={() => handleShipCombine(ship)}
-        handleShipDragEnd={handleShipDragEnd}
+        handleShipPointerDown={(e: PointerEvent) => handleShipPointerDown(e, ship.id)}
       />
-    {/each}
-    {#if shipsInTransit.length > 0}
+              {/each}
+           </div>
+    {#if orbitingShipsByPlanet.length > 0}
       <div class="transit-section">
-        <span class="transit-label">In transit</span>
-        {#each shipsInTransit as ship (ship.id)}
-          {@const design = designsById.get(ship.design_id)}
-          {@const destStar = ship.dest_star_id}
-          {@const isExpanded = expandedTransitShipIds.has(ship.id)}
-          <div class="ship-row transit" class:selected={selectedShipId === ship.id}>
-            <div
-              class="ship-info clickable"
-              onclick={() => {
-                const next = new Set(expandedTransitShipIds);
-                if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
-                expandedTransitShipIds = next;
-              }}
-              role="button"
-              tabindex="0"
-              onkeydown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  const next = new Set(expandedTransitShipIds);
-                  if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
-                  expandedTransitShipIds = next;
-                }
-              }}
-              title="Click to expand ship details"
-            >
-              <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if} <span class="expand-icon">{isExpanded ? '▴' : '▾'}</span></span>
-              <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
+        <span class="transit-label">Orbiting</span>
+        {#each orbitingShipsByPlanet as group (group.planet.id)}
+          {@const totalHp = group.ships.reduce((sum, s) => sum + s.hp, 0)}
+          {@const totalMaxHp = group.ships.reduce((sum, s) => sum + s.max_hp, 0)}
+          {@const troopCount = computeFleetTroops(group.ships, shipComponents)}
+          {@const showShip = group.ships[0]}
+          {@const showDesign = showShip ? designsById.get(showShip.design_id) : undefined}
+          <div class="fleet-group fleet-group-orbiting">
+            <div class="fleet-header fleet-header-orbiting">
+              <span class="orbiting-planet" title="Target planet">⊕ {group.planet.name}</span>
+              <span class="fleet-meta">
+                {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp} · {troopCount} pod{(troopCount !== 1 ? 's' : '')}
+              </span>
+              <span class="orbiting-note">invade next turn</span>
+              {#if group.ships[0]?.owner_id === currentPlayer}
+                <button
+                  class="cancel-dispatch-btn orbit-cancel-all"
+                  onclick={(e) => { e.stopPropagation(); handleCancelOrbitFleet(group.ships); }}
+                  disabled={loading}
+                  title="Cancel all — move ships back to star"
+                >Cancel All</button>
+              {/if}
             </div>
-            <div class="ship-hp">
-              HP: {ship.hp}/{ship.max_hp}
-            </div>
-            {#if ship.owner_id === $currentPlayerId}
-              <div class="ship-actions">
-                <span class="transit-dest">→ {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}</span>
-                {#if canRedirect && canMove(ship)}
-                  <button
-                    class="redirect-btn"
-                    onclick={() => onmovestart?.(ship)}
-                    disabled={loading || movingShipId !== null}
-                    title="Redirect ship to a different star"
-                  >Redirect</button>
+            {#if showShip}
+              <div class="ship-row fleet-member">
+                <div class="ship-info">
+                  <span class="ship-name">
+                    {#if showShip.owner_id === currentPlayer}<InlineRename value={showShip.name} onSave={(n) => queueShipUpdate(showShip.id, 'name', n)} />{:else}{showShip.name}{/if}
+                  </span>
+                  <span class="ship-design">{showDesign?.hull_size ?? '?'} · {showDesign?.name ?? '?'}</span>
+                </div>
+                <div class="ship-hp">
+                  HP: {showShip.hp}/{showShip.max_hp}
+                </div>
+                {#if showShip.owner_id === currentPlayer}
+                  <div class="ship-actions">
+                    <button
+                      class="cancel-dispatch-btn"
+                      onclick={() => handleCancelOrbitShip(showShip)}
+                      disabled={loading}
+                      title="Cancel invasion — move this ship back to star"
+                    >Cancel</button>
+                  </div>
                 {/if}
-                {#if canIntercept}
-                  <button
-                    class="redirect-btn"
-                    onclick={() => onInterceptStart?.(ship.id)}
-                    disabled={loading}
-                    title="Use this ship to intercept an enemy ship in transit"
-                  >Intercept</button>
-                {/if}
-                {#if ship.dispatched_this_turn === 1}
-                  <button
-                    class="cancel-dispatch-btn"
-                    onclick={() => handleCancelDispatched(ship)}
-                    disabled={loading}
-                    title="Cancel this ship's dispatch (only available this turn)"
-                  >Cancel</button>
-                {/if}
-              </div>
-            {/if}
-            {#if isExpanded && design}
-              <div class="ship-details">
-                <span class="detail-label">Components:</span>
-                <span class="detail-value">{design.components.join(', ') || '—'}</span>
-                <span class="detail-label">Progress:</span>
-                <span class="detail-value">{Math.round(ship.transit_progress * 100)}%</span>
               </div>
             {/if}
           </div>
         {/each}
       </div>
+    {/if}
+    {#if shipsInTransit.length > 0}
+       {@const transitByFleet = groupShipsByFleet(shipsInTransit, fleets)}
+       <div class="transit-section">
+         <span class="transit-label">In transit</span>
+       {#each transitByFleet.fleets as group (group.fleet.id)}
+         {@const isFleetExpanded = expandedTransitFleetIds.has(group.fleet.id)}
+         {@const totalFleetHp = group.ships.reduce((sum, s) => sum + s.hp, 0)}
+         {@const totalFleetMaxHp = group.ships.reduce((sum, s) => sum + s.max_hp, 0)}
+         {@const allCancellable = group.ships.every(canCancelTransit)}
+         {@const anyCancellable = group.ships.some(canCancelTransit)}
+         {@const destStarId = group.ships[0].dest_star_id}
+         <div class="fleet-group">
+           <div
+             class="fleet-header fleet-header-transit"
+             class:collapsed={!isFleetExpanded}
+             role="button"
+             tabindex="0"
+             onclick={() => toggleTransitFleetExpanded(group.fleet.id)}
+             onkeydown={(e: KeyboardEvent) => {
+               e.preventDefault();
+               toggleTransitFleetExpanded(group.fleet.id);
+             }}
+           >
+             <span class="expand-icon">{isFleetExpanded ? '▾' : '▸'}</span>
+             <span class="fleet-name-transit">{group.fleet.name}</span>
+             <span class="fleet-meta">
+               {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalFleetHp}/{totalFleetMaxHp}
+             </span>
+             <span class="transit-dest">→ {destStarId != null ? (starsById.get(destStarId)?.name ?? `#${destStarId}`) : '?'}</span>
+             {#if canRedirect && group.ships.some(s => canCancelTransit(s) && canMove(s))}
+               <button
+                 class="redirect-btn"
+                 onclick={(e) => {
+                   e.stopPropagation();
+                   onmovestart?.(group.ships[0]);
+                 }}
+                 disabled={loading || movingShipId !== null}
+                 title="Redirect fleet to a different star"
+               >Redirect</button>
+             {/if}
+             {#if allCancellable}
+               <button
+                 class="cancel-dispatch-btn"
+                 onclick={(e) => {
+                   e.stopPropagation();
+                   handleCancelTransitFleet(group.ships);
+                 }}
+                 disabled={loading}
+                 title="Cancel entire fleet transit"
+               >Cancel All</button>
+             {/if}
+           </div>
+           {#if isFleetExpanded}
+             {#each group.ships as ship (ship.id)}
+               {@const design = designsById.get(ship.design_id)}
+               {@const shipDestStar = ship.dest_star_id}
+               {@const shipExpanded = expandedTransitShipIds.has(ship.id)}
+               <div class="ship-row transit fleet-member">
+                 <div
+                   class="ship-info clickable"
+                   onclick={() => {
+                     const next = new Set(expandedTransitShipIds);
+                     if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
+                     expandedTransitShipIds = next;
+                   }}
+                   role="button"
+                   tabindex="0"
+                   onkeydown={(e) => {
+                     if (e.key === 'Enter' || e.key === ' ') {
+                       const next = new Set(expandedTransitShipIds);
+                       if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
+                       expandedTransitShipIds = next;
+                     }
+                   }}
+                   title="Click to expand ship details"
+                 >
+                   <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if} <span class="expand-icon">{shipExpanded ? '▴' : '▾'}</span></span>
+                   <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
+                 </div>
+                 <div class="ship-hp">
+                   HP: {ship.hp}/{ship.max_hp}
+                 </div>
+                 {#if ship.owner_id === $currentPlayerId}
+                   <div class="ship-actions">
+                     <span class="transit-dest">→ {shipDestStar != null ? (starsById.get(shipDestStar)?.name ?? `#${shipDestStar}`) : '?'}</span>
+                     {#if canRedirect && canMove(ship)}
+                       <button
+                         class="redirect-btn"
+                         onclick={() => onmovestart?.(ship)}
+                         disabled={loading || movingShipId !== null}
+                         title="Redirect ship to a different star"
+                       >Redirect</button>
+                     {/if}
+                     {#if canIntercept}
+                       <button
+                         class="redirect-btn"
+                         onclick={() => onInterceptStart?.(ship.id)}
+                         disabled={loading}
+                         title="Use this ship to intercept an enemy ship in transit"
+                       >Intercept</button>
+                     {/if}
+                     {#if canCancelTransit(ship)}
+                       <button
+                         class="cancel-dispatch-btn"
+                         onclick={() => handleCancelTransitShip(ship)}
+                         disabled={loading || cancellingTransitShipIds.has(ship.id)}
+                         title="Cancel this ship's transit"
+                       >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button>
+                     {/if}
+                   </div>
+                 {/if}
+                 {#if shipExpanded && design}
+                   <div class="ship-details">
+                     <span class="detail-label">Components:</span>
+                     <span class="detail-value">{design.components.join(', ') || '—'}</span>
+                     <span class="detail-label">Progress:</span>
+                     <span class="detail-value">{Math.round(ship.transit_progress * 100)}%</span>
+                   </div>
+                 {/if}
+               </div>
+             {/each}
+           {/if}
+         </div>
+       {/each}
+       {#each transitByFleet.soloShips as ship (ship.id)}
+         {@const design = designsById.get(ship.design_id)}
+         {@const destStar = ship.dest_star_id}
+         {@const isExpanded = expandedTransitShipIds.has(ship.id)}
+         <div class="ship-row transit" class:selected={selectedShipId === ship.id}>
+           <div
+             class="ship-info clickable"
+             onclick={() => {
+               const next = new Set(expandedTransitShipIds);
+               if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
+               expandedTransitShipIds = next;
+             }}
+             role="button"
+             tabindex="0"
+             onkeydown={(e) => {
+               if (e.key === 'Enter' || e.key === ' ') {
+                 const next = new Set(expandedTransitShipIds);
+                 if (next.has(ship.id)) next.delete(ship.id); else next.add(ship.id);
+                 expandedTransitShipIds = next;
+               }
+             }}
+             title="Click to expand ship details"
+           >
+             <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if} <span class="expand-icon">{isExpanded ? '▴' : '▾'}</span></span>
+             <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
+           </div>
+           <div class="ship-hp">
+             HP: {ship.hp}/{ship.max_hp}
+           </div>
+           {#if ship.owner_id === $currentPlayerId}
+             <div class="ship-actions">
+               <span class="transit-dest">→ {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}</span>
+               {#if canRedirect && canMove(ship)}
+                 <button
+                   class="redirect-btn"
+                   onclick={() => onmovestart?.(ship)}
+                   disabled={loading || movingShipId !== null}
+                   title="Redirect ship to a different star"
+                 >Redirect</button>
+               {/if}
+               {#if canIntercept}
+                 <button
+                   class="redirect-btn"
+                   onclick={() => onInterceptStart?.(ship.id)}
+                   disabled={loading}
+                   title="Use this ship to intercept an enemy ship in transit"
+                 >Intercept</button>
+               {/if}
+               {#if canCancelTransit(ship)}
+                 <button
+                   class="cancel-dispatch-btn"
+                   onclick={() => handleCancelTransitShip(ship)}
+                   disabled={loading || cancellingTransitShipIds.has(ship.id)}
+                   title="Cancel this ship's transit"
+                 >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button>
+               {/if}
+             </div>
+           {/if}
+           {#if isExpanded && design}
+             <div class="ship-details">
+               <span class="detail-label">Components:</span>
+               <span class="detail-value">{design.components.join(', ') || '—'}</span>
+               <span class="detail-label">Progress:</span>
+               <span class="detail-value">{Math.round(ship.transit_progress * 100)}%</span>
+             </div>
+           {/if}
+         </div>
+       {/each}
+       </div>
     {/if}
 
     {#if hasProductionSection}
@@ -889,7 +1354,7 @@
           {/if}
 
         {#if starBuildQueue.length > 0}
-          <div class="queue-list">
+          <div class="queue-list" role="list">
             <div class="queue-header">
               <span class="queue-label">Queue</span>
                <span class="queue-output">
@@ -911,20 +1376,16 @@
                 {@const isGen = item.is_trade_goods}
                 {@const isRepeat = item.is_repeat}
                   <div
-                   class="queue-item"
-                   class:drag-over={dragOverItemId === item.id}
-                   class:dragging={draggedItemId === item.id}
-                   class:generator={isGen}
-                   class:repeat={isRepeat}
+                    class="queue-item queue-drag-target"
+                    data-drag-id={item.id}
                     draggable="true"
-                    ondragstart={() => handleDragStart(item.id)}
-                    ondragover={(e) => handleDragOver(e, item.id)}
-                    ondragleave={() => handleDragLeave()}
-                    ondrop={() => handleDrop(item.id)}
-                    ondragend={() => handleDragEnd()}
-                    role="listitem"
-                  >
-                    <span class="queue-drag-handle" title="Drag to reorder">⠿</span>
+                    class:drag-over={dragOverItemId === item.id}
+                    class:dragging={draggedItemId === item.id}
+                    class:generator={isGen}
+                    class:repeat={isRepeat}
+                      role="listitem"
+                    >
+                     <span class="queue-drag-handle" title="Drag to reorder" onpointerdown={(e) => handleQueuePointerDown(e, item.id)}>⠿</span>
                  <span class="queue-pos">{idx + 1}.</span>
                  <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
                   {#if isGen}
@@ -957,9 +1418,12 @@
                    title="Remove from queue"
                    aria-label="Remove from build queue"
                  >×</button>
-               </div>
-            {/each}
-          </div>
+                </div>
+             {/each}
+             {#if starBuildQueue.length > 1}
+               <div class="queue-end-zone queue-drag-target" data-drag-id="end" class:drag-over={dragOverItemId === 'end'}></div>
+             {/if}
+           </div>
         {:else}
           <p class="queue-empty">No items queued.</p>
         {/if}
@@ -1047,6 +1511,16 @@
     opacity: 0.4;
   }
 
+  .fleet-drag-handle {
+    color: #6e7681;
+    font-size: 0.8rem;
+    cursor: grab;
+    flex-shrink: 0;
+    line-height: 1;
+    user-select: none;
+    touch-action: none;
+  }
+
   .fleet-meta {
     margin-left: auto;
     font-size: 0.7rem;
@@ -1079,6 +1553,19 @@
   .fleet-move-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .fleet-header-transit {
+    background: #0d1f38;
+    border-left: 2px solid #58a6ff;
+  }
+
+  .fleet-name-transit {
+    color: #79c0ff;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ship-error {
@@ -1464,6 +1951,10 @@
     color: #58a6ff;
   }
 
+  .ships-section {
+    position: relative;
+  }
+
   .queue-list {
     display: flex;
     flex-direction: column;
@@ -1477,7 +1968,6 @@
     font-size: 0.72rem;
     padding: 0.15rem 0;
     border-top: 1px solid #21262d;
-    cursor: grab;
     min-width: 0;
   }
 
@@ -1489,12 +1979,25 @@
     opacity: 0.4;
   }
 
+  .queue-end-zone {
+    height: 8px;
+    min-height: 8px;
+    padding: 0;
+    cursor: default;
+  }
+
+  .queue-end-zone.drag-over {
+    border-top: 2px solid #1f6feb;
+  }
+
   .queue-drag-handle {
     color: #6e7681;
     font-size: 0.8rem;
     cursor: grab;
     flex-shrink: 0;
     line-height: 1;
+    user-select: none;
+    touch-action: none;
   }
 
   .queue-pos {
@@ -1541,5 +2044,29 @@
   .queue-delete-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .fleet-group-orbiting {
+    opacity: 0.85;
+  }
+
+  .fleet-header-orbiting {
+    background: #2a1a1a;
+    border-left-color: #da3633;
+  }
+
+  .orbiting-planet {
+    font-family: monospace;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    font-weight: 600;
+    color: #f0883e;
+  }
+
+  .orbiting-note {
+    font-size: 0.68rem;
+    font-style: italic;
+    color: #da3633;
+    white-space: nowrap;
   }
 </style>

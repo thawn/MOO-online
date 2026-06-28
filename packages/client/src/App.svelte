@@ -42,13 +42,13 @@ import ResearchModal from './lib/ResearchModal.svelte';
 import VictoryScreen from './lib/VictoryScreen.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
-  import ShipDesignModal from './lib/ShipDesignModal.svelte';
+
   import ShipListModal from './lib/ShipsModal.svelte';
   import FinancesModal from './lib/FinancesModal.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG, computeEmergencyFunding, computeStarShipOutputs } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, buildShipMenuEntriesWithAll, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG, computeEmergencyFunding, computeStarShipOutputs } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -63,7 +63,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   let selectedStar = $state<number | null>(null);
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
-  let shipsOpen = $state(false);
+
   let shipsListOpen = $state(false);
   let financesOpen = $state(false);
   let playersModalOpen = $state(false);
@@ -166,20 +166,36 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   function openPartialBattle(battle: BattleReport) {
     gameStore.markBattleRead(battle.dbRowId ?? 0);
     if ($battles.every((b) => b.read)) {
-      battlesListOpen = false;
+      closeBattlesList();
+    }
+  }
+
+  function closeBattlesList() {
+    battlesListOpen = false;
+    if (selectedBattle === null && $toasts.length > 0) {
+      researchOpen = true;
     }
   }
 
   function closeBattle() {
     selectedBattle = null;
     if ($battles.every((b) => b.read)) {
-      battlesListOpen = false;
+      closeBattlesList();
     }
   }
 
   function openBattles() {
     if ($battles.length === 1 && !($battles[0] as import('@mooo/shared').BattleResult).partialObservation) {
       openBattle($battles[0]);
+    } else {
+      battlesListOpen = true;
+    }
+  }
+
+  /** Open battle modals without marking any as read (used for auto-open at turn start). */
+  function openBattlesView() {
+    if ($battles.length === 1 && !($battles[0] as import('@mooo/shared').BattleResult).partialObservation) {
+      selectedBattle = $battles[0];
     } else {
       battlesListOpen = true;
     }
@@ -296,6 +312,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     (window as any).__closeBattle = () => { selectedBattle = null; };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__openBattlesList = () => { battlesListOpen = true; };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__injectCompletedTechs = (techs: { name: string; lucky: boolean }[]) => {
+      gameStore.injectCompletedTechs(techs);
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__closeBattleModalForTest = () => {
+      selectedBattle = null;
+      battlesListOpen = false;
+    };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__gameStore = gameStore;
     loading = true;
@@ -503,6 +528,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     */
     function handleMoveStart(ship: Ship) {
       movingShipId = ship.id;
+      activeTab = 'map'; // Switch to galaxy map so the user can pick a destination (mobile)
       shipPickerMenu = null; // Close the picker
     }
 
@@ -563,10 +589,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     * Otherwise: show picker menu.
     */
   function handleRightClickShips(ships: Ship[], clientX: number, clientY: number) {
+    const designsById = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
+    for (const s of ships) {
+      if (s.design && !designsById.has(s.design_id)) {
+        designsById.set(s.design_id, s.design);
+      }
+    }
+    const canMoveShip = (s: Ship): boolean => {
+      const d = s.design ?? designsById.get(s.design_id);
+      return !!d && designHasFTL(d);
+    };
+
     if (ships.length === 1) {
       handleMoveStart(ships[0]);
     } else if (ships.length > 1) {
-      const menuEntries = buildShipMenuEntries(ships, $fleets ?? []);
+      const menuEntries = buildShipMenuEntriesWithAll(ships, $fleets ?? [], canMoveShip);
 
       if (menuEntries.length === 1) {
         const entry = menuEntries[0];
@@ -702,27 +739,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   function dismissWasteModal(navigate: boolean) {
     wasteModalOpen = false;
-    const first = wasteWarnings[0];
     if (!navigate) {
       wasteHighlightCat = null;
       return;
     }
-    if (!first) return;
-    if (first.researchCategory) {
-      wasteHighlightCat = first.researchCategory;
-      researchOpen = true;
-      return;
-    }
-    if (first.starId !== undefined) {
-      handleSelectStar(first.starId);
-      if (first.planetId !== undefined) {
-        const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === first.planetId);
-        if (p) handleSelectPlanet(p);
-      }
-    }
+    if (!wasteWarnings[0]) return;
+    navigateToWarning(wasteWarnings[0]);
   }
 
-  /** Navigate to the warning's planet panel or research modal (for clicking on a warning item). */
+  /** Navigate to the warning's planet panel or research modal (for clicking on a warning item or "Review & Fix"). */
   function navigateToWarning(warning: WasteWarning) {
     if (warning.researchCategory) {
       wasteHighlightCat = warning.researchCategory;
@@ -730,6 +755,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       return;
     }
     if (warning.starId !== undefined) {
+      activeTab = 'sidebar';
       handleSelectStar(warning.starId);
       if (warning.planetId !== undefined) {
         const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === warning.planetId);
@@ -1151,14 +1177,20 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   /** Reset livePlanetSliders when the turn advances so that ship production
    * calculations use server slider values (which may have been auto-shifted). */
-  let prevTurn = $state(0);
-  $effect(() => {
-    if ($turn !== prevTurn) {
-      prevTurn = $turn;
-      livePlanetSliders = {};
-      restoreSidebarScroll();
-    }
-  });
+   let prevTurn = $state(0);
+   $effect(() => {
+      if ($turn !== prevTurn) {
+       prevTurn = $turn;
+       livePlanetSliders = {};
+       restoreSidebarScroll();
+       const hasOwnUnread = $battles.some(
+         (b) => !b.read && !b.observed
+       );
+        if (hasOwnUnread) {
+          openBattlesView();
+        }
+     }
+   });
 
   $effect(() => {
     function onEsc(e: KeyboardEvent) {
@@ -1236,29 +1268,40 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   <header>
     <h1>Master of Orion Online</h1>
     <div class="header-controls">
+      <button class="credits-btn mobile-credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
+        <span class="coin-icon">&#x1F4B0;</span>
+        <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+        <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
+          {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+        </span>
+      </button>
       <button class="primary mobile-end-turn" onclick={handleEndTurn} disabled={loading}>
-        End Turn (Turn {$turn})
+        End Turn ({$turn})
       </button>
       <div class="buttons">
-        <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
-            <span class="coin-icon">&#x1F4B0;</span>
-            <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
-            <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
-              {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
-            </span>
+        <button onclick={() => toggleSettings(true)} disabled={loading} aria-label="Settings" title="Settings" class="settings-btn">⚙</button>
+        <button onclick={() => playersModalOpen = true} disabled={loading}>
+          <span class="btn-icon">👥</span>
+          <span class="btn-label">Players</span>
         </button>
-        <button onclick={() => toggleSettings(true)} disabled={loading}>Settings</button>
-        <button onclick={() => researchOpen = true} disabled={loading}>Research</button>
-        <button onclick={() => playersModalOpen = true} disabled={loading}>Players</button>
-        <button onclick={() => planetsOpen = true} disabled={loading}>Planets</button>
-        <button onclick={() => shipsOpen = true} disabled={loading}>Ship Designs</button>
-        <button onclick={() => shipsListOpen = true} disabled={loading}>Ships</button>
-          <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
-            Battles
-            {#if $battles.some((b) => !b.read)}
-              <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
-            {/if}
-          </button>
+        <button onclick={() => researchOpen = true} disabled={loading}>
+          <span class="btn-icon">🔬</span>
+          <span class="btn-label">Research</span>
+        </button>
+        <button onclick={() => planetsOpen = true} disabled={loading}>
+          <span class="btn-icon">🪐</span>
+          <span class="btn-label">Planets</span>
+        </button>
+        <button onclick={() => shipsListOpen = true} disabled={loading}>
+          <span class="btn-icon">🚀</span>
+          <span class="btn-label">Ships</span>
+        </button>
+        <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
+          Battles
+          {#if $battles.some((b) => !b.read)}
+          <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
+          {/if}
+        </button>
         <span class="empire-focus-header-btn">
           <span class="empire-focus-label">Empire focus: </span>
           <span class="empire-focus-value">
@@ -1277,8 +1320,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
             <option value="defenseResources">Defense</option>
           </select>
         </span>
+        <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
+            <span class="coin-icon">&#x1F4B0;</span>
+            <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
+            <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
+              {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+            </span>
+        </button>
         <button class="primary" onclick={handleEndTurn} disabled={loading}>
-          End Turn (Turn {$turn})
+          End Turn ({$turn})
         </button>
       </div>
       <button class="hamburger-btn" onclick={() => menuOpen = !menuOpen} aria-label="Menu" aria-expanded={menuOpen}>
@@ -1289,12 +1339,11 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       {#if menuOpen}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div class="mobile-menu" role="navigation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-          <button onclick={() => { toggleSettings(true); menuOpen = false; }}>Settings</button>
-          <button onclick={() => { researchOpen = true; menuOpen = false; }}>Research</button>
-          <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>Players</button>
-          <button onclick={() => { planetsOpen = true; menuOpen = false; }}>Planets</button>
-          <button onclick={() => { shipsOpen = true; menuOpen = false; }}>Ship Designs</button>
-          <button onclick={() => { shipsListOpen = true; menuOpen = false; }}>Ships</button>
+          <button onclick={() => { toggleSettings(true); menuOpen = false; }}>⚙ Settings</button>
+          <button onclick={() => { researchOpen = true; menuOpen = false; }}>🔬 Research</button>
+          <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>👥 Players</button>
+          <button onclick={() => { planetsOpen = true; menuOpen = false; }}>🪐 Planets</button>
+          <button onclick={() => { shipsListOpen = true; menuOpen = false; }}>🚀 Ships</button>
           <button onclick={() => { financesOpen = true; menuOpen = false; }}>Finances</button>
           <button onclick={() => { openBattles(); menuOpen = false; }}>
             Battles
@@ -1736,18 +1785,32 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <button
             class="ship-menu-item"
             class:fleet-entry={entry.isFleet}
-            onclick={() => {
-              if (entry.isFleet && entry.fleetShips) {
+            class:combine-all-entry={entry.isCombineAll}
+            onclick={async () => {
+              if (entry.isCombineAll && entry.fleetShips && entry.fleetShips.length >= 2) {
+                shipPickerMenu = null;
+                loading = true;
+                error = '';
+                try {
+                  await api.combineShips({ currentPlayer: $currentPlayerId, ship_ids: entry.fleetShips.map((s: Ship) => s.id) });
+                  await gameStore.load($currentPlayerId);
+                  handleMoveStart(entry.fleetShips[0]);
+                } catch (e) {
+                  error = e instanceof Error ? e.message : String(e);
+                } finally {
+                  loading = false;
+                }
+              } else if (entry.isFleet && entry.fleetShips) {
                 handleMoveStart(entry.fleetShips[0]);
               } else {
                 const ship = $ownShips.find((s: Ship) => s.id === entry.id);
                 if (ship) handleMoveStart(ship);
               }
-              shipPickerMenu = null;
+              if (!entry.isCombineAll) shipPickerMenu = null;
             }}
-            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
+            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isCombineAll ? '#1a3a1a' : entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isCombineAll ? '#2ea043' : entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
           >
-            {entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
+            {entry.isCombineAll ? '✦' : entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
           </button>
         {/each}
       </div>
@@ -1849,17 +1912,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     />
   {/if}
 
-  {#if shipsOpen && $currentPlayerData}
-    <ShipDesignModal
-      currentPlayer={$currentPlayerId!}
-      shipDesigns={$gameConfig.shipDesigns}
-      hullSizes={$gameConfig.hullSizes}
-      allShipComponents={$gameConfig.allShipComponents}
-      researchedTechIds={$researchState.researchedTechIds}
-      onClose={() => shipsOpen = false}
-      onDesignSaved={() => gameStore.load($currentPlayerId!)}
-    />
-  {/if}
 
   {#if shipsListOpen && $currentPlayerData}
     <ShipListModal
@@ -1869,10 +1921,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       player={$currentPlayerData}
       hullSizes={$gameConfig.hullSizes}
       shipComponents={$gameConfig.allShipComponents}
+      shipDesigns={$gameConfig.shipDesigns}
+      researchedTechIds={$researchState.researchedTechIds}
       currentPlayer={$currentPlayerId!}
       onClose={() => shipsListOpen = false}
       onselectstar={(starId) => { handleSelectStar(starId); shipsListOpen = false; }}
       onScrap={() => {
+        gameStore.load($currentPlayerId!);
+      }}
+      onDesignSaved={() => {
         gameStore.load($currentPlayerId!);
       }}
     />
@@ -1933,7 +1990,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <BattleReportsModal
       battles={$battles}
       playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
-      onclose={() => battlesListOpen = false}
+      onclose={closeBattlesList}
       onselect={(battle) => openBattle(battle)}
       onpartialselect={(battle) => openPartialBattle(battle)}
     />
@@ -2001,7 +2058,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   main {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
     overflow: hidden;
   }
 
@@ -2016,23 +2074,54 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   h1 {
+    display: flex;
+    align-items: center;
     margin: 0;
     font-size: 1.1rem;
     color: #e6edf3;
-    white-space: nowrap;
+    flex: 0 0 16%;
+    min-width: 0;
+    white-space: normal;
   }
+
+
 
   .header-controls {
     display: flex;
     align-items: center;
     gap: 1rem;
-    flex: 1;
+    flex: 0 0 84%;
     justify-content: flex-end;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .header-controls::-webkit-scrollbar {
+    display: none;
   }
 
   .buttons {
     display: flex;
     gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .buttons button,
+  .buttons .empire-focus-header-btn {
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .settings-btn {
+    font-size: 1.7rem;
+    line-height: 0.8;
+    padding: 0rem 0.8rem;
   }
 
   .credits-btn {
@@ -2128,6 +2217,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   .mobile-end-turn {
+    display: none;
+  }
+
+  .mobile-credits-btn {
     display: none;
   }
 
@@ -2300,10 +2393,18 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
-  /* Narrower sidebar for medium-width screens. */
+  /* Narrower sidebar for medium-width screens, icons-only buttons. */
   @media (max-width: 1200px) {
     .layout {
       grid-template-columns: 1fr 340px;
+    }
+
+    .buttons .btn-label {
+      display: none;
+    }
+
+    .buttons .btn-icon {
+      font-size: 1.7rem;
     }
   }
 
@@ -2326,13 +2427,16 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
 
     h1 {
+      flex: unset;
       font-size: 0.95rem;
     }
 
     .header-controls {
+      flex: unset;
       flex-wrap: wrap;
       gap: 0.4rem;
       position: relative;
+      overflow: visible;
     }
 
     .buttons {
@@ -2348,6 +2452,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
 
     .mobile-end-turn {
+      display: inline-flex;
+    }
+
+    .mobile-credits-btn {
       display: inline-flex;
     }
 
@@ -2419,9 +2527,9 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     .sidebar {
       border-left: none;
       border-top: 1px solid #30363d;
-      height: 100%;
-      padding-bottom: 48px;
-      box-sizing: border-box;
+      height: calc(100% - 40px);
+      margin-bottom: 0;
+      padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
     }
 
     .settings-grid {

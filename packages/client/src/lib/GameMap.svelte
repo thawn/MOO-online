@@ -554,6 +554,14 @@ import {
   let dragStartState = { vx: 0, vy: 0, vw: MAX_VW };
   const DRAG_THRESHOLD = 4; // pixels of movement before committing to a drag
 
+  // Pinch zoom state
+  let pinchActive = false;
+  let pinchPointerIds = new Set<number>();
+  let pinchPointerPositions = new Map<number, { x: number; y: number }>();
+  let pinchStartDist = 0;
+  let pinchStartVw = MAX_VW;
+  let pinchCenterSvg = { x: 0, y: 0 };
+
   let svgEl: SVGSVGElement;
 
   onMount(() => {
@@ -565,28 +573,99 @@ import {
     return () => ro.disconnect();
   });
 
+  /** Calculate distance between two points. */
+  function pointerDistance(
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+  ): number {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  /** Calculate the center point between two pointers. */
+  function pointerCenter(
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+  ): { x: number; y: number } {
+    return {
+      x: (p1.x + p2.x) / 2,
+      y: (p1.y + p2.y) / 2,
+    };
+  }
+
   /**
-   * Start a potential drag gesture from pointer-down.
-   *
-   * @param e - Pointer event from SVG map.
-   * @returns {void}.
-   */
+    * Start a potential drag gesture or begin pinch zoom from pointer-down.
+    *
+    * @param e - Pointer event from SVG map.
+    * @returns {void}.
+    */
   function onPointerDown(e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.pointerType !== 'touch') return;
+
+    const rect = svgEl.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const pos = { x: px, y: py };
+
+    pinchPointerPositions.set(e.pointerId, pos);
+
+    if (pinchPointerIds.size === 1) {
+      // Second finger down — start pinch
+      const firstId = [...pinchPointerIds][0];
+      const firstPos = pinchPointerPositions.get(firstId)!;
+      pinchStartDist = pointerDistance(firstPos, pos);
+      pinchStartVw = vw;
+      const center = pointerCenter(firstPos, pos);
+      pinchCenterSvg = pixelToSvg({ vx, vy, vw }, center.x, center.y, svgWidth, svgHeight);
+      pinchActive = true;
+      pinchPointerIds.add(e.pointerId);
+      dragging = false;
+      dragPending = false;
+      return;
+    }
+
     dragPending = true;
     pendingPointerId = e.pointerId;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragStartState = { vx, vy, vw };
+    pinchPointerIds.add(e.pointerId);
   }
 
   /**
-   * Update map panning while dragging (after threshold is exceeded).
-   *
-   * @param e - Pointer move event from SVG map.
-   * @returns {void}.
-   */
+    * Update map panning while dragging or pinch zoom.
+    *
+    * @param e - Pointer move event from SVG map.
+    * @returns {void}.
+    */
   function onPointerMove(e: PointerEvent) {
+    const rect = svgEl.getBoundingClientRect();
+    pinchPointerPositions.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
+
+    if (pinchActive && pinchPointerIds.size === 2) {
+      // Pinch zoom — log-based, screen-size normalized
+      const ids = [...pinchPointerIds];
+      const p1 = pinchPointerPositions.get(ids[0])!;
+      const p2 = pinchPointerPositions.get(ids[1])!;
+      const currentDist = pointerDistance(p1, p2);
+      const logDelta = Math.log(pinchStartDist / currentDist);
+      const dampedFactor = Math.exp(logDelta * 200 / svgWidth);
+      const next = applyZoom(
+        { vx, vy, vw },
+        dampedFactor,
+        pinchCenterSvg.x,
+        pinchCenterSvg.y,
+        svgWidth,
+        svgHeight,
+      );
+      vx = next.vx;
+      vy = next.vy;
+      vw = next.vw;
+      pinchStartDist = currentDist;
+      return;
+    }
+
     if (!dragPending && !dragging) return;
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
@@ -603,13 +682,35 @@ import {
   }
 
   /**
-   * Finish any active drag interaction.
-   *
-   * @returns {void}.
-   */
-  function onPointerUp() {
-    dragging = false;
-    dragPending = false;
+    * Handle pointer release — may transition between drag and pinch state.
+    *
+    * @param e - Pointer event from SVG map.
+    * @returns {void}.
+    */
+  function onPointerUp(e: PointerEvent) {
+    pinchPointerIds.delete(e.pointerId);
+    pinchPointerPositions.delete(e.pointerId);
+
+    if (pinchActive && pinchPointerIds.size <= 1) {
+      pinchActive = false;
+      if (pinchPointerIds.size === 1) {
+        const remainingId = [...pinchPointerIds][0];
+        const remainingPos = pinchPointerPositions.get(remainingId)!;
+        const rect = svgEl.getBoundingClientRect();
+        dragPending = true;
+        pendingPointerId = remainingId;
+        dragging = false;
+        dragStartX = remainingPos.x + rect.left;
+        dragStartY = remainingPos.y + rect.top;
+        dragStartState = { vx, vy, vw };
+      } else {
+        dragging = false;
+        dragPending = false;
+      }
+    } else if (!pinchActive) {
+      dragging = false;
+      dragPending = false;
+    }
   }
 
   /**
@@ -637,26 +738,74 @@ import {
       }
     }
 
-   /** Track active long-press timer for star selection. */
-   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-   const LONG_PRESS_MS = 400;
+    /** Track active long-press timer for star selection. */
+    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+    const LONG_PRESS_MS = 400;
 
-   /** Fired on pointer-down on a star to start the long-press timer. */
-   function startLongPress(starId: number) {
-     if (longPressTimer !== null) clearTimeout(longPressTimer);
-     longPressTimer = setTimeout(() => {
-       longPressTimer = null;
-       onstarselect?.(starId);
-     }, LONG_PRESS_MS);
-   }
+    /** Fired on pointer-down on a star to start the long-press timer. */
+    function startLongPress(starId: number) {
+      if (longPressTimer !== null) clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        onstarselect?.(starId);
+      }, LONG_PRESS_MS);
+    }
 
-   /** Fired on pointer-up/leave to cancel the long-press timer. */
-   function cancelLongPress() {
-     if (longPressTimer !== null) {
-       clearTimeout(longPressTimer);
-       longPressTimer = null;
-     }
-   }
+    /** Fired on pointer-up/leave to cancel the long-press timer. */
+    function cancelLongPress() {
+      if (longPressTimer !== null) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    }
+
+    // Double-tap tracking for touch devices
+    let lastTapTime: number = 0;
+    let lastTapStarId: number | null = null;
+    const DOUBLE_TAP_MS = 350;
+    let singleTapTimer: ReturnType<typeof setTimeout> | null = null;
+    let touchHandled = false;
+
+    /**
+     * Handle touch tap on a star with double-tap detection.
+     * A double-tap on the same star fires onstarselect (switch to sidebar).
+     * A single tap fires onselectstar after a short delay to allow for double-tap.
+     */
+    function handleTouchTap(e: PointerEvent, starId: number) {
+      if (singleTapTimer !== null) {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+      }
+
+      const now = Date.now();
+      if (now - lastTapTime < DOUBLE_TAP_MS && lastTapStarId === starId) {
+        onstarselect?.(starId);
+        lastTapTime = 0;
+        lastTapStarId = null;
+        touchHandled = true;
+        return;
+      }
+
+      lastTapTime = now;
+      lastTapStarId = starId;
+      touchHandled = true;
+      singleTapTimer = setTimeout(() => {
+        singleTapTimer = null;
+        lastTapTime = 0;
+        lastTapStarId = null;
+        touchHandled = false;
+        handleStarClick(starId);
+      }, DOUBLE_TAP_MS);
+    }
+
+    /** Cancel pending single-tap timer (e.g. on pointer leave). */
+    function cancelSingleTap() {
+      if (singleTapTimer !== null) {
+        clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+      }
+      touchHandled = false;
+    }
 
   /**
     * Apply wheel zoom around current cursor location.
@@ -695,12 +844,13 @@ import {
     onwheel={onWheel}
   >
     {#snippet shipShape(x: number, y: number, category: ShipCategory, fill: string, opacity: number)}
+      {@const s = 5}
       {#if category === 'colony'}
-        <circle cx={x} cy={y} r="4" fill={fill} opacity={opacity} />
+        <circle cx={x} cy={y} r={s} fill={fill} opacity={opacity} />
       {:else if category === 'armed'}
-        <polygon points={`${x},${y - 6} ${x + 4},${y + 2} ${x},${y + 6} ${x - 4},${y + 2}`} fill={fill} opacity={opacity} />
+        <polygon points={`${x},${y - s * 1.5} ${x + s},${y + s * 0.5} ${x},${y + s * 1.5} ${x - s},${y + s * 0.5}`} fill={fill} opacity={opacity} />
       {:else}
-        <polygon points={`${x},${y - 4} ${x + 4},${y + 4} ${x - 4},${y + 4}`} fill={fill} opacity={opacity} />
+        <polygon points={`${x},${y - s} ${x + s},${y + s} ${x - s},${y + s}`} fill={fill} opacity={opacity} />
       {/if}
     {/snippet}
 
@@ -806,12 +956,13 @@ import {
           : isOrigin
           ? `${star.name} (ship origin — cannot select)`
           : `Select star ${star.name}`}
-        onclick={(e) => { e.stopPropagation(); handleStarClick(star.id); }}
+        onclick={(e) => { e.stopPropagation(); if (!touchHandled) handleStarClick(star.id); }}
         oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onstarselect?.(star.id); }}
+        ondblclick={(e) => { e.preventDefault(); e.stopPropagation(); }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
-        onpointerdown={(e) => { if (e.button === 0) startLongPress(star.id); }}
-        onpointerup={(e) => { if (e.button === 0) cancelLongPress(); }}
-        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); }}
+        onpointerdown={(e) => { if (e.button === 0) { if (e.pointerType === 'touch' && window.innerWidth <= 900) { e.preventDefault(); handleTouchTap(e, star.id); } else startLongPress(star.id); } }}
+        onpointerup={(e) => { if (e.button === 0) { if (e.pointerType === 'touch') e.preventDefault(); else cancelLongPress(); } }}
+        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); cancelSingleTap(); }}
         onmouseenter={() => { if (isDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
       >
         {#if isDestination}
@@ -956,7 +1107,8 @@ import {
           {@const shipColor = stranded ? '#ffaa00' : '#00ffcc'}
           {@const presentCats = ownCategoriesSetByStar[star.id] ?? new Set<ShipCategory>()}
           {@const iconIndex = computeCategoryOffset(catGroup.category, presentCats) - 1}
-          {@const [catX, catY] = [cx, cy + 10 + iconIndex * 10]}
+          {@const iconSpacing = 12.5}
+          {@const [catX, catY] = [cx, cy + iconSpacing + iconIndex * iconSpacing]}
           <g style="cursor: pointer" role="button" tabindex="0" aria-label="Select {catGroup.category} ship at {star.name}"
              onclick={(e) => { e.stopPropagation(); onselectship?.(firstCatShip.id); }}
              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstCatShip.id); } }}

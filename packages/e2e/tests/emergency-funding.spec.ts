@@ -282,7 +282,7 @@ test.describe('emergency funding — UI display', () => {
     await waitForReady(page);
 
     // Credits button should be visible
-    const creditsBtn = page.locator('.credits-btn').first();
+    const creditsBtn = page.locator('.credits-btn:not(.mobile-credits-btn)');
     await expect(creditsBtn).toBeVisible({ timeout: 5000 });
 
     // Click credits button to open FinancesModal
@@ -313,7 +313,7 @@ test.describe('emergency funding — UI display', () => {
     await waitForReady(page);
 
     // Click credits button to open FinancesModal
-    const creditsBtn = page.locator('.credits-btn').first();
+    const creditsBtn = page.locator('.credits-btn:not(.mobile-credits-btn)');
     await expect(creditsBtn).toBeVisible({ timeout: 5000 });
     await creditsBtn.click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });

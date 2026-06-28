@@ -424,7 +424,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Open FinancesModal
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     // Planet income table should exist
@@ -449,7 +449,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Open FinancesModal
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     const tgSection = page.locator('.section').filter({ hasText: 'Trade Goods' });
@@ -488,7 +488,7 @@ test.describe('credits — UI display gaps', () => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     // Trade Goods section should show a table row
@@ -506,7 +506,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Open FinancesModal
-    await page.locator('.credits-btn').first().click();
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
     await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
 
     // GDP breakdown tags should be visible
@@ -528,7 +528,7 @@ test.describe('credits — UI display gaps', () => {
     await waitForReady(page);
 
     // Income/turn element should exist and show a numeric value
-    const creditsIncome = page.locator('.credits-income').first();
+    const creditsIncome = page.locator('.credits-btn:not(.mobile-credits-btn) .credits-income');
     await expect(creditsIncome).toBeVisible();
 
     const incomeText = await creditsIncome.textContent();
@@ -637,9 +637,9 @@ test.describe('trade goods — drag and drop reordering', () => {
     expect(shipDraggable).toBe('true');
     expect(tradeGoodsDraggable).toBe('true');
 
-    // Trade goods item should have cursor: grab (not default)
-    const tradeGoodsItem = page.locator('.queue-item.generator');
-    const cursorStyle = await tradeGoodsItem.evaluate((el) => getComputedStyle(el).cursor);
+    // Trade goods drag handle should have cursor: grab
+    const tradeGoodsHandle = page.locator('.queue-item.generator .queue-drag-handle');
+    const cursorStyle = await tradeGoodsHandle.evaluate((el) => getComputedStyle(el).cursor);
     expect(cursorStyle).toBe('grab');
   });
 
@@ -688,8 +688,9 @@ test.describe('trade goods — drag and drop reordering', () => {
     const repeatDraggable = await repeatItem.getAttribute('draggable');
     expect(repeatDraggable).toBe('true');
 
-    // Repeat item should have cursor: grab
-    const repeatCursor = await repeatItem.evaluate((el) => getComputedStyle(el).cursor);
+    // Repeat item drag handle should have cursor: grab
+    const repeatHandle = page.locator('.queue-item.repeat .queue-drag-handle');
+    const repeatCursor = await repeatHandle.evaluate((el) => getComputedStyle(el).cursor);
     expect(repeatCursor).toBe('grab');
   });
 });
