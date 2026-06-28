@@ -48,7 +48,7 @@ import VictoryScreen from './lib/VictoryScreen.svelte';
 import ReplayOverlay from './lib/ReplayOverlay.svelte';
 import type { ShipDesign, ShipComponent } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG, computeEmergencyFunding, computeStarShipOutputs } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, buildShipMenuEntriesWithAll, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG, computeEmergencyFunding, computeStarShipOutputs } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -563,10 +563,21 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     * Otherwise: show picker menu.
     */
   function handleRightClickShips(ships: Ship[], clientX: number, clientY: number) {
+    const designsById = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
+    for (const s of ships) {
+      if (s.design && !designsById.has(s.design_id)) {
+        designsById.set(s.design_id, s.design);
+      }
+    }
+    const canMoveShip = (s: Ship): boolean => {
+      const d = s.design ?? designsById.get(s.design_id);
+      return !!d && designHasFTL(d);
+    };
+
     if (ships.length === 1) {
       handleMoveStart(ships[0]);
     } else if (ships.length > 1) {
-      const menuEntries = buildShipMenuEntries(ships, $fleets ?? []);
+      const menuEntries = buildShipMenuEntriesWithAll(ships, $fleets ?? [], canMoveShip);
 
       if (menuEntries.length === 1) {
         const entry = menuEntries[0];
@@ -1753,18 +1764,32 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
           <button
             class="ship-menu-item"
             class:fleet-entry={entry.isFleet}
-            onclick={() => {
-              if (entry.isFleet && entry.fleetShips) {
+            class:combine-all-entry={entry.isCombineAll}
+            onclick={async () => {
+              if (entry.isCombineAll && entry.fleetShips && entry.fleetShips.length >= 2) {
+                shipPickerMenu = null;
+                loading = true;
+                error = '';
+                try {
+                  await api.combineShips({ currentPlayer: $currentPlayerId, ship_ids: entry.fleetShips.map((s: Ship) => s.id) });
+                  await gameStore.load($currentPlayerId);
+                  handleMoveStart(entry.fleetShips[0]);
+                } catch (e) {
+                  error = e instanceof Error ? e.message : String(e);
+                } finally {
+                  loading = false;
+                }
+              } else if (entry.isFleet && entry.fleetShips) {
                 handleMoveStart(entry.fleetShips[0]);
               } else {
                 const ship = $ownShips.find((s: Ship) => s.id === entry.id);
                 if (ship) handleMoveStart(ship);
               }
-              shipPickerMenu = null;
+              if (!entry.isCombineAll) shipPickerMenu = null;
             }}
-            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
+            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isCombineAll ? '#1a3a1a' : entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isCombineAll ? '#2ea043' : entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
           >
-            {entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
+            {entry.isCombineAll ? '✦' : entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
           </button>
         {/each}
       </div>

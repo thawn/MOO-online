@@ -49,6 +49,8 @@ export interface ShipMenuEntry {
   isFleet: boolean;
   /** All ships in the fleet (only set when isFleet is true). */
   fleetShips?: Ship[];
+  /** True if this is the special "All" combine-all entry. */
+  isCombineAll?: boolean;
 }
 
 /**
@@ -100,4 +102,32 @@ export function buildShipMenuEntries(ships: Ship[], fleets: Fleet[]): ShipMenuEn
  */
 export function canAllShipsMove(ships: Ship[], canMove: (ship: Ship) => boolean): boolean {
   return ships.length > 0 && ships.every(canMove);
+}
+
+/**
+ * Build menu entries including an "All" entry at the top that combines
+ * all FTL-capable ships (filtered by canMove predicate). Ships already
+ * in fleets are included (merged into the mega-fleet on selection).
+ */
+export function buildShipMenuEntriesWithAll(
+  ships: Ship[],
+  fleets: Fleet[],
+  canMove: (ship: Ship) => boolean,
+): ShipMenuEntry[] {
+  const ftlShips = ships.filter(canMove);
+  if (ftlShips.length === 0) {
+    return buildShipMenuEntries(ships, fleets);
+  }
+
+  const allEntry: ShipMenuEntry = {
+    id: -1,
+    name: `All (${ftlShips.length} ship${ftlShips.length > 1 ? 's' : ''})`,
+    design_id: ftlShips[0].design_id,
+    isFleet: true,
+    isCombineAll: true,
+    fleetShips: ftlShips,
+  };
+
+  const rest = buildShipMenuEntries(ships, fleets);
+  return [allEntry, ...rest];
 }
