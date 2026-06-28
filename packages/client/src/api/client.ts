@@ -20,6 +20,8 @@ import type {
   ReorderBuildQueueResponse,
   CancelShipTransitRequest,
   CancelShipTransitResponse,
+  CancelOrbitRequest,
+  CancelOrbitResponse,
   CancelDispatchedShipRequest,
   CancelDispatchedShipResponse,
   LandColonistsRequest,
@@ -204,5 +206,9 @@ export const api = {
 
   scrapShip(data: ScrapShipRequest): Promise<ScrapShipResponse> {
     return post('/scrap_ship', data);
+  },
+
+  cancelOrbit(data: CancelOrbitRequest): Promise<CancelOrbitResponse> {
+    return post('/cancel_orbit', data);
   },
 };

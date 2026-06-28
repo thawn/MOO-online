@@ -254,6 +254,15 @@ export interface CancelShipTransitResponse {
   message: string;
 }
 
+export interface CancelOrbitRequest {
+  currentPlayer: number;
+  ship_id: number;
+}
+
+export interface CancelOrbitResponse {
+  message: string;
+}
+
 export interface CancelDispatchedShipResponse {
   message: string;
 }

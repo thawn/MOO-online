@@ -224,6 +224,28 @@
     await gameStore.load(currentPlayer);
   }
 
+  /** Cancel all orbiting troop ships for a planet. */
+  async function handleCancelOrbitFleet(ships: Ship[]) {
+    loading = true;
+    for (const s of ships) {
+      await handleCancelOrbitShip(s);
+    }
+    loading = false;
+  }
+
+  /** Recall a single orbiting troop ship back to the star. */
+  async function handleCancelOrbitShip(ship: Ship) {
+    loading = true;
+    error = '';
+    try {
+      await api.cancelOrbit({ currentPlayer, ship_id: ship.id });
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    await gameStore.load(currentPlayer);
+    loading = false;
+  }
+
   /** Check if a ship can be cancelled in transit (owner + dispatched or full transit). */
   function canCancelTransit(ship: Ship): boolean {
     if (ship.owner_id !== currentPlayer) return false;
@@ -566,15 +588,12 @@
   const orbitingShipsByPlanet = $derived(
     (() => {
       const result: { planet: PlanetWithStats; ships: Ship[] }[] = [];
-      const seen = new Set<number>();
       for (const s of shipsOrbitingPlanets) {
         const planet = planetsByIdMap.get(s.location_id);
         if (!planet) continue;
         if (planet.owner_id == null || planet.owner_id === currentPlayer) continue;
         const design = designsById.get(s.design_id);
         if (!design || !designHasTroopPods(design)) continue;
-        if (seen.has(planet.id)) continue;
-        seen.add(planet.id);
         const existing = result.find((g) => g.planet.id === planet.id);
         if (existing) {
           existing.ships.push(s);
@@ -1023,11 +1042,13 @@
            </div>
     {#if orbitingShipsByPlanet.length > 0}
       <div class="transit-section">
-        <span class="transit-label" style="color: var(--text-accent);">Orbiting</span>
+        <span class="transit-label">Orbiting</span>
         {#each orbitingShipsByPlanet as group (group.planet.id)}
           {@const totalHp = group.ships.reduce((sum, s) => sum + s.hp, 0)}
           {@const totalMaxHp = group.ships.reduce((sum, s) => sum + s.max_hp, 0)}
           {@const troopCount = computeFleetTroops(group.ships, shipComponents)}
+          {@const showShip = group.ships[0]}
+          {@const showDesign = showShip ? designsById.get(showShip.design_id) : undefined}
           <div class="fleet-group fleet-group-orbiting">
             <div class="fleet-header fleet-header-orbiting">
               <span class="orbiting-planet" title="Target planet">⊕ {group.planet.name}</span>
@@ -1035,24 +1056,38 @@
                 {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp} · {troopCount} pod{(troopCount !== 1 ? 's' : '')}
               </span>
               <span class="orbiting-note">invade next turn</span>
+              {#if group.ships[0]?.owner_id === currentPlayer}
+                <button
+                  class="cancel-dispatch-btn orbit-cancel-all"
+                  onclick={(e) => { e.stopPropagation(); handleCancelOrbitFleet(group.ships); }}
+                  disabled={loading}
+                  title="Cancel all — move ships back to star"
+                >Cancel All</button>
+              {/if}
             </div>
-            {#each group.ships as ship (ship.id)}
-              <ShipRow
-                {ship}
-                design={designsById.get(ship.design_id)}
-                currentPlayerId={$currentPlayerId}
-                {canMove}
-                isStranded={false}
-                {movingShipId}
-                {selectedShipId}
-                isFleetMember={true}
-                shipDraggedId={null}
-                shipDragOverId={null}
-                handleMoveStart={onmovestart ?? (() => {})}
-                handleMoveCancel={onmovecancel ?? (() => {})}
-                handleCancelDispatched={handleCancelDispatched}
-              />
-            {/each}
+            {#if showShip}
+              <div class="ship-row fleet-member">
+                <div class="ship-info">
+                  <span class="ship-name">
+                    {#if showShip.owner_id === currentPlayer}<InlineRename value={showShip.name} onSave={(n) => queueShipUpdate(showShip.id, 'name', n)} />{:else}{showShip.name}{/if}
+                  </span>
+                  <span class="ship-design">{showDesign?.hull_size ?? '?'} · {showDesign?.name ?? '?'}</span>
+                </div>
+                <div class="ship-hp">
+                  HP: {showShip.hp}/{showShip.max_hp}
+                </div>
+                {#if showShip.owner_id === currentPlayer}
+                  <div class="ship-actions">
+                    <button
+                      class="cancel-dispatch-btn"
+                      onclick={() => handleCancelOrbitShip(showShip)}
+                      disabled={loading}
+                      title="Cancel invasion — move this ship back to star"
+                    >Cancel</button>
+                  </div>
+                {/if}
+              </div>
+            {/if}
           </div>
         {/each}
       </div>
