@@ -2038,7 +2038,8 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   main {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
     overflow: hidden;
   }
 
@@ -2508,6 +2509,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       border-top: 1px solid #30363d;
       height: calc(100% - 40px);
       margin-bottom: 0;
+      padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
     }
 
     .settings-grid {
