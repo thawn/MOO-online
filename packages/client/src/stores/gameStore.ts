@@ -215,17 +215,35 @@ function createGameStore() {
     },
 
     /**
-     * Mark all battles as read.
+     * Mark all battles as read (or unread).
+     * @param read - Set to false to mark all unread (test use).
      */
-    markAllBattlesRead() {
+    markAllBattlesRead(read = true) {
       update((s) => {
         if (!s) return null;
-        const battles = s.battles.map((b) => ({ ...b, read: true }));
+        const battles = s.battles.map((b) => ({ ...b, read: read }));
         return { ...s, battles };
       });
     },
     rawSet(value: GameStateResponse | null) {
       set(value);
+    },
+
+    /**
+     * Inject completed techs into research state for testing purposes.
+     * @param completedTechs - Techs to set as completed (e.g., from API response).
+     */
+    injectCompletedTechs(completedTechs: { name: string; lucky: boolean }[]) {
+      update((s) => {
+        if (!s) return null;
+        return {
+          ...s,
+          research: {
+            ...s.research,
+            completedTechs,
+          },
+        };
+      });
     },
   };
 }

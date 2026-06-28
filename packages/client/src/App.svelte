@@ -166,20 +166,36 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   function openPartialBattle(battle: BattleReport) {
     gameStore.markBattleRead(battle.dbRowId ?? 0);
     if ($battles.every((b) => b.read)) {
-      battlesListOpen = false;
+      closeBattlesList();
+    }
+  }
+
+  function closeBattlesList() {
+    battlesListOpen = false;
+    if (selectedBattle === null && $toasts.length > 0) {
+      researchOpen = true;
     }
   }
 
   function closeBattle() {
     selectedBattle = null;
     if ($battles.every((b) => b.read)) {
-      battlesListOpen = false;
+      closeBattlesList();
     }
   }
 
   function openBattles() {
     if ($battles.length === 1 && !($battles[0] as import('@mooo/shared').BattleResult).partialObservation) {
       openBattle($battles[0]);
+    } else {
+      battlesListOpen = true;
+    }
+  }
+
+  /** Open battle modals without marking any as read (used for auto-open at turn start). */
+  function openBattlesView() {
+    if ($battles.length === 1 && !($battles[0] as import('@mooo/shared').BattleResult).partialObservation) {
+      selectedBattle = $battles[0];
     } else {
       battlesListOpen = true;
     }
@@ -296,6 +312,15 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     (window as any).__closeBattle = () => { selectedBattle = null; };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__openBattlesList = () => { battlesListOpen = true; };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__injectCompletedTechs = (techs: { name: string; lucky: boolean }[]) => {
+      gameStore.injectCompletedTechs(techs);
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__closeBattleModalForTest = () => {
+      selectedBattle = null;
+      battlesListOpen = false;
+    };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__gameStore = gameStore;
     loading = true;
@@ -1163,14 +1188,20 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   /** Reset livePlanetSliders when the turn advances so that ship production
    * calculations use server slider values (which may have been auto-shifted). */
-  let prevTurn = $state(0);
-  $effect(() => {
-    if ($turn !== prevTurn) {
-      prevTurn = $turn;
-      livePlanetSliders = {};
-      restoreSidebarScroll();
-    }
-  });
+   let prevTurn = $state(0);
+   $effect(() => {
+      if ($turn !== prevTurn) {
+       prevTurn = $turn;
+       livePlanetSliders = {};
+       restoreSidebarScroll();
+       const hasOwnUnread = $battles.some(
+         (b) => !b.read && !b.observed
+       );
+        if (hasOwnUnread) {
+          openBattlesView();
+        }
+     }
+   });
 
   $effect(() => {
     function onEsc(e: KeyboardEvent) {
@@ -1970,7 +2001,7 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     <BattleReportsModal
       battles={$battles}
       playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
-      onclose={() => battlesListOpen = false}
+      onclose={closeBattlesList}
       onselect={(battle) => openBattle(battle)}
       onpartialselect={(battle) => openPartialBattle(battle)}
     />
