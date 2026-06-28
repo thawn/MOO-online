@@ -22,7 +22,7 @@ FROM docker.io/library/node:24-bookworm AS build
 
 WORKDIR /build
 
-COPY --from=deps /build/node_modules ./node_modules
+COPY --from=deps /build/ ./
 COPY . .
 
 # codegen + compile shared → ai → server + client
