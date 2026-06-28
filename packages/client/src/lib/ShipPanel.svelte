@@ -549,6 +549,9 @@
     })()
   );
 
+  /** True when there are 2+ FTL-capable ships at this star. */
+  const canMoveAllAtStar = $derived(shipsAtStar.filter((s) => canMove(s)).length >= 2);
+
   let expandedFleetIds = $state(new Set<number>());
 
   function toggleFleetExpanded(fleetId: number) {
@@ -627,6 +630,24 @@
       const ftlShipIds = shipsAtStar.filter((s) => canMove(s)).map((s) => s.id);
       await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
       await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  /** Merge all FTL ships at this star into one fleet and enter move mode. */
+  async function handleMoveAllAtStar() {
+    const ftlShipIds = shipsAtStar.filter((s) => canMove(s)).map((s) => s.id);
+    if (ftlShipIds.length < 2) return;
+    loading = true;
+    error = '';
+    try {
+      await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
+      await gameStore.load(currentPlayer);
+      const firstShip = shipsAtStar.filter((s) => canMove(s))[0];
+      if (firstShip) onmovestart?.(firstShip);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -845,16 +866,28 @@
         {/if}
       </div>
     {/if}
-    {#if canMergeAllAtStar}
+    {#if canMergeAllAtStar || canMoveAllAtStar}
       <div class="blockade-controls">
-        <button
-          class="blockade-btn"
-          onclick={handleMergeAllAtStar}
-          disabled={loading}
-          title="Merge all ships at this star into one fleet"
-        >
-          Combine All
-        </button>
+        {#if canMergeAllAtStar}
+          <button
+            class="blockade-btn"
+            onclick={handleMergeAllAtStar}
+            disabled={loading}
+            title="Merge all FTL ships at this star into one fleet"
+          >
+            Combine All
+          </button>
+        {/if}
+        {#if canMoveAllAtStar && movingShipId === null}
+          <button
+            class="blockade-btn"
+            onclick={handleMoveAllAtStar}
+            disabled={loading}
+            title="Combine all FTL ships at this star into one fleet and move it"
+          >
+            Move All
+          </button>
+        {/if}
       </div>
     {/if}
     {#if movingShipId !== null}

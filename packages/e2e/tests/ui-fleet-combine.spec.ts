@@ -599,6 +599,51 @@ test.describe('UI: All entry in ship picker', () => {
   });
 });
 
+test.describe('UI: Move All button', () => {
+  test('Move All button combines all FTL ships and enters move mode', async ({ page, request }) => {
+    await seedTestGalaxy(request);
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // "Move All" button should be visible (4 FTL ships at star)
+    const moveAllBtn = page.getByRole('button', { name: 'Move All' });
+    await expect(moveAllBtn).toBeVisible();
+
+    // Click "Move All"
+    await moveAllBtn.click();
+    await page.waitForTimeout(500);
+
+    // Move prompt should be visible
+    await expect(page.locator('.move-prompt')).toBeVisible();
+
+    // All 4 ships should now be in one fleet
+    const gsAfter = await getGameState(request, 1);
+    const allShipsAfter = (gsAfter as any).ships.own as ShipRow[];
+    const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f: number | null) => f != null));
+    expect(fleetIds.size).toBe(1);
+    const inFleet = allShipsAfter.filter((s: ShipRow) => s.fleet_id != null);
+    expect(inFleet.length).toBe(4);
+  });
+
+  test('Move All and Combine All appear together', async ({ page, request }) => {
+    await seedTestGalaxy(request);
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Both buttons should be visible side by side
+    await expect(page.getByRole('button', { name: 'Combine All' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Move All' })).toBeVisible();
+  });
+});
+
 test.describe('UI: Transit fleet grouping', () => {
   test('fleet ships in transit are grouped in the ship panel', async ({ page, request }) => {
     await seedTestGalaxy(request);
