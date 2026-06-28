@@ -844,12 +844,13 @@ import {
     onwheel={onWheel}
   >
     {#snippet shipShape(x: number, y: number, category: ShipCategory, fill: string, opacity: number)}
+      {@const s = 5}
       {#if category === 'colony'}
-        <circle cx={x} cy={y} r="4" fill={fill} opacity={opacity} />
+        <circle cx={x} cy={y} r={s} fill={fill} opacity={opacity} />
       {:else if category === 'armed'}
-        <polygon points={`${x},${y - 6} ${x + 4},${y + 2} ${x},${y + 6} ${x - 4},${y + 2}`} fill={fill} opacity={opacity} />
+        <polygon points={`${x},${y - s * 1.5} ${x + s},${y + s * 0.5} ${x},${y + s * 1.5} ${x - s},${y + s * 0.5}`} fill={fill} opacity={opacity} />
       {:else}
-        <polygon points={`${x},${y - 4} ${x + 4},${y + 4} ${x - 4},${y + 4}`} fill={fill} opacity={opacity} />
+        <polygon points={`${x},${y - s} ${x + s},${y + s} ${x - s},${y + s}`} fill={fill} opacity={opacity} />
       {/if}
     {/snippet}
 
@@ -1105,7 +1106,8 @@ import {
           {@const shipColor = stranded ? '#ffaa00' : '#00ffcc'}
           {@const presentCats = ownCategoriesSetByStar[star.id] ?? new Set<ShipCategory>()}
           {@const iconIndex = computeCategoryOffset(catGroup.category, presentCats) - 1}
-          {@const [catX, catY] = [cx, cy + 10 + iconIndex * 10]}
+          {@const iconSpacing = 12.5}
+          {@const [catX, catY] = [cx, cy + iconSpacing + iconIndex * iconSpacing]}
           <g style="cursor: pointer" role="button" tabindex="0" aria-label="Select {catGroup.category} ship at {star.name}"
              onclick={(e) => { e.stopPropagation(); onselectship?.(firstCatShip.id); }}
              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstCatShip.id); } }}
