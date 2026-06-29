@@ -27,9 +27,8 @@
     fleets,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
-  import DetectedShipModal from './lib/DetectedShipModal.svelte';
-  import BattleModal from './lib/BattleModal.svelte';
-  import BattleReportsModal from './lib/BattleReportsModal.svelte';
+  import DetectedShipWrapper from './lib/DetectedShipWrapper.svelte';
+  import BattleModals from './lib/BattleModals.svelte';
   import PlayersModal from './lib/PlayersModal.svelte';
   import Toast from './lib/Toast.svelte';
   import ResearchModal from './lib/ResearchModal.svelte';
@@ -45,8 +44,34 @@
   import ShipPickerMenu from './lib/ShipPickerMenu.svelte';
   import InterceptModal from './lib/InterceptModal.svelte';
   import StarSidebar from './lib/StarSidebar.svelte';
+  import {
+    buildPlayerNameMap,
+    computeExploredStarIds,
+    computeStarPlanets,
+    computeSidebarStar,
+    computeOwnedStarIds,
+    computeReachableStarIdsForPlayer,
+    computeNearestOwnedDistStr,
+    computeColonyShipAtStar,
+    computeIsColonizable,
+    computeColonyPodShipsAtStar,
+    computeTroopPodShipsAtStar,
+    computeEnemyCombatPlanetIds,
+    computeCreditsIncomePerTurn,
+    computeEmergencyFundingPpByStarMap,
+    computeLiveResearchPerTurn,
+    computePlayerColors,
+    computeInterceptTargets,
+    computeShipWasteMap,
+    getHighlightForPlanet,
+    ensureSpeciesSelectionsLogic,
+    detectWasteWarnings,
+    computeEcoFix,
+    computeShipMenuEntries,
+    computeSelectedTroopCountFn,
+  } from './lib/appLogic.js';
+  import { computeFleetTroops } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntriesWithAll, computeReachableStars, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeEmergencyFunding, computeStarShipOutputs } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -205,11 +230,6 @@
   /** Whether the victory overlay has been dismissed. */
   let victoryDismissed = $state(false);
 
-  function buildPlayerNameMap(player: Player, opponents: PlayerPublic[]): Record<number, string> {
-    const map: Record<number, string> = { [player.id]: player.name };
-    opponents.forEach((o) => { map[o.id] = o.name; });
-    return map;
-  }
   /** Reference to hidden file input for loading replay JSON files. */
   let replayFileInput: HTMLInputElement | undefined;
 
@@ -247,18 +267,8 @@
    */
   function ensureSpeciesSelections(speciesPool: string[], playerCount: number) {
     if (speciesPool.length === 0) return;
-    // Use untrack to read selectedSpecies without registering it as a reactive
-    // dependency — this prevents the $effect that calls this function from
-    // looping when ensureSpeciesSelections writes back to selectedSpecies.
     const current = untrack(() => selectedSpecies);
-    let next = current.slice();
-    while (next.length < playerCount) {
-      next = [...next, speciesPool[0]];
-    }
-    if (next.length > playerCount) {
-      next = next.slice(0, playerCount);
-    }
-    next = next.map((name) => (speciesPool.includes(name) ? name : speciesPool[0]));
+    const next = ensureSpeciesSelectionsLogic(speciesPool, playerCount, current);
     selectedSpecies = next;
   }
 
@@ -530,20 +540,16 @@
 
   /** Enemy ships in transit that are detected AND within the interceptor's detection range. */
   const interceptTargets = $derived.by(() => {
-    if (interceptingShipId == null) return [];
-    const interceptor = $ownShips.find((s) => s.id === interceptingShipId);
-    if (!interceptor) return [];
-    const ownShipIds = new Set($ownShips.map((s) => s.id));
-    const dr = $currentPlayerData?.detection_range ?? 0;
-    const sdr = $currentPlayerData?.ship_detection_range ?? 0;
-    return $detectedShips.filter((target) => {
-      if (target.location_type !== 'transit') return false;
-      if (ownShipIds.has(target.id)) return false;
-      if (target.owner_id === $currentPlayerId) return false;
-      if (target.fleet_id != null && $fleets?.some((f) => f.owner_id === $currentPlayerId && f.id === target.fleet_id)) return false;
-      if (!isWithinInterceptRange(interceptor, target, $stars, dr, sdr)) return false;
-      return true;
-    });
+    return computeInterceptTargets(
+      interceptingShipId,
+      $ownShips,
+      $detectedShips,
+      $fleets,
+      $stars,
+      $currentPlayerId,
+      $currentPlayerData?.detection_range ?? 0,
+      $currentPlayerData?.ship_detection_range ?? 0,
+    );
   });
 
   /** Execute the interception against the selected target. */
@@ -579,21 +585,10 @@
     * Otherwise: show picker menu.
     */
   function handleRightClickShips(ships: Ship[], clientX: number, clientY: number) {
-    const designsById = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
-    for (const s of ships) {
-      if (s.design && !designsById.has(s.design_id)) {
-        designsById.set(s.design_id, s.design);
-      }
-    }
-    const canMoveShip = (s: Ship): boolean => {
-      const d = s.design ?? designsById.get(s.design_id);
-      return !!d && designHasFTL(d);
-    };
-
     if (ships.length === 1) {
       handleMoveStart(ships[0]);
     } else if (ships.length > 1) {
-      const menuEntries = buildShipMenuEntriesWithAll(ships, $fleets ?? [], canMoveShip);
+      const menuEntries = computeShipMenuEntries(ships, $fleets ?? [], $gameConfig.shipDesigns);
 
       if (menuEntries.length === 1) {
         const entry = menuEntries[0];
@@ -667,25 +662,15 @@
    */
   async function handleEndTurn() {
     if (!$currentPlayerData) return;
-    const studiedTechs = $researchState.visibleTechs.filter(
-      (t) => $researchState.researchedTechIds.includes(t.id),
-    );
-    const techBonusesR = computeTechBonuses(studiedTechs);
-    // Merge live slider overrides so waste detection reflects the user's
-    // current slider positions, not just the last persisted server state.
-    const effectivePlanets = (planet: (typeof $ownedPlanets)[0]) =>
-      livePlanetSliders[planet.id]
-        ? { ...planet, ...livePlanetSliders[planet.id] }
-        : planet;
-    const warnings = detectResourceWaste({
-      planets: $ownedPlanets.map(effectivePlanets),
-      player: $currentPlayerData,
+    const warnings = detectWasteWarnings({
+      ownedPlanets: $ownedPlanets,
+      currentPlayerData: $currentPlayerData,
       planetSpecials: $gameConfig.planetSpecials,
       buildQueues: $gameConfig.shipBuildQueues,
-      research: $researchState,
-      techBonuses: techBonusesR,
+      researchState: $researchState,
       hullSizes: $gameConfig.hullSizes,
       shipComponents: $gameConfig.shipComponents,
+      livePlanetSliders,
     });
     if (warnings.length > 0) {
       // Auto-fix eco warnings if enabled
@@ -762,25 +747,11 @@
     if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources') return false;
     const planet = $ownedPlanets.find((p) => p.id === warning.planetId);
     if (!planet) return false;
-    const sliders = livePlanetSliders[planet.id]
-      ? { ...livePlanetSliders[planet.id] }
-      : {
-          shipResources: planet.shipResources,
-          defenseResources: planet.defenseResources,
-          industryResources: planet.industryResources,
-          ecoResources: planet.ecoResources,
-          researchResources: planet.researchResources,
-        };
-    const focus = planet.focus as SliderKey;
-    const fixed = applySliderChange(sliders, 'ecoResources', warning.suggestedFixValue, focus, new Set());
-    try {
-      ensureSliderSum(fixed);
-    } catch {
-      return false;
-    }
-    livePlanetSliders = { ...livePlanetSliders, [planet.id]: fixed };
-    for (const k of Object.keys(fixed) as SliderKey[]) {
-      queuePlanetUpdate(planet.id, k, fixed[k]);
+    const result = computeEcoFix(warning, planet, livePlanetSliders[planet.id]);
+    if (!result.success || !result.newSliders) return false;
+    livePlanetSliders = { ...livePlanetSliders, [planet.id]: result.newSliders };
+    for (const k of Object.keys(result.newSliders) as SliderKey[]) {
+      queuePlanetUpdate(planet.id, k, result.newSliders[k]);
     }
     return true;
   }
@@ -822,31 +793,19 @@
   }
 
   // Set of star ids that have at least one explored or owned planet
-  const exploredStarIds = $derived(
-    new Set([...$ownedPlanets, ...$exploredPlanets].map((p) => p.star_id)),
-  );
+  const exploredStarIds = $derived(computeExploredStarIds($ownedPlanets, $exploredPlanets));
 
   // Planets in the currently selected star system
-  const starPlanets = $derived(selectedStar !== null
-    ? [...$ownedPlanets, ...$exploredPlanets]
-        .filter((p) => p.star_id === selectedStar)
-        .sort((a, b) => a.id - b.id)
-    : []);
+  const starPlanets = $derived(computeStarPlanets(selectedStar, $ownedPlanets, $exploredPlanets));
 
   // Effective star for sidebar: hovered dest in move mode, otherwise selected star
-   const sidebarStar = $derived(
-    movingShipId != null ? (hoverDestStar ?? selectedStar) : selectedStar
-  );
+  const sidebarStar = $derived(computeSidebarStar(movingShipId, hoverDestStar, selectedStar));
 
   const sidebarStarData = $derived(
     sidebarStar !== null ? ($stars.find((s) => s.id === sidebarStar) ?? null) : null
   );
 
-  const sidebarStarPlanets = $derived(sidebarStar !== null
-    ? [...$ownedPlanets, ...$exploredPlanets]
-        .filter((p) => p.star_id === sidebarStar)
-        .sort((a, b) => a.id - b.id)
-    : []);
+  const sidebarStarPlanets = $derived(computeStarPlanets(sidebarStar, $ownedPlanets, $exploredPlanets));
 
   // Selected star object
   const selectedStarData = $derived(
@@ -854,25 +813,12 @@
   );
 
   // Owned star ids (where current player has at least one planet)
-  const ownedStarIds = $derived(new Set($ownedPlanets.map((p) => p.star_id)));
+  const ownedStarIds = $derived(computeOwnedStarIds($ownedPlanets));
 
   // Star IDs reachable from player territory for stranded ship detection
   const reachableStarIds = $derived.by(() => {
     const maxRange = $currentPlayerData?.max_ship_range ?? 0;
-    if (!maxRange || !$stars.length) return new Set<number>();
-    const ownedArr = [...ownedStarIds];
-    const excluded = new Set(
-      ownedArr.filter((starId) =>
-        $detectedShips.some(
-          (s) =>
-            s.owner_id !== $currentPlayerId &&
-            s.location_type === 'star' &&
-            s.location_id === starId &&
-            s.is_blockading,
-        ),
-      ),
-    );
-    return computeReachableStars($stars, ownedArr, maxRange, excluded);
+    return computeReachableStarIdsForPlayer($stars, ownedStarIds, maxRange, $detectedShips, $currentPlayerId);
   });
 
   /** Whether the current player owns at least one planet in the sidebar star system. */
@@ -881,18 +827,9 @@
   );
 
   // Distance to nearest owned star system, in kpc. Null if selected star IS owned by current player.
-  const nearestOwnedDistStr = $derived.by(() => {
-    if (selectedStarData === null) return null;
-    if (ownedStarIds.has(selectedStarData.id)) return null;
-    const ownedStars = $stars.filter((s) => ownedStarIds.has(s.id));
-    if (ownedStars.length === 0) return null;
-    let minDist = Infinity;
-    for (const star of ownedStars) {
-      const d = starDistance(selectedStarData, star);
-      if (d < minDist) minDist = d;
-    }
-    return minDist === Infinity ? null : formatKpc(minDist, $gameConfig.galaxyScale);
-  });
+  const nearestOwnedDistStr = $derived(
+    computeNearestOwnedDistStr(selectedStarData, ownedStarIds, $stars, $gameConfig.galaxyScale)
+  );
 
   // Always the live/fresh planet object from the store — auto-updates after end turn
   const selectedPlanet = $derived(
@@ -905,50 +842,17 @@
    * The first own colony ship present at the selected star (or null).
    * Used to show the Colonize button on unowned planets.
    */
-    const colonyShipAtStar = $derived(
-     (() => {
-       if (selectedStar === null) return null;
-       const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
-       const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-       const candidates = $ownShips.filter((s) => {
-         if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
-         const shipStarId = s.location_type === 'planet'
-           ? planetsById.get(s.location_id)?.star_id ?? null
-           : s.location_id;
-         if (!s.design || !designHasColonyBase(s.design)) return false;
-         return shipStarId === selectedStar;
-       }).sort((a, b) => (designHasFTL(a.design!) ? 1 : 0) - (designHasFTL(b.design!) ? 1 : 0));
-       return candidates[0] ?? null;
-     })()
-   );
-
-  /** Whether the selected planet's environment is colonizable by the current player */
-  const isColonizable = $derived(
-    selectedPlanet !== null && $currentPlayerData !== null
-      ? isEnvironmentColonizable(selectedPlanet.environment, $currentPlayerData)
-      : false
+  const colonyShipAtStar = $derived(
+    computeColonyShipAtStar(selectedStar, $ownedPlanets, $exploredPlanets, $ownShips)
   );
 
+  /** Whether the selected planet's environment is colonizable by the current player */
+  const isColonizable = $derived(computeIsColonizable(selectedPlanet, $currentPlayerData));
+
   /** Colony pod ships at the selected star owned by the current player. */
-   const colonyPodShipsAtStar = $derived((() => {
-    if (selectedStar === null) return [];
-    const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
-    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-    const designIds = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
-    return $ownShips.filter((s) => {
-      if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
-      const shipStarId = s.location_type === 'planet'
-        ? planetsById.get(s.location_id)?.star_id ?? null
-        : s.location_id;
-      if (shipStarId !== selectedStar) return false;
-      const design = s.design ?? designIds.get(s.design_id);
-      return !!design && designColonyPodPop(design, $gameConfig.shipComponents) > 0;
-    }).sort((a, b) => {
-      const aDesign = a.design ?? designIds.get(a.design_id);
-      const bDesign = b.design ?? designIds.get(b.design_id);
-      return (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0);
-    });
-  })());
+  const colonyPodShipsAtStar = $derived(
+    computeColonyPodShipsAtStar(selectedStar, $ownedPlanets, $exploredPlanets, $ownShips, $gameConfig.shipDesigns, $gameConfig.shipComponents)
+  );
 
   /** Number of colony pods to land — per owned planet (planet id → count). */
   let landPodCounts = $state<Record<number, number>>({});
@@ -986,25 +890,9 @@
   }
 
    /** Troop pod ships at the selected star owned by the current player. */
-   const troopPodShipsAtStar = $derived((() => {
-    if (selectedStar === null) return [];
-    const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
-    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-    const designIds = new Map($gameConfig.shipDesigns.map((d) => [d.id, d]));
-    return $ownShips.filter((s) => {
-      if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
-      const shipStarId = s.location_type === 'planet'
-        ? (s.star_id ?? planetsById.get(s.location_id)?.star_id)
-        : s.location_id;
-      if (shipStarId !== selectedStar) return false;
-      const design = s.design ?? designIds.get(s.design_id);
-      return !!design && designHasTroopPods(design);
-    }).sort((a, b) => {
-      const aDesign = a.design ?? designIds.get(a.design_id);
-      const bDesign = b.design ?? designIds.get(b.design_id);
-      return (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0);
-    });
-  })());
+   const troopPodShipsAtStar = $derived(
+     computeTroopPodShipsAtStar(selectedStar, $ownedPlanets, $exploredPlanets, $ownShips, $gameConfig.shipDesigns)
+   );
 
   /** Troop ships already orbiting the currently selected planet. */
   const troopPodShipsOnSelectedPlanet = $derived((() => {
@@ -1024,33 +912,14 @@
   );
 
   /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */
-  const enemyCombatPlanetIds = $derived(new Set<number>(
-    (() => {
-      const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
-      const result = new Set<number>();
-      for (const s of $detectedShips) {
-        if (s.location_type === 'transit' || !s.design) continue;
-        if (computeShipAttack(s.design.components, $gameConfig.shipComponents) <= 0) continue;
-        if (s.location_type === 'planet') {
-          result.add(s.location_id);
-        } else if (s.location_type === 'star') {
-          // Block invasion for all planets in this star system
-          for (const p of allPlanets) {
-            if (p.star_id === s.location_id) result.add(p.id);
-          }
-        }
-      }
-      return result;
-    })()
-  ));
+  const enemyCombatPlanetIds = $derived(
+    computeEnemyCombatPlanetIds($ownedPlanets, $exploredPlanets, $detectedShips, $gameConfig.shipComponents)
+  );
 
   let invadeCounts = $state<Record<number, number>>({});
 
   const computedSelectedTroopCount = (planetId: number): number => {
-    const count = invadeCounts[planetId] ?? 1;
-    const available = troopPodShipsNotOnSelectedPlanet;
-    const selected = available.slice(0, count);
-    return computeFleetTroops(selected, $gameConfig.shipComponents);
+    return computeSelectedTroopCountFn(planetId, invadeCounts, troopPodShipsNotOnSelectedPlanet, $gameConfig.shipComponents);
   };
 
   /** Send selected troop pod ships to orbit the target enemy planet. */
@@ -1071,84 +940,21 @@
 
   /** Net credits per turn (income from GDP - ship upkeep) */
   const creditsIncomePerTurn = $derived(
-    (() => {
-      if (!$currentPlayerData) return 0;
-      const studiedTechs = $researchState.visibleTechs.filter(
-        (t) => $researchState.researchedTechIds.includes(t.id),
-      );
-      const techBonuses = computeTechBonuses(studiedTechs);
-      const creditIncome = computeTotalCreditGeneration(
-        $ownedPlanets,
-        $currentPlayerData,
-        $gameConfig.planetSpecials,
-        techBonuses,
-      );
-
-      const ownedPlanetIds = new Set($ownedPlanets.map((p) => p.id));
-      const ownedStarIds = new Set($ownedPlanets.map((p) => p.star_id));
-      const upkeep = computeTotalUpkeep(
-        $ownShips.map((s) => ({ ...s, design: s.design })),
-        ownedPlanetIds,
-        ownedStarIds,
-        $gameConfig.hullSizes,
-        $gameConfig.shipComponents,
-      );
-
-      return creditIncome - upkeep;
-    })()
+    computeCreditsIncomePerTurn($currentPlayerData, $ownedPlanets, $ownShips, $gameConfig.planetSpecials, $gameConfig.hullSizes, $gameConfig.shipComponents, $researchState)
   );
 
   /** Per-star PP consumed by emergency funding (from shared, matches server logic). */
   const emergencyFundingPpByStar = $derived(
-    (() => {
-      const ppConsumed = new Map<number, number>();
-      const postNetBalance = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
-      if (postNetBalance >= 0) return ppConsumed;
-      const studiedTechs = $researchState.visibleTechs.filter(
-        (t) => $researchState.researchedTechIds.includes(t.id),
-      );
-      const techBonuses = computeTechBonuses(studiedTechs);
-      const planetsByStar = new Map<number, typeof $ownedPlanets>();
-      for (const p of $ownedPlanets) {
-        const group = planetsByStar.get(p.star_id) ?? [];
-        group.push(p);
-        planetsByStar.set(p.star_id, group);
-      }
-      const starOutputs = computeStarShipOutputs(planetsByStar, $currentPlayerData!, techBonuses, $gameConfig.planetSpecials);
-      const result = computeEmergencyFunding(-postNetBalance, starOutputs);
-      return result.starPpConsumed;
-    })()
+    computeEmergencyFundingPpByStarMap($currentPlayerData, creditsIncomePerTurn, $ownedPlanets, $gameConfig.planetSpecials, $researchState)
   );
 
   /** Live research output incorporating local slider overrides */
   const liveResearchPerTurn = $derived(
-    (() => {
-      if (!$currentPlayerData) return 0;
-      const studiedTechs = $researchState.visibleTechs.filter(
-        (t) => $researchState.researchedTechIds.includes(t.id),
-      );
-      const techBonuses = computeTechBonuses(studiedTechs);
-      let total = 0;
-      for (const planet of $ownedPlanets) {
-        const overrides = livePlanetSliders[planet.id];
-        const effective = overrides
-          ? { ...planet, researchResources: overrides.researchResources }
-          : planet;
-        total += calculateResearchOutput(effective, $currentPlayerData, $gameConfig.planetSpecials, techBonuses);
-      }
-      return total;
-    })()
+    computeLiveResearchPerTurn($currentPlayerData, $ownedPlanets, livePlanetSliders, $gameConfig.planetSpecials, $researchState)
   );
 
   /** Map player id -> empire color */
-  const playerColors = $derived(
-    (() => {
-      const map: Record<number, string> = {};
-      if ($currentPlayerData) map[$currentPlayerData.id] = $currentPlayerData.color;
-      for (const opp of $opponents) map[opp.id] = opp.color;
-      return map;
-    })()
-  );
+  const playerColors = $derived(computePlayerColors($currentPlayerData, $opponents));
 
   $effect(() => {
     ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
@@ -1203,39 +1009,26 @@
     return () => window.removeEventListener('click', onClickOutside);
   });
 
-  function getHighlightForPlanet(planetId: number): SliderKey | null {
-    const warn = wasteWarnings.find((w) => w.planetId === planetId && w.sliderKey);
-    return warn?.sliderKey ?? null;
+  function getHighlightForPlanetFn(planetId: number): SliderKey | null {
+    return getHighlightForPlanet(wasteWarnings, planetId);
   }
 
    /** Whether the currently selected star has ship production waste warnings. */
-  const shipWaste = $derived(new Map(wasteWarnings.filter(w => w.starId != null && (w.type === 'ship-no-queue' || w.type === 'ship-excess')).map(w => [w.starId!, true])));
+  const shipWaste = $derived(computeShipWasteMap(wasteWarnings));
 
   /** Re-run waste detection after a build-queue mutation (build, remove, reorder). */
   function refreshWasteWarnings() {
     if (!$currentPlayerData) return;
-    const studiedTechs = $researchState.visibleTechs.filter(
-      (t) => $researchState.researchedTechIds.includes(t.id),
-    );
-    const techBonusesR = computeTechBonuses(studiedTechs);
-    const effectivePlanets = (planet: (typeof $ownedPlanets)[0]) =>
-      livePlanetSliders[planet.id]
-        ? { ...planet, ...livePlanetSliders[planet.id] }
-        : planet;
-    const newWarnings = detectResourceWaste({
-      planets: $ownedPlanets.map(effectivePlanets),
-      player: $currentPlayerData,
+    const newWarnings = detectWasteWarnings({
+      ownedPlanets: $ownedPlanets,
+      currentPlayerData: $currentPlayerData,
       planetSpecials: $gameConfig.planetSpecials,
       buildQueues: $gameConfig.shipBuildQueues,
-      research: $researchState,
-      techBonuses: techBonusesR,
+      researchState: $researchState,
       hullSizes: $gameConfig.hullSizes,
       shipComponents: $gameConfig.shipComponents,
+      livePlanetSliders,
     });
-
-    // Replace all warnings with fresh detection. Previously dismissed
-    // warnings will naturally re-appear if they're still valid — user
-    // dismisses are only meaningful within the current turn's modal context.
     wasteWarnings = newWarnings;
     if (newWarnings.length === 0) {
       wasteModalOpen = false;
@@ -1370,7 +1163,7 @@
           onPlanetRename={(planetId, name) => queuePlanetUpdate(planetId, 'name', name)}
           onLandPodCountChange={(planetId, count) => { landPodCounts = { ...landPodCounts, [planetId]: count }; }}
           onInvadeCountChange={(planetId, count) => { invadeCounts = { ...invadeCounts, [planetId]: count }; }}
-          {getHighlightForPlanet}
+          getHighlightForPlanet={getHighlightForPlanetFn}
           {computedSelectedTroopCount}
         />
       </aside>
@@ -1563,50 +1356,27 @@
 
   <!-- Detected enemy ship detail modal -->
   {#if selectedEnemyShip !== null}
-    {@const enemyShip = selectedEnemyShip}
-    {@const enemyOpponent = $opponents.find((o) => o.id === enemyShip.owner_id) ?? null}
-    {@const enemySpecies = enemyOpponent?.species ?? ''}
-    {@const enemyFtlSpeed = enemySpecies ? ($gameConfig.speciesFtlSpeeds[enemySpecies] ?? 0) : 0}
-    {@const etaTurns = (() => {
-      if (enemyShip.location_type !== 'transit' || enemyShip.dest_star_id == null || !enemyFtlSpeed) return null;
-      const originStar = $stars.find((s) => s.id === enemyShip.location_id);
-      const destStar = $stars.find((s) => s.id === enemyShip.dest_star_id);
-      if (!originStar || !destStar) return null;
-      return estimateEtaTurns(enemyShip, originStar, destStar, enemyFtlSpeed);
-    })()}
-    <DetectedShipModal
-      ship={enemyShip}
-      ownerName={enemyOpponent?.name ?? 'Unknown'}
-      ownerColor={enemyOpponent?.color ?? '#888888'}
-      starName={enemyShip.location_type === 'transit' && enemyShip.dest_star_id != null
-        ? $stars.find((s) => s.id === enemyShip.dest_star_id)?.name
-        : $stars.find((s) => s.id === enemyShip.location_id)?.name}
-      etaTurns={etaTurns}
-      onclose={() => selectedEnemyShip = null}
+    <DetectedShipWrapper
+      ship={selectedEnemyShip}
+      stars={$stars}
+      opponents={$opponents}
+      speciesFtlSpeeds={$gameConfig.speciesFtlSpeeds}
+      onClose={() => selectedEnemyShip = null}
     />
   {/if}
 
-  <!-- Battle reports list modal -->
-  {#if battlesListOpen}
-    <BattleReportsModal
-      battles={$battles}
-      playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
-      onclose={closeBattlesList}
-      onselect={(battle) => openBattle(battle)}
-      onpartialselect={(battle) => openPartialBattle(battle)}
-    />
-  {/if}
-
-  <!-- Battle detail modal -->
-  {#if selectedBattle}
-    <BattleModal
-      battle={selectedBattle}
-      playerNames={$currentPlayerData ? { ...buildPlayerNameMap($currentPlayerData, $opponents) } : {}}
-      onclose={closeBattle}
-      battles={$battles}
-      onnavigate={(battle) => openBattle(battle)}
-    />
-  {/if}
+  <!-- Battle modals (list + detail) -->
+  <BattleModals
+    {battlesListOpen}
+    {selectedBattle}
+    battles={$battles}
+    currentPlayerData={$currentPlayerData}
+    opponents={$opponents}
+    onOpenBattle={openBattle}
+    onOpenPartialBattle={openPartialBattle}
+    onCloseBattlesList={closeBattlesList}
+    onCloseBattle={closeBattle}
+  />
 
   <!-- Intercept target picker modal -->
   {#if interceptingShipId !== null}
