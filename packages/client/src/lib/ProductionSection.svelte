@@ -1,0 +1,508 @@
+<script lang="ts">
+  import type { ShipDesign, ShipBuildQueueItem, PlanetWithStats, ShipHullSize, ShipComponent } from '@mooo/shared';
+  import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+
+  let {
+    designs,
+    selectedDesignId,
+    setSelectedDesignId,
+    starBuildQueue,
+    hullSizes,
+    shipComponents,
+    ownedStarPlanets,
+    livePlanetSliders,
+    emergencyFundingPp = 0,
+    playerCredits = 0,
+    warnShipWaste = false,
+    canRepeat = false,
+    hasTradeGoods = false,
+    loading = false,
+    creditsNeededForItem,
+    starShipOutput,
+    systemCreditsPerTurn,
+    starBuildQueueETA,
+    handleBuildShip,
+    handleRepeatQueueItem,
+    handleBuildTradeGoods,
+    handleRemoveQueueItem,
+    handleAllocateCredits,
+    startQueueDrag,
+    dragState,
+  }: {
+    designs: ShipDesign[];
+    selectedDesignId: number | null;
+    setSelectedDesignId: (id: number | null) => void;
+    starBuildQueue: ShipBuildQueueItem[];
+    hullSizes: ShipHullSize[];
+    shipComponents: ShipComponent[];
+    ownedStarPlanets: PlanetWithStats[];
+    livePlanetSliders: Record<number, Record<string, number>>;
+    emergencyFundingPp?: number;
+    playerCredits?: number;
+    warnShipWaste?: boolean;
+    canRepeat?: boolean;
+    hasTradeGoods?: boolean;
+    loading?: boolean;
+    creditsNeededForItem: (item: ShipBuildQueueItem) => number;
+    starShipOutput: number;
+    systemCreditsPerTurn: number;
+    starBuildQueueETA: () => number[];
+    handleBuildShip: () => void;
+    handleRepeatQueueItem: () => void;
+    handleBuildTradeGoods: () => void;
+    handleRemoveQueueItem: (itemId: number) => void;
+    handleAllocateCredits: (item: ShipBuildQueueItem) => void;
+    startQueueDrag: (e: PointerEvent, itemId: number) => void;
+    dragState: {
+      draggedItemId: number | null;
+      dragOverItemId: number | 'end' | null;
+    };
+  } = $props();
+
+  const selectedDesign = $derived(
+    selectedDesignId !== null ? designs.find(d => d.id === selectedDesignId) : undefined,
+  );
+
+  const tradeGoodsCount = $derived(
+    starBuildQueue.filter((item) => item.is_trade_goods).length
+  );
+
+  const ppBreakdown = $derived(
+    computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
+  );
+</script>
+
+{#if warnShipWaste}
+  <div class="production-warn">⚠ Excess ship production is being wasted this turn.</div>
+{/if}
+<div class="production-header">
+  <span class="production-label">Production</span>
+  <span class="credits-display">+{systemCreditsPerTurn} cr/turn</span>
+</div>
+
+{#if ownedStarPlanets.length > 1}
+  <div class="build-row">
+    <label class="build-field-label" for="building-at-placeholder">Building at</label>
+    <span class="build-star-planets">{ownedStarPlanets.map(p => p.name).join(', ')}</span>
+  </div>
+{/if}
+
+<div class="build-row">
+  <label class="build-field-label" for="build-design-select">Design</label>
+  <select
+    id="build-design-select"
+    class="build-select"
+    bind:value={selectedDesignId}
+    disabled={loading || designs.length === 0}
+  >
+    {#each designs as d (d.id)}
+      <option value={d.id}>{d.name} ({d.hull_size})</option>
+    {/each}
+  </select>
+</div>
+
+{#if selectedDesign}
+  <div class="build-cost">
+    Cost: {computeShipCost(selectedDesign.hull_size, selectedDesign.components, hullSizes, shipComponents)} PP
+  </div>
+{/if}
+
+  <button
+    class="build-btn"
+    onclick={handleBuildShip}
+    disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
+    title="Add ship to build queue"
+  >
+    Queue Build
+  </button>
+
+  <button
+    class="repeat-btn"
+    onclick={handleRepeatQueueItem}
+    disabled={loading || !canRepeat}
+    title="Add repeat — permanently clones the item before it each time it completes"
+  >
+    Repeat Previous
+  </button>
+
+  {#if !hasTradeGoods}
+    <button
+      class="build-gen-btn"
+      onclick={handleBuildTradeGoods}
+      disabled={loading}
+      title="Add a trade goods — converts available PP into credits (2 PP = 1 credit/turn)"
+    >
+      Build Trade Goods (2PP = 1 credit)
+    </button>
+  {/if}
+
+{#if starBuildQueue.length > 0}
+  <div class="queue-list" role="list">
+    <div class="queue-header">
+      <span class="queue-label">Queue</span>
+       <span class="queue-output">
+        {Math.round(starShipOutput)} PP/turn · {(() => {
+          const parts: string[] = [];
+          const efCr = Math.round(ppBreakdown.emergencyFundingPp);
+          const tgCr = Math.round(ppBreakdown.tradeGoodsPp);
+          const shipVal = Math.round(ppBreakdown.shipPp);
+          if (efCr > 0) parts.push(`Emergency funding: ${efCr}`);
+          if (tgCr > 0) parts.push(`Trade Goods: ${tgCr}`);
+          parts.push(`Ships: ${shipVal}`);
+          return parts.join(' · ');
+        })()}
+       </span>
+    </div>
+    {#each starBuildQueue as item, idx (item.id)}
+        {@const qDesign = item.design ?? (undefined as ShipDesign | undefined)}
+        {@const eta = starBuildQueueETA()[idx]}
+        {@const isGen = item.is_trade_goods}
+        {@const isRepeat = item.is_repeat}
+          <div
+            class="queue-item queue-drag-target"
+            data-drag-id={item.id}
+            draggable="true"
+            class:drag-over={dragState.dragOverItemId === item.id}
+            class:dragging={dragState.draggedItemId === item.id}
+            class:generator={isGen}
+            class:repeat={isRepeat}
+              role="listitem"
+            >
+             <span class="queue-drag-handle" title="Drag to reorder" onpointerdown={(e) => startQueueDrag(e, item.id)}>⠿</span>
+        <span class="queue-pos">{idx + 1}.</span>
+        <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
+         {#if isGen}
+           <span class="queue-gen-info">Trade Goods</span>
+         {:else if isRepeat}
+           <span class="queue-gen-info">Repeat</span>
+        {:else}
+          <span class="queue-progress">
+            {(item.production_points_invested + ((item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
+            · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
+          </span>
+            {@const needed = creditsNeededForItem(item)}
+             {#if needed > 0 && playerCredits >= needed}
+              <button
+                class="buy-btn"
+                onclick={() => handleAllocateCredits(item)}
+                disabled={loading}
+                title={`Spend ${needed} credits to complete immediately`}
+              >Buy ({needed})</button>
+            {/if}
+          {/if}
+        <button
+          class="queue-delete-btn"
+          onclick={() => handleRemoveQueueItem(item.id)}
+          disabled={loading}
+          title="Remove from queue"
+          aria-label="Remove from build queue"
+        >×</button>
+       </div>
+    {/each}
+    {#if starBuildQueue.length > 1}
+      <div class="queue-end-zone queue-drag-target" data-drag-id="end" class:drag-over={dragState.dragOverItemId === 'end'}></div>
+    {/if}
+  </div>
+{:else}
+  <p class="queue-empty">No items queued.</p>
+{/if}
+
+<style>
+  .production-section-inline {
+    /* wrapper for content */
+  }
+
+  .production-warn {
+    margin-bottom: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    background: rgba(210, 153, 34, 0.12);
+    border: 1px solid #d29922;
+    border-radius: 3px;
+    font-size: 0.72rem;
+    color: #d29922;
+    animation: waste-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes waste-pulse {
+    0%, 100% { background: rgba(210, 153, 34, 0.08); }
+    50% { background: rgba(210, 153, 34, 0.18); }
+  }
+
+  .production-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 0.4rem;
+  }
+
+  .production-label {
+    font-size: 0.7rem;
+    color: #6e7681;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .credits-display {
+    font-size: 0.72rem;
+    color: #d29922;
+    white-space: nowrap;
+  }
+
+  .build-row {
+    display: grid;
+    grid-template-columns: 48px 1fr;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .build-field-label {
+    font-size: 0.72rem;
+    color: #8b949e;
+  }
+
+  .build-star-planets {
+    font-size: 0.72rem;
+    color: #c9d1d9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .build-select {
+    background: #010409;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.2rem 0.3rem;
+    font-family: monospace;
+    font-size: 0.72rem;
+    width: 100%;
+  }
+
+  .build-select:disabled {
+    opacity: 0.5;
+  }
+
+  .build-cost {
+    font-size: 0.72rem;
+    color: #8b949e;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-btn {
+    background: #1a3a1a;
+    border: 1px solid #238636;
+    border-radius: 3px;
+    color: #3fb950;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-btn:hover:not(:disabled) {
+    background: #1e4620;
+  }
+
+  .build-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .repeat-btn {
+    background: #1a1a3a;
+    border: 1px solid #6e7681;
+    border-radius: 3px;
+    color: #8b949e;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
+  }
+
+  .repeat-btn:hover:not(:disabled) {
+    background: #1e1e46;
+    border-color: #58a6ff;
+    color: #79c0ff;
+  }
+
+  .repeat-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .build-gen-btn {
+    background: #1a2a1a;
+    border: 1px solid #d29922;
+    border-radius: 3px;
+    color: #d29922;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-gen-btn:hover:not(:disabled) {
+    background: #1e3620;
+  }
+
+  .build-gen-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .queue-item.generator {
+    background: rgba(210, 153, 34, 0.05);
+    cursor: grab;
+  }
+
+  .queue-item.repeat {
+    background: rgba(88, 166, 255, 0.05);
+    cursor: grab;
+  }
+
+  .queue-gen-info {
+    font-size: 0.68rem;
+    color: #d29922;
+    white-space: nowrap;
+  }
+
+  .buy-btn {
+    background: transparent;
+    border: 1px solid #d29922;
+    border-radius: 3px;
+    color: #d29922;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.65rem;
+    padding: 0.1rem 0.3rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .buy-btn:hover:not(:disabled) {
+    background: rgba(210, 153, 34, 0.1);
+  }
+
+  .buy-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .queue-label {
+    font-size: 0.7rem;
+    color: #6e7681;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .queue-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 0.2rem;
+  }
+
+  .queue-output {
+    font-size: 0.7rem;
+    color: #58a6ff;
+  }
+
+  .queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.72rem;
+    padding: 0.15rem 0;
+    border-top: 1px solid #21262d;
+    min-width: 0;
+  }
+
+  .queue-item.drag-over {
+    border-top: 2px solid #1f6feb;
+  }
+
+  .queue-item.dragging {
+    opacity: 0.4;
+  }
+
+  .queue-end-zone {
+    height: 8px;
+    min-height: 8px;
+    padding: 0;
+    cursor: default;
+  }
+
+  .queue-end-zone.drag-over {
+    border-top: 2px solid #1f6feb;
+  }
+
+  .queue-drag-handle {
+    color: #6e7681;
+    font-size: 0.8rem;
+    cursor: grab;
+    flex-shrink: 0;
+    line-height: 1;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .queue-pos {
+    color: #6e7681;
+    flex-shrink: 0;
+  }
+
+  .queue-name {
+    flex: 1;
+    color: #c9d1d9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue-progress {
+    font-size: 0.68rem;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+
+  .queue-empty {
+    font-size: 0.72rem;
+    color: #6e7681;
+    margin: 0.2rem 0 0;
+  }
+
+  .queue-delete-btn {
+    background: none;
+    border: none;
+    color: #6e7681;
+    cursor: pointer;
+    font-size: 0.85rem;
+    line-height: 1;
+    padding: 0 0.1rem;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .queue-delete-btn:hover:not(:disabled) {
+    color: #f85149;
+  }
+
+  .queue-delete-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+</style>
