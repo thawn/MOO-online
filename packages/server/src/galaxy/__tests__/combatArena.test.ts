@@ -13,7 +13,7 @@ import { generateCombatArena } from '../combatArena.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
-vi.mock('../db/connection.js', () => ({
+vi.mock('../../db/connection.js', () => ({
   get pool() { return currentPool; },
   async resetAutoIncrement(tableName: string) {
     await currentPool.execute(
