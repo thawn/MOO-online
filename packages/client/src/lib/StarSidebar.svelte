@@ -124,8 +124,6 @@
     getHighlightForPlanet,
     computedSelectedTroopCount,
   }: Props = $props();
-
-  const colonyShipForPlanet = $derived(colonyShipAtStar);
 </script>
 
 {#if sidebarStarData !== null}
@@ -265,10 +263,10 @@
               {/if}
                 {#if p.owner_id === null}
                 <p class="unowned-label">Uncolonized</p>
-                {#if colonyShipForPlanet !== null && isColonizable && selectedPlanet?.id === p.id}
+                {#if colonyShipAtStar !== null && isColonizable && selectedPlanet?.id === p.id}
                   <button
                     class="primary colonize-btn"
-                    onclick={(e) => { e.stopPropagation(); onColonize(p.id, colonyShipForPlanet!.id); }}
+                    onclick={(e) => { e.stopPropagation(); onColonize(p.id, colonyShipAtStar!.id); }}
                     disabled={loading}
                     title="Use colony ship to colonize this planet"
                   >

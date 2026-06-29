@@ -54,7 +54,7 @@
     </div>
     <div class="modal-actions">
       <label class="waste-checkbox" title="When enabled, ecology problems are automatically fixed whenever this modal appears.">
-        <input type="checkbox" checked={settingsAutoFixEcology} onchange={(e) => onAutoFixEcologyChange((e.target as HTMLInputElement).checked)} onclick={(e) => e.stopPropagation()} />
+        <input type="checkbox" checked={settingsAutoFixEcology} onchange={(e) => { e.stopPropagation(); onAutoFixEcologyChange((e.target as HTMLInputElement).checked); }} />
         <span>Auto-fix ecology</span>
       </label>
       <button class="waste-fix-btn" onclick={() => onFixAllWarnings()}>
