@@ -2,7 +2,7 @@
   import BattleModal from './BattleModal.svelte';
   import BattleReportsModal from './BattleReportsModal.svelte';
   import type { BattleReport, Player, PlayerPublic } from '@mooo/shared';
-  import { buildPlayerNameMap } from './appLogic.js';
+  import { buildPlayerNameMap } from './lookups.js';
 
   interface Props {
     battlesListOpen: boolean;

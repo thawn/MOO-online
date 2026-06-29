@@ -45,31 +45,39 @@
   import InterceptModal from './lib/InterceptModal.svelte';
   import StarSidebar from './lib/StarSidebar.svelte';
   import {
-    buildPlayerNameMap,
     computeExploredStarIds,
     computeStarPlanets,
     computeSidebarStar,
     computeOwnedStarIds,
     computeReachableStarIdsForPlayer,
     computeNearestOwnedDistStr,
+  } from './lib/starSystem.js';
+  import {
     computeColonyShipAtStar,
-    computeIsColonizable,
     computeColonyPodShipsAtStar,
     computeTroopPodShipsAtStar,
     computeEnemyCombatPlanetIds,
+    buildPlayerNameMap,
+    computePlayerColors,
+  } from './lib/lookups.js';
+  import {
     computeCreditsIncomePerTurn,
     computeEmergencyFundingPpByStarMap,
     computeLiveResearchPerTurn,
-    computePlayerColors,
-    computeInterceptTargets,
-    computeShipWasteMap,
-    getHighlightForPlanet,
-    ensureSpeciesSelectionsLogic,
+    computeIsColonizable,
+  } from './lib/economy.js';
+  import {
     detectWasteWarnings,
     computeEcoFix,
-    computeShipMenuEntries,
+    computeShipWasteMap,
+    getHighlightForPlanet,
+  } from './lib/wasteWarnings.js';
+  import {
+    computeInterceptTargets,
     computeSelectedTroopCountFn,
-  } from './lib/appLogic.js';
+  } from './lib/combat.js';
+  import { computeShipMenuEntries } from './lib/shipMenu.js';
+  import { ensureSpeciesSelectionsLogic } from './lib/settings.js';
   import { computeFleetTroops } from '@mooo/shared';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';

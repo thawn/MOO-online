@@ -1,7 +1,7 @@
 <script lang="ts">
   import DetectedShipModal from './DetectedShipModal.svelte';
   import type { Ship, Star, PlayerPublic } from '@mooo/shared';
-  import { computeEnemyShipEta } from './appLogic.js';
+  import { computeEnemyShipEta } from './combat.js';
 
   interface Props {
     ship: Ship;
