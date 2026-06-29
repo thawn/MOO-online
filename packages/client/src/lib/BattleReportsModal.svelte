@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { BattleReport, BattleResult, GroundBattleResult } from '@mooo/shared';
+  import { modalClose } from './modalClose.js';
 
   let {
     battles,
@@ -15,14 +16,6 @@
     /** Called for partial observation battles — should mark read but not open detail. */
     onpartialselect: (battle: BattleReport) => void;
   } = $props();
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      onclose();
-    }
-  }
 
   function getPlayerName(ownerId: number): string {
     return playerNames[ownerId] ?? `Player ${ownerId}`;
@@ -74,7 +67,7 @@
   }
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onclose} onkeydown={handleKeydown}>
+<div class="modal-backdrop" role="presentation" use:modalClose={{ onClose: onclose }}>
   <div
     class="modal"
     role="dialog"

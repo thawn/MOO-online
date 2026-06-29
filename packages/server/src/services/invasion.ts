@@ -1,0 +1,239 @@
+import type { Ship, Planet, Star as StarType, ShipComponent, ShipDesign, Player } from '@mooo/shared';
+import {
+  isPlayerBlockadedAtStar,
+  computeShipAttack,
+  computeFleetTroops,
+  resolveGroundCombat,
+  designHasTroopPods,
+  resolveOrphanSurvivors,
+} from '@mooo/shared';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import type { BattleResult, GroundBattleResult } from '@mooo/shared';
+
+/**
+ * Resolve ground combat (invasion) for all planet-orbiting ships with troop pods.
+ * Returns array of ground battles that occurred.
+ */
+export async function resolveInvasion(
+  allPlanets: Planet[],
+  players: Player[],
+  playersById: Map<number, Player>,
+  stars: StarType[],
+  starsById: Map<number, StarType>,
+  allDesignsById: Map<number, ShipDesign>,
+  componentConfigs: ShipComponent[],
+  techBonuses: Map<number, Record<string, number>>,
+): Promise<GroundBattleResult[]> {
+  const invasionShips = await ShipsRepo.getAll();
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+  const defeatedPlanetIds = new Map<number, number>();
+
+  const shipsByPlanet = new Map<number, Array<{ ship: Ship; designId: number }>>();
+  for (const ship of invasionShips) {
+    if (ship.location_type !== 'planet') continue;
+    const design = allDesignsById.get(ship.design_id);
+    if (!design || !designHasTroopPods(design)) continue;
+    const list = shipsByPlanet.get(ship.location_id) ?? [];
+    list.push({ ship, designId: ship.design_id });
+    shipsByPlanet.set(ship.location_id, list);
+  }
+
+  const groundBattles: GroundBattleResult[] = [];
+
+  for (const [planetId, shipEntries] of shipsByPlanet) {
+    const planet = planetsById.get(planetId);
+    if (!planet || planet.owner_id === null) continue;
+
+    const byOwner = new Map<number, Array<{ ship: Ship; designId: number }>>();
+    for (const entry of shipEntries) {
+      if (entry.ship.owner_id === planet.owner_id) continue;
+      const list = byOwner.get(entry.ship.owner_id) ?? [];
+      list.push(entry);
+      byOwner.set(entry.ship.owner_id, list);
+    }
+
+    for (const [attackerOwnerId, attackerEntries] of byOwner) {
+      if (defeatedPlanetIds.has(planet.id)) break;
+
+      const attackerPlayer = playersById.get(attackerOwnerId);
+      const defenderPlayer = playersById.get(planet.owner_id);
+      if (!attackerPlayer || !defenderPlayer) continue;
+
+      const enrichedAllShips = invasionShips.map((s) => ({ ...s, design: allDesignsById.get(s.design_id) }));
+      if (isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)) {
+        continue;
+      }
+
+      const shipsInStarSystem = invasionShips.filter((s) => {
+        if (s.owner_id !== planet.owner_id) return false;
+        if (s.location_type === 'transit') return false;
+        if (s.location_type === 'planet' && s.location_id !== planet.id) return false;
+        if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
+        return true;
+      });
+      const defenderHasArmedShips = shipsInStarSystem.some((s) => {
+        const d = allDesignsById.get(s.design_id);
+        return d != null && computeShipAttack(d.components, componentConfigs) > 0;
+      });
+      if (defenderHasArmedShips) continue;
+
+      const attackingShips = attackerEntries.map((e) => ({
+        ...e.ship,
+        design: allDesignsById.get(e.designId),
+      }));
+      const atkPods = computeFleetTroops(attackingShips, componentConfigs);
+      if (atkPods <= 0) continue;
+
+      const defTroops = planet.troops ?? 0;
+      const atkBonuses = techBonuses.get(attackerOwnerId)!;
+      const defBonuses = techBonuses.get(defenderPlayer.id)!;
+
+      const atkAttack = attackerPlayer.troop_attack * (atkBonuses['troop_attack'] ?? 1);
+      const defAttack = defenderPlayer.troop_attack * (defBonuses['troop_attack'] ?? 1);
+
+      const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense ?? 0);
+
+      const planetStar = starsById.get(planet.star_id);
+      const groundBattle: GroundBattleResult = {
+        battleType: 'ground',
+        planetId: planet.id,
+        planetName: planet.name ?? `Planet ${planet.id}`,
+        starName: planetStar?.name ?? `Star ${planet.star_id}`,
+        attackerOwnerId,
+        defenderOwnerId: planet.owner_id,
+        attackerTroopsSent: atkPods,
+        defenderTroopsInitial: defTroops,
+        planetDefense: planet.defense ?? 0,
+        attackerSurvivors: combatResult.attackerSurvivors,
+        defenderSurvivors: combatResult.defenderSurvivors,
+        attackerWon: combatResult.attackerWon,
+        rounds: combatResult.rounds.map((r) => ({
+          round: r.round,
+          attackerDamageDealt: r.attackerDamageDealt,
+          defenderDamageDealt: r.defenderDamageDealt,
+        })),
+      };
+      groundBattles.push(groundBattle);
+
+      if (combatResult.attackerWon) {
+        defeatedPlanetIds.set(planet.id, attackerOwnerId);
+
+        await PlanetsRepo.update({
+          ...planet,
+          owner_id: attackerOwnerId,
+          defense: 0,
+          troops: combatResult.attackerSurvivors,
+        });
+        planet.owner_id = attackerOwnerId;
+        planet.defense = 0;
+        planet.troops = combatResult.attackerSurvivors;
+
+        for (const entry of attackerEntries) {
+          await ShipsRepo.deleteById(entry.ship.id);
+        }
+      } else {
+        await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
+        planet.troops = combatResult.defenderSurvivors;
+
+        for (const entry of attackerEntries) {
+          await ShipsRepo.deleteById(entry.ship.id);
+        }
+      }
+    }
+  }
+
+  return groundBattles;
+}
+
+/**
+ * Handle orphaned ships at planet orbits after combat and invasion.
+ * Ships whose owner has no armed presence at the star system either
+ * surrender to an armed opponent or are destroyed.
+ * Returns any surrender battles.
+ */
+export async function resolveOrphanCleanup(
+  allPlanets: Planet[],
+  stars: StarType[],
+  allDesignsById: Map<number, ShipDesign>,
+  componentConfigs: ShipComponent[],
+  players: Player[],
+): Promise<BattleResult[]> {
+  const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
+  const postCombatShips = await ShipsRepo.getAll();
+
+  const planetOrbitShips = postCombatShips.filter((s) => s.location_type === 'planet');
+  const orbitShipsByStar = new Map<number, Ship[]>();
+  for (const ship of planetOrbitShips) {
+    const planetEntry = allPlanetsById.get(ship.location_id);
+    if (!planetEntry) continue;
+    const existing = orbitShipsByStar.get(planetEntry.star_id) ?? [];
+    existing.push(ship);
+    orbitShipsByStar.set(planetEntry.star_id, existing);
+  }
+
+  const surrenderChances: Record<number, number> = {};
+  const xenoFriendliness: Record<number, number> = {};
+  for (const p of players) {
+    surrenderChances[p.id] = p.surrender_chance ?? 0.2;
+    xenoFriendliness[p.id] = p.xeno_friendliness ?? 1.0;
+  }
+
+  const orphanBattles: BattleResult[] = [];
+
+  for (const [starId, orbitShips] of orbitShipsByStar) {
+    const ownerHasArmedAtStar = new Set<number>();
+    const armedAtStarOpponents: (Ship & { design?: ShipDesign })[] = [];
+    for (const s of postCombatShips) {
+      if (s.location_type !== 'star' || s.location_id !== starId) continue;
+      const d = allDesignsById.get(s.design_id);
+      if (d && computeShipAttack(d.components, componentConfigs) > 0) {
+        ownerHasArmedAtStar.add(s.owner_id);
+        armedAtStarOpponents.push({ ...s, design: d });
+      }
+    }
+
+    for (const planet of allPlanetsById.values()) {
+      if (planet.star_id === starId && planet.owner_id !== null && (planet.defense ?? 0) > 0) {
+        ownerHasArmedAtStar.add(planet.owner_id);
+      }
+    }
+
+    const orphans: Ship[] = [];
+    for (const ship of orbitShips) {
+      if (!ownerHasArmedAtStar.has(ship.owner_id)) {
+        orphans.push(ship);
+      }
+    }
+    if (orphans.length === 0) continue;
+
+    const enrichedOrphans = orphans.map((s) => ({
+      ...s,
+      design: allDesignsById.get(s.design_id),
+    }));
+
+    const star = stars.find((st) => st.id === starId);
+    const starName = star?.name ?? `Star ${starId}`;
+
+    const { battles, survivors } = resolveOrphanSurvivors(
+      enrichedOrphans, armedAtStarOpponents, componentConfigs,
+      surrenderChances, xenoFriendliness,
+      starName, starId,
+    );
+    orphanBattles.push(...battles);
+
+    const survivorIds = new Set(survivors.map((s) => s.id));
+    for (const orphan of orphans) {
+      if (!survivorIds.has(orphan.id)) {
+        await ShipsRepo.deleteById(orphan.id);
+      } else {
+        const survivorEntry = survivors.find((s) => s.id === orphan.id);
+        if (survivorEntry && (survivorEntry.owner_id !== orphan.owner_id || survivorEntry.hp !== orphan.hp)) {
+          await ShipsRepo.update(survivorEntry);
+        }
+      }
+    }
+  }
+
+  return orphanBattles;
+}

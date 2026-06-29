@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canIntercept, transitShipPosition, shipPosition, isWithinInterceptRange, resolveInterception } from '../interception.js';
+import { canIntercept, transitShipPosition, isWithinInterceptRange, resolveInterception } from '../interception.js';
 import type { Ship, ShipComponent, Star, ShipDesign } from '../../types';
 
 const STARS: Star[] = [
@@ -88,29 +88,25 @@ describe('interception', () => {
     });
   });
 
-  describe('shipPosition', () => {
-    it('returns star coords for star-located ship', () => {
-      const ship: Ship = {
-        id: 1, name: 'Scout', owner_id: 1, design_id: 1,
+  describe('getInterceptorPosition (internal, tested via isWithinInterceptRange)', () => {
+    it('resolves interceptor at star coords, checked via range test', () => {
+      const interceptor: Ship = {
+        id: 1, name: 'Interceptor', owner_id: 1, design_id: 1,
         location_type: 'star', location_id: 1,
         dest_star_id: null, transit_progress: 0,
         hp: 20, max_hp: 20,
         is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
         fleet_id: null, origin_x: null, origin_y: null, design: designWithFtlWeapon,
       };
-      expect(shipPosition(ship, STARS_BY_ID)).toEqual({ x: 0.1, y: 0.1 });
-    });
-
-    it('returns interpolated coords for transit ship', () => {
-      const ship: Ship = {
-        id: 1, name: 'Scout', owner_id: 1, design_id: 1,
+      const target: Ship = {
+        id: 2, name: 'Target', owner_id: 2, design_id: 2,
         location_type: 'transit', location_id: 1,
-        dest_star_id: 2, transit_progress: 1,
+        dest_star_id: 2, transit_progress: 0.01,
         hp: 20, max_hp: 20,
         is_retreating: false, is_blockading: false, dispatched_this_turn: 0,
-        fleet_id: null, origin_x: null, origin_y: null, design: designWithFtlWeapon,
+        fleet_id: null, origin_x: null, origin_y: null, design: designFtlOnly,
       };
-      expect(shipPosition(ship, STARS_BY_ID)).toEqual({ x: 0.13, y: 0.13 });
+      expect(isWithinInterceptRange(interceptor, target, STARS, 0.05, 0.05)).toBe(true);
     });
   });
 

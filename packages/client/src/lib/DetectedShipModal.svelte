@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Ship, ShipDesign } from '@mooo/shared';
+  import { modalClose } from './modalClose.js';
 
   let {
     ship,
@@ -16,18 +17,6 @@
     etaTurns: number | null;
     onclose: () => void;
   } = $props();
-
-  function handleBackdropClick() {
-    onclose();
-  }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      onclose();
-    }
-  }
 
   const design = $derived(ship.design as ShipDesign | undefined);
   const hullSize = $derived(design?.hull_size ?? 'unknown');
@@ -46,7 +35,7 @@
   });
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={handleBackdropClick} onkeydown={handleKeydown}>
+<div class="modal-backdrop" role="presentation" use:modalClose={{ onClose: onclose }}>
   <div
     class="modal"
     role="dialog"
@@ -61,7 +50,7 @@
         <span class="owner-dot" style="background: {ownerColor}"></span>
         <span class="ship-name">{ship.name}</span>
       </div>
-      <button class="close-btn" onclick={handleBackdropClick} aria-label="Close">&times;</button>
+      <button class="close-btn" onclick={onclose} aria-label="Close">&times;</button>
     </div>
 
     <div class="detail-row">

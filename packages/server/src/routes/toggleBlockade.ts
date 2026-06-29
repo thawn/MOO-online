@@ -34,14 +34,7 @@ export async function toggleBlockadeRoute(app: FastifyInstance) {
         ),
       );
 
-      const armedShipIds = allShipsAtStar
-        .filter((s) => {
-          // Enrich with design components for attack calculation
-          return computeShipAttack(s.design?.components ?? [], componentConfigs) > 0;
-        })
-        .map((s) => s.id);
-
-      // Ships without designs fetched separately — get designs for each
+      // Get designs for ships that don't have them populated
       const shipsWithDesigns = await Promise.all(
         allShipsAtStar.map(async (s) => {
           if (s.design) return s;

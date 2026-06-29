@@ -40,13 +40,13 @@ export class RlStrategy implements AiStrategy {
  * 'mixed': even player IDs use heuristic, odd use rl
  * Default: 'heuristic'
  */
-export function resolveStrategy(_playerId: number): AiStrategy {
+export function resolveStrategy(playerId: number): AiStrategy {
   const mode = process.env.AI_STRATEGY ?? 'heuristic';
   switch (mode) {
     case 'rl':
       return new RlStrategy();
     case 'mixed':
-      return new RlStrategy();
+      return playerId % 2 === 0 ? new HeuristicStrategy() : new RlStrategy();
     default:
       return new HeuristicStrategy();
   }

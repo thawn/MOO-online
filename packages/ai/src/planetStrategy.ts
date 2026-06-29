@@ -1,35 +1,16 @@
 import type { SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
 import type { Ship, ShipComponent } from '@mooo/shared';
-import { computeMinEcoPct, isEnvironmentColonizable } from '@mooo/shared';
+import { computeMinEcoPct, effectiveMaxPop } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
 import {
   getOwnedStarIds,
   getStarsById,
   starDistance,
-  getAdjacentStars,
   isExpansionPhase,
-  getReachableStarIds,
   hasDetectedTroopShips,
 } from './scoring.js';
-
-/**
- * Check if there are colonizable planets at reachable stars that are not yet owned.
- */
-function hasReachableColonizablePlanets(state: AiGameState): boolean {
-  const reachableStarIds = getReachableStarIds(state);
-  const ownedStarIds = getOwnedStarIds(state);
-  for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    if (planet.owner_id === null &&
-        reachableStarIds.has(planet.star_id) &&
-        !ownedStarIds.has(planet.star_id)) {
-      if (isEnvironmentColonizable(planet.environment, state.player)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
+import { hasReachableColonizablePlanets } from './helpers.js';
 
 /**
  * Determine if there are threats detected near the player's territory.
@@ -238,8 +219,7 @@ function optimizePlanetSliders(
   }
 
   // Critical pollution: force eco
-  const effectiveMaxPop = planet.max_pop - planet.pollution / 10;
-  if (effectiveMaxPop < planet.max_pop * 0.5) {
+  if (effectiveMaxPop(planet) < planet.max_pop * 0.5) {
     bestSliders.ecoResources = 60;
     bestSliders.shipResources = 5;
     bestSliders.defenseResources = 5;

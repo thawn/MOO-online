@@ -5,6 +5,15 @@ import type { AiGameState } from './types.js';
 /** Euclidean distance between two stars — re-exported from shared */
 export { sharedStarDistance as starDistance };
 
+/** Find a planet by ID in owned then explored planets */
+export function findPlanetById(
+  state: AiGameState,
+  planetId: number,
+): { id: number; star_id: number } | undefined {
+  return state.planets[String(planetId)]
+    || Object.values(state.exploredPlanets).find((p) => p.id === planetId);
+}
+
 /** Get all stars, keyed by id */
 export function getStarsById(state: AiGameState): Map<number, Star> {
   return new Map(state.stars.map((s) => [s.id, s]));
@@ -183,8 +192,7 @@ export function getEnemyArmedShipsAtStar(
     if (ship.location_type === 'star' && ship.location_id === starId) {
       result.push(ship);
     } else if (ship.location_type === 'planet') {
-      const planet = state.planets[String(ship.location_id)]
-        || Object.values(state.exploredPlanets).find((p) => p.id === ship.location_id);
+      const planet = findPlanetById(state, ship.location_id);
       if (planet?.star_id === starId) {
         result.push(ship);
       }
@@ -225,8 +233,7 @@ export function getEnemyStarIds(state: AiGameState): Set<number> {
     if (ship.location_type === 'star') {
       ids.add(ship.location_id);
     } else if (ship.location_type === 'planet') {
-      const planet = state.planets[String(ship.location_id)]
-        || Object.values(state.exploredPlanets).find((p) => p.id === ship.location_id);
+      const planet = findPlanetById(state, ship.location_id);
       if (planet) ids.add(planet.star_id);
     } else if (ship.location_type === 'transit' && ship.dest_star_id != null) {
       ids.add(ship.dest_star_id);
