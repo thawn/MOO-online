@@ -162,21 +162,27 @@ export const SLIDER_KEYS: SliderKey[] = [
   'researchResources',
 ];
 
-/** Parse a comma-separated lockedSliders string into a Set of valid SliderKeys. */
-export function parseLockedSliders(raw: string): Set<SliderKey> {
+function parseLockedSet<T extends string>(raw: string, validKeys: readonly T[]): Set<T> {
   if (!raw) return new Set();
-  const validKeys = new Set<string>(SLIDER_KEYS);
-  const result = new Set<SliderKey>();
+  const validSet = new Set<string>(validKeys);
+  const result = new Set<T>();
   for (const token of raw.split(',')) {
     const key = token.trim();
-    if (validKeys.has(key)) result.add(key as SliderKey);
+    if (validSet.has(key)) result.add(key as T);
   }
   return result;
 }
 
-/** Serialize a Set of SliderKeys to a comma-separated string for storage. */
-export function serializeLockedSliders(locked: ReadonlySet<SliderKey>): string {
+function serializeLockedSet<T>(locked: ReadonlySet<T>): string {
   return [...locked].join(',');
+}
+
+export function parseLockedSliders(raw: string): Set<SliderKey> {
+  return parseLockedSet(raw, SLIDER_KEYS);
+}
+
+export function serializeLockedSliders(locked: ReadonlySet<SliderKey>): string {
+  return serializeLockedSet(locked);
 }
 
 /**
@@ -302,19 +308,12 @@ export function ensureAllocationSum(allocation: PlayerResearchAllocation): void 
  * Parse a comma-separated locked_categories string into a Set of valid TechCategories.
  */
 export function parseLockedCategories(raw: string): Set<TechCategory> {
-  if (!raw) return new Set();
-  const validKeys = new Set<string>(TECH_CATEGORIES);
-  const result = new Set<TechCategory>();
-  for (const token of raw.split(',')) {
-    const key = token.trim();
-    if (validKeys.has(key)) result.add(key as TechCategory);
-  }
-  return result;
+  return parseLockedSet(raw, TECH_CATEGORIES);
 }
 
 /** Serialize a Set of TechCategories to a comma-separated string for storage. */
 export function serializeLockedCategories(locked: ReadonlySet<TechCategory>): string {
-  return [...locked].join(',');
+  return serializeLockedSet(locked);
 }
 
 /**

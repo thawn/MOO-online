@@ -2,6 +2,7 @@ import type { TechCategory } from '@mooo/shared';
 import { TECH_CATEGORIES, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetResearchAction } from './types.js';
 import { getReachableStarIds, getOwnedStarIds, isExpansionPhase } from './scoring.js';
+import { hasReachableColonizablePlanets, getExploredStarIds } from './helpers.js';
 
 const CATEGORY_PRIORITY: Record<TechCategory, number> = {
   propulsion: 3,
@@ -10,25 +11,6 @@ const CATEGORY_PRIORITY: Record<TechCategory, number> = {
   defense: 1,
   planetology: 0,
 };
-
-/**
- * Check if there are colonizable planets at reachable stars that are not yet owned.
- */
-function hasReachableColonizablePlanets(state: AiGameState): boolean {
-  const reachableStarIds = getReachableStarIds(state);
-  const ownedStarIds = getOwnedStarIds(state);
-
-  for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    if (planet.owner_id === null &&
-        reachableStarIds.has(planet.star_id) &&
-        !ownedStarIds.has(planet.star_id)) {
-      if (isEnvironmentColonizable(planet.environment, state.player)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
 
 /**
  * Check if there are uncolonizable planets at reachable stars (harsh environments detected).
@@ -55,9 +37,7 @@ function hasHarshEnvironmentPlanets(state: AiGameState): boolean {
 function needsExtendedRange(state: AiGameState): boolean {
   // If there are explored but unreachable stars with planets, we need more range
   const reachableStarIds = getReachableStarIds(state);
-  const exploredStarIds = new Set<number>();
-  for (const [, p] of Object.entries(state.planets)) exploredStarIds.add(p.star_id);
-  for (const [, p] of Object.entries(state.exploredPlanets)) exploredStarIds.add(p.star_id);
+  const exploredStarIds = getExploredStarIds(state);
 
   for (const [, planet] of Object.entries(state.exploredPlanets)) {
     if (planet.owner_id === null && !reachableStarIds.has(planet.star_id)) {

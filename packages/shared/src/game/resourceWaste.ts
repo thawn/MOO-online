@@ -5,7 +5,7 @@ import type { ShipBuildQueueItem, ShipHullSize, ShipComponent } from '../types/s
 import type { ApiResearchState } from '../types/api.js';
 import type { TechCategory as ResearchCategory } from '../types/tech.js';
 import type { SliderKey } from './sliders.js';
-import { calculatePlanetStats, computeMinEcoPct } from './planetStats.js';
+import { calculatePlanetStats, computeMinEcoPct, effectiveMaxPop } from './planetStats.js';
 import { canTerraform } from './terraforming.js';
 import { computeShipCost } from '../config/shipComponents.js';
 import { TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
@@ -122,7 +122,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     }
 
     // Check eco drain: near max pop, no pollution, no terraforming possible
-    const popNearMax = planet.population >= 0.95 * planet.max_pop;
+    const popNearMax = planet.population >= 0.95 * effectiveMaxPop(planet);
     const noPollution = planet.pollution <= 0.001;
     const noTerraforming = tfLevel <= 0 || !canTerraform(planet.environment, tfLevel);
 

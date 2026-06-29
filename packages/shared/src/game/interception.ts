@@ -8,8 +8,9 @@
 
 import type { Ship, ShipComponent, BattleResult } from '../types/ship.js';
 import type { Star } from '../types/star.js';
-import { computeShipAttack } from '../config/shipComponents.js';
+import { computeShipAttack, designHasFTL } from '../config/shipComponents.js';
 import { resolveCombatDetailed } from './shipCombat.js';
+import { pointDistance, transitShipPosition } from './shipMovement.js';
 
 /**
  * Check if a ship is qualified for interception: has FTL and attack capability.
@@ -19,57 +20,12 @@ export function canIntercept(
   componentConfigs: ShipComponent[],
 ): boolean {
   if (!ship.design) return false;
-  if (!ship.design.components.includes('ftl_drive')) return false;
+  if (!designHasFTL(ship.design)) return false;
   return computeShipAttack(ship.design.components, componentConfigs) > 0;
 }
 
-/**
- * Compute the interpolated map position of a ship in transit.
- * Uses ship.origin_x/y when available (set on redirect) so position is
- * correctly measured from the redirect point rather than the original star.
- */
-export function transitShipPosition(
-  ship: Ship,
-  starsById: Map<number, Star>,
-): { x: number; y: number } | null {
-  if (ship.location_type !== 'transit') return null;
-  const originStar = starsById.get(ship.location_id);
-  const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
-  if (!dest) return null;
-  const ox = ship.origin_x ?? originStar?.x;
-  const oy = ship.origin_y ?? originStar?.y;
-  if (ox == null || oy == null) return null;
-  return {
-    x: ox + (dest.x - ox) * ship.transit_progress,
-    y: oy + (dest.y - oy) * ship.transit_progress,
-  };
-}
-
-/**
- * Compute the map position of the interceptor ship.
- */
-export function shipPosition(
-  ship: Ship,
-  starsById: Map<number, Star>,
-): { x: number; y: number } | null {
-  if (ship.location_type === 'star') {
-    const star = starsById.get(ship.location_id);
-    return star ? { x: star.x, y: star.y } : null;
-  }
-  if (ship.location_type === 'transit') {
-    return transitShipPosition(ship, starsById);
-  }
-  return null;
-}
-
-/**
- * Euclidean distance on the map.
- */
-function dist(ax: number, ay: number, bx: number, by: number): number {
-  const dx = ax - bx;
-  const dy = ay - by;
-  return Math.sqrt(dx * dx + dy * dy);
-}
+/** Re-export for consumers that need it */
+export { transitShipPosition };
 
 /**
  * Check if an interceptor ship is within detection range of a transit target.
@@ -82,11 +38,28 @@ export function isWithinInterceptRange(
   shipDetectionRange: number,
 ): boolean {
   const starsById = new Map(stars.map((s) => [s.id, s]));
-  const interceptorPos = shipPosition(interceptorShip, starsById);
+  const interceptorPos = getInterceptorPosition(interceptorShip, starsById);
   const targetPos = transitShipPosition(targetShip, starsById);
   if (!interceptorPos || !targetPos) return false;
   const effectiveRange = detectionRange + shipDetectionRange;
-  return dist(interceptorPos.x, interceptorPos.y, targetPos.x, targetPos.y) <= effectiveRange;
+  return pointDistance(interceptorPos.x, interceptorPos.y, targetPos.x, targetPos.y) <= effectiveRange;
+}
+
+/**
+ * Compute the map position of an interceptor ship (at star or in transit).
+ */
+function getInterceptorPosition(
+  ship: Ship,
+  starsById: Map<number, Star>,
+): { x: number; y: number } | null {
+  if (ship.location_type === 'star') {
+    const star = starsById.get(ship.location_id);
+    return star ? { x: star.x, y: star.y } : null;
+  }
+  if (ship.location_type === 'transit') {
+    return transitShipPosition(ship, starsById);
+  }
+  return null;
 }
 
 /**
@@ -114,7 +87,6 @@ export function resolveInterception(
   const destStar = target.dest_star_id != null ? starsById.get(target.dest_star_id) : null;
   const interceptStarName = destStar?.name ?? originStar?.name ?? 'Unknown Space';
 
-  // Force target out of transit at its current position — treat as arriving at dest or origin
   const resolvedStarId = destStar?.id ?? target.location_id;
   const updatedTarget: Ship = {
     ...target,
@@ -124,7 +96,6 @@ export function resolveInterception(
     transit_progress: 0,
   };
 
-  // Move interceptor to the intercept point (the target's star)
   const updatedInterceptor: Ship = {
     ...interceptor,
     location_type: 'star',

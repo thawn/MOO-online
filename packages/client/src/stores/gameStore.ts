@@ -321,6 +321,36 @@ export const toasts = derived(gameStore, ($g): Toast[] => {
   }));
 });
 
+// ── persisted() localStorage helper ────────────────────────────────────────
+
+/**
+ * Create a Svelte store that persists its value to localStorage.
+ * The store automatically reads from localStorage on init and writes
+ * on every change.
+ */
+function persisted<T>(key: string, defaultValue: T) {
+  let value: T = defaultValue;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) value = JSON.parse(raw);
+  } catch { /* ignore */ }
+
+  const { subscribe, set, update } = writable(value);
+
+  return {
+    subscribe,
+    set(v: T) {
+      set(value = v);
+      try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* ignore */ }
+    },
+    update(fn: (v: T) => T) {
+      value = fn(value);
+      set(value);
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+    },
+  };
+}
+
 // ---- Current player ID store (persisted across reloads) ----
 
 const PLAYER_ID_KEY = 'mooo_current_player_id';

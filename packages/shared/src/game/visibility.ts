@@ -13,6 +13,7 @@
 import type { Ship, ShipSpotted } from '../types/ship.js';
 import type { Star } from '../types/star.js';
 import type { Planet } from '../types/planet.js';
+import { pointDistance, shipPosition } from './shipMovement.js';
 
 export interface VisibilityResult {
   own: Ship[];
@@ -20,43 +21,8 @@ export interface VisibilityResult {
   spotted: ShipSpotted[];
 }
 
-/**
- * Euclidean distance between two points on the 0–1 map.
- */
-function dist(ax: number, ay: number, bx: number, by: number): number {
-  const dx = ax - bx;
-  const dy = ay - by;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
-/**
- * Get the position of a ship on the galaxy map.
- * In-transit ships are interpolated between origin and destination.
- */
-function shipPosition(
-  ship: Ship,
-  starsById: Map<number, Star>,
-  planetsById: Map<number, Planet>,
-): { x: number; y: number } | null {
-  if (ship.location_type === 'transit') {
-    // origin is stored in location_id for transit ships
-    const origin = starsById.get(ship.location_id);
-    const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
-    if (!origin || !dest) return null;
-    return {
-      x: origin.x + (dest.x - origin.x) * ship.transit_progress,
-      y: origin.y + (dest.y - origin.y) * ship.transit_progress,
-    };
-  }
-  if (ship.location_type === 'star') {
-    const star = starsById.get(ship.location_id);
-    return star ? { x: star.x, y: star.y } : null;
-  }
-  const planet = planetsById.get(ship.location_id);
-  if (!planet) return null;
-  const star = starsById.get(planet.star_id);
-  return star ? { x: star.x, y: star.y } : null;
-}
+/** Re-export for visibility consumers */
+export { shipPosition };
 
 /**
  * Compute which enemy ships are visible to a given player.
@@ -107,13 +73,13 @@ export function computeVisibleShips(
 
     let minPlanetDist = Infinity;
     for (const p of ownedPlanetStarPositions) {
-      const d = dist(p.x, p.y, enemyPos.x, enemyPos.y);
+      const d = pointDistance(p.x, p.y, enemyPos.x, enemyPos.y);
       if (d < minPlanetDist) minPlanetDist = d;
     }
 
     let minShipDist = Infinity;
     for (const s of ownShipPositions) {
-      const d = dist(s.x, s.y, enemyPos.x, enemyPos.y);
+      const d = pointDistance(s.x, s.y, enemyPos.x, enemyPos.y);
       if (d < minShipDist) minShipDist = d;
     }
 
@@ -190,7 +156,7 @@ export function canDetectStar(
   for (const planet of ownedPlanets) {
     const star = starsById.get(planet.star_id);
     if (!star) continue;
-    const d = dist(star.x, star.y, tx, ty);
+    const d = pointDistance(star.x, star.y, tx, ty);
     if (d <= detectionRange) return 'detected';
   }
 
@@ -198,7 +164,7 @@ export function canDetectStar(
   for (const ship of ownShips) {
     const pos = shipPosition(ship, starsById, planetsById);
     if (!pos) continue;
-    const d = dist(pos.x, pos.y, tx, ty);
+    const d = pointDistance(pos.x, pos.y, tx, ty);
     if (d <= shipDetectionRange) return 'detected';
   }
 
@@ -206,14 +172,14 @@ export function canDetectStar(
   for (const planet of ownedPlanets) {
     const star = starsById.get(planet.star_id);
     if (!star) continue;
-    const d = dist(star.x, star.y, tx, ty);
+    const d = pointDistance(star.x, star.y, tx, ty);
     if (d <= detectionRange * 2) return 'spotted';
   }
 
   for (const ship of ownShips) {
     const pos = shipPosition(ship, starsById, planetsById);
     if (!pos) continue;
-    const d = dist(pos.x, pos.y, tx, ty);
+    const d = pointDistance(pos.x, pos.y, tx, ty);
     if (d <= shipDetectionRange * 2) return 'spotted';
   }
 

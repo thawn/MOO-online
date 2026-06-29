@@ -11,6 +11,11 @@ import { HULL_ORDER as HULL_ORDER_GEN } from './generatedConstants.js';
 // Re-export types for convenience
 export type { ShipHullSize, ShipComponent };
 
+/** Build a lookup map from component name to component config. */
+export function buildComponentMap(componentConfigs: ShipComponent[]): Map<string, ShipComponent> {
+  return new Map(componentConfigs.map((c) => [c.name, c]));
+}
+
 // ── Hull ordering ─────────────────────────────────────────────────────────────
 
 /** Hull size names ordered by schema insertion order (tiny -> gigantic) */

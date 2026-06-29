@@ -11,14 +11,77 @@
 
 import type { Ship } from '../types/ship.js';
 import type { Star } from '../types/star.js';
+import type { Planet } from '../types/planet.js';
+
+/**
+ * Compute Euclidean distance between two points on the 0–1 map.
+ */
+export function pointDistance(ax: number, ay: number, bx: number, by: number): number {
+  const dx = ax - bx;
+  const dy = ay - by;
+  return Math.sqrt(dx * dx + dy * dy);
+}
 
 /**
  * Compute Euclidean distance between two stars on the 0–1 map.
  */
 export function starDistance(a: Star, b: Star): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return Math.sqrt(dx * dx + dy * dy);
+  return pointDistance(a.x, a.y, b.x, b.y);
+}
+
+/**
+ * Compute the map position of a ship.
+ * In-transit ships use origin_x/origin_y (set on redirect) so position is
+ * correct after mid-flight redirects. At-star and at-planet ships resolve
+ * to the star's coordinates.
+ */
+export function shipPosition(
+  ship: Ship,
+  starsById: Map<number, Star>,
+  planetsById: Map<number, Planet>,
+): { x: number; y: number } | null {
+  if (ship.location_type === 'transit') {
+    const originStar = starsById.get(ship.location_id);
+    const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
+    if (!dest) return null;
+    const ox = ship.origin_x ?? originStar?.x;
+    const oy = ship.origin_y ?? originStar?.y;
+    if (ox == null || oy == null) return null;
+    return {
+      x: ox + (dest.x - ox) * ship.transit_progress,
+      y: oy + (dest.y - oy) * ship.transit_progress,
+    };
+  }
+  if (ship.location_type === 'star') {
+    const star = starsById.get(ship.location_id);
+    return star ? { x: star.x, y: star.y } : null;
+  }
+  const planet = planetsById.get(ship.location_id);
+  if (!planet) return null;
+  const star = starsById.get(planet.star_id);
+  return star ? { x: star.x, y: star.y } : null;
+}
+
+/**
+ * Compute the interpolated map position of a ship in transit.
+ * Uses ship.origin_x/y when available (set on redirect) so position is
+ * correctly measured from the redirect point rather than the original star.
+ */
+export function transitShipPosition(
+  ship: Ship,
+  starsById: Map<number, Star>,
+): { x: number; y: number } | null {
+  if (ship.location_type !== 'transit') return null;
+  const originStar = starsById.get(ship.location_id);
+  const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
+  if (!dest) return null;
+  const ox = ship.origin_x ?? originStar?.x;
+  const oy = ship.origin_y ?? originStar?.y;
+  if (ox == null || oy == null) return null;
+  return {
+    x: ox + (dest.x - ox) * ship.transit_progress,
+    y: oy + (dest.y - oy) * ship.transit_progress,
+  };
 }
 
 /**

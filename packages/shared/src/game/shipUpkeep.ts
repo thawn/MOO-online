@@ -58,21 +58,8 @@ export function computeShipUpkeep(
   if (productionCost <= 0) return 0;
 
   const baseUpkeep = SHIP_UPKEEP_CONFIG.BASE_RATE * productionCost;
-
-  let multiplier = SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT;
-  if (isTransit) {
-    multiplier = SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT;
-  } else if (isOwnStar) {
-    multiplier = SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN;
-  } else {
-    multiplier = SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT;
-  }
-
-  if (isBlockading) {
-    multiplier *= SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING;
-  }
-
-  return baseUpkeep * multiplier;
+  const { factor } = computeShipUpkeepFactor(isOwnStar, isTransit, isBlockading);
+  return baseUpkeep * factor;
 }
 
 /**
