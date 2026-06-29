@@ -27,28 +27,26 @@
     fleets,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
-  import PlanetPanel from './lib/PlanetPanel.svelte';
-
-  import ShipPanel from './lib/ShipPanel.svelte';
   import DetectedShipModal from './lib/DetectedShipModal.svelte';
   import BattleModal from './lib/BattleModal.svelte';
   import BattleReportsModal from './lib/BattleReportsModal.svelte';
-  import PlayerInfo from './lib/PlayerInfo.svelte';
   import PlayersModal from './lib/PlayersModal.svelte';
-  import ImageWithFallback from './lib/ImageWithFallback.svelte';
-  import InlineRename from './lib/InlineRename.svelte';
   import Toast from './lib/Toast.svelte';
-import ResearchModal from './lib/ResearchModal.svelte';
-import VictoryScreen from './lib/VictoryScreen.svelte';
+  import ResearchModal from './lib/ResearchModal.svelte';
+  import VictoryScreen from './lib/VictoryScreen.svelte';
   import TechTreeModal from './lib/TechTreeModal.svelte';
   import PlanetsModal from './lib/PlanetsModal.svelte';
-
   import ShipListModal from './lib/ShipsModal.svelte';
   import FinancesModal from './lib/FinancesModal.svelte';
-import ReplayOverlay from './lib/ReplayOverlay.svelte';
-import type { ShipDesign, ShipComponent } from '@mooo/shared';
+  import ReplayOverlay from './lib/ReplayOverlay.svelte';
+  import AppHeader from './lib/AppHeader.svelte';
+  import SettingsModal from './lib/SettingsModal.svelte';
+  import WasteModal from './lib/WasteModal.svelte';
+  import ShipPickerMenu from './lib/ShipPickerMenu.svelte';
+  import InterceptModal from './lib/InterceptModal.svelte';
+  import StarSidebar from './lib/StarSidebar.svelte';
   import type { PlanetWithStats, Ship, TechCategory, BattleResult, BattleReport, Player, PlayerPublic, Fleet } from '@mooo/shared';
-  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, getPlanetSizeClass, getEnvironmentTier, calculatePlanetStats, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntries, buildShipMenuEntriesWithAll, computeReachableStars, getBlockadingPlayerIds, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeShipUpkeep, SHIP_UPKEEP_CONFIG, computeEmergencyFunding, computeStarShipOutputs } from '@mooo/shared';
+  import { designHasColonyBase, designColonyPodPop, designHasTroopPods, designHasFTL, computeFleetTroops, computeShipAttack, calculateResearchOutput, computeTechBonuses, starDistance, formatKpc, isEnvironmentColonizable, detectResourceWaste, applySliderChange, ensureSliderSum, estimateEtaTurns, buildShipMenuEntriesWithAll, computeReachableStars, isWithinInterceptRange, computeTotalCreditGeneration, computeTotalUpkeep, computeEmergencyFunding, computeStarShipOutputs } from '@mooo/shared';
   import type { WasteWarning, ShipMenuEntry } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { api } from './api/client.js';
@@ -402,14 +400,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
         handleSelectStar(hw.star_id);
       }
     }
-
-  const FOCUS_LABELS: Record<string, string> = {
-    industryResources: 'Industry',
-    ecoResources: 'Ecology',
-    researchResources: 'Research',
-    shipResources: 'Ships',
-    defenseResources: 'Defense',
-  };
 
   /** Set the empire focus for the current player. */
   async function setEmpireFocus(focus: string) {
@@ -939,11 +929,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       : false
   );
 
-  /** Colony ship at the selected star that has a colony base */
-  const colonyShipForPlanet = $derived(
-    colonyShipAtStar
-  );
-
   /** Colony pod ships at the selected star owned by the current player. */
    const colonyPodShipsAtStar = $derived((() => {
     if (selectedStar === null) return [];
@@ -1265,99 +1250,25 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     {/each}
   </div>
 
-  <header>
-    <h1>Master of Orion Online</h1>
-    <div class="header-controls">
-      <button class="credits-btn mobile-credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
-        <span class="coin-icon">&#x1F4B0;</span>
-        <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
-        <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
-          {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
-        </span>
-      </button>
-      <button class="primary mobile-end-turn" onclick={handleEndTurn} disabled={loading}>
-        End Turn ({$turn})
-      </button>
-      <div class="buttons">
-        <button onclick={() => toggleSettings(true)} disabled={loading} aria-label="Settings" title="Settings" class="settings-btn">⚙</button>
-        <button onclick={() => playersModalOpen = true} disabled={loading}>
-          <span class="btn-icon">👥</span>
-          <span class="btn-label">Players</span>
-        </button>
-        <button onclick={() => researchOpen = true} disabled={loading}>
-          <span class="btn-icon">🔬</span>
-          <span class="btn-label">Research</span>
-        </button>
-        <button onclick={() => planetsOpen = true} disabled={loading}>
-          <span class="btn-icon">🪐</span>
-          <span class="btn-label">Planets</span>
-        </button>
-        <button onclick={() => shipsListOpen = true} disabled={loading}>
-          <span class="btn-icon">🚀</span>
-          <span class="btn-label">Ships</span>
-        </button>
-        <button class="battles-btn {$battles.length > 0 ? 'has-battles' : ''}" onclick={openBattles}>
-          Battles
-          {#if $battles.some((b) => !b.read)}
-          <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
-          {/if}
-        </button>
-        <span class="empire-focus-header-btn">
-          <span class="empire-focus-label">Empire focus: </span>
-          <span class="empire-focus-value">
-            {$currentPlayerData ? (FOCUS_LABELS[$currentPlayerData.empire_focus] ?? $currentPlayerData.empire_focus) : 'Industry'}
-          </span>
-          <select
-            class="empire-focus-select"
-            value={$currentPlayerData?.empire_focus ?? 'industryResources'}
-            disabled={loading || empireFocusSaving}
-            onchange={(e) => setEmpireFocus((e.target as HTMLSelectElement).value)}
-          >
-            <option value="industryResources">Industry</option>
-            <option value="ecoResources">Ecology</option>
-            <option value="researchResources">Research</option>
-            <option value="shipResources">Ships</option>
-            <option value="defenseResources">Defense</option>
-          </select>
-        </span>
-        <button class="credits-btn" onclick={() => financesOpen = true} disabled={loading} title="Empire Finances">
-            <span class="coin-icon">&#x1F4B0;</span>
-            <span class="credits-value {(() => { const b = ($currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{$currentPlayerData ? ($currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
-            <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
-              {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
-            </span>
-        </button>
-        <button class="primary" onclick={handleEndTurn} disabled={loading}>
-          End Turn ({$turn})
-        </button>
-      </div>
-      <button class="hamburger-btn" onclick={() => menuOpen = !menuOpen} aria-label="Menu" aria-expanded={menuOpen}>
-        <span></span>
-        <span></span>
-        <span></span>
-      </button>
-      {#if menuOpen}
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-        <div class="mobile-menu" role="navigation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-          <button onclick={() => { toggleSettings(true); menuOpen = false; }}>⚙ Settings</button>
-          <button onclick={() => { researchOpen = true; menuOpen = false; }}>🔬 Research</button>
-          <button onclick={() => { playersModalOpen = true; menuOpen = false; }}>👥 Players</button>
-          <button onclick={() => { planetsOpen = true; menuOpen = false; }}>🪐 Planets</button>
-          <button onclick={() => { shipsListOpen = true; menuOpen = false; }}>🚀 Ships</button>
-          <button onclick={() => { financesOpen = true; menuOpen = false; }}>Finances</button>
-          <button onclick={() => { openBattles(); menuOpen = false; }}>
-            Battles
-            {#if $battles.some((b) => !b.read)}
-              <span class="battle-count">{$battles.filter((b) => !b.read).length}</span>
-            {/if}
-          </button>
-          <button onclick={() => { menuOpen = false; }}>
-            Empire Focus
-          </button>
-        </div>
-      {/if}
-    </div>
-  </header>
+  <AppHeader
+    {loading}
+    turn={$turn}
+    currentPlayerData={$currentPlayerData}
+    {creditsIncomePerTurn}
+    {empireFocusSaving}
+    battles={$battles}
+    {menuOpen}
+    onEndTurn={handleEndTurn}
+    onToggleSettings={toggleSettings}
+    onOpenResearch={() => researchOpen = true}
+    onOpenPlanets={() => planetsOpen = true}
+    onOpenShips={() => shipsListOpen = true}
+    onOpenPlayers={() => playersModalOpen = true}
+    onOpenFinances={() => financesOpen = true}
+    onOpenBattles={openBattles}
+    onSetEmpireFocus={setEmpireFocus}
+    onToggleMenu={() => menuOpen = !menuOpen}
+  />
 
   {#if error}
     <div class="error-banner">{error}</div>
@@ -1402,245 +1313,66 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       </section>
 
       <aside class="sidebar" bind:this={sidebarEl} onscroll={onSidebarScroll} class:layout-hidden={activeTab === 'map'}>
-        {#if sidebarStarData !== null}
-          <div class="star-tab" class:hovered-target={movingShipId != null && hoverDestStar !== null} onclick={() => { if (movingShipId == null) handleSelectStar(sidebarStarData.id); }} role="button" tabindex="0" onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); if (movingShipId == null) handleSelectStar(sidebarStarData.id); } }}>
-            <ImageWithFallback
-              className="star-image star-image-tab"
-              src="/images/stars/{sidebarStarData.type}.png"
-              alt="{sidebarStarData.type} star"
-              fallback="/images/stars/yellow.png"
-            />
-            <div class="tab-label">
-              <span class="tab-name"><InlineRename value={sidebarStarData.name ?? ''} onSave={(n) => { if (movingShipId == null) queueStarUpdate(sidebarStarData.id, 'name', n); }} /></span>
-              <span class="tab-type">{sidebarStarData.type.replace("-", " ")}</span>
-              {#if movingShipId != null && hoverDestStar !== null}
-                <span class="tab-distance">move target</span>
-              {:else if nearestOwnedDistStr}
-                <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
-              {/if}
-            </div>
-            {#if sidebarStarIsOwned && movingShipId == null}
-              <div class="star-focus-wrapper">
-                <label class="star-focus-label" for="star-focus-{sidebarStarData.id}">System focus:</label>
-                <select
-                  id="star-focus-{sidebarStarData.id}"
-                  class="star-focus-select"
-                  value={sidebarStarData.system_focus ?? ''}
-                  disabled={systemFocusSaving}
-                  onclick={(e) => e.stopPropagation()}
-                  onchange={(e) => setSystemFocus(sidebarStarData.id, (e.target as HTMLSelectElement).value || null)}
-                >
-                  <option value="">Empire Focus</option>
-                  <option value="industryResources">Industry</option>
-                  <option value="ecoResources">Ecology</option>
-                  <option value="researchResources">Research</option>
-                  <option value="shipResources">Ships</option>
-                  <option value="defenseResources">Defense</option>
-                </select>
-              </div>
-            {/if}
-          </div>
-        {/if}
-
-        {#if sidebarStarPlanets.length > 0}
-          <div class="planet-entries">
-            {#each sidebarStarPlanets as p (p.id)}
-              {@const pOwnerColor = playerColors[p.owner_id ?? -1] ?? '#8b949e'}
-              {@const isActive = selectedPlanet?.id === p.id}
-              {@const pStats = $currentPlayerData ? calculatePlanetStats(p, $currentPlayerData, $gameConfig.planetSpecials) : null}
-              <div class="planet-entry" class:active={isActive} style="border-left-color: {pOwnerColor}"
-                    onclick={() => handleSelectPlanet(p)}
-                    role="button"
-                    tabindex="0"
-                    onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); handleSelectPlanet(p); } }}>
-                <div class="planet-entry-header">
-                  <ImageWithFallback
-                     className="planet-image {getPlanetSizeClass(p.size)}"
-                    src="/images/planets/{p.environment}.jpg"
-                    alt="{p.environment} {p.size} planet"
-                    fallback="/images/planets/terran.jpg"
-                  />
-                  <div class="planet-entry-info">
-                    <span class="planet-entry-name">{#if p.owner_id === $currentPlayerId}<InlineRename value={p.name ?? ''} onSave={(n) => queuePlanetUpdate(p.id, 'name', n)} />{:else}<span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>{/if}</span>
-                    <div class="planet-entry-meta">
-                      <span class="tag">{p.size}</span>
-                       <span class="tag env-{getEnvironmentTier(p.environment, $currentPlayerData?.colonizable_env)}">{p.environment}</span>
-                      {#if p.special !== 'none'}
-                        {#each p.special.split(',').map((s) => s.trim()) as sp}
-                          <span class="tag special" title={$gameConfig.planetSpecials.find((si) => si.special === sp)?.description ?? sp}>{sp}</span>
-                        {/each}
-                      {/if}
-                    </div>
-                    <div class="planet-entry-stats">
-                      <span class="mini-stat" title="Population / Max Pop">👤 {p.population.toFixed(1)} / {p.max_pop.toFixed(1)}</span>
-                      <span class="mini-stat" title="Industry">⚙️ {p.industry.toFixed(1)}</span>
-                      <span class="mini-stat" title="Defense">🛡️ {p.defense.toFixed(1)}</span>
-                      <span class="mini-stat" title="GDP">💰 {pStats ? pStats.current_gdp.toFixed(1) : '–'}</span>
-                      <span class="mini-stat" title="Stationed Troops">🗡 {(p.troops ?? 0).toFixed(1)}</span>
-                      {#if p.pollution > 0}
-                        <span class="mini-stat warn" title="Pollution">☢️ {p.pollution.toFixed(2)}</span>
-                      {/if}
-                      {#if p.terraform_progress != null && p.terraform_progress > 0}
-                        <span class="mini-stat" title="Terraforming in progress">🌱</span>
-                      {/if}
-                    </div>
-                    {#if p.owner_id === $currentPlayerId && colonyPodShipsAtStar.length > 0}
-                      <div class="land-inline-row">
-                        {#if colonyPodShipsAtStar.length > 1}
-                          <input
-                            type="number"
-                            class="land-count-input"
-                            min="1"
-                            max={colonyPodShipsAtStar.length}
-                            value={landPodCounts[p.id] ?? 1}
-                            onclick={(e) => e.stopPropagation()}
-                            oninput={(e) => {
-                              const v = Math.min(
-                                colonyPodShipsAtStar.length,
-                                Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
-                              );
-                              landPodCounts = { ...landPodCounts, [p.id]: v };
-                            }}
-                            disabled={loading}
-                            title={`Pods to land on ${p.name ?? ''}`}
-                          />
-                          <span class="land-count-label">pod{(landPodCounts[p.id] ?? 1) > 1 ? 's' : ''}</span>
-                        {/if}
-                        <button
-                          class="land-btn"
-                          onclick={(e) => { e.stopPropagation(); handleLandColonists(p.id); }}
-                          disabled={loading}
-                          title={`Land colonists from ${colonyPodShipsAtStar.length} colony pod${colonyPodShipsAtStar.length > 1 ? 's' : ''} onto ${p.name ?? ''}`}
-                        >Land Colonists</button>
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-                {#if isActive}
-                  {#if p.owner_id === $currentPlayerId && $currentPlayerData}
-                    <div class="planet-detail">
-                      <PlanetPanel
-                        planet={p}
-                        player={$currentPlayerData}
-                        planetSpecials={$gameConfig.planetSpecials}
-                        planetEnvironments={$gameConfig.planetEnvironments}
-                        planetSizes={$gameConfig.planetSizes}
-                        techBonuses={$gameConfig.techBonuses}
-                        onsliderchange={(planetId, sliders) => {
-                          livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
-                        }}
-                        highlightSlider={getHighlightForPlanet(p.id)}
-                      />
-                    </div>
-                  {:else}
-                    <div class="planet-detail unowned-detail">
-                      {#if p.max_pop != null}
-                        <p class="unowned-stat">Max Pop: {p.max_pop.toFixed(1)}</p>
-                      {/if}
-                        {#if p.owner_id === null}
-                        <p class="unowned-label">Uncolonized</p>
-                        {#if colonyShipForPlanet !== null && isColonizable && selectedPlanet?.id === p.id}
-                          <button
-                            class="primary colonize-btn"
-                            onclick={(e) => { e.stopPropagation(); handleColonize(p.id, colonyShipForPlanet!.id); }}
-                            disabled={loading}
-                            title="Use colony ship to colonize this planet"
-                          >
-                            Colonize
-                          </button>
-                        {:else if colonyShipAtStar !== null && !isColonizable && selectedPlanet?.id === p.id}
-                          <p class="unowned-label">Cannot colonize {p.environment} world</p>
-                        {/if}
-                {:else}
-                         {@const owner = $opponents.find((o) => o.id === p.owner_id)}
-                         <p class="unowned-label">
-                           <span class="owner-dot" style="background: {pOwnerColor}"></span>
-                           {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
-                         </p>
-                            {#if troopPodShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id) && selectedPlanet?.id === p.id}
-                              <div class="invasion-row">
-                               <div class="invasion-stats">
-                                 <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
-                                   {computedSelectedTroopCount(p.id).toFixed(1)} attacking
-                                 </span>
-                                 <span class="mini-stat inv-def" title="Defender's defending troops">
-                                   vs {(p.troops ?? 0).toFixed(1)} defending
-                                 </span>
-                               </div>
-                               <div class="land-inline-row">
-                                 <input
-                                   type="number"
-                                   class="land-count-input"
-                                   min="1"
-                                   max={troopPodShipsNotOnSelectedPlanet.length}
-                                   value={invadeCounts[p.id] ?? 1}
-                                   onclick={(e) => e.stopPropagation()}
-                                   oninput={(e) => {
-                                     const v = Math.min(
-                                       troopPodShipsNotOnSelectedPlanet.length,
-                                       Math.max(1, Number((e.currentTarget as HTMLInputElement).value)),
-                                     );
-                                     invadeCounts = { ...invadeCounts, [p.id]: v };
-                                   }}
-                                   title={`Pods to land`}
-                                 />
-                                 <span class="land-count-label">pod{(invadeCounts[p.id] ?? 1) > 1 ? 's' : ''}</span>
-                                 <button
-                                   class="primary invade-btn"
-                                   onclick={(e) => { e.stopPropagation(); handleLandTroops(p.id); }}
-                                   title="Send selected troop pods to orbit this planet for invasion next turn"
-                                 >
-                                   Invade
-                                 </button>
-                               </div>
-                             </div>
-                           {/if}
-                           {#if troopPodShipsOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id) && selectedPlanet?.id === p.id}
-                             <span class="inv-ready" title="Troop ships are orbiting — invasion will trigger next turn">
-                               {troopPodShipsOnSelectedPlanet.length} pod{(troopPodShipsOnSelectedPlanet.length > 1 ? 's' : '')} orbiting (invade next turn)
-                             </span>
-                           {/if}
-                       {/if}
-                    </div>
-                  {/if}
-                {/if}
-              </div>
-            {/each}
-          </div>
-
-           <ShipPanel
-             ships={$ownShips}
-             designs={$gameConfig.shipDesigns}
-             currentPlayer={$currentPlayerId}
-             starId={sidebarStar ?? -1}
-             stars={$stars}
-             starPlanets={sidebarStarPlanets}
-             ownedStarPlanets={sidebarStarPlanets.filter((p) => p.owner_id === $currentPlayerId)}
-             shipBuildQueues={$gameConfig.shipBuildQueues}
-              movingShipId={movingShipId}
-             player={$currentPlayerData}
-             selectedShipId={selectedShipId}
-             livePlanetSliders={livePlanetSliders}
-             hullSizes={$gameConfig.hullSizes}
-             shipComponents={$gameConfig.shipComponents}
-             fleets={$fleets}
-              reachableStarIds={reachableStarIds}
-               emergencyFundingPp={emergencyFundingPpByStar.get(sidebarStar ?? -1) ?? 0}
-             onmovestart={handleMoveStart}
-             onmovecancel={handleMoveCancel}
-             onInterceptStart={handleInterceptStart}
-             warnShipWaste={sidebarStar ? shipWaste.get(sidebarStar) ?? false : false}
-             onbuildcomplete={refreshWasteWarnings}
-           />
-        {:else if sidebarStar !== null}
-          {#if exploredStarIds.has(sidebarStar)}
-            <p class="no-planets">No planets in this system.</p>
-          {:else}
-            <p class="no-planets unexplored">Unexplored</p>
-          {/if}
-        {:else}
-          <p class="hint">Click a star to view its planets.</p>
-        {/if}
+        <StarSidebar
+          {sidebarStarData}
+          {sidebarStarPlanets}
+          {sidebarStar}
+          {sidebarStarIsOwned}
+          {selectedStar}
+          {selectedPlanet}
+          {selectedPlanetId}
+          ownedPlanets={$ownedPlanets}
+          exploredPlanets={$exploredPlanets}
+          {exploredStarIds}
+          ownShips={$ownShips}
+          detectedShips={$detectedShips}
+          fleets={$fleets}
+          currentPlayerId={$currentPlayerId}
+          currentPlayerData={$currentPlayerData}
+          opponents={$opponents}
+          {movingShipId}
+          {hoverDestStar}
+          {nearestOwnedDistStr}
+          {systemFocusSaving}
+          {loading}
+          {playerColors}
+          stars={$stars}
+          gameConfig={$gameConfig}
+          {livePlanetSliders}
+          {selectedShipId}
+          {reachableStarIds}
+          {emergencyFundingPpByStar}
+          {wasteWarnings}
+          {shipWaste}
+          {colonyShipAtStar}
+          {colonyPodShipsAtStar}
+          {isColonizable}
+          {troopPodShipsAtStar}
+          {troopPodShipsOnSelectedPlanet}
+          {troopPodShipsNotOnSelectedPlanet}
+          {enemyCombatPlanetIds}
+          {landPodCounts}
+          {invadeCounts}
+          onSelectStar={handleSelectStar}
+          onSelectPlanet={handleSelectPlanet}
+          onSetSystemFocus={setSystemFocus}
+          onSliderChange={(planetId, sliders) => {
+            livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
+          }}
+          onColonize={handleColonize}
+          onLandColonists={handleLandColonists}
+          onLandTroops={handleLandTroops}
+          onMoveStart={handleMoveStart}
+          onMoveCancel={handleMoveCancel}
+          onInterceptStart={handleInterceptStart}
+          onBuildComplete={refreshWasteWarnings}
+          onStarRename={(starId, name) => queueStarUpdate(starId, 'name', name)}
+          onPlanetRename={(planetId, name) => queuePlanetUpdate(planetId, 'name', name)}
+          onLandPodCountChange={(planetId, count) => { landPodCounts = { ...landPodCounts, [planetId]: count }; }}
+          onInvadeCountChange={(planetId, count) => { invadeCounts = { ...invadeCounts, [planetId]: count }; }}
+          {getHighlightForPlanet}
+          {computedSelectedTroopCount}
+        />
       </aside>
 
       <nav class="bottom-tabs">
@@ -1659,97 +1391,30 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   {/if}
 
   {#if settingsOpen}
-    <div class="modal-backdrop" role="presentation" onclick={() => toggleSettings(false)}>
-      <div
-        class="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Galaxy settings"
-        tabindex="-1"
-        onclick={(event) => event.stopPropagation()}
-        onkeydown={(event) => event.stopPropagation()}
-      >
-        <h2>Galaxy Settings</h2>
-        <div class="settings-grid">
-          <label>
-            Number of Stars
-            <input
-              type="number"
-              min={settingsNumPlayers * MIN_STARS_PER_PLAYER}
-              max={MAX_STARS}
-              step="1"
-              bind:value={settingsNumStars}
-            />
-          </label>
-          <label>
-            Number of Players
-            <input
-              type="number"
-              min={MIN_PLAYERS}
-              max={MAX_PLAYERS}
-              step="1"
-              bind:value={settingsNumPlayers}
-            />
-          </label>
-          <label>
-            Galaxy Age
-            <select bind:value={settingsGalaxyAge}>
-              <option value="young">Young</option>
-              <option value="average">Average</option>
-              <option value="old">Old</option>
-            </select>
-            <span class="setting-hint">
-              {#if settingsGalaxyAge === 'young'}
-                More blue &amp; white stars; fewer red dwarfs and black holes.
-              {:else if settingsGalaxyAge === 'old'}
-                More red dwarfs, neutron stars, and black holes; fewer hot stars.
-              {:else}
-                Balanced mix of all star types.
-              {/if}
-            </span>
-          </label>
-          <label>
-            Avg. Planets per Star
-            <input
-              type="number"
-              min="1"
-              max="10"
-              step="1"
-              bind:value={settingsAvgPlanets}
-            />
-            <span class="setting-hint">Mean of a Poisson distribution; higher values produce denser systems.</span>
-          </label>
-          {#if $gameConfig.species.length > 0}
-            {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
-              <label>
-                Player {playerIndex + 1} Species
-                <select
-                  value={selectedSpecies[playerIndex] ?? $gameConfig.species[0]}
-                  onchange={(event) => setSpeciesSelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
-                >
-                  {#each $gameConfig.species as species}
-                    <option value={species}>{species}</option>
-                  {/each}
-                </select>
-              </label>
-            {/each}
-          {/if}
-        </div>
-        <div class="settings-checklist">
-          <label class="settings-checkbox" title="When enabled, the end-of-turn warning modal will show with all ecology problems automatically fixed. Only non-eco warnings (ship production, research, industry) will remain.">
-            <input type="checkbox" bind:checked={settingsAutoFixEcology} />
-            <span>Auto-fix ecology problems</span>
-            <span style="font-size: 0.8rem; color: #6e7681;">— automatically fix eco sliders each turn to prevent pollution</span>
-          </label>
-        </div>
-        <div class="modal-actions">
-          <button onclick={triggerReplayLoad} disabled={loading}>Load Replay</button>
-          <button onclick={() => toggleSettings(false)} disabled={loading}>Cancel</button>
-          <button onclick={handleCombatArena} disabled={loading} title="Single-star combat arena with pre-loaded combat and troop fleets">Combat Arena</button>
-          <button class="primary" onclick={handleNewGalaxy} disabled={loading}>Create Galaxy</button>
-        </div>
-      </div>
-    </div>
+    <SettingsModal
+      {loading}
+      {settingsNumStars}
+      {settingsNumPlayers}
+      {settingsGalaxyAge}
+      {settingsAvgPlanets}
+      {settingsAutoFixEcology}
+      species={$gameConfig.species}
+      {selectedSpecies}
+      minPlayers={MIN_PLAYERS}
+      maxPlayers={MAX_PLAYERS}
+      maxStars={MAX_STARS}
+      minStarsPerPlayer={MIN_STARS_PER_PLAYER}
+      onClose={() => toggleSettings(false)}
+      onNewGalaxy={handleNewGalaxy}
+      onCombatArena={handleCombatArena}
+      onReplayLoad={triggerReplayLoad}
+      onNumStarsChange={(v) => settingsNumStars = v}
+      onNumPlayersChange={(v) => settingsNumPlayers = v}
+      onGalaxyAgeChange={(v) => settingsGalaxyAge = v}
+      onAvgPlanetsChange={(v) => settingsAvgPlanets = v}
+      onAutoFixEcologyChange={(v) => settingsAutoFixEcology = v}
+      onSpeciesSelection={setSpeciesSelection}
+    />
     {/if}
 
   {#if $replayStore && $replayStore.active}
@@ -1766,104 +1431,40 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
 
   {#if shipPickerMenu}
-    <div
-      class="modal-backdrop"
-      role="presentation"
-      onclick={() => { shipPickerMenu = null; movingShipId = null; }}
-      style="position: fixed; inset: 0; z-index: 2000;"
-    >
-      <div
-        class="modal"
-        role="menu"
-        aria-label="Select ship to move"
-        tabindex="-1"
-        style="position: absolute; left: {shipPickerMenu.x}px; top: {shipPickerMenu.y}px; min-width: 200px; max-width: 300px; max-height: 400px; overflow: auto; padding: 0.5rem;"
-        onclick={(event) => event.stopPropagation()}
-        onkeydown={(event) => event.stopPropagation()}
-      >
-        {#each shipPickerMenu.ships as entry}
-          <button
-            class="ship-menu-item"
-            class:fleet-entry={entry.isFleet}
-            class:combine-all-entry={entry.isCombineAll}
-            onclick={async () => {
-              if (entry.isCombineAll && entry.fleetShips && entry.fleetShips.length >= 2) {
-                shipPickerMenu = null;
-                loading = true;
-                error = '';
-                try {
-                  await api.combineShips({ currentPlayer: $currentPlayerId, ship_ids: entry.fleetShips.map((s: Ship) => s.id) });
-                  await gameStore.load($currentPlayerId);
-                  handleMoveStart(entry.fleetShips[0]);
-                } catch (e) {
-                  error = e instanceof Error ? e.message : String(e);
-                } finally {
-                  loading = false;
-                }
-              } else if (entry.isFleet && entry.fleetShips) {
-                handleMoveStart(entry.fleetShips[0]);
-              } else {
-                const ship = $ownShips.find((s: Ship) => s.id === entry.id);
-                if (ship) handleMoveStart(ship);
-              }
-              if (!entry.isCombineAll) shipPickerMenu = null;
-            }}
-            style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isCombineAll ? '#1a3a1a' : entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isCombineAll ? '#2ea043' : entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
-          >
-            {entry.isCombineAll ? '✦' : entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
-          </button>
-        {/each}
-      </div>
-    </div>
+    <ShipPickerMenu
+      menu={shipPickerMenu}
+      ownShips={$ownShips}
+      {loading}
+      onClose={() => { shipPickerMenu = null; movingShipId = null; }}
+      onMoveStart={(ship) => { handleMoveStart(ship); shipPickerMenu = null; }}
+      onCombineAndMove={async (ships) => {
+        shipPickerMenu = null;
+        loading = true;
+        error = '';
+        try {
+          await api.combineShips({ currentPlayer: $currentPlayerId, ship_ids: ships.map((s) => s.id) });
+          await gameStore.load($currentPlayerId);
+          handleMoveStart(ships[0]);
+        } catch (e) {
+          error = e instanceof Error ? e.message : String(e);
+        } finally {
+          loading = false;
+        }
+      }}
+    />
   {/if}
 
   {#if wasteModalOpen && wasteWarnings.length > 0}
-    <div class="modal-backdrop" role="presentation" onclick={() => wasteModalOpen = false}>
-      <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-      <div
-        class="modal waste-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Resource Waste Warning"
-        tabindex="-1"
-        onclick={(event) => event.stopPropagation()}
-        onkeydown={(event) => event.stopPropagation()}
-      >
-        <h2 style="color: #d29922;">⚠ Resource Waste Warning</h2>
-        <p class="waste-intro">Ending this turn will waste resources. Adjust allocations or end anyway.</p>
-          <div class="waste-list">
-            {#each wasteWarnings as warning}
-              <div class="waste-item" onclick={(e) => { e.stopPropagation(); navigateToWarning(warning); }}
-                    style="cursor: pointer;"
-                    role="button"
-                    tabindex="0"
-                    onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); navigateToWarning(warning); } }}>
-                <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
-                <span class="waste-msg">{warning.message}</span>
-                {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
-                  <button class="eco-fix-btn" onclick={(ev) => { ev.stopPropagation(); fixEcoWarning(warning); }}>Fix</button>
-                {/if}
-              </div>
-            {/each}
-        </div>
-        <div class="modal-actions">
-          <label class="waste-checkbox" title="When enabled, ecology problems are automatically fixed whenever this modal appears.">
-            <input type="checkbox" bind:checked={settingsAutoFixEcology} onclick={(e) => e.stopPropagation()} />
-            <span>Auto-fix ecology</span>
-          </label>
-          <button class="waste-fix-btn" onclick={() => fixAllWarnings()}>
-            Fix all ecology issues
-          </button>
-          <button class="waste-fix-btn" onclick={() => dismissWasteModal(true)}>
-            Review &amp; Fix
-          </button>
-          <button onclick={() => dismissWasteModal(false)}>Dismiss</button>
-          <button class="primary" onclick={() => { dismissWasteModal(false); doEndTurn(); }}>
-            End Turn Anyway
-          </button>
-        </div>
-      </div>
-    </div>
+    <WasteModal
+      {wasteWarnings}
+      {settingsAutoFixEcology}
+      onDismiss={dismissWasteModal}
+      onFixEcoWarning={fixEcoWarning}
+      onFixAllWarnings={fixAllWarnings}
+      onEndTurnAnyway={() => { dismissWasteModal(false); doEndTurn(); }}
+      onNavigateToWarning={navigateToWarning}
+      onAutoFixEcologyChange={(v) => settingsAutoFixEcology = v}
+    />
   {/if}
 
   {#if researchOpen && $currentPlayerData}
@@ -2009,35 +1610,14 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
 
   <!-- Intercept target picker modal -->
   {#if interceptingShipId !== null}
-    <div class="modal-backdrop" role="presentation" onclick={() => interceptingShipId = null}>
-      <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-       <div class="modal intercept-modal" role="dialog" aria-modal="true" aria-label="Select intercept target" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-        <div class="modal-header">
-          <h2>Intercept Target</h2>
-          <button class="close-btn" onclick={() => interceptingShipId = null} aria-label="Close">&times;</button>
-        </div>
-        <p class="intercept-hint">Select an enemy ship in transit to intercept:</p>
-        {#each interceptTargets as target}
-          <div class="intercept-target" class:selected={interceptTargetShipId === target.id} onclick={() => interceptTargetShipId = target.id} role="button" tabindex="0" onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); interceptTargetShipId = target.id; } }}>
-            <span class="target-name">{target.name}</span>
-            <span class="target-owner">
-              {($opponents.find((o) => o.id === target.owner_id)?.name ?? `Player ${target.owner_id}`)}
-            </span>
-          </div>
-        {/each}
-        {#if interceptTargets.length === 0}
-          <p class="no-targets">No enemy ships in transit within interception range.</p>
-        {/if}
-        <div class="modal-actions">
-          <button class="primary" onclick={executeIntercept} disabled={interceptTargetShipId == null}>
-            Intercept
-          </button>
-          <button class="secondary" onclick={() => interceptingShipId = null}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+    <InterceptModal
+      {interceptTargets}
+      {interceptTargetShipId}
+      opponents={$opponents}
+      onSelectTarget={(id) => interceptTargetShipId = id}
+      onExecute={executeIntercept}
+      onClose={() => interceptingShipId = null}
+    />
   {/if}
 
   <!-- Replay playback overlay -->
@@ -2061,303 +1641,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     height: 100dvh;
     min-height: 100vh;
     overflow: hidden;
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.5rem 1rem;
-    background: #0d1117;
-    border-bottom: 1px solid #30363d;
-    gap: 1rem;
-  }
-
-  h1 {
-    display: flex;
-    align-items: center;
-    margin: 0;
-    font-size: 1.1rem;
-    color: #e6edf3;
-    flex: 0 0 16%;
-    min-width: 0;
-    white-space: normal;
-  }
-
-
-
-  .header-controls {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    flex: 0 0 84%;
-    justify-content: flex-end;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .header-controls::-webkit-scrollbar {
-    display: none;
-  }
-
-  .buttons {
-    display: flex;
-    gap: 0.5rem;
-    min-width: 0;
-  }
-
-  .buttons button,
-  .buttons .empire-focus-header-btn {
-    flex-shrink: 1;
-    min-width: 0;
-    white-space: normal;
-    text-align: center;
-    line-height: 1.2;
-  }
-
-  .settings-btn {
-    font-size: 1.7rem;
-    line-height: 0.8;
-    padding: 0rem 0.8rem;
-  }
-
-  .credits-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.35rem 0.7rem;
-    background: #1c1a10;
-    border: 1px solid #e3b341;
-    border-radius: 4px;
-    color: #e3b341;
-    font-weight: 600;
-    font-family: monospace;
-    font-size: 0.8rem;
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .credits-btn:hover:not(:disabled) {
-    background: #2a2400;
-  }
-
-  .credits-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .coin-icon {
-    font-size: 1rem;
-  }
-
-  .credits-income {
-    font-size: 0.75rem;
-    margin-left: 0.3rem;
-    font-weight: 500;
-  }
-
-  .credits-income.income-positive {
-    color: #3fb950;
-  }
-
-  .credits-income.income-negative {
-    color: #f85149;
-  }
-
-  .credits-value.emergency-active {
-    color: #f85149;
-  }
-
-  .empire-focus-header-btn {
-    display: inline-block;
-    position: relative;
-    background: #1a2e1a;
-    border: 1px solid #3fb950;
-    border-radius: 4px;
-    color: #3fb950;
-    font-weight: 600;
-    padding: 0.6rem 1rem;
-    font-family: monospace;
-    font-size: 0.8rem;
-    cursor: pointer;
-  }
-
-  .empire-focus-label {
-    opacity: 0.7;
-  }
-
-  .empire-focus-select {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    cursor: pointer;
-  }
-
-  .empire-focus-select:disabled {
-    cursor: not-allowed;
-  }
-
-  .empire-focus-header-btn:has(.empire-focus-select:disabled) {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .empire-focus-header-btn:hover {
-    background: #2a3e2a;
-  }
-
-  .empire-focus-header-btn:has(.empire-focus-select:disabled):hover {
-    background: #1a2e1a;
-  }
-
-  .mobile-end-turn {
-    display: none;
-  }
-
-  .mobile-credits-btn {
-    display: none;
-  }
-
-  .hamburger-btn {
-    display: none;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 4px;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-  }
-
-  .hamburger-btn span {
-    display: block;
-    width: 20px;
-    height: 2px;
-    background: #c9d1d9;
-    border-radius: 1px;
-  }
-
-  .mobile-menu {
-    display: none;
-  }
-
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(1, 4, 9, 0.65);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-  }
-
-  .modal {
-    width: min(520px, calc(100vw - 2rem));
-    max-height: calc(100vh - 2rem);
-    overflow: auto;
-    padding: 1rem;
-    border: 1px solid #30363d;
-    border-radius: 6px;
-    background: #0d1117;
-  }
-
-  .settings-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
-    margin-top: 0.75rem;
-  }
-
-  .settings-grid label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    font-size: 0.8rem;
-    color: #8b949e;
-  }
-
-  .setting-hint {
-    font-size: 0.72rem;
-    color: #6e7681;
-    line-height: 1.3;
-  }
-
-  .settings-checklist {
-    margin-top: 1rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid #30363d;
-  }
-
-  .settings-checkbox {
-    display: inline-flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    cursor: pointer;
-    font-size: 0.85rem;
-    color: #c9d1d9;
-    user-select: none;
-  }
-
-  .settings-checkbox input[type="checkbox"] {
-    margin-top: 2px;
-    accent-color: #388bfd;
-  }
-
-  .settings-grid input,
-  .settings-grid select {
-    background: #010409;
-    color: #c9d1d9;
-    border: 1px solid #30363d;
-    border-radius: 4px;
-    padding: 0.35rem 0.5rem;
-    font-family: monospace;
-    font-size: 0.8rem;
-  }
-
-  .modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1rem;
-  }
-
-  button {
-    padding: 0.35rem 0.8rem;
-    background: #21262d;
-    border: 1px solid #30363d;
-    border-radius: 4px;
-    color: #c9d1d9;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.85rem;
-  }
-
-  button:hover:not(:disabled) {
-    background: #30363d;
-  }
-
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  button.primary {
-    background: #1f6feb;
-    border-color: #1f6feb;
-    color: #fff;
-  }
-
-  button.primary:hover:not(:disabled) {
-    background: #388bfd;
   }
 
   .error-banner {
@@ -2393,18 +1676,10 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     }
   }
 
-  /* Narrower sidebar for medium-width screens, icons-only buttons. */
+  /* Narrower sidebar for medium-width screens. */
   @media (max-width: 1200px) {
     .layout {
       grid-template-columns: 1fr 340px;
-    }
-
-    .buttons .btn-label {
-      display: none;
-    }
-
-    .buttons .btn-icon {
-      font-size: 1.7rem;
     }
   }
 
@@ -2419,73 +1694,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
   }
 
   @media (max-width: 900px) {
-    header {
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      padding: 0.4rem 0.5rem;
-      position: relative;
-    }
-
-    h1 {
-      flex: unset;
-      font-size: 0.95rem;
-    }
-
-    .header-controls {
-      flex: unset;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-      position: relative;
-      overflow: visible;
-    }
-
-    .buttons {
-      display: none;
-    }
-
-    .header-player-info {
-      display: none;
-    }
-
-    .hamburger-btn {
-      display: flex;
-    }
-
-    .mobile-end-turn {
-      display: inline-flex;
-    }
-
-    .mobile-credits-btn {
-      display: inline-flex;
-    }
-
-    .mobile-menu {
-      display: flex;
-      flex-direction: column;
-      position: absolute;
-      top: 100%;
-      right: 0;
-      background: #0d1117;
-      border: 1px solid #30363d;
-      border-radius: 6px;
-      padding: 0.5rem;
-      gap: 0.3rem;
-      z-index: 950;
-      min-width: 180px;
-    }
-
-    .mobile-menu button {
-      width: 100%;
-      text-align: left;
-      padding: 0.5rem 0.75rem;
-      font-size: 0.85rem;
-      border-radius: 4px;
-    }
-
-    .mobile-menu button:hover:not(:disabled) {
-      background: #30363d;
-    }
-
     .layout {
       grid-template-columns: 1fr;
     }
@@ -2531,66 +1739,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
       margin-bottom: 0;
       padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
     }
-
-    .settings-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .modal-actions {
-      flex-wrap: wrap;
-    }
-  }
-
-  @media (max-width: 600px) {
-    h1 {
-      font-size: 0.85rem;
-    }
-
-    .header-controls {
-      gap: 0.3rem;
-    }
-
-    .buttons {
-      gap: 0.2rem;
-    }
-
-    .buttons button {
-      padding: 0.25rem 0.4rem;
-      font-size: 0.7rem;
-    }
-
-    .player-info {
-      font-size: 0.7rem;
-    }
-
-    .card {
-      min-width: 0;
-      padding: 0.2rem 0.3rem;
-      font-size: 0.7rem;
-    }
-
-    .section-label {
-      display: none;
-    }
-
-    .waste-modal {
-      min-width: unset;
-      width: 95vw;
-      max-width: 95vw;
-    }
-
-    .waste-intro {
-      font-size: 0.75rem;
-    }
-
-    .mini-stat {
-      font-size: 0.65rem;
-    }
-
-    .modal {
-      width: 95vw !important;
-      min-width: 0 !important;
-    }
   }
 
   .map-section {
@@ -2608,313 +1756,6 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     z-index: 1;
   }
 
-  .planet-entries {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .planet-entry {
-    border-left: 3px solid #30363d;
-    padding: 0.5rem 0.5rem 0.5rem 0.5rem;
-    border-radius: 0 4px 4px 0;
-    background: #161b22;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-
-  .planet-entry:hover {
-    background: #1c2129;
-  }
-
-  .planet-entry.active {
-    background: #1c2129;
-  }
-
-  .planet-entry-header {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-
-  .planet-entry-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
-  }
-
-  .planet-entry-name {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: #e6edf3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .planet-entry-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.2rem;
-  }
-
-  .planet-entry-stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem 0.6rem;
-  }
-
-  .mini-stat {
-    font-size: 0.7rem;
-    color: #8b949e;
-    white-space: nowrap;
-  }
-
-  .mini-stat.warn {
-    color: #f85149;
-  }
-
-  .land-inline-row {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.72rem;
-  }
-
-  .land-count-input {
-    width: 2.5rem;
-    background: #010409;
-    color: #c9d1d9;
-    border: 1px solid #30363d;
-    border-radius: 3px;
-    padding: 0.1rem 0.2rem;
-    font-family: monospace;
-    font-size: 0.7rem;
-    text-align: center;
-  }
-
-  .land-count-input:disabled {
-    opacity: 0.5;
-  }
-
-  .land-count-label {
-    font-size: 0.7rem;
-    color: #8b949e;
-    white-space: nowrap;
-  }
-
-  .land-btn {
-    background: #1a2e3a;
-    border: 1px solid #1f6feb;
-    border-radius: 3px;
-    color: #79c0ff;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.7rem;
-    padding: 0.15rem 0.4rem;
-    white-space: nowrap;
-  }
-
-  .land-btn:hover:not(:disabled) {
-    background: #1f3d5a;
-  }
-
-  .land-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .planet-detail {
-    padding-top: 0.5rem;
-    margin-top: 0.5rem;
-    border-top: 1px solid #30363d;
-  }
-
-  .unowned-detail {
-    padding: 0.5rem 0.75rem;
-  }
-
-  .owner-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-right: 0.35rem;
-    vertical-align: middle;
-  }
-
-  .star-tab {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.5rem 0.5rem 0.5rem;
-    margin-bottom: 0.5rem;
-    border-left: 3px solid #d29922;
-    border-radius: 0 4px 4px 0;
-    background: #161b22;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-
-  .star-tab:hover {
-    background: #1c2129;
-  }
-
-  .star-tab.hovered-target {
-    border-left-color: #1f6feb;
-    background: #0d2240;
-    cursor: default;
-  }
-
-
-  .tab-label {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .tab-name {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: #e6edf3;
-  }
-
-  .tab-type {
-    font-size: 0.75rem;
-    color: #8b949e;
-    text-transform: capitalize;
-  }
-
-  .tab-distance {
-    font-size: 0.68rem;
-    color: #7d8590;
-  }
-
-  .star-focus-select {
-    background: #1a2e1a;
-    border: 1px solid #3fb950;
-    border-radius: 3px;
-    color: #3fb950;
-    font-family: monospace;
-    font-size: 0.7rem;
-    padding: 0.15rem 0.3rem;
-    cursor: pointer;
-    outline: none;
-    margin-left: auto;
-  }
-
-  .star-focus-select:hover {
-    background: #2a3e2a;
-  }
-
-  .star-focus-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.1rem;
-    margin-left: auto;
-  }
-
-  .star-focus-label {
-    font-size: 0.6rem;
-    color: #3fb950;
-    opacity: 0.7;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-
-  .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.5rem;
-  }
-
-  .modal-header h2 {
-    margin: 0;
-    font-size: 1rem;
-    color: #e6edf3;
-  }
-
-  .close-btn {
-    background: none;
-    border: none;
-    color: #6b7b8d;
-    font-size: 1.3rem;
-    cursor: pointer;
-    padding: 0.1rem 0.4rem;
-  }
-
-  .close-btn:hover {
-    color: #e0e8f0;
-  }
-
-  .modal-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: #f85149;
-  }
-
-  .hint,
-  .no-planets {
-    color: #8b949e;
-    font-size: 0.85rem;
-    text-align: center;
-    margin-top: 2rem;
-  }
-
-  .no-planets.unexplored {
-    color: #6e7681;
-    font-style: italic;
-  }
-
-  .tag.env-safe {
-    border-color: #3fb950;
-    color: #3fb950;
-  }
-
-  .tag.env-marginal {
-    border-color: #d29922;
-    color: #d29922;
-  }
-
-  .tag.env-harsh {
-    border-color: #f85149;
-    color: #f85149;
-  }
-
-  .tag {
-    background: #21262d;
-    border: 1px solid #30363d;
-    border-radius: 3px;
-    padding: 0.1rem 0.4rem;
-    font-size: 0.75rem;
-  }
-
-  .tag.special {
-    border-color: #d29922;
-    color: #d29922;
-  }
-
-  .unowned-label {
-    color: #8b949e;
-    font-size: 0.8rem;
-  }
-
-  .unowned-stat {
-    color: #8b949e;
-    font-size: 0.8rem;
-    margin: 0.15rem 0;
-  }
-
-  .colonize-btn {
-    margin-top: 0.5rem;
-    font-size: 0.8rem;
-    padding: 0.3rem 0.7rem;
-  }
-
   .toast-container {
     position: fixed;
     top: 0.75rem;
@@ -2924,275 +1765,5 @@ import type { ShipDesign, ShipComponent } from '@mooo/shared';
     gap: 0.3rem;
     z-index: 2000;
     pointer-events: none;
-  }
-
-  .waste-modal {
-    min-width: 460px;
-  }
-
-  .waste-intro {
-    font-size: 0.85rem;
-    color: #8b949e;
-    margin: 0.25rem 0 0.75rem;
-  }
-
-  .waste-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    max-height: 300px;
-    overflow-y: auto;
-    margin-bottom: 1rem;
-  }
-
-  .waste-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.4rem 0.6rem;
-    background: rgba(210, 153, 34, 0.08);
-    border: 1px solid #d2992244;
-    border-radius: 4px;
-  }
-
-  .waste-type-tag {
-    font-size: 0.65rem;
-    color: #d29922;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  .waste-msg {
-    font-size: 0.8rem;
-    color: #c9d1d9;
-  }
-
-  .waste-fix-btn {
-    background: #2a1f00;
-    border: 1px solid #d29922;
-    color: #d29922;
-  }
-
-  .waste-fix-btn:hover:not(:disabled) {
-    background: #3d2e00;
-  }
-
-  .battle-notification {
-    background: #1c1308;
-    border: 1px solid #d29922;
-    color: #d29922;
-    padding: 0.6rem 1rem;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    font-weight: 600;
-    animation: fadeSlideUp 0.3s ease-out;
-  }
-
-  .battle-notification:hover {
-    background: #2a1f00;
-  }
-
-  .battles-btn {
-    position: relative;
-    background: #0d1a2d;
-    border: 1px solid #1e3a5f;
-    color: #4a9eff;
-    padding: 0.6rem 1rem;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    font-weight: 600;
-  }
-
-  .battles-btn.has-battles {
-    border-color: #d29922;
-    background: #1c1308;
-    color: #d29922;
-  }
-
-  .battles-btn:hover {
-    background: #1a2d4d;
-  }
-
-  .battle-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.1rem;
-    height: 1.1rem;
-    padding: 0 0.3rem;
-    margin-left: 0.3rem;
-    background: #c9443a;
-    color: #fff;
-    font-size: 0.65rem;
-    font-weight: 700;
-    border-radius: 10px;
-    vertical-align: middle;
-  }
-
-  .intercept-modal .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.5rem;
-  }
-
-  .intercept-modal .modal-header h2 {
-    margin: 0;
-    font-size: 1rem;
-    color: #e0e8f0;
-  }
-
-  .intercept-modal .close-btn {
-    background: none;
-    border: none;
-    color: #6b7b8d;
-    font-size: 1.3rem;
-    cursor: pointer;
-    padding: 0.1rem 0.4rem;
-  }
-
-  .intercept-modal .close-btn:hover {
-    color: #e0e8f0;
-  }
-
-  .intercept-hint {
-    font-size: 0.75rem;
-    color: #6b7b8d;
-    margin-bottom: 0.5rem;
-  }
-
-  .intercept-target {
-    display: flex;
-    justify-content: space-between;
-    padding: 0.4rem 0.6rem;
-    margin-bottom: 0.2rem;
-    border-radius: 4px;
-    background: #0d131f;
-    border: 1px solid #1e2d42;
-    cursor: pointer;
-    font-size: 0.75rem;
-  }
-
-  .intercept-target:hover {
-    border-color: #3a59b0;
-  }
-
-  .intercept-target.selected {
-    border-color: #f85149;
-    background: rgba(248, 81, 73, 0.08);
-  }
-
-  .target-name {
-    color: #c5d0de;
-  }
-
-  .target-owner {
-    color: #6b7b8d;
-  }
-
-  .no-targets {
-    font-size: 0.75rem;
-    color: #6b7b8d;
-    font-style: italic;
-    text-align: center;
-    padding: 1rem;
-  }
-
-  .intercept-modal .modal-actions {
-    display: flex;
-    justify-content: center;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-  }
-
-  .intercept-modal .modal-actions button {
-    padding: 0.4rem 1.2rem;
-    border-radius: 4px;
-    border: none;
-    cursor: pointer;
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-
-  .intercept-modal .modal-actions button.primary {
-    background: #3a59b0;
-    color: #e0e8f0;
-  }
-
-  .intercept-modal .modal-actions button.primary:hover:not(:disabled) {
-    background: #4a6fc7;
-  }
-
-  .intercept-modal .modal-actions button.primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .intercept-modal .modal-actions button.secondary {
-    background: transparent;
-    border: 1px solid #2a3950;
-    color: #6b7b8d;
-  }
-
-  .intercept-modal .modal-actions button.secondary:hover {
-    border-color: #6b7b8d;
-    color: #c5d0de;
-  }
-
-  @keyframes fadeSlideUp {
-    from {
-      opacity: 0;
-      transform: translateY(1rem);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .invasion-row {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    margin-top: 0.5rem;
-    padding-top: 0.4rem;
-    border-top: 1px solid #0a0e14;
-  }
-
-  .invasion-stats {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-  }
-
-  .inv-troops {
-    color: #58a6ff !important;
-  }
-
-  .inv-def {
-    color: #f85149 !important;
-  }
-
-  .invade-btn {
-    padding: 0.25rem 0.6rem;
-    background: #da3633;
-    border: 1px solid #da3633;
-    color: #ffffff;
-    border-radius: 3px;
-    cursor: pointer;
-    font-family: inherit;
-    font-size: 0.75rem;
-  }
-
-  .invade-btn:hover {
-    background: #f85149;
-  }
-
-  .inv-ready {
-    font-size: 0.7rem;
-    color: #d29922;
-    font-style: italic;
   }
 </style>
