@@ -59,6 +59,7 @@
   const planetsById = $derived(new Map(planets.map((p) => [p.id, p])))!;
   const ownedPlanetIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id)));
   const ownedStarIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.star_id)));
+  const opponentStarIds = $derived(new Set(planets.filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer).map((p) => p.star_id)));
 
   const getShipLocation = (ship: Ship): string => {
     if (ship.location_type === 'transit') {
@@ -88,9 +89,15 @@
         ? ownedStarIds.has(ship.location_id)
         : false;
     const isTransit = ship.location_type === 'transit';
+    const isNeutralStar = !isTransit && ship.location_type === 'star'
+      ? !ownedStarIds.has(ship.location_id) && !opponentStarIds.has(ship.location_id)
+      : !isTransit && ship.location_type === 'planet'
+        ? !ownedPlanetIds.has(ship.location_id)
+        : false;
     return computeShipUpkeep(
       { ...ship, design: ship.design },
       isOwnStar,
+      isNeutralStar,
       isTransit,
       ship.is_blockading,
       hullSizes,

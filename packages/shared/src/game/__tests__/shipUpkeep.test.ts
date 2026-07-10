@@ -53,7 +53,7 @@ function makeShip(overrides: Partial<Ship & { design?: ShipDesign }> = {}): Ship
 describe('computeShipUpkeep', () => {
   it('returns 0 when ship has no design', () => {
     const ship = makeShip({ design: undefined });
-    const cost = computeShipUpkeep(ship, true, false, false, HULLSIZES, COMPONENTS);
+    const cost = computeShipUpkeep(ship, true, false, false, false, HULLSIZES, COMPONENTS);
     expect(cost).toBe(0);
   });
 
@@ -63,40 +63,48 @@ describe('computeShipUpkeep', () => {
     // own star multiplier = 0.5
     // expected = 5 * 0.5 = 2.5
     const ship = makeShip();
-    const cost = computeShipUpkeep(ship, true, false, false, HULLSIZES, COMPONENTS);
+    const cost = computeShipUpkeep(ship, true, false, false, false, HULLSIZES, COMPONENTS);
     expect(cost).toBeCloseTo(2.5);
   });
 
   it('computes base upkeep in transit', () => {
-    // base = 5, transit multiplier = 1
-    // expected = 5
+    // base = 5, transit multiplier = 1.5
+    // expected = 7.5
     const ship = makeShip();
-    const cost = computeShipUpkeep(ship, false, true, false, HULLSIZES, COMPONENTS);
-    expect(cost).toBeCloseTo(5);
+    const cost = computeShipUpkeep(ship, false, false, true, false, HULLSIZES, COMPONENTS);
+    expect(cost).toBeCloseTo(7.5);
   });
 
   it('computes upkeep at opponent star', () => {
     // base = 5, opponent multiplier = 2
     // expected = 10
     const ship = makeShip();
-    const cost = computeShipUpkeep(ship, false, false, false, HULLSIZES, COMPONENTS);
+    const cost = computeShipUpkeep(ship, false, false, false, false, HULLSIZES, COMPONENTS);
     expect(cost).toBeCloseTo(10);
+  });
+
+  it('computes upkeep at neutral star', () => {
+    // base = 5, neutral multiplier = 1
+    // expected = 5
+    const ship = makeShip();
+    const cost = computeShipUpkeep(ship, false, true, false, false, HULLSIZES, COMPONENTS);
+    expect(cost).toBeCloseTo(5);
   });
 
   it('applies blockading multiplier', () => {
     // base = 5, own = 0.5, blockading = 2x of that
     // expected = 5 * 0.5 * 2 = 5
     const ship = makeShip();
-    const cost = computeShipUpkeep(ship, true, false, true, HULLSIZES, COMPONENTS);
+    const cost = computeShipUpkeep(ship, true, false, false, true, HULLSIZES, COMPONENTS);
     expect(cost).toBeCloseTo(5);
   });
 
   it('applies blockading multiplier in transit', () => {
-    // base = 5, transit = 1, blockading = 2x
-    // expected = 10
+    // base = 5, transit = 1.5, blockading = 2x
+    // expected = 15
     const ship = makeShip();
-    const cost = computeShipUpkeep(ship, false, true, true, HULLSIZES, COMPONENTS);
-    expect(cost).toBeCloseTo(10);
+    const cost = computeShipUpkeep(ship, false, false, true, true, HULLSIZES, COMPONENTS);
+    expect(cost).toBeCloseTo(15);
   });
 
   it('uses design components for cost calculation', () => {
@@ -105,38 +113,44 @@ describe('computeShipUpkeep', () => {
     // own star multiplier = 0.5
     // expected = 4.5 * 0.5 = 2.25
     const ship = makeShip({ design: makeDesign({ components: ['weapon_laser'] }) });
-    const cost = computeShipUpkeep(ship, true, false, false, HULLSIZES, COMPONENTS);
+    const cost = computeShipUpkeep(ship, true, false, false, false, HULLSIZES, COMPONENTS);
     expect(cost).toBeCloseTo(2.25);
   });
 });
 
 describe('computeShipUpkeepFactor', () => {
   it('returns own star factor', () => {
-    const { factor, reason } = computeShipUpkeepFactor(true, false, false);
+    const { factor, reason } = computeShipUpkeepFactor(true, false, false, false);
     expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN);
     expect(reason).toBe('at home');
   });
 
   it('returns transit factor', () => {
-    const { factor, reason } = computeShipUpkeepFactor(false, true, false);
+    const { factor, reason } = computeShipUpkeepFactor(false, false, true, false);
     expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT);
     expect(reason).toBe('in transit');
   });
 
   it('returns opponent factor', () => {
-    const { factor, reason } = computeShipUpkeepFactor(false, false, false);
+    const { factor, reason } = computeShipUpkeepFactor(false, false, false, false);
     expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT);
     expect(reason).toBe('enemy space');
   });
 
+  it('returns neutral star factor', () => {
+    const { factor, reason } = computeShipUpkeepFactor(false, true, false, false);
+    expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_NEUTRAL);
+    expect(reason).toBe('neutral space');
+  });
+
   it('applies blockading multiplier to reason', () => {
-    const { factor, reason } = computeShipUpkeepFactor(true, false, true);
+    const { factor, reason } = computeShipUpkeepFactor(true, false, false, true);
     expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN * SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING);
     expect(reason).toBe('at home + blockading');
   });
 
   it('applies blockading in enemy space', () => {
-    const { factor, reason } = computeShipUpkeepFactor(false, false, true);
+    const { factor, reason } = computeShipUpkeepFactor(false, false, false, true);
     expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT * SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING);
     expect(reason).toBe('enemy space + blockading');
   });

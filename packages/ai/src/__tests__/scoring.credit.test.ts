@@ -205,8 +205,8 @@ describe('estimateShipUpkeepCost', () => {
         },
       ],
     });
-    // cost = 100, upkeep = 0.05 * 100 * 1 (transit) = 5
-    expect(estimateShipUpkeepCost(state)).toBeCloseTo(5);
+    // cost = 100, upkeep = 0.05 * 100 * 1.5 (transit) = 7.5
+    expect(estimateShipUpkeepCost(state)).toBeCloseTo(7.5);
   });
 });
 

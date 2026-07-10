@@ -61,7 +61,8 @@ describe('SHIP_UPKEEP_CONFIG', () => {
   it('has expected default values', () => {
     expect(SHIP_UPKEEP_CONFIG.BASE_RATE).toBe(0.05);
     expect(SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN).toBe(0.5);
-    expect(SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT).toBe(1);
+    expect(SHIP_UPKEEP_CONFIG.MULTIPLIER_NEUTRAL).toBe(1);
+    expect(SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT).toBe(1.5);
     expect(SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT).toBe(2);
     expect(SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING).toBe(2);
     expect(SHIP_UPKEEP_CONFIG.CREDIT_PPCOST_PER_CREDIT).toBe(2);
@@ -75,7 +76,7 @@ describe('computeShipUpkeep', () => {
   it('returns 0 when design is missing', () => {
     const ship = makeShip(1);
     ship.design = undefined;
-    const upkeep = computeShipUpkeep(ship, true, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBe(0);
   });
 
@@ -85,7 +86,7 @@ describe('computeShipUpkeep', () => {
       ...makeShip(1),
       design: makeDesign('unknown_hull_999', []),
     };
-    const upkeep = computeShipUpkeep(ship, true, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBe(0);
   });
 
@@ -93,49 +94,56 @@ describe('computeShipUpkeep', () => {
     // tiny hull = 50, no components → cost 50
     // base = 50 * 0.05 = 2.5, own multiplier = 0.5 → 1.25
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, true, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBeCloseTo(1.25);
   });
 
-  it('applies 1x multiplier for transit', () => {
-    // tiny hull = 50, transit → 2.5 * 1 = 2.5
+  it('applies 1.5x multiplier for transit', () => {
+    // tiny hull = 50, transit → 2.5 * 1.5 = 3.75
     const ship = makeShip(1, 'tiny', [], { location_type: 'transit' });
-    const upkeep = computeShipUpkeep(ship, false, true, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
-    expect(upkeep).toBeCloseTo(2.5);
+    const upkeep = computeShipUpkeep(ship, false, false, true, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    expect(upkeep).toBeCloseTo(3.75);
   });
 
   it('applies 2x multiplier for opponent star', () => {
     // tiny hull = 50, opponent → 2.5 * 2 = 5
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(ship, false, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBeCloseTo(5);
+  });
+
+  it('applies 1x multiplier for neutral star', () => {
+    // tiny hull = 50, neutral → 2.5 * 1 = 2.5
+    const ship = makeShip(1);
+    const upkeep = computeShipUpkeep(ship, false, true, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    expect(upkeep).toBeCloseTo(2.5);
   });
 
   it('doubles upkeep when blockading', () => {
     // tiny hull = 50, own star (0.5x) + blockading (2x) → 2.5
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, true, false, true, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(ship, true, false, false, true, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBeCloseTo(2.5);
   });
 
   it('applies component cost to upkeep', () => {
     // tiny + laser = 50 + 40 = 90 → base 4.5, own (0.5x) → 2.25
     const ship = makeShip(1, 'tiny', ['weapon_laser']);
-    const upkeep = computeShipUpkeep(ship, true, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBeCloseTo(2.25);
   });
 
   it('medium hull with components has higher upkeep', () => {
-    // medium + laser + armor = 200 + 40 + 40 = 280 → base 14, transit (1x) → 14
+    // medium + laser + armor = 200 + 40 + 40 = 280 → base 14, transit (1.5x) → 21
     const ship = makeShip(1, 'medium', ['weapon_laser', 'armor_plating']);
-    const upkeep = computeShipUpkeep(ship, false, true, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
-    expect(upkeep).toBeCloseTo(14);
+    const upkeep = computeShipUpkeep(ship, false, false, true, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    expect(upkeep).toBeCloseTo(21);
   });
 
   it('applies opponent + blockading stacking correctly', () => {
     // tiny = 50 → base 2.5, opponent (2x) × blockading (2x) = 4x → 10
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, false, false, true, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(ship, false, false, false, true, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBeCloseTo(10);
   });
 });
@@ -246,7 +254,7 @@ describe('computeTotalCreditGeneration', () => {
 
 describe('computeTotalUpkeep', () => {
   it('returns 0 for empty ship list', () => {
-    const upkeep = computeTotalUpkeep([], new Set(), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeTotalUpkeep([], new Set(), new Set(), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
     expect(upkeep).toBe(0);
   });
 
@@ -256,7 +264,7 @@ describe('computeTotalUpkeep', () => {
       location_id: 1,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship], new Set(), new Set([1]), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
     );
     // own star → 0.5x → 1.25
     expect(upkeep).toBeCloseTo(1.25);
@@ -268,7 +276,7 @@ describe('computeTotalUpkeep', () => {
       location_id: 10,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set([10]), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship], new Set([10]), new Set(), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
     );
     expect(upkeep).toBeCloseTo(1.25);
   });
@@ -279,10 +287,22 @@ describe('computeTotalUpkeep', () => {
       location_id: 99,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship], new Set(), new Set([1]), new Set([99]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
     );
     // enemy star → 2x → 5
     expect(upkeep).toBeCloseTo(5);
+  });
+
+  it('computes upkeep for ship at neutral star', () => {
+    const ship = makeShip(1, 'tiny', [], {
+      location_type: 'star',
+      location_id: 99,
+    });
+    const upkeep = computeTotalUpkeep(
+      [ship], new Set(), new Set([1]), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+    );
+    // neutral star → 1x → 2.5
+    expect(upkeep).toBeCloseTo(2.5);
   });
 
   it('computes upkeep for transit ship', () => {
@@ -291,10 +311,10 @@ describe('computeTotalUpkeep', () => {
       location_id: 1,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship], new Set(), new Set([1]), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
     );
-    // transit → 1x → 2.5
-    expect(upkeep).toBeCloseTo(2.5);
+    // transit → 1.5x → 3.75
+    expect(upkeep).toBeCloseTo(3.75);
   });
 
   it('doubles upkeep for blockading ship', () => {
@@ -304,7 +324,7 @@ describe('computeTotalUpkeep', () => {
       is_blockading: true,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship], new Set(), new Set([1]), new Set([99]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
     );
     // opponent (2x) × blockading (2x) = 4x → 10
     expect(upkeep).toBeCloseTo(10);
@@ -316,9 +336,9 @@ describe('computeTotalUpkeep', () => {
       makeShip(2, 'tiny', [], { location_type: 'star', location_id: 99, is_blockading: false }),
     ];
     const upkeep = computeTotalUpkeep(
-      ships, new Set(), new Set([1]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      ships, new Set(), new Set([1]), new Set([99]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
     );
-    // Ship 1: own → 1.25, Ship 2: enemy → 5.0, total = 6.25
+    // Ship 1: own → 1.25, Ship 2: opponent → 5.0, total = 6.25
     expect(upkeep).toBeCloseTo(6.25);
   });
 });

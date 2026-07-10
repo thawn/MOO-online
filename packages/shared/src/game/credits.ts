@@ -43,6 +43,7 @@ export function computeTotalCreditGeneration(
  * @param ships          Ships owned by the player (with design attached).
  * @param ownedPlanetIds Set of planet IDs owned by this player.
  * @param ownedStarIds   Set of star IDs with at least one planet owned by this player.
+ * @param opponentStarIds Set of star IDs with at least one planet owned by an opponent.
  * @param hullConfigs    Hull size configs.
  * @param componentConfigs Component configs.
  * @returns Total upkeep cost in credits.
@@ -51,23 +52,30 @@ export function computeTotalUpkeep(
   ships: (Ship & { design?: ShipDesign })[],
   ownedPlanetIds: Set<number>,
   ownedStarIds: Set<number>,
+  opponentStarIds: Set<number>,
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[],
 ): number {
   let total = 0;
   for (const ship of ships) {
     let isOwnStar = false;
+    let isNeutralStar = false;
     let isTransit = ship.location_type === 'transit';
 
     if (ship.location_type === 'planet') {
       isOwnStar = ownedPlanetIds.has(ship.location_id);
+      isNeutralStar = !isOwnStar;
     } else if (ship.location_type === 'star') {
       isOwnStar = ownedStarIds.has(ship.location_id);
+      if (!isOwnStar && !opponentStarIds.has(ship.location_id)) {
+        isNeutralStar = true;
+      }
     }
 
     total += computeShipUpkeep(
       ship,
       isOwnStar,
+      isNeutralStar,
       isTransit,
       ship.is_blockading,
       hullConfigs,

@@ -280,17 +280,23 @@ export function estimateShipUpkeepCost(state: AiGameState): number {
   }
   for (const ship of state.ships) {
     let isOwnStar = false;
+    let isNeutralStar = false;
     let isTransit = ship.location_type === 'transit';
 
     if (ship.location_type === 'planet') {
       isOwnStar = ownedPlanetIds.has(ship.location_id);
+      isNeutralStar = !isOwnStar;
     } else if (ship.location_type === 'star') {
       isOwnStar = ownedStarIds.has(ship.location_id);
+      if (!isOwnStar) {
+        isNeutralStar = true;
+      }
     }
 
     total += computeShipUpkeep(
       ship as any,
       isOwnStar,
+      isNeutralStar,
       isTransit,
       ship.is_blockading,
       state.hullSizes,
