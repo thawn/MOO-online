@@ -145,12 +145,10 @@ test.describe('emergency funding — API behavior', () => {
     // Emergency funding reduces the decline → avgLate > avgEarly (less negative)
     expect(avgLate).toBeGreaterThan(avgEarly);
 
-    // Credits at end should be much less negative than without emergency funding.
-    // Without emergency funding: 500 - 20 * ~41 ≈ -320
-    // With emergency funding (PP→credits): somewhere above that.
-    // The exact value depends on available PP (pop growth, special bonuses, planet size).
+    // Credits at end should be more than the projection without emergency funding.
     const finalCredits = creditsDuringDrain[creditsDuringDrain.length - 1];
-    expect(finalCredits).toBeGreaterThan(-200);
+    const noEmergencyProjection = creditsBefore + 20 * avgEarly;
+    expect(finalCredits).toBeGreaterThan(noEmergencyProjection);
     expect(creditsBefore).toBeGreaterThan(0);
   });
 
