@@ -46,14 +46,6 @@
   // Filter state
   let locationFilter = $state<'all' | 'star' | 'planet' | 'transit'>('all');
 
-  const SHIP_SORT_LABELS: Record<string, string> = {
-    name: 'Name',
-    design: 'Design',
-    hp: 'HP',
-    location: 'Location',
-    upkeep: 'Upkeep',
-  };
-
   function toggleShipSort(key: 'name' | 'design' | 'hp' | 'location' | 'upkeep') {
     if (shipSortKey === key) {
       shipSortAsc = !shipSortAsc;
@@ -205,22 +197,6 @@
       {#if sortedShips.length === 0}
         <div class="empty-message">No ships in the fleet.</div>
       {:else}
-        <div class="filter-row">
-          <select value={locationFilter} onchange={(e) => locationFilter = (e.target as HTMLSelectElement).value as typeof locationFilter}>
-            <option value="all">All Locations</option>
-            <option value="star">Star Systems</option>
-            <option value="planet">Orbiting Planets</option>
-            <option value="transit">In Transit</option>
-          </select>
-          <select value={shipSortKey} onchange={(e) => { toggleShipSort((e.target as HTMLSelectElement).value as typeof shipSortKey); }}>
-            {#each Object.entries(SHIP_SORT_LABELS) as [key, label]}
-              <option value={key}>{label}</option>
-            {/each}
-          </select>
-          <button class="sort-dir" onclick={() => shipSortAsc = !shipSortAsc} title={shipSortAsc ? 'Descending' : 'Ascending'}>
-            {shipSortAsc ? '↑' : '↓'}
-          </button>
-        </div>
         <table class="ships-table">
           <thead>
             <tr>
@@ -233,8 +209,14 @@
               <th class:sortable={true} class:active={shipSortKey === 'hp'} onclick={() => toggleShipSort('hp')}>
                 HP{shipSortKey === 'hp' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
               </th>
-              <th class:sortable={true} class:active={shipSortKey === 'location'} onclick={() => toggleShipSort('location')}>
+              <th>
                 Location{shipSortKey === 'location' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+                <select value={locationFilter} onchange={(e) => locationFilter = (e.target as HTMLSelectElement).value as typeof locationFilter} onclick={(e) => e.stopPropagation()}>
+                  <option value="all">All Locations</option>
+                  <option value="star">Star Systems</option>
+                  <option value="planet">Orbiting Planets</option>
+                  <option value="transit">In Transit</option>
+                </select>
               </th>
               <th class:sortable={true} class:active={shipSortKey === 'upkeep'} onclick={() => toggleShipSort('upkeep')}>
                 Upkeep{shipSortKey === 'upkeep' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
@@ -436,29 +418,22 @@
     color: #58a6ff;
   }
 
-  .filter-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .sort-dir {
+  .ships-table thead th select {
+    margin-top: 0.25rem;
     background: #21262d;
     border: 1px solid #30363d;
     border-radius: 4px;
     color: #8b949e;
-    cursor: pointer;
-    padding: 0.2rem 0.5rem;
-    font-size: 0.85rem;
+    font-size: 0.7rem;
     font-family: monospace;
-    line-height: 1;
+    padding: 0.1rem 0.25rem;
   }
 
-  .sort-dir:hover {
-    background: #30363d;
-    color: #c9d1d9;
+  .ships-table thead th select:hover {
+    border-color: #58a6ff;
   }
+
+  
 
   .ship-row td {
     padding: 0.35rem 0.5rem;
