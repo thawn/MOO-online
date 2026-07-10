@@ -128,12 +128,12 @@ async function createCompletedShip(
   if (troopsToDeduct > 0) {
     let remT = troopsToDeduct;
     while (remT > 0 && planetContributions.some((p) => p.troops > 0)) {
-      const activeTotal = planetContributions.reduce((s, p) => s + (p.troops > 0 ? p.contribution : 0), 0);
+      const activeTotal = planetContributions.reduce((s, p) => s + Math.max(0, p.troops), 0);
       if (activeTotal <= 0) break;
       let didDeduct = false;
       for (const pc of planetContributions) {
         if (pc.troops <= 0 || remT <= 0) continue;
-        const share = (pc.contribution / activeTotal) * remT;
+        const share = (Math.max(0, pc.troops) / activeTotal) * remT;
         const deducted = Math.min(share, pc.troops);
         if (deducted < Number.EPSILON) continue;
         pc.troops = Math.max(0, pc.troops - deducted);

@@ -403,3 +403,63 @@ describe('POST /api/next_turn troop regeneration', () => {
     expect(planet.troops).toBeGreaterThan(1.9);
   });
 });
+
+// ================================================================
+// manual build_ship — troop consumption via /api/build_ship
+// ================================================================
+
+describe('POST /api/build_ship troop consumption', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+
+    const [planet] = await PlanetsRepo.getByOwner(1);
+    planetId = planet.id;
+
+    // Maximize ship production so the ship completes within a few turns
+    await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+    await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+    // Disable troop regeneration so tests are deterministic
+    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+  });
+
+  it('troop transport enqueued via /api/build_ship deducts troops when completing through /api/next_turn', async () => {
+    await PlanetsRepo.updateColumn(planetId, 'troops', 3);
+    await PlanetsRepo.updateColumn(planetId, 'population', 10);
+
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const troopTransport = designs.find((d) => d.name === 'Troop Transport');
+    expect(troopTransport).toBeDefined();
+
+    const buildRes = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, star_id: 1, design_id: troopTransport!.id },
+    });
+    expect(buildRes.statusCode).toBe(200);
+    const buildBody = JSON.parse(buildRes.body) as { queue_item_id: number };
+    expect(buildBody.queue_item_id).toBeDefined();
+
+    for (let i = 0; i < 5; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    const ships = await ShipsRepo.getByOwner(1);
+    const ttShips = ships.filter((s) => s.name === 'Troop Transport');
+    expect(ttShips.length).toBeGreaterThanOrEqual(1);
+
+    const updatedPlanet = await PlanetsRepo.getById(planetId);
+    // Started with 3, 1 troop deducted per completed ship (1 troop_pod each).
+    // Remaining should be less than 3; exact value depends on troop regen during turns.
+    expect(updatedPlanet!.troops).toBeLessThan(3);
+    // At minimum, 1 troop must have been consumed.
+    expect(updatedPlanet!.troops).toBeLessThanOrEqual(2.1);
+  });
+});
