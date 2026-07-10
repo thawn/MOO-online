@@ -29,9 +29,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const gs = await getGameState(request, 1);
     expect(((gs as any).config.fleets as FleetRow[]).length).toBe(0);
 
-    // There should be 4 solo ship rows (2 Scouts + 1 Colony Ship + 1 Destroyer), no fleet groups
+    // There should be 6 solo ship rows (2 Scouts + 1 Colony Ship + 1 Destroyer + 2 Interstellar Troop Transports), no fleet groups
     const soloShipRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloShipRows).toHaveCount(4);
+    await expect(soloShipRows).toHaveCount(6);
     const fleetGroups = page.locator('.fleet-group');
     expect(await fleetGroups.count()).toBe(0);
 
@@ -64,7 +64,7 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
 
     await expect(page.locator('.fleet-group')).toHaveCount(1);
     const remainingSolo = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(remainingSolo).toHaveCount(2);
+    await expect(remainingSolo).toHaveCount(4);
   });
 
   test('shows fleet group header and expands on click', async ({ page, request }) => {
@@ -82,10 +82,10 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // 1 fleet group and 2 solo ships (ships[2] and ships[3])
+    // 1 fleet group and 4 solo ships (ships[2] through ships[5])
     await expect(page.locator('.fleet-group')).toHaveCount(1);
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRows).toHaveCount(2);
+    await expect(soloRows).toHaveCount(4);
 
     // Fleet ships should be collapsed by default
     const fleetMemberRows = page.locator('.ship-row.fleet-member');
@@ -162,9 +162,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     }
     await expect(page.locator('.ship-row.fleet-member')).toHaveCount(1);
 
-    // Plus 3 solo ships: ships[2], ships[3] + ship that left fleet (ship1)
+    // Plus 5 solo ships: ships[2] through ships[5] + ship that left fleet (ship1)
     const soloRemaining = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRemaining).toHaveCount(3);
+    await expect(soloRemaining).toHaveCount(5);
   });
 
   test('drag solo ship onto fleet group header to add to fleet', async ({ page, request }) => {
@@ -184,10 +184,10 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    // Should have 1 fleet group + 2 solo ships (ships[2] and ships[3])
+    // Should have 1 fleet group + 4 solo ships (ships[2] through ships[5])
     await expect(page.locator('.fleet-group')).toHaveCount(1);
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRows).toHaveCount(2);
+    await expect(soloRows).toHaveCount(4);
 
     // Drag the solo ship onto the fleet header using pointer events on drag handle
     const soloRow = soloRows.nth(0);
@@ -216,11 +216,11 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const fleetsAfter = (gsAfter as any).config.fleets as FleetRow[];
     expect(fleetsAfter.length).toBe(1);
 
-    // All ships should now be in the fleet except ships[3], which is still solo
+    // All ships should now be in the fleet except ships[3] through ships[5], which are still solo
     const fleetHeaderAfter = page.locator('.fleet-header').first();
     await expect(fleetHeaderAfter).toContainText('3 ships');
     const remainingSolo = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    expect(await remainingSolo.count()).toBe(1);
+    expect(await remainingSolo.count()).toBe(3);
   });
 });
 
@@ -275,7 +275,7 @@ test.describe('UI: Drag highlight', () => {
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     const soloRows = page.locator('.ship-row:not(.transit):not(.fleet-member)');
-    await expect(soloRows).toHaveCount(4);
+    await expect(soloRows).toHaveCount(6);
 
     const sourceRow = soloRows.nth(0);
     const targetRow = soloRows.nth(1);
@@ -403,8 +403,8 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     const menuItems = page.locator('.ship-menu-item');
     const count = await menuItems.count();
 
-    // Should show 4 entries: "All" + 1 fleet group + 2 solo ships (not 5: "All" + 4 individual ships)
-    expect(count).toBe(4);
+    // Should show 6 entries: "All" + 1 fleet group + 4 solo ships (not 7: "All" + 6 individual ships)
+    expect(count).toBe(6);
   });
 
   test('right-click fleet menu entry enters move mode for entire fleet', async ({ page, request }) => {
@@ -459,7 +459,7 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
 
     const allShips = (gsAfter as any).ships.own as ShipRow[];
     const fleetMembers = allShips.filter((s: ShipRow) => s.fleet_id != null);
-    expect(fleetMembers.length).toBe(4);
+    expect(fleetMembers.length).toBe(6);
     const soloShips = allShips.filter((s: ShipRow) => s.fleet_id === null);
     expect(soloShips.length).toBe(0);
   });
@@ -567,7 +567,7 @@ test.describe('UI: All entry in ship picker', () => {
     const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f: number | null) => f != null));
     expect(fleetIds.size).toBe(1);
     const inFleet = allShipsAfter.filter((s: ShipRow) => s.fleet_id != null);
-    expect(inFleet.length).toBe(4); // All 4 P1 ships have FTL
+    expect(inFleet.length).toBe(6); // All 6 P1 ships have FTL
   });
 
   test('All entry only includes FTL-capable ships', async ({ page, request }) => {
@@ -578,8 +578,9 @@ test.describe('UI: All entry in ship picker', () => {
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
 
-    // The colony ship has FTL. All 4 ships have FTL in the default galaxy,
-    // so the All entry should show "All (4 ships)".
+    // The colony ship and interstellar troop transports have FTL. 
+    // 6 ships have FTL in the default galaxy (2 scouts, 2 destroyers, 2 interstellar troop transports),
+    // so the All entry should show "All (6 ships)".
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
@@ -595,7 +596,7 @@ test.describe('UI: All entry in ship picker', () => {
     await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
 
     const firstItem = page.locator('.ship-menu-item').first();
-    await expect(firstItem).toContainText('All (4 ships)');
+    await expect(firstItem).toContainText('All (6 ships)');
   });
 });
 
@@ -620,13 +621,13 @@ test.describe('UI: Move All button', () => {
     // Move prompt should be visible
     await expect(page.locator('.move-prompt')).toBeVisible();
 
-    // All 4 ships should now be in one fleet
+    // All 6 ships should now be in one fleet
     const gsAfter = await getGameState(request, 1);
     const allShipsAfter = (gsAfter as any).ships.own as ShipRow[];
     const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f: number | null) => f != null));
     expect(fleetIds.size).toBe(1);
     const inFleet = allShipsAfter.filter((s: ShipRow) => s.fleet_id != null);
-    expect(inFleet.length).toBe(4);
+    expect(inFleet.length).toBe(6);
   });
 
   test('Move All and Combine All appear together', async ({ page, request }) => {
