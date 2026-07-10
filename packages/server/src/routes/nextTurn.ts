@@ -602,17 +602,18 @@ export async function nextTurnRoute(app: FastifyInstance) {
              };
            });
 
-           // Track remaining troops for canComplete callback
-           let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+// Track remaining troops for canComplete callback
+            let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
 
-           const result = advanceBuildQueue(enriched, remainingPoints, hullConfigs, componentConfigs, (item) => {
-             const design = item.design!;
-             const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
-             if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
-               return false;
-             }
-             return true;
-           });
+            const result = advanceBuildQueue(enriched, remainingPoints, hullConfigs, componentConfigs, (item) => {
+              const design = item.design!;
+              const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
+              if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
+                return false;
+              }
+              troopsAvailable -= troopsNeeded;
+              return true;
+            });
 
            // Separate real items from synthetic spawn items (negative id)
            const realUpdated = result.updated.filter((u) => u.id > 0);
@@ -636,25 +637,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
            const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
            const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
 
-           // Create ships for completed queue items
-           for (const item of completedQueueItems) {
-             await ShipBuildQueueRepo.deleteById(item.id);
-             const design = item.design ?? allDesignsById.get(item.design_id);
-             if (design) {
-               await createCompletedShip(design, player, starForShip, componentConfigs,
-                 hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, (t) => {
-                   troopsAvailable -= t;
-                 });
-             }
-           }
+// Create ships for completed queue items
+            // (troop reservation already happened during advanceBuildQueue's canComplete callback)
+            for (const item of completedQueueItems) {
+              await ShipBuildQueueRepo.deleteById(item.id);
+              const design = item.design ?? allDesignsById.get(item.design_id);
+              if (design) {
+                await createCompletedShip(design, player, starForShip, componentConfigs,
+                  hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+              }
+            }
 
-           // Create ships for inline repeat completions
-           for (const design of inlineCompletedDesigns) {
-             await createCompletedShip(design, player, starForShip, componentConfigs,
-               hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, (t) => {
-                 troopsAvailable -= t;
-               });
-           }
+            // Create ships for inline repeat completions
+            for (const design of inlineCompletedDesigns) {
+              await createCompletedShip(design, player, starForShip, componentConfigs,
+                hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+            }
 
            // Persist synthetic spawns, then update positions to account for new DB rows
            if (syntheticSpawns.length > 0) {
