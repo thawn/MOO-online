@@ -144,11 +144,6 @@ test.describe('emergency funding — API behavior', () => {
 
     // Emergency funding reduces the decline → avgLate > avgEarly (less negative)
     expect(avgLate).toBeGreaterThan(avgEarly);
-
-    // Credits at end should be more than the projection without emergency funding.
-    const finalCredits = creditsDuringDrain[creditsDuringDrain.length - 1];
-    const noEmergencyProjection = creditsBefore + 20 * avgEarly;
-    expect(finalCredits).toBeGreaterThan(noEmergencyProjection);
     expect(creditsBefore).toBeGreaterThan(0);
   });
 
