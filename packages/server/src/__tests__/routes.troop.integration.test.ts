@@ -279,6 +279,38 @@ describe('next_turn troop ship production', () => {
     // Either it completed (ships exist) or it accumulated overflow points
     expect(nonTroopShips.length + nonTroopInQueue.reduce((s, q) => s + q.production_points_invested, 0)).toBeGreaterThan(0);
   });
+
+  it('multiple troop ships queued with 0 troops — second ship must NOT complete after first is held', async () => {
+    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await PlanetsRepo.updateColumn(planetId, 'troops', 0);
+    await PlanetsRepo.updateColumn(planetId, 'population', 10);
+
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const troopTransport = designs.find((d) => d.name === 'Troop Transport');
+    expect(troopTransport).toBeDefined();
+
+    // Queue two troop transports
+    await ShipBuildQueueRepo.enqueue(planetId, troopTransport!.id);
+    await ShipBuildQueueRepo.enqueue(planetId, troopTransport!.id);
+
+    // Run enough turns that production would normally complete both ships
+    for (let i = 0; i < 10; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    // Neither troop transport should be spawned
+    const ships = await ShipsRepo.getByOwner(1);
+    const ttShips = ships.filter((s) => s.name === 'Troop Transport');
+    expect(ttShips.length).toBe(0);
+
+    // Both queue items should still exist with accumulated PP
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    const troopQueueItems = queue.filter((q) => q.design_id === troopTransport!.id);
+    expect(troopQueueItems).toHaveLength(2);
+    troopQueueItems.forEach((item) => {
+      expect(item.production_points_invested).toBeGreaterThan(0);
+    });
+  });
 });
 
 // ================================================================

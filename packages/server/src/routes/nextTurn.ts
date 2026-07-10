@@ -143,7 +143,9 @@ async function createCompletedShip(
       }
       if (!didDeduct) break;
     }
-    onTroopsDeducted(troopsToDeduct);
+    if (remT <= 0) {
+      onTroopsDeducted(troopsToDeduct);
+    }
   }
 }
 
