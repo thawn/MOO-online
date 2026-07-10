@@ -66,12 +66,10 @@
   let selectedDesignId = $state<number | null>(null);
 
   $effect(() => {
-    if (designs.length > 0) {
-      if (selectedDesignId === null || !designs.some(d => d.id === selectedDesignId)) {
-        selectedDesignId = designs[0].id;
-      }
-    } else {
-      selectedDesignId = null;
+    // Only set default when designs array is available and no design is selected
+    // Do NOT reset user's selection when designs array changes
+    if (designs.length > 0 && selectedDesignId === null) {
+      selectedDesignId = designs[0].id;
     }
   });
 
