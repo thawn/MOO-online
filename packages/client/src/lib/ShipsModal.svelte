@@ -39,6 +39,30 @@
   let scrappingId = $state<number | null>(null);
   let showingDesigns = $state(false);
 
+  // Sort state
+  let shipSortKey = $state<'name' | 'design' | 'hp' | 'location' | 'upkeep'>('name');
+  let shipSortAsc = $state(true);
+
+  // Filter state
+  let locationFilter = $state<'all' | 'star' | 'planet' | 'transit'>('all');
+
+  const SHIP_SORT_LABELS: Record<string, string> = {
+    name: 'Name',
+    design: 'Design',
+    hp: 'HP',
+    location: 'Location',
+    upkeep: 'Upkeep',
+  };
+
+  function toggleShipSort(key: 'name' | 'design' | 'hp' | 'location' | 'upkeep') {
+    if (shipSortKey === key) {
+      shipSortAsc = !shipSortAsc;
+    } else {
+      shipSortKey = key;
+      shipSortAsc = true;
+    }
+  }
+
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const planetsById = $derived(new Map(planets.map((p) => [p.id, p])))!;
   const ownedPlanetIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id)));
@@ -98,7 +122,41 @@
     }
   }
 
-  const sortedShips = $derived(ships.filter((s) => s.owner_id === currentPlayer));
+  const sortedShips = $derived.by(() => {
+    let result = ships.filter((s) => s.owner_id === currentPlayer);
+
+    if (locationFilter !== 'all') {
+      result = result.filter((s) => s.location_type === locationFilter);
+    }
+
+    result = [...result].sort((a, b) => {
+      let cmp = 0;
+      switch (shipSortKey) {
+        case 'name':
+          cmp = a.name.localeCompare(b.name);
+          break;
+        case 'design':
+          cmp = (a.design?.hull_size ?? '').localeCompare(b.design?.hull_size ?? '');
+          break;
+        case 'hp': {
+          const aPct = a.max_hp > 0 ? a.hp / a.max_hp : 0;
+          const bPct = b.max_hp > 0 ? b.hp / b.max_hp : 0;
+          cmp = aPct - bPct;
+          break;
+        }
+        case 'location':
+          cmp = getShipLocation(a).localeCompare(getShipLocation(b));
+          break;
+        case 'upkeep': {
+          cmp = getShipUpkeep(a) - getShipUpkeep(b);
+          break;
+        }
+      }
+      return shipSortAsc ? cmp : -cmp;
+    });
+
+    return result;
+  });
 </script>
 
 {#if showingDesigns}
@@ -147,14 +205,40 @@
       {#if sortedShips.length === 0}
         <div class="empty-message">No ships in the fleet.</div>
       {:else}
+        <div class="filter-row">
+          <select value={locationFilter} onchange={(e) => locationFilter = (e.target as HTMLSelectElement).value as typeof locationFilter}>
+            <option value="all">All Locations</option>
+            <option value="star">Star Systems</option>
+            <option value="planet">Orbiting Planets</option>
+            <option value="transit">In Transit</option>
+          </select>
+          <select value={shipSortKey} onchange={(e) => { toggleShipSort((e.target as HTMLSelectElement).value as typeof shipSortKey); }}>
+            {#each Object.entries(SHIP_SORT_LABELS) as [key, label]}
+              <option value={key}>{label}</option>
+            {/each}
+          </select>
+          <button class="sort-dir" onclick={() => shipSortAsc = !shipSortAsc} title={shipSortAsc ? 'Descending' : 'Ascending'}>
+            {shipSortAsc ? '↑' : '↓'}
+          </button>
+        </div>
         <table class="ships-table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Design</th>
-              <th>HP</th>
-              <th>Location</th>
-              <th>Upkeep</th>
+              <th class:sortable={true} class:active={shipSortKey === 'name'} onclick={() => toggleShipSort('name')}>
+                Name{shipSortKey === 'name' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+              </th>
+              <th class:sortable={true} class:active={shipSortKey === 'design'} onclick={() => toggleShipSort('design')}>
+                Design{shipSortKey === 'design' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+              </th>
+              <th class:sortable={true} class:active={shipSortKey === 'hp'} onclick={() => toggleShipSort('hp')}>
+                HP{shipSortKey === 'hp' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+              </th>
+              <th class:sortable={true} class:active={shipSortKey === 'location'} onclick={() => toggleShipSort('location')}>
+                Location{shipSortKey === 'location' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+              </th>
+              <th class:sortable={true} class:active={shipSortKey === 'upkeep'} onclick={() => toggleShipSort('upkeep')}>
+                Upkeep{shipSortKey === 'upkeep' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+              </th>
               <th></th>
             </tr>
           </thead>
@@ -337,6 +421,43 @@
     font-weight: normal;
     font-size: 0.75rem;
     text-transform: uppercase;
+  }
+
+  .ships-table thead th.sortable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ships-table thead th.sortable:hover {
+    color: #c9d1d9;
+  }
+
+  .ships-table thead th.sortable.active {
+    color: #58a6ff;
+  }
+
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .sort-dir {
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    color: #8b949e;
+    cursor: pointer;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.85rem;
+    font-family: monospace;
+    line-height: 1;
+  }
+
+  .sort-dir:hover {
+    background: #30363d;
+    color: #c9d1d9;
   }
 
   .ship-row td {
