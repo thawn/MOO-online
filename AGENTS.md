@@ -4,19 +4,16 @@
 
 Master of Orion Online — a browser-based 4X space strategy game. The stack is an **npm workspaces monorepo** with packages:
 
-| Package | Responsibility | Imports from |
-|---------|---------------|--------------|
-| `packages/shared` | **Single source of game mechanics.** Pure TS logic, types, config. No DB, no HTTP. | Nothing |
-| `packages/ai` | **Heuristic AI.** Deterministic, scoring-based. Returns actions, never bypasses API. | `@mooo/shared` |
-| `packages/ai-rl` | **RL AI.** Python, PyTorch PPO. Training via HTTP API. | HTTP API + JSON config |
+| Package           | Responsibility                                                                                               | Imports from               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------- |
+| `packages/shared` | **Single source of game mechanics.** Pure TS logic, types, config. No DB, no HTTP.                           | Nothing                    |
+| `packages/ai`     | **Heuristic AI.** Deterministic, scoring-based. Returns actions, never bypasses API.                         | `@mooo/shared`             |
+| `packages/ai-rl`  | **RL AI.** Python, PyTorch PPO. Training via HTTP API.                                                       | HTTP API + JSON config     |
 | `packages/server` | **DB persistence + HTTP API.** Fastify, SQLite/MySQL repos, galaxy generator. Delegates mechanics to shared. | `@mooo/shared`, `@mooo/ai` |
-| `packages/client` | **UI only.** Svelte 5 + Vite. Predictions use shared functions. | `@mooo/shared` |
-| `packages/e2e` | **E2E tests.** Playwright against real server+client. | HTTP API |
-
-```
-docs/       Sphinx documentation source (Markdown + MyST)
-assets/     Static assets (star PNGs, planet images, galaxy maps)
-```
+| `packages/client` | **UI only.** Svelte 5 + Vite. Predictions use shared functions.                                              | `@mooo/shared`             |
+| `packages/e2e`    | **E2E tests.** Playwright against real server+client.                                                        | HTTP API                   |
+| `docs/`           | Sphinx documentation source (Markdown + MyST)                                                                |                            |
+| `assets/`         | Static assets (star PNGs, planet images, galaxy maps)                                                        |                            |
 
 Generated/ignored: `packages/*/dist/`, `docs/_api/`, `docs/_build/`.
 
@@ -92,6 +89,7 @@ Playwright, 4 parallel workers, each with isolated server+DB. Tests in `packages
 - By name grep: `npm run e2e -- -g "pattern"`
 - HTML report: `npm run test:report -w packages/e2e`
 - **Handling large output:** Redirect to avoid token overflow:
+  
   ```bash
   npm run e2e > .opencode/e2e.log 2>&1; echo "exit code: $?"
   ```
@@ -128,7 +126,7 @@ See [docs/contributing.md](docs/contributing.md) for the Svelte state management
 
 **Whenever code is changed, suggest a commit message** after the changes are done. Use the format:
 
-```
+```text
 commit message:
 
 [type]: Short description of reason for change (max 50 chars)

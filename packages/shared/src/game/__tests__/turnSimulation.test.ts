@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyTurnToPlanet, applyTurnForPlayer } from '../turnSimulation.js';
+import { applyTurnToPlanet, applyTurnForPlayer, calculateTroopCap } from '../turnSimulation.js';
 import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet } from './fixtures.js';
 import { calculatePlanetStats } from '../planetStats.js';
 import { getMinEcoPct } from '../sliders.js';
@@ -110,6 +110,71 @@ describe('applyTurnToPlanet — troop production', () => {
     // advancing — proving they aren't stuck at the pre-growth cap.
     expect(turn3.population).toBeGreaterThan(turn2.population);
     expect(turn3.troops).toBeGreaterThan(turn2.troops);
+  });
+});
+
+describe('calculateTroopCap', () => {
+  it('equals population * troop_factor at defenseResources = 0', () => {
+    const p = planet({ population: 5, troops: 0, defenseResources: 0, industryResources: 100 });
+    const cap = calculateTroopCap(p, BASE_PLAYER); // 5 * 0.5 * 1 = 2.5
+    expect(cap).toBeCloseTo(2.5);
+  });
+
+  it('applies 4x multiplier at defenseResources = 100', () => {
+    const p = planet({ population: 5, troops: 0, defenseResources: 100, industryResources: 0 });
+    const cap = calculateTroopCap(p, BASE_PLAYER); // 5 * 0.5 * 4 = 10
+    expect(cap).toBeCloseTo(10);
+  });
+
+  it('applies 2.5x multiplier at defenseResources = 50', () => {
+    const p = planet({ population: 5, troops: 0, defenseResources: 50, industryResources: 50 });
+    const cap = calculateTroopCap(p, BASE_PLAYER); // 5 * 0.5 * 2.5 = 6.25
+    expect(cap).toBeCloseTo(6.25);
+  });
+});
+
+describe('applyTurnToPlanet — skipTroopCap', () => {
+  it('caps troops by default when above capacity', () => {
+    const p = planet({
+      troops: 10,
+      population: 2,
+      defenseResources: 0,
+      industryResources: 100,
+    });
+    // cap = 2 * 0.5 * 1 = 1. Cap normally applies.
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(result.troops).toBeLessThanOrEqual(1.5);  // at most cap + regen
+  });
+
+  it('skips cap when skipTroopCap is true', () => {
+    const p = planet({
+      troops: 10,
+      population: 2,
+      defenseResources: 0,
+      industryResources: 100,
+    });
+    // Without cap: troops stay at 10 + regen. With cap: dropped to ~1.35.
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS,
+      undefined, undefined, undefined, { skipTroopCap: true });
+    // Troops should remain at 10 + regen (post-growth pop * 0.1), so > 10
+    expect(result.troops).toBeGreaterThan(10);
+    expect(result.troops).toBeCloseTo(10.214, 2);
+  });
+
+  it('applyTurnForPlayer passes through skipTroopCap', () => {
+    const p = planet({
+      troops: 10,
+      population: 2,
+      defenseResources: 0,
+      industryResources: 100,
+    });
+    const { planets } = applyTurnForPlayer(
+      [p], BASE_PLAYER, DEFAULT_PLANET_SPECIALS,
+      undefined, undefined, undefined,
+      { skipTroopCap: true },
+    );
+    expect(planets[0].troops).toBeGreaterThan(10);
+    expect(planets[0].troops).toBeCloseTo(10.214, 2);
   });
 });
 

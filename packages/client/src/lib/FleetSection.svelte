@@ -151,7 +151,7 @@
           toggleFleetExpanded(group.fleet.id);
         }}
       >
-        <span class="fleet-drag-handle" title="Drag to merge fleet" onpointerdown={(e) => startFleetDrag(e, group.fleet.id)} onclick={(e) => e.stopPropagation()}>⠿</span>
+        <span class="fleet-drag-handle" title="Drag to merge fleet" onpointerdown={(e) => startFleetDrag(e, group.fleet.id)} onclick={(e) => e.stopPropagation()} role="button" tabindex="0" onkeydown={(e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); }}>⠿</span>
         <span class="expand-icon">{isExpanded ? '▾' : '▸'}</span>
         <InlineRename value={group.fleet.name} onSave={(n) => handleFleetRename(group.fleet.id, n)} />
         <span class="fleet-meta">

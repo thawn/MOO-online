@@ -169,7 +169,7 @@
             class:repeat={isRepeat}
               role="listitem"
             >
-             <span class="queue-drag-handle" title="Drag to reorder" onpointerdown={(e) => startQueueDrag(e, item.id)}>⠿</span>
+              <span class="queue-drag-handle" title="Drag to reorder" onpointerdown={(e) => startQueueDrag(e, item.id)} role="button" tabindex="0" onkeydown={(e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); }}>⠿</span>
         <span class="queue-pos">{idx + 1}.</span>
         <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
          {#if isGen}
@@ -209,10 +209,6 @@
 {/if}
 
 <style>
-  .production-section-inline {
-    /* wrapper for content */
-  }
-
   .production-warn {
     margin-bottom: 0.4rem;
     padding: 0.3rem 0.5rem;

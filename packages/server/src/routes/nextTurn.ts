@@ -25,6 +25,7 @@ import {
   designTroopShipTroopDeduction,
   calculatePlanetStats,
   calculateResearchOutput,
+  calculateTroopCap,
   computeTechBonuses,
   computeVisibleShips,
   canDetectStar,
@@ -128,12 +129,12 @@ async function createCompletedShip(
   if (troopsToDeduct > 0) {
     let remT = troopsToDeduct;
     while (remT > 0 && planetContributions.some((p) => p.troops > 0)) {
-      const activeTotal = planetContributions.reduce((s, p) => s + (p.troops > 0 ? p.contribution : 0), 0);
+      const activeTotal = planetContributions.reduce((s, p) => s + Math.max(0, p.troops), 0);
       if (activeTotal <= 0) break;
       let didDeduct = false;
       for (const pc of planetContributions) {
         if (pc.troops <= 0 || remT <= 0) continue;
-        const share = (pc.contribution / activeTotal) * remT;
+        const share = (Math.max(0, pc.troops) / activeTotal) * remT;
         const deducted = Math.min(share, pc.troops);
         if (deducted < Number.EPSILON) continue;
         pc.troops = Math.max(0, pc.troops - deducted);
@@ -143,7 +144,9 @@ async function createCompletedShip(
       }
       if (!didDeduct) break;
     }
-    onTroopsDeducted(troopsToDeduct);
+    if (remT <= 0) {
+      onTroopsDeducted(troopsToDeduct);
+    }
   }
 }
 
@@ -354,6 +357,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       };
       const { planets: updatedPlanets, production } = applyTurnForPlayer(
         planets, player, planetSpecials, techBonuses, terraformingParams, starsById,
+        { skipTroopCap: true },
       );
       await PlanetsRepo.updateMany(updatedPlanets);
 
@@ -600,17 +604,18 @@ export async function nextTurnRoute(app: FastifyInstance) {
              };
            });
 
-           // Track remaining troops for canComplete callback
-           let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+// Track remaining troops for canComplete callback
+            let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
 
-           const result = advanceBuildQueue(enriched, remainingPoints, hullConfigs, componentConfigs, (item) => {
-             const design = item.design!;
-             const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
-             if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
-               return false;
-             }
-             return true;
-           });
+            const result = advanceBuildQueue(enriched, remainingPoints, hullConfigs, componentConfigs, (item) => {
+              const design = item.design!;
+              const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
+              if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
+                return false;
+              }
+              troopsAvailable -= troopsNeeded;
+              return true;
+            });
 
            // Separate real items from synthetic spawn items (negative id)
            const realUpdated = result.updated.filter((u) => u.id > 0);
@@ -634,25 +639,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
            const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
            const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
 
-           // Create ships for completed queue items
-           for (const item of completedQueueItems) {
-             await ShipBuildQueueRepo.deleteById(item.id);
-             const design = item.design ?? allDesignsById.get(item.design_id);
-             if (design) {
-               await createCompletedShip(design, player, starForShip, componentConfigs,
-                 hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, (t) => {
-                   troopsAvailable -= t;
-                 });
-             }
-           }
+// Create ships for completed queue items
+            // (troop reservation already happened during advanceBuildQueue's canComplete callback)
+            for (const item of completedQueueItems) {
+              await ShipBuildQueueRepo.deleteById(item.id);
+              const design = item.design ?? allDesignsById.get(item.design_id);
+              if (design) {
+                await createCompletedShip(design, player, starForShip, componentConfigs,
+                  hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+              }
+            }
 
-           // Create ships for inline repeat completions
-           for (const design of inlineCompletedDesigns) {
-             await createCompletedShip(design, player, starForShip, componentConfigs,
-               hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, (t) => {
-                 troopsAvailable -= t;
-               });
-           }
+            // Create ships for inline repeat completions
+            for (const design of inlineCompletedDesigns) {
+              await createCompletedShip(design, player, starForShip, componentConfigs,
+                hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+            }
 
            // Persist synthetic spawns, then update positions to account for new DB rows
            if (syntheticSpawns.length > 0) {
@@ -677,9 +679,23 @@ export async function nextTurnRoute(app: FastifyInstance) {
                }
              }
              await ShipBuildQueueRepo.setPositions(fullOrderedIds);
-           }
-        }
-      }
+}
+         }
+
+       // ── 2c. Cap troops after ship production ───────────────────────────────
+       // Troops were left uncapped by applyTurnForPlayer so ship production
+       // could consume excess. Now apply the cap to discard remaining surplus.
+       // Re-read from DB because advanceBuildQueue deduces troops during completion.
+       const postProductionPlanets = await PlanetsRepo.getByOwner(player.id);
+       const cappedPlanets = postProductionPlanets.map((p) => ({
+         ...p,
+         troops: Math.min(
+           calculateTroopCap(p, player),
+           (p.troops ?? 0),
+         ),
+       }));
+       await PlanetsRepo.updateMany(cappedPlanets);
+     }
 
     // ── 3. Ship movement: advance FTL transit ────────────────────────────────
     const playersById = new Map(players.map((p) => [p.id, p]));

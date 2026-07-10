@@ -57,7 +57,7 @@
   role="listitem"
 >
   {#if isDraggable && handleShipPointerDown}
-    <span class="ship-drag-handle" title="Drag to combine fleet" onpointerdown={(e) => handleShipPointerDown!(e)}>⠿</span>
+    <span class="ship-drag-handle" title="Drag to combine fleet" onpointerdown={(e) => handleShipPointerDown!(e)} role="button" tabindex="0" onkeydown={(e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); }}>⠿</span>
   {/if}
   <div class="ship-info">
     <span class="ship-name">

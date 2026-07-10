@@ -166,6 +166,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
       const destroyerDesign = playerDesigns.find(d => d.name === 'Destroyer');
       const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
+      const troopTransportDesign = playerDesigns.find(d => d.name === 'Interstellar Troop Transport');
       const homePlanets = await PlanetsRepo.getByOwner(player.id);
       if (homePlanets.length === 0) continue;
       const starId = homePlanets[0].star_id;
@@ -225,6 +226,26 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
           is_retreating: false,
           fleet_id: null,
         });
+      }
+      if (troopTransportDesign) {
+        const maxHp = computeShipHP(troopTransportDesign.hull_size, troopTransportDesign.components, hullConfigs, componentConfigs);
+        for (let i = 0; i < 2; i++) {
+          await ShipsRepo.insert({
+            name: 'Interstellar Troop Transport',
+            owner_id: player.id,
+            design_id: troopTransportDesign.id,
+            location_type: 'star',
+            location_id: starId,
+            dest_star_id: null,
+            transit_progress: 0,
+            origin_x: null,
+            origin_y: null,
+            hp: maxHp,
+            max_hp: maxHp,
+            is_retreating: false,
+            fleet_id: null,
+          });
+        }
       }
     }
 
