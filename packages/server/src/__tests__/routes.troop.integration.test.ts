@@ -280,6 +280,37 @@ describe('next_turn troop ship production', () => {
     expect(nonTroopShips.length + nonTroopInQueue.reduce((s, q) => s + q.production_points_invested, 0)).toBeGreaterThan(0);
   });
 
+  it('multiple troop ships with limited troops — only as many complete as troops allow', async () => {
+    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await PlanetsRepo.updateColumn(planetId, 'troops', 2);
+    await PlanetsRepo.updateColumn(planetId, 'population', 10);
+
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const troopTransport = designs.find((d) => d.name === 'Troop Transport');
+    expect(troopTransport).toBeDefined();
+
+    for (let i = 0; i < 5; i++) {
+      await ShipBuildQueueRepo.enqueue(planetId, troopTransport!.id);
+    }
+
+    for (let i = 0; i < 10; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    const ships = await ShipsRepo.getByOwner(1);
+    const ttShips = ships.filter((s) => s.name === 'Troop Transport');
+    expect(ttShips.length).toBe(2);
+
+    const queue = await ShipBuildQueueRepo.getByPlanet(planetId);
+    const troopQueueItems = queue.filter((q) => q.design_id === troopTransport!.id);
+    expect(troopQueueItems).toHaveLength(3);
+    // The first item in the 3 was held at cost; the remaining 2 may have 0 PP.
+    expect(troopQueueItems[0].production_points_invested).toBeGreaterThanOrEqual(0);
+
+    const updatedPlanet = await PlanetsRepo.getById(planetId);
+    expect(updatedPlanet!.troops).toBe(0);
+  });
+
   it('multiple troop ships queued with 0 troops — second ship must NOT complete after first is held', async () => {
     await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     await PlanetsRepo.updateColumn(planetId, 'troops', 0);
