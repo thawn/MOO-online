@@ -25,6 +25,7 @@ import {
   designTroopShipTroopDeduction,
   calculatePlanetStats,
   calculateResearchOutput,
+  calculateTroopCap,
   computeTechBonuses,
   computeVisibleShips,
   canDetectStar,
@@ -356,6 +357,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       };
       const { planets: updatedPlanets, production } = applyTurnForPlayer(
         planets, player, planetSpecials, techBonuses, terraformingParams, starsById,
+        { skipTroopCap: true },
       );
       await PlanetsRepo.updateMany(updatedPlanets);
 
@@ -677,9 +679,23 @@ export async function nextTurnRoute(app: FastifyInstance) {
                }
              }
              await ShipBuildQueueRepo.setPositions(fullOrderedIds);
-           }
-        }
-      }
+}
+         }
+
+       // ── 2c. Cap troops after ship production ───────────────────────────────
+       // Troops were left uncapped by applyTurnForPlayer so ship production
+       // could consume excess. Now apply the cap to discard remaining surplus.
+       // Re-read from DB because advanceBuildQueue deduces troops during completion.
+       const postProductionPlanets = await PlanetsRepo.getByOwner(player.id);
+       const cappedPlanets = postProductionPlanets.map((p) => ({
+         ...p,
+         troops: Math.min(
+           calculateTroopCap(p, player),
+           (p.troops ?? 0),
+         ),
+       }));
+       await PlanetsRepo.updateMany(cappedPlanets);
+     }
 
     // ── 3. Ship movement: advance FTL transit ────────────────────────────────
     const playersById = new Map(players.map((p) => [p.id, p]));

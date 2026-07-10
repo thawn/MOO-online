@@ -49,11 +49,26 @@ function recalculateMaxPop(
 }
 
 /**
+ * Compute the troop capacity for a planet.
+ * Applies the defense spending multiplier: 0%→1x, 100%→4x.
+ */
+export function calculateTroopCap(
+  planet: Planet,
+  player: Player,
+): number {
+  const troopMultiplier = 1 + 3 * ((planet.defenseResources ?? 0) / 100);
+  return (planet.population ?? 0) * player.troop_factor * troopMultiplier;
+}
+
+/**
  * Apply one turn of game rules to a single planet for a given player.
  * Returns the updated planet and accumulated production.
  *
  * Pure function — takes planet/player data, returns new planet state.
  * Ported from PHP Planets::next_turn().
+ *
+ * @param options.skipTroopCap - When true, skip the troop capacity cap so
+ *   excess troops remain available for ship production before being discarded.
  */
 export function applyTurnToPlanet(
   planet: Planet,
@@ -62,6 +77,7 @@ export function applyTurnToPlanet(
   techBonuses?: Record<string, number>,
   terraforming?: TurnTerraformingParams,
   star?: Star | null,
+  options?: { skipTroopCap?: boolean },
 ): { planet: Planet; research: number; terraformingGdp: number } {
   ensureSliderSum(planet);
 
@@ -164,10 +180,14 @@ export function applyTurnToPlanet(
   // Troop production: defense spending boosts both regen rate and capacity cap.
   // Uses post-growth population so cap expands as population grows.
   // multiplier = 1 + 3 * (defenseResources / 100), so 0%→1x, 100%→4x
-  const troopMultiplier = 1 + 3 * (p.defenseResources / 100);
+  const troopMultiplier = 1 + 3 * ((p.defenseResources ?? 0) / 100);
   const troopCap = p.population * player.troop_factor * troopMultiplier;
   const troopRegen = p.population * player.troop_regeneration * troopMultiplier;
-  p.troops = Math.min(troopCap, (p.troops ?? 0) + troopRegen);
+  if (options?.skipTroopCap) {
+    p.troops = (p.troops ?? 0) + troopRegen;
+  } else {
+    p.troops = Math.min(troopCap, (p.troops ?? 0) + troopRegen);
+  }
 
   // Industry accumulation (capped at max)
   p.industry +=
@@ -278,6 +298,8 @@ export function applyTurnToPlanet(
  * Returns updated planets and total research production.
  *
  * @param starsById - Optional map from star_id → Star, used to resolve system_focus overrides.
+ * @param options.skipTroopCap - When true, skip the troop capacity cap so
+ *   excess troops remain available for ship production before being discarded.
  */
 export function applyTurnForPlayer(
   planets: Planet[],
@@ -286,6 +308,7 @@ export function applyTurnForPlayer(
   techBonuses?: Record<string, number>,
   terraforming?: TurnTerraformingParams,
   starsById?: ReadonlyMap<number, Star>,
+  options?: { skipTroopCap?: boolean },
 ): { planets: Planet[]; production: TurnProduction } {
   let totalResearch = 0;
   const updatedPlanets: Planet[] = [];
@@ -297,7 +320,7 @@ export function applyTurnForPlayer(
       ? { ...terraforming, sizePopulation: terraforming.sizePopulation || (planet.max_pop / factor) }
       : undefined;
     const star = starsById?.get(planet.star_id) ?? null;
-    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses, planetTf, star);
+    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses, planetTf, star, options);
     updatedPlanets.push(updated);
     totalResearch += research;
   }
