@@ -6,17 +6,14 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
+import { apiBaseUrl, seedTestGalaxy, seedWithTechs } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE, P2_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number };
 
 test.describe('cancel_ship_transit', () => {
-  test.beforeEach(async ({ request }) => {
-    await seedTestGalaxy(request);
-  });
-
   test('cancels transit and returns ship to origin star', async ({ request }) => {
+    await seedWithTechs(request, [19]);
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -55,6 +52,7 @@ test.describe('cancel_ship_transit', () => {
   });
 
   test('returns 400 for ship not in transit', async ({ request }) => {
+    await seedWithTechs(request, [19]);
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -77,6 +75,24 @@ test.describe('cancel_ship_transit', () => {
       data: { currentPlayer: 1, ship_id: 99999 },
     });
     expect(res.status()).toBe(404);
+  });
+
+  test('returns 403 when Remote Redirect not researched', async ({ request }) => {
+    await seedTestGalaxy(request);
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await gs.json();
+    const ships = state.ships.own as ShipRow[];
+    const scout = ships.find((s) => s.name === 'Scout');
+    expect(scout).toBeDefined();
+
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
+    });
+
+    const res = await request.post(`${apiBaseUrl()}/api/cancel_ship_transit`, {
+      data: { currentPlayer: 1, ship_id: scout!.id },
+    });
+    expect(res.status()).toBe(403);
   });
 
   test('returns 403 for enemy ship', async ({ request }) => {

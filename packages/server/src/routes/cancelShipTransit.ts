@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { CancelShipTransitRequest, CancelShipTransitResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 
 export async function cancelShipTransitRoute(app: FastifyInstance) {
   app.post<{ Body: CancelShipTransitRequest }>('/api/cancel_ship_transit', async (request, reply) => {
@@ -22,6 +23,10 @@ export async function cancelShipTransitRoute(app: FastifyInstance) {
     }
     if (ship.owner_id !== currentPlayer) {
       return reply.status(403).send({ message: `Ship ${ship_id} does not belong to player ${currentPlayer}` });
+    }
+    const player = await PlayersRepo.getById(currentPlayer);
+    if (!player || player.can_redirect_ships !== 1) {
+      return reply.status(403).send({ message: 'Remote Redirect technology required to cancel transit' });
     }
     if (ship.location_type !== 'transit') {
       return reply.status(400).send({ message: `Ship ${ship_id} is not in transit` });
