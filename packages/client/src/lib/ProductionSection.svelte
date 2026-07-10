@@ -92,7 +92,8 @@
   <select
     id="build-design-select"
     class="build-select"
-    bind:value={selectedDesignId}
+    value={selectedDesignId}
+    onchange={(e) => setSelectedDesignId(Number((e.target as HTMLSelectElement).value))}
     disabled={loading || designs.length === 0}
   >
     {#each designs as d (d.id)}
