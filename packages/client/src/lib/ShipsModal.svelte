@@ -4,6 +4,8 @@
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
   import ShipDesignModal from './ShipDesignModal.svelte';
+  import { filterAndSortShips, toggleSort } from './shipList.js';
+  import type { ShipSortKey } from './shipList.js';
 
   let {
     ships,
@@ -40,19 +42,16 @@
   let showingDesigns = $state(false);
 
   // Sort state
-  let shipSortKey = $state<'name' | 'design' | 'hp' | 'location' | 'upkeep'>('name');
+  let shipSortKey = $state<ShipSortKey>('name');
   let shipSortAsc = $state(true);
 
   // Filter state
   let locationFilter = $state<'all' | 'star' | 'planet' | 'transit'>('all');
 
-  function toggleShipSort(key: 'name' | 'design' | 'hp' | 'location' | 'upkeep') {
-    if (shipSortKey === key) {
-      shipSortAsc = !shipSortAsc;
-    } else {
-      shipSortKey = key;
-      shipSortAsc = true;
-    }
+  function toggleShipSort(key: ShipSortKey) {
+    const { key: newKey, asc: newAsc } = toggleSort(shipSortKey, shipSortAsc, key);
+    shipSortKey = newKey;
+    shipSortAsc = newAsc;
   }
 
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
@@ -122,39 +121,15 @@
   }
 
   const sortedShips = $derived.by(() => {
-    let result = ships.filter((s) => s.owner_id === currentPlayer);
-
-    if (locationFilter !== 'all') {
-      result = result.filter((s) => s.location_type === locationFilter);
-    }
-
-    result = [...result].sort((a, b) => {
-      let cmp = 0;
-      switch (shipSortKey) {
-        case 'name':
-          cmp = a.name.localeCompare(b.name);
-          break;
-        case 'design':
-          cmp = (a.design?.hull_size ?? '').localeCompare(b.design?.hull_size ?? '');
-          break;
-        case 'hp': {
-          const aPct = a.max_hp > 0 ? a.hp / a.max_hp : 0;
-          const bPct = b.max_hp > 0 ? b.hp / b.max_hp : 0;
-          cmp = aPct - bPct;
-          break;
-        }
-        case 'location':
-          cmp = getShipLocation(a).localeCompare(getShipLocation(b));
-          break;
-        case 'upkeep': {
-          cmp = getShipUpkeep(a) - getShipUpkeep(b);
-          break;
-        }
-      }
-      return shipSortAsc ? cmp : -cmp;
-    });
-
-    return result;
+    return filterAndSortShips(
+      ships,
+      currentPlayer,
+      locationFilter,
+      shipSortKey,
+      shipSortAsc,
+      getShipLocation,
+      getShipUpkeep,
+    );
   });
 </script>
 
