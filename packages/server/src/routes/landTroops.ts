@@ -69,9 +69,12 @@ export async function landTroopsRoute(app: FastifyInstance) {
       const design = designsById.get(ship.design_id);
       if (!design || !designHasTroopPods(design)) continue;
 
+      await ShipsRepo.unassignFleet(shipId);
+
       // Move ship to orbit the destination planet
       await ShipsRepo.update({
         ...ship,
+        fleet_id: null,
         location_type: 'planet',
         location_id: dest_planet_id,
       });

@@ -108,17 +108,8 @@ export async function moveShip(
         followUpdated = startFTLTransit(followShip, destStarId, followOriginStar);
         followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
       } else if (followShip.location_type === 'planet') {
-        // planet-located fleet member: look up actual parent star for departure
-        const planet = await PlanetsRepo.getById(followShip.location_id);
-        if (!planet) continue;
-        const parentStar = allStars.find((s) => s.id === planet.star_id);
-        if (!parentStar) continue;
-        followUpdated = startFTLTransit(
-          { ...followShip, location_type: 'star', location_id: planet.star_id },
-          destStarId,
-          parentStar,
-        );
-        followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
+        // planet-located fleet member: skip - they stay at planet, don't participate in fleet FTL
+        continue;
       } else {
         continue;
       }
@@ -138,20 +129,12 @@ export async function moveShip(
       if (!currentPlanet) return fail(400, 'Ship is at an unknown planet location');
       currentStarId = currentPlanet.star_id;
     }
-    if (currentStarId == null || planet.star_id !== currentStarId)
+if (currentStarId == null || planet.star_id !== currentStarId)
       return fail(400, 'Destination planet must be in the same star system as ship');
 
-    const updated = moveShipToPlanet(ship, destPlanetId);
+    await ShipsRepo.unassignFleet(shipId);
+    const updated = { ...moveShipToPlanet(ship, destPlanetId), fleet_id: null };
     await ShipsRepo.update(updated);
-
-    // Move fleet followers
-    for (const followId of fleetShipIds) {
-      if (followId === shipId) continue;
-      const followShip = await ShipsRepo.getById(followId);
-      if (!followShip) continue;
-      if (followShip.location_type === 'transit') continue;
-      await ShipsRepo.update(moveShipToPlanet(followShip, destPlanetId));
-    }
   }
 
   return ok();

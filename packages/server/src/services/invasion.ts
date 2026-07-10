@@ -130,13 +130,19 @@ export async function resolveInvasion(
         planet.troops = combatResult.attackerSurvivors;
 
         for (const entry of attackerEntries) {
+          if (entry.ship.fleet_id != null) {
+            await ShipsRepo.unassignFleet(entry.ship.id);
+          }
           await ShipsRepo.deleteById(entry.ship.id);
         }
-      } else {
+} else {
         await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
         planet.troops = combatResult.defenderSurvivors;
 
         for (const entry of attackerEntries) {
+          if (entry.ship.fleet_id != null) {
+            await ShipsRepo.unassignFleet(entry.ship.id);
+          }
           await ShipsRepo.deleteById(entry.ship.id);
         }
       }
