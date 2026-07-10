@@ -753,7 +753,7 @@
       {canRedirect}
       {canIntercept}
       canMove={canMoveShip}
-      canCancelTransit={(s) => canCancelTransitUtil(s, currentPlayer)}
+      canCancelTransit={(s) => canCancelTransitUtil(s, currentPlayer, canRedirect)}
       {loading}
       {movingShipId}
       {selectedShipId}
