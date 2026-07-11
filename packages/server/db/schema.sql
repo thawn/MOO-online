@@ -76,7 +76,9 @@ CREATE TABLE IF NOT EXISTS players (
    surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
    xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
    credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
-   credits DOUBLE NOT NULL DEFAULT 500
+   credits DOUBLE NOT NULL DEFAULT 500,
+   war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
+   aggression_factor REAL NOT NULL DEFAULT 1.0
 );
 
 CREATE TABLE IF NOT EXISTS tech (

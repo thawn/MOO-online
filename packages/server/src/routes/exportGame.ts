@@ -133,6 +133,8 @@ export async function exportGameRoute(app: FastifyInstance) {
         troop_regeneration: Number(r.troop_regeneration ?? 0.1),
         credits: Number(r.credits ?? 0),
         credits_per_gdp: Number(r.credits_per_gdp ?? 0.5),
+        aggression_factor: Number(r.aggression_factor ?? 1.0),
+        war_threshold_pp: Number(r.war_threshold_pp ?? 1000),
       })),
       ship_designs: rowsToArray(designRows as Row[]).map((r: Row) => ({
         id: Number(r.id),

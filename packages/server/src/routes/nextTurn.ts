@@ -45,8 +45,9 @@ import type { TechCategory, CompletedTechInfo, Star as StarType } from '@mooo/sh
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { resolveSpaceCombat } from '../services/spaceCombat.js';
 import { resolveInvasion, resolveOrphanCleanup } from '../services/invasion.js';
-import type { BattleResult, GroundBattleResult } from '@mooo/shared';
+import type { BattleResult, GroundBattleResult, BattleReport } from '@mooo/shared';
 import { pool } from '../db/connection.js';
+import { computeWarState } from '@mooo/ai';
 
 /** Returns designs from `completed` that are inline repeat completions —
  * i.e., their count in `completed` exceeds their count in `completedQueueItems`. */
@@ -195,11 +196,21 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
     await ShipsRepo.clearDispatchedFlags();
 
+    // ── 0. Run AI for non-current (opponent) players ─────────────────────────
+    const aiPlayers = players.filter((p) => p.id !== currentPlayer);
+
+    // Load previous battle results before clearing for AI war state computation
+    const prevBattlesByOwnerId = new Map<number, BattleReport[]>();
+    for (const aiPlayer of aiPlayers) {
+      const rows = await BattleResultsRepo.getForPlayer(aiPlayer.id);
+      prevBattlesByOwnerId.set(aiPlayer.id,
+        rows.map(r => JSON.parse(r.json_blob) as BattleReport),
+      );
+    }
+
     // Clear old battle results so only battles from this turn appear
     await BattleResultsRepo.clearAll();
 
-    // ── 0. Run AI for non-current (opponent) players ─────────────────────────
-    const aiPlayers = players.filter((p) => p.id !== currentPlayer);
     for (const aiPlayer of aiPlayers) {
       const aiPlanets = await PlanetsRepo.getByOwner(aiPlayer.id);
       const aiNonOwnedPlanets = await PlanetsRepo.getNotOwnedBy(aiPlayer.id);
@@ -280,6 +291,27 @@ export async function nextTurnRoute(app: FastifyInstance) {
         }
       }
 
+      const aiBattleResults = prevBattlesByOwnerId.get(aiPlayer.id) ?? [];
+
+      const lastTurnPlanetsLost = (() => {
+        const lostPlanetIds = new Set<number>();
+        for (const battle of aiBattleResults) {
+          if ('battleType' in battle && battle.battleType === 'ground') {
+            if (battle.defenderOwnerId === aiPlayer.id && battle.attackerWon) {
+              lostPlanetIds.add(battle.planetId);
+            }
+          }
+        }
+        return lostPlanetIds.size;
+      })();
+
+      const aiWarState = computeWarState(
+        aiBattleResults.filter((b) => !('battleType' in b) || b.battleType !== 'ground') as BattleResult[],
+        aiPlayer.war_threshold_pp,
+        aiPlayer.aggression_factor,
+        lastTurnPlanetsLost,
+      );
+
       const aiGameState: AiGameState = {
         turn: aiPlayer.turn,
         player: aiPlayer,
@@ -331,6 +363,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
         shipComponents: aiComponents,
         planetSpecials,
         starTypes,
+        warState: aiWarState,
+        battleResults: aiBattleResults as any,
+        lastTurnPlanetsLost,
       };
 
       try {
