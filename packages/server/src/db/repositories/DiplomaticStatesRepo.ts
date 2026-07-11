@@ -96,9 +96,21 @@ export const DiplomaticStatesRepo = {
     );
   },
 
-  /**
-   * Delete all diplomatic state records.
+/**
+   * Upsert a peace state only if no record already exists for this pair.
+   * Used for detection-based contact — never overwrites an existing war/alert
+   * state from combat.
    */
+  async createIfNotExists(playerId: number, opponentId: number, lastContactTurn: number): Promise<void> {
+    await pool.execute(
+      'INSERT INTO player_diplomatic_states (player_id, opponent_id, state, last_combat_turn, stale_turns) SELECT ?, ?, \'peace\', ?, 0 WHERE NOT EXISTS (SELECT 1 FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?)',
+      [playerId, opponentId, lastContactTurn, playerId, opponentId],
+    );
+  },
+
+  /**
+    * Delete all diplomatic state records.
+    */
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_diplomatic_states');
     await resetAutoIncrement('player_diplomatic_states');

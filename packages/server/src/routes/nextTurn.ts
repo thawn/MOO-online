@@ -908,6 +908,44 @@ export async function nextTurnRoute(app: FastifyInstance) {
       }
     }
 
+    // ── 6b. Persist detection-based diplomatic contact ────────────────────────
+    // For each player, find enemy ships within detection/spotted range.
+    // Create a 'peace' diplomatic record if none exists (does not overwrite combat).
+    const allShipDesigns = await ShipDesignsRepo.getAll();
+    const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
+    const shipsWithDesign = shipsAfterMovement.map((ship) => ({
+      ...ship,
+      design: designsById.get(ship.design_id),
+      star_id: ship.location_type === 'planet'
+        ? (planetsById.get(ship.location_id)?.star_id ?? null)
+        : (ship.location_type === 'star' ? ship.location_id : null),
+    }));
+    for (const player of players) {
+      const ownedPlanets = allPlanets.filter((p) => p.owner_id === player.id);
+      const vis = computeVisibleShips(
+        player.id,
+        shipsWithDesign,
+        ownedPlanets,
+        allPlanets,
+        stars,
+        player.detection_range,
+        player.ship_detection_range,
+      );
+      const detectedOpponentIds = new Set<number>();
+      for (const ship of vis.detected) {
+        if (ship.owner_id !== player.id) detectedOpponentIds.add(ship.owner_id);
+      }
+      for (const ship of vis.spotted) {
+        if (ship.owner_id !== player.id) detectedOpponentIds.add(ship.owner_id);
+      }
+      // Skip any pair that already has a combat record this turn
+      const combatPairs = combatPairsByPlayer.get(player.id);
+      for (const opponentId of detectedOpponentIds) {
+        if (combatPairs?.has(opponentId)) continue;
+        await DiplomaticStatesRepo.createIfNotExists(player.id, opponentId, turnNumberAfter);
+      }
+    }
+
     // Increment turn counter for all players
     await pool.execute('UPDATE players SET turn = turn + 1');
 

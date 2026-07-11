@@ -220,6 +220,17 @@ export async function buildGameStateResponse(
       opponentEncountered.add(battle.attackerOwnerId);
     }
   }
+  // Add owners of detected and spotted ships — detection establishes contact too
+  for (const ship of visibility.detected) {
+    if (ship.owner_id !== currentPlayerId) {
+      opponentEncountered.add(ship.owner_id);
+    }
+  }
+  for (const ship of visibility.spotted) {
+    if (ship.owner_id !== currentPlayerId) {
+      opponentEncountered.add(ship.owner_id);
+    }
+  }
 
   const diplomaticStates: Record<number, 'peace' | 'alert' | 'war'> = {};
   const oppIds = Object.keys(playerData.opponents).map(Number);

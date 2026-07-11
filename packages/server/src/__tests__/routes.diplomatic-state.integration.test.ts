@@ -3,14 +3,15 @@
  *
  * Verifies the full lifecycle: combat → persist (war) → decay (alert) → peace.
  *
- * Note: Diplomatic states are only returned for opponents that have been
- * encountered (combat has occurred at least once).
+ * Diplomatic contact is established through:
+ * - Combat (space or ground battles)
+ * - Ship detection (enemy ships within detection/spotted range)
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestDb } from './testDb.js';
-import { buildApp, seedMinimalGame } from './integrationFixtures.js';
-import { ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
+import { buildApp, seedMinimalGame, seedCloseStars } from './integrationFixtures.js';
+import { ShipsRepo, ShipDesignsRepo, StarsRepo } from './integrationFixtures.js';
 
 // ----------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
@@ -253,5 +254,89 @@ describe('POST /api/next_turn diplomatic state persistence', () => {
       payload: { currentPlayer: 1 },
     });
     expect(getState(turn)).toBe('alert');
+  });
+});
+
+// ================================================================
+// Detection-based diplomatic contact
+// ================================================================
+
+describe('Detection-based diplomatic contact', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedCloseStars();
+  });
+
+  it('detecting an enemy ship establishes diplomatic contact (peace)', async () => {
+    // star2 is at (0.15, 0.1), star1 at (0.1, 0.1) — distance 0.05, exactly at detection range
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const p2Scout = designs2.find(d => d.name === 'Scout')!;
+
+    // Place P2 scout at star1 — within P1's planet detection range
+    await ShipsRepo.insert({
+      name: 'P2Scout', owner_id: 2, design_id: p2Scout.id,
+      location_type: 'star', location_id: 1, dest_star_id: null, transit_progress: 0,
+      hp: 30, max_hp: 30, is_retreating: false, is_blockading: false,
+      dispatched_this_turn: 0, fleet_id: null, origin_x: null, origin_y: null,
+    });
+
+    // P1's game data should now show P2 as detected (detection doesn't need next_turn)
+    let res = await app.inject({
+      method: 'POST', url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    let body = JSON.parse(res.body);
+    expect(body.diplomaticStates?.[2]).toBe('peace');
+
+    // After next_turn, contact persists (peace record created in DB)
+    res = await app.inject({
+      method: 'POST', url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    body = JSON.parse(res.body);
+    expect(body.diplomaticStates?.[2]).toBeDefined();
+  });
+
+  it('detected opponent persists across subsequent turns via get_player_game_data', async () => {
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const p2Scout = designs2.find(d => d.name === 'Scout')!;
+
+    await ShipsRepo.insert({
+      name: 'P2Scout2', owner_id: 2, design_id: p2Scout.id,
+      location_type: 'star', location_id: 1, dest_star_id: null, transit_progress: 0,
+      hp: 30, max_hp: 30, is_retreating: false, is_blockading: false,
+      dispatched_this_turn: 0, fleet_id: null, origin_x: null, origin_y: null,
+    });
+
+    // Trigger detection via next_turn
+    let res = await app.inject({
+      method: 'POST', url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(JSON.parse(res.body).diplomaticStates?.[2]).toBe('peace');
+
+    // Subsequent get_player_game_data should still show the opponent
+    res = await app.inject({
+      method: 'POST', url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).diplomaticStates?.[2]).toBeDefined();
+  });
+
+  it('combat overrides detection-based peace', async () => {
+    await setupCombat(app)();
+
+    let res = await app.inject({
+      method: 'POST', url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(getState(res)).toBe('war');
   });
 });
