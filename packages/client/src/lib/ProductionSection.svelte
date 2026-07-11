@@ -449,7 +449,7 @@
 
   .queue-drag-handle {
     color: #6e7681;
-    font-size: 0.8rem;
+    font-size: 1.25rem;
     cursor: grab;
     flex-shrink: 0;
     line-height: 1;
