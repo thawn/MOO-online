@@ -142,10 +142,9 @@ describe('POST /api/import_game', () => {
   });
 
   it('rejects null body', async () => {
-    const res = await app.inject<{ payload: null }>({
+    const res = await app.inject({
       method: 'POST',
       url: '/api/import_game',
-      payload: null,
     });
 
     expect(res.statusCode).toBe(400);

@@ -236,10 +236,9 @@ describe('POST /api/cancel_orbit', () => {
   });
 
   it('handles empty request body', async () => {
-    const res = await app.inject<{ payload: null }>({
+    const res = await app.inject({
       method: 'POST',
       url: '/api/cancel_orbit',
-      payload: null,
     });
 
     expect(res.statusCode).toBe(400);
