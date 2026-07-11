@@ -5,10 +5,12 @@
   let {
     player,
     opponents = [],
+    diplomaticStates = {},
     onClose = (() => {}) as () => void,
   }: {
     player: Player | null;
     opponents?: PlayerPublic[];
+    diplomaticStates?: Record<number, 'peace' | 'alert' | 'war'>;
     onClose: () => void;
   } = $props();
 </script>

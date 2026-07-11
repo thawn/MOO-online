@@ -48,6 +48,7 @@ import { resolveInvasion, resolveOrphanCleanup } from '../services/invasion.js';
 import type { BattleResult, GroundBattleResult, BattleReport } from '@mooo/shared';
 import { pool } from '../db/connection.js';
 import { computeWarState } from '@mooo/ai';
+import { computeDiplomaticState } from '@mooo/shared';
 
 /** Returns designs from `completed` that are inline repeat completions —
  * i.e., their count in `completed` exceeds their count in `completedQueueItems`. */

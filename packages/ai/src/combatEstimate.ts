@@ -6,13 +6,27 @@
  */
 
 import type { Ship, ShipComponent, BattleResult, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
+import type { AiGameState } from './types.js';
 import {
   computeFleetStrength,
   computeFleetCapacity,
   estimateInvasionFeasibility,
+  computeDiplomaticState,
 } from '@mooo/shared';
-import type { AiGameState, WarState } from './types.js';
 import { findPlanetById, getEnemyArmedShipsAtStar } from './scoring.js';
+
+// Re-export from shared for backwards compatibility
+export { computeDiplomaticState };
+
+/** @deprecated Use computeDiplomaticState instead. */
+export function computeWarState(
+  battleResults: BattleResult[],
+  playerWarThreshold: number,
+  aggressionFactor: number,
+  planetsLostThisTurn: number,
+): import('@mooo/shared').DiplomaticState {
+  return computeDiplomaticState(battleResults, playerWarThreshold, aggressionFactor, planetsLostThisTurn);
+}
 
 // ─── Fleet Strength Assessment ────────────────────────────────────────────
 
@@ -199,76 +213,6 @@ export function assessInvasionFeasibility(
     requiresArmedEscort,
     isSuicidal,
   };
-}
-
-// ─── War State Computation ────────────────────────────────────────────────
-
-/**
- * Compute war state based on battle results from the previous turn.
- * Uses sigmoid probability based on PP loss vs threshold.
- *
- * 1000 PP default for 50% chance in 20% spread means:
- * - At threshold (1000): 50% chance
- * - Sigmoid slope centered at threshold with scale 200
- */
-export function computeWarState(
-  battleResults: BattleResult[],
-  playerWarThreshold: number,
-  aggressionFactor: number,
-  planetsLostThisTurn: number,
-): WarState {
-  // Planet lost = instant war (100%)
-  if (planetsLostThisTurn > 0) {
-    return 'war';
-  }
-
-  // Sum PP lost (ship HP destroyed) from this player's battles
-  let ppLost = 0;
-  for (const battle of battleResults) {
-    if (battle.attackerOwnerId === 0 || battle.defenderOwnerId === 0) continue;
-
-    // This player was on either side — sum destroyed ship HP
-    for (const round of (battle as any).rounds || []) {
-      if (round.attackerShipsDestroyed) {
-        for (const destroyed of round.attackerShipsDestroyed) {
-          // We don't have HP info in battle results, so use a simplified estimate
-          // Each destroyed ship costs ~100 PP average
-          ppLost += 100;
-        }
-      }
-      if (round.defenderShipsDestroyed) {
-        for (const destroyed of round.defenderShipsDestroyed) {
-          ppLost += 100;
-        }
-      }
-    }
-
-    // Also count surrendered ships as losses
-    if (battle.surrenderedShips) {
-      for (const surrendered of battle.surrenderedShips) {
-        ppLost += 100;
-      }
-    }
-  }
-
-  if (ppLost <= 0) {
-    return 'peace';
-  }
-
-  const effectiveThreshold = playerWarThreshold / aggressionFactor;
-
-  // Sigmoid probability: P(war) = 1 / (1 + exp(-(ppLost - threshold) / scale))
-  // scale = 200 provides ~20% spread around threshold
-  const scale = 200;
-  const probability = 1 / (1 + Math.exp(-(ppLost - effectiveThreshold) / scale));
-
-  if (probability >= 0.5) {
-    return 'war';
-  } else if (probability >= 0.25) {
-    return 'alert';
-  }
-
-  return 'peace';
 }
 
 // ─── Threat Level ─────────────────────────────────────────────────────────

@@ -25,6 +25,7 @@
     detectedShips,
     spottedShips,
     fleets,
+    diplomaticStates as diplomaticStatesStore,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import DetectedShipWrapper from './lib/DetectedShipWrapper.svelte';
@@ -1218,7 +1219,7 @@
       onAutoFixEcologyChange={(v) => settingsAutoFixEcology = v}
       onSpeciesSelection={setSpeciesSelection}
     />
-    {/if}
+  {/if}
 
   {#if $replayStore && $replayStore.active}
     <ReplayOverlay />
@@ -1228,6 +1229,7 @@
     <PlayersModal
       player={$currentPlayerData}
       opponents={$opponents}
+      diplomaticStates={$diplomaticStatesStore}
       onClose={() => playersModalOpen = false}
     />
   {/if}

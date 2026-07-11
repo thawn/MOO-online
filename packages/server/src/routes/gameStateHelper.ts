@@ -10,7 +10,7 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects } from '@mooo/shared';
+import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, computeDiplomaticState } from '@mooo/shared';
 import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo, BattleReport, BattleResult } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
@@ -181,6 +181,53 @@ export async function buildGameStateResponse(
     completedTechs,
   };
 
+  // ── Compute diplomatic states per opponent ────────────────────────────────
+  // Group battle results to find which opponents engaged the current player,
+  // then compute diplomatic state for each contact.
+  // Only space battles (BattleResult) factor into diplomatic state;
+  // ground battles (GroundBattleResult) indicate planet losses.
+  const spaceBattles = battles.filter(b => !('battleType' in b) || b.battleType !== 'ground') as BattleResult[];
+
+  // Track which opponents the player has encountered in space battles
+  // (i.e., ships seen/detected at a shared star system = diplomatic contact)
+  const opponentEncountered = new Set<number>();
+  for (const battle of spaceBattles) {
+    if (battle.attackerOwnerId === currentPlayerId && battle.defenderOwnerId !== 0) {
+      opponentEncountered.add(battle.defenderOwnerId);
+    }
+    if (battle.defenderOwnerId === currentPlayerId && battle.attackerOwnerId !== 0) {
+      opponentEncountered.add(battle.attackerOwnerId);
+    }
+  }
+
+  // Count planets lost by current player to each opponent
+  const planetsLostByOpponent = new Map<number, number>();
+  for (const battle of battles) {
+    if ('battleType' in battle && battle.battleType === 'ground') {
+      if (battle.defenderOwnerId === currentPlayerId && battle.attackerWon) {
+        const current = planetsLostByOpponent.get(battle.attackerOwnerId) ?? 0;
+        planetsLostByOpponent.set(battle.attackerOwnerId, current + 1);
+      }
+    }
+  }
+
+  const diplomaticStates: Record<number, 'peace' | 'alert' | 'war'> = {};
+  const oppIds = Object.keys(playerData.opponents).map(Number);
+  for (const oppId of oppIds) {
+    if (!opponentEncountered.has(oppId)) continue;
+
+    const oppSpaceBattles = spaceBattles.filter(b =>
+      b.attackerOwnerId === oppId || b.defenderOwnerId === oppId,
+    );
+    const planetsLost = planetsLostByOpponent.get(oppId) ?? 0;
+    diplomaticStates[oppId] = computeDiplomaticState(
+      oppSpaceBattles,
+      currentPlayer.war_threshold_pp,
+      currentPlayer.aggression_factor,
+      planetsLost,
+    );
+  }
+
   return {
     message: 'success',
     turn: currentPlayer.turn,
@@ -198,6 +245,7 @@ export async function buildGameStateResponse(
       spotted: visibility.spotted,
     },
     research: researchState,
+    diplomaticStates,
     battles,
     config: {
       species,
