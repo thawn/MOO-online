@@ -12,6 +12,7 @@ import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
+import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { applyAiActions } from '../ai/applier.js';
 import { resolveStrategy } from '../ai/strategies.js';
 import type { AiGameState } from '@mooo/ai';
@@ -808,9 +809,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     });
 
     const battlesWithRowId: typeof allBattles = [];
+    const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+    const turnNumber = currentPlayerObj?.turn ?? 1;
     if (filteredBattles.length > 0) {
-      const currentPlayerObj = players.find((p) => p.id === currentPlayer);
-      const turnNumber = currentPlayerObj?.turn ?? 1;
       const jsonStr = JSON.stringify;
       for (let i = 0; i < filteredBattles.length; i++) {
         const battle = filteredBattles[i];
@@ -874,6 +875,35 @@ export async function nextTurnRoute(app: FastifyInstance) {
               battlesWithRowId.push(enrichedObserved);
             }
           }
+        }
+      }
+    }
+
+    // ── 6. Persist diplomatic states ────────────────────────────────────────
+    // Find all player pairs that had combat this turn (both space and ground)
+    const combatPairsByPlayer = new Map<number, Set<number>>();
+    for (const battle of allBattles) {
+      const atkId = battle.attackerOwnerId;
+      const defId = battle.defenderOwnerId;
+      if (atkId === 0 || defId === 0) continue;
+
+      // Track pairs for both participants
+      if (!combatPairsByPlayer.has(atkId)) combatPairsByPlayer.set(atkId, new Set());
+      if (!combatPairsByPlayer.has(defId)) combatPairsByPlayer.set(defId, new Set());
+      combatPairsByPlayer.get(atkId)!.add(defId);
+      combatPairsByPlayer.get(defId)!.add(atkId);
+    }
+
+    // Increment stale_turns for all players, then update combat pairs
+    const turnNumberAfter = (currentPlayerObj?.turn ?? 1) + 1;
+    for (const player of players) {
+      await DiplomaticStatesRepo.incrementStale(player.id);
+
+      // For pairs with combat this turn, reset stale to 0 and set state to 'war'
+      const combatPairs = combatPairsByPlayer.get(player.id);
+      if (combatPairs) {
+        for (const opponentId of combatPairs) {
+          await DiplomaticStatesRepo.set(player.id, opponentId, 'war', turnNumberAfter, 0);
         }
       }
     }

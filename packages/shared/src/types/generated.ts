@@ -241,6 +241,7 @@ export interface PlanetsRow {
   'terraform_progress': number | null;
   'troops': number | null;
 }
+
 export interface PlayerResearchAllocationRow {
   'current_defense_tech_id': number | null;
   'current_industry_tech_id': number | null;
