@@ -30,7 +30,7 @@
       <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
     </div>
 
-    <PlayerInfo player={player} opponents={opponents} showFocusHint={true} />
+    <PlayerInfo player={player} opponents={opponents} diplomaticStates={diplomaticStates} showFocusHint={true} />
   </div>
 </div>
 
