@@ -2,6 +2,8 @@ import type { Star, PlanetWithStats, PlanetStats, Player, PlayerPublic } from '@
 import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from '@mooo/shared';
 import type { ApiResearchState, PlanetSpecialBonus, StarTypeConfig, BattleResult } from '@mooo/shared';
 
+export type { BattleResult };
+
 export type WarState = 'peace' | 'alert' | 'war';
 
 export interface AiGameState {
