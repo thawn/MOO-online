@@ -974,6 +974,11 @@ describe('POST /api/cancel_ship_transit', () => {
     const { star1, star2 } = await seedMinimalGame();
     originStarId = star1.id;
 
+    // Grant Remote Redirect so transit cancellation is allowed
+    await currentPool.execute(
+      'UPDATE players SET can_redirect_ships = 1 WHERE id = 1',
+    );
+
     // Create a scout design + ship in transit
     const design = await ShipDesignsRepo.create('Scout', 'small', ['ftl_drive'], 1);
     const ship = await ShipsRepo.insert({
@@ -1015,6 +1020,18 @@ describe('POST /api/cancel_ship_transit', () => {
       payload: { currentPlayer: 1, ship_id: transitShipId },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects when can_redirect_ships is not set', async () => {
+    await currentPool.execute(
+      'UPDATE players SET can_redirect_ships = 0 WHERE id = 1',
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_ship_transit',
+      payload: { currentPlayer: 1, ship_id: transitShipId },
+    });
+    expect(res.statusCode).toBe(403);
   });
 });
 

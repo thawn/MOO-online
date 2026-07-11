@@ -947,8 +947,10 @@
   }
 
   /** Net credits per turn (income from GDP - ship upkeep) */
+  const allPlanetsForEconomy = $derived([...$ownedPlanets, ...$exploredPlanets]);
+
   const creditsIncomePerTurn = $derived(
-    computeCreditsIncomePerTurn($currentPlayerData, $ownedPlanets, $ownShips, $gameConfig.planetSpecials, $gameConfig.hullSizes, $gameConfig.shipComponents, $researchState)
+    computeCreditsIncomePerTurn($currentPlayerData, $ownedPlanets, allPlanetsForEconomy, $ownShips, $gameConfig.planetSpecials, $gameConfig.hullSizes, $gameConfig.shipComponents, $researchState)
   );
 
   /** Per-star PP consumed by emergency funding (from shared, matches server logic). */

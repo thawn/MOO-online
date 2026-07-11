@@ -1,7 +1,8 @@
 import type { Ship } from '@mooo/shared';
 
-export function canCancelTransit(ship: Ship, currentPlayer: number): boolean {
+export function canCancelTransit(ship: Ship, currentPlayer: number, canRedirect: boolean): boolean {
   if (ship.owner_id !== currentPlayer) return false;
   if (ship.location_type !== 'transit') return false;
-  return ship.dispatched_this_turn === 1 || ship.transit_progress >= 0;
+  if (ship.dispatched_this_turn !== 1 && !canRedirect) return false;
+  return true;
 }

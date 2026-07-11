@@ -23,6 +23,7 @@ export function computeIsColonizable(
 export function computeCreditsIncomePerTurn(
   currentPlayerData: Player | null,
   ownedPlanets: PlanetWithStats[],
+  allPlanets: PlanetWithStats[],
   ownShips: Ship[],
   planetSpecials: PlanetSpecialBonus[],
   hullSizes: ShipHullSize[],
@@ -42,10 +43,14 @@ export function computeCreditsIncomePerTurn(
   );
   const ownedPlanetIds = new Set(ownedPlanets.map((p) => p.id));
   const ownedStarIds = new Set(ownedPlanets.map((p) => p.star_id));
+  const opponentStarIds = new Set(
+    allPlanets.filter((p) => p.owner_id !== null && p.owner_id !== currentPlayerData.id).map((p) => p.star_id),
+  );
   const upkeep = computeTotalUpkeep(
     ownShips.map((s) => ({ ...s, design: s.design })),
     ownedPlanetIds,
     ownedStarIds,
+    opponentStarIds,
     hullSizes,
     shipComponents,
   );

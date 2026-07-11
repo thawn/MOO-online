@@ -31,6 +31,7 @@
   const planetsById = $derived(new Map(planets.map((p) => [p.id, p])));
   const ownedPlanetIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id)));
   const ownedStarIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.star_id)));
+  const opponentStarIds = $derived(new Set(planets.filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer).map((p) => p.star_id)));
 
   // Per-planet credit income
   interface PlanetIncome {
@@ -76,15 +77,21 @@
           ? ownedStarIds.has(s.location_id)
           : false;
       const isTransit = s.location_type === 'transit';
+      const isNeutralStar = !isTransit && s.location_type === 'star'
+        ? !ownedStarIds.has(s.location_id) && !opponentStarIds.has(s.location_id)
+        : !isTransit && s.location_type === 'planet'
+          ? !ownedPlanetIds.has(s.location_id)
+          : false;
       const upk = computeShipUpkeep(
         { ...s, design: s.design },
         isOwnStar,
+        isNeutralStar,
         isTransit,
         s.is_blockading,
         hullSizes,
         shipComponents,
       );
-      const { factor, reason } = computeShipUpkeepFactor(isOwnStar, isTransit, s.is_blockading);
+      const { factor, reason } = computeShipUpkeepFactor(isOwnStar, isNeutralStar, isTransit, s.is_blockading);
       let loc = '?';
       if (s.location_type === 'transit') {
         const dest = starsById.get(s.dest_star_id ?? 0);

@@ -7,8 +7,10 @@ export const SHIP_UPKEEP_CONFIG = {
   BASE_RATE: 0.05,
   /** Multiplier: ship at own planet or own star. */
   MULTIPLIER_OWN: 0.5,
-  /** Multiplier: ship in transit or at unoccupied (no-owner) star. */
-  MULTIPLIER_TRANSIT: 1,
+  /** Multiplier: ship at unoccupied (no-owner) star system. */
+  MULTIPLIER_NEUTRAL: 1,
+  /** Multiplier: ship in transit. */
+  MULTIPLIER_TRANSIT: 1.5,
   /** Multiplier: ship at opponent's star system. */
   MULTIPLIER_OPPONENT: 2,
   /** Additional multiplier when blockading/defending. */
@@ -25,22 +27,25 @@ export const SHIP_UPKEEP_CONFIG = {
  * Base = 5% of total production cost.
  * Multipliers:
  *   - own location: 0.5x
- *   - transit / unoccupied star: 1x
+ *   - neutral (unoccupied) star: 1x
+ *   - transit: 1.5x
  *   - opponent star: 2x
  *   - blockading / defending (is_blockading): additional 2x
  *
- * @param ship        The ship to compute upkeep for.
- * @param design      The ship's design (must have hull_size + components).
- * @param isOwnStar   True when the ship is in a star system owned by its owner.
- * @param isTransit   True when the ship is in FTL transit.
- * @param isBlockading True when the ship's is_blockading flag is set.
- * @param hullConfigs Hull configs from DB.
+ * @param ship           The ship to compute upkeep for.
+ * @param design         The ship's design (must have hull_size + components).
+ * @param isOwnStar      True when the ship is in a star system owned by its owner.
+ * @param isNeutralStar  True when the ship is at an unoccupied (no-owner) star system.
+ * @param isTransit      True when the ship is in FTL transit.
+ * @param isBlockading   True when the ship's is_blockading flag is set.
+ * @param hullConfigs    Hull configs from DB.
  * @param componentConfigs Component configs from DB.
  * @returns Upkeep cost in credits.
  */
 export function computeShipUpkeep(
   ship: Ship & { design?: ShipDesign },
   isOwnStar: boolean,
+  isNeutralStar: boolean,
   isTransit: boolean,
   isBlockading: boolean,
   hullConfigs: ShipHullSize[],
@@ -58,32 +63,37 @@ export function computeShipUpkeep(
   if (productionCost <= 0) return 0;
 
   const baseUpkeep = SHIP_UPKEEP_CONFIG.BASE_RATE * productionCost;
-  const { factor } = computeShipUpkeepFactor(isOwnStar, isTransit, isBlockading);
+  const { factor } = computeShipUpkeepFactor(isOwnStar, isNeutralStar, isTransit, isBlockading);
   return baseUpkeep * factor;
 }
 
 /**
  * Compute the upkeep factor (multiplier) and human-readable reason for a ship.
  *
- * @param isOwnStar    True when the ship is in a star system owned by its owner.
- * @param isTransit    True when the ship is in FTL transit.
- * @param isBlockading True when the ship's is_blockading flag is set.
+ * @param isOwnStar      True when the ship is in a star system owned by its owner.
+ * @param isNeutralStar  True when the ship is at an unoccupied (no-owner) star system.
+ * @param isTransit      True when the ship is in FTL transit.
+ * @param isBlockading   True when the ship's is_blockading flag is set.
  * @returns Object with factor (multiplier) and reason string.
  */
 export function computeShipUpkeepFactor(
   isOwnStar: boolean,
+  isNeutralStar: boolean,
   isTransit: boolean,
   isBlockading: boolean,
 ): { factor: number; reason: string } {
-  let factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT;
+  let factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT;
   let reason: string;
 
-  if (isTransit) {
-    factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT;
-    reason = 'in transit';
-  } else if (isOwnStar) {
+  if (isOwnStar) {
     factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN;
     reason = 'at home';
+  } else if (isNeutralStar) {
+    factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_NEUTRAL;
+    reason = 'neutral space';
+  } else if (isTransit) {
+    factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_TRANSIT;
+    reason = 'in transit';
   } else {
     factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT;
     reason = 'enemy space';

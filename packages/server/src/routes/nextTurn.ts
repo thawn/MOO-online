@@ -437,6 +437,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Tracks per-star PP consumed for emergency funding, keyed by player id then star id.
     const playerPpConsumedForCredits = new Map<number, Map<number, number>>();
 
+    const allPlanetsForUpkeep = await PlanetsRepo.getAll();
+
     for (const player of players) {
       const techBonusesCr = playerTechBonuses.get(player.id)!;
 
@@ -450,13 +452,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const playerShips = await ShipsRepo.getByOwner(player.id);
       const ownedPlanetIds = new Set(planets.map((p) => p.id));
       const ownedStarIds = new Set(planets.map((p) => p.star_id));
+      const opponentStarIds = new Set<number>(
+        allPlanetsForUpkeep.filter((p) => p.owner_id !== null && p.owner_id !== player.id).map((p) => p.star_id),
+      );
       const shipsWithDesign = playerShips.map((s) => ({
         ...s,
         design: allDesignsById.get(s.design_id),
       }));
       const upkeepCost = computeTotalUpkeep(
         shipsWithDesign as Array<import('@mooo/shared').Ship & { design?: import('@mooo/shared').ShipDesign }>,
-        ownedPlanetIds, ownedStarIds, hullConfigs, componentConfigs,
+        ownedPlanetIds, ownedStarIds, opponentStarIds, hullConfigs, componentConfigs,
       );
 
       // Apply credits: add income, subtract upkeep
