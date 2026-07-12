@@ -256,7 +256,7 @@ describe('processCategoryLevelCompletion', () => {
       makeTech(1, 'Tech A', { cost: 50 }),
       makeTech(2, 'Tech B', { cost: 50 }),
     ];
-    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    const result = processCategoryLevelCompletion(techs, 2, 50, 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.completedTechNames).toEqual(['Tech A', 'Tech B']);
   });
@@ -266,7 +266,7 @@ describe('processCategoryLevelCompletion', () => {
       makeTech(1, 'Tech A', { operation: 'set', target_column: 'detection_range', target_value: '0.1' }),
       makeTech(2, 'Tech B', { operation: 'set', target_column: 'ftl_speed', target_value: '0.05' }),
     ];
-    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    const result = processCategoryLevelCompletion(techs, 2, 50, 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.setUpdates).toEqual({ detection_range: '0.1', ftl_speed: '0.05' });
   });
@@ -276,7 +276,7 @@ describe('processCategoryLevelCompletion', () => {
       makeTech(1, 'Tech A', { operation: 'append', target_column: 'colonizable_env', target_value: 'barren' }),
       makeTech(2, 'Tech B', { operation: 'append', target_column: 'colonizable_env', target_value: 'dead' }),
     ];
-    const result = processCategoryLevelCompletion(techs, 3, 100, 100, 0, 100, 0.1, () => 0);
+    const result = processCategoryLevelCompletion(techs, 3, 50, 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.appendUpdates).toEqual([
       { column: 'colonizable_env', value: 'barren' },
@@ -289,7 +289,7 @@ describe('processCategoryLevelCompletion', () => {
       makeTech(1, 'Tech A', { operation: 'multiply', target_column: 'gdp', target_value: '1.2' }),
       makeTech(2, 'Tech B', { operation: 'set', target_column: 'ftl_speed', target_value: '0.05' }),
     ];
-    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    const result = processCategoryLevelCompletion(techs, 2, 50, 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.setUpdates).toEqual({ ftl_speed: '0.05' });
   });
@@ -299,8 +299,8 @@ describe('processCategoryLevelCompletion', () => {
       makeTech(1, 'Tech A', { cost: 60 }),
       makeTech(2, 'Tech B', { cost: 40 }),
     ];
-    // level cost = 100, progress at exactly 100 → 50%
-    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    // level cost = min(60, 40) = 40, progress at exactly 40 → 50%
+    const result = processCategoryLevelCompletion(techs, 2, 40, 40, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.completionChance).toBe(0.5);
   });

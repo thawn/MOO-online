@@ -155,7 +155,8 @@ can see techs up to 2 levels ahead of their researched frontier.
 
 Research progress accumulates each turn based on the planet's research output
 × the category's allocation percentage. Each turn, the game checks if the tech
-is complete using a **logistic sigmoid** centered at the tech cost:
+is complete using a **logistic sigmoid** centered at the minimum tech cost
+at that level (not the sum of all tech costs):
 
 ```
 P = 1 / (1 + exp(-k × (progress - cost)))
@@ -165,6 +166,10 @@ P = 1 / (1 + exp(-k × (progress - cost)))
 At progress == cost, P = 50%. A smaller `sigmaFraction` (species stat) means a
 sharper curve with less variance. Each turn, an RNG check against P determines
 completion. Techs can complete early (lucky roll) or slightly past cost.
+
+**Note**: Multiple techs may exist at the same research level. All techs at a
+level complete together when the minimum cost threshold is met. The cost
+threshold is the cheapest tech at that level, not the sum of all tech costs.
 
 ### Tech effects
 

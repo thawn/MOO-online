@@ -5,7 +5,8 @@
  * The server route handler calls these functions and is responsible for
  * persisting the results to the database.
  *
- * With level-based research, the cost is the sum of all tech costs at that level.
+ * With level-based research, the cost is the minimum tech cost at that level
+ * (not sum). All techs at a level complete together when this threshold is met.
  */
 
 import type { Tech, TechCategory } from '../types/tech.js';

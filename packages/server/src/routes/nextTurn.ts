@@ -395,7 +395,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
             const levelTechs = await TechRepo.getByCategoryAndLevel(cat, targetLevel);
             if (levelTechs.length === 0) continue;
 
-            const levelCost = levelTechs.reduce((s, t) => s + t.cost, 0);
+            const levelCost = Math.min(...levelTechs.map((t) => t.cost));
             const catPct = allocation[cat];
             const sigmaFraction = player.research_chance ?? 0.1;
             const result = processCategoryLevelCompletion(levelTechs, targetLevel, levelCost, progress[cat], effectiveResearch, catPct, sigmaFraction);

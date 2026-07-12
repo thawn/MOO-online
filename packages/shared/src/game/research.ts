@@ -39,16 +39,18 @@ export function computeVisibleTechIds(
 }
 
 /**
- * Get the total cost for researching all techs at a given category level.
+ * Get the cost threshold for completing all techs at a given category level.
+ * All techs at a level still complete together when the threshold is met.
+ * The cost is the minimum tech cost at that level (not sum).
  */
 export function getCategoryLevelCost(
   allTechs: Tech[],
   category: TechCategory,
   level: number,
 ): number {
-  return allTechs
-    .filter((t) => t.category === category && t.level === level)
-    .reduce((sum, t) => sum + t.cost, 0);
+  const techsAtLevel = allTechs.filter((t) => t.category === category && t.level === level);
+  if (techsAtLevel.length === 0) return 0;
+  return Math.min(...techsAtLevel.map((t) => t.cost));
 }
 
 /**

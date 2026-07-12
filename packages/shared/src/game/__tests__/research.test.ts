@@ -85,13 +85,13 @@ describe('isLevelAvailable', () => {
 });
 
 describe('getCategoryLevelCost', () => {
-  it('sums costs of all techs at a category level', () => {
+  it('uses minimum cost of techs at a category level', () => {
     const techs = [
       makeTech({ id: 1, category: 'industry', level: 1, cost: 10 }),
       makeTech({ id: 2, category: 'industry', level: 1, cost: 20 }),
       makeTech({ id: 3, category: 'industry', level: 2, cost: 30 }),
     ];
-    expect(getCategoryLevelCost(techs, 'industry', 1)).toBe(30);
+    expect(getCategoryLevelCost(techs, 'industry', 1)).toBe(10);
     expect(getCategoryLevelCost(techs, 'industry', 2)).toBe(30);
     expect(getCategoryLevelCost(techs, 'research', 1)).toBe(0);
   });
