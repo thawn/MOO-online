@@ -683,18 +683,21 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   let totalColonyCapacity = activeColonyShips + queuedColonyShips;
   // Build colony ships when there are external colonizable targets,
   // planets at owned stars needing colony ships, or unexplored stars to scout.
-  // Skip expansion building during war — focus on military.
+  // During war, continue building colony ships at a reduced rate to maintain
+  // expansion pressure without starving military production.
   const externalUncolonized = getColonizableTargets(state).filter(
     (t: { starId: number }) => reachableStarIds.has(t.starId) && !ownedStarIds.has(t.starId),
   ).length;
   const needsExpansion = externalUncolonized > 0 || colonizableAtOwnedStars > 0;
   // Build enough colony ships for all external targets + buffer for transit overlap
   const neededColonyShips = Math.max(externalUncolonized + colonizableAtOwnedStars + 2, needsExpansion ? 3 : 0);
-  if (needsExpansion && !isAtWar && neededColonyShips > 0 && totalColonyCapacity < neededColonyShips) {
+  const warColonyCap = isAtWar ? 2 : 0;
+  const effectiveNeeded = isAtWar ? Math.min(neededColonyShips, warColonyCap) : neededColonyShips;
+  if (needsExpansion && effectiveNeeded > 0 && totalColonyCapacity < effectiveNeeded) {
     const colonyDesign = colonyShipDesigns[0];
-    if (colonyDesign && totalColonyCapacity < neededColonyShips) {
+    if (colonyDesign && totalColonyCapacity < effectiveNeeded) {
       for (const starId of ownedStarIds) {
-        if (totalColonyCapacity >= neededColonyShips) break;
+        if (totalColonyCapacity >= effectiveNeeded) break;
         if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
         actions.push({
           type: 'buildShip',
