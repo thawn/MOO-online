@@ -322,12 +322,11 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
 
     for (const player of allPlayers) {
       await PlayerResearchAllocationRepo.ensureExists(player.id);
-      await PlayerTechsRepo.addTechsForStart(player.id);
 
-      // Only auto-select level 2 for categories NOT touched by grant_techs
+      // Only auto-select level 1 for categories NOT touched by grant_techs
       const cats: TechCategory[] = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
       const currentLevels: (number | null)[] = cats.map((c) =>
-        grantedCategories.has(c) ? null : 2
+        grantedCategories.has(c) ? null : 1
       );
       const setClauses = cats.filter((_, i) => currentLevels[i] !== null).map((c, i) =>
         `${CATEGORY_CONFIG[c].currentKey} = ?`

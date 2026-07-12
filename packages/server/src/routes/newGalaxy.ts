@@ -85,24 +85,16 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     }
 
     // Initialize research allocation for all players.
-    // Auto-research level-1 techs for each category, start researching level 2.
-    const allTechsForInit = await TechRepo.getAll();
+    // Start researching level 1 techs for each category.
     const allPlayersInit = await PlayersRepo.getAll();
     for (const pid of allPlayersInit) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);
       const cats = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as const;
       for (const cat of cats) {
-        const level1Techs = allTechsForInit.filter((t) => t.category === cat && t.level === 1);
-        for (const t of level1Techs) {
-          await PlayerTechsRepo.addTech(pid.id, t.id);
-        }
-
-        const maxLevel = Math.max(...allTechsForInit.filter((t) => t.category === cat).map((t) => t.level));
-        const nextLevel = maxLevel > 1 ? 2 : 0;
         const cfg = CATEGORY_CONFIG[cat];
         await pool.execute(
-          `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
-          [nextLevel, pid.id],
+          `UPDATE player_research_allocation SET ${cfg.currentKey} = 1 WHERE player_id = ?`,
+          [pid.id],
         );
       }
     }
