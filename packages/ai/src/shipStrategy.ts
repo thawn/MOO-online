@@ -548,12 +548,27 @@ function getColonizablePlanetsAtStar(
 /**
  * Determine ship build actions based on expansion phase.
  */
+/**
+ * Check whether every owned planet has industry at or above max_industry.
+ * The AI should not build non-essential ships until industry is maxed out
+ * on all planets, since industry capacity determines GDP and production output.
+ */
+function allIndustryMaxed(state: AiGameState): boolean {
+  return Object.values(state.planets).every(
+    (p) => p.owner_id !== state.player.id || p.stats.max_industry === 0 || p.industry >= p.stats.max_industry,
+  );
+}
+
 export function getBuildActions(state: AiGameState): BuildShipAction[] {
   const actions: BuildShipAction[] = [];
   const ownedStarIds = getOwnedStarIds(state);
   const turn = state.turn;
   const homeworldStarId = getHomeworldStarId(state);
   const reachableStarIds = getReachableStarIds(state);
+
+  // Industry must be maxed on all owned planets before building most ships.
+  // Colony bases are exempt because they unlock new GDP-producing planets.
+  const industryMaxed = allIndustryMaxed(state);
 
   // Find available designs
   const availableDesigns = state.shipDesigns.filter((d) => {
@@ -679,6 +694,8 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   }
 
   // ── Colony ships (FTL) for external expansion — fill remaining queue capacity ──
+  // Skip non-colony-base builds until all owned planets have maxed industry.
+  // Colony ships are exempt since they enable new GDP-producing planets.
   const isAtWar = state.warState === 'war';
   let totalColonyCapacity = activeColonyShips + queuedColonyShips;
   // Build colony ships when there are external colonizable targets,
@@ -708,6 +725,13 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
         totalColonyCapacity++;
       }
     }
+  }
+
+  // If industry isn't maxed on all planets, stop here — only colony
+  // bases and colony ships were built above.  Warships, troop transports,
+  // colonist transports, and scouts all wait until industry is maxed.
+  if (!industryMaxed) {
+    return actions;
   }
 
   // ── Offensive builds: warships and troop transports ──

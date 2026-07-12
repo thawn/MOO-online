@@ -88,14 +88,17 @@ function scoreAllocation(
     score += Math.min(ecoPct - minEco, 20) * 0.5;
   }
 
-  // Industry building: high priority early game
+  // Industry building: must reach 100% before ships build.  Aggressive scoring
+  // ensures the slider grid search allocates heavily to industry while it's below max.
   const industryRatio = planet.stats.max_industry > 0
     ? planet.industry / planet.stats.max_industry
     : 1;
   if (industryRatio < 0.5) {
-    score += industryPct * 5 * (0.5 - industryRatio);
-  } else if (industryRatio < 0.8) {
-    score += industryPct * 2 * (0.8 - industryRatio);
+    score += industryPct * 8 * (0.5 - industryRatio);
+  } else if (industryRatio < 0.9) {
+    score += industryPct * 4 * (0.9 - industryRatio);
+  } else if (industryRatio < 1.0) {
+    score += industryPct * 10 * (1.0 - industryRatio);
   }
 
   // Defense helps in both ground combat (3x troop boost) and space combat
@@ -149,12 +152,7 @@ function optimizePlanetSliders(
   const noDefense = isExpansionPhase(state) || getOwnedStarIds(state).size < 3;
   const colonizeUrgent = hasReachableColonizablePlanets(state);
 
-  // Early game priority order: industry > research > defense/ship
-  // Mid game: research/ship depending on threats
-  // Late game: defense heavy if threats
-  const earlyGame = turn < 10;
-  const midGame = turn >= 10 && turn < 25;
-  const lateGame = turn >= 25;
+  // Priority order: industry to max, then research/ship depending on threats
 
   // Generate candidate allocations and score them
   let bestScore = -Infinity;
@@ -205,16 +203,18 @@ function optimizePlanetSliders(
     }
   }
 
-  // Override: if early game and industry is low, push industry
+  // Override: always push industry to max before other spending.
+  // Colony ships and bases are allowed during slider optimization, but
+  // the ship builder itself won't queue builds until industry is maxed.
   const industryRatio = planet.stats.max_industry > 0
     ? planet.industry / planet.stats.max_industry
     : 1;
 
-  if (earlyGame && industryRatio < 0.3) {
-    const boost = 20;
+  if (industryRatio < 1.0) {
+    const boost = Math.ceil((1.0 - industryRatio) * 40);
     bestSliders.industryResources = Math.min(bestSliders.industryResources + boost, 60);
-    bestSliders.researchResources = Math.max(0, bestSliders.researchResources - boost / 2);
     bestSliders.shipResources = Math.max(0, bestSliders.shipResources - boost / 2);
+    bestSliders.defenseResources = Math.max(0, bestSliders.defenseResources - boost / 2);
     bestSliders.focus = 'industryResources' as SliderKey;
   }
 
