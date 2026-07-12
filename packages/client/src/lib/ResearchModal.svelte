@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Tech, TechCategory, ApiResearchState, PlayerResearchAllocation } from '@mooo/shared';
+  import type { TechCategory, ApiResearchState, PlayerResearchAllocation, CategoryLevelTechs } from '@mooo/shared';
   import { TECH_CATEGORIES } from '@mooo/shared';
   import {
     applyResearchAllocationChange,
@@ -32,7 +32,6 @@
     highlightCategory?: TechCategory | null;
   } = $props();
 
-  /** Category labels for display */
   const CATEGORY_LABELS: Record<TechCategory, string> = {
     industry: 'Industry',
     research: 'Research',
@@ -41,18 +40,6 @@
     propulsion: 'Propulsion',
   };
 
-  /*
-   * State management pattern: nullable local + $derived fallback.
-   *
-   * `$derived` evaluates eagerly during render (before any $effect runs), so
-   * zero-initialized $state would break. By keeping local state null until the
-   * user edits, effectiveX always reads a valid value from the research prop.
-   * When the user edits, localX holds the edit and effectiveX prefers it.
-   * When the research prop identity changes (server update), the $effect below
-   * resets localX back to null so the derived picks up fresh server values.
-   *
-   * See docs/contributing.md for the canonical pattern.
-   */
   let localAllocation: PlayerResearchAllocation | null = $state(null);
   let localFocus: TechCategory | null = $state(null);
   let localLocked: Set<TechCategory> | null = $state(null);
@@ -62,12 +49,6 @@
   const effectiveFocus = $derived(localFocus ?? (research.allocation.focus || 'industry'));
   const effectiveLocked = $derived(localLocked ?? parseLockedCategories(research.allocation.lockedCategories));
 
-  /*
-   * Only reset locals when the research allocation reference changes (skip first
-   * run via prevResearchRef sentinel). The effect only depends on
-   * research.allocation, so a local edit (which doesn't change the prop) won't
-   * re-trigger it — in-progress edits are safe from being discarded.
-   */
   let prevResearchRef: object | null = null;
   $effect(() => {
     if (prevResearchRef !== null && research.allocation !== prevResearchRef) {
@@ -109,12 +90,10 @@
 
   function handleFocusClick(newFocus: TechCategory) {
     if (effectiveLocked.has(newFocus)) {
-      // First lock edit — lift into local state.
       if (localLocked === null) localLocked = new Set(effectiveLocked);
       localLocked = new Set(localLocked);
       localLocked.delete(newFocus);
     }
-    // First edit — lift into local state.
     if (localAllocation === null) localAllocation = { ...effectiveAllocation };
     localAllocation = transferResearchFocus(localAllocation, effectiveFocus, newFocus);
     localFocus = newFocus;
@@ -124,7 +103,6 @@
 
   function handleLockClick(key: TechCategory) {
     if (key === effectiveFocus) return;
-    // First lock edit — lift into local state.
     if (localLocked === null) localLocked = new Set(effectiveLocked);
     localLocked = new Set(localLocked);
     if (localLocked.has(key)) {
@@ -135,21 +113,34 @@
     saveAllocation();
   }
 
-  /** Maximum draggable value for each slider so the thumb can't overshoot the focus/locked budget. */
   const allocationMax = $derived(computeResearchAllocationMax(effectiveAllocation, effectiveFocus, effectiveLocked));
 
-  /** Compute the chance this tech completes next turn given live allocation + research output. */
+  /** Find the level being researched for a category. */
+  function getTargetLevel(cat: TechCategory): number | null {
+    const lvl = research.currentLevels[cat];
+    return lvl > 0 ? lvl : null;
+  }
+
+  /** Find the level data for a category level being researched. */
+  function getLevelData(cat: TechCategory): CategoryLevelTechs | null {
+    const lvl = getTargetLevel(cat);
+    if (!lvl) return null;
+    const catTechs = (research.categoryTechs[cat] ?? []);
+    return catTechs.find((cl) => cl.level === lvl) ?? null;
+  }
+
+  /** Compute the chance this level completes next turn. */
   function nextTurnChance(cat: TechCategory): number {
-    const tech = research.currentTechs[cat];
-    if (!tech) return 0;
+    const levelData = getLevelData(cat);
+    if (!levelData) return 0;
     const currentProgress = research.progress[cat];
+    const cost = levelData.cost;
     const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
     const allocationPct = effectiveAllocation[cat] ?? 0;
     const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
-    return computeCompletionChance(projectedProgress, tech.cost, researchChance ?? 0);
+    return computeCompletionChance(projectedProgress, cost, researchChance ?? 0);
   }
 
-  /** Format chance as a percentage string. */
   function formatChance(cat: TechCategory): string {
     const chance = nextTurnChance(cat);
     if (chance < 0.001) return '<0.1%';
@@ -217,16 +208,17 @@
         <div class="tech-row">
           <span class="cat-label">{CATEGORY_LABELS[cat]}</span>
           <div class="tech-info">
-            {#if research.currentTechs[cat]}
-              <span class="tech-name">{research.currentTechs[cat]!.name}</span>
+            {#if getLevelData(cat)}
+              {@const levelData = getLevelData(cat)!}
+              <span class="tech-name">Level {levelData.level}: {levelData.techs.map((t: {name: string}) => t.name).join(', ')}</span>
               <span class="tech-meta">
-                Research progress: {research.progress[cat].toFixed(1)}/{research.currentTechs[cat]!.cost} - Chance to complete next turn: {formatChance(cat)}
+                Research progress: {research.progress[cat].toFixed(1)}/{levelData.cost} - Chance to complete next turn: {formatChance(cat)}
               </span>
               <div class="progress-wrap">
                 <div
                   class="progress-bar"
                   style="width: {Math.min(
-                    (research.progress[cat] / research.currentTechs[cat]!.cost) * 100,
+                    (research.progress[cat] / levelData.cost) * 100,
                     100
                   ).toFixed(1)}%;"
                 ></div>

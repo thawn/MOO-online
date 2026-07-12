@@ -1,5 +1,5 @@
-import { arePrerequisitesMet } from '@mooo/shared';
-import type { TechCategory } from '@mooo/shared';
+import { isLevelUnlocked } from '@mooo/shared';
+import type { TechCategory, Tech } from '@mooo/shared';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
@@ -11,14 +11,14 @@ export interface StoreResearchOptions {
   researchFocus?: string;
   lockedCategories?: string;
   category?: string;
-  techId?: number | null;
+  level?: number | null;
 }
 
 export async function storeResearch(
   playerId: number,
   options: StoreResearchOptions,
 ): Promise<ServiceResult> {
-  const { allocation, researchFocus, lockedCategories, category, techId } = options;
+  const { allocation, researchFocus, lockedCategories, category, level } = options;
 
   await PlayerResearchAllocationRepo.ensureExists(playerId);
 
@@ -42,20 +42,33 @@ export async function storeResearch(
 
   if (category) {
     const cat = category as TechCategory;
-    if (techId === null) {
-      await PlayerResearchAllocationRepo.setCurrentTech(playerId, cat, null);
-    } else if (typeof techId === 'number') {
-      const tech = await TechRepo.getById(techId);
-      if (!tech) return fail(400, `Tech ${techId} not found`);
+    if (level === null || level === 0) {
+      await PlayerResearchAllocationRepo.setCurrentTechLevel(playerId, cat, 0);
+    } else if (typeof level === 'number') {
+      const [researchedTechIds, allTechs] = await Promise.all([
+        PlayerTechsRepo.getPlayerTechs(playerId),
+        TechRepo.getAll(),
+      ]);
 
-      const researchedIds = await PlayerTechsRepo.getPlayerTechs(playerId);
-      if (researchedIds.includes(techId)) return fail(400, 'Tech already researched');
+      // Compute max researched level for this category from player_techs
+      const maxLevel = Math.max(
+        0,
+        ...allTechs
+          .filter((t: Tech) => t.category === cat && researchedTechIds.includes(t.id))
+          .map((t: Tech) => t.level),
+      );
 
-      const prereqMap = await TechRepo.getPrerequisites();
-      if (!arePrerequisitesMet(techId, researchedIds, prereqMap))
-        return fail(400, 'Prerequisites not met');
+      const maxAvailable = await TechRepo.getMaxLevelsByCategory();
+      const catMax = maxAvailable[cat] ?? 0;
 
-      await PlayerResearchAllocationRepo.setCurrentTech(playerId, cat, techId);
+      if (level > catMax) return fail(400, `Level ${level} does not exist for ${cat}`);
+      if (maxLevel >= level) return fail(400, 'Level already researched');
+      if (level !== maxLevel + 1) return fail(400, 'Prerequisites not met');
+
+      const levelTechs = await TechRepo.getByCategoryAndLevel(cat, level);
+      if (levelTechs.length === 0) return fail(400, 'No techs for this level');
+
+      await PlayerResearchAllocationRepo.setCurrentTechLevel(playerId, cat, level);
     }
   }
 

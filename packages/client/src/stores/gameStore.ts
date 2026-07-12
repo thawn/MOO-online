@@ -229,11 +229,11 @@ function createGameStore() {
       set(value);
     },
 
-    /**
+/**
      * Inject completed techs into research state for testing purposes.
      * @param completedTechs - Techs to set as completed (e.g., from API response).
      */
-    injectCompletedTechs(completedTechs: { name: string; lucky: boolean }[]) {
+     injectCompletedTechs(completedTechs: import('@mooo/shared').CompletedTechInfo[]) {
       update((s) => {
         if (!s) return null;
         return {
@@ -290,9 +290,11 @@ const emptyResearch: ApiResearchState = {
   researchPerTurn: 0,
   allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry' as import('@mooo/shared').TechCategory, lockedCategories: '' },
   progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-  currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+  currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+  maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
   researchedTechIds: [],
   visibleTechs: [],
+  categoryTechs: {},
   completedTechs: [],
 };
 export const researchState = derived(gameStore, ($g): ApiResearchState => $g?.research ?? emptyResearch);
@@ -316,8 +318,8 @@ export const toasts = derived(gameStore, ($g): Toast[] => {
   return techs.map((t, i) => ({
     id: i,
     message: t.lucky
-      ? `Lucky researchers! ${t.name} completed early (against the odds).`
-      : `Research completed: ${t.name}`,
+      ? `Lucky researchers! Level ${t.level} ${t.category}: ${t.names.join(', ')} completed early (against the odds).`
+      : `Research completed: Level ${t.level} ${t.category}: ${t.names.join(', ')}`,
   }));
 });
 

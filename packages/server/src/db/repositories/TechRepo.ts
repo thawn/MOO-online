@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
-import type { Tech } from '@mooo/shared';
+import type { Tech, TechCategory } from '@mooo/shared';
 
 export const TechRepo = {
   async getAll(): Promise<Tech[]> {
@@ -18,20 +18,26 @@ export const TechRepo = {
     return rows[0] as Tech | null;
   },
 
-  async getPrerequisites(): Promise<Record<number, number[]>> {
+  async getByCategoryAndLevel(category: TechCategory, level: number): Promise<Tech[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT tech_id, prerequisite_id FROM tech_prerequisites',
+      'SELECT id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect FROM tech WHERE category = ? AND level = ? ORDER BY id',
+      [category, level],
     );
-    const prereqs: Record<number, number[]> = {};
-    for (const row of rows as Array<{ tech_id: number; prerequisite_id: number }>) {
-      if (!prereqs[row.tech_id]) prereqs[row.tech_id] = [];
-      prereqs[row.tech_id].push(row.prerequisite_id);
+    return rows as Tech[];
+  },
+
+  async getMaxLevelsByCategory(): Promise<Record<string, number>> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT category, MAX(level) as max_level FROM tech GROUP BY category',
+    );
+    const result: Record<string, number> = {};
+    for (const row of rows as Array<{ category: string; max_level: number }>) {
+      result[row.category] = row.max_level;
     }
-    return prereqs;
+    return result;
   },
 
   async deleteAll(): Promise<void> {
-    await pool.execute('DELETE FROM tech_prerequisites');
     await pool.execute('DELETE FROM tech');
     await resetAutoIncrement('tech');
   },

@@ -64,54 +64,54 @@ describe('POST /api/store_research', () => {
     expect(alloc.defense).toBe(10);
   });
 
-  it('returns 400 for non-existent tech', async () => {
+  it('returns 400 for non-existent level', async () => {
     await seedPlayerForResearch();
 
     const res = await app.inject({
       method: 'POST', url: '/api/store_research',
-      payload: { currentPlayer: 1, category: 'industry', tech_id: 99999 },
+      payload: { currentPlayer: 1, category: 'industry', level: 99999 },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toContain('not found');
+    expect(res.json().message).toContain('does not exist');
   });
 
-  it('selects a tech for a category', async () => {
+  it('selects a level for a category', async () => {
     await seedPlayerForResearch();
 
-    // Tech 1 (Basic Furnaces, industry, level 1, no prereqs) should be available
+    // Level 2 should be the next available (level 1 is auto-researched at galaxy start)
     const res = await app.inject({
       method: 'POST', url: '/api/store_research',
-      payload: { currentPlayer: 1, category: 'industry', tech_id: 1 },
+      payload: { currentPlayer: 1, category: 'industry', level: 2 },
     });
     expect(res.statusCode).toBe(200);
 
-    const techIds = await PlayerResearchAllocationRepo.getCurrentTechIds(1);
-    expect(techIds.industry).toBe(1);
+    const levels = await PlayerResearchAllocationRepo.getCurrentTechLevels(1);
+    expect(levels.industry).toBe(2);
   });
 
-  it('rejects tech with unmet prerequisites', async () => {
+  it('rejects level with unmet prerequisites', async () => {
     await seedPlayerForResearch();
 
-    // Tech 9 (Mass Production, level 2) requires tech 1
+    // Level 3 requires level 2 first
     const res = await app.inject({
       method: 'POST', url: '/api/store_research',
-      payload: { currentPlayer: 1, category: 'industry', tech_id: 9 },
+      payload: { currentPlayer: 1, category: 'industry', level: 3 },
     });
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toContain('Prerequisites');
   });
 
-  it('deselects current tech when tech_id is null', async () => {
+  it('deselects current level when level is null', async () => {
     await seedPlayerForResearch();
-    await PlayerResearchAllocationRepo.setCurrentTech(1, 'industry', 1);
+    await PlayerResearchAllocationRepo.setCurrentTechLevel(1, 'industry', 2);
 
     const res = await app.inject({
       method: 'POST', url: '/api/store_research',
-      payload: { currentPlayer: 1, category: 'industry', tech_id: null },
+      payload: { currentPlayer: 1, category: 'industry', level: null },
     });
     expect(res.statusCode).toBe(200);
 
-    const techIds = await PlayerResearchAllocationRepo.getCurrentTechIds(1);
-    expect(techIds.industry).toBe(null);
+    const levels = await PlayerResearchAllocationRepo.getCurrentTechLevels(1);
+    expect(levels.industry).toBe(0);
   });
 });

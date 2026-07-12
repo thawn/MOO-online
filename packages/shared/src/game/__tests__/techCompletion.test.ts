@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   computeCompletionChance,
   simulateTechCompletion,
-  computeTechEffect,
   accumulateTechProgress,
   processTechCompletion,
+  processCategoryLevelCompletion,
 } from '../techCompletion.js';
 import type { Tech, TechOperation } from '../../types/tech.js';
 
@@ -63,14 +63,12 @@ describe('computeCompletionChance', () => {
 
   it('gives ~98% at cost + 10% (1σ)', () => {
     const chance = computeCompletionChance(110, 100, 0.1);
-    // With k=4/σ and σ=10, at 1σ above center: 1/(1+exp(-4)) ≈ 0.982
     expect(chance).toBeGreaterThanOrEqual(0.97);
     expect(chance).toBeLessThanOrEqual(0.99);
   });
 
   it('gives ~12% at cost - 5% (0.5σ)', () => {
     const chance = computeCompletionChance(95, 100, 0.1);
-    // With k=4/σ and σ=10, at 0.5σ below center: 1/(1+exp(-2)) ≈ 0.119
     expect(chance).toBeGreaterThanOrEqual(0.1);
     expect(chance).toBeLessThanOrEqual(0.15);
   });
@@ -107,40 +105,6 @@ describe('simulateTechCompletion', () => {
   });
 });
 
-describe('computeTechEffect', () => {
-  const makeTech = (op: TechOperation, col?: string, val?: string): Tech => ({
-    id: 1,
-    name: 'Test Tech',
-    description: '',
-    category: 'industry',
-    level: 1,
-    cost: 50,
-    operation: op,
-    target_table: 'players',
-    target_column: col ?? 'detection_range',
-    target_value: val ?? '0.1',
-    effect: 'test effect',
-  });
-
-  it('returns column update for set operation', () => {
-    const result = computeTechEffect(makeTech('set'));
-    expect(result).not.toBeNull();
-    expect(result!['detection_range']).toBe('0.1');
-  });
-
-  it('returns null for append operation', () => {
-    expect(computeTechEffect(makeTech('append'))).toBeNull();
-  });
-
-  it('returns null for multiply operation', () => {
-    expect(computeTechEffect(makeTech('multiply'))).toBeNull();
-  });
-
-  it('returns null for unmask operation', () => {
-    expect(computeTechEffect(makeTech('unmask'))).toBeNull();
-  });
-});
-
 describe('accumulateTechProgress', () => {
   it('adds zero when allocation is 0', () => {
     expect(accumulateTechProgress(10, 5, 0)).toBe(10);
@@ -163,7 +127,7 @@ describe('accumulateTechProgress', () => {
   });
 });
 
-describe('processTechCompletion', () => {
+describe('processTechCompletion (single tech, backward compat)', () => {
   const makeTech = (overrides: Partial<Tech> = {}): Tech => ({
     id: 1,
     name: 'Test Tech',
@@ -183,7 +147,7 @@ describe('processTechCompletion', () => {
     const result = processTechCompletion(makeTech(), 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.progress).toBe(0);
-    expect(result.completedTechName).toBe('Test Tech');
+    expect(result.completedTechNames).toEqual(['Test Tech']);
   });
 
   it('can fail even when progress exceeds cost', () => {
@@ -200,7 +164,7 @@ describe('processTechCompletion', () => {
     const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.progress).toBe(0);
-    expect(result.completedTechName).toBe('Test Tech');
+    expect(result.completedTechNames).toEqual(['Test Tech']);
     expect(result.setUpdates).toEqual({ detection_range: '0.1' });
   });
 
@@ -224,7 +188,7 @@ describe('processTechCompletion', () => {
     const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.setUpdates).toEqual({ max_ship_range: '0.15' });
-    expect(result.appendUpdate).toBeNull();
+    expect(result.appendUpdates).toEqual([]);
   });
 
   it('handles append operation completion correctly', () => {
@@ -235,7 +199,7 @@ describe('processTechCompletion', () => {
     });
     const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
-    expect(result.appendUpdate).toEqual({ column: 'research_points', value: '5' });
+    expect(result.appendUpdates).toEqual([{ column: 'research_points', value: '5' }]);
     expect(result.setUpdates).toBeNull();
   });
 
@@ -255,7 +219,7 @@ describe('processTechCompletion', () => {
     const result = processTechCompletion(makeTech(), 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.setUpdates).toBeNull();
-    expect(result.appendUpdate).toBeNull();
+    expect(result.appendUpdates).toEqual([]);
   });
 
   it('returns completionChance in result on completion', () => {
@@ -269,7 +233,80 @@ describe('processTechCompletion', () => {
     expect(result.completed).toBe(false);
     expect(result.completionChance).toBe(0);
   });
+});
 
+describe('processCategoryLevelCompletion', () => {
+  const makeTech = (id: number, name: string, overrides: Partial<Tech> = {}): Tech => ({
+    id,
+    name,
+    description: '',
+    category: 'industry',
+    level: 1,
+    cost: 50,
+    operation: 'multiply',
+    target_table: 'players',
+    target_column: 'gdp',
+    target_value: '1.2',
+    effect: 'test',
+    ...overrides,
+  });
+
+  it('completes when progress == level cost', () => {
+    const techs = [
+      makeTech(1, 'Tech A', { cost: 50 }),
+      makeTech(2, 'Tech B', { cost: 50 }),
+    ];
+    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.completedTechNames).toEqual(['Tech A', 'Tech B']);
+  });
+
+  it('merges set updates from multiple techs', () => {
+    const techs = [
+      makeTech(1, 'Tech A', { operation: 'set', target_column: 'detection_range', target_value: '0.1' }),
+      makeTech(2, 'Tech B', { operation: 'set', target_column: 'ftl_speed', target_value: '0.05' }),
+    ];
+    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.setUpdates).toEqual({ detection_range: '0.1', ftl_speed: '0.05' });
+  });
+
+  it('collects append updates from multiple techs', () => {
+    const techs = [
+      makeTech(1, 'Tech A', { operation: 'append', target_column: 'colonizable_env', target_value: 'barren' }),
+      makeTech(2, 'Tech B', { operation: 'append', target_column: 'colonizable_env', target_value: 'dead' }),
+    ];
+    const result = processCategoryLevelCompletion(techs, 3, 100, 100, 0, 100, 0.1, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.appendUpdates).toEqual([
+      { column: 'colonizable_env', value: 'barren' },
+      { column: 'colonizable_env', value: 'dead' },
+    ]);
+  });
+
+  it('mixes multiply (no-op), set, and append in same level', () => {
+    const techs = [
+      makeTech(1, 'Tech A', { operation: 'multiply', target_column: 'gdp', target_value: '1.2' }),
+      makeTech(2, 'Tech B', { operation: 'set', target_column: 'ftl_speed', target_value: '0.05' }),
+    ];
+    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.setUpdates).toEqual({ ftl_speed: '0.05' });
+  });
+
+  it('uses level cost for completion probability', () => {
+    const techs = [
+      makeTech(1, 'Tech A', { cost: 60 }),
+      makeTech(2, 'Tech B', { cost: 40 }),
+    ];
+    // level cost = 100, progress at exactly 100 → 50%
+    const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.completionChance).toBe(0.5);
+  });
+});
+
+describe('curve shape', () => {
   it('smaller sigmaFraction produces sharper curve', () => {
     const cWide = computeCompletionChance(95, 100, 0.1);
     const cNarrow = computeCompletionChance(95, 100, 0.05);

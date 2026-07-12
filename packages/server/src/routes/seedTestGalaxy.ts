@@ -19,7 +19,8 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
-import { computeShipHP } from '@mooo/shared';
+import { computeShipHP, TECH_CATEGORIES, CATEGORY_CONFIG } from '@mooo/shared';
+import type { TechCategory } from '@mooo/shared';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 export async function seedTestGalaxyRoute(app: FastifyInstance) {
@@ -87,6 +88,20 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
             await pool.execute(
               `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
               [tech.target_value, pid],
+            );
+          }
+
+          // Apply multiply operation (e.g., waste reduction techs)
+          if (tech.operation === 'multiply' && tech.target_table === 'players' && tech.target_column && tech.target_value) {
+            const factor = parseFloat(tech.target_value);
+            const current = await pool.execute(
+              `SELECT ${tech.target_column} as val FROM players WHERE id = ?`,
+              [pid],
+            );
+            const base = (current[0] as Array<{ val: number }>)?.[0]?.val ?? 1;
+            await pool.execute(
+              `UPDATE players SET ${tech.target_column} = ? WHERE id = ?`,
+              [base * factor, pid],
             );
           }
         }
@@ -287,17 +302,43 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       }
     }
 
-    // Auto-select level-1 tech (no prereqs) for each category so that the
+    // Auto-select level-2 tech (first available) for each category so that the
     // research-no-tech waste warning doesn't fire by default.
+    // Skip categories that had techs granted (to avoid lower levels overwriting
+    // higher-level tech effects like terraform_level).
+    const grantedCategories = new Set<TechCategory>();
+    if (grantTechs) {
+      const allTechs = await TechRepo.getAll();
+      const techMap = new Map(allTechs.map((t) => [t.id, t]));
+      for (const techIds of Object.values(grantTechs)) {
+        if (Array.isArray(techIds)) {
+          for (const tid of techIds) {
+            const t = techMap.get(tid);
+            if (t) grantedCategories.add(t.category);
+          }
+        }
+      }
+    }
+
     for (const player of allPlayers) {
       await PlayerResearchAllocationRepo.ensureExists(player.id);
-      await pool.execute(
-        'UPDATE player_research_allocation SET ' +
-        'current_industry_tech_id = ?, current_research_tech_id = ?, ' +
-        'current_defense_tech_id = ?, current_planetology_tech_id = ?, ' +
-        'current_propulsion_tech_id = ? WHERE player_id = ?',
-        [1, 2, 3, 4, 5, player.id],
+      await PlayerTechsRepo.addTechsForStart(player.id);
+
+      // Only auto-select level 2 for categories NOT touched by grant_techs
+      const cats: TechCategory[] = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
+      const currentLevels: (number | null)[] = cats.map((c) =>
+        grantedCategories.has(c) ? null : 2
       );
+      const setClauses = cats.filter((_, i) => currentLevels[i] !== null).map((c, i) =>
+        `${CATEGORY_CONFIG[c].currentKey} = ?`
+      );
+      const values: (number | null)[] = cats.filter((_, i) => currentLevels[i] !== null).map((_, i) =>
+        currentLevels[i] ?? 0
+      );
+      if (setClauses.length > 0) {
+        values.push(player.id);
+        await pool.execute(`UPDATE player_research_allocation SET ${setClauses.join(', ')} WHERE player_id = ?`, values);
+      }
     }
 
     const data = await buildGameStateResponse(1);

@@ -327,19 +327,29 @@ describe('POST /api/next_turn', () => {
     expect(planet).toHaveProperty('stats');
   });
 
-  it('research progress accumulates when tech is selected and allocation >= 100%', async () => {
+  it('research progress accumulates when level is selected and allocation >= 100%', async () => {
     // Set up: planet produces research
     const [p] = await PlanetsRepo.getAll();
     await PlanetsRepo.updateMany([
       { ...p, shipResources: 0, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 100, focus: 'researchResources' },
     ]);
 
-    // Set up research allocation + select tech 1 (Basic Furnaces, cost=15)
+    // Seed level-1 industry techs as researched
+    const { TechRepo } = await import('../db/repositories/TechRepo.js');
+    const { PlayerTechsRepo: PTP } = await import('../db/repositories/PlayerTechsRepo.js');
+    const techs = await TechRepo.getAll();
+    for (const t of techs) {
+      if (t.category === 'industry' && t.level === 1) {
+        await PTP.addTech(1, t.id);
+      }
+    }
+
+    // Set up research allocation + select level 2 for industry
     await PlayerResearchAllocationRepo.ensureExists(1);
     await PlayerResearchAllocationRepo.updatePct(1, 'industry', 100);
-    await PlayerResearchAllocationRepo.setCurrentTech(1, 'industry', 1);
+    await PlayerResearchAllocationRepo.setCurrentTechLevel(1, 'industry', 2);
 
-    // End one turn — progress should either be accumulated or tech completed
+    // End one turn — progress should either be accumulated or level completed
     const res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
@@ -349,19 +359,17 @@ describe('POST /api/next_turn', () => {
     const body = res.json();
     const research = body.research as Record<string, unknown>;
     const progress = (research as Record<string, unknown>).progress as Record<string, number>;
-    const currentTechsField = (research as Record<string, unknown>).currentTechs as Record<string, unknown>;
-    const researchedIds = (research as Record<string, unknown>).researchedTechIds as number[];
+    const maxLevelsField = (research as Record<string, unknown>).maxLevels as Record<string, number>;
+    const currentLevelsField = (research as Record<string, unknown>).currentLevels as Record<string, number>;
 
-    // Either tech completed (progress reset to 0, tech in researched) or progress accumulated
-    const techCompleted = researchedIds.includes(1);
-    const techActive = currentTechsField.industry !== null;
-    if (!techCompleted && techActive) {
-      // Tech still active — progress should have accumulated
+    // Either level completed (maxLevel advanced, progress reset) or progress accumulated
+    const levelCompleted = maxLevelsField.industry >= 2;
+    if (!levelCompleted) {
+      // Level still in progress — progress should have accumulated
       expect(progress.industry).toBeGreaterThan(0);
-    } else if (techCompleted) {
-      // Tech completed — progress is 0 (reset on completion), researched includes tech
+    } else {
+      // Level completed — progress is 0 (reset on completion)
       expect(progress.industry).toBe(0);
-      expect(currentTechsField.industry).toBeNull();
     }
   });
 });

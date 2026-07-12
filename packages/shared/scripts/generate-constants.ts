@@ -226,7 +226,7 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
   if (techRows) {
     const categorySet = new Set<string>();
     for (const row of techRows) {
-      categorySet.add(unquote(row[3])); // category is column 4 (0-index: 3)
+      categorySet.add(unquote(row[2])); // category is column 3 (0-index: 2, INSERT omits auto-increment id)
     }
     result.techCategories = [...categorySet];
   }
@@ -242,9 +242,9 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
   // ── terraform level -> worst env mapping from tech table ──
   if (techRows) {
     for (const row of techRows) {
-      const targetColumn = unquote(row[8]); // target_column is column index 8
+      const targetColumn = unquote(row[7]); // target_column is column index 7
       if (targetColumn === 'terraform_level') {
-        const level = parseInt(unquote(row[9]), 10); // target_value is column 9
+        const level = parseInt(unquote(row[8]), 10); // target_value is column 8
         // The worst environment that can be terraformed at this level
         // is determined by which colony tech unlocks at this terraform level.
         // For terraforming techs (set operation on terraform_level), the
@@ -261,10 +261,10 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     // Read from terraforming techs (target_column=terraform_level)
     const tfTechs: Array<{ level: number; techId: number; name: string }> = [];
     for (const row of techRows) {
-      const targetColumn = unquote(row[8]);
+      const targetColumn = unquote(row[7]);
       if (targetColumn === 'terraform_level') {
         tfTechs.push({
-          level: parseInt(unquote(row[9]), 10),
+          level: parseInt(unquote(row[8]), 10),
           techId: parseInt(unquote(row[0]), 10),
           name: unquote(row[1]),
         });
@@ -274,9 +274,9 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     // Read colony techs to find which environment each terraform level unlocks
     const colonyTechs: Map<number, string> = new Map();
     for (const row of techRows) {
-      const targetColumn = unquote(row[8]);
+      const targetColumn = unquote(row[7]);
       if (targetColumn === 'colonizable_env') {
-        const env = unquote(row[9]);
+        const env = unquote(row[8]);
         const techId = parseInt(unquote(row[0]), 10);
         colonyTechs.set(techId, env);
       }

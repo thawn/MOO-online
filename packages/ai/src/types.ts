@@ -52,6 +52,7 @@ export interface SetEmpireFocusAction {
 export interface SetResearchAction {
   type: 'setResearch';
   category?: string;
+  /** Tech level to research (or null to deselect). Previously techId, now represents the target level. */
   techId: number | null;
   allocation?: Record<string, number>;
   researchFocus?: string;

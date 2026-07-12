@@ -154,11 +154,11 @@ test.describe('Battle results in next_turn response', () => {
 });
 
 test.describe('FTL Interception', () => {
-  /**
-   * FTL Interception tech is id 62. We need to grant it to the player via seed.
-   * However, the intercept route checks for the tech by name 'FTL Interception'.
-   * We also need prerequisite techs (Remote Redirect=19, Subpropulsion Comms=13).
-   */
+/**
+    * FTL Interception tech is id 51. We need to grant it to the player via seed.
+    * However, the intercept route checks for the tech by name 'FTL Interception'.
+    * We also need prerequisite techs (Remote Redirect=50, Subpropulsion Comms=49).
+    */
   test.beforeEach(async ({ request }) => {
     await seedTestGalaxy(request);
   });
@@ -244,7 +244,7 @@ test.describe('FTL Interception', () => {
   test('intercept with FTL Interception tech resolves combat and returns battle result', async ({ request }) => {
     // Grant FTL Interception tech (62) to P1. The seed endpoint applies tech effects,
     // which sets can_intercept = 1 on the players table.
-    await seedWithTechs(request, [62]);
+    await seedWithTechs(request, [51]);
 
     const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();

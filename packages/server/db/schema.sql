@@ -32,11 +32,11 @@ CREATE TABLE IF NOT EXISTS species (
   ship_detection_range DOUBLE NOT NULL DEFAULT 0.01,
   ftl_speed DOUBLE NOT NULL DEFAULT 0.0125,
   max_ship_range DOUBLE NOT NULL DEFAULT 0.1,
-   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
-   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
-   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
-   credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
-   credits DOUBLE NOT NULL DEFAULT 500
+  colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
+  surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
+  xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
+  credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
+  credits DOUBLE NOT NULL DEFAULT 500
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -93,13 +93,6 @@ CREATE TABLE IF NOT EXISTS tech (
   effect TEXT NOT NULL DEFAULT ''
 );
 
--- ── Tech prerequisites (many-to-many) ──────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS tech_prerequisites (
-  tech_id INT NOT NULL,
-  prerequisite_id INT NOT NULL,
-  PRIMARY KEY (tech_id, prerequisite_id)
-);
-
 -- ── Player tech ownership ─────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS player_techs (
   player_id INT NOT NULL,
@@ -115,11 +108,11 @@ CREATE TABLE IF NOT EXISTS player_research_allocation (
    defense_pct INT NOT NULL DEFAULT 20,
    planetology_pct INT NOT NULL DEFAULT 20,
    propulsion_pct INT NOT NULL DEFAULT 20,
-   current_industry_tech_id INT,
-   current_research_tech_id INT,
-   current_defense_tech_id INT,
-   current_planetology_tech_id INT,
-   current_propulsion_tech_id INT,
+   current_industry_tech_level INT NOT NULL DEFAULT 0,
+   current_research_tech_level INT NOT NULL DEFAULT 0,
+   current_defense_tech_level INT NOT NULL DEFAULT 0,
+   current_planetology_tech_level INT NOT NULL DEFAULT 0,
+   current_propulsion_tech_level INT NOT NULL DEFAULT 0,
    industry_progress DOUBLE NOT NULL DEFAULT 0,
    research_progress DOUBLE NOT NULL DEFAULT 0,
    defense_progress DOUBLE NOT NULL DEFAULT 0,
@@ -136,9 +129,7 @@ CREATE TABLE IF NOT EXISTS game_config (
 );
 
 INSERT IGNORE INTO game_config (config_key, value) VALUES
-  ('galaxy_scale', 100);
-
-INSERT IGNORE INTO game_config (config_key, value) VALUES
+  ('galaxy_scale', 100),
   ('max_stars', 200),
   ('min_players', 2),
   ('max_players', 8),
@@ -482,129 +473,122 @@ INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
    ('Interstellar Troop Transport', 'small', '["ftl_drive","troop_pod"]'),
    ('Scout',           'small',    '["ftl_drive"]'),
   ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]'),
-  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","armor_plating"]'),
-  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","armor_plating","armor_plating"]'),
-  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]'),
-  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]'),
+  ('Frigate',         'medium',   '["ftl_drive","weapon_laser","weapon_laser","armor_plating"]'),
+  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]'),
+  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]'),
+  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating"]'),
   ('Crusader',        'large',    '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]');
 
 -- ── Technology definitions ─────────────────────────────────────────────────────
--- Level 1 (initially available — no prerequisites)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (1,  'Basic Furnaces',       'Improved industry output.',             'industry',    1, 30, 'multiply', 'players', 'industry_per_capita', '1.15', '+15% industry output'),
-  (2,  'Computing',            'Advanced data processing.',             'research',    1, 30, 'multiply', 'players', 'research',           '1.25', '+25% research output'),
-  (3,  'Orbital Defense',      'Basic satellite shield networks.',      'defense',     1, 25, 'multiply', 'players', 'defense_cost',       '0.8',  '-20% defense cost'),
-  (4,  'Basic Biology',        'Fundamental life science.',             'planetology', 1, 30, 'multiply', 'players', 'pop_growth',         '1.15', '+15% population growth'),
-  (5,  'Long Range Sensors',   'Enhanced deep space detection.',        'propulsion',   1, 35, 'multiply', 'players', 'detection_range',     '1.25', '+25% detection range ({{detection}})'),
-  (6,  'GDP Efficiency',       'Optimize economic output per capita.',  'industry',    1, 40, 'multiply', 'players', 'gdp',              '1.1',  '+10% GDP per capita'),
-  (7,  'Waste Reduction',      'Clean production methods.',             'planetology', 1, 35, 'multiply', 'players', 'waste',            '0.75', '-25% waste production');
+-- ── Industry: improves industry output or reduces industry cost ────────────────
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('GDP Efficiency',       'Optimize economic output per capita.',  'industry',    1, 40, 'multiply', 'players', 'gdp',              '1.1',  '+10% GDP per capita'),
+  ('Mass Production',      'Industrial scale manufacturing.',       'industry',    2, 80, 'multiply', 'players', 'industry_cost',     '0.8',  '-20% industry cost'),
+  ('Industrial Automation', 'Automated production lines.',           'industry',    3, 150,'multiply', 'players', 'industry_cost',     '0.75', '-25% industry cost');
 
--- Level 2 (unlocked after level 1 in category)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (9,  'Mass Production',      'Industrial scale manufacturing.',       'industry',    2, 80, 'multiply', 'players', 'industry_cost',     '0.8',  '-20% industry cost'),
-  (10, 'Data Storage',         'Massive data processing arrays.',       'research',    2, 80, 'multiply', 'players', 'research',          '1.2',  '+20% research output'),
-  (11, 'Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost'),
-  (12, 'Terraforming',   'Terraform minimal worlds.',             'planetology', 2, 100,'set',      'players', 'terraform_level',  '1',      'Enable terraforming from minimal+'),
-  (13, 'Subpropulsion Comms',  'Intercept and decode signals.',         'propulsion',   2, 60, 'multiply', 'players', 'ship_detection_range','1.5',  '+50% ship detection range ({{ship_detection}})'),
-  (14, 'Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_id',  '14',   'Unlock missile weapon component');
-
--- Level 3 (deep research)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (15, 'Advanced Furnaces',    'Next generation production.',           'industry',    3, 150,'multiply', 'players', 'industry_per_capita', '1.2',  '+20% industry output'),
-  (16, 'Quantum Computing',    'Breakthrough computational methods.',   'research',    3, 150,'multiply', 'players', 'research',            '1.3',  '+30% research output'),
-  (17, 'Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_id',  '17',   'Unlock plasma weapon component'),
-  (18, 'Terraforming II','Terraform barren worlds.',              'planetology', 3, 180,'set',      'players', 'terraform_level',  '2',      'Enable terraforming from barren+'),
-  (19, 'Remote Redirect',      'Redirect ships across sectors.',        'propulsion',   3, 120,'set',      'players', 'can_redirect_ships',  '1',    'Enable remote ship redirection'),
-  (21, 'Pop Cost Reduction',   'Lower resource needs per capita.',      'planetology', 3, 130,'multiply', 'players', 'additional_pop_cost', '0.75', '-25% population cost'),
-  (22, 'Waste Cleanup',        'Advanced pollution remediation.',       'planetology', 2,  80,'multiply', 'players', 'waste_cost',        '0.7',  '-30% waste cleanup cost'),
-  (42, 'Improved Laboratories',   'Better facilities for scientific research.', 'research', 1,  35, 'multiply', 'players', 'research_per_capita', '1.25', '+25% research per capita'),
-  (43, 'Advanced Laboratories',   'State-of-the-art research facilities.',      'research', 2,  80, 'multiply', 'players', 'research_per_capita', '1.30', '+30% research per capita'),
-  (44, 'Hyper Laboratories',      'Quantum-enhanced research complexes.',       'research', 3, 150, 'multiply', 'players', 'research_per_capita', '1.50', '+50% research per capita');
+-- Factory techs (industry category)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Atomation',       'Increased number of factories per capita.',             'industry',    1, 30, 'set', 'players', 'industry_per_capita', '20', '20 Factories per billion population'),
+  ('Factory Expansion', 'Advanced factory construction techniques.',             'industry',    2, 80, 'set', 'players', 'industry_per_capita', '30', '30 Factories per billion population'),
+  ('Mega Factories',    'Massive industrial complexes.',                         'industry',    3, 150,'set', 'players', 'industry_per_capita', '50', '50 Factories per billion population'); 
 
 -- Credit economy techs (industry category)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (70, 'Credit Economy I',   'Generate credits from GDP for ship upkeep.',  'industry', 1,  40, 'set', 'players', 'credits_per_gdp', '0.3',  '0.3 credits per GDP'),
-  (71, 'Credit Economy II',  'Advanced credit generation.',                  'industry', 2,  80, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP'),
-  (72, 'Credit Economy III', 'Maximum credit generation efficiency.',        'industry', 3, 150, 'set', 'players', 'credits_per_gdp', '0.75', '0.75 credits per GDP');
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Credit Economy I',   'Generate credits from GDP for ship upkeep.',  'industry', 1,  40, 'set', 'players', 'credits_per_gdp', '0.3',  '0.3 credits per GDP'),
+  ('Credit Economy II',  'Advanced credit generation.',                  'industry', 2,  80, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP'),
+  ('Credit Economy III', 'Maximum credit generation efficiency.',        'industry', 3, 150, 'set', 'players', 'credits_per_gdp', '0.75', '0.75 credits per GDP');
 
--- Fuel tank chain (range) — Level 1 through 10
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (23, 'Improved Fuel Tanks',    'Better fuel storage for extended range.',           'propulsion', 1,  45, 'set', 'players', 'max_ship_range', '0.15',  '+50% range ({{range}})'),
-  (24, 'High Flux Fuel Tanks',   'Higher capacity fuel reserves.',                    'propulsion', 2,  60, 'set', 'players', 'max_ship_range', '0.20',  '2x range ({{range}})'),
-  (25, 'Phased Fuel Tanks',      'Armored fuel bladders for deep space.',             'propulsion', 3,  80, 'set', 'players', 'max_ship_range', '0.30',  '3x range ({{range}})'),
-  (26, 'Quantum Fuel Cells',     'Quantum-stabilized energy storage.',                'propulsion', 4, 100, 'set', 'players', 'max_ship_range', '0.40',  '4x range ({{range}})'),
-  (27, 'Warp Drive Fuel',        'Fuel optimized for warp transit.',                  'propulsion', 5, 130, 'set', 'players', 'max_ship_range', '0.5',   '5x range ({{range}})'),
-  (28, 'Hyper Fuel Reactor',     'Self-sustaining fusion fuel reactor.',              'propulsion', 6, 160, 'set', 'players', 'max_ship_range', '0.6',   '6x range ({{range}})'),
-  (29, 'Dark Energy Tanks',      'Harness dark energy for propulsion.',               'propulsion', 7, 200, 'set', 'players', 'max_ship_range', '0.7',   '7x range ({{range}})'),
-  (30, 'Void Drive Capacitors',  'Store vacuum energy for unlimited hops.',           'propulsion', 8, 250, 'set', 'players', 'max_ship_range', '0.80',  '8`x range ({{range}})'),
-  (31, 'Singularity Harness',    'Micro-singularity powered range extension.',        'propulsion', 9, 300, 'set', 'players', 'max_ship_range', '1.00',  '10x range ({{range}})'),
-  (32, 'Infinite Range Engine',  'Transcends spatial limitations within the galaxy.', 'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
+-- ── Research: improves research output or unlocks new techs ──────────────────────
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Computing',            'Advanced data processing.',             'research',    1, 30, 'multiply', 'players', 'research',           '1.25', '+25% research output'),
+  ('Improved Laboratories',   'Better facilities for scientific research.', 'research', 1,  35, 'multiply', 'players', 'research_per_capita', '1.25', '+25% research per capita'),
+  ('Data Storage',         'Massive data processing arrays.',       'research',    2, 80, 'multiply', 'players', 'research',          '1.2',  '+20% research output'),
+  ('Advanced Laboratories',   'State-of-the-art research facilities.',      'research', 2,  80, 'multiply', 'players', 'research_per_capita', '1.30', '+30% research per capita'),
+  ('Quantum Computing',    'Breakthrough computational methods.',   'research',    3, 150,'multiply', 'players', 'research',            '1.3',  '+30% research output'),
+  ('Hyper Laboratories',      'Quantum-enhanced research complexes.',       'research', 3, 150, 'multiply', 'players', 'research_per_capita', '1.50', '+50% research per capita');
 
--- FTL speed chain — Level 2 through 10 (L1 is tech 8)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (8,  'FTL Boost',               'Increased hyperlane velocity.',                'propulsion', 1,  45, 'set', 'players', 'ftl_speed', '0.025', '2x FTL speed ({{speed}}/turn)'),
-  (33, 'Flux Drive',              'Increased Energy flux of FTL drives.',         'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.05',  '4x FTL speed ({{speed}}/turn)'),
-  (34, 'Hyper Drive',             'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.075', '6x FTL speed ({{speed}}/turn)'),
-  (35, 'Quantum Slipstream',      'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.1',   '8x FTL speed ({{speed}}/turn)'),
-  (36, 'Warp Core',               'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.125', '10x FTL speed ({{speed}}/turn)'),
-  (37, 'Phase Drive',             'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.15',  '12x FTL speed ({{speed}}/turn)'),
-  (38, 'Dark Energy Propulsion',  'Dark energy accelerates FTL transit.',         'propulsion', 7, 200, 'set', 'players', 'ftl_speed', '0.2',   '16x FTL speed ({{speed}}/turn)'),
-  (39, 'Void Drive',              'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.4',   '32x FTL speed ({{speed}}/turn)'),
-  (40, 'Singularity Accelerator', 'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.8',   '64x FTL speed ({{speed}}/turn)'),
-  (41, 'Infinite Improbability Drive', 'Near-instantaneous hyperspace travel.',   'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',  'Instant FTL travel ({{speed}}/turn)');
-
--- Colony base techs for uncolonizable environments
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (45, 'Colony: Minimal World',    'Outpost for minimal worlds.',         'planetology', 2, 120, 'append', 'players', 'colonizable_env', 'minimal', 'Unlock minimal colony base + colonize minimal worlds'),
-  (46, 'Colony: Barren World',     'Outpost for barren worlds.',          'planetology', 3, 150, 'append', 'players', 'colonizable_env', 'barren', 'Unlock barren colony base + colonize barren worlds'),
-  (47, 'Colony: Tundra World',     'Outpost for tundra worlds.',          'planetology', 4, 200, 'append', 'players', 'colonizable_env', 'tundra', 'Unlock tundra colony base + colonize tundra worlds'),
-  (48, 'Colony: Dead World',       'Outpost for dead worlds.',            'planetology', 5, 250, 'append', 'players', 'colonizable_env', 'dead', 'Unlock dead colony base + colonize dead worlds'),
-  (49, 'Colony: Inferno World',    'Outpost for inferno worlds.',         'planetology', 6, 300, 'append', 'players', 'colonizable_env', 'inferno', 'Unlock inferno colony base + colonize inferno worlds'),
-  (50, 'Colony: Toxic World',      'Outpost for toxic worlds.',           'planetology', 7, 400, 'append', 'players', 'colonizable_env', 'toxic', 'Unlock toxic colony base + colonize toxic worlds'),
-  (51, 'Colony: Radiated World',   'Outpost for radiated worlds.',        'planetology', 8, 500, 'append', 'players', 'colonizable_env', 'radiated', 'Unlock radiated colony base + colonize radiated worlds');
-
--- Terraforming techs to improve planet environments (depend on respective colony base)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (52, 'Terraforming III',         'Terraform tundra worlds.',            'planetology', 4, 250, 'set', 'players', 'terraform_level', '3', 'Enable terraforming from tundra+'),
-  (53, 'Terraforming IV',          'Terraform dead worlds.',              'planetology', 5, 350, 'set', 'players', 'terraform_level', '4', 'Enable terraforming from dead+'),
-  (54, 'Terraforming V',           'Terraform inferno worlds.',           'planetology', 6, 500, 'set', 'players', 'terraform_level', '5', 'Enable terraforming from inferno+'),
-  (55, 'Terraforming VI',          'Terraform toxic worlds.',             'planetology', 7, 700, 'set', 'players', 'terraform_level', '6', 'Enable terraforming from toxic+'),
-  (56, 'Terraforming VII',         'Terraform radiated worlds.',          'planetology', 8,  1000,'set', 'players', 'terraform_level', '7', 'Enable terraforming from radiated+'),
-  (57, 'Gaia Terraforming',        'Transform planets into full Gaia worlds.', 'planetology', 9, 1500,'set', 'players', 'terraform_level', '8', 'Unlock terraforming terran to gaia');
-
--- Improved colonization techs (planetology, no prerequisites, double capacity each level)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (58, 'Improved Colonization I',  'Enhanced colonization vessel capacity.',  'planetology', 1, 25,  'multiply', 'players', 'colony_multiplier', '2', '2x colonization capacity'),
-  (59, 'Improved Colonization II', 'Enhanced colonization vessel capacity.',  'planetology', 2, 50, 'multiply', 'players', 'colony_multiplier', '2', '4x colonization capacity'),
-  (60, 'Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 3, 100, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
-  (61, 'Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 4, 200, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
-
--- FTL interception tech
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (62, 'FTL Interception', 'Intercept enemy ships during FTL transit.', 'propulsion', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
+-- ── Defense: reduces defense cost or unlocks new ship components ─────────────────
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Orbital Defense',      'Basic satellite shield networks.',      'defense',     1, 25, 'multiply', 'players', 'defense_cost',       '0.8',  '-20% defense cost'),
+  ('Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost'),
+  ('Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_id',  '14',   'Unlock missile weapon component'),
+  ('Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_id',  '17',   'Unlock plasma weapon component');
 
 -- Ground weapons tech (in defense category)
-INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  (63, 'Ground Lasers',         'Basic infantry beam weapons.',            'defense', 1, 30, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
-  (64, 'Assault Rifles',        'Automatic fire infantry weapons.',        'defense', 2, 60, 'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
-  (65, 'Plasma Rifles',         'Energy-powered infantry weapons.',        'defense', 3, 100, 'multiply', 'players', 'troop_attack', '1.33', '+33% ground attack'),
-  (66, 'Powered Armor',         'Infantry exoskeleton armor systems.',     'defense', 4, 200, 'multiply', 'players', 'troop_attack', '1.5', '+50% ground attack'),
-  (67, 'Orbital Strike Support', 'Precision orbital bombardment support.', 'defense', 5, 400, 'multiply', 'players', 'troop_attack', '2.0', '+100% ground attack');
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Ground Lasers',         'Basic infantry beam weapons.',            'defense', 1, 30,  'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
+  ('Assault Rifles',        'Automatic fire infantry weapons.',        'defense', 2, 60,  'multiply', 'players', 'troop_attack', '1.25', '+25% ground attack'),
+  ('Plasma Rifles',         'Energy-powered infantry weapons.',        'defense', 3, 100, 'multiply', 'players', 'troop_attack', '1.33', '+33% ground attack'),
+  ('Powered Armor',         'Infantry exoskeleton armor systems.',     'defense', 4, 200, 'multiply', 'players', 'troop_attack', '1.5',  '+50% ground attack'),
+  ('Orbital Strike Support', 'Precision orbital bombardment support.', 'defense', 5, 400, 'multiply', 'players', 'troop_attack', '2.0',  '+100% ground attack');
 
--- Tech prerequisites (each level-3 tech requires a level-2 in same category; level-2 requires a level-1)
-INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES
-  (9,  1),  (15, 9),
-  (10, 2),  (16, 10),
-  (42, 2),  (43, 42), (44, 43),
-  (11, 3),  (17, 11),
-  (13, 5),  (19, 13),
-  (22, 7),
-  (14, 11),
-  (24, 23), (24, 8), (25, 24), (25, 33), (26, 16), (26, 25), (26, 34), (27, 26), (27, 35), (28, 27), (28, 36), (29, 28), (29, 37), (30, 29), (30, 38), (31, 30), (31, 39), (32, 31), (32, 40), -- fuel tank techs require the previous level as well as the previous FTL speed tech
-  (33, 8), (33, 24),  (34, 33), (34, 25), (35, 34), (35, 26), (36, 35), (36, 27), (37, 36), (37, 28), (38, 37), (38, 29), (39, 38), (39, 30), (40, 39), (40, 31), (41, 40), (41, 32), -- FTL speed techs require the previous level as well as the respective fuel tank level
-  (45, 4),  (46, 45), (47, 46), (48, 47), (49, 48), (50, 49), (51, 50),
-  (12, 4), (18, 46), (18, 12), (52, 47), (52, 18), (53, 48), (53, 52), (54, 49), (54, 53), (55, 50), (55, 54), (56, 51), (56, 55), (57, 56), (57, 56), -- terraforming techs require respective colony base as well as the previous terraforming level
-  (59, 58), (60, 59), (61, 60), (62, 19), (62, 13),
-  (64, 63), (65, 64), (66, 65), (67, 66),
-  (71, 70), (72, 71);
+-- ── Planetology: improves population growth, reduces waste, or unlocks terraforming
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Basic Biology',        'Fundamental life science.',             'planetology', 1, 30, 'multiply', 'players', 'pop_growth',          '1.15', '+15% population growth'),
+  ('Waste Reduction',      'Clean production methods.',             'planetology', 1, 35, 'multiply', 'players', 'waste',               '0.75', '-25% waste production'),
+  ('Waste Cleanup',        'Advanced pollution remediation.',       'planetology', 2,  80,'multiply', 'players', 'waste_cost',          '0.7',  '-30% waste cleanup cost'),
+  ('Pop Cost Reduction',   'Lower resource needs per capita.',      'planetology', 3, 130,'multiply', 'players', 'additional_pop_cost', '0.75', '-25% population cost');
+
+-- Colony base techs for uncolonizable environments
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Colony: Minimal World',    'Outpost for minimal worlds.',         'planetology', 2, 120, 'append', 'players', 'colonizable_env', 'minimal', 'Unlock minimal colony base + colonize minimal worlds'),
+  ('Colony: Barren World',     'Outpost for barren worlds.',          'planetology', 3, 150, 'append', 'players', 'colonizable_env', 'barren', 'Unlock barren colony base + colonize barren worlds'),
+  ('Colony: Tundra World',     'Outpost for tundra worlds.',          'planetology', 4, 200, 'append', 'players', 'colonizable_env', 'tundra', 'Unlock tundra colony base + colonize tundra worlds'),
+  ('Colony: Dead World',       'Outpost for dead worlds.',            'planetology', 5, 250, 'append', 'players', 'colonizable_env', 'dead', 'Unlock dead colony base + colonize dead worlds'),
+  ('Colony: Inferno World',    'Outpost for inferno worlds.',         'planetology', 6, 300, 'append', 'players', 'colonizable_env', 'inferno', 'Unlock inferno colony base + colonize inferno worlds'),
+  ('Colony: Toxic World',      'Outpost for toxic worlds.',           'planetology', 7, 400, 'append', 'players', 'colonizable_env', 'toxic', 'Unlock toxic colony base + colonize toxic worlds'),
+  ('Colony: Radiated World',   'Outpost for radiated worlds.',        'planetology', 8, 500, 'append', 'players', 'colonizable_env', 'radiated', 'Unlock radiated colony base + colonize radiated worlds');
+
+-- Terraforming techs to improve planet environments (depend on respective colony base)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Terraforming',   'Terraform minimal worlds.',             'planetology', 2, 100,'set',      'players', 'terraform_level',  '1',      'Enable terraforming from minimal+'),
+  ('Terraforming II','Terraform barren worlds.',              'planetology', 3, 180,'set',      'players', 'terraform_level',  '2',      'Enable terraforming from barren+'),
+  ('Terraforming III',         'Terraform tundra worlds.',            'planetology', 4, 250, 'set', 'players', 'terraform_level', '3', 'Enable terraforming from tundra+'),
+  ('Terraforming IV',          'Terraform dead worlds.',              'planetology', 5, 350, 'set', 'players', 'terraform_level', '4', 'Enable terraforming from dead+'),
+  ('Terraforming V',           'Terraform inferno worlds.',           'planetology', 6, 500, 'set', 'players', 'terraform_level', '5', 'Enable terraforming from inferno+'),
+  ('Terraforming VI',          'Terraform toxic worlds.',             'planetology', 7, 700, 'set', 'players', 'terraform_level', '6', 'Enable terraforming from toxic+'),
+  ('Terraforming VII',         'Terraform radiated worlds.',          'planetology', 8,  1000,'set', 'players', 'terraform_level', '7', 'Enable terraforming from radiated+'),
+  ('Gaia Terraforming',        'Transform planets into full Gaia worlds.', 'planetology', 9, 1500,'set', 'players', 'terraform_level', '8', 'Unlock terraforming terran to gaia');
+
+-- Improved colonization techs (planetology, no prerequisites, double capacity each level)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Improved Colonization I',  'Enhanced colonization vessel capacity.',  'planetology', 1, 25,  'multiply', 'players', 'colony_multiplier', '2', '2x colonization capacity'),
+  ('Improved Colonization II', 'Enhanced colonization vessel capacity.',  'planetology', 2, 50, 'multiply', 'players', 'colony_multiplier', '2', '4x colonization capacity'),
+  ('Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 3, 100, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
+  ('Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 4, 200, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
+
+-- ── Propulsion: improves ship range or detection, or unlocks new ship components ──
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Long Range Sensors',   'Enhanced deep space detection.',        'propulsion',   1, 35, 'multiply', 'players', 'detection_range',     '1.25', '+25% detection range ({{detection}})'),
+  ('Subpropulsion Comms',  'Intercept and decode signals.',         'propulsion',   2, 60, 'multiply', 'players', 'ship_detection_range','1.5',  '+50% ship detection range ({{ship_detection}})'),
+  ('Remote Redirect',      'Redirect ships across sectors.',        'propulsion',   3, 120,'set',      'players', 'can_redirect_ships',  '1',    'Enable remote ship redirection'),
+  ('FTL Interception', 'Intercept enemy ships during FTL transit.', 'propulsion', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
+
+-- Fuel tank chain (range) — Level 1 through 10
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Improved Fuel Tanks',    'Better fuel storage for extended range.',           'propulsion', 1,  25, 'set', 'players', 'max_ship_range', '0.15',  '+50% range ({{range}})'),
+  ('High Flux Fuel Tanks',   'Higher capacity fuel reserves.',                    'propulsion', 2,  60, 'set', 'players', 'max_ship_range', '0.20',  '2x range ({{range}})'),
+  ('Phased Fuel Tanks',      'Armored fuel bladders for deep space.',             'propulsion', 3,  80, 'set', 'players', 'max_ship_range', '0.30',  '3x range ({{range}})'),
+  ('Quantum Fuel Cells',     'Quantum-stabilized energy storage.',                'propulsion', 4, 100, 'set', 'players', 'max_ship_range', '0.40',  '4x range ({{range}})'),
+  ('Warp Drive Fuel',        'Fuel optimized for warp transit.',                  'propulsion', 5, 130, 'set', 'players', 'max_ship_range', '0.5',   '5x range ({{range}})'),
+  ('Hyper Fuel Reactor',     'Self-sustaining fusion fuel reactor.',              'propulsion', 6, 160, 'set', 'players', 'max_ship_range', '0.6',   '6x range ({{range}})'),
+  ('Dark Energy Tanks',      'Harness dark energy for propulsion.',               'propulsion', 7, 200, 'set', 'players', 'max_ship_range', '0.7',   '7x range ({{range}})'),
+  ('Void Drive Capacitors',  'Store vacuum energy for unlimited hops.',           'propulsion', 8, 250, 'set', 'players', 'max_ship_range', '0.80',  '8x range ({{range}})'),
+  ('Singularity Harness',    'Micro-singularity powered range extension.',        'propulsion', 9, 300, 'set', 'players', 'max_ship_range', '1.00',  '10x range ({{range}})'),
+  ('Infinite Range Engine',  'Transcends spatial limitations within the galaxy.', 'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
+
+-- FTL speed chain — Level 2 through 10 (L1 is tech 8)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('FTL Boost',               'Increased hyperlane velocity.',                'propulsion', 1,  25, 'set', 'players', 'ftl_speed', '0.025', '2x FTL speed ({{speed}}/turn)'),
+  ('Flux Drive',              'Increased Energy flux of FTL drives.',         'propulsion', 2,  60, 'set', 'players', 'ftl_speed', '0.05',  '4x FTL speed ({{speed}}/turn)'),
+  ('Hyper Drive',             'Optimize phase wave synchronization.',         'propulsion', 3,  80, 'set', 'players', 'ftl_speed', '0.075', '6x FTL speed ({{speed}}/turn)'),
+  ('Quantum Slipstream',      'Ride quantum vacuum fluctuations.',            'propulsion', 4, 100, 'set', 'players', 'ftl_speed', '0.1',   '8x FTL speed ({{speed}}/turn)'),
+  ('Warp Core',               'Increase warp core output.',                   'propulsion', 5, 130, 'set', 'players', 'ftl_speed', '0.125', '10x FTL speed ({{speed}}/turn)'),
+  ('Phase Drive',             'Safely push hyper engines past limits.',       'propulsion', 6, 160, 'set', 'players', 'ftl_speed', '0.15',  '12x FTL speed ({{speed}}/turn)'),
+  ('Dark Energy Propulsion',  'Dark energy accelerates FTL transit.',         'propulsion', 7, 200, 'set', 'players', 'ftl_speed', '0.2',   '16x FTL speed ({{speed}}/turn)'),
+  ('Void Drive',              'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.4',   '32x FTL speed ({{speed}}/turn)'),
+  ('Singularity Accelerator', 'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.8',   '64x FTL speed ({{speed}}/turn)'),
+  ('Infinite Improbability Drive', 'Near-instantaneous hyperspace travel.',   'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',  'Instant FTL travel ({{speed}}/turn)');
+
+
 

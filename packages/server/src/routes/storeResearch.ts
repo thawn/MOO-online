@@ -8,7 +8,7 @@ export async function storeResearchRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, category, tech_id, allocation, research_focus, locked_categories } = request.body;
+    const { currentPlayer, category, level, allocation, research_focus, locked_categories } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
@@ -19,7 +19,7 @@ export async function storeResearchRoute(app: FastifyInstance) {
       researchFocus: research_focus,
       lockedCategories: locked_categories,
       category,
-      techId: tech_id,
+      level,
     });
     if (!result.ok) return reply.status(result.status).send({ message: result.message });
 

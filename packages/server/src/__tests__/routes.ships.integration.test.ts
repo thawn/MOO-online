@@ -1494,15 +1494,14 @@ describe('next_turn colony pod population deduction', () => {
   });
 
   it('applies colony_multiplier to population deduction', async () => {
-    // Grant Improved Colonization II (tech 59) which doubles colony capacity twice = 4x
-    // Need to insert tech 58 and 59 into player_techs
-    await currentPool.execute('INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [58, 'Improved Colonization I', 'Enhanced colonization vessel capacity.', 'planetology', 1, 50, 'multiply', 'players', 'colony_multiplier', '2', '2x']);
-    await currentPool.execute('INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [59, 'Improved Colonization II', 'Enhanced colonization vessel capacity.', 'planetology', 2, 100, 'multiply', 'players', 'colony_multiplier', '2', '4x']);
-    await currentPool.execute('INSERT IGNORE INTO tech_prerequisites (tech_id, prerequisite_id) VALUES (?, ?)', [59, 58]);
-    await currentPool.execute('INSERT OR IGNORE INTO player_techs (player_id, tech_id) VALUES (1, 58)');
-    await currentPool.execute('INSERT OR IGNORE INTO player_techs (player_id, tech_id) VALUES (1, 59)');
+    // Grant Improved Colonization I and II (already in schema) which double colony capacity = 4x
+    const { TechRepo } = await import('../db/repositories/TechRepo.js');
+    const { PlayerTechsRepo: PTP } = await import('../db/repositories/PlayerTechsRepo.js');
+    const allTechs = await TechRepo.getAll();
+    const colonyTechIds = allTechs.filter(t => t.category === 'planetology' && t.target_column === 'colony_multiplier').map(t => t.id);
+    for (const tid of colonyTechIds) {
+      await PTP.addTech(1, tid);
+    }
 
     const design = await ShipDesignsRepo.create('Test Colony Pod Mult', 'tiny', ['colony_pod'], 1);
     await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
@@ -1513,20 +1512,24 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.length).toBeGreaterThan(0);
 
-    // Pop deduction should be 0.1 * 4 = 0.4, distributed proportionally
+    // Pop deduction should be 0.1 * 16 = 1.6 (4 techs each doubling), distributed proportionally
     const afterEarth = await PlanetsRepo.getById(planet1Id);
     const afterMars = await PlanetsRepo.getById(planet2Id);
     const pop1 = calculatePopulationGrowth(5, 0.07, 9.6);
     const pop2 = calculatePopulationGrowth(2, 0.07, 4);
     const totalDeduction = (pop1 - (afterEarth?.population ?? 0)) + (pop2 - (afterMars?.population ?? 0));
-    expect(totalDeduction).toBeCloseTo(0.4, 3);
+    expect(totalDeduction).toBeCloseTo(1.6, 3);
   });
 
   it('applies colony_multiplier to colony_base population deduction', async () => {
-    // Grant Improved Colonization I (tech 58) which doubles colony capacity = 2x
-    await currentPool.execute('INSERT IGNORE INTO tech (id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [58, 'Improved Colonization I', 'Enhanced colonization vessel capacity.', 'planetology', 1, 50, 'multiply', 'players', 'colony_multiplier', '2', '2x']);
-    await currentPool.execute('INSERT OR IGNORE INTO player_techs (player_id, tech_id) VALUES (1, 58)');
+    // Grant Improved Colonization I (already in schema) which doubles colony capacity = 4x (all 4 levels)
+    const { TechRepo } = await import('../db/repositories/TechRepo.js');
+    const { PlayerTechsRepo: PTP } = await import('../db/repositories/PlayerTechsRepo.js');
+    const allTechs = await TechRepo.getAll();
+    const colonyTechIds = allTechs.filter(t => t.category === 'planetology' && t.target_column === 'colony_multiplier').map(t => t.id);
+    for (const tid of colonyTechIds) {
+      await PTP.addTech(1, tid);
+    }
 
     // Build a Colony Base design (tiny hull + colony_pod = 80 PP, completes in 1 turn at 140+ PP/turn)
     await PlanetsRepo.updateColumn(planet1Id, 'population', 10);
@@ -1542,14 +1545,14 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.some((s) => s.design_id === design.id)).toBe(true);
 
-    // colony_pod pop = 0.1 * 2 (colony_multiplier) = 0.2, distributed proportionally
+    // colony_pod pop = 0.1 * 16 (colony_multiplier, 4 techs doubling) = 1.6, distributed proportionally
     const afterEarth = await PlanetsRepo.getById(planet1Id);
     const afterMars = await PlanetsRepo.getById(planet2Id);
     // Earth before deduction ≈ 10.7 (pop grew), Mars ≈ 2.14
     const pop1 = 10 + 10 * 0.07;
     const pop2 = 2 + 2 * 0.07;
     const totalDeduction = (pop1 - (afterEarth?.population ?? 0)) + (pop2 - (afterMars?.population ?? 0));
-    expect(totalDeduction).toBeCloseTo(0.2, 3);
+    expect(totalDeduction).toBeCloseTo(1.6, 3);
   });
 });
 

@@ -695,9 +695,9 @@ test.describe('UI: Transit fleet grouping', () => {
   });
 
   test('transit fleet header shows Redirect button when redirect tech is available', async ({ page, request }) => {
-    // Seed with redirect tech (tech id 19 = Remote Redirect)
+    // Seed with redirect tech (tech id 50 = Remote Redirect)
     await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
-      data: { grant_techs: { '1': [19] } },
+      data: { grant_techs: { '1': [50] } },
     });
 
     const gs = await getGameState(request, 1);

@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../connection.js';
-import type { PlayerResearchAllocation as ResearchAlloc, PlayerResearchProgress, TechCategory } from '@mooo/shared';
+import type { PlayerResearchAllocation as ResearchAlloc, PlayerResearchProgress, PlayerCurrentTechLevels, TechCategory } from '@mooo/shared';
 import { TECH_CATEGORIES, CATEGORY_CONFIG } from '@mooo/shared';
 
 interface ResearchAllocRow {
@@ -10,11 +10,11 @@ interface ResearchAllocRow {
   defense_pct: number;
   planetology_pct: number;
   propulsion_pct: number;
-  current_industry_tech_id: number | null;
-  current_research_tech_id: number | null;
-  current_defense_tech_id: number | null;
-  current_planetology_tech_id: number | null;
-  current_propulsion_tech_id: number | null;
+  current_industry_tech_level: number;
+  current_research_tech_level: number;
+  current_defense_tech_level: number;
+  current_planetology_tech_level: number;
+  current_propulsion_tech_level: number;
   industry_progress: number;
   research_progress: number;
   defense_progress: number;
@@ -85,31 +85,33 @@ export const PlayerResearchAllocationRepo = {
     );
   },
 
-  async setCurrentTech(playerId: number, category: TechCategory, techId: number | null): Promise<void> {
+  /** Set the target research level for a category. 0 = deselect. */
+  async setCurrentTechLevel(playerId: number, category: TechCategory, level: number): Promise<void> {
     const cfg = CATEGORY_CONFIG[category];
     if (!cfg) throw new Error(`Unknown research category: ${category}`);
     await pool.execute(
       `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
-      [techId, playerId],
+      [level, playerId],
     );
   },
 
-  async getCurrentTechIds(playerId: number): Promise<Record<string, number | null>> {
+  async getCurrentTechLevels(playerId: number): Promise<PlayerCurrentTechLevels> {
     await PlayerResearchAllocationRepo.ensureExists(playerId);
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT * FROM player_research_allocation WHERE player_id = ?',
       [playerId],
     );
     if (!rows[0]) {
-      return { industry: null, research: null, defense: null, planetology: null, propulsion: null };
+      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
     }
     const row = rows[0] as unknown as ResearchAllocRow;
-    const result: Record<string, number | null> = {};
-    for (const cat of TECH_CATEGORIES) {
-      const cfg = CATEGORY_CONFIG[cat];
-      result[cat] = row[cfg.currentKey] as number | null;
-    }
-    return result;
+    return {
+      industry: row.current_industry_tech_level,
+      research: row.current_research_tech_level,
+      defense: row.current_defense_tech_level,
+      planetology: row.current_planetology_tech_level,
+      propulsion: row.current_propulsion_tech_level,
+    };
   },
 
   async updateProgress(playerId: number, category: TechCategory, value: number): Promise<void> {

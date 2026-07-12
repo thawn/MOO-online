@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
-  arePrerequisitesMet,
+  isLevelUnlocked,
+  isLevelAvailable,
   computeVisibleTechIds,
   computeTechBonuses,
   applyTechBonuses,
   validateAllocation,
   getAllocationPctKey,
+  getCategoryLevelCost,
+  getMaxLevelForCategory,
 } from '../research.js';
 import {
   applyResearchAllocationChange,
@@ -14,7 +17,7 @@ import {
   serializeLockedCategories,
   ensureAllocationSum,
 } from '../sliders.js';
-import type { Tech, PlayerResearchAllocation } from '../../types/tech.js';
+import type { Tech, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { Player } from '../../types/player.js';
 
 function makeTech(overrides: Partial<Tech>): Tech {
@@ -34,6 +37,10 @@ function makeTech(overrides: Partial<Tech>): Tech {
   };
 }
 
+function makeMaxLevels(overrides: Partial<PlayerMaxTechLevels>): PlayerMaxTechLevels {
+  return { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1, ...overrides };
+}
+
 const basePlayer: Player = {
   id: 1, name: 'P1', color: '#fff', species: 'Human', homeworld_name: 'Earth',
   optimal_env: 'terran', gdp: 1, research: 1, research_per_capita: 1, research_chance: 0.1, industry_per_capita: 10,
@@ -46,17 +53,60 @@ const basePlayer: Player = {
   credits: 0, credits_per_gdp: 0.2,
 };
 
-describe('arePrerequisitesMet', () => {
-  it('returns true when no prerequisites', () => {
-    expect(arePrerequisitesMet(1, [], {})).toBe(true);
+describe('isLevelUnlocked', () => {
+  it('level 1 is always unlocked', () => {
+    expect(isLevelUnlocked('industry', 1, 0)).toBe(true);
+    expect(isLevelUnlocked('industry', 1, 1)).toBe(true);
   });
 
-  it('returns true when all prereqs researched', () => {
-    expect(arePrerequisitesMet(5, [2, 3], { 5: [2, 3] })).toBe(true);
+  it('level is unlocked if max equals or exceeds it', () => {
+    expect(isLevelUnlocked('industry', 2, 2)).toBe(true);
+    expect(isLevelUnlocked('industry', 2, 3)).toBe(true);
   });
 
-  it('returns false when one prereq missing', () => {
-    expect(arePrerequisitesMet(5, [2], { 5: [2, 3] })).toBe(false);
+  it('level is not unlocked if max is less', () => {
+    expect(isLevelUnlocked('industry', 3, 1)).toBe(false);
+  });
+});
+
+describe('isLevelAvailable', () => {
+  it('next level after max is available', () => {
+    expect(isLevelAvailable('industry', 2, 1)).toBe(true);
+    expect(isLevelAvailable('industry', 1, 0)).toBe(true);
+  });
+
+  it('same as max is not available', () => {
+    expect(isLevelAvailable('industry', 2, 2)).toBe(false);
+  });
+
+  it('ahead of next is not available', () => {
+    expect(isLevelAvailable('industry', 4, 2)).toBe(false);
+  });
+});
+
+describe('getCategoryLevelCost', () => {
+  it('sums costs of all techs at a category level', () => {
+    const techs = [
+      makeTech({ id: 1, category: 'industry', level: 1, cost: 10 }),
+      makeTech({ id: 2, category: 'industry', level: 1, cost: 20 }),
+      makeTech({ id: 3, category: 'industry', level: 2, cost: 30 }),
+    ];
+    expect(getCategoryLevelCost(techs, 'industry', 1)).toBe(30);
+    expect(getCategoryLevelCost(techs, 'industry', 2)).toBe(30);
+    expect(getCategoryLevelCost(techs, 'research', 1)).toBe(0);
+  });
+});
+
+describe('getMaxLevelForCategory', () => {
+  it('returns max level for a category', () => {
+    const techs = [
+      makeTech({ id: 1, category: 'industry', level: 1 }),
+      makeTech({ id: 2, category: 'industry', level: 3 }),
+      makeTech({ id: 3, category: 'research', level: 2 }),
+    ];
+    expect(getMaxLevelForCategory(techs, 'industry')).toBe(3);
+    expect(getMaxLevelForCategory(techs, 'research')).toBe(2);
+    expect(getMaxLevelForCategory(techs, 'defense')).toBe(0);
   });
 });
 
@@ -95,11 +145,11 @@ describe('computeTechBonuses', () => {
 
   it('computes colony_multiplier from Improved Colonization chain', () => {
     const techs = [
-      makeTech({ id: 58, target_column: 'colony_multiplier', target_value: '2' }), // I
-      makeTech({ id: 59, target_column: 'colony_multiplier', target_value: '2' }), // II
+      makeTech({ id: 58, target_column: 'colony_multiplier', target_value: '2' }),
+      makeTech({ id: 59, target_column: 'colony_multiplier', target_value: '2' }),
     ];
     const bonuses = computeTechBonuses(techs);
-    expect(bonuses.colony_multiplier).toBeCloseTo(4); // 2 * 2
+    expect(bonuses.colony_multiplier).toBeCloseTo(4);
   });
 
   it('computes full 16x colony_multiplier from all four levels', () => {
@@ -118,58 +168,58 @@ describe('applyTechBonuses', () => {
   it('applies bonuses to player stats', () => {
     const bonuses = { industry_per_capita: 1.15 };
     const effective = applyTechBonuses(basePlayer, bonuses);
-    expect(effective.industry_per_capita).toBeCloseTo(11.5); // 10 * 1.15
+    expect(effective.industry_per_capita).toBeCloseTo(11.5);
   });
 
   it('applies multiple bonuses', () => {
     const bonuses = { research: 1.5, detection_range: 1.25 };
     const effective = applyTechBonuses(basePlayer, bonuses);
-    expect(effective.research).toBeCloseTo(1.5); // 1 * 1.5
-    expect(effective.detection_range).toBeCloseTo(0.0625); // 0.05 * 1.25
+    expect(effective.research).toBeCloseTo(1.5);
+    expect(effective.detection_range).toBeCloseTo(0.0625);
   });
 });
 
 describe('computeVisibleTechIds', () => {
-  it('shows level-1 techs with no prereqs', () => {
+  it('shows level-1 techs when all categories at level 1', () => {
     const techs = [
-      makeTech({ id: 1, level: 1 }),
+      makeTech({ id: 1, category: 'industry', level: 1 }),
       makeTech({ id: 2, category: 'research', level: 1 }),
+      makeTech({ id: 3, category: 'defense', level: 1 }),
     ];
-    const visible = computeVisibleTechIds(techs, {}, []);
+    const visible = computeVisibleTechIds(techs, makeMaxLevels({}));
     expect(visible.has(1)).toBe(true);
     expect(visible.has(2)).toBe(true);
+    expect(visible.has(3)).toBe(true);
   });
 
-  it('shows researched tech and 2 levels ahead', () => {
+  it('shows researched level and +2 ahead', () => {
     const techs = [
-      makeTech({ id: 1, level: 1 }),
+      makeTech({ id: 1, category: 'industry', level: 1 }),
       makeTech({ id: 2, category: 'industry', level: 2 }),
       makeTech({ id: 3, category: 'industry', level: 3 }),
-      makeTech({ id: 4, category: 'defense', level: 1 }),
+      makeTech({ id: 4, category: 'industry', level: 4 }),
+      makeTech({ id: 5, category: 'defense', level: 1 }),
     ];
-    const prereqs = { 2: [1], 3: [2] };
-    // Player has researched tech 1
-    const visible = computeVisibleTechIds(techs, prereqs, [1]);
-    expect(visible.has(1)).toBe(true); // researched
-    expect(visible.has(2)).toBe(true); // 1 level ahead
-    expect(visible.has(3)).toBe(true); // 2 levels ahead
+    const maxLevels = makeMaxLevels({ industry: 2 });
+    const visible = computeVisibleTechIds(techs, maxLevels);
+    expect(visible.has(1)).toBe(true); // researched level 1
+    expect(visible.has(2)).toBe(true); // researched level 2
+    expect(visible.has(3)).toBe(true); // +1 ahead
+    expect(visible.has(4)).toBe(true); // +2 ahead
+    expect(visible.has(5)).toBe(true); // defense at level 1, maxlevel is 1, so visible
   });
 
-  it('does not show techs in unrelated branches', () => {
+  it('does not show techs for unrelated categories beyond +2', () => {
     const techs = [
-      makeTech({ id: 1, level: 1 }),
-      makeTech({ id: 2, category: 'industry', level: 2 }),
+      makeTech({ id: 1, category: 'industry', level: 1 }),
+      makeTech({ id: 2, category: 'industry', level: 5 }),
       makeTech({ id: 4, category: 'defense', level: 1 }),
-      makeTech({ id: 5, category: 'defense', level: 2 }),
+      makeTech({ id: 5, category: 'defense', level: 4 }),
     ];
-    const prereqs = { 2: [1], 5: [4] };
-    const visible = computeVisibleTechIds(techs, prereqs, [1]);
+    const maxLevels = makeMaxLevels({ industry: 2, defense: 1 });
+    const visible = computeVisibleTechIds(techs, maxLevels);
     expect(visible.has(1)).toBe(true);
-    expect(visible.has(2)).toBe(true);
-    expect(visible.has(4)).toBe(true); // level-1, no prereqs, always visible
-    // Tech 5 is NOT visible because its prereq (tech 4) is not researched,
-    // so BFS from researched set doesn't reach it.
-    expect(visible.has(5)).toBe(false);
+    expect(visible.has(2)).toBe(false); // defense level 4, max is 1, 4 > 1+2
   });
 });
 
@@ -188,7 +238,7 @@ describe('validateAllocation', () => {
 });
 
 describe('applyResearchAllocationChange', () => {
-  const baseAlloc: PlayerResearchAllocation = {
+  const baseAlloc: import('../../types/tech.js').PlayerResearchAllocation = {
     industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0,
     focus: 'industry', lockedCategories: '',
   };
@@ -221,7 +271,7 @@ describe('applyResearchAllocationChange', () => {
   });
 
   it('distributes delta equally among unlocked others when focus slider is moved', () => {
-    const alloc: PlayerResearchAllocation = {
+    const alloc: import('../../types/tech.js').PlayerResearchAllocation = {
       industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20,
       focus: 'industry', lockedCategories: '',
     };
@@ -233,7 +283,6 @@ describe('applyResearchAllocationChange', () => {
       new Set(),
     );
     expect(result.industry).toBe(80);
-    // delta = -60 / 4 others = -15 each → 20-15 = 5
     expect(result.research).toBeCloseTo(5);
     expect(result.defense).toBeCloseTo(5);
     expect(result.planetology).toBeCloseTo(5);
@@ -241,7 +290,7 @@ describe('applyResearchAllocationChange', () => {
   });
 
   it('respects locked categories', () => {
-    const alloc: PlayerResearchAllocation = {
+    const alloc: import('../../types/tech.js').PlayerResearchAllocation = {
       industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20,
       focus: 'industry', lockedCategories: '',
     };
@@ -252,10 +301,8 @@ describe('applyResearchAllocationChange', () => {
       'industry',
       new Set(['defense']),
     );
-    // With 5 categories: focus=industry goes to 80, delta=-60, locked=defense(20),
-    // 3 others absorb delta equally: each decreases by 60/3=20, so all go to 0
     expect(result.industry).toBeCloseTo(80);
-    expect(result.defense).toBe(20); // locked, unchanged
+    expect(result.defense).toBe(20);
     expect(result.research).toBeCloseTo(0);
     expect(result.planetology).toBeCloseTo(0);
     expect(result.propulsion).toBeCloseTo(0);
@@ -276,7 +323,7 @@ describe('applyResearchAllocationChange', () => {
 
 describe('transferResearchFocus', () => {
   it('transfers old focus value to new focus', () => {
-    const alloc: PlayerResearchAllocation = {
+    const alloc: import('../../types/tech.js').PlayerResearchAllocation = {
       industry: 50, research: 20, defense: 10, planetology: 10, propulsion: 10,
       focus: 'industry', lockedCategories: '',
     };
@@ -290,7 +337,7 @@ describe('transferResearchFocus', () => {
   });
 
   it('is a no-op when old and new focus are the same', () => {
-    const alloc: PlayerResearchAllocation = {
+    const alloc: import('../../types/tech.js').PlayerResearchAllocation = {
       industry: 50, research: 20, defense: 10, planetology: 10, propulsion: 10,
       focus: 'industry', lockedCategories: '',
     };

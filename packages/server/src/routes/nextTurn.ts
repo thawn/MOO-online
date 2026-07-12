@@ -30,9 +30,10 @@ import {
   computeVisibleShips,
   canDetectStar,
   computeVisibleTechIds,
+  getCategoryLevelCost,
   TECH_CATEGORIES,
   CATEGORY_CONFIG,
-  processTechCompletion,
+  processCategoryLevelCompletion,
   applyShipRepairs,
   computeTotalCreditGeneration,
   computeTotalUpkeep,
@@ -238,17 +239,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
       const opponents = await PlayersRepo.getOpponents(aiPlayer.id);
 
-      const [aiDesigns, aiResearch, aiHullSizes, aiComponents, aiVisibleTechs, aiCurrentTechIds, aiProgress] = await Promise.all([
+      const [aiDesigns, aiResearchIds, aiHullSizes, aiComponents, aiCurrentLevels, aiProgress] = await Promise.all([
         ShipDesignsRepo.getForPlayer(aiPlayer.id),
         PlayerTechsRepo.getPlayerTechs(aiPlayer.id),
         GameConfigRepo.getHullSizes(),
         GameConfigRepo.getShipComponents(),
-        TechRepo.getAll(),
-        PlayerResearchAllocationRepo.getCurrentTechIds(aiPlayer.id),
+        PlayerResearchAllocationRepo.getCurrentTechLevels(aiPlayer.id),
         PlayerResearchAllocationRepo.getPlayerProgress(aiPlayer.id),
       ]);
       const aiAllocation = await PlayerResearchAllocationRepo.getPlayerAllocation(aiPlayer.id);
-      const aiPlayerTechs = playerTechIds.get(aiPlayer.id) ?? aiResearch;
+      const aiPlayerTechs = playerTechIds.get(aiPlayer.id) ?? aiResearchIds;
       const aiTechBonuses = playerTechBonuses.get(aiPlayer.id) ?? computeTechBonuses(allTechs.filter((t) => aiPlayerTechs.includes(t.id)));
       let aiResearchPerTurn = 0;
       for (const p of aiPlanets) {
@@ -256,20 +256,28 @@ export async function nextTurnRoute(app: FastifyInstance) {
         aiResearchPerTurn += calculateResearchOutput(p, aiPlayer, planetSpecials, aiTechBonuses);
       }
 
-      const prereqMap = await TechRepo.getPrerequisites();
-      const visibleIds = computeVisibleTechIds(allTechs, prereqMap, aiPlayerTechs);
-      const visibleTechList = allTechs
-        .filter((t) => visibleIds.has(t.id))
-        .map((t) => ({ ...t, prerequisiteIds: prereqMap[t.id] || [] }));
+      // Build max levels per category from researched techs
+      const aiMaxLevels = { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
+      for (const techId of aiPlayerTechs) {
+        const t = allTechs.find((x) => x.id === techId);
+        if (t) {
+          aiMaxLevels[t.category] = Math.max(aiMaxLevels[t.category], t.level);
+        }
+      }
 
-      const techMap = new Map(allTechs.map((t) => [t.id, t]));
-      const currentTechsObj = {
-        industry: aiCurrentTechIds.industry ? techMap.get(aiCurrentTechIds.industry) ?? null : null,
-        research: aiCurrentTechIds.research ? techMap.get(aiCurrentTechIds.research) ?? null : null,
-        defense: aiCurrentTechIds.defense ? techMap.get(aiCurrentTechIds.defense) ?? null : null,
-        planetology: aiCurrentTechIds.planetology ? techMap.get(aiCurrentTechIds.planetology) ?? null : null,
-        propulsion: aiCurrentTechIds.propulsion ? techMap.get(aiCurrentTechIds.propulsion) ?? null : null,
-      };
+      const visibleIds = computeVisibleTechIds(allTechs, aiMaxLevels);
+      const visibleTechList = allTechs.filter((t) => visibleIds.has(t.id));
+
+      // Build category techs grouped by level
+      const aiCategoryTechs: Record<string, Array<{ level: number; cost: number; techs: typeof allTechs }>> = {};
+      for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
+        const catTechs = visibleTechList.filter((t) => t.category === cat);
+        const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
+        aiCategoryTechs[cat] = levels.map((lvl) => {
+          const lvlTechs = catTechs.filter((t) => t.level === lvl);
+          return { level: lvl, cost: lvlTechs.reduce((s, t) => s + t.cost, 0), techs: lvlTechs };
+        });
+      }
 
       const aiBuildQueues: AiGameState['shipBuildQueues'] = {};
       const aiOwnedStarIds = [...new Set(aiPlanets.map((p) => p.star_id))];
@@ -320,9 +328,11 @@ export async function nextTurnRoute(app: FastifyInstance) {
           researchPerTurn: aiResearchPerTurn,
           allocation: aiAllocation,
           progress: aiProgress,
-          currentTechs: currentTechsObj,
+          currentLevels: aiCurrentLevels,
+          maxLevels: aiMaxLevels,
           researchedTechIds: aiPlayerTechs,
           visibleTechs: visibleTechList,
+          categoryTechs: aiCategoryTechs,
           completedTechs: [],
         },
         shipDesigns: aiDesigns,
@@ -361,7 +371,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       );
       await PlanetsRepo.updateMany(updatedPlanets);
 
-        // Persist research points & process tech completion (non-deterministic)
+// Persist research points & process tech level completion (non-deterministic)
         if (production.research > 0) {
           const researchBonus = techBonuses['research'] ?? 1;
           const effectiveResearch = production.research * researchBonus;
@@ -372,26 +382,29 @@ export async function nextTurnRoute(app: FastifyInstance) {
           );
 
           await PlayerResearchAllocationRepo.ensureExists(player.id);
-          const currentTechIds = await PlayerResearchAllocationRepo.getCurrentTechIds(player.id);
+          const currentLevels = await PlayerResearchAllocationRepo.getCurrentTechLevels(player.id);
           const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
           const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
           const completedTechs: CompletedTechInfo[] = [];
           const cats = TECH_CATEGORIES as TechCategory[];
 
           for (const cat of cats) {
-            const techId = currentTechIds[cat];
-            if (!techId) continue;
+            const targetLevel = currentLevels[cat];
+            if (!targetLevel) continue;
 
-            const tech = await TechRepo.getById(techId);
-            if (!tech) continue;
+            const levelTechs = await TechRepo.getByCategoryAndLevel(cat, targetLevel);
+            if (levelTechs.length === 0) continue;
 
+            const levelCost = levelTechs.reduce((s, t) => s + t.cost, 0);
             const catPct = allocation[cat];
             const sigmaFraction = player.research_chance ?? 0.1;
-            const result = processTechCompletion(tech, progress[cat], effectiveResearch, catPct, sigmaFraction);
+            const result = processCategoryLevelCompletion(levelTechs, targetLevel, levelCost, progress[cat], effectiveResearch, catPct, sigmaFraction);
 
             if (result.completed) {
               completedTechs.push({
-                name: result.completedTechName!,
+                names: result.completedTechNames,
+                level: targetLevel,
+                category: cat,
                 lucky: result.completionChance < 0.05,
               });
 
@@ -404,20 +417,30 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 }
               }
 
-              if (result.appendUpdate) {
+              for (const append of result.appendUpdates) {
                 await pool.execute(
-                  `UPDATE players SET ${result.appendUpdate.column} = JSON_ARRAY_APPEND(${result.appendUpdate.column}, '$', ?) WHERE id = ?`,
-                  [result.appendUpdate.value, player.id],
+                  `UPDATE players SET ${append.column} = JSON_ARRAY_APPEND(${append.column}, '$', ?) WHERE id = ?`,
+                  [append.value, player.id],
                 );
               }
 
-              await PlayerTechsRepo.addTech(player.id, techId);
+              await PlayerTechsRepo.addTechsForLevel(player.id, levelTechs);
 
               const cfg = CATEGORY_CONFIG[cat];
               await pool.execute(
-                `UPDATE player_research_allocation SET ${cfg.currentKey} = NULL WHERE player_id = ?`,
+                `UPDATE player_research_allocation SET ${cfg.currentKey} = 0 WHERE player_id = ?`,
                 [player.id],
               );
+
+              // Auto-select next level if available
+              const maxAvailable = await TechRepo.getMaxLevelsByCategory();
+              const catMax = maxAvailable[cat] ?? 0;
+              if (targetLevel < catMax) {
+                await pool.execute(
+                  `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
+                  [targetLevel + 1, player.id],
+                );
+              }
             }
 
             await PlayerResearchAllocationRepo.updateProgress(player.id, cat, result.progress);
@@ -426,7 +449,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
           if (player.id === currentPlayer) {
             playerCompletedTechs = completedTechs;
           }
-       }
+        }
     }
 
     // ── 1b. Credits: generation, upkeep, auto-generators ──────────────────────

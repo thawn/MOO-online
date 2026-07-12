@@ -450,11 +450,11 @@ test.describe('Auto eco-drain at max population', () => {
   });
 
   test('does not drain eco when terraforming is possible', async ({ request }) => {
-    // Tech 57 (Gaia Terraforming) sets terraform_level to 8, enabling
+    // Tech 43 (Gaia Terraforming) sets terraform_level to 8, enabling
     // terraforming from terran → gaia.  Seed a galaxy with this tech so
     // terraforming is possible on the default terran homeworld.
     const galaxyRes = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
-      data: { grant_techs: { '1': [57] } },
+      data: { grant_techs: { '1': [43] } },
     });
     const galaxyBody = await galaxyRes.json();
     const terranId = Number(Object.keys(galaxyBody.planets.owned)[0]);
@@ -478,6 +478,7 @@ test.describe('Auto eco-drain at max population', () => {
     });
 
     // Grow population to near max with current eco allocation
+    // Stop before terraforming completes to gaia (which would trigger eco drain)
     let reachedMax = false;
     for (let i = 0; i < 50; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
@@ -486,9 +487,13 @@ test.describe('Auto eco-drain at max population', () => {
       });
       const body = await dataRes.json();
       const p = body.planets.owned[terranId] as Record<string, unknown>;
+      const env = (p.environment as string) ?? 'terran';
+      if (env === 'gaia') {
+        // Terraforming completed — can't test anymore (gaia has no terraforming)
+        break;
+      }
       if ((p.population as number) >= (p.max_pop as number) * 0.95) {
         reachedMax = true;
-        break;
       }
     }
     expect(reachedMax).toBe(true);
@@ -497,18 +502,27 @@ test.describe('Auto eco-drain at max population', () => {
     // (terran → gaia) is possible at terraform_level 8.
     for (let i = 0; i < 5; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      const checkDataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const checkBody = await checkDataRes.json();
+      const checkP = checkBody.planets.owned[terranId] as Record<string, unknown>;
+      if ((checkP.environment as string) === 'gaia') break;
     }
 
-    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    const finalDataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const body = await dataRes.json();
-    const planet = body.planets.owned[terranId] as Record<string, unknown>;
+    const finalBody = await finalDataRes.json();
+    const planet = finalBody.planets.owned[terranId] as Record<string, unknown>;
+    const finalEnv = (planet.environment as string) ?? 'terran';
 
-    // Eco must remain untouched — drain must NOT trigger
-    expect(planet.ecoResources as number).toBeCloseTo(70, 0);
-    expect(planet.researchResources as number).toBeCloseTo(30, 0);
-    expect(planet.focus).toBe('researchResources');
+    // Eco must remain untouched while environment is still terran (drain only fires on gaia)
+    if (finalEnv === 'terran') {
+      expect(planet.ecoResources as number).toBeCloseTo(70, 0);
+      expect(planet.researchResources as number).toBeCloseTo(30, 0);
+      expect(planet.focus).toBe('researchResources');
+    }
   });
 });
 

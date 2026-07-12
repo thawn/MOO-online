@@ -9,8 +9,10 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { pool } from '../db/connection.js';
-import { computeShipHP } from '@mooo/shared';
+import { computeShipHP, TECH_CATEGORIES, CATEGORY_CONFIG } from '@mooo/shared';
 import { MAX_STARS, MIN_PLAYERS, MAX_PLAYERS, MIN_AVG_PLANETS, MAX_AVG_PLANETS, MIN_STARS_PER_PLAYER } from '@mooo/shared';
 
 export async function newGalaxyRoute(app: FastifyInstance) {
@@ -82,22 +84,31 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       }
     }
 
-    // Initialize research allocation for all players, auto-selecting level-1
-    // techs (no prereqs) so the research-no-tech waste warning doesn't fire.
-    const allPlayers = await PlayersRepo.getAll();
-    for (const pid of allPlayers) {
+    // Initialize research allocation for all players.
+    // Auto-research level-1 techs for each category, start researching level 2.
+    const allTechsForInit = await TechRepo.getAll();
+    const allPlayersInit = await PlayersRepo.getAll();
+    for (const pid of allPlayersInit) {
       await PlayerResearchAllocationRepo.ensureExists(pid.id);
-      await pool.execute(
-        'UPDATE player_research_allocation SET ' +
-        'current_industry_tech_id = ?, current_research_tech_id = ?, ' +
-        'current_defense_tech_id = ?, current_planetology_tech_id = ?, ' +
-        'current_propulsion_tech_id = ? WHERE player_id = ?',
-        [1, 2, 3, 4, 5, pid.id],
-      );
+      const cats = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as const;
+      for (const cat of cats) {
+        const level1Techs = allTechsForInit.filter((t) => t.category === cat && t.level === 1);
+        for (const t of level1Techs) {
+          await PlayerTechsRepo.addTech(pid.id, t.id);
+        }
+
+        const maxLevel = Math.max(...allTechsForInit.filter((t) => t.category === cat).map((t) => t.level));
+        const nextLevel = maxLevel > 1 ? 2 : 0;
+        const cfg = CATEGORY_CONFIG[cat];
+        await pool.execute(
+          `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
+          [nextLevel, pid.id],
+        );
+      }
     }
 
     // Copy default designs to every player
-    for (const player of allPlayers) {
+    for (const player of allPlayersInit) {
       await ShipDesignsRepo.copyDefaultsForPlayer(player.id);
     }
 
@@ -109,7 +120,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
 
     if (isCombatArena) {
       // Combat arena fleet: 2 Destroyers + 1 Crusader + 5 Interstellar Troop Transports
-      for (const player of allPlayers) {
+      for (const player of allPlayersInit) {
         const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
         const destroyerDesign = playerDesigns.find(d => d.name === 'Destroyer');
         const crusaderDesign = playerDesigns.find(d => d.name === 'Crusader');
@@ -179,7 +190,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       }
     } else {
       // Standard galaxy: 2 Scouts + 1 Colony Ship per player
-      for (const player of allPlayers) {
+      for (const player of allPlayersInit) {
         const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
         const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
         const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
