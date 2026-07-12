@@ -241,10 +241,13 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
 
   // ── terraform level -> worst env mapping from tech table ──
   if (techRows) {
+    console.log(`DEBUG: techRows.length = ${techRows.length}`);
+    console.log(`DEBUG: techRows[0] =`, techRows[0]);
     for (const row of techRows) {
       const targetColumn = unquote(row[6]); // target_column is column index 6
       if (targetColumn === 'terraform_level') {
         const level = parseInt(unquote(row[7]), 10); // target_value is column 7
+        console.log(`DEBUG: Found terraform tech: row[6]=${targetColumn}, row[7]=${unquote(row[7])}, level=${level}`);
         // The worst environment that can be terraformed at this level
         // is determined by which colony tech unlocks at this terraform level.
         // For terraforming techs (set operation on terraform_level), the
