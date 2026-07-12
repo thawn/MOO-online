@@ -39,20 +39,16 @@ export function computeVisibleTechIds(
 }
 
 /**
- * Map of "category:level" strings to cost values, loaded from tech_level_costs table.
- */
-export type CostMap = Map<string, number>;
-
-/**
  * Get the total cost for researching all techs at a given category level.
- * Cost is looked up from the cost map rather than summed from individual techs.
  */
 export function getCategoryLevelCost(
-  costMap: CostMap,
+  allTechs: Tech[],
   category: TechCategory,
   level: number,
 ): number {
-  return costMap.get(`${category}:${level}`) ?? 0;
+  return allTechs
+    .filter((t) => t.category === category && t.level === level)
+    .reduce((sum, t) => sum + t.cost, 0);
 }
 
 /**

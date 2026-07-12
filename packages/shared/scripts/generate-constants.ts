@@ -241,13 +241,10 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
 
   // ── terraform level -> worst env mapping from tech table ──
   if (techRows) {
-    console.log(`DEBUG: techRows.length = ${techRows.length}`);
-    console.log(`DEBUG: techRows[0] =`, techRows[0]);
     for (const row of techRows) {
-      const targetColumn = unquote(row[6]); // target_column is column index 6
+      const targetColumn = unquote(row[7]); // target_column is column index 7
       if (targetColumn === 'terraform_level') {
-        const level = parseInt(unquote(row[7]), 10); // target_value is column 7
-        console.log(`DEBUG: Found terraform tech: row[6]=${targetColumn}, row[7]=${unquote(row[7])}, level=${level}`);
+        const level = parseInt(unquote(row[8]), 10); // target_value is column 8
         // The worst environment that can be terraformed at this level
         // is determined by which colony tech unlocks at this terraform level.
         // For terraforming techs (set operation on terraform_level), the
@@ -264,10 +261,10 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     // Read from terraforming techs (target_column=terraform_level)
     const tfTechs: Array<{ level: number; techId: number; name: string }> = [];
     for (const row of techRows) {
-      const targetColumn = unquote(row[6]);
+      const targetColumn = unquote(row[7]);
       if (targetColumn === 'terraform_level') {
         tfTechs.push({
-          level: parseInt(unquote(row[7]), 10),
+          level: parseInt(unquote(row[8]), 10),
           techId: parseInt(unquote(row[0]), 10),
           name: unquote(row[1]),
         });
@@ -277,9 +274,9 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     // Read colony techs to find which environment each terraform level unlocks
     const colonyTechs: Map<number, string> = new Map();
     for (const row of techRows) {
-      const targetColumn = unquote(row[6]);
+      const targetColumn = unquote(row[7]);
       if (targetColumn === 'colonizable_env') {
-        const env = unquote(row[7]);
+        const env = unquote(row[8]);
         const techId = parseInt(unquote(row[0]), 10);
         colonyTechs.set(techId, env);
       }
@@ -406,5 +403,4 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   console.log(`  tech_categories: ${parsed.techCategories.length}`);
   console.log(`  hull_sizes: ${parsed.shipHullSizes.length}`);
   console.log(`  terraform_levels: ${parsed.terraformLevels.length}`);
-  console.log(`  DEBUG terraformLevels:`, JSON.stringify(parsed.terraformLevels, null, 2));
 }
