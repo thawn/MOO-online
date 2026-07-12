@@ -5,14 +5,14 @@ import type { Tech, TechCategory } from '@mooo/shared';
 export const TechRepo = {
   async getAll(): Promise<Tech[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect FROM tech ORDER BY category, level, id',
+      'SELECT id, name, description, category, level, operation, target_table, target_column, target_value, effect FROM tech ORDER BY category, level, id',
     );
     return rows as Tech[];
   },
 
   async getById(id: number): Promise<Tech | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect FROM tech WHERE id = ?',
+      'SELECT id, name, description, category, level, operation, target_table, target_column, target_value, effect FROM tech WHERE id = ?',
       [id],
     );
     return rows[0] as Tech | null;
@@ -20,7 +20,7 @@ export const TechRepo = {
 
   async getByCategoryAndLevel(category: TechCategory, level: number): Promise<Tech[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, name, description, category, level, cost, operation, target_table, target_column, target_value, effect FROM tech WHERE category = ? AND level = ? ORDER BY id',
+      'SELECT id, name, description, category, level, operation, target_table, target_column, target_value, effect FROM tech WHERE category = ? AND level = ? ORDER BY id',
       [category, level],
     );
     return rows as Tech[];

@@ -134,7 +134,6 @@ describe('processTechCompletion (single tech, backward compat)', () => {
     description: '',
     category: 'industry',
     level: 1,
-    cost: 100,
     operation: 'multiply',
     target_table: 'players',
     target_column: 'gdp',
@@ -144,14 +143,14 @@ describe('processTechCompletion (single tech, backward compat)', () => {
   });
 
   it('can complete even when progress is below cost (early completion)', () => {
-    const result = processTechCompletion(makeTech(), 50, 0, 100, 0.1, () => 0);
+    const result = processTechCompletion(makeTech(), 50, 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.progress).toBe(0);
     expect(result.completedTechNames).toEqual(['Test Tech']);
   });
 
   it('can fail even when progress exceeds cost', () => {
-    const result = processTechCompletion(makeTech(), 200, 0, 100, 0.1, () => 1);
+    const result = processTechCompletion(makeTech(), 200, 200, 0, 100, 0.1, () => 1);
     expect(result.completed).toBe(false);
   });
 
@@ -161,7 +160,7 @@ describe('processTechCompletion (single tech, backward compat)', () => {
       target_column: 'detection_range',
       target_value: '0.1',
     });
-    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
+    const result = processTechCompletion(tech, 200, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.progress).toBe(0);
     expect(result.completedTechNames).toEqual(['Test Tech']);
@@ -169,12 +168,12 @@ describe('processTechCompletion (single tech, backward compat)', () => {
   });
 
   it('respects rng failure even when progress is very high', () => {
-    const result = processTechCompletion(makeTech(), 500, 0, 100, 0.1, () => 1);
+    const result = processTechCompletion(makeTech(), 500, 500, 0, 100, 0.1, () => 1);
     expect(result.completed).toBe(false);
   });
 
   it('accumulates progress then resets on completion', () => {
-    const result = processTechCompletion(makeTech(), 90, 10, 100, 0.1, () => 0);
+    const result = processTechCompletion(makeTech(), 90, 90, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.progress).toBe(0);
   });
@@ -185,7 +184,7 @@ describe('processTechCompletion (single tech, backward compat)', () => {
       target_column: 'max_ship_range',
       target_value: '0.15',
     });
-    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
+    const result = processTechCompletion(tech, 200, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.setUpdates).toEqual({ max_ship_range: '0.15' });
     expect(result.appendUpdates).toEqual([]);
@@ -197,39 +196,39 @@ describe('processTechCompletion (single tech, backward compat)', () => {
       target_column: 'research_points',
       target_value: '5',
     });
-    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
+    const result = processTechCompletion(tech, 200, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.appendUpdates).toEqual([{ column: 'research_points', value: '5' }]);
     expect(result.setUpdates).toBeNull();
   });
 
   it('resets progress to 0 on completion', () => {
-    const result = processTechCompletion(makeTech(), 200, 0, 100, 0.1, () => 0);
+    const result = processTechCompletion(makeTech(), 200, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.progress).toBe(0);
   });
 
   it('returns accumulated progress on non-completion', () => {
-    const result = processTechCompletion(makeTech(), 50, 10, 50, 0.1, () => 1);
+    const result = processTechCompletion(makeTech(), 100, 50, 10, 50, 0.1, () => 1);
     expect(result.completed).toBe(false);
     expect(result.progress).toBe(55);
   });
 
   it('completes multiply operation with null updates', () => {
-    const result = processTechCompletion(makeTech(), 200, 0, 100, 0.1, () => 0);
+    const result = processTechCompletion(makeTech(), 200, 200, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.setUpdates).toBeNull();
     expect(result.appendUpdates).toEqual([]);
   });
 
   it('returns completionChance in result on completion', () => {
-    const result = processTechCompletion(makeTech(), 100, 0, 100, 0.1, () => 0);
+    const result = processTechCompletion(makeTech(), 100, 100, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.completionChance).toBe(0.5);
   });
 
   it('returns completionChance 0 on non-completion', () => {
-    const result = processTechCompletion(makeTech(), 100, 0, 100, 0.1, () => 1);
+    const result = processTechCompletion(makeTech(), 100, 100, 0, 100, 0.1, () => 1);
     expect(result.completed).toBe(false);
     expect(result.completionChance).toBe(0);
   });
@@ -242,7 +241,6 @@ describe('processCategoryLevelCompletion', () => {
     description: '',
     category: 'industry',
     level: 1,
-    cost: 50,
     operation: 'multiply',
     target_table: 'players',
     target_column: 'gdp',
@@ -253,8 +251,8 @@ describe('processCategoryLevelCompletion', () => {
 
   it('completes when progress == level cost', () => {
     const techs = [
-      makeTech(1, 'Tech A', { cost: 50 }),
-      makeTech(2, 'Tech B', { cost: 50 }),
+      makeTech(1, 'Tech A', {}),
+      makeTech(2, 'Tech B', {}),
     ];
     const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
@@ -296,8 +294,8 @@ describe('processCategoryLevelCompletion', () => {
 
   it('uses level cost for completion probability', () => {
     const techs = [
-      makeTech(1, 'Tech A', { cost: 60 }),
-      makeTech(2, 'Tech B', { cost: 40 }),
+      makeTech(1, 'Tech A', {}),
+      makeTech(2, 'Tech B', {}),
     ];
     // level cost = 100, progress at exactly 100 → 50%
     const result = processCategoryLevelCompletion(techs, 2, 100, 100, 0, 100, 0.1, () => 0);

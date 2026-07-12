@@ -1,4 +1,4 @@
-import type { TechRow } from '../types/generated.js';
+import type { TechRow, TechLevelCostsRow } from '../types/generated.js';
 import { TECH_CATEGORIES as TECH_CATEGORIES_GEN } from '../config/generatedConstants.js';
 
 export type TechCategory = 'industry' | 'research' | 'defense' | 'planetology' | 'propulsion';

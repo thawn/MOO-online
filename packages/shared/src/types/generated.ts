@@ -190,7 +190,6 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     ],
     "tech": [
       "category",
-      "cost",
       "description",
       "effect",
       "id",
@@ -200,6 +199,11 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "target_column",
       "target_table",
       "target_value"
+    ],
+    "tech_level_costs": [
+      "category",
+      "cost",
+      "tech_level"
     ]
 };
 export interface FleetsRow {
@@ -396,7 +400,6 @@ export interface StarsRow {
 }
 export interface TechRow {
   'category': string;
-  'cost': number;
   'description': string | null;
   'effect': string;
   'id': number;
@@ -406,4 +409,9 @@ export interface TechRow {
   'target_column': string;
   'target_table': string;
   'target_value': string | null;
+}
+export interface TechLevelCostsRow {
+  'category': string;
+  'cost': number;
+  'tech_level': number;
 }

@@ -9,7 +9,6 @@ function makeTech(overrides: Partial<Tech>): Tech {
     description: 'none',
     category: 'propulsion',
     level: 1,
-    cost: 10,
     operation: 'set',
     target_table: 'players',
     target_column: 'ftl_speed',

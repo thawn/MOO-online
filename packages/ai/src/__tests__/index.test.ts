@@ -208,8 +208,8 @@ describe('getResearchActions', () => {
 
   it('selects techs with met prerequisites', () => {
     const visibleTechs: Tech[] = [
-      { id: 1, name: 'Basic Industry', description: '', category: 'industry', level: 1, cost: 50, operation: 'multiply', target_table: 'players', target_column: 'gdp', target_value: '1.2', effect: '+20% GDP' },
-      { id: 2, name: 'Basic Propulsion', description: '', category: 'propulsion', level: 1, cost: 40, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '+0.05 range' },
+      { id: 1, name: 'Basic Industry', description: '', category: 'industry', level: 1, operation: 'multiply', target_table: 'players', target_column: 'gdp', target_value: '1.2', effect: '+20% GDP' },
+      { id: 2, name: 'Basic Propulsion', description: '', category: 'propulsion', level: 1, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '+0.05 range' },
     ];
     const state = buildMinimalState({
       research: {
@@ -319,11 +319,11 @@ describe('research fuel range fallback', () => {
         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 0 },
         researchedTechIds: [],
         visibleTechs: [
-          { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
+          { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
         ],
         categoryTechs: {
           industry: [], research: [], defense: [], planetology: [], propulsion: [{ level: 1, cost: 45, techs: [
-            { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
+{ id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
           ] }],
         },
         completedTechs: [],
@@ -363,12 +363,12 @@ describe('research fuel range fallback', () => {
         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 6, propulsion: 1 },
         researchedTechIds: [],
         visibleTechs: [
-          { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
+          { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
         ],
         categoryTechs: {
           industry: [], research: [], defense: [], propulsion: [],
           planetology: [{ level: 7, cost: 400, techs: [
-            { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
+{ id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
           ] }],
         },
         completedTechs: [],

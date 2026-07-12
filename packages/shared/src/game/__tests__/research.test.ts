@@ -19,6 +19,7 @@ import {
 } from '../sliders.js';
 import type { Tech, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { Player } from '../../types/player.js';
+import type { CostMap } from '../research.js';
 
 function makeTech(overrides: Partial<Tech>): Tech {
   return {
@@ -27,7 +28,6 @@ function makeTech(overrides: Partial<Tech>): Tech {
     description: null,
     category: 'industry',
     level: 1,
-    cost: 10,
     operation: 'multiply',
     target_table: 'players',
     target_column: 'industry_per_capita',
@@ -39,6 +39,14 @@ function makeTech(overrides: Partial<Tech>): Tech {
 
 function makeMaxLevels(overrides: Partial<PlayerMaxTechLevels>): PlayerMaxTechLevels {
   return { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1, ...overrides };
+}
+
+function makeCostMap(costs: Record<string, number>): CostMap {
+  const map = new Map<string, number>();
+  for (const key of Object.keys(costs)) {
+    map.set(key, costs[key]);
+  }
+  return map;
 }
 
 const basePlayer: Player = {
@@ -85,15 +93,14 @@ describe('isLevelAvailable', () => {
 });
 
 describe('getCategoryLevelCost', () => {
-  it('sums costs of all techs at a category level', () => {
-    const techs = [
-      makeTech({ id: 1, category: 'industry', level: 1, cost: 10 }),
-      makeTech({ id: 2, category: 'industry', level: 1, cost: 20 }),
-      makeTech({ id: 3, category: 'industry', level: 2, cost: 30 }),
-    ];
-    expect(getCategoryLevelCost(techs, 'industry', 1)).toBe(30);
-    expect(getCategoryLevelCost(techs, 'industry', 2)).toBe(30);
-    expect(getCategoryLevelCost(techs, 'research', 1)).toBe(0);
+  it('gets cost from cost map for category level', () => {
+    const costMap = makeCostMap({
+      'industry:1': 30,
+      'industry:2': 30,
+    });
+    expect(getCategoryLevelCost(costMap, 'industry', 1)).toBe(30);
+    expect(getCategoryLevelCost(costMap, 'industry', 2)).toBe(30);
+    expect(getCategoryLevelCost(costMap, 'research', 1)).toBe(0);
   });
 });
 

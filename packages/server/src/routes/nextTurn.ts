@@ -9,6 +9,7 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
+import { TechLevelCostsRepo } from '../db/repositories/TechLevelCostsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
@@ -31,6 +32,7 @@ import {
   canDetectStar,
   computeVisibleTechIds,
   getCategoryLevelCost,
+  CostMap,
   TECH_CATEGORIES,
   CATEGORY_CONFIG,
   processCategoryLevelCompletion,
@@ -42,7 +44,7 @@ import {
   computeTradeGoodsPP,
   SHIP_UPKEEP_CONFIG,
 } from '@mooo/shared';
-import type { TechCategory, CompletedTechInfo, Star as StarType } from '@mooo/shared';
+import type { TechCategory, CompletedTechInfo, Star as StarType, Tech } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { resolveSpaceCombat } from '../services/spaceCombat.js';
 import { resolveInvasion, resolveOrphanCleanup } from '../services/invasion.js';
@@ -171,6 +173,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       planetEnvironments.map((e) => [e.environment, e.population_factor]),
     );
     const allTechs = await TechRepo.getAll();
+    const costMap = await TechLevelCostsRepo.getAllCosts();
 
     // Precompute tech bonuses for each player (reused across planet turn, research, credits, ship production, combat)
     const playerTechBonuses = new Map<number, Record<string, number>>();
@@ -275,7 +278,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
         aiCategoryTechs[cat] = levels.map((lvl) => {
           const lvlTechs = catTechs.filter((t) => t.level === lvl);
-          return { level: lvl, cost: lvlTechs.reduce((s, t) => s + t.cost, 0), techs: lvlTechs };
+          return { level: lvl, cost: costMap.get(`${cat}:${lvl}`) ?? 0, techs: lvlTechs };
         });
       }
 
@@ -395,7 +398,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
             const levelTechs = await TechRepo.getByCategoryAndLevel(cat, targetLevel);
             if (levelTechs.length === 0) continue;
 
-            const levelCost = levelTechs.reduce((s, t) => s + t.cost, 0);
+            const levelCost = costMap.get(`${cat}:${targetLevel}`) ?? 0;
             const catPct = allocation[cat];
             const sigmaFraction = player.research_chance ?? 0.1;
             const result = processCategoryLevelCompletion(levelTechs, targetLevel, levelCost, progress[cat], effectiveResearch, catPct, sigmaFraction);

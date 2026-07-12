@@ -8,6 +8,7 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
+import { TechLevelCostsRepo } from '../db/repositories/TechLevelCostsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, getCategoryLevelCost, TECH_CATEGORIES, getMaxLevelForCategory } from '@mooo/shared';
@@ -143,11 +144,12 @@ export async function buildGameStateResponse(
   }
 
   // ── Build research state ──────────────────────────────────────────────────
-  const [currentLevels, researchAllocation, researchProgress, maxAvailableLevels] = await Promise.all([
+  const [currentLevels, researchAllocation, researchProgress, maxAvailableLevels, costMap] = await Promise.all([
     PlayerResearchAllocationRepo.getCurrentTechLevels(currentPlayerId),
     PlayerResearchAllocationRepo.getPlayerAllocation(currentPlayerId),
     PlayerResearchAllocationRepo.getPlayerProgress(currentPlayerId),
     TechRepo.getMaxLevelsByCategory(),
+    TechLevelCostsRepo.getAllCosts(),
   ]);
 
   // Build max levels per category from researched techs
@@ -177,7 +179,7 @@ export async function buildGameStateResponse(
       const lvlTechs = catTechs.filter((t) => t.level === lvl);
       return {
         level: lvl,
-        cost: getCategoryLevelCost(allTechsResolved, cat, lvl),
+        cost: getCategoryLevelCost(costMap, cat, lvl),
         techs: lvlTechs,
       };
     });
