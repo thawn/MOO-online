@@ -46,13 +46,21 @@
   }
 
   .modal {
-    width: min(520px, calc(100vw - 2rem));
-    max-height: calc(100vh - 2rem);
-    overflow: auto;
+    width: min(100%, calc(100vw - 2rem));
+    max-width: 95vw;
+    max-height: 90vh;
+    overflow-y: auto;
     padding: 1rem;
     border: 1px solid #30363d;
     border-radius: 6px;
     background: #0d1117;
+  }
+
+  @media (max-width: 600px) {
+    .modal {
+      width: 98vw !important;
+      padding: 0.75rem;
+    }
   }
 
   .modal-header {
