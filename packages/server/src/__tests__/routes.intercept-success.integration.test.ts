@@ -55,9 +55,18 @@ describe('POST /api/intercept — success paths', () => {
   });
 
   async function seedInterceptTech(playerId: number) {
+    const { TechRepo } = await import('../db/repositories/TechRepo.js');
+    const allTechs = await TechRepo.getAll();
+    const interceptTech = allTechs.find((t) => t.name === 'FTL Interception');
+    if (interceptTech) {
+      await currentPool.execute(
+        `INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`,
+        [playerId, interceptTech.id],
+      );
+    }
     await currentPool.execute(
-      `INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`,
-      [playerId, 62],
+      `UPDATE players SET can_intercept = 1 WHERE id = ?`,
+      [playerId],
     );
   }
 

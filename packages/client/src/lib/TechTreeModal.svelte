@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Tech, TechWithPrereqs, ApiResearchState, TechCategory } from '@mooo/shared';
+  import type { Tech, CategoryLevelTechs, ApiResearchState, TechCategory } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
 
@@ -13,41 +13,34 @@
   let error = $state('');
 
   const researchedIds = $derived(research.researchedTechIds);
-  const visibleTechs = $derived(research.visibleTechs);
-  const categoryTechs: TechWithPrereqs[] = $derived(visibleTechs.filter((t: TechWithPrereqs) => t.category === category));
+  const categoryTechLevels: CategoryLevelTechs[] = $derived(research.categoryTechs[category] ?? []);
+  const currentLevel = $derived(research.currentLevels[category] ?? 0);
+  const maxLevel = $derived(research.maxLevels[category] ?? 0);
 
-  // Compute tech levels for grouping
-  const levels = $derived(Array.from(new Set(categoryTechs.map((t: TechWithPrereqs) => t.level))).sort((a, b) => a - b));
-
-  const techMap = $derived(new Map(visibleTechs.map((t: TechWithPrereqs) => [t.id, t])));
-
-  function getPrereqNames(tech: TechWithPrereqs): string[] {
-    return tech.prerequisiteIds
-      .map(id => techMap.get(id))
-      .filter((t): t is TechWithPrereqs => t !== undefined)
-      .map(t => t.name!);
+  function isLevelResearched(level: number): boolean {
+    return level <= maxLevel;
   }
 
-  function isResearched(techId: number): boolean {
-    return researchedIds.includes(techId);
+  function isLevelAvailable(level: number): boolean {
+    return level === maxLevel + 1;
   }
 
-  function isAvailableForResearch(tech: TechWithPrereqs): boolean {
-    return tech.prerequisiteIds.every(id => researchedIds.includes(id));
+  function isLevelLocked(level: number): boolean {
+    return level > maxLevel + 1;
   }
 
-  async function handleSelect(tech: TechWithPrereqs) {
+  async function handleSelectLevel(level: number, cost: number) {
     error = '';
     try {
       await api.storeResearch({
         currentPlayer,
         category,
-        tech_id: tech.id,
+        level,
       });
       await gameStore.load(currentPlayer);
       onClose();
     } catch (e) {
-      error = e instanceof Error ? e.message : 'Failed to select tech';
+      error = e instanceof Error ? e.message : 'Failed to select level';
     }
   }
 
@@ -81,42 +74,65 @@
     {/if}
 
     <div class="tech-levels">
-      {#each levels as level}
+      {#each categoryTechLevels as levelData}
+        {@const lvl = levelData.level}
         <div class="level-section">
-          <h3>Level {level}</h3>
-          <div class="tech-grid">
-            {#each categoryTechs.filter(t => t.level === level) as tech}
-              {#if isResearched(tech.id)}
-                <button class="tech-card researched" disabled>
+          <h3>Level {lvl}</h3>
+          {#if isLevelResearched(lvl)}
+            <button class="tech-card level-row researched" disabled>
+              <span class="tech-title">Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span>
+              <span class="tech-status">✓ Researched</span>
+            </button>
+            <div class="tech-grid">
+              {#each levelData.techs as tech}
+                <div class="tech-card researched">
                   <span class="tech-title">{tech.name}</span>
-                  <span class="tech-status">✓ Researched</span>
                   <span class="tech-effect">{tech.effect}</span>
-                </button>
-              {:else if isAvailableForResearch(tech)}
-                <button class="tech-card available" onclick={() => handleSelect(tech)}>
+                </div>
+              {/each}
+            </div>
+          {:else if isLevelAvailable(lvl)}
+            <button class="tech-card level-row available" onclick={() => handleSelectLevel(lvl, levelData.cost)}>
+              <span class="tech-title">Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span>
+              <span class="tech-cost">{levelData.cost} research points (all {levelData.techs.length} techs)</span>
+            </button>
+            <div class="tech-grid">
+              {#each levelData.techs as tech}
+                <div class="tech-card available-details">
                   <span class="tech-title">{tech.name}</span>
-                  <span class="tech-cost">{tech.cost} research points</span>
                   <span class="tech-effect">{tech.effect}</span>
                   {#if tech.description && tech.description !== 'none'}
                     <span class="tech-desc">{tech.description}</span>
                   {/if}
-                </button>
-              {:else}
-                <div class="tech-card locked">
-                  <span class="tech-title">{tech.name}</span>
-                  <span class="tech-lock">🔒</span>
-                  {#if tech.prerequisiteIds.length > 0}
-                    <span class="tech-prereqs">Requires: {getPrereqNames(tech).join(', ')}</span>
-                  {/if}
                 </div>
-              {/if}
-            {/each}
-          </div>
+              {/each}
+            </div>
+          {:else if isLevelLocked(lvl)}
+            <div class="tech-card level-row locked">
+              <span class="tech-title">Level {lvl}</span>
+              <span class="tech-lock">🔒</span>
+              <span class="tech-prereqs">Requires: Level {lvl - 1} researched</span>
+            </div>
+          {:else}
+            <div class="tech-card level-row in-progress">
+              <span class="tech-title">Level {lvl}</span>
+              <span class="tech-status">🔄 In Progress — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span>
+              <span class="tech-cost">{research.progress[category].toFixed(1)}/{levelData.cost} points</span>
+            </div>
+            <div class="tech-grid">
+              {#each levelData.techs as tech}
+                <div class="tech-card in-progress-tech">
+                  <span class="tech-title">{tech.name}</span>
+                  <span class="tech-effect">{tech.effect}</span>
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       {/each}
     </div>
 
-    {#if categoryTechs.length === 0}
+    {#if categoryTechLevels.length === 0}
       <div class="no-techs">No technologies visible in this category yet.</div>
     {/if}
   </div>
@@ -220,6 +236,23 @@
   .tech-card.available {
     border-color: #1f6feb;
     background: #0c2d6b22;
+  }
+
+  .level-row {
+    margin-bottom: 0.25rem;
+  }
+
+  .tech-card.available-details,
+  .tech-card.in-progress-tech {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    cursor: default;
+  }
+
+  .tech-card.in-progress {
+    border-color: #d29922;
+    background: #2d2a0a;
+    cursor: default;
   }
 
   .tech-card.available:hover {

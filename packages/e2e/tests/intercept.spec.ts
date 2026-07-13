@@ -105,7 +105,7 @@ test.describe('FTL Interception', () => {
   });
 
   test('intercept with FTL Interception tech resolves combat and returns battle result', async ({ request }) => {
-    await seedWithTechs(request, [62]);
+    await seedWithTechs(request, ['FTL Interception']);
 
     const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state1 = await gs1.json();

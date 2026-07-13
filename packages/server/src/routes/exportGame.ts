@@ -175,14 +175,13 @@ export async function exportGameRoute(app: FastifyInstance) {
         defense_progress: Number(r.defense_progress),
         planetology_progress: Number(r.planetology_progress),
         propulsion_progress: Number(r.propulsion_progress),
-        current_industry_tech_id: r.current_industry_tech_id !== undefined ? Number(r.current_industry_tech_id) : null,
-        current_research_tech_id: r.current_research_tech_id !== undefined ? Number(r.current_research_tech_id) : null,
-        current_defense_tech_id: r.current_defense_tech_id !== undefined ? Number(r.current_defense_tech_id) : null,
-        current_planetology_tech_id: r.current_planetology_tech_id !== undefined ? Number(r.current_planetology_tech_id) : null,
-        current_propulsion_tech_id: r.current_propulsion_tech_id !== undefined ? Number(r.current_propulsion_tech_id) : null,
+        current_industry_tech_level: Number(r.current_industry_tech_level),
+        current_research_tech_level: Number(r.current_research_tech_level),
+        current_defense_tech_level: Number(r.current_defense_tech_level),
+        current_planetology_tech_level: Number(r.current_planetology_tech_level),
+        current_propulsion_tech_level: Number(r.current_propulsion_tech_level),
         ground_pct: Number(r.ground_pct),
         ground_progress: Number(r.ground_progress),
-        current_ground_tech_id: r.current_ground_tech_id !== undefined ? Number(r.current_ground_tech_id) : null,
       })),
     };
 
@@ -297,15 +296,15 @@ export async function exportGameRoute(app: FastifyInstance) {
       // Insert player_research_allocation
       for (const r of body.player_research_allocation) {
         await conn.execute(
-          `INSERT INTO player_research_allocation (player_id, industry_pct, research_pct, defense_pct, planetology_pct, propulsion_pct, research_focus, locked_categories, industry_progress, research_progress, defense_progress, planetology_progress, propulsion_progress, current_industry_tech_id, current_research_tech_id, current_defense_tech_id, current_planetology_tech_id, current_propulsion_tech_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO player_research_allocation (player_id, industry_pct, research_pct, defense_pct, planetology_pct, propulsion_pct, research_focus, locked_categories, industry_progress, research_progress, defense_progress, planetology_progress, propulsion_progress, current_industry_tech_level, current_research_tech_level, current_defense_tech_level, current_planetology_tech_level, current_propulsion_tech_level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             r.player_id, r.industry_pct, r.research_pct, r.defense_pct,
             r.planetology_pct, r.propulsion_pct, r.research_focus,
             r.locked_categories, r.industry_progress, r.research_progress,
             r.defense_progress, r.planetology_progress, r.propulsion_progress,
-            r.current_industry_tech_id, r.current_research_tech_id,
-            r.current_defense_tech_id, r.current_planetology_tech_id,
-            r.current_propulsion_tech_id,
+            r.current_industry_tech_level, r.current_research_tech_level,
+            r.current_defense_tech_level, r.current_planetology_tech_level,
+            r.current_propulsion_tech_level,
           ],
         );
       }

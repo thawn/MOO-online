@@ -35,7 +35,7 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
           allocation: action.allocation as Record<string, number> | undefined,
           researchFocus: action.researchFocus,
           category: action.category,
-          techId: action.techId,
+          level: action.techId ?? null,
         });
         break;
 

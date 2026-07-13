@@ -10,11 +10,11 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, getCategoryLevelCost, TECH_CATEGORIES, getMaxLevelForCategory } from '@mooo/shared';
+import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo } from '@mooo/shared';
+import type { TechCategory, PlayerCurrentTechLevels, PlayerMaxTechLevels, Tech, CategoryLevelTechs } from '@mooo/shared';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, computeDiplomaticState } from '@mooo/shared';
-import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo, BattleReport, BattleResult } from '@mooo/shared';
-import type { TechCategory } from '@mooo/shared';
-import { CATEGORY_CONFIG } from '@mooo/shared';
+import type { BattleReport, BattleResult } from '@mooo/shared';
 
 
 /**
@@ -145,40 +145,56 @@ export async function buildGameStateResponse(
   }
 
   // ── Build research state ──────────────────────────────────────────────────
-  const [prereqs, currentTechIds, researchAllocation, researchProgress] = await Promise.all([
-    TechRepo.getPrerequisites(),
-    PlayerResearchAllocationRepo.getCurrentTechIds(currentPlayerId),
+  const [currentLevels, researchAllocation, researchProgress, maxAvailableLevels] = await Promise.all([
+    PlayerResearchAllocationRepo.getCurrentTechLevels(currentPlayerId),
     PlayerResearchAllocationRepo.getPlayerAllocation(currentPlayerId),
     PlayerResearchAllocationRepo.getPlayerProgress(currentPlayerId),
+    TechRepo.getMaxLevelsByCategory(),
   ]);
 
-  const techMap = new Map(allTechsResolved.map((t) => [t.id, t]));
+  // Build max levels per category from researched techs
+  const maxLevels: PlayerMaxTechLevels = { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
+  for (const techId of researchedTechIds) {
+    const t = allTechsResolved.find((x) => x.id === techId);
+    if (t) {
+      maxLevels[t.category] = Math.max(maxLevels[t.category], t.level);
+    }
+  }
 
-  const researchedTechs = allTechsResolved.filter((t) => researchedTechIds.includes(t.id));
-  const visibleTechIds = computeVisibleTechIds(allTechsResolved, prereqs, researchedTechIds);
-  const visibleTechs = allTechsResolved
-    .filter((t) => visibleTechIds.has(t.id))
-    .map((t) => ({
-      ...t,
-      prerequisiteIds: prereqs[t.id] || [],
-    }));
+  const visibleTechIds = computeVisibleTechIds(allTechsResolved, maxLevels);
+  const visibleTechs = allTechsResolved.filter((t) => visibleTechIds.has(t.id));
 
-  const currentTechs = {
-    industry: currentTechIds.industry ? techMap.get(currentTechIds.industry) ?? null : null,
-    research: currentTechIds.research ? techMap.get(currentTechIds.research) ?? null : null,
-    defense: currentTechIds.defense ? techMap.get(currentTechIds.defense) ?? null : null,
-    planetology: currentTechIds.planetology ? techMap.get(currentTechIds.planetology) ?? null : null,
-    propulsion: currentTechIds.propulsion ? techMap.get(currentTechIds.propulsion) ?? null : null,
+  // Build category techs grouped by level
+  const categoryTechs: Record<TechCategory, CategoryLevelTechs[]> = {
+    industry: [],
+    research: [],
+    defense: [],
+    planetology: [],
+    propulsion: [],
   };
+  for (const cat of TECH_CATEGORIES as TechCategory[]) {
+    const catTechs = visibleTechs.filter((t) => t.category === cat);
+    const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
+    categoryTechs[cat] = levels.map((lvl) => {
+      const lvlTechs = catTechs.filter((t) => t.level === lvl);
+      return {
+        level: lvl,
+        cost: getCategoryLevelCost(allTechsResolved, cat, lvl),
+        techs: lvlTechs,
+      };
+    });
+  }
 
   const researchState: ApiResearchState = {
     points: currentPlayer.research_points,
     researchPerTurn,
     allocation: researchAllocation,
     progress: researchProgress,
-    currentTechs,
+    currentLevels,
+    maxLevels,
     researchedTechIds,
     visibleTechs,
+    categoryTechs: categoryTechs as unknown as Record<string, CategoryLevelTechs[]>,
     completedTechs,
   };
 

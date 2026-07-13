@@ -33,11 +33,11 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "troops"
     ],
     "player_research_allocation": [
-      "current_defense_tech_id",
-      "current_industry_tech_id",
-      "current_planetology_tech_id",
-      "current_propulsion_tech_id",
-      "current_research_tech_id",
+      "current_defense_tech_level",
+      "current_industry_tech_level",
+      "current_planetology_tech_level",
+      "current_propulsion_tech_level",
+      "current_research_tech_level",
       "defense_pct",
       "defense_progress",
       "industry_pct",
@@ -202,10 +202,6 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "target_column",
       "target_table",
       "target_value"
-    ],
-    "tech_prerequisites": [
-      "prerequisite_id",
-      "tech_id"
     ]
 };
 export interface FleetsRow {
@@ -243,11 +239,11 @@ export interface PlanetsRow {
 }
 
 export interface PlayerResearchAllocationRow {
-  'current_defense_tech_id': number | null;
-  'current_industry_tech_id': number | null;
-  'current_planetology_tech_id': number | null;
-  'current_propulsion_tech_id': number | null;
-  'current_research_tech_id': number | null;
+  'current_defense_tech_level': number;
+  'current_industry_tech_level': number;
+  'current_planetology_tech_level': number;
+  'current_propulsion_tech_level': number;
+  'current_research_tech_level': number;
   'defense_pct': number;
   'defense_progress': number;
   'industry_pct': number;
@@ -415,8 +411,4 @@ export interface TechRow {
   'target_column': string;
   'target_table': string;
   'target_value': string | null;
-}
-export interface TechPrerequisitesRow {
-  'prerequisite_id': number;
-  'tech_id': number;
 }

@@ -41,16 +41,15 @@ async function waitForReadyNoModal(page: import('@playwright/test').Page) {
  */
 async function selectTechsForAllAllocatedCategories(request: APIRequestContext, gameState: Record<string, unknown>) {
   const research = (gameState.research as Record<string, unknown>) as Record<string, unknown>;
-  const currentTechs = (research.currentTechs as Record<string, unknown>) as Record<string, { name: string } | null>;
+  const currentLevels = (research.currentLevels as Record<string, unknown>) as Record<string, number>;
   const techAlloc = (research.allocation as Record<string, unknown>) as Record<string, number>;
+  const maxLevels = (research.maxLevels as Record<string, unknown>) as Record<string, number>;
   for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
-    if (!currentTechs[cat] && (techAlloc[cat] ?? 0) > 0) {
-      const visibleTechs = ((research.visibleTechs as Record<string, unknown>[])
-        .filter((t) => (t as Record<string, string>).category === cat && !(t as Record<string, number[]>).prerequisiteIds?.length)
-        .map((t) => (t as Record<string, number>).id));
-      if (visibleTechs.length > 0) {
+    if (!currentLevels[cat] && (techAlloc[cat] ?? 0) > 0) {
+      const nextLevel = (maxLevels[cat] ?? 0) + 1;
+      if (nextLevel >= 1) {
         await request.post(`${apiBaseUrl()}/api/store_research`, {
-          data: { currentPlayer: 1, category: cat, tech_id: visibleTechs[0] },
+          data: { currentPlayer: 1, category: cat, level: nextLevel },
         });
       }
     }
@@ -96,7 +95,7 @@ test.describe('Waste warning — research no tech', () => {
 
     // Deselect industry tech so research-no-tech warning fires
     await request.post(`${apiBaseUrl()}/api/store_research`, {
-      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+      data: { currentPlayer: 1, category: 'industry', level: null },
     });
     // Ensure research allocated on a category with no tech
     await request.post(`${apiBaseUrl()}/api/store_research`, {
@@ -124,7 +123,7 @@ test.describe('Waste warning — research no tech', () => {
 
     // Deselect industry tech so research-no-tech warning fires
     await request.post(`${apiBaseUrl()}/api/store_research`, {
-      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+      data: { currentPlayer: 1, category: 'industry', level: null },
     });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
@@ -157,7 +156,7 @@ test.describe('Waste warning — research no tech', () => {
 
     // Deselect industry tech so research-no-tech warning fires
     await request.post(`${apiBaseUrl()}/api/store_research`, {
-      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+      data: { currentPlayer: 1, category: 'industry', level: null },
     });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
@@ -187,7 +186,7 @@ test.describe('Waste warning — research no tech', () => {
 
     // Deselect industry tech so research-no-tech warning fires
     await request.post(`${apiBaseUrl()}/api/store_research`, {
-      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+      data: { currentPlayer: 1, category: 'industry', level: null },
     });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
@@ -538,7 +537,7 @@ test.describe('Waste warning — multiple warnings', () => {
     // - shipResources > 0 with no queue
     // - research allocated to categories with no tech
     await request.post(`${apiBaseUrl()}/api/store_research`, {
-      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+      data: { currentPlayer: 1, category: 'industry', level: null },
     });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
@@ -584,7 +583,7 @@ test.describe('Waste warning — modal interaction', () => {
 
     // Deselect industry tech so research-no-tech warning fires
     await request.post(`${apiBaseUrl()}/api/store_research`, {
-      data: { currentPlayer: 1, category: 'industry', tech_id: null },
+      data: { currentPlayer: 1, category: 'industry', level: null },
     });
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {

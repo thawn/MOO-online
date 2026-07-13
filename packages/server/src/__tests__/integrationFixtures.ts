@@ -216,6 +216,15 @@ export async function seedCombatArenaDb(numPlayers: number) {
 export async function seedPlayerForResearch() {
   await PlayersRepo.createPlayers(1);
   await PlayerResearchAllocationRepo.ensureExists(1);
+  // Seed level-1 techs as researched so level-2 can be tested as available
+  const { TechRepo } = await import('../db/repositories/TechRepo.js');
+  const { PlayerTechsRepo } = await import('../db/repositories/PlayerTechsRepo.js');
+  const techs = await TechRepo.getAll();
+  for (const t of techs) {
+    if (t.level === 1) {
+      await PlayerTechsRepo.addTech(1, t.id);
+    }
+  }
 }
 
 /** 3 players with designs, 3 stars, owned planets for each, 2 enemy ships at star1 (triggers combat on next_turn). */

@@ -4,6 +4,9 @@
  *
  * The server route handler calls these functions and is responsible for
  * persisting the results to the database.
+ *
+ * With level-based research, the cost is the minimum tech cost at that level
+ * (not sum). All techs at a level complete together when this threshold is met.
  */
 
 import type { Tech, TechCategory } from '../types/tech.js';
@@ -41,29 +44,6 @@ export function simulateTechCompletion(chance: number, rng = Math.random): boole
 }
 
 /**
- * Compute the column updates for a tech effect on a player.
- * Returns partial row updates for `set` and `append` operations.
- * Returns null for `multiply` and `unmask` (computed on-the-fly).
- */
-export function computeTechEffect(tech: Tech): Partial<PlayersRow> | null {
-  switch (tech.operation) {
-    case 'set': {
-      const result: Record<string, unknown> = {};
-      result[tech.target_column!] = tech.target_value;
-      return result;
-    }
-    case 'append': {
-      // append needs the existing JSON array value from the player row.
-      // We can't compute the full result as a pure function here,
-      // so we return metadata that the caller uses.
-      return null;
-    }
-    default:
-      return null;
-  }
-}
-
-/**
  * Accumulate research progress for a category.
  * progress += effectiveResearch * (allocation[cat] / 100)
  */
@@ -76,23 +56,28 @@ export function accumulateTechProgress(
 }
 
 /**
- * Full tech completion flow for a single category.
+ * Full tech completion flow for a single category level.
  * Returns the outcome and any column updates to apply.
  */
 interface TechCompletionResult {
   completed: boolean;
   progress: number;
-  completedTechName: string | null;
+  completedTechNames: string[];
   /** The computed completion probability (0-1). Useful for detecting lucky early completions. */
   completionChance: number;
-  /** Column values to SET (for 'set' operations) */
+  /** Column values to SET (for 'set' operations) — merged across all techs at this level. */
   setUpdates: Partial<PlayersRow> | null;
-  /** Value to APPEND to player JSON column (for 'append' operations) */
-  appendUpdate: { column: string; value: string } | null;
+  /** Values to APPEND to player JSON column (for 'append' operations) — one per tech. */
+  appendUpdates: { column: string; value: string }[];
 }
 
-export function processTechCompletion(
-  tech: Tech,
+export function processCategoryLevelCompletion(
+  /** All techs at this level for this category. */
+  techs: Tech[],
+  /** Level being researched. */
+  level: number,
+  /** Sum of all tech.cost values at this level. */
+  levelCost: number,
   currentProgress: number,
   effectiveResearch: number,
   allocationPct: number,
@@ -101,35 +86,60 @@ export function processTechCompletion(
 ): TechCompletionResult {
   const progress = accumulateTechProgress(currentProgress, effectiveResearch, allocationPct);
 
-  const chance = computeCompletionChance(progress, tech.cost, sigmaFraction);
+  const chance = computeCompletionChance(progress, levelCost, sigmaFraction);
   if (simulateTechCompletion(chance, rng)) {
-    let setUpdates: Partial<PlayersRow> | null = null;
-    let appendUpdate: { column: string; value: string } | null = null;
+    const techNames = techs.map((t) => t.name);
+    const setUpdates: Record<string, unknown> = {};
+    const appendUpdates: { column: string; value: string }[] = [];
 
-    if (tech.operation === 'set' && tech.target_column && tech.target_value) {
-      const result: Record<string, unknown> = {};
-      result[tech.target_column] = tech.target_value;
-      setUpdates = result as Partial<PlayersRow>;
-    } else if (tech.operation === 'append' && tech.target_column && tech.target_value) {
-      appendUpdate = { column: tech.target_column, value: tech.target_value };
+    for (const tech of techs) {
+      if (tech.operation === 'set' && tech.target_column && tech.target_value) {
+        setUpdates[tech.target_column] = tech.target_value;
+      } else if (tech.operation === 'append' && tech.target_column && tech.target_value) {
+        appendUpdates.push({ column: tech.target_column, value: tech.target_value });
+      }
     }
 
+    const finalSetUpdates = Object.keys(setUpdates).length > 0 ? (setUpdates as Partial<PlayersRow>) : null;
     return {
       completed: true,
       progress: 0,
-      completedTechName: tech.name,
+      completedTechNames: techNames,
       completionChance: chance,
-      setUpdates,
-      appendUpdate,
+      setUpdates: finalSetUpdates,
+      appendUpdates,
     };
   }
 
   return {
     completed: false,
     progress,
-    completedTechName: null,
+    completedTechNames: [],
     completionChance: 0,
     setUpdates: null,
-    appendUpdate: null,
+    appendUpdates: [],
   };
+}
+
+/**
+ * Backward-compatible wrapper for single-tech completion (used in legacy tests).
+ */
+export function processTechCompletion(
+  tech: Tech,
+  currentProgress: number,
+  effectiveResearch: number,
+  allocationPct: number,
+  sigmaFraction: number,
+  rng = Math.random,
+): TechCompletionResult {
+  return processCategoryLevelCompletion(
+    [tech],
+    tech.level,
+    tech.cost,
+    currentProgress,
+    effectiveResearch,
+    allocationPct,
+    sigmaFraction,
+    rng,
+  );
 }

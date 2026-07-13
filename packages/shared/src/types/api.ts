@@ -3,7 +3,7 @@ import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
 import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet, BattleResult, GroundBattleResult, BattleReport, InterceptResponse } from './ship.js';
-import type { Tech, TechWithPrereqs, PlayerResearchAllocation, PlayerCurrentTechs, PlayerResearchProgress, ResearchState } from './tech.js';
+import type { Tech, PlayerResearchAllocation, PlayerCurrentTechLevels, PlayerMaxTechLevels, PlayerResearchProgress, ResearchState, CategoryLevelTechs } from './tech.js';
 
 export interface ApiPlanetEnvironment {
   environment: string;
@@ -282,10 +282,10 @@ export interface DeleteShipDesignResponse {
 
 export interface StoreResearchRequest {
   currentPlayer: number;
-  /** Category to select tech for, e.g. 'industry'. */
+  /** Category to select tech level for, e.g. 'industry'. */
   category?: string;
-  /** Tech ID to research. Omit or null to deselect. */
-  tech_id?: number | null;
+  /** Tech level to research. Omit or null to deselect. */
+  level?: number | null;
   /** Allocation percentages per category, must sum to 100. */
   allocation?: Record<string, number>;
   /** Research focus category — absorbs remainder. */
@@ -332,8 +332,10 @@ export interface LandTroopsResponse {
 }
 
 export interface CompletedTechInfo {
-  /** Name of the tech that was completed. */
-  name: string;
+  /** Names of techs in the level that was completed. */
+  names: string[];
+  level: number;
+  category: string;
   /** Whether the completion was unusually lucky (chance was < 5 %). */
   lucky: boolean;
 }
@@ -344,9 +346,15 @@ export interface ApiResearchState {
   researchPerTurn: number;
   allocation: PlayerResearchAllocation;
   progress: PlayerResearchProgress;
-  currentTechs: PlayerCurrentTechs;
+  /** Target level being researched per category (0 = none). */
+  currentLevels: PlayerCurrentTechLevels;
+  /** Max level already researched per category. */
+  maxLevels: PlayerMaxTechLevels;
   researchedTechIds: number[];
-  visibleTechs: TechWithPrereqs[];
+  /** All techs visible to the player (given their current levels). */
+  visibleTechs: Tech[];
+  /** Techs grouped by category and level for tree display. */
+  categoryTechs: Record<string, CategoryLevelTechs[]>;
   /** Tech completions this turn — used for toast notifications. Cleared on next game state refresh. */
   completedTechs: CompletedTechInfo[];
 }

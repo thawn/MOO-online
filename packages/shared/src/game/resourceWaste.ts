@@ -220,18 +220,21 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     }
   }
 
-  // Research waste: allocation to a category with no tech selected
+  // Research waste: allocation to a category with no target level (already maxed or nothing selected)
   const catKeys = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as const;
   for (const cat of catKeys) {
     const allocPct = research.allocation[cat];
     if (allocPct <= 0) continue;
-    const currentTech = research.currentTechs[cat];
-    if (!currentTech) {
+    const currentLevel = research.currentLevels[cat];
+    const maxLevel = research.maxLevels[cat];
+    const categoryTechs = research.categoryTechs[cat];
+    const maxAvailableLevel = categoryTechs ? categoryTechs[categoryTechs.length - 1]?.level ?? 0 : 0;
+    if (!currentLevel || (maxLevel >= maxAvailableLevel && maxAvailableLevel > 0)) {
       const wastedResearch = (allocPct / 100) * research.researchPerTurn;
       warnings.push({
         type: 'research-no-tech',
         researchCategory: cat,
-        message: `${cat.charAt(0).toUpperCase() + cat.slice(1)} research allocated (${allocPct.toFixed(0)}%) but no tech selected — ${wastedResearch.toFixed(1)} research/turn wasted.`,
+        message: `${cat.charAt(0).toUpperCase() + cat.slice(1)} research allocated (${allocPct.toFixed(0)}%) but no tech level to research — ${wastedResearch.toFixed(1)} research/turn wasted.`,
         wastedAmount: wastedResearch,
       });
     }

@@ -6,7 +6,7 @@ import type { AiGameState, AiAction } from '../types.js';
 import type { PlanetWithStats, Player, PlanetStats } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
 import type { Planet } from '@mooo/shared';
-import type { TechWithPrereqs } from '@mooo/shared';
+import type { Tech } from '@mooo/shared';
 
 const BASE_PLAYER: Player = {
   id: 1,
@@ -113,9 +113,11 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
       researchPerTurn: 0,
       allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
       researchedTechIds: [],
       visibleTechs: [],
+      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],
     },
     shipDesigns: [],
@@ -210,9 +212,9 @@ describe('getResearchActions', () => {
   });
 
   it('selects techs with met prerequisites', () => {
-    const visibleTechs: TechWithPrereqs[] = [
-      { id: 1, name: 'Basic Industry', description: '', category: 'industry', level: 1, cost: 50, operation: 'multiply', target_table: 'players', target_column: 'gdp', target_value: '1.2', effect: '+20% GDP', prerequisiteIds: [] },
-      { id: 2, name: 'Basic Propulsion', description: '', category: 'propulsion', level: 1, cost: 40, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '+0.05 range', prerequisiteIds: [] },
+    const visibleTechs: Tech[] = [
+      { id: 1, name: 'Basic Industry', description: '', category: 'industry', level: 1, cost: 50, operation: 'multiply', target_table: 'players', target_column: 'gdp', target_value: '1.2', effect: '+20% GDP' },
+      { id: 2, name: 'Basic Propulsion', description: '', category: 'propulsion', level: 1, cost: 40, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '+0.05 range' },
     ];
     const state = buildMinimalState({
       research: {
@@ -220,9 +222,15 @@ describe('getResearchActions', () => {
         researchPerTurn: 0,
       allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         researchedTechIds: [],
         visibleTechs,
+        categoryTechs: {
+          industry: [{ level: 1, cost: 50, techs: [visibleTechs[0]] }],
+          propulsion: [{ level: 1, cost: 40, techs: [visibleTechs[1]] }],
+          research: [], defense: [], planetology: [],
+        },
         completedTechs: [],
       },
     });
@@ -312,11 +320,17 @@ describe('research fuel range fallback', () => {
         researchPerTurn: 0,
         allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 0 },
         researchedTechIds: [],
         visibleTechs: [
-          { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion' as const, level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '', prerequisiteIds: [] },
+          { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
         ],
+        categoryTechs: {
+          industry: [], research: [], defense: [], planetology: [], propulsion: [{ level: 1, cost: 45, techs: [
+            { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
+          ] }],
+        },
         completedTechs: [],
       },
     });
@@ -350,11 +364,18 @@ describe('research fuel range fallback', () => {
         researchPerTurn: 0,
         allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'planetology', lockedCategories: '' },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        maxLevels: { industry: 1, research: 1, defense: 1, planetology: 6, propulsion: 1 },
         researchedTechIds: [],
         visibleTechs: [
-          { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology' as const, level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '', prerequisiteIds: [] },
+          { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
         ],
+        categoryTechs: {
+          industry: [], research: [], defense: [], propulsion: [],
+          planetology: [{ level: 7, cost: 400, techs: [
+            { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
+          ] }],
+        },
         completedTechs: [],
       },
     });
@@ -496,9 +517,11 @@ describe('expansion phase — zero defense before opponent detection', () => {
         researchPerTurn: 0,
         allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
         researchedTechIds: [],
-        visibleTechs: [] as TechWithPrereqs[],
+        visibleTechs: [] as import("@mooo/shared").Tech[],
+         categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
         completedTechs: [],
       },
     });
@@ -516,9 +539,11 @@ describe('expansion phase — zero defense before opponent detection', () => {
         researchPerTurn: 0,
         allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
         researchedTechIds: [],
-        visibleTechs: [] as TechWithPrereqs[],
+        visibleTechs: [] as import("@mooo/shared").Tech[],
+         categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
         completedTechs: [],
       },
     });
@@ -542,9 +567,11 @@ describe('expansion phase — zero defense before opponent detection', () => {
         researchPerTurn: 0,
         allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
         researchedTechIds: [],
-        visibleTechs: [] as TechWithPrereqs[],
+        visibleTechs: [] as import("@mooo/shared").Tech[],
+         categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
         completedTechs: [],
       },
     });
