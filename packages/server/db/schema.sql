@@ -92,7 +92,8 @@ CREATE TABLE IF NOT EXISTS tech (
   target_table TEXT NOT NULL,
   target_column TEXT NOT NULL,
   target_value TEXT,
-  effect TEXT NOT NULL DEFAULT ''
+  effect TEXT NOT NULL DEFAULT '',
+  UNIQUE (name, level, category)
 );
 
 -- ── Player tech ownership ─────────────────────────────────────────────────────
