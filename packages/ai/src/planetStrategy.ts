@@ -54,6 +54,14 @@ function hasInvasionThreat(state: AiGameState): boolean {
 }
 
 /**
+ * Check if a planet has the artifacts special.
+ */
+function hasArtifactsSpecial(planet: PlanetWithStats): boolean {
+  const specials = planet.special.split(',').map(s => s.trim().toLowerCase());
+  return specials.includes('artifacts');
+}
+
+/**
  * Compute minimum eco percentage needed to avoid pollution accumulation.
  * Delegates to shared computeMinEcoPct.
  */
@@ -88,14 +96,21 @@ function scoreAllocation(
     score += Math.min(ecoPct - minEco, 20) * 0.5;
   }
 
-  // Industry building: high priority early game
-  const industryRatio = planet.stats.max_industry > 0
-    ? planet.industry / planet.stats.max_industry
-    : 1;
-  if (industryRatio < 0.5) {
-    score += industryPct * 5 * (0.5 - industryRatio);
-  } else if (industryRatio < 0.8) {
-    score += industryPct * 2 * (0.8 - industryRatio);
+  // Artifact planets skip industry building - they get research bonus instead
+  const isArtifactPlanet = hasArtifactsSpecial(planet);
+  if (!isArtifactPlanet) {
+    // Industry building: must reach 100% before ships build.  Aggressive scoring
+    // ensures the slider grid search allocates heavily to industry while it's below max.
+    const industryRatio = planet.stats.max_industry > 0
+      ? planet.industry / planet.stats.max_industry
+      : 1;
+    if (industryRatio < 0.5) {
+      score += industryPct * 8 * (0.5 - industryRatio);
+    } else if (industryRatio < 0.9) {
+      score += industryPct * 4 * (0.9 - industryRatio);
+    } else if (industryRatio < 1.0) {
+      score += industryPct * 10 * (1.0 - industryRatio);
+    }
   }
 
   // Defense helps in both ground combat (3x troop boost) and space combat
@@ -112,18 +127,37 @@ function scoreAllocation(
     score += defensePct * (1.5 + threatLevel * 4);
   }
 
-  // Research: reduced but still active when colonize is urgent
-  if (colonizeUrgent) {
-    score += researchPct * 1.5;
+  // Artifact planets: prioritize research from the start, skip industry focus
+  if (isArtifactPlanet) {
+    // Artifact planets get 2x research bonus, so we value research more
+    // Score research heavily to encourage early research allocation
+    score += researchPct * (1 + turn * 0.1);
+    
+    // Prioritize eco when population is below max (to maximize growth)
+    const popRatio = planet.population / planet.max_pop;
+    if (popRatio < 0.8) {
+      score += ecoPct * 0.5 * (1 - popRatio);
+    } else {
+      // Near max pop, eco still matters for pollution control
+      score += ecoPct * 0.2;
+    }
+    
+    // Minimize industry scoring for artifact planets
+    score += industryPct * 0.1;
   } else {
-    score += researchPct * (0.5 + turn * 0.05);
-  }
-
-  // Ship production: high when colonize is urgent, but balanced with research
-  if (colonizeUrgent) {
-    score += shipPct * 4;
-  } else if (turn < 15) {
-    score += shipPct * 2;
+    // Research: reduced but still active when colonize is urgent
+    if (colonizeUrgent) {
+      score += researchPct * 1.5;
+    } else {
+      score += researchPct * (0.5 + turn * 0.05);
+    }
+    
+    // Ship production: high when colonize is urgent, but balanced with research
+    if (colonizeUrgent) {
+      score += shipPct * 4;
+    } else if (turn < 15) {
+      score += shipPct * 2;
+    }
   }
 
   // Bonus for large planets (more GDP to allocate)
@@ -136,11 +170,12 @@ function scoreAllocation(
 /**
  * Generate optimal slider allocation for a single planet.
  */
-function optimizePlanetSliders(
+export function optimizePlanetSliders(
   planet: PlanetWithStats,
   player: Player,
   state: AiGameState,
 ): Required<Pick<SetPlanetSlidersAction, 'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources'>> & { focus?: string } {
+  const isArtifactPlanet = hasArtifactsSpecial(planet);
   const minEco = computeMinEco(planet);
   const threatLevel = computeThreatLevel(state);
   const invasionThreat = hasInvasionThreat(state);
@@ -149,12 +184,12 @@ function optimizePlanetSliders(
   const noDefense = isExpansionPhase(state) || getOwnedStarIds(state).size < 3;
   const colonizeUrgent = hasReachableColonizablePlanets(state);
 
-  // Early game priority order: industry > research > defense/ship
-  // Mid game: research/ship depending on threats
-  // Late game: defense heavy if threats
-  const earlyGame = turn < 10;
-  const midGame = turn >= 10 && turn < 25;
-  const lateGame = turn >= 25;
+  // Artifact planets skip industry building and focus on research
+  if (isArtifactPlanet) {
+    return optimizeArtifactPlanetSliders(planet, player, state, planetMinEco, noDefense, colonizeUrgent);
+  }
+
+  // Priority order: industry to max, then research/ship depending on threats
 
   // Generate candidate allocations and score them
   let bestScore = -Infinity;
@@ -205,16 +240,18 @@ function optimizePlanetSliders(
     }
   }
 
-  // Override: if early game and industry is low, push industry
+  // Override: always push industry to max before other spending.
+  // Colony ships and bases are allowed during slider optimization, but
+  // the ship builder itself won't queue builds until industry is maxed.
   const industryRatio = planet.stats.max_industry > 0
     ? planet.industry / planet.stats.max_industry
     : 1;
 
-  if (earlyGame && industryRatio < 0.3) {
-    const boost = 20;
+  if (industryRatio < 1.0) {
+    const boost = Math.ceil((1.0 - industryRatio) * 40);
     bestSliders.industryResources = Math.min(bestSliders.industryResources + boost, 60);
-    bestSliders.researchResources = Math.max(0, bestSliders.researchResources - boost / 2);
     bestSliders.shipResources = Math.max(0, bestSliders.shipResources - boost / 2);
+    bestSliders.defenseResources = Math.max(0, bestSliders.defenseResources - boost / 2);
     bestSliders.focus = 'industryResources' as SliderKey;
   }
 
@@ -252,6 +289,95 @@ function optimizePlanetSliders(
       bestSliders.industryResources -= indSurplus;
     }
     bestSliders.researchResources = 20;
+  }
+
+  return bestSliders;
+}
+
+/**
+ * Generate optimal slider allocation for artifact planets.
+ * Artifact planets skip industry and focus on research (2x bonus).
+ */
+function optimizeArtifactPlanetSliders(
+  planet: PlanetWithStats,
+  player: Player,
+  state: AiGameState,
+  planetMinEco: number,
+  noDefense: boolean,
+  colonizeUrgent: boolean,
+): Required<Pick<SetPlanetSlidersAction, 'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources'>> & { focus?: string } {
+  const threatLevel = computeThreatLevel(state);
+  const turn = state.turn;
+
+  let bestScore = -Infinity;
+  let bestSliders = {
+    shipResources: 5,
+    defenseResources: 5,
+    industryResources: 5,
+    ecoResources: Math.max(planetMinEco, 25),
+    researchResources: 40,
+    focus: 'researchResources' as SliderKey,
+  };
+
+  // Step through a grid of allocations (artifact planets don't use industry)
+  const ecoBase = Math.max(planetMinEco, 20);
+  for (let eco = ecoBase; eco <= Math.min(ecoBase + 20, 50); eco += 5) {
+    const remaining = 100 - eco;
+    const steps = 10;
+    for (let def = 0; def <= remaining; def += Math.max(5, Math.floor(remaining / steps))) {
+      const rem2 = remaining - def;
+      for (let ship = 0; ship <= rem2; ship += Math.max(5, Math.floor(rem2 / steps))) {
+        const research = rem2 - ship;
+        if (research < 0 || def < 0 || ship < 0 || eco < 0) continue;
+        if (Math.abs(def + ship + eco + research - 100) > 0.1) continue;
+
+        const s = scoreAllocation(
+          planet, player,
+          ship, def, 0, eco, research,
+          turn, threatLevel, noDefense, false, colonizeUrgent,
+        );
+        if (s > bestScore) {
+          bestScore = s;
+          bestSliders = {
+            shipResources: ship,
+            defenseResources: def,
+            industryResources: 5,
+            ecoResources: eco,
+            researchResources: research,
+            focus: 'researchResources' as SliderKey,
+          };
+        }
+      }
+    }
+  }
+
+  // For artifact planets, always prioritize research focus
+  bestSliders.focus = 'researchResources' as SliderKey;
+
+  // Ensure sum is exactly 100
+  const sum = bestSliders.shipResources + bestSliders.defenseResources +
+    bestSliders.industryResources + bestSliders.ecoResources + bestSliders.researchResources;
+  const diff = 100 - sum;
+  if (Math.abs(diff) > 0.01) {
+    bestSliders.researchResources += diff;
+  }
+
+  // Artifact planets need less minimum research (15% is okay since they're research-focused)
+  if (bestSliders.researchResources < 15) {
+    let borrow = 15 - bestSliders.researchResources;
+    const shipSurplus = Math.min(borrow, bestSliders.shipResources - 5);
+    bestSliders.shipResources -= shipSurplus;
+    borrow -= shipSurplus;
+    if (borrow > 0) {
+      const defSurplus = Math.min(borrow, bestSliders.defenseResources);
+      bestSliders.defenseResources -= defSurplus;
+      borrow -= defSurplus;
+    }
+    if (borrow > 0 && bestSliders.ecoResources > 20) {
+      const ecoSurplus = Math.min(borrow, bestSliders.ecoResources - 20);
+      bestSliders.ecoResources -= ecoSurplus;
+    }
+    bestSliders.researchResources = 15;
   }
 
   return bestSliders;

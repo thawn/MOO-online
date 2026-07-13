@@ -46,6 +46,8 @@ const BASE_PLAYER: Player = {
   troop_regeneration: 0.1,
   credits: 0,
   credits_per_gdp: 0.5,
+  aggression_factor: 1.0,
+  war_threshold_pp: 1000,
 };
 
 const DEFAULT_SPECIALS = [
@@ -124,6 +126,9 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
     shipComponents: [],
     planetSpecials: DEFAULT_SPECIALS,
     starTypes: [],
+    warState: 'peace',
+    battleResults: [],
+    lastTurnPlanetsLost: 0,
     ...overrides,
   };
 }
@@ -486,8 +491,8 @@ describe('expansion phase — zero defense before opponent detection', () => {
   it('builds warships even with fewer than 3 owned stars after detection', () => {
     const twoStarsState = postExpansionState({
       planets: {
-        '1': withStats(makePlanet({ star_id: 1 })),
-        '2': withStats(makePlanet({ star_id: 2 })),
+        '1': withStats(makePlanet({ star_id: 1, industry: 96 })),
+        '2': withStats(makePlanet({ star_id: 2, industry: 96 })),
       },
       stars: [
         { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
@@ -595,9 +600,9 @@ describe('offensive AI strategy', () => {
     return buildMinimalState({
       turn: 15,
       planets: {
-        '1': withStats(makePlanet({ star_id: 1, owner_id: 1 })),
-        '2': withStats(makePlanet({ star_id: 2, owner_id: 1 })),
-        '3': withStats(makePlanet({ star_id: 3, owner_id: 1 })),
+        '1': withStats(makePlanet({ star_id: 1, owner_id: 1, industry: 96 })),
+        '2': withStats(makePlanet({ star_id: 2, owner_id: 1, industry: 96 })),
+        '3': withStats(makePlanet({ star_id: 3, owner_id: 1, industry: 96 })),
       },
       stars: [
         { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
@@ -622,9 +627,9 @@ describe('offensive AI strategy', () => {
     return buildMinimalState({
       turn: 15,
       planets: {
-        '1': withStats(makePlanet({ star_id: 1, owner_id: 1 })),
-        '2': withStats(makePlanet({ star_id: 2, owner_id: 1 })),
-        '3': withStats(makePlanet({ star_id: 3, owner_id: 1 })),
+        '1': withStats(makePlanet({ star_id: 1, owner_id: 1, industry: 96 })),
+        '2': withStats(makePlanet({ star_id: 2, owner_id: 1, industry: 96 })),
+        '3': withStats(makePlanet({ star_id: 3, owner_id: 1, industry: 96 })),
       },
       stars: [
         { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
@@ -769,5 +774,141 @@ describe('offensive AI strategy', () => {
     // which we can't directly call — but the test above verifies warship movement
     // and the build logic validates offensive prioritization.
     expect(score).toBe(-Infinity);
+  });
+});
+
+describe('industry-first: ship builds blocked until industry maxed', () => {
+  function buildStateWithIndustry(
+    industryVal: number,
+    maxIndustryVal: number,
+    overrides: Partial<AiGameState> = {},
+  ): AiGameState {
+    const basePlayer = BASE_PLAYER;
+    const planet = makePlanet({
+      industry: industryVal,
+      owner_id: 1,
+    });
+    const stats = calculatePlanetStats(planet, basePlayer, DEFAULT_SPECIALS);
+    return buildMinimalState({
+      turn: 15,
+      planets: { '1': { ...planet, stats: { ...stats, max_industry: maxIndustryVal } } as PlanetWithStats },
+      stars: [
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null },
+      ],
+      detectedEnemyShips: [
+        { id: 99, owner_id: 2, name: 'Enemy Fighter', design_id: 99, location_type: 'star' as const, location_id: 2, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
+      ],
+      spottedEnemyShips: [],
+      shipDesigns: [
+        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
+        { id: 2, name: 'AI Troop Transport', hull_size: 'small', components: ['ftl_drive', 'troop_pod'], owner_id: 1 },
+      ],
+      shipBuildQueues: {},
+      warState: 'war',
+      ...overrides,
+    });
+  }
+
+  it('does not build warships when industry is below max', () => {
+    // industry = 50, max_industry = 96 (9.6 * 10), so not maxed
+    const state = buildStateWithIndustry(50, 96);
+    const buildActions = getBuildActions(state);
+    const warshipBuilds = buildActions.filter(
+      (a) => a.type === 'buildShip' && a.designId === 1,
+    );
+    expect(warshipBuilds.length).toBe(0);
+  });
+
+  it('builds warships only after all owned planets have maxed industry', () => {
+    const state = buildStateWithIndustry(96, 96);
+    const buildActions = getBuildActions(state);
+    const warshipBuilds = buildActions.filter(
+      (a) => a.type === 'buildShip' && a.designId === 1,
+    );
+    expect(warshipBuilds.length).toBeGreaterThan(0);
+  });
+
+  it('does not build troop transports when industry is below max', () => {
+    const state = buildStateWithIndustry(50, 96);
+    const buildActions = getBuildActions(state);
+    const troopBuilds = buildActions.filter(
+      (a) => a.type === 'buildShip' && a.designId === 2,
+    );
+    expect(troopBuilds.length).toBe(0);
+  });
+
+  it('does not build scouts when industry is below max', () => {
+    const state = buildStateWithIndustry(50, 96, {
+      turn: 5,
+      detectedEnemyShips: [],
+      spottedEnemyShips: [],
+      shipDesigns: [
+        { id: 10, name: 'AI Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 1 },
+      ],
+    });
+    const buildActions = getBuildActions(state);
+    const scoutBuilds = buildActions.filter(
+      (a) => a.type === 'buildShip' && a.designId === 10,
+    );
+    expect(scoutBuilds.length).toBe(0);
+  });
+
+  it('slider optimizer prioritizes industry when industry is below max', () => {
+    const lowIndustry = makePlanet({
+      industry: 20,
+      population: 5,
+      shipResources: 20,
+      defenseResources: 20,
+      industryResources: 0,
+      ecoResources: 20,
+      researchResources: 40,
+    });
+    const state = buildMinimalState({
+      turn: 5,
+      planets: { '1': withStats(lowIndustry) },
+    });
+    const sliderActions = getPlanetSliderActions(state);
+    const action = sliderActions.find((a) => a.type === 'setPlanetSliders');
+    expect(action).toBeDefined();
+    if (action && action.type === 'setPlanetSliders') {
+      expect(action.industryResources).toBeGreaterThan(action.shipResources);
+      expect(action.industryResources).toBeGreaterThan(10);
+    }
+  });
+
+  it('slider optimizer does not boost industry when already at max', () => {
+    const maxIndustry = makePlanet({
+      industry: 100,
+      population: 10,
+      shipResources: 10,
+      defenseResources: 10,
+      industryResources: 10,
+      ecoResources: 20,
+      researchResources: 50,
+    });
+    const pl = BASE_PLAYER;
+    const stats = calculatePlanetStats(
+      { ...maxIndustry, max_pop: 10 },
+      pl,
+      DEFAULT_SPECIALS,
+    );
+    const state = buildMinimalState({
+      turn: 15,
+      planets: {
+        '1': {
+          ...maxIndustry,
+          max_pop: 10,
+          stats: { ...stats, max_industry: 100 },
+        } as PlanetWithStats,
+      },
+    });
+    const sliderActions = getPlanetSliderActions(state);
+    const action = sliderActions.find((a) => a.type === 'setPlanetSliders');
+    if (action && action.type === 'setPlanetSliders') {
+      // Industry should not be the dominant allocation when already maxed
+      expect(action.industryResources).toBeLessThan(50);
+    }
   });
 });

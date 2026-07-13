@@ -21,3 +21,4 @@ export * from './blockade.js';
 export * from './groundCombat.js';
 export * from './shipUpkeep.js';
 export * from './credits.js';
+export * from './combatEstimate.js';

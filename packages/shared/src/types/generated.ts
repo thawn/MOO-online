@@ -58,6 +58,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     ],
     "players": [
       "additional_pop_cost",
+      "aggression_factor",
       "can_intercept",
       "can_redirect_ships",
       "colonizable_env",
@@ -91,6 +92,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "troop_factor",
       "troop_regeneration",
       "turn",
+      "war_threshold_pp",
       "waste",
       "waste_cost",
       "xeno_friendliness"
@@ -235,6 +237,7 @@ export interface PlanetsRow {
   'terraform_progress': number | null;
   'troops': number | null;
 }
+
 export interface PlayerResearchAllocationRow {
   'current_defense_tech_level': number;
   'current_industry_tech_level': number;
@@ -261,6 +264,7 @@ export interface PlayerTechsRow {
 }
 export interface PlayersRow {
   'additional_pop_cost': number;
+  'aggression_factor': number;
   'can_intercept': number;
   'can_redirect_ships': number;
   'colonizable_env': string;
@@ -294,6 +298,7 @@ export interface PlayersRow {
   'troop_factor': number;
   'troop_regeneration': number;
   'turn': number;
+  'war_threshold_pp': number;
   'waste': number;
   'waste_cost': number;
   'xeno_friendliness': number;

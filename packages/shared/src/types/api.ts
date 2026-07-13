@@ -381,6 +381,8 @@ export interface GameStateResponse {
     /** Enemy ships within 2× detection range only — limited detail */
     spotted: ShipSpotted[];
   };
+  /** Diplomatic state per opponent the player has made contact with (ship detected at a shared star). */
+  diplomaticStates: Record<number, 'peace' | 'alert' | 'war'>;
   research: ApiResearchState;
   /** Combat results from this turn (space and ground) — cleared individually. */
   battles: BattleReport[];

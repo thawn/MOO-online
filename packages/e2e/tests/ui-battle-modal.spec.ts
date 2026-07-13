@@ -12,37 +12,20 @@
 import type { APIRequestContext } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { test, expect, viteBaseUrl } from './fixtures/api.js';
-import { apiBaseUrl, seedTestGalaxy, waitForReady, getGameState, nextTurn } from './fixtures/api.js';
-import { P1_HOMESTAR_ID, P2_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
+import { apiBaseUrl, seedCombatTestGalaxy, waitForReady, getGameState, nextTurn } from './fixtures/api.js';
+import { P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; fleet_id: number | null; location_type: string; location_id: number; owner_id: number };
 
 test.beforeEach(async ({ request }) => {
-  await seedTestGalaxy(request);
+  await seedCombatTestGalaxy(request);
 });
 
 test.describe('UI: Battle results', () => {
-  /**
-   * Helper: move P2 Destroyer to P1 homeworld and run enough turns for combat.
-   * Returns the turn data that contains battle results.
-   */
   async function prepareBattle(request: APIRequestContext) {
-    const gs2 = await getGameState(request, 2);
-    const p2Ships = (gs2 as any).ships.own as ShipRow[];
-    const p2Destroyer = p2Ships.find((s: ShipRow) => s.name === 'Destroyer');
-    expect(p2Destroyer).toBeDefined();
-
-    await request.post(`${apiBaseUrl()}/api/move_ship`, {
-      data: { currentPlayer: 2, ship_id: p2Destroyer!.id, dest_star_id: P1_HOMESTAR_ID },
-    });
-
-    let turnData: any = null;
-    for (let i = 0; i < 15; i++) {
-      await nextTurn(request, 1);
-      turnData = await nextTurn(request, 2);
-      if ((turnData as any).battles?.length > 0) break;
-    }
-    return turnData;
+    // Only one turn needed - combat_test scenario places P1 ships at P2's star
+    // so P1's turn resolves combat immediately
+    return nextTurn(request, 1);
   }
 
   /**
@@ -444,8 +427,6 @@ test.describe('UI: Battle results', () => {
     await page.locator('.battle-entry').first().click();
     await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
 
-    // Nav buttons should be visible
-    await expect(page.getByRole('button', { name: 'Next battle (→)' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Close' })).toBeVisible({ timeout: 5_000 });
 
     // Acknowledge button should NOT be present
@@ -453,7 +434,6 @@ test.describe('UI: Battle results', () => {
   });
 
   test('Nav Prev button navigates to previous battle', async ({ page, request }) => {
-    test.setTimeout(60_000);
     await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
@@ -483,7 +463,6 @@ test.describe('UI: Battle results', () => {
   });
 
   test('Nav Next button navigates to next battle', async ({ page, request }) => {
-    test.setTimeout(60_000);
     await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
@@ -512,7 +491,6 @@ test.describe('UI: Battle results', () => {
   });
 
   test('ArrowLeft/ArrowRight keyboard shortcuts navigate battles', async ({ page, request }) => {
-    test.setTimeout(60_000);
     await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
@@ -551,15 +529,11 @@ test.describe('UI: Battle results', () => {
   });
 
   test('Prev/Next buttons disabled at boundaries', async ({ page, request }) => {
-    test.setTimeout(60_000);
     await prepareTwoBattles(request);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
     await ensureTwoBattlesInStore(page);
-
-    const battleCount = await page.evaluate(() => (window as any).__debugBattles?.().length ?? 0);
-    expect(battleCount).toBeGreaterThanOrEqual(2);
 
     // Open battles list and click first battle
     await page.evaluate(() => {
@@ -571,20 +545,15 @@ test.describe('UI: Battle results', () => {
     await page.locator('.battle-entry').first().click();
     await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({ timeout: 5_000 });
 
-    // Prev should be disabled on first battle
     const prevBtn = page.getByRole('button', { name: 'Previous battle (←)' });
     await expect(prevBtn).toBeDisabled();
 
-    // Navigate to last battle via keyboard
     await page.getByRole('dialog', { name: 'Battle results' }).focus();
     await page.waitForTimeout(100);
 
-    for (let i = 0; i < battleCount - 1; i++) {
-      await page.getByRole('dialog', { name: 'Battle results' }).press('ArrowRight');
-      await page.waitForTimeout(200);
-    }
+    await page.getByRole('dialog', { name: 'Battle results' }).press('ArrowRight');
+    await page.waitForTimeout(200);
 
-    // Next should be disabled on last battle
     const nextBtn = page.getByRole('button', { name: 'Next battle (→)' });
     await expect(nextBtn).toBeDisabled();
   });

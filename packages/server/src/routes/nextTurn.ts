@@ -12,6 +12,7 @@ import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
+import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { applyAiActions } from '../ai/applier.js';
 import { resolveStrategy } from '../ai/strategies.js';
 import type { AiGameState } from '@mooo/ai';
@@ -46,8 +47,10 @@ import type { TechCategory, CompletedTechInfo, Star as StarType } from '@mooo/sh
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { resolveSpaceCombat } from '../services/spaceCombat.js';
 import { resolveInvasion, resolveOrphanCleanup } from '../services/invasion.js';
-import type { BattleResult, GroundBattleResult } from '@mooo/shared';
+import type { BattleResult, GroundBattleResult, BattleReport } from '@mooo/shared';
 import { pool } from '../db/connection.js';
+import { computeWarState } from '@mooo/ai';
+import { computeDiplomaticState } from '@mooo/shared';
 
 /** Returns designs from `completed` that are inline repeat completions —
  * i.e., their count in `completed` exceeds their count in `completedQueueItems`. */
@@ -196,11 +199,21 @@ export async function nextTurnRoute(app: FastifyInstance) {
     // Clear dispatched_this_turn flags — ships dispatched last turn can no longer be cancelled
     await ShipsRepo.clearDispatchedFlags();
 
+    // ── 0. Run AI for non-current (opponent) players ─────────────────────────
+    const aiPlayers = players.filter((p) => p.id !== currentPlayer);
+
+    // Load previous battle results before clearing for AI war state computation
+    const prevBattlesByOwnerId = new Map<number, BattleReport[]>();
+    for (const aiPlayer of aiPlayers) {
+      const rows = await BattleResultsRepo.getForPlayer(aiPlayer.id);
+      prevBattlesByOwnerId.set(aiPlayer.id,
+        rows.map(r => JSON.parse(r.json_blob) as BattleReport),
+      );
+    }
+
     // Clear old battle results so only battles from this turn appear
     await BattleResultsRepo.clearAll();
 
-    // ── 0. Run AI for non-current (opponent) players ─────────────────────────
-    const aiPlayers = players.filter((p) => p.id !== currentPlayer);
     for (const aiPlayer of aiPlayers) {
       const aiPlanets = await PlanetsRepo.getByOwner(aiPlayer.id);
       const aiNonOwnedPlanets = await PlanetsRepo.getNotOwnedBy(aiPlayer.id);
@@ -288,6 +301,27 @@ export async function nextTurnRoute(app: FastifyInstance) {
         }
       }
 
+      const aiBattleResults = prevBattlesByOwnerId.get(aiPlayer.id) ?? [];
+
+      const lastTurnPlanetsLost = (() => {
+        const lostPlanetIds = new Set<number>();
+        for (const battle of aiBattleResults) {
+          if ('battleType' in battle && battle.battleType === 'ground') {
+            if (battle.defenderOwnerId === aiPlayer.id && battle.attackerWon) {
+              lostPlanetIds.add(battle.planetId);
+            }
+          }
+        }
+        return lostPlanetIds.size;
+      })();
+
+      const aiWarState = computeWarState(
+        aiBattleResults.filter((b) => !('battleType' in b) || b.battleType !== 'ground') as BattleResult[],
+        aiPlayer.war_threshold_pp,
+        aiPlayer.aggression_factor,
+        lastTurnPlanetsLost,
+      );
+
       const aiGameState: AiGameState = {
         turn: aiPlayer.turn,
         player: aiPlayer,
@@ -341,6 +375,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
         shipComponents: aiComponents,
         planetSpecials,
         starTypes,
+        warState: aiWarState,
+        battleResults: aiBattleResults as any,
+        lastTurnPlanetsLost,
       };
 
       try {
@@ -795,9 +832,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     });
 
     const battlesWithRowId: typeof allBattles = [];
+    const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+    const turnNumber = currentPlayerObj?.turn ?? 1;
     if (filteredBattles.length > 0) {
-      const currentPlayerObj = players.find((p) => p.id === currentPlayer);
-      const turnNumber = currentPlayerObj?.turn ?? 1;
       const jsonStr = JSON.stringify;
       for (let i = 0; i < filteredBattles.length; i++) {
         const battle = filteredBattles[i];
@@ -862,6 +899,73 @@ export async function nextTurnRoute(app: FastifyInstance) {
             }
           }
         }
+      }
+    }
+
+    // ── 6. Persist diplomatic states ────────────────────────────────────────
+    // Find all player pairs that had combat this turn (both space and ground)
+    const combatPairsByPlayer = new Map<number, Set<number>>();
+    for (const battle of allBattles) {
+      const atkId = battle.attackerOwnerId;
+      const defId = battle.defenderOwnerId;
+      if (atkId === 0 || defId === 0) continue;
+
+      // Track pairs for both participants
+      if (!combatPairsByPlayer.has(atkId)) combatPairsByPlayer.set(atkId, new Set());
+      if (!combatPairsByPlayer.has(defId)) combatPairsByPlayer.set(defId, new Set());
+      combatPairsByPlayer.get(atkId)!.add(defId);
+      combatPairsByPlayer.get(defId)!.add(atkId);
+    }
+
+    // Increment stale_turns for all players, then update combat pairs
+    const turnNumberAfter = (currentPlayerObj?.turn ?? 1) + 1;
+    for (const player of players) {
+      await DiplomaticStatesRepo.incrementStale(player.id);
+
+      // For pairs with combat this turn, reset stale to 0 and set state to 'war'
+      const combatPairs = combatPairsByPlayer.get(player.id);
+      if (combatPairs) {
+        for (const opponentId of combatPairs) {
+          await DiplomaticStatesRepo.set(player.id, opponentId, 'war', turnNumberAfter, 0);
+        }
+      }
+    }
+
+    // ── 6b. Persist detection-based diplomatic contact ────────────────────────
+    // For each player, find enemy ships within detection/spotted range.
+    // Create a 'peace' diplomatic record if none exists (does not overwrite combat).
+    const allShipDesigns = await ShipDesignsRepo.getAll();
+    const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
+    const shipsWithDesign = shipsAfterMovement.map((ship) => ({
+      ...ship,
+      design: designsById.get(ship.design_id),
+      star_id: ship.location_type === 'planet'
+        ? (planetsById.get(ship.location_id)?.star_id ?? null)
+        : (ship.location_type === 'star' ? ship.location_id : null),
+    }));
+    for (const player of players) {
+      const ownedPlanets = allPlanets.filter((p) => p.owner_id === player.id);
+      const vis = computeVisibleShips(
+        player.id,
+        shipsWithDesign,
+        ownedPlanets,
+        allPlanets,
+        stars,
+        player.detection_range,
+        player.ship_detection_range,
+      );
+      const detectedOpponentIds = new Set<number>();
+      for (const ship of vis.detected) {
+        if (ship.owner_id !== player.id) detectedOpponentIds.add(ship.owner_id);
+      }
+      for (const ship of vis.spotted) {
+        if (ship.owner_id !== player.id) detectedOpponentIds.add(ship.owner_id);
+      }
+      // Skip any pair that already has a combat record this turn
+      const combatPairs = combatPairsByPlayer.get(player.id);
+      for (const opponentId of detectedOpponentIds) {
+        if (combatPairs?.has(opponentId)) continue;
+        await DiplomaticStatesRepo.createIfNotExists(player.id, opponentId, turnNumberAfter);
       }
     }
 
