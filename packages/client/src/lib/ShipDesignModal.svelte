@@ -120,7 +120,18 @@
   }
 
   function loadTemplate(design: ShipDesign) {
-    name = design.name.startsWith('Copy of ') ? design.name.slice(10) : `Copy of ${design.name}`;
+    const match = design.name.match(/^(.+?)\s+(\d+)$/);
+    const baseName = match ? match[1] : design.name;
+    let maxNum = 1;
+    for (const d of shipDesigns) {
+      if (d.name === baseName) continue;
+      const m = d.name.match(new RegExp(`^${baseName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\s+(\d+)$`));
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n >= maxNum) maxNum = n + 1;
+      }
+    }
+    name = `${baseName} ${maxNum}`;
     hullSize = design.hull_size as HullSizeName;
     components = [...design.components];
     editingDesignId = design.id;

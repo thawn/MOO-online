@@ -10,7 +10,8 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects } from '@mooo/shared';
+import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, computeDiplomaticState } from '@mooo/shared';
 import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo, BattleReport, BattleResult } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
@@ -181,6 +182,104 @@ export async function buildGameStateResponse(
     completedTechs,
   };
 
+  // ── Compute diplomatic states per opponent ────────────────────────────────
+  // Group battle results to find which opponents engaged the current player,
+  // then compute diplomatic state for each contact.
+  // Only space battles (BattleResult) factor into diplomatic state;
+  // ground battles (GroundBattleResult) indicate planet losses.
+  const spaceBattles = battles.filter(b => !('battleType' in b) || b.battleType !== 'ground') as BattleResult[];
+
+  // Count planets lost by current player to each opponent (ground battles)
+  const planetsLostByOpponent = new Map<number, number>();
+  for (const battle of battles) {
+    if ('battleType' in battle && battle.battleType === 'ground') {
+      if (battle.defenderOwnerId === currentPlayerId && battle.attackerWon) {
+        const current = planetsLostByOpponent.get(battle.attackerOwnerId) ?? 0;
+        planetsLostByOpponent.set(battle.attackerOwnerId, current + 1);
+      }
+    }
+  }
+
+  // Load current player's persisted diplomatic states with stale counts
+  const persistedStatesWithStale = await DiplomaticStatesRepo.getAllWithStale(currentPlayerId);
+
+  // Track which opponents the player has encountered in space battles
+  // (i.e., ships seen/detected at a shared star system = diplomatic contact)
+  // Also include historically encountered opponents from persisted states,
+  // so diplomatic states survive across turns with no combat.
+  const opponentEncountered = new Set<number>();
+  // Start with historically encountered opponents (persisted states exist = previous contact)
+  for (const oppId of persistedStatesWithStale.keys()) {
+    opponentEncountered.add(oppId);
+  }
+  for (const battle of spaceBattles) {
+    if (battle.attackerOwnerId === currentPlayerId && battle.defenderOwnerId !== 0) {
+      opponentEncountered.add(battle.defenderOwnerId);
+    }
+    if (battle.defenderOwnerId === currentPlayerId && battle.attackerOwnerId !== 0) {
+      opponentEncountered.add(battle.attackerOwnerId);
+    }
+  }
+  // Add owners of detected and spotted ships — detection establishes contact too
+  for (const ship of visibility.detected) {
+    if (ship.owner_id !== currentPlayerId) {
+      opponentEncountered.add(ship.owner_id);
+    }
+  }
+  for (const ship of visibility.spotted) {
+    if (ship.owner_id !== currentPlayerId) {
+      opponentEncountered.add(ship.owner_id);
+    }
+  }
+
+  const diplomaticStates: Record<number, 'peace' | 'alert' | 'war'> = {};
+  const oppIds = Object.keys(playerData.opponents).map(Number);
+  for (const oppId of oppIds) {
+    if (!opponentEncountered.has(oppId)) continue;
+
+    const planetsLost = planetsLostByOpponent.get(oppId) ?? 0;
+
+    // Instant war if planet lost
+    if (planetsLost > 0) {
+      diplomaticStates[oppId] = 'war';
+      continue;
+    }
+
+    const oppSpaceBattles = spaceBattles.filter(b =>
+      b.attackerOwnerId === oppId || b.defenderOwnerId === oppId,
+    );
+
+    if (oppSpaceBattles.length > 0) {
+      // Combat occurred this turn → war
+      diplomaticStates[oppId] = 'war';
+    } else {
+      // No combat this turn — use persisted state and stale count
+      const entry = persistedStatesWithStale.get(oppId);
+      if (entry) {
+        const stale = entry.stale;
+if (entry.state === 'war') {
+           if (stale >= 10) {
+             // War + stale >= 10: war → alert (stale=1) → peace (10+ in alert)
+             diplomaticStates[oppId] = 'peace';
+           } else if (stale > 0) {
+             diplomaticStates[oppId] = 'alert';
+           } else {
+             diplomaticStates[oppId] = 'war';
+           }
+         } else if (entry.state === 'alert') {
+          // Alert transitions to peace when stale >= 10
+          diplomaticStates[oppId] = stale >= 10 ? 'peace' : 'alert';
+        } else {
+          // Already in peace
+          diplomaticStates[oppId] = 'peace';
+        }
+      } else {
+        // No persisted state — default to peace
+        diplomaticStates[oppId] = 'peace';
+      }
+    }
+  }
+
   return {
     message: 'success',
     turn: currentPlayer.turn,
@@ -198,6 +297,7 @@ export async function buildGameStateResponse(
       spotted: visibility.spotted,
     },
     research: researchState,
+    diplomaticStates,
     battles,
     config: {
       species,

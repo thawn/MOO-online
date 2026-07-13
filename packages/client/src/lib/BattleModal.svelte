@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { BattleResult, BattleReport, BattleRoundLog } from '@mooo/shared';
+  import { gameStore } from '../stores/gameStore.js';
 
   let {
     battle,
@@ -33,12 +34,17 @@
     return map;
   }
 
+  function markRead() {
+    gameStore.markBattleRead(battle.dbRowId ?? 0);
+  }
+
   const showNav = $derived(battles.length > 1);
   const battleIndex = $derived(battles.findIndex((b) => b.dbRowId === battle.dbRowId));
   const isFirst = $derived(battleIndex <= 0);
   const isLast = $derived(battleIndex >= battles.length - 1);
 
   function goPrev() {
+    markRead();
     const idx = battleIndex - 1;
     if (idx >= 0 && idx < battles.length) {
       onnavigate(battles[idx]);
@@ -46,6 +52,7 @@
   }
 
   function goNext() {
+    markRead();
     const idx = battleIndex + 1;
     if (idx >= 0 && idx < battles.length) {
       onnavigate(battles[idx]);
@@ -56,6 +63,7 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      markRead();
       onclose();
     } else if (showNav) {
       if (e.key === 'ArrowLeft') {
@@ -153,7 +161,7 @@
   >
     <div class="modal-header">
       <h2>{battleTypeLabel}</h2>
-      <button class="close-btn" onclick={onclose} aria-label="Close">&times;</button>
+      <button class="close-btn" onclick={() => { markRead(); onclose(); }} aria-label="Close">&times;</button>
     </div>
 
     <div class="location">{locationLabel()}</div>
@@ -321,10 +329,10 @@
     <div class="modal-actions">
       {#if showNav}
         <button class="nav-btn" disabled={isFirst} onclick={goPrev} title="Previous battle (←)" aria-label="Previous battle (←)">&#8249; Prev</button>
-        <button class="close-btn-action" onclick={onclose}>Close</button>
+        <button class="close-btn-action" onclick={() => { markRead(); onclose(); }}>Close</button>
         <button class="nav-btn" disabled={isLast} onclick={goNext} title="Next battle (→)" aria-label="Next battle (→)">Next &#8250;</button>
       {:else}
-        <button class="primary" onclick={onclose}>Acknowledge</button>
+        <button class="primary" onclick={() => { markRead(); onclose(); }}>Acknowledge</button>
       {/if}
     </div>
   </div>

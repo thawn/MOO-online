@@ -44,6 +44,8 @@ export const BASE_PLAYER: Player = {
   xeno_friendliness: 1.0,
   credits_per_gdp: 0.2,
   credits: 0,
+  aggression_factor: 1.0,
+  war_threshold_pp: 1000,
 };
 
 /** A medium terran planet with no special, no pollution, balanced sliders */

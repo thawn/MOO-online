@@ -279,6 +279,34 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       await ExploredStarsRepo.markExplored(1, [4]);
     }
 
+    // ── Scenario: place P1 ships at P2 star for instant E2E combat ─────
+    if (body.scenario === 'combat_test' && allPlayers.length >= 2) {
+      const p1Designs = await ShipDesignsRepo.getForPlayer(1);
+
+      const destroyerDesign = p1Designs.find((d: any) => d.name === 'Destroyer');
+      if (destroyerDesign) {
+        const maxHp = computeShipHP(destroyerDesign.hull_size, destroyerDesign.components, hullConfigs, componentConfigs);
+        for (let i = 0; i < 10; i++) {
+          await ShipsRepo.insert({
+            name: 'Destroyer',
+            owner_id: 1,
+            design_id: destroyerDesign.id,
+            location_type: 'star',
+            location_id: 4,
+            dest_star_id: null,
+            transit_progress: 0,
+            origin_x: null,
+            origin_y: null,
+            hp: maxHp,
+            max_hp: maxHp,
+            is_retreating: false,
+            fleet_id: null,
+          });
+        }
+      }
+      await ExploredStarsRepo.markExplored(1, [4]);
+    }
+
     // Remove planets and ships for eliminated players so the victory condition triggers.
     if (eliminatePlayers && Array.isArray(eliminatePlayers)) {
       for (const pid of eliminatePlayers) {

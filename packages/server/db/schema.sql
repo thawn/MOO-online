@@ -76,7 +76,9 @@ CREATE TABLE IF NOT EXISTS players (
    surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
    xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
    credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
-   credits DOUBLE NOT NULL DEFAULT 500
+   credits DOUBLE NOT NULL DEFAULT 500,
+   war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
+   aggression_factor REAL NOT NULL DEFAULT 1.0
 );
 
 CREATE TABLE IF NOT EXISTS tech (
@@ -336,6 +338,21 @@ CREATE TABLE IF NOT EXISTS battle_results (
   owner_id INT NOT NULL DEFAULT 0,
   json_blob TEXT NOT NULL
 );
+
+  -- ── Diplomatic states (runtime) ────────────────────────────────────────────
+  -- Tracks persistent diplomatic state between player pairs.
+  -- State transitions require sustained periods of combat/peace, not instantaneous changes.
+  -- state: 'peace' | 'alert' | 'war'
+  -- last_combat_turn: turn number of last combat involving this player pair (0 if never)
+  -- stale_turns: how many turns since last combat (auto-updated by persistence layer)
+  CREATE TABLE IF NOT EXISTS player_diplomatic_states (
+    player_id INT NOT NULL,
+    opponent_id INT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'peace',
+    last_combat_turn INT NOT NULL DEFAULT 0,
+    stale_turns INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (player_id, opponent_id)
+  );
 
   -- ── Add Human species ──────────────────────────────
   INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env) VALUES

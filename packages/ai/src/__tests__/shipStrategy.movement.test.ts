@@ -46,6 +46,8 @@ const BASE_PLAYER: Player = {
   troop_regeneration: 0.1,
   credits: 0,
   credits_per_gdp: 0.5,
+  aggression_factor: 1.0,
+  war_threshold_pp: 1000,
 };
 
 const DEFAULT_SPECIALS = [
@@ -114,6 +116,9 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     shipComponents: [],
     planetSpecials: DEFAULT_SPECIALS,
     starTypes: [],
+    warState: 'peace',
+    battleResults: [],
+    lastTurnPlanetsLost: 0,
     ...overrides,
   };
 }

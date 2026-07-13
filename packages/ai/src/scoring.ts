@@ -9,7 +9,7 @@ export { sharedStarDistance as starDistance };
 export function findPlanetById(
   state: AiGameState,
   planetId: number,
-): { id: number; star_id: number } | undefined {
+): PlanetWithStats | undefined {
   return state.planets[String(planetId)]
     || Object.values(state.exploredPlanets).find((p) => p.id === planetId);
 }
@@ -245,6 +245,37 @@ export function getEnemyStarIds(state: AiGameState): Set<number> {
       ids.add(spotted.location_id);
     }
     // Spotted planet ships don't expose star_id, skip
+  }
+
+  return ids;
+}
+
+/**
+ * Get the star IDs where enemy armed ships are detected.
+ */
+export function getEnemyArmedStarIds(state: AiGameState): Set<number> {
+  const ids = new Set<number>();
+  const starsById = getStarsById(state);
+  const { player } = state;
+
+  for (const ship of state.detectedEnemyShips) {
+    if (!isArmedShip(ship)) continue;
+    if (ship.location_type === 'star') {
+      ids.add(ship.location_id);
+    } else if (ship.location_type === 'planet') {
+      const planet = findPlanetById(state, ship.location_id);
+      if (planet) ids.add(planet.star_id);
+    } else if (ship.location_type === 'transit' && ship.dest_star_id != null) {
+      ids.add(ship.dest_star_id);
+    }
+  }
+
+  // Also mark stars with enemy planets that have planetary defense
+  for (const planet of Object.values(state.exploredPlanets)) {
+    if (planet.owner_id === null || planet.owner_id === player.id) continue;
+    if ((planet.defense ?? 0) > 0) {
+      ids.add(planet.star_id);
+    }
   }
 
   return ids;

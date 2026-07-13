@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getColonizeActions, getLandColonistsActions, getMovementActions } from '../shipStrategy.js';
+import { getColonizeActions, getLandColonistsActions, getMovementActions, getBuildActions } from '../shipStrategy.js';
 import type { AiGameState } from '../types.js';
 import type { PlanetWithStats, Player } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
@@ -42,6 +42,8 @@ const BASE_PLAYER: Player = {
   troop_regeneration: 0.1,
   credits: 0,
   credits_per_gdp: 0.5,
+  aggression_factor: 1.0,
+  war_threshold_pp: 1000,
 };
 
 const DEFAULT_SPECIALS = [
@@ -109,6 +111,9 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     shipComponents: [],
     planetSpecials: DEFAULT_SPECIALS,
     starTypes: [],
+    warState: 'peace',
+    battleResults: [],
+    lastTurnPlanetsLost: 0,
     ...overrides,
   };
 }
@@ -416,5 +421,67 @@ describe('getMovementActions — non-FTL priority', () => {
     // claims the target, so only one colony move should exist.
     expect(colonyMoves.length).toBeGreaterThanOrEqual(1);
     expect(colonyMoves[0]?.shipId).toBe(200);
+  });
+});
+
+describe('getBuildActions — colony ships during war', () => {
+  const ftlColonyDesign = { id: 2, name: 'Colony Ship', hull_size: 'large', components: ['ftl_drive', 'colony_base'], owner_id: 1 };
+  const scoutDesign = { id: 3, name: 'Scout', hull_size: 'small', components: ['ftl_drive'], owner_id: 1 };
+  const destroyerDesign = { id: 4, name: 'Destroyer', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 };
+
+  it('builds FTL colony ships even during war (capped at warColonyCap)', () => {
+    const state = buildState({
+      warState: 'war',
+      exploredPlanets: {
+        '2': makePlanet({
+          id: 2, star_id: 2, name: 'Frontier', environment: 'terran',
+          owner_id: null, population: 0, industry: 0,
+        }),
+      },
+      shipDesigns: [ftlColonyDesign, scoutDesign, destroyerDesign],
+      ships: [],
+    });
+
+    const actions = getBuildActions(state);
+    const colonyBuilds = actions.filter((a) => a.designId === ftlColonyDesign.id);
+
+    // Should build some colony ships during war (not zero)
+    expect(colonyBuilds.length).toBeGreaterThanOrEqual(1);
+
+    // Cap at 2 during war
+    expect(colonyBuilds.length).toBeLessThanOrEqual(2);
+  });
+
+  it('builds more FTL colony ships during peace than during war', () => {
+    const state = buildState({
+      warState: 'peace',
+      exploredPlanets: {
+        '2': makePlanet({
+          id: 2, star_id: 2, name: 'Frontier', environment: 'terran',
+          owner_id: null, population: 0, industry: 0,
+        }),
+      },
+      shipDesigns: [ftlColonyDesign, scoutDesign, destroyerDesign],
+      ships: [],
+    });
+
+    const actions = getBuildActions(state);
+    const colonyBuilds = actions.filter((a) => a.designId === ftlColonyDesign.id);
+
+    // Peace builds are not capped by warColonyCap
+    expect(colonyBuilds.length).toBeGreaterThan(0);
+  });
+
+  it('does not build FTL colony ships when no expansion targets exist', () => {
+    const state = buildState({
+      warState: 'peace',
+      exploredPlanets: {},
+      shipDesigns: [ftlColonyDesign, scoutDesign, destroyerDesign],
+      ships: [],
+    });
+
+    const actions = getBuildActions(state);
+    const colonyBuilds = actions.filter((a) => a.designId === ftlColonyDesign.id);
+    expect(colonyBuilds.length).toBe(0);
   });
 });

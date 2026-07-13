@@ -26,3 +26,4 @@ export * from './types.js';
 export { getPlanetSliderActions } from './planetStrategy.js';
 export { getResearchActions } from './researchStrategy.js';
 export { getShipActions } from './shipStrategy.js';
+export { computeWarState, assessInvasionFeasibility, computeThreatLevel } from './combatEstimate.js';

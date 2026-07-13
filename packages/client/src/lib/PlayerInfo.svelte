@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Player, PlayerPublic } from '@mooo/shared';
 
-  let { player, opponents = [], showFocusHint = false }: { player: Player | null; opponents?: PlayerPublic[]; showFocusHint?: boolean } = $props();
+  let { player, opponents = [], diplomaticStates = {}, showFocusHint = false }: { player: Player | null; opponents?: PlayerPublic[]; diplomaticStates?: Record<number, 'peace' | 'alert' | 'war'>; showFocusHint?: boolean } = $props();
 
   const FOCUS_OPTIONS: { value: string; label: string }[] = [
     { value: 'industryResources', label: 'Industry' },
@@ -31,10 +31,15 @@
   {/if}
 
   {#each opponents as opp (opp.id)}
+    {#if diplomaticStates[opp.id]}
     <div class="card opponent" style="border-top: 2px solid {opp.color}">
       <span class="name">{opp.name}</span>
       <span class="species">{opp.species}</span>
+      <span class="diplomatic-badge {diplomaticStates[opp.id] === 'war' ? 'war' : diplomaticStates[opp.id] === 'alert' ? 'alert' : 'peace'}">
+        {diplomaticStates[opp.id] === 'war' ? '⚔ At War' : diplomaticStates[opp.id] === 'alert' ? '⚠ Alert' : '🤝 Peace'}
+      </span>
     </div>
+    {/if}
   {/each}
 </div>
 
@@ -92,5 +97,28 @@
     color: #58a6ff;
     white-space: nowrap;
     margin-top: 0.1rem;
+  }
+
+  .diplomatic-badge {
+    font-size: 0.65rem;
+    padding: 0.1rem 0.3rem;
+    border-radius: 2px;
+    margin-top: 0.1rem;
+    white-space: nowrap;
+  }
+
+  .diplomatic-badge.war {
+    color: #f85149;
+    background: rgba(248, 81, 73, 0.1);
+  }
+
+  .diplomatic-badge.alert {
+    color: #d29922;
+    background: rgba(210, 153, 34, 0.1);
+  }
+
+  .diplomatic-badge.peace {
+    color: #3fb950;
+    background: rgba(63, 185, 80, 0.1);
   }
 </style>
