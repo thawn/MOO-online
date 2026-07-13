@@ -454,7 +454,7 @@ test.describe('Auto eco-drain at max population', () => {
     // terraforming from terran → gaia.  Seed a galaxy with this tech so
     // terraforming is possible on the default terran homeworld.
     const galaxyRes = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
-      data: { grant_techs: { '1': [43] } },
+      data: { grant_techs: { '1': ['Gaia Terraforming'] } },
     });
     const galaxyBody = await galaxyRes.json();
     const terranId = Number(Object.keys(galaxyBody.planets.owned)[0]);

@@ -59,20 +59,18 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     await PlayersRepo.createPlayers(2);
 
     // ── Optional: grant specific techs to players ────────────────────
-    // Body may contain { grant_techs: { "1": [45, 50], ... } } or { grant_techs: { "1": ["FTL Interception"], ... } }
     const body = (request.body ?? {}) as Record<string, unknown>;
     const eliminatePlayers = body.eliminate_players as number[] | undefined;
 
-    const grantTechs = body.grant_techs as Record<string, (number | string)[]> | undefined;
+    const grantTechs = body.grant_techs as Record<string, string[]> | undefined;
     if (grantTechs && typeof grantTechs === 'object') {
       const techs = await TechRepo.getAll();
-      const techMapById = new Map(techs.map((t) => [t.id, t]));
       const techMapByName = new Map(techs.map((t) => [t.name, t]));
-      for (const [pidStr, techIds] of Object.entries(grantTechs)) {
+      for (const [pidStr, techNames] of Object.entries(grantTechs)) {
         const pid = Number(pidStr);
-        if (!Number.isInteger(pid) || !Array.isArray(techIds)) continue;
-        for (const techId of techIds) {
-          const tech = typeof techId === 'number' ? techMapById.get(techId) : techMapByName.get(techId);
+        if (!Number.isInteger(pid) || !Array.isArray(techNames)) continue;
+        for (const techName of techNames) {
+          const tech = techMapByName.get(techName);
           if (!tech) continue;
           await PlayerTechsRepo.addTech(pid, tech.id);
 
@@ -338,12 +336,11 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     const grantedCategories = new Set<TechCategory>();
     if (grantTechs) {
       const allTechs = await TechRepo.getAll();
-      const techMapById = new Map(allTechs.map((t) => [t.id, t]));
       const techMapByName = new Map(allTechs.map((t) => [t.name, t]));
-      for (const techIds of Object.values(grantTechs)) {
-        if (Array.isArray(techIds)) {
-          for (const tid of techIds) {
-            const t = typeof tid === 'number' ? techMapById.get(tid) : techMapByName.get(tid);
+      for (const techNames of Object.values(grantTechs)) {
+        if (Array.isArray(techNames)) {
+          for (const techName of techNames) {
+            const t = techMapByName.get(techName);
             if (t) grantedCategories.add(t.category);
           }
         }

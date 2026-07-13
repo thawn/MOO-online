@@ -10,13 +10,12 @@ import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, seedWithTechs, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-// Tech 61 = Infinite Range Engine (sets max_ship_range to 2.0, exceeding galaxy diagonal ~1.42)
-const TECH_INFINITE_RANGE = 61;
+
 
 test.describe('Infinite range ship move', () => {
 
   test('entering move mode with infinite range does not render range circles', async ({ page, request }) => {
-    await seedWithTechs(request, [TECH_INFINITE_RANGE]);
+    await seedWithTechs(request, ['Infinite Range Engine']);
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 

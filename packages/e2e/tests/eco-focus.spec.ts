@@ -27,7 +27,7 @@ function setPlanetSliders(
 test.describe('Auto-switch eco preserves maintenance', () => {
   test('eco is not fully transferred when terraforming completes to gaia', async ({ request }) => {
     // Grant full gaia tech chain so terran → gaia is possible
-    await seedWithTechs(request, [29, 36, 37, 38, 39, 40, 41, 42, 43], { terraform_planet_id: 1 });
+    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
 
     // Set empire focus away from eco so switch has a target
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
@@ -71,7 +71,7 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('eco maintenance is lower with waste-reducing tech', async ({ request }) => {
     // ── Galaxy WITHOUT waste tech ──
-    await seedWithTechs(request, [29, 36, 37, 38, 39, 40, 41, 42, 43], { terraform_planet_id: 1 });
+    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
@@ -91,7 +91,7 @@ test.describe('Auto-switch eco preserves maintenance', () => {
     const ecoNoWaste = stateNoWaste.planets.owned['1'].ecoResources;
 
     // ── Galaxy WITH Waste Reduction (tech 26, 0.75x waste) ──
-    await seedWithTechs(request, [26, 29, 36, 37, 38, 39, 40, 41, 42, 43], { terraform_planet_id: 1 });
+    await seedWithTechs(request, ['Waste Reduction', 'Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
@@ -118,7 +118,7 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('pollution stays at 0 after auto-switch to empire focus', async ({ request }) => {
     // Grant full gaia tech chain + some industry to create real waste
-    await seedWithTechs(request, [29, 36, 37, 38, 39, 40, 41, 42, 43], { terraform_planet_id: 1 });
+    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'researchResources' } } },
     });
@@ -146,7 +146,7 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('10% safety margin applied when pollution exists at switch time', async ({ request }) => {
     // Planet with industry: seed with techs that enable gaia
-    await seedWithTechs(request, [29, 36, 37, 38, 39, 40, 41, 42, 43], { terraform_planet_id: 1 });
+    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
 
     // Set focus to eco for the auto-switch to trigger
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
@@ -254,19 +254,19 @@ test.describe('techBonuses in game state config', () => {
   });
 
   test('techBonuses reflects Waste Reduction tech (tech 26)', async ({ request }) => {
-    await seedWithTechs(request, [26]);
+    await seedWithTechs(request, ['Waste Reduction']);
     const state = await getGameState(request, 1);
     expect(state.config.techBonuses.waste).toBe(0.75);
   });
 
   test('techBonuses reflects Waste Cleanup tech (tech 27)', async ({ request }) => {
-    await seedWithTechs(request, [27]);
+    await seedWithTechs(request, ['Waste Cleanup']);
     const state = await getGameState(request, 1);
     expect(state.config.techBonuses.waste_cost).toBe(0.7);
   });
 
   test('techBonuses combines multiple waste techs multiplicatively', async ({ request }) => {
-    await seedWithTechs(request, [26, 27]);
+    await seedWithTechs(request, ['Waste Reduction', 'Waste Cleanup']);
     const state = await getGameState(request, 1);
     expect(state.config.techBonuses.waste).toBe(0.75);
     expect(state.config.techBonuses.waste_cost).toBe(0.7);

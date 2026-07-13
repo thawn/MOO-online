@@ -13,7 +13,7 @@ type ShipRow = { id: number; name: string; location_type: string; location_id: n
 
 test.describe('cancel_ship_transit', () => {
   test('cancels transit and returns ship to origin star', async ({ request }) => {
-    await seedWithTechs(request, [50]);
+    await seedWithTechs(request, ['Remote Redirect']);
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 
@@ -52,7 +52,7 @@ test.describe('cancel_ship_transit', () => {
   });
 
   test('returns 400 for ship not in transit', async ({ request }) => {
-    await seedWithTechs(request, [50]);
+    await seedWithTechs(request, ['Remote Redirect']);
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const state = await gs.json();
 

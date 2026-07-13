@@ -77,7 +77,7 @@ export async function getGameState(request: APIRequestContext, currentPlayer: nu
 
 export async function seedWithOpts(
   request: APIRequestContext,
-  opts: { grant_techs?: Record<string, (number | string)[]>, terraform_planet_id?: number, eliminate_players?: number[], scenario?: string },
+  opts: { grant_techs?: Record<string, string[]>, terraform_planet_id?: number, eliminate_players?: number[], scenario?: string },
 ): Promise<unknown> {
   const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
     data: opts,
@@ -90,11 +90,11 @@ export async function seedWithOpts(
 
 export async function seedWithTechs(
   request: APIRequestContext,
-  techIds: (number | string)[],
+  techNames: string[],
   seedOpts?: { terraform_planet_id?: number },
 ): Promise<unknown> {
   return seedWithOpts(request, {
-    grant_techs: { '1': techIds },
+    grant_techs: { '1': techNames },
     ...seedOpts,
   });
 }
