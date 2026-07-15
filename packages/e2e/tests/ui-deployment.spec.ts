@@ -31,6 +31,20 @@ async function buildShip(page: import('@playwright/test').Page, designIndex = 0)
   await expect(page.locator('.queue-item')).toBeVisible({ timeout: 10_000 });
 }
 
+/** Find the index of a ship design by name substring in the build dropdown. */
+async function findDesignIndex(
+  page: import('@playwright/test').Page,
+  nameSubstring: string,
+): Promise<number> {
+  const options = page.locator('#build-design-select option');
+  for (let i = 0; i < (await options.count()); i++) {
+    if ((await options.nth(i).textContent())?.includes(nameSubstring)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 /** Reload game state from server to reflect API mutations. */
 async function reloadGameState(page: import('@playwright/test').Page, currentPlayer = 1): Promise<void> {
   await page.waitForFunction(() => typeof (window as any).__reloadGameState === 'function', { timeout: 10_000 });
@@ -378,49 +392,67 @@ test.describe('Deployment: persistence', () => {
     });
     await reloadGameState(page, 1);
 
-    // Select homeworld and build a ship
+    // Select homeworld and build a Scout (cheap, has FTL)
     await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
-    await buildShip(page);
+    const scoutIndex = await findDesignIndex(page, 'Scout');
+    expect(scoutIndex).toBeGreaterThanOrEqual(0);
+    await page.selectOption('#build-design-select', { index: scoutIndex });
+    await page.locator('.build-btn').click();
+    await expect(page.locator('.queue-item')).toBeVisible({ timeout: 10_000 });
 
-    // Advance turns until first ship completes
+    // Advance turns until first ship completes and dispatches
     const gsBefore = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateBefore = await gsBefore.json();
-    const initialShipCount = stateBefore.ships.own.length;
+    const initialShipIds = new Set(stateBefore.ships.own.map((s: any) => s.id));
+    let firstShipId: number | undefined;
 
-    for (let i = 0; i < 100; i++) {
+    let found = false;
+    for (let i = 0; i < 20; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const stateNow = await gsNow.json();
       const ships = stateNow.ships.own as any[];
 
-      if (ships.length > initialShipCount) {
-        // Verify deployment target persists
+      const newShip = ships.find(
+        (s: any) => !initialShipIds.has(s.id) && s.location_type === 'transit',
+      );
+      if (newShip) {
+        firstShipId = newShip.id;
+        // Verify deployment target persists after first dispatch
         const homeworldStar = (stateNow.stars as StarRow[]).find((s) => s.id === homeworldStarId);
         expect(homeworldStar?.deployment_target_star_id).toBe(destStarId);
+        found = true;
         break;
       }
     }
+    expect(found).toBe(true);
 
-    // Build second ship
+    // Build second Scout
     await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
-    await buildShip(page);
+    await page.selectOption('#build-design-select', { index: scoutIndex });
+    await page.locator('.build-btn').click();
+    await expect(page.locator('.queue-item')).toBeVisible({ timeout: 10_000 });
 
-    // Advance turns until second ship completes and dispatches
-    for (let i = 0; i < 100; i++) {
+    // Advance turns until second ship also dispatches
+    const allShipIds = new Set(initialShipIds);
+    allShipIds.add(firstShipId);
+    found = false;
+    for (let i = 0; i < 20; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const stateNow = await gsNow.json();
       const ships = stateNow.ships.own as any[];
-      const transitShips = ships.filter((s) => s.location_type === 'transit');
+      const transitShips = ships.filter((s: any) => s.location_type === 'transit');
 
       if (transitShips.length >= 2) {
-        // Both ships should be in transit
-        expect(transitShips.every((s) => s.dest_star_id === destStarId)).toBe(true);
+        expect(transitShips.every((s: any) => s.dest_star_id === destStarId)).toBe(true);
+        found = true;
         break;
       }
     }
+    expect(found).toBe(true);
   });
 });
 
