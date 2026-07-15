@@ -1,8 +1,7 @@
-import { computeReachableStars } from '@mooo/shared';
-import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { validateStarInPlayerRange } from './shipRange.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
-import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { ok, fail } from './types.js';
+import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
 export async function setDeploymentTarget(
@@ -20,17 +19,8 @@ export async function setDeploymentTarget(
     if (!targetStar) return fail(404, `Target star ${targetStarId} not found`);
     if (targetStarId === starId) return fail(400, 'Target star must be different from origin star');
 
-    const player = await PlayersRepo.getById(playerId);
-    if (!player) return fail(404, `Player ${playerId} not found`);
-
-    const ownedPlanets = await PlanetsRepo.getByOwner(playerId);
-    const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
-
-    const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range);
-
-    if (!reachableStarIds.has(targetStarId)) {
-      return fail(400, 'Target star is beyond maximum ship range');
-    }
+    const rangeResult = await validateStarInPlayerRange(playerId, targetStarId);
+    if (!rangeResult.ok) return rangeResult;
   }
 
   const affected = await StarsRepo.updateColumn(
@@ -40,7 +30,7 @@ export async function setDeploymentTarget(
   );
   if (affected === 0) return fail(500, 'Failed to update deployment target');
 
-  return ok();
+  return { ok: true, data: undefined };
 }
 
 export async function changeAllDeploymentTargets(
@@ -55,17 +45,8 @@ export async function changeAllDeploymentTargets(
   const targetStar = allStars.find((s) => s.id === targetStarId);
   if (!targetStar) return fail(404, `Target star ${targetStarId} not found`);
 
-  const player = await PlayersRepo.getById(playerId);
-  if (!player) return fail(404, `Player ${playerId} not found`);
-
-  const ownedPlanets = await PlanetsRepo.getByOwner(playerId);
-  const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
-
-  const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range);
-
-  if (!reachableStarIds.has(targetStarId)) {
-    return fail(400, 'Target star is beyond maximum ship range');
-  }
+  const rangeResult = await validateStarInPlayerRange(playerId, targetStarId);
+  if (!rangeResult.ok) return rangeResult;
 
   const candidates = allStars.filter((s) => s.deployment_target_star_id === fromStarId);
 
@@ -88,5 +69,5 @@ export async function changeAllDeploymentTargets(
 
   if (updated === 0) return fail(500, 'Failed to update deployment targets');
 
-  return ok();
+  return { ok: true, data: undefined };
 }

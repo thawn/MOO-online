@@ -1023,7 +1023,7 @@
 
     <!-- Range circles: rendered below star groups so they appear behind stars -->
     <!-- Skipped when range >= 1.42 (galaxy diagonal) to avoid rendering huge circles that freeze the browser -->
-    {#if moveMode && reachableStarIds && moveOwnedStarIds.length > 0 && maxShipRange < 1.42}
+    {#if (moveMode || deploymentMode) && reachableStarIds && moveOwnedStarIds.length > 0 && maxShipRange < 1.42}
       {#each moveOwnedStarIds as ownedStarId}
         {@const rangeStar = starsById[ownedStarId]}
         {#if rangeStar}
@@ -1134,13 +1134,13 @@
       {@const isAnyDestination = isDestination || deploymentIsDestination}
       {@const destEta =
         hoveredDestStarId === star.id
-          ? isDestination
-            ? inRange
+          ? inRange
+            ? isDestination
               ? etaToStar(star.id)
-              : null
-            : deploymentSourceStar
-              ? Math.ceil(starDistance(deploymentSourceStar, star) / (ftlSpeed ?? 0.01))
-              : null
+              : deploymentSourceStar
+                ? Math.ceil(starDistance(deploymentSourceStar, star) / (ftlSpeed ?? 0.01))
+                : null
+            : null
           : null}
 
       <g
@@ -1208,12 +1208,12 @@
             {cy}
             r="12"
             fill="none"
-            stroke={isDestination && !inRange ? '#f85149' : '#1f6feb'}
+            stroke={!inRange ? '#f85149' : '#1f6feb'}
             stroke-width="1.5"
             stroke-dasharray="4 2"
-            opacity={isDestination && !inRange ? 0.4 : 0.8}
+            opacity={!inRange ? 0.4 : 0.8}
             class="dest-ring"
-            class:dest-ring-unreachable={isDestination && !inRange}
+            class:dest-ring-unreachable={!inRange}
             pointer-events="none"
           />
           {#if destEta !== null}

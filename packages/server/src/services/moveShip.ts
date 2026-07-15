@@ -3,17 +3,16 @@ import {
   startFTLTransit,
   redirectFTLTransit,
   moveShipToPlanet,
-  computeReachableStars,
   isPlayerBlockadedAtStar,
-  getBlockadingPlayerIds,
 } from '@mooo/shared';
+import { computePlayerReachableStars } from './shipRange.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
-import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { ok, fail } from './types.js';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
 export async function moveShip(
@@ -46,32 +45,12 @@ export async function moveShip(
     const destStar = allStars.find((s) => s.id === destStarId);
     if (!destStar) return fail(404, `Star ${destStarId} not found`);
 
-    const player = await PlayersRepo.getById(playerId);
-    if (!player) return fail(404, `Player ${playerId} not found`);
+    const rangeResult = await computePlayerReachableStars(playerId, {
+      excludeBlockadedStars: true,
+    });
+    if (!rangeResult.ok) return rangeResult;
 
-    const ownedPlanets = await PlanetsRepo.getByOwner(playerId);
-    const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
-
-    // Determine which owned stars are enemy-blockaded (cannot serve as range bases)
-    const componentConfigs = await GameConfigRepo.getShipComponents();
-    const allShips = await ShipsRepo.getAll();
-    const allDesigns = await ShipDesignsRepo.getAll();
-    const designsById = new Map(allDesigns.map((d) => [d.id, d]));
-    const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
-    const excludedStarIds = new Set<number>();
-    for (const starId of ownedStarIds) {
-      const blockaders = getBlockadingPlayerIds(enrichedShips, starId, componentConfigs);
-      blockaders.delete(playerId);
-      if (blockaders.size > 0) {
-        excludedStarIds.add(starId);
-      }
-    }
-    const reachableStarIds = computeReachableStars(
-      allStars,
-      ownedStarIds,
-      player.max_ship_range,
-      excludedStarIds
-    );
+    const { reachableStarIds } = rangeResult.data;
 
     // Stranded check: ship at a unreachable star cannot depart (in-transit ships are not stranded)
     if (ship.location_type === 'star' && !reachableStarIds.has(ship.location_id))
@@ -82,12 +61,19 @@ export async function moveShip(
 
     let updated;
     if (ship.location_type === 'transit') {
+      const player = await PlayersRepo.getById(playerId);
+      if (!player) return fail(404, `Player ${playerId} not found`);
       if (player.can_redirect_ships !== 1)
         return fail(403, 'Player cannot redirect ships in transit');
       const originStar = allStars.find((s) => s.id === ship.location_id);
       if (!originStar) return fail(400, 'Ship origin star not found');
       updated = redirectFTLTransit(ship, originStar, destStar, destStarId);
     } else if (ship.location_type === 'star') {
+      const componentConfigs = await GameConfigRepo.getShipComponents();
+      const allShips = await ShipsRepo.getAll();
+      const allDesigns = await ShipDesignsRepo.getAll();
+      const designsById = new Map(allDesigns.map((d) => [d.id, d]));
+      const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
       if (isPlayerBlockadedAtStar(enrichedShips, ship.location_id, playerId, componentConfigs))
         return fail(403, 'Cannot depart — this star system is under enemy blockade');
       const originStar = allStars.find((s) => s.id === ship.location_id);
@@ -116,7 +102,6 @@ export async function moveShip(
         followUpdated = startFTLTransit(followShip, destStarId, followOriginStar);
         followUpdated = { ...followUpdated, dispatched_this_turn: 1, is_blockading: false };
       } else if (followShip.location_type === 'planet') {
-        // planet-located fleet member: skip - they stay at planet, don't participate in fleet FTL
         continue;
       } else {
         continue;
@@ -145,5 +130,5 @@ export async function moveShip(
     await ShipsRepo.update(updated);
   }
 
-  return ok();
+  return { ok: true, data: undefined };
 }
