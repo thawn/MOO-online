@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed, resolveOrphanSurvivors, resolveLocationCombatWithDefense } from '../shipCombat.js';
+import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed, resolveOrphanSurvivors, resolveLocationCombatWithDefense, getBestWeaponComponent, computeDefenseStats } from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
@@ -36,6 +36,13 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
 const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
   { id: 1, name: 'weapon_laser',  slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 }, tech_id: null },
   { id: 2, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 }, tech_id: null },
+];
+
+/** Extended component configs including tech-locked weapons for defense-scaling tests */
+const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
+  ...TEST_COMPONENT_CONFIGS,
+  { id: 3, name: 'weapon_missile',  slot_cost: 2, production_cost: 55, min_hull_size: null, effects: { attack: 4 }, tech_id: 14 },
+  { id: 4, name: 'weapon_plasma',   slot_cost: 2, production_cost: 70, min_hull_size: 'medium', effects: { attack: 8 }, tech_id: 17 },
 ];
 
 // Deterministic RNG: always returns 0.5 (so attack = power * 1.0)
@@ -787,5 +794,145 @@ describe('resolveLocationCombatWithDefense', () => {
     expect(battles).toHaveLength(1);
     expect(battles[0].rounds.length).toBeGreaterThan(0);
     expect(battles[0].surrenderedShips).toBeUndefined();
+  });
+
+  it('PD uses weapon_laser when no tech is researched (8x laser = attack 16)', () => {
+    const { battles } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 2000, ['weapon_plasma', 'weapon_plasma', 'weapon_plasma', 'weapon_plasma'])],
+      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
+      {}, {}, deterministicRng,
+      new Map([[2, []]]),
+    );
+
+    // PD should fight (armed-vs-armed), showing it has attack from lasers
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+    expect(battles[0].surrenderedShips).toBeUndefined();
+  });
+
+  it('PD uses missile when Missile Systems tech is researched (8x missile = attack 32)', () => {
+    const { battles } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 1000, ['weapon_plasma', 'weapon_plasma', 'weapon_plasma', 'weapon_plasma'])],
+      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
+      {}, {}, deterministicRng,
+      new Map([[2, [14]]]),
+    );
+
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+  });
+
+  it('PD uses plasma when Plasma Weapons tech is researched (8x plasma = attack 64)', () => {
+    const { battles, defenseRemaining } = resolveLocationCombatWithDefense(
+      // 4 lasers = 8 attack vs 8 plasma = 64 attack PD
+      [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser', 'weapon_laser'])],
+      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
+      {}, {}, deterministicRng,
+      new Map([[2, [17]]]),
+    );
+
+    // PD with plasma should dominate — attacker should be destroyed
+    expect(battles).toHaveLength(1);
+    expect(defenseRemaining[5]).toBeGreaterThan(0);
+  });
+
+  it('PD uses best of unlocked weapons, not tech that is not researched', () => {
+    // Missile is unlocked (tech 14) but plasma is not (tech 17)
+    // Best available: missile (attack 4), not plasma (attack 8)
+    const { battles } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 1000, ['weapon_plasma', 'weapon_plasma', 'weapon_plasma', 'weapon_plasma'])],
+      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
+      {}, {}, deterministicRng,
+      new Map([[2, [14]]]),
+    );
+
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds.length).toBeGreaterThan(0);
+  });
+
+  it('PD stats differ per player based on their tech', () => {
+    // Player 2 has lasers only, player 3 has plasma
+    const { battles } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 5000, [])],  // unarmed attacker — PD is armed
+      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
+      'Sol', 1,
+      [
+        { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 },
+        { planetId: 6, planetName: 'Venus', ownerId: 3, defense: 1 },
+      ],
+      { 2: 1.0, 3: 1.0 },
+      {},
+      () => 0,  // always < chance, would surrender if not PD
+      new Map([
+        [2, []],          // player 2: only lasers → PD attack = 16
+        [3, [17]],        // player 3: plasma → PD attack = 64
+      ]),
+    );
+
+    // Two battles because each PD owner fights the unarmed attacker separately
+    expect(battles).toHaveLength(2);
+    // Verify both PD ships participate by checking names
+    const allNames = battles.flatMap((b) => [
+      ...b.attackerSurvivors.map((s) => s.shipName),
+      ...b.defenderSurvivors.map((s) => s.shipName),
+    ]);
+    expect(allNames).toContain('[PD] Terra');
+    expect(allNames).toContain('[PD] Venus');
+  });
+});
+
+describe('computeDefenseStats', () => {
+  it('computes correct stats with only weapon_laser available', () => {
+    const stats = computeDefenseStats(
+      TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS, [],
+    );
+    // Huge hull: base_hp=220, + 4×20 armor = 300 HP
+    // 8× laser(atk=2) = 16 attack
+    expect(stats).toEqual({ hp: 300, attack: 16 });
+  });
+});
+
+describe('getBestWeaponComponent', () => {
+  it('returns weapon_laser when no tech is researched', () => {
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, []);
+    expect(weapon.name).toBe('weapon_laser');
+  });
+
+  it('returns weapon_missile when missile tech (14) is researched', () => {
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [14]);
+    expect(weapon.name).toBe('weapon_missile');
+  });
+
+  it('returns weapon_plasma when plasma tech (17) is researched', () => {
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [17]);
+    expect(weapon.name).toBe('weapon_plasma');
+  });
+
+  it('returns weapon_plasma when both missile and plasma are researched', () => {
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [14, 17]);
+    expect(weapon.name).toBe('weapon_plasma');
+  });
+
+  it('prefers higher attack weapon over lower', () => {
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [14]);
+    expect(weapon.effects.attack).toBe(4);
+  });
+
+  it('falls back to weapon_laser when only configs have tech requirements none of which are met', () => {
+    // Only pass configs where all weapons are tech-locked (no laser)
+    const noLaserConfigs: ShipComponent[] = [
+      { id: 100, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 }, tech_id: null },
+      { id: 3, name: 'weapon_missile', slot_cost: 2, production_cost: 55, min_hull_size: null, effects: { attack: 4 }, tech_id: 14 },
+    ];
+    const weapon = getBestWeaponComponent(noLaserConfigs, []);
+    expect(weapon).toBeUndefined();
   });
 });

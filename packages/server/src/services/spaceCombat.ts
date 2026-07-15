@@ -8,6 +8,9 @@ import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
 import type { BattleResult, GroundBattleResult } from '@mooo/shared';
 
+/** Mapping from player ID to their researched tech IDs. */
+export type PlayerTechIds = Map<number, number[]>;
+
 /**
  * Resolve space combat at all star/planet locations.
  * Returns the battles that occurred.
@@ -21,6 +24,7 @@ export async function resolveSpaceCombat(
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
   allDesignsById: Map<number, ShipDesign>,
+  playerTechIds: PlayerTechIds = new Map(),
 ): Promise<(BattleResult | GroundBattleResult)[]> {
   const planetByStar = new Map<number, Planet[]>();
   for (const p of allPlanets) {
@@ -81,7 +85,7 @@ export async function resolveSpaceCombat(
     if (isStar && planetDefenses.length > 0) {
       const result = resolveLocationCombatWithDefense(
         enrichedForCombat, componentConfigs, hullConfigs, starName, starId, planetDefenses,
-        surrenderChances, xenoFriendliness,
+        surrenderChances, xenoFriendliness, undefined, playerTechIds,
       );
       survivorList = result.survivors as typeof enrichedForCombat;
       battles = result.battles;

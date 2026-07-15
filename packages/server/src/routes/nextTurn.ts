@@ -840,7 +840,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
     const spaceBattles = await resolveSpaceCombat(
-      shipsAfterMovement, allPlanets, stars, starsById, players, componentConfigs, hullConfigs, allDesignsById,
+      shipsAfterMovement, allPlanets, stars, starsById, players, componentConfigs, hullConfigs, allDesignsById, playerTechIds,
     );
     allBattles.push(...spaceBattles);
 
