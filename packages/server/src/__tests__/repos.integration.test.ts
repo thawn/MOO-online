@@ -19,11 +19,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -37,7 +37,9 @@ const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
 // ================================================================
 
 describe('StarsRepo', () => {
-  beforeEach(() => { currentPool = createTestDb(); });
+  beforeEach(() => {
+    currentPool = createTestDb();
+  });
 
   it('getAll returns empty array when no stars', async () => {
     const stars = await StarsRepo.getAll();
@@ -65,7 +67,9 @@ describe('StarsRepo', () => {
   });
 
   it('deleteAll removes every star', async () => {
-    await StarsRepo.insertMany([{ type: 'orange', name: 'Tau Ceti', x: 0.2, y: 0.4, deployment_target_star_id: null }]);
+    await StarsRepo.insertMany([
+      { type: 'orange', name: 'Tau Ceti', x: 0.2, y: 0.4, deployment_target_star_id: null },
+    ]);
     await StarsRepo.deleteAll();
     expect(await StarsRepo.getAll()).toHaveLength(0);
   });
@@ -76,7 +80,9 @@ describe('StarsRepo', () => {
   });
 
   it('updateColumn changes the requested field', async () => {
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'OldName', x: 0.1, y: 0.2, deployment_target_star_id: null }]);
+    const [star] = await StarsRepo.insertMany([
+      { type: 'yellow', name: 'OldName', x: 0.1, y: 0.2, deployment_target_star_id: null },
+    ]);
     const affected = await StarsRepo.updateColumn(star.id, 'name', 'NewName');
     expect(affected).toBe(1);
     const all = await StarsRepo.getAll();
@@ -94,7 +100,9 @@ describe('PlanetsRepo', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     // Insert a star to satisfy FK-like expectations
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
+    const [star] = await StarsRepo.insertMany([
+      { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
+    ]);
     starId = star.id;
   });
 
@@ -104,9 +112,19 @@ describe('PlanetsRepo', () => {
 
   it('insertMany inserts planets', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-         special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
-     ]);
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
+    ]);
     const all = await PlanetsRepo.getAll();
     expect(all).toHaveLength(1);
     expect(all[0].name).toBe('Sol b');
@@ -115,11 +133,31 @@ describe('PlanetsRepo', () => {
 
   it('getByOwner returns only owned planets', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-         special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
-       { star_id: starId, name: 'Sol c', environment: 'barren', size: 'small',
-         special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0, troops: 0 },
-     ]);
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 20,
+        troops: 0,
+      },
+      {
+        star_id: starId,
+        name: 'Sol c',
+        environment: 'barren',
+        size: 'small',
+        special: 'none',
+        max_pop: 4,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
+    ]);
     const owned = await PlanetsRepo.getByOwner(1);
     expect(owned).toHaveLength(1);
     expect(owned[0].name).toBe('Sol b');
@@ -127,21 +165,65 @@ describe('PlanetsRepo', () => {
 
   it('getNotOwnedBy returns unowned and other-player planets', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-         special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
-       { star_id: starId, name: 'Sol c', environment: 'barren', size: 'small',
-         special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0, troops: 0 },
-     ]);
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 20,
+        troops: 0,
+      },
+      {
+        star_id: starId,
+        name: 'Sol c',
+        environment: 'barren',
+        size: 'small',
+        special: 'none',
+        max_pop: 4,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
+    ]);
     const explored = await PlanetsRepo.getNotOwnedBy(1);
     expect(explored).toHaveLength(1);
     expect(explored[0].name).toBe('Sol c');
   });
 
   it('getByStarId returns only planets for that star', async () => {
-    const [star2] = await StarsRepo.insertMany([{ type: 'red', name: 'Proxima', x: 0.1, y: 0.9, deployment_target_star_id: null }]);
+    const [star2] = await StarsRepo.insertMany([
+      { type: 'red', name: 'Proxima', x: 0.1, y: 0.9, deployment_target_star_id: null },
+    ]);
     await PlanetsRepo.insertMany([
-       { star_id: starId,   name: 'Sol b',     environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
-       { star_id: star2.id, name: 'Proxima b', environment: 'barren', size: 'small',  special: 'none', max_pop: 4,   owner_id: null, population: 0, industry: 0, troops: 0 },
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
+      {
+        star_id: star2.id,
+        name: 'Proxima b',
+        environment: 'barren',
+        size: 'small',
+        special: 'none',
+        max_pop: 4,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
     ]);
     const planets = await PlanetsRepo.getByStarId(starId);
     expect(planets).toHaveLength(1);
@@ -150,8 +232,18 @@ describe('PlanetsRepo', () => {
 
   it('deleteAll removes all planets', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
     ]);
     await PlanetsRepo.deleteAll();
     expect(await PlanetsRepo.getAll()).toHaveLength(0);
@@ -159,8 +251,18 @@ describe('PlanetsRepo', () => {
 
   it('update persists changed fields', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 20,
+        troops: 0,
+      },
     ]);
     const [planet] = await PlanetsRepo.getAll();
     const updated = { ...planet, population: 7.5, industry: 55, pollution: 3 };
@@ -174,11 +276,31 @@ describe('PlanetsRepo', () => {
 
   it('updateMany persists changes for multiple planets atomically', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0 },
-       { star_id: starId, name: 'Sol c', environment: 'arid', size: 'large',
-        special: 'none', max_pop: 10.8, owner_id: 1, population: 3, industry: 30, troops: 0 },
-     ]);
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 20,
+        troops: 0,
+      },
+      {
+        star_id: starId,
+        name: 'Sol c',
+        environment: 'arid',
+        size: 'large',
+        special: 'none',
+        max_pop: 10.8,
+        owner_id: 1,
+        population: 3,
+        industry: 30,
+        troops: 0,
+      },
+    ]);
     const all = await PlanetsRepo.getAll();
     const updates = all.map((p) => ({ ...p, pollution: p.id * 2 }));
     await PlanetsRepo.updateMany(updates);
@@ -190,8 +312,18 @@ describe('PlanetsRepo', () => {
 
   it('updateColumn changes a single field', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'terran', size: 'medium',
-        special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
     ]);
     const [p] = await PlanetsRepo.getAll();
     await PlanetsRepo.updateColumn(p.id, 'industryResources', 75);
@@ -201,13 +333,15 @@ describe('PlanetsRepo', () => {
 
   it('insertHomeworld creates a homeworld planet from species data', async () => {
     // Create a player first (just insert directly; PlayersRepo.createPlayers needs species)
-    currentPool._db.prepare(
-      `INSERT INTO players (name, color, species, homeworld_name, optimal_env,
+    currentPool._db
+      .prepare(
+        `INSERT INTO players (name, color, species, homeworld_name, optimal_env,
          gdp, research, industry_per_capita, pop_growth, waste,
          additional_pop_cost, industry_cost, waste_cost, defense_cost)
        VALUES ('Player 1', '#d8e8f8', 'Human', 'Earth', 'terran',
          1, 1, 10, 0.07, 1, 200, 10, 0.5, 1000)`
-    ).run();
+      )
+      .run();
 
     await PlanetsRepo.insertHomeworld(starId, 1, 'Human', 'Earth');
     const planets = await PlanetsRepo.getByStarId(starId);
@@ -223,18 +357,30 @@ describe('PlanetsRepo', () => {
   it('updateHomeworld updates existing planet to homeworld settings', async () => {
     // Insert a plain planet, then promote it
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Sol b', environment: 'barren', size: 'small',
-        special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0, troops: 0 },
+      {
+        star_id: starId,
+        name: 'Sol b',
+        environment: 'barren',
+        size: 'small',
+        special: 'none',
+        max_pop: 4,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
     ]);
     const [p] = await PlanetsRepo.getAll();
 
-    currentPool._db.prepare(
-      `INSERT INTO players (name, color, species, homeworld_name, optimal_env,
+    currentPool._db
+      .prepare(
+        `INSERT INTO players (name, color, species, homeworld_name, optimal_env,
          gdp, research, industry_per_capita, pop_growth, waste,
          additional_pop_cost, industry_cost, waste_cost, defense_cost)
        VALUES ('Player 1', '#d8e8f8', 'Human', 'Earth', 'terran',
          1, 1, 10, 0.07, 1, 200, 10, 0.5, 1000)`
-    ).run();
+      )
+      .run();
 
     await PlanetsRepo.updateHomeworld(p.id, starId, 1, 'Human', 'Earth');
     const [updated] = await PlanetsRepo.getAll();
@@ -251,7 +397,9 @@ describe('PlanetsRepo', () => {
 // ================================================================
 
 describe('PlayersRepo', () => {
-  beforeEach(() => { currentPool = createTestDb(); });
+  beforeEach(() => {
+    currentPool = createTestDb();
+  });
 
   it('getAll returns empty when no players', async () => {
     expect(await PlayersRepo.getAll()).toHaveLength(0);
@@ -285,7 +433,7 @@ describe('PlayersRepo', () => {
             planet_size, planet_special, planet_start_pop, planet_start_industry)
          VALUES
            ('Klackon', 'Test species', 'Klak', 'arid',
-            1.1, 0.8, 9, 0.09, 1.2, 10, 200, 0.5, 1000, 'small', 'none', 2, 20)`,
+            1.1, 0.8, 9, 0.09, 1.2, 10, 200, 0.5, 1000, 'small', 'none', 2, 20)`
       )
       .run();
 
@@ -356,7 +504,7 @@ describe('PlayersRepo', () => {
             planet_size, planet_special, planet_start_pop, planet_start_industry)
          VALUES
            ('Human', 'Duplicate row', 'Earth', 'terran',
-            1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20)`,
+            1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20)`
       )
       .run();
 
@@ -371,8 +519,8 @@ describe('PlayersRepo', () => {
   // yield players with IDs 3 and 4 instead of 1 and 2.  The client hard-codes
   // currentPlayer=1 on first load, so a shifted ID breaks the game entirely.
   it('createPlayers assigns id=1 to Player 1 on a fresh call even after a previous galaxy', async () => {
-    await PlayersRepo.createPlayers(2);          // first galaxy: ids 1, 2
-    const players = await PlayersRepo.createPlayers(2);  // second galaxy: should still be 1, 2
+    await PlayersRepo.createPlayers(2); // first galaxy: ids 1, 2
+    const players = await PlayersRepo.createPlayers(2); // second galaxy: should still be 1, 2
     expect(players[0].id).toBe(1);
     expect(players[1].id).toBe(2);
   });
@@ -383,7 +531,9 @@ describe('PlayersRepo', () => {
 // ================================================================
 
 describe('SQLite JSON_ARRAY_APPEND translation', () => {
-  beforeEach(() => { currentPool = createTestDb(); });
+  beforeEach(() => {
+    currentPool = createTestDb();
+  });
 
   it('JSON_ARRAY_APPEND appends a value without producing double WHERE', async () => {
     await PlayersRepo.createPlayers(1);
@@ -394,7 +544,7 @@ describe('SQLite JSON_ARRAY_APPEND translation', () => {
     // already containing "WHERE" gets prefixed with another "WHERE".
     await currentPool.execute(
       `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
-      ['toxic', 1],
+      ['toxic', 1]
     );
 
     const after = await PlayersRepo.getById(1);
@@ -405,11 +555,11 @@ describe('SQLite JSON_ARRAY_APPEND translation', () => {
     await PlayersRepo.createPlayers(1);
     await currentPool.execute(
       `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
-      ['barren', 1],
+      ['barren', 1]
     );
     await currentPool.execute(
       `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
-      ['barren', 1],
+      ['barren', 1]
     );
 
     const after = await PlayersRepo.getById(1);

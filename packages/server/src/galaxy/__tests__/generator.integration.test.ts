@@ -19,11 +19,11 @@ import { createTestDb } from '../../__tests__/testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -41,7 +41,7 @@ vi.mock('sharp', () => ({
 
 // Import generator AFTER mocks are hoisted
 const { generateGalaxy } = await import('../generator.js');
-const { StarsRepo }   = await import('../../db/repositories/StarsRepo.js');
+const { StarsRepo } = await import('../../db/repositories/StarsRepo.js');
 const { PlanetsRepo } = await import('../../db/repositories/PlanetsRepo.js');
 const { ShipDesignsRepo } = await import('../../db/repositories/ShipDesignsRepo.js');
 const { ShipsRepo } = await import('../../db/repositories/ShipsRepo.js');
@@ -66,7 +66,10 @@ describe('generateGalaxy', () => {
 
     for (const star of stars) {
       const planets = await PlanetsRepo.getByStarId(star.id);
-      expect(planets.length, `star "${star.name}" (id ${star.id}) has no planets`).toBeGreaterThanOrEqual(1);
+      expect(
+        planets.length,
+        `star "${star.name}" (id ${star.id}) has no planets`
+      ).toBeGreaterThanOrEqual(1);
     }
   });
 
@@ -94,7 +97,12 @@ describe('generateGalaxy', () => {
     expect(firstGenerationPlayers.length).toBe(2);
 
     // Manually add some ship designs and ships to simulate game state
-    const testDesign = await ShipDesignsRepo.create('Test Ship', 'small', ['ftl_drive'], firstGenerationPlayers[0].id);
+    const testDesign = await ShipDesignsRepo.create(
+      'Test Ship',
+      'small',
+      ['ftl_drive'],
+      firstGenerationPlayers[0].id
+    );
     const testShip = await ShipsRepo.insert({
       name: 'Test Ship',
       owner_id: firstGenerationPlayers[0].id,

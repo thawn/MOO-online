@@ -1,8 +1,13 @@
-import type { Ship, Planet, Star as StarType, ShipComponent, ShipHullSize, ShipDesign, Player } from '@mooo/shared';
-import {
-  resolveLocationCombatDetailed,
-  resolveLocationCombatWithDefense,
+import type {
+  Ship,
+  Planet,
+  Star as StarType,
+  ShipComponent,
+  ShipHullSize,
+  ShipDesign,
+  Player,
 } from '@mooo/shared';
+import { resolveLocationCombatDetailed, resolveLocationCombatWithDefense } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
@@ -24,7 +29,7 @@ export async function resolveSpaceCombat(
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
   allDesignsById: Map<number, ShipDesign>,
-  playerTechIds: PlayerTechIds = new Map(),
+  playerTechIds: PlayerTechIds = new Map()
 ): Promise<(BattleResult | GroundBattleResult)[]> {
   const planetByStar = new Map<number, Planet[]>();
   for (const p of allPlanets) {
@@ -84,15 +89,28 @@ export async function resolveSpaceCombat(
 
     if (isStar && planetDefenses.length > 0) {
       const result = resolveLocationCombatWithDefense(
-        enrichedForCombat, componentConfigs, hullConfigs, starName, starId, planetDefenses,
-        surrenderChances, xenoFriendliness, undefined, playerTechIds,
+        enrichedForCombat,
+        componentConfigs,
+        hullConfigs,
+        starName,
+        starId,
+        planetDefenses,
+        surrenderChances,
+        xenoFriendliness,
+        undefined,
+        playerTechIds
       );
       survivorList = result.survivors as typeof enrichedForCombat;
       battles = result.battles;
       defenseRemaining = result.defenseRemaining;
     } else {
       const result = resolveLocationCombatDetailed(
-        enrichedForCombat, componentConfigs, starName, starId, surrenderChances, xenoFriendliness,
+        enrichedForCombat,
+        componentConfigs,
+        starName,
+        starId,
+        surrenderChances,
+        xenoFriendliness
       );
       survivorList = result.survivors as typeof enrichedForCombat;
       battles = result.battles;

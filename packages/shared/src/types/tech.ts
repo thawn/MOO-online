@@ -78,9 +78,29 @@ export const TECH_CATEGORIES = TECH_CATEGORIES_GEN as TechCategory[];
  * player_research_allocation. Structurally derived from the table schema.
  */
 export const CATEGORY_CONFIG = {
-  industry: { pctKey: 'industry_pct' as const, currentKey: 'current_industry_tech_level' as const, progressKey: 'industry_progress' as const },
-  research: { pctKey: 'research_pct' as const, currentKey: 'current_research_tech_level' as const, progressKey: 'research_progress' as const },
-  defense: { pctKey: 'defense_pct' as const, currentKey: 'current_defense_tech_level' as const, progressKey: 'defense_progress' as const },
-  planetology: { pctKey: 'planetology_pct' as const, currentKey: 'current_planetology_tech_level' as const, progressKey: 'planetology_progress' as const },
-  propulsion: { pctKey: 'propulsion_pct' as const, currentKey: 'current_propulsion_tech_level' as const, progressKey: 'propulsion_progress' as const },
+  industry: {
+    pctKey: 'industry_pct' as const,
+    currentKey: 'current_industry_tech_level' as const,
+    progressKey: 'industry_progress' as const,
+  },
+  research: {
+    pctKey: 'research_pct' as const,
+    currentKey: 'current_research_tech_level' as const,
+    progressKey: 'research_progress' as const,
+  },
+  defense: {
+    pctKey: 'defense_pct' as const,
+    currentKey: 'current_defense_tech_level' as const,
+    progressKey: 'defense_progress' as const,
+  },
+  planetology: {
+    pctKey: 'planetology_pct' as const,
+    currentKey: 'current_planetology_tech_level' as const,
+    progressKey: 'planetology_progress' as const,
+  },
+  propulsion: {
+    pctKey: 'propulsion_pct' as const,
+    currentKey: 'current_propulsion_tech_level' as const,
+    progressKey: 'propulsion_progress' as const,
+  },
 } as const;

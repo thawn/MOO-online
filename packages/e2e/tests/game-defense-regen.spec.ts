@@ -74,18 +74,19 @@ test.describe('Homeworld defense does not regenerate', () => {
         },
       });
 
-      const st = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-        data: { currentPlayer: 2 },
-      }).then(r => r.json());
+      const st = await request
+        .post(`${apiBaseUrl()}/api/get_player_game_data`, {
+          data: { currentPlayer: 2 },
+        })
+        .then((r) => r.json());
       const planet: Record<string, unknown> = st.planets.owned[P2_HOMEPLANET_ID];
-      expect(
-        planet.defense,
-        `Defense should stay at 0 after turn ${turn}`,
-      ).toBe(0);
+      expect(planet.defense, `Defense should stay at 0 after turn ${turn}`).toBe(0);
     }
   });
 
-  test('defense regenerates correctly when defenseResources > 0 (positive control)', async ({ request }) => {
+  test('defense regenerates correctly when defenseResources > 0 (positive control)', async ({
+    request,
+  }) => {
     const galaxyRes = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
@@ -112,7 +113,9 @@ test.describe('Homeworld defense does not regenerate', () => {
     const beforeData = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const beforePlanet: Record<string, unknown> = (await beforeData.json()).planets.owned[p1PlanetId];
+    const beforePlanet: Record<string, unknown> = (await beforeData.json()).planets.owned[
+      p1PlanetId
+    ];
     const defenseBefore = beforePlanet.defense as number;
 
     for (let i = 0; i < 5; i++) {
@@ -120,10 +123,14 @@ test.describe('Homeworld defense does not regenerate', () => {
     }
 
     const afterPlanet: Record<string, unknown> = (
-      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then(r => r.json())
+      await request
+        .post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+        .then((r) => r.json())
     ).planets.owned[p1PlanetId];
     const defenseAfter = afterPlanet.defense as number;
 
-    expect(defenseAfter, 'Defense should have grown with 20% allocation').toBeGreaterThan(defenseBefore);
+    expect(defenseAfter, 'Defense should have grown with 20% allocation').toBeGreaterThan(
+      defenseBefore
+    );
   });
 });

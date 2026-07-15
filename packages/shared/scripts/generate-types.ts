@@ -16,7 +16,11 @@ import Database from 'better-sqlite3';
 import { Client, type Config } from '@rmp135/sql-ts';
 import knex from 'knex';
 import { translateSchema } from '../../server/src/db/translateSchema.js';
-import { parseSchemaForConstants, generateConstants, OUTPUT_PATH as CONSTANTS_OUTPUT } from './generate-constants.js';
+import {
+  parseSchemaForConstants,
+  generateConstants,
+  OUTPUT_PATH as CONSTANTS_OUTPUT,
+} from './generate-constants.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -25,9 +29,19 @@ export const OUTPUT_PATH = resolve(__dirname, '../src/types/generated.ts');
 
 // Tables to emit — skip pure lookup/seed tables
 export const EMIT_TABLES = new Set([
-  'species', 'players', 'tech', 'planets', 'stars',
-  'ships', 'ship_build_queue', 'ship_designs', 'ship_hull_sizes', 'ship_components',
-  'fleets', 'player_techs', 'player_research_allocation',
+  'species',
+  'players',
+  'tech',
+  'planets',
+  'stars',
+  'ships',
+  'ship_build_queue',
+  'ship_designs',
+  'ship_hull_sizes',
+  'ship_components',
+  'fleets',
+  'player_techs',
+  'player_research_allocation',
 ]);
 
 /**
@@ -46,7 +60,7 @@ export const EMIT_TABLES = new Set([
  */
 export async function generateTypes(
   schemaSql: string,
-  emitTables: Set<string> = EMIT_TABLES,
+  emitTables: Set<string> = EMIT_TABLES
 ): Promise<{ source: string; tableColumns: Record<string, string[]> }> {
   const statements = translateSchema(schemaSql);
 
@@ -63,7 +77,11 @@ export async function generateTypes(
     bsdb.close();
 
     // Connect via knex (better-sqlite3 dialect) for @rmp135/sql-ts
-    const db = knex({ client: 'better-sqlite3', connection: { filename: tmpDb }, useNullAsDefault: true });
+    const db = knex({
+      client: 'better-sqlite3',
+      connection: { filename: tmpDb },
+      useNullAsDefault: true,
+    });
 
     try {
       const config: Config = {
@@ -119,7 +137,7 @@ export async function generateTypes(
       ].join('\n');
 
       const cleaned = typescript
-        .replace(/\/\*[\s\S]*?\*\/\s*/g, '')  // remove sql-ts block comment header
+        .replace(/\/\*[\s\S]*?\*\/\s*/g, '') // remove sql-ts block comment header
         .replace(/export interface \w+ \{\s*\}/g, '') // remove empty interfaces (filtered tables)
         .replace(/\n{3,}/g, '\n\n') // collapse multiple blank lines
         .trim();
@@ -132,7 +150,9 @@ export async function generateTypes(
       await db.destroy();
     }
   } finally {
-    try { unlinkSync(tmpDb); } catch {}
+    try {
+      unlinkSync(tmpDb);
+    } catch {}
   }
 }
 

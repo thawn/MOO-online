@@ -8,11 +8,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -88,7 +88,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -115,7 +117,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
     await ShipsRepo.insert({
       name: 'Target',
@@ -128,7 +132,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -152,7 +158,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
     await ShipsRepo.insert({
       name: 'Target',
@@ -165,7 +173,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -192,7 +202,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
     await ShipsRepo.insert({
       name: 'Target',
@@ -205,7 +217,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -231,7 +245,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     await ShipsRepo.insert({
@@ -245,7 +261,9 @@ describe('POST /api/intercept', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({

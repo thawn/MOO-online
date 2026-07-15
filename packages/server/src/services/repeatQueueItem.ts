@@ -10,20 +10,16 @@ import type { ServiceResult } from './types.js';
  */
 export async function repeatQueueItem(
   playerId: number,
-  starId: number,
+  starId: number
 ): Promise<ServiceResult<{ queue_item_id: number }>> {
   const planetsAtStar = await PlanetsRepo.getByStarId(starId);
   const ownedPlanet = planetsAtStar.find((p) => p.owner_id === playerId);
-  if (!ownedPlanet)
-    return fail(403, `No owned planet at star ${starId} for player ${playerId}`);
+  if (!ownedPlanet) return fail(403, `No owned planet at star ${starId} for player ${playerId}`);
 
   // Must have at least one non-repeat, non-trade-goods item to repeat
   const existingItems = await ShipBuildQueueRepo.getByPlanet(ownedPlanet.id);
-  const hasRealItem = existingItems.some(
-    (item) => !item.is_trade_goods && !item.is_repeat,
-  );
-  if (!hasRealItem)
-    return fail(400, 'No real queue item to repeat — queue a ship first');
+  const hasRealItem = existingItems.some((item) => !item.is_trade_goods && !item.is_repeat);
+  if (!hasRealItem) return fail(400, 'No real queue item to repeat — queue a ship first');
 
   const item = await ShipBuildQueueRepo.enqueueRepeat(ownedPlanet.id);
   return ok({ queue_item_id: item.id });

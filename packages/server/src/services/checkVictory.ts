@@ -18,7 +18,7 @@ interface VictoryResult {
 export async function checkVictory(): Promise<VictoryResult> {
   // Get planet counts per owner
   const [planetRows] = await pool.execute<RowDataPacket[]>(
-    `SELECT owner_id, COUNT(*) as cnt FROM planets WHERE owner_id IS NOT NULL GROUP BY owner_id`,
+    `SELECT owner_id, COUNT(*) as cnt FROM planets WHERE owner_id IS NOT NULL GROUP BY owner_id`
   );
   const planetCounts = new Map<number, number>();
   for (const row of planetRows) {
@@ -26,9 +26,7 @@ export async function checkVictory(): Promise<VictoryResult> {
   }
 
   // Load all players
-  const [playerRows] = await pool.execute<RowDataPacket[]>(
-    'SELECT id, name, status FROM players',
-  );
+  const [playerRows] = await pool.execute<RowDataPacket[]>('SELECT id, name, status FROM players');
   const players = playerRows.map((row) => ({
     id: Number(row.id),
     name: String(row.name),

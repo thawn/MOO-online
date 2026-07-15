@@ -3,10 +3,7 @@ import { readFileSync } from 'fs';
 import { generateTypes, EMIT_TABLES } from '../generate-types.js';
 
 // Read the real schema once for all tests
-const SCHEMA_SQL = readFileSync(
-  new URL('../../../server/db/schema.sql', import.meta.url),
-  'utf8',
-);
+const SCHEMA_SQL = readFileSync(new URL('../../../server/db/schema.sql', import.meta.url), 'utf8');
 
 // Run generateTypes once and share the result across the suite — it spins up
 // a temp SQLite DB so we don't want to repeat the work per test.
@@ -46,7 +43,13 @@ describe('generateTypes', () => {
     });
 
     it('does not emit interfaces for lookup/seed tables', () => {
-      const excluded = ['PlanetSizes', 'PlanetEnvironments', 'PlanetSpecials', 'StarNames', 'StarTypes'];
+      const excluded = [
+        'PlanetSizes',
+        'PlanetEnvironments',
+        'PlanetSpecials',
+        'StarNames',
+        'StarTypes',
+      ];
       for (const name of excluded) {
         expect(output).not.toContain(`export interface ${name}Row {`);
       }
@@ -60,11 +63,25 @@ describe('generateTypes', () => {
   describe('PlanetsRow', () => {
     it('includes all expected columns', () => {
       const cols = [
-        'id', 'star_id', 'name', 'environment', 'size', 'special',
-        'max_pop', 'owner_id', 'industry', 'population', 'defense',
-        'pollution', 'focus', 'lockedSliders',
-        'shipResources', 'defenseResources', 'industryResources',
-        'ecoResources', 'researchResources',
+        'id',
+        'star_id',
+        'name',
+        'environment',
+        'size',
+        'special',
+        'max_pop',
+        'owner_id',
+        'industry',
+        'population',
+        'defense',
+        'pollution',
+        'focus',
+        'lockedSliders',
+        'shipResources',
+        'defenseResources',
+        'industryResources',
+        'ecoResources',
+        'researchResources',
       ];
       for (const col of cols) {
         expect(output).toContain(`'${col}'`);
@@ -83,9 +100,22 @@ describe('generateTypes', () => {
   describe('PlayersRow', () => {
     it('includes all expected columns', () => {
       const cols = [
-        'id', 'name', 'color', 'species', 'homeworld_name', 'optimal_env',
-        'gdp', 'research', 'research_per_capita', 'industry_per_capita', 'pop_growth', 'waste',
-        'additional_pop_cost', 'industry_cost', 'waste_cost', 'defense_cost',
+        'id',
+        'name',
+        'color',
+        'species',
+        'homeworld_name',
+        'optimal_env',
+        'gdp',
+        'research',
+        'research_per_capita',
+        'industry_per_capita',
+        'pop_growth',
+        'waste',
+        'additional_pop_cost',
+        'industry_cost',
+        'waste_cost',
+        'defense_cost',
       ];
       for (const col of cols) {
         expect(output).toContain(`'${col}'`);

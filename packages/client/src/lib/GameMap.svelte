@@ -1,19 +1,34 @@
 <script lang="ts">
-  import type { Star, PlanetWithStats, Player, PlayerPublic, Ship, ShipSpotted, ShipComponent } from '@mooo/shared';
+  import type {
+    Star,
+    PlanetWithStats,
+    Player,
+    PlayerPublic,
+    Ship,
+    ShipSpotted,
+    ShipComponent,
+  } from '@mooo/shared';
   import { starDistance, computeShipAttack, designHasColonyBase } from '@mooo/shared';
   import { onMount } from 'svelte';
-import {
-  deriveVh, maxVy, maxVx, applyDrag, applyZoom, pixelToSvg,
-  MAX_VW, MIN_VW, GALAXY_SIZE,
-  computeStarLabelPlacements,
-  starOwnerColors,
-  recountStarOwners,
-  getOwnerFractions,
-  buildPieSegments,
-  computeNameCharColors,
-  type PieInput,
-  type StarOwner,
-} from './mapView.js';
+  import {
+    deriveVh,
+    maxVy,
+    maxVx,
+    applyDrag,
+    applyZoom,
+    pixelToSvg,
+    MAX_VW,
+    MIN_VW,
+    GALAXY_SIZE,
+    computeStarLabelPlacements,
+    starOwnerColors,
+    recountStarOwners,
+    getOwnerFractions,
+    buildPieSegments,
+    computeNameCharColors,
+    type PieInput,
+    type StarOwner,
+  } from './mapView.js';
 
   let {
     stars = [],
@@ -89,20 +104,34 @@ import {
     deploymentSourceStarId?: number | null;
   } = $props();
 
-   // Derive the ship object from ownShips using the non-reactive id
-   const movingShipObj = $derived(movingShipId != null ? (ownShips.find(s => s.id === movingShipId) ?? null) : null);
+  // Derive the ship object from ownShips using the non-reactive id
+  const movingShipObj = $derived(
+    movingShipId != null ? (ownShips.find((s) => s.id === movingShipId) ?? null) : null
+  );
 
   // Build a lookup: playerId → color
   const playerColors = $derived(
-    players.reduce((acc, p) => { acc[p.id] = p.color; return acc; }, {} as Record<number, string>)
+    players.reduce(
+      (acc, p) => {
+        acc[p.id] = p.color;
+        return acc;
+      },
+      {} as Record<number, string>
+    )
   );
 
   // Build a lookup: playerId → player name
   const playerNames = $derived(
-    players.reduce((acc, p) => { acc[p.id] = (p as any).name ?? 'Unknown'; return acc; }, {} as Record<number, string>)
+    players.reduce(
+      (acc, p) => {
+        acc[p.id] = (p as any).name ?? 'Unknown';
+        return acc;
+      },
+      {} as Record<number, string>
+    )
   );
 
-    type ShipCategory = 'colony' | 'armed' | 'unarmed';
+  type ShipCategory = 'colony' | 'armed' | 'unarmed';
 
   /** Category priority for grouped transit icons: higher = wins. */
   const categoryPriority: Record<ShipCategory, number> = {
@@ -143,17 +172,23 @@ import {
 
   // Detected ships grouped by (starId, owner_id, category) for per-owner, per-category rendering
   const detectedShipsByStarOwnerCat = $derived(
-    detectedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId === null) return acc;
-        const cat = getShipCategory(s);
-        const key = `${starId}_${s.owner_id}_${cat}`;
-        (acc[key] ??= { ships: [], color: playerColors[s.owner_id] ?? '#ff8800', category: cat }).ships.push(s);
-        return acc;
-      },
-      {} as Record<string, DetectedShipGroup & { category: ShipCategory }>,
-    ),
+    detectedShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId === null) return acc;
+          const cat = getShipCategory(s);
+          const key = `${starId}_${s.owner_id}_${cat}`;
+          (acc[key] ??= {
+            ships: [],
+            color: playerColors[s.owner_id] ?? '#ff8800',
+            category: cat,
+          }).ships.push(s);
+          return acc;
+        },
+        {} as Record<string, DetectedShipGroup & { category: ShipCategory }>
+      )
   );
 
   // Detected ship category sets per (starId, owner_id) for dynamic offset
@@ -161,7 +196,7 @@ import {
     Object.values(detectedShipsByStarOwnerCat).reduce(
       (acc, group) => {
         const starIdKey = Object.keys(detectedShipsByStarOwnerCat).find(
-          k => detectedShipsByStarOwnerCat[k] === group,
+          (k) => detectedShipsByStarOwnerCat[k] === group
         );
         if (starIdKey) {
           const parts = starIdKey.split('_');
@@ -173,22 +208,24 @@ import {
         }
         return acc;
       },
-      {} as Record<string, Set<ShipCategory>>,
-    ),
+      {} as Record<string, Set<ShipCategory>>
+    )
   );
 
   // Spotted ships grouped by (starId, owner_id) for per-owner rendering
   const spottedShipsByStarOwner = $derived(
-    spottedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId === null) return acc;
-        const key = `${starId}_${s.owner_id}`;
-        (acc[key] ??= { ships: [], color: '#888888' }).ships.push(s);
-        return acc;
-      },
-      {} as Record<string, { ships: ShipSpotted[]; color: string }>,
-    ),
+    spottedShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId === null) return acc;
+          const key = `${starId}_${s.owner_id}`;
+          (acc[key] ??= { ships: [], color: '#888888' }).ships.push(s);
+          return acc;
+        },
+        {} as Record<string, { ships: ShipSpotted[]; color: string }>
+      )
   );
 
   // State for hover tooltip on ship diamonds
@@ -209,19 +246,28 @@ import {
   }
 
   // Build a lookup: starId → planets
-  const planetsByStar = $derived([...ownedPlanets, ...exploredPlanets].reduce(
-    (acc, p) => {
-      (acc[p.star_id] ??= []).push(p);
-      return acc;
-    },
-    {} as Record<number, PlanetWithStats[]>,
-  ));
-  const planetStarByPlanetId = $derived([...ownedPlanets, ...exploredPlanets].reduce(
-    (acc, p) => { acc[p.id] = p.star_id; return acc; },
-    {} as Record<number, number>,
-  ));
+  const planetsByStar = $derived(
+    [...ownedPlanets, ...exploredPlanets].reduce(
+      (acc, p) => {
+        (acc[p.star_id] ??= []).push(p);
+        return acc;
+      },
+      {} as Record<number, PlanetWithStats[]>
+    )
+  );
+  const planetStarByPlanetId = $derived(
+    [...ownedPlanets, ...exploredPlanets].reduce(
+      (acc, p) => {
+        acc[p.id] = p.star_id;
+        return acc;
+      },
+      {} as Record<number, number>
+    )
+  );
 
-  function shipStarId(ship: Pick<Ship | ShipSpotted, 'location_type' | 'location_id'> & { star_id?: number | null }): number | null {
+  function shipStarId(
+    ship: Pick<Ship | ShipSpotted, 'location_type' | 'location_id'> & { star_id?: number | null }
+  ): number | null {
     if (ship.location_type === 'star' || ship.location_type === 'transit') return ship.location_id;
     // Prefer the server-provided star_id (always accurate).
     // Fall back to client-side planet lookup for backward compatibility.
@@ -231,13 +277,13 @@ import {
 
   const STAR_COLORS: Record<string, string> = {
     'red-dwarf': '#aa2222',
-    red:         '#ff4444',
-    orange:      '#ffaa44',
-    yellow:      '#ffee44',
-    white:       '#ffffff',
-    blue:        '#6699ff',
-    neutron:     '#cc88ff',
-    blackhole:   '#444466',
+    red: '#ff4444',
+    orange: '#ffaa44',
+    yellow: '#ffee44',
+    white: '#ffffff',
+    blue: '#6699ff',
+    neutron: '#cc88ff',
+    blackhole: '#444466',
   };
 
   /**
@@ -259,7 +305,7 @@ import {
    * @param starId - Clicked star id.
    * @returns {void}.
    */
-    function handleStarClick(starId: number) {
+  function handleStarClick(starId: number) {
     if (movingShipId != null) {
       const ship = movingShipObj;
       if (ship) {
@@ -299,47 +345,53 @@ import {
 
   // Build lookups: starId → ship counts/categories (only ships at star/planet, not in transit)
   const ownShipsByStar = $derived(
-    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
-        return acc;
-      },
-      {} as Record<number, number>,
-    ),
+    ownShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+          return acc;
+        },
+        {} as Record<number, number>
+      )
   );
   // All own ships at each star (for right-click picker)
   const ownShipsAllByStar = $derived(
-    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId !== null) (acc[starId] ??= []).push(s);
-        return acc;
-      },
-      {} as Record<number, Ship[]>,
-    ),
+    ownShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId !== null) (acc[starId] ??= []).push(s);
+          return acc;
+        },
+        {} as Record<number, Ship[]>
+      )
   );
   // Own ships grouped by (starId, category) for per-category icon rendering
   const ownShipsByStarCategory = $derived(
-    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId !== null) {
-          const cat = getShipCategory(s);
-          const key = `${starId}_${cat}`;
-          (acc[key] ??= { ships: [], category: cat }).ships.push(s);
-        }
-        return acc;
-      },
-      {} as Record<string, OwnShipCategoryGroup>,
-    ),
+    ownShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId !== null) {
+            const cat = getShipCategory(s);
+            const key = `${starId}_${cat}`;
+            (acc[key] ??= { ships: [], category: cat }).ships.push(s);
+          }
+          return acc;
+        },
+        {} as Record<string, OwnShipCategoryGroup>
+      )
   );
   // Category sets per star for dynamic offset computation
   const ownCategoriesSetByStar = $derived(
     Object.values(ownShipsByStarCategory).reduce(
       (acc, group) => {
         const starIdKey = Object.keys(ownShipsByStarCategory).find(
-          k => ownShipsByStarCategory[k] === group,
+          (k) => ownShipsByStarCategory[k] === group
         );
         if (starIdKey) {
           const starId = Number(starIdKey.split('_')[0]);
@@ -348,44 +400,56 @@ import {
         }
         return acc;
       },
-      {} as Record<number, Set<ShipCategory>>,
-    ),
+      {} as Record<number, Set<ShipCategory>>
+    )
   );
   // First own ship at each star (for stranded detection check)
   const ownShipsFirstByStar = $derived(
-    ownShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId !== null && !(starId in acc)) acc[starId] = s;
-        return acc;
-      },
-      {} as Record<number, Ship>,
-    ),
+    ownShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId !== null && !(starId in acc)) acc[starId] = s;
+          return acc;
+        },
+        {} as Record<number, Ship>
+      )
   );
   const detectedShipsByStar = $derived(
-    detectedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
-        return acc;
-      },
-      {} as Record<number, number>,
-    ),
+    detectedShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+          return acc;
+        },
+        {} as Record<number, number>
+      )
   );
   const spottedShipsByStar = $derived(
-    spottedShips.filter(s => s.location_type === 'star' || s.location_type === 'planet').reduce(
-      (acc, s) => {
-        const starId = shipStarId(s);
-        if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
-        return acc;
-      },
-      {} as Record<number, number>,
-    ),
+    spottedShips
+      .filter((s) => s.location_type === 'star' || s.location_type === 'planet')
+      .reduce(
+        (acc, s) => {
+          const starId = shipStarId(s);
+          if (starId !== null) acc[starId] = (acc[starId] ?? 0) + 1;
+          return acc;
+        },
+        {} as Record<number, number>
+      )
   );
 
   // Build a lookup: starId → Star for quick coordinate access
   const starsById = $derived(
-    stars.reduce((acc, s) => { acc[s.id] = s; return acc; }, {} as Record<number, Star>),
+    stars.reduce(
+      (acc, s) => {
+        acc[s.id] = s;
+        return acc;
+      },
+      {} as Record<number, Star>
+    )
   );
 
   /**
@@ -471,7 +535,7 @@ import {
     return Array.from(groups.values());
   });
 
-  const spottedTransit = $derived(spottedShips.filter(s => s.location_type === 'transit'));
+  const spottedTransit = $derived(spottedShips.filter((s) => s.location_type === 'transit'));
 
   /** True when a ship has been selected for movement. */
   const moveMode = $derived(movingShipId != null);
@@ -479,7 +543,7 @@ import {
   const moveOriginStarId = $derived(movingShipObj ? shipStarId(movingShipObj) : null);
   /** Star where the moving ship currently is (for distance calc). */
   const moveOriginStar = $derived(
-    moveOriginStarId !== null ? (starsById[moveOriginStarId] ?? null) : null,
+    moveOriginStarId !== null ? (starsById[moveOriginStarId] ?? null) : null
   );
 
   /** Id of star being hovered in move mode (for ETA display). */
@@ -487,30 +551,30 @@ import {
 
   const deploymentMode = $derived(deploymentSourceStarId != null);
   const deploymentSourceStar = $derived(
-    deploymentSourceStarId !== null ? (starsById[deploymentSourceStarId] ?? null) : null,
+    deploymentSourceStarId !== null ? (starsById[deploymentSourceStarId] ?? null) : null
   );
 
   /** Owned star system IDs (stars where the player owns at least one planet). */
-  const moveOwnedStarIds = $derived(
-    [...new Set(ownedPlanets.map((p) => p.star_id))]
-  );
+  const moveOwnedStarIds = $derived([...new Set(ownedPlanets.map((p) => p.star_id))]);
 
   /**
    * Star IDs that are owned by the player but under enemy blockade.
    * These are excluded from range computation because ships can't depart them.
    */
   const currentPlayerId = $derived(players[0]?.id ?? -1);
-  const enemyBlockadedOwnedStarIds = $derived(new Set(
-    moveOwnedStarIds.filter((starId) =>
-      detectedShips.some(
-        (s) =>
-          s.owner_id !== currentPlayerId &&
-          s.location_type === 'star' &&
-          s.location_id === starId &&
-          s.is_blockading,
-      ),
-    ),
-  ));
+  const enemyBlockadedOwnedStarIds = $derived(
+    new Set(
+      moveOwnedStarIds.filter((starId) =>
+        detectedShips.some(
+          (s) =>
+            s.owner_id !== currentPlayerId &&
+            s.location_type === 'star' &&
+            s.location_id === starId &&
+            s.is_blockading
+        )
+      )
+    )
+  );
 
   /**
    * Compute ETA in turns from the moving ship to a destination star.
@@ -547,7 +611,9 @@ import {
           };
         }
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     return { vx: 0, vy: 0, vw: MAX_VW };
   }
 
@@ -555,13 +621,17 @@ import {
   function saveViewState(vx_: number, vy_: number, vw_: number) {
     try {
       localStorage.setItem(mapViewKey, JSON.stringify({ vx: vx_, vy: vy_, vw: vw_ }));
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   // viewBox state: origin (vx, vy) and viewport width (vw) in SVG-space units.
   // vh is derived from vw and the actual rendered aspect ratio of the SVG element.
   const savedView = loadViewState();
-  let vx = $state(savedView.vx), vy = $state(savedView.vy), vw = $state(savedView.vw);
+  let vx = $state(savedView.vx),
+    vy = $state(savedView.vy),
+    vw = $state(savedView.vw);
 
   // Persist whenever the view changes
   $effect(() => {
@@ -577,7 +647,7 @@ import {
 
   // Drag state
   let dragging = $state(false);
-  let dragPending = false;  // pointer down but not yet committed to drag
+  let dragPending = false; // pointer down but not yet committed to drag
   let pendingPointerId = -1;
   let dragStartX = 0;
   let dragStartY = 0;
@@ -604,10 +674,7 @@ import {
   });
 
   /** Calculate distance between two points. */
-  function pointerDistance(
-    p1: { x: number; y: number },
-    p2: { x: number; y: number },
-  ): number {
+  function pointerDistance(p1: { x: number; y: number }, p2: { x: number; y: number }): number {
     const dx = p2.x - p1.x;
     const dy = p2.y - p1.y;
     return Math.sqrt(dx * dx + dy * dy);
@@ -616,7 +683,7 @@ import {
   /** Calculate the center point between two pointers. */
   function pointerCenter(
     p1: { x: number; y: number },
-    p2: { x: number; y: number },
+    p2: { x: number; y: number }
   ): { x: number; y: number } {
     return {
       x: (p1.x + p2.x) / 2,
@@ -625,11 +692,11 @@ import {
   }
 
   /**
-    * Start a potential drag gesture or begin pinch zoom from pointer-down.
-    *
-    * @param e - Pointer event from SVG map.
-    * @returns {void}.
-    */
+   * Start a potential drag gesture or begin pinch zoom from pointer-down.
+   *
+   * @param e - Pointer event from SVG map.
+   * @returns {void}.
+   */
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0 && e.pointerType !== 'touch') return;
 
@@ -664,11 +731,11 @@ import {
   }
 
   /**
-    * Update map panning while dragging or pinch zoom.
-    *
-    * @param e - Pointer move event from SVG map.
-    * @returns {void}.
-    */
+   * Update map panning while dragging or pinch zoom.
+   *
+   * @param e - Pointer move event from SVG map.
+   * @returns {void}.
+   */
   function onPointerMove(e: PointerEvent) {
     const rect = svgEl.getBoundingClientRect();
     pinchPointerPositions.set(e.pointerId, { x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -680,14 +747,14 @@ import {
       const p2 = pinchPointerPositions.get(ids[1])!;
       const currentDist = pointerDistance(p1, p2);
       const logDelta = Math.log(pinchStartDist / currentDist);
-      const dampedFactor = Math.exp(logDelta * 200 / svgWidth);
+      const dampedFactor = Math.exp((logDelta * 200) / svgWidth);
       const next = applyZoom(
         { vx, vy, vw },
         dampedFactor,
         pinchCenterSvg.x,
         pinchCenterSvg.y,
         svgWidth,
-        svgHeight,
+        svgHeight
       );
       vx = next.vx;
       vy = next.vy;
@@ -712,11 +779,11 @@ import {
   }
 
   /**
-    * Handle pointer release — may transition between drag and pinch state.
-    *
-    * @param e - Pointer event from SVG map.
-    * @returns {void}.
-    */
+   * Handle pointer release — may transition between drag and pinch state.
+   *
+   * @param e - Pointer event from SVG map.
+   * @returns {void}.
+   */
   function onPointerUp(e: PointerEvent) {
     pinchPointerIds.delete(e.pointerId);
     pinchPointerPositions.delete(e.pointerId);
@@ -744,116 +811,122 @@ import {
   }
 
   /**
-    * Handle keyboard events on the map (ESC to cancel move mode).
-    *
-    * @param e - Keyboard event from SVG map.
-    * @returns {void}.
-    */
-function handleMapKeydown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && movingShipId != null) {
-        e.preventDefault();
-        onmovecancel?.();
-      }
-      if (e.key === 'Escape' && deploymentSourceStarId != null) {
-        e.preventDefault();
-        ondeploycancel?.();
-      }
+   * Handle keyboard events on the map (ESC to cancel move mode).
+   *
+   * @param e - Keyboard event from SVG map.
+   * @returns {void}.
+   */
+  function handleMapKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && movingShipId != null) {
+      e.preventDefault();
+      onmovecancel?.();
     }
-
-   /**
-     * Cancel move mode when the player clicks empty space on the map.
-     *
-     * @param e - Click event from the map background.
-     * @returns {void}.
-     */
-    function handleBackgroundClick(_e: MouseEvent | KeyboardEvent) {
-      if (movingShipId != null && !dragging) {
-        onmovecancel?.();
-      }
-      if (deploymentSourceStarId != null && !dragging) {
-        ondeploycancel?.();
-      }
+    if (e.key === 'Escape' && deploymentSourceStarId != null) {
+      e.preventDefault();
+      ondeploycancel?.();
     }
-
-    /** Track active long-press timer for star selection. */
-    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-    const LONG_PRESS_MS = 400;
-
-    /** Fired on pointer-down on a star to start the long-press timer. */
-    function startLongPress(starId: number) {
-      if (longPressTimer !== null) clearTimeout(longPressTimer);
-      longPressTimer = setTimeout(() => {
-        longPressTimer = null;
-        onstarselect?.(starId);
-      }, LONG_PRESS_MS);
-    }
-
-    /** Fired on pointer-up/leave to cancel the long-press timer. */
-    function cancelLongPress() {
-      if (longPressTimer !== null) {
-        clearTimeout(longPressTimer);
-        longPressTimer = null;
-      }
-    }
-
-    // Double-tap tracking for touch devices
-    let lastTapTime: number = 0;
-    let lastTapStarId: number | null = null;
-    const DOUBLE_TAP_MS = 350;
-    let singleTapTimer: ReturnType<typeof setTimeout> | null = null;
-    let touchHandled = false;
-
-    /**
-     * Handle touch tap on a star with double-tap detection.
-     * A double-tap on the same star fires onstarselect (switch to sidebar).
-     * A single tap fires onselectstar after a short delay to allow for double-tap.
-     */
-    function handleTouchTap(e: PointerEvent, starId: number) {
-      if (singleTapTimer !== null) {
-        clearTimeout(singleTapTimer);
-        singleTapTimer = null;
-      }
-
-      const now = Date.now();
-      if (now - lastTapTime < DOUBLE_TAP_MS && lastTapStarId === starId) {
-        onstarselect?.(starId);
-        lastTapTime = 0;
-        lastTapStarId = null;
-        touchHandled = true;
-        return;
-      }
-
-      lastTapTime = now;
-      lastTapStarId = starId;
-      touchHandled = true;
-      singleTapTimer = setTimeout(() => {
-        singleTapTimer = null;
-        lastTapTime = 0;
-        lastTapStarId = null;
-        touchHandled = false;
-        handleStarClick(starId);
-      }, DOUBLE_TAP_MS);
-    }
-
-    /** Cancel pending single-tap timer (e.g. on pointer leave). */
-    function cancelSingleTap() {
-      if (singleTapTimer !== null) {
-        clearTimeout(singleTapTimer);
-        singleTapTimer = null;
-      }
-      touchHandled = false;
-    }
+  }
 
   /**
-    * Apply wheel zoom around current cursor location.
-    *
-    * @param e - Wheel event from SVG map.
-    * @returns {void}.
-    */
-   function onWheel(e: WheelEvent) {
+   * Cancel move mode when the player clicks empty space on the map.
+   *
+   * @param e - Click event from the map background.
+   * @returns {void}.
+   */
+  function handleBackgroundClick(_e: MouseEvent | KeyboardEvent) {
+    if (movingShipId != null && !dragging) {
+      onmovecancel?.();
+    }
+    if (deploymentSourceStarId != null && !dragging) {
+      ondeploycancel?.();
+    }
+  }
+
+  /** Track active long-press timer for star selection. */
+  let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  const LONG_PRESS_MS = 400;
+
+  /** Fired on pointer-down on a star to start the long-press timer. */
+  function startLongPress(starId: number) {
+    if (longPressTimer !== null) clearTimeout(longPressTimer);
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null;
+      onstarselect?.(starId);
+    }, LONG_PRESS_MS);
+  }
+
+  /** Fired on pointer-up/leave to cancel the long-press timer. */
+  function cancelLongPress() {
+    if (longPressTimer !== null) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  }
+
+  // Double-tap tracking for touch devices
+  let lastTapTime: number = 0;
+  let lastTapStarId: number | null = null;
+  const DOUBLE_TAP_MS = 350;
+  let singleTapTimer: ReturnType<typeof setTimeout> | null = null;
+  let touchHandled = false;
+
+  /**
+   * Handle touch tap on a star with double-tap detection.
+   * A double-tap on the same star fires onstarselect (switch to sidebar).
+   * A single tap fires onselectstar after a short delay to allow for double-tap.
+   */
+  function handleTouchTap(e: PointerEvent, starId: number) {
+    if (singleTapTimer !== null) {
+      clearTimeout(singleTapTimer);
+      singleTapTimer = null;
+    }
+
+    const now = Date.now();
+    if (now - lastTapTime < DOUBLE_TAP_MS && lastTapStarId === starId) {
+      onstarselect?.(starId);
+      lastTapTime = 0;
+      lastTapStarId = null;
+      touchHandled = true;
+      return;
+    }
+
+    lastTapTime = now;
+    lastTapStarId = starId;
+    touchHandled = true;
+    singleTapTimer = setTimeout(() => {
+      singleTapTimer = null;
+      lastTapTime = 0;
+      lastTapStarId = null;
+      touchHandled = false;
+      handleStarClick(starId);
+    }, DOUBLE_TAP_MS);
+  }
+
+  /** Cancel pending single-tap timer (e.g. on pointer leave). */
+  function cancelSingleTap() {
+    if (singleTapTimer !== null) {
+      clearTimeout(singleTapTimer);
+      singleTapTimer = null;
+    }
+    touchHandled = false;
+  }
+
+  /**
+   * Apply wheel zoom around current cursor location.
+   *
+   * @param e - Wheel event from SVG map.
+   * @returns {void}.
+   */
+  function onWheel(e: WheelEvent) {
     e.preventDefault();
     const rect = svgEl.getBoundingClientRect();
-    const cursor = pixelToSvg({ vx, vy, vw }, e.clientX - rect.left, e.clientY - rect.top, svgWidth, svgHeight);
+    const cursor = pixelToSvg(
+      { vx, vy, vw },
+      e.clientX - rect.left,
+      e.clientY - rect.top,
+      svgWidth,
+      svgHeight
+    );
     const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
     const next = applyZoom({ vx, vy, vw }, factor, cursor.x, cursor.y, svgWidth, svgHeight);
     vx = next.vx;
@@ -866,13 +939,17 @@ function handleMapKeydown(e: KeyboardEvent) {
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <svg
     bind:this={svgEl}
-    viewBox={viewBox}
+    {viewBox}
     xmlns="http://www.w3.org/2000/svg"
     class="galaxy-map"
     class:grabbing={dragging}
     class:move-mode={moveMode || deploymentMode}
     role="img"
-    aria-label={moveMode ? 'Galaxy map — click a destination star' : deploymentMode ? 'Galaxy map — click a deployment target' : 'Galaxy map'}
+    aria-label={moveMode
+      ? 'Galaxy map — click a destination star'
+      : deploymentMode
+        ? 'Galaxy map — click a deployment target'
+        : 'Galaxy map'}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
@@ -880,26 +957,46 @@ function handleMapKeydown(e: KeyboardEvent) {
     onkeydown={handleMapKeydown}
     onwheel={onWheel}
   >
-    {#snippet shipShape(x: number, y: number, category: ShipCategory, fill: string, opacity: number)}
+    {#snippet shipShape(
+      x: number,
+      y: number,
+      category: ShipCategory,
+      fill: string,
+      opacity: number
+    )}
       {@const s = 5}
       {#if category === 'colony'}
-        <circle cx={x} cy={y} r={s} fill={fill} opacity={opacity} />
+        <circle cx={x} cy={y} r={s} {fill} {opacity} />
       {:else if category === 'armed'}
-        <polygon points={`${x},${y - s * 1.5} ${x + s},${y + s * 0.5} ${x},${y + s * 1.5} ${x - s},${y + s * 0.5}`} fill={fill} opacity={opacity} />
+        <polygon
+          points={`${x},${y - s * 1.5} ${x + s},${y + s * 0.5} ${x},${y + s * 1.5} ${x - s},${y + s * 0.5}`}
+          {fill}
+          {opacity}
+        />
       {:else}
-        <polygon points={`${x},${y - s} ${x + s},${y + s} ${x - s},${y + s}`} fill={fill} opacity={opacity} />
+        <polygon points={`${x},${y - s} ${x + s},${y + s} ${x - s},${y + s}`} {fill} {opacity} />
       {/if}
     {/snippet}
 
     {#snippet spottedIcon(x: number, y: number, fill: string, opacity: number)}
-      <line x1={x - 3} y1={y - 3} x2={x + 3} y2={y + 3} stroke={fill} stroke-width="8.4" opacity={opacity} />
+      <line
+        x1={x - 3}
+        y1={y - 3}
+        x2={x + 3}
+        y2={y + 3}
+        stroke={fill}
+        stroke-width="8.4"
+        {opacity}
+      />
     {/snippet}
 
     <!-- Background image -->
     <image
       href="/galaxy_map.jpg"
-      x="0" y="0"
-      width="1000" height="1000"
+      x="0"
+      y="0"
+      width="1000"
+      height="1000"
       preserveAspectRatio="xMidYMid slice"
       pointer-events="none"
     />
@@ -907,7 +1004,21 @@ function handleMapKeydown(e: KeyboardEvent) {
     <rect width="1000" height="1000" fill="#05050f" opacity="0.55" pointer-events="none" />
     <!-- Extra dim overlay in move/deployment mode so destination stars pop -->
     {#if moveMode || deploymentMode}
-      <rect width="1000" height="1000" fill="#000011" opacity="0.35" onclick={handleBackgroundClick} onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); handleBackgroundClick(e as any); } }} role="button" tabindex="0" />
+      <rect
+        width="1000"
+        height="1000"
+        fill="#000011"
+        opacity="0.35"
+        onclick={handleBackgroundClick}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            handleBackgroundClick(e as any);
+          }
+        }}
+        role="button"
+        tabindex="0"
+      />
     {/if}
 
     <!-- Range circles: rendered below star groups so they appear behind stars -->
@@ -917,7 +1028,8 @@ function handleMapKeydown(e: KeyboardEvent) {
         {@const rangeStar = starsById[ownedStarId]}
         {#if rangeStar}
           <circle
-            cx={rangeStar.x * 1000} cy={rangeStar.y * 1000}
+            cx={rangeStar.x * 1000}
+            cy={rangeStar.y * 1000}
             r={maxShipRange * 1000}
             fill="none"
             stroke="#0088ff"
@@ -936,9 +1048,14 @@ function handleMapKeydown(e: KeyboardEvent) {
       {@const destStar = firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
       {#if originStar && destStar}
         <line
-          x1={originStar.x * 1000} y1={originStar.y * 1000}
-          x2={destStar.x * 1000}   y2={destStar.y * 1000}
-          stroke="#00ffcc" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.45"
+          x1={originStar.x * 1000}
+          y1={originStar.y * 1000}
+          x2={destStar.x * 1000}
+          y2={destStar.y * 1000}
+          stroke="#00ffcc"
+          stroke-width="0.8"
+          stroke-dasharray="4 3"
+          opacity="0.45"
         />
       {/if}
     {/each}
@@ -948,20 +1065,30 @@ function handleMapKeydown(e: KeyboardEvent) {
       {@const destStar = firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
       {#if originStar && destStar}
         <line
-          x1={originStar.x * 1000} y1={originStar.y * 1000}
-          x2={destStar.x * 1000}   y2={destStar.y * 1000}
-          stroke={playerColors[firstShip.owner_id] ?? '#ff8800'} stroke-width="0.8" stroke-dasharray="4 3" opacity="0.4"
+          x1={originStar.x * 1000}
+          y1={originStar.y * 1000}
+          x2={destStar.x * 1000}
+          y2={destStar.y * 1000}
+          stroke={playerColors[firstShip.owner_id] ?? '#ff8800'}
+          stroke-width="0.8"
+          stroke-dasharray="4 3"
+          opacity="0.4"
         />
       {/if}
     {/each}
 
     <!-- Deployment route lines: one per star with active deployment target -->
-    {#each stars.filter(s => s.deployment_target_star_id != null && starsById[s.deployment_target_star_id!]) as src (src.id)}
+    {#each stars.filter((s) => s.deployment_target_star_id != null && starsById[s.deployment_target_star_id!]) as src (src.id)}
       {@const tgt = starsById[src.deployment_target_star_id!]}
       <line
-        x1={src.x * 1000} y1={src.y * 1000}
-        x2={tgt.x * 1000}   y2={tgt.y * 1000}
-        stroke="#0033aa" stroke-width="1.2" stroke-dasharray="6 4" opacity="0.6"
+        x1={src.x * 1000}
+        y1={src.y * 1000}
+        x2={tgt.x * 1000}
+        y2={tgt.y * 1000}
+        stroke="#0033aa"
+        stroke-width="1.2"
+        stroke-dasharray="6 4"
+        opacity="0.6"
       />
     {/each}
 
@@ -975,29 +1102,46 @@ function handleMapKeydown(e: KeyboardEvent) {
       {@const hasOwned = owners.length > 0}
       {@const label = labelPlacements[star.id] ?? { x: cx + 8, y: cy + 4, textAnchor: 'start' }}
       {@const ownerFractions = hasOwned ? getOwnerFractions(owners) : []}
-      {@const pieInputs = hasOwned ? owners.map((o: StarOwner, i: number) => ({ color: o.color, fraction: ownerFractions[i] }) as PieInput) : []}
+      {@const pieInputs = hasOwned
+        ? owners.map(
+            (o: StarOwner, i: number) =>
+              ({ color: o.color, fraction: ownerFractions[i] }) as PieInput
+          )
+        : []}
       {@const pieSegments = hasOwned ? buildPieSegments(pieInputs, 10) : []}
-      {@const nameChars = hasOwned && owners.length > 1 ? computeNameCharColors(star.name, ownerFractions) : []}
+      {@const nameChars =
+        hasOwned && owners.length > 1 ? computeNameCharColors(star.name, ownerFractions) : []}
 
       {@const ownCount = ownShipsByStar[star.id] ?? 0}
       {@const detCount = detectedShipsByStar[star.id] ?? 0}
       {@const spotCount = spottedShipsByStar[star.id] ?? 0}
-      {@const detectedOwnersAtStar = Object.entries(detectedShipsByStarOwnerCat).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
-      {@const spottedOwnersAtStar = Object.entries(spottedShipsByStarOwner).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
-      {@const ownCategoriesAtStar = Object.entries(ownShipsByStarCategory).filter(([groupKey]) => groupKey.startsWith(`${star.id}_`))}
+      {@const detectedOwnersAtStar = Object.entries(detectedShipsByStarOwnerCat).filter(
+        ([groupKey]) => groupKey.startsWith(`${star.id}_`)
+      )}
+      {@const spottedOwnersAtStar = Object.entries(spottedShipsByStarOwner).filter(([groupKey]) =>
+        groupKey.startsWith(`${star.id}_`)
+      )}
+      {@const ownCategoriesAtStar = Object.entries(ownShipsByStarCategory).filter(([groupKey]) =>
+        groupKey.startsWith(`${star.id}_`)
+      )}
 
       {@const isOrigin = moveMode && star.id === moveOriginStarId}
       {@const isDestination = moveMode && star.id !== moveOriginStarId}
       {@const deploymentIsDestination = deploymentMode && star.id !== deploymentSourceStarId}
-       {@const deploymentIsOrigin = deploymentMode && star.id === deploymentSourceStarId}
+      {@const deploymentIsOrigin = deploymentMode && star.id === deploymentSourceStarId}
       {@const inRange = reachableStarIds != null ? reachableStarIds.has(star.id) : true}
       {@const isSelected = !moveMode && selectedStar === star.id}
       {@const isAnyDestination = isDestination || deploymentIsDestination}
-      {@const destEta = hoveredDestStarId === star.id
-        ? (isDestination
-          ? (inRange ? etaToStar(star.id) : null)
-          : (deploymentSourceStar ? Math.ceil(starDistance(deploymentSourceStar, star) / (ftlSpeed ?? 0.01)) : null))
-        : null}
+      {@const destEta =
+        hoveredDestStarId === star.id
+          ? isDestination
+            ? inRange
+              ? etaToStar(star.id)
+              : null
+            : deploymentSourceStar
+              ? Math.ceil(starDistance(deploymentSourceStar, star) / (ftlSpeed ?? 0.01))
+              : null
+          : null}
 
       <g
         class="star-group"
@@ -1010,39 +1154,74 @@ function handleMapKeydown(e: KeyboardEvent) {
         aria-label={isDestination
           ? `Move ship to ${star.name}`
           : deploymentIsDestination
-          ? `Set deployment target to ${star.name}`
-          : isOrigin
-          ? `${star.name} (ship origin — cannot select)`
-          : `Select star ${star.name}`}
-        onclick={(e) => { e.stopPropagation(); if (!touchHandled) handleStarClick(star.id); }}
-        oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onstarselect?.(star.id); }}
-        ondblclick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+            ? `Set deployment target to ${star.name}`
+            : isOrigin
+              ? `${star.name} (ship origin — cannot select)`
+              : `Select star ${star.name}`}
+        onclick={(e) => {
+          e.stopPropagation();
+          if (!touchHandled) handleStarClick(star.id);
+        }}
+        oncontextmenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onstarselect?.(star.id);
+        }}
+        ondblclick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onkeydown={(event) => handleStarKeydown(event, star.id)}
-        onpointerdown={(e) => { if (e.button === 0) { if (e.pointerType === 'touch' && window.innerWidth <= 900) { e.preventDefault(); handleTouchTap(e, star.id); } else startLongPress(star.id); } }}
-        onpointerup={(e) => { if (e.button === 0) { if (e.pointerType === 'touch') e.preventDefault(); else cancelLongPress(); } }}
-        onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); cancelSingleTap(); }}
-        onmouseenter={() => { if (isDestination || deploymentIsDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
+        onpointerdown={(e) => {
+          if (e.button === 0) {
+            if (e.pointerType === 'touch' && window.innerWidth <= 900) {
+              e.preventDefault();
+              handleTouchTap(e, star.id);
+            } else startLongPress(star.id);
+          }
+        }}
+        onpointerup={(e) => {
+          if (e.button === 0) {
+            if (e.pointerType === 'touch') e.preventDefault();
+            else cancelLongPress();
+          }
+        }}
+        onmouseleave={() => {
+          if (hoveredDestStarId === star.id) {
+            hoveredDestStarId = null;
+            onhoverdeststar?.(null);
+          }
+          cancelLongPress();
+          cancelSingleTap();
+        }}
+        onmouseenter={() => {
+          if (isDestination || deploymentIsDestination) {
+            hoveredDestStarId = star.id;
+            onhoverdeststar?.(star.id);
+          }
+        }}
       >
         {#if isAnyDestination}
+          <circle {cx} {cy} r="12" fill="rgba(0,0,0,0.01)" />
           <circle
-            cx={cx} cy={cy} r="12"
-            fill="rgba(0,0,0,0.01)"
-          />
-          <circle
-            cx={cx} cy={cy} r="12"
+            {cx}
+            {cy}
+            r="12"
             fill="none"
             stroke={isDestination && !inRange ? '#f85149' : '#1f6feb'}
             stroke-width="1.5"
             stroke-dasharray="4 2"
-            opacity={(isDestination && !inRange) ? 0.4 : 0.8}
+            opacity={isDestination && !inRange ? 0.4 : 0.8}
             class="dest-ring"
             class:dest-ring-unreachable={isDestination && !inRange}
             pointer-events="none"
           />
           {#if destEta !== null}
             <rect
-              x={cx - 14} y={cy - 26}
-              width="28" height="12"
+              x={cx - 14}
+              y={cy - 26}
+              width="28"
+              height="12"
               rx="3"
               fill="#0d1f38"
               stroke="#1f6feb"
@@ -1050,30 +1229,25 @@ function handleMapKeydown(e: KeyboardEvent) {
               opacity="0.95"
             />
             <text
-              x={cx} y={cy - 20}
+              x={cx}
+              y={cy - 20}
               text-anchor="middle"
               dominant-baseline="middle"
               font-size="7"
               font-family="monospace"
-              fill="#79c0ff"
-            >{destEta} turn{destEta === 1 ? '' : 's'}</text>
+              fill="#79c0ff">{destEta} turn{destEta === 1 ? '' : 's'}</text
+            >
           {/if}
         {/if}
         {#if isOrigin || deploymentIsOrigin}
           <!-- Origin ring: solid yellow circle showing where the ship departs -->
-          <circle
-            cx={cx} cy={cy} r="12"
-            fill="none"
-            stroke="#d29922"
-            stroke-width="1.5"
-            opacity="0.9"
-          />
+          <circle {cx} {cy} r="12" fill="none" stroke="#d29922" stroke-width="1.5" opacity="0.9" />
         {/if}
 
         {#if hasOwned}
           {#if owners.length === 1}
             <!-- Single owner: coloured transparent circle -->
-            <circle cx={cx} cy={cy} r="10" fill={owners[0].color} opacity="0.25" />
+            <circle {cx} {cy} r="10" fill={owners[0].color} opacity="0.25" />
           {:else}
             <!-- Multiple owners: pie chart -->
             <g transform={`translate(${cx} ${cy})`} opacity="0.25">
@@ -1085,8 +1259,8 @@ function handleMapKeydown(e: KeyboardEvent) {
         {/if}
 
         <circle
-          cx={cx}
-          cy={cy}
+          {cx}
+          {cy}
           r="5"
           fill={color}
           stroke={hasOwned ? '#ffffff' : 'none'}
@@ -1095,13 +1269,7 @@ function handleMapKeydown(e: KeyboardEvent) {
         />
 
         {#if isSelected}
-          <circle
-            cx={cx} cy={cy} r="12"
-            fill="none"
-            stroke="#4fc3f7"
-            stroke-width="2"
-            opacity="0.9"
-          />
+          <circle {cx} {cy} r="12" fill="none" stroke="#4fc3f7" stroke-width="2" opacity="0.9" />
         {/if}
 
         {#if hasOwned && owners.length === 1}
@@ -1153,39 +1321,106 @@ function handleMapKeydown(e: KeyboardEvent) {
           {@const firstCatShip = catGroup.ships[0]}
           {@const allShipsAtStar = ownShipsAllByStar[star.id] ?? []}
           {@const firstShipAtStar = ownShipsFirstByStar[star.id]}
-          {@const stranded = firstShipAtStar && firstShipAtStar.location_type === 'star' && !reachableStarIds?.has(firstShipAtStar.location_id)}
+          {@const stranded =
+            firstShipAtStar &&
+            firstShipAtStar.location_type === 'star' &&
+            !reachableStarIds?.has(firstShipAtStar.location_id)}
           {@const shipColor = stranded ? '#ffaa00' : '#00ffcc'}
           {@const presentCats = ownCategoriesSetByStar[star.id] ?? new Set<ShipCategory>()}
           {@const iconIndex = computeCategoryOffset(catGroup.category, presentCats) - 1}
           {@const iconSpacing = 12.5}
           {@const [catX, catY] = [cx, cy + iconSpacing + iconIndex * iconSpacing]}
-          <g style="cursor: pointer" role="button" tabindex="0" aria-label="Select {catGroup.category} ship at {star.name}"
-             onclick={(e) => { e.stopPropagation(); onselectship?.(firstCatShip.id); }}
-             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstCatShip.id); } }}
-             oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onrightclickships?.(allShipsAtStar, e.clientX, e.clientY); }}
-             onmouseenter={(e) => showShipTooltip(e as MouseEvent, catGroup.ships.map(s => s.name).concat(stranded ? ['(Stranded)'] : []))}
-             onmouseleave={hideShipTooltip}>
+          <g
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="Select {catGroup.category} ship at {star.name}"
+            onclick={(e) => {
+              e.stopPropagation();
+              onselectship?.(firstCatShip.id);
+            }}
+            onkeydown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.stopPropagation();
+                onselectship?.(firstCatShip.id);
+              }
+            }}
+            oncontextmenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onrightclickships?.(allShipsAtStar, e.clientX, e.clientY);
+            }}
+            onmouseenter={(e) =>
+              showShipTooltip(
+                e as MouseEvent,
+                catGroup.ships.map((s) => s.name).concat(stranded ? ['(Stranded)'] : [])
+              )}
+            onmouseleave={hideShipTooltip}
+          >
             {@render shipShape(catX, catY, catGroup.category, shipColor, 0.9)}
           </g>
           {#if catGroup.ships.length > 1}
-            <text x={catX + 6} y={catY} dominant-baseline="middle" font-size="7" font-family="monospace" fill={shipColor}>{catGroup.ships.length}</text>
+            <text
+              x={catX + 6}
+              y={catY}
+              dominant-baseline="middle"
+              font-size="7"
+              font-family="monospace"
+              fill={shipColor}>{catGroup.ships.length}</text
+            >
           {/if}
         {/each}
         {#each detectedOwnersAtStar as [key, group] (key)}
           {@const firstDetShip = group.ships[0]}
-          {@const detCatsSet = detectedCategoriesSetByStarOwner[key.substring(0, key.lastIndexOf('_'))] ?? new Set<ShipCategory>()}
-          {@const detCatIdx = computeCategoryOffset((group as DetectedShipGroup & { category: ShipCategory }).category, detCatsSet) - 1}
+          {@const detCatsSet =
+            detectedCategoriesSetByStarOwner[key.substring(0, key.lastIndexOf('_'))] ??
+            new Set<ShipCategory>()}
+          {@const detCatIdx =
+            computeCategoryOffset(
+              (group as DetectedShipGroup & { category: ShipCategory }).category,
+              detCatsSet
+            ) - 1}
           {@const detX = cx + 10 + detCatIdx * 5}
           {@const detY = cy + 14}
-          <g style="cursor: pointer" role="button" tabindex="0" aria-label="View detected enemy ship"
-             onclick={(e) => { e.stopPropagation(); onselectenemyship?.(firstDetShip); }}
-             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(firstDetShip); } }}
-             onmouseenter={(e) => showShipTooltip(e as MouseEvent, group.ships.map(s => s.name))}
-             onmouseleave={hideShipTooltip}>
-            {@render shipShape(detX, detY, (group as DetectedShipGroup & { category: ShipCategory }).category, group.color, 0.7)}
+          <g
+            style="cursor: pointer"
+            role="button"
+            tabindex="0"
+            aria-label="View detected enemy ship"
+            onclick={(e) => {
+              e.stopPropagation();
+              onselectenemyship?.(firstDetShip);
+            }}
+            onkeydown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.stopPropagation();
+                onselectenemyship?.(firstDetShip);
+              }
+            }}
+            onmouseenter={(e) =>
+              showShipTooltip(
+                e as MouseEvent,
+                group.ships.map((s) => s.name)
+              )}
+            onmouseleave={hideShipTooltip}
+          >
+            {@render shipShape(
+              detX,
+              detY,
+              (group as DetectedShipGroup & { category: ShipCategory }).category,
+              group.color,
+              0.7
+            )}
           </g>
           {#if group.ships.length > 1}
-            <text x={detX + 6} y={detY} dominant-baseline="middle" font-size="7" font-family="monospace" fill={group.color}>{group.ships.length}</text>
+            <text
+              x={detX + 6}
+              y={detY}
+              dominant-baseline="middle"
+              font-size="7"
+              font-family="monospace"
+              fill={group.color}>{group.ships.length}</text
+            >
           {/if}
         {/each}
         {#each spottedOwnersAtStar as [skey, sgroup]}
@@ -1202,15 +1437,39 @@ function handleMapKeydown(e: KeyboardEvent) {
       {@const firstShip = group.ships[0]}
       {@const pos = transitPos(firstShip)}
       {#if pos}
-        <g style="cursor: pointer" role="button" tabindex="0" aria-label="Select transit ship {firstShip.name}"
-           onclick={(e) => { e.stopPropagation(); onselectship?.(firstShip.id); }}
-           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectship?.(firstShip.id); } }}
-           onmouseenter={(e) => showShipTooltip(e as MouseEvent, group.ships.map(s => s.name))}
-           onmouseleave={hideShipTooltip}>
+        <g
+          style="cursor: pointer"
+          role="button"
+          tabindex="0"
+          aria-label="Select transit ship {firstShip.name}"
+          onclick={(e) => {
+            e.stopPropagation();
+            onselectship?.(firstShip.id);
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.stopPropagation();
+              onselectship?.(firstShip.id);
+            }
+          }}
+          onmouseenter={(e) =>
+            showShipTooltip(
+              e as MouseEvent,
+              group.ships.map((s) => s.name)
+            )}
+          onmouseleave={hideShipTooltip}
+        >
           {@render shipShape(pos.x, pos.y, group.category, '#00ffcc', 0.9)}
         </g>
         {#if group.ships.length > 1}
-          <text x={pos.x + 6} y={pos.y} dominant-baseline="middle" font-size="7" font-family="monospace" fill="#00ffcc">{group.ships.length}</text>
+          <text
+            x={pos.x + 6}
+            y={pos.y}
+            dominant-baseline="middle"
+            font-size="7"
+            font-family="monospace"
+            fill="#00ffcc">{group.ships.length}</text
+          >
         {/if}
       {/if}
     {/each}
@@ -1219,15 +1478,39 @@ function handleMapKeydown(e: KeyboardEvent) {
       {@const pos = transitPos(firstShip)}
       {#if pos}
         {@const dColor = playerColors[firstShip.owner_id] ?? '#ff8800'}
-        <g style="cursor: pointer" role="button" tabindex="0" aria-label="View detected enemy ship {firstShip.name}"
-           onclick={(e) => { e.stopPropagation(); onselectenemyship?.(firstShip); }}
-           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onselectenemyship?.(firstShip); } }}
-           onmouseenter={(e) => showShipTooltip(e as MouseEvent, group.ships.map(s => s.name))}
-           onmouseleave={hideShipTooltip}>
+        <g
+          style="cursor: pointer"
+          role="button"
+          tabindex="0"
+          aria-label="View detected enemy ship {firstShip.name}"
+          onclick={(e) => {
+            e.stopPropagation();
+            onselectenemyship?.(firstShip);
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.stopPropagation();
+              onselectenemyship?.(firstShip);
+            }
+          }}
+          onmouseenter={(e) =>
+            showShipTooltip(
+              e as MouseEvent,
+              group.ships.map((s) => s.name)
+            )}
+          onmouseleave={hideShipTooltip}
+        >
           {@render shipShape(pos.x, pos.y, group.category, dColor, 0.7)}
         </g>
         {#if group.ships.length > 1}
-          <text x={pos.x + 6} y={pos.y} dominant-baseline="middle" font-size="7" font-family="monospace" fill={dColor}>{group.ships.length}</text>
+          <text
+            x={pos.x + 6}
+            y={pos.y}
+            dominant-baseline="middle"
+            font-size="7"
+            font-family="monospace"
+            fill={dColor}>{group.ships.length}</text
+          >
         {/if}
       {/if}
     {/each}
@@ -1295,7 +1578,8 @@ function handleMapKeydown(e: KeyboardEvent) {
   }
 
   @keyframes deploy-target-pulse {
-    0%, 100% {
+    0%,
+    100% {
       opacity: 0.8;
       stroke: #d2a8ff;
     }

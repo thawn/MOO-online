@@ -10,10 +10,20 @@
  * 6. Verify planet ownership changed
  */
 
-import { test, expect, viteBaseUrl, apiBaseUrl, getGameState, waitForReady } from './fixtures/api.js';
+import {
+  test,
+  expect,
+  viteBaseUrl,
+  apiBaseUrl,
+  getGameState,
+  waitForReady,
+} from './fixtures/api.js';
 
 test.describe('UI: Invasion via Troop Pods', () => {
-  test('invade enemy planet through UI and verify ownership change after End Turn', async ({ page, request }) => {
+  test('invade enemy planet through UI and verify ownership change after End Turn', async ({
+    page,
+    request,
+  }) => {
     // Create a combat arena (single star, two players, troop pod ships)
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
@@ -23,7 +33,7 @@ test.describe('UI: Invasion via Troop Pods', () => {
       },
     });
     expect(galaxyResp.status()).toBe(200);
-    const galaxyData = await galaxyResp.json() as any;
+    const galaxyData = (await galaxyResp.json()) as any;
 
     // Find P2's planet target, move armed ships to a neutral planet
     const exploredPlanets = galaxyData.planets.explored;
@@ -39,8 +49,12 @@ test.describe('UI: Invasion via Troop Pods', () => {
     const neutralPlanetId = Number(
       Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null)
     );
-    const p2ArmedShips = (p2State as any).ships.own.filter((s: any) =>
-      s.design && s.design.components.some((c: string) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    const p2ArmedShips = (p2State as any).ships.own.filter(
+      (s: any) =>
+        s.design &&
+        s.design.components.some((c: string) =>
+          ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c)
+        )
     );
     if (neutralPlanetId > 0) {
       for (const as of p2ArmedShips) {
@@ -59,7 +73,9 @@ test.describe('UI: Invasion via Troop Pods', () => {
     await waitForReady(page);
 
     // Wait for utilities and sidebar
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
     // Select the combat arena star
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
@@ -70,24 +86,26 @@ test.describe('UI: Invasion via Troop Pods', () => {
 
     // Find the planet entry for P2's homeworld by its name.
     // Use evaluate to click the correct entry on the page side.
-    const clicked = await page.evaluate(
-      (name) => {
-        const entries = document.querySelectorAll('.planet-entry [class*="planet-entry-name"] span');
-        for (const el of entries) {
-          // Check if this span's textContent starts with the planet name (not inline rename)
-          if (el.textContent && el.textContent.startsWith(name) && !el.className.includes('inline-rename') && !el.className.includes('rename-display')) {
-            // Find the planet-entry-header to click
-            const header = el.closest('.planet-entry')?.querySelector('.planet-entry-header');
-            if (header) {
-              (header as HTMLElement).click();
-              return true;
-            }
+    const clicked = await page.evaluate((name) => {
+      const entries = document.querySelectorAll('.planet-entry [class*="planet-entry-name"] span');
+      for (const el of entries) {
+        // Check if this span's textContent starts with the planet name (not inline rename)
+        if (
+          el.textContent &&
+          el.textContent.startsWith(name) &&
+          !el.className.includes('inline-rename') &&
+          !el.className.includes('rename-display')
+        ) {
+          // Find the planet-entry-header to click
+          const header = el.closest('.planet-entry')?.querySelector('.planet-entry-header');
+          if (header) {
+            (header as HTMLElement).click();
+            return true;
           }
         }
-        return false;
-      },
-      enemyPlanetName
-    );
+      }
+      return false;
+    }, enemyPlanetName);
 
     if (!clicked) {
       throw new Error(`Could not find planet entry for "${enemyPlanetName}"`);

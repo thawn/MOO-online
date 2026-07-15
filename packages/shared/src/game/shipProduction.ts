@@ -97,7 +97,7 @@ export function advanceBuildQueue(
   shipResourceOutput: number,
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[],
-  canComplete?: (item: ShipBuildQueueItem) => boolean,
+  canComplete?: (item: ShipBuildQueueItem) => boolean
 ): ProductionAdvanceResult {
   const checkCanComplete = canComplete ?? (() => true);
 
@@ -132,18 +132,26 @@ export function advanceBuildQueue(
     }
 
     const design = item.design!;
-    const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+    const totalCost =
+      item.total_cost ??
+      computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
 
     // Check for already-complete items BEFORE the pointsLeft guard so that
     // credit-bought ships further down the queue complete even when position 0
     // consumes all available production points. Also prevents a held ship at
     // cost from draining production points every subsequent turn.
     if (item.production_points_invested >= totalCost) {
-      if (checkCanComplete({ ...item, production_points_invested: totalCost, total_cost: totalCost })) {
+      if (
+        checkCanComplete({ ...item, production_points_invested: totalCost, total_cost: totalCost })
+      ) {
         completed.push({ design, position: item.position });
         if (nextIsRepeat) {
           const chain = processRepeatSpawns(
-            design, item.planet_id, totalCost, pointsLeft, checkCanComplete,
+            design,
+            item.planet_id,
+            totalCost,
+            pointsLeft,
+            checkCanComplete
           );
           for (const d of chain.inlineCompletions) {
             completed.push({ design: d, position: item.position });
@@ -169,11 +177,17 @@ export function advanceBuildQueue(
 
     if (invested >= totalCost) {
       const excess = invested - totalCost;
-      if (checkCanComplete({ ...item, production_points_invested: invested, total_cost: totalCost })) {
+      if (
+        checkCanComplete({ ...item, production_points_invested: invested, total_cost: totalCost })
+      ) {
         completed.push({ design, position: item.position });
         if (nextIsRepeat) {
           const chain = processRepeatSpawns(
-            design, item.planet_id, totalCost, excess, checkCanComplete,
+            design,
+            item.planet_id,
+            totalCost,
+            excess,
+            checkCanComplete
           );
           for (const d of chain.inlineCompletions) {
             completed.push({ design: d, position: item.position });
@@ -209,25 +223,25 @@ function processRepeatSpawns(
   planetId: number,
   totalCost: number,
   pp: number,
-  checkCanComplete: (item: ShipBuildQueueItem) => boolean,
+  checkCanComplete: (item: ShipBuildQueueItem) => boolean
 ): RepeatChainResult {
   const inlineCompletions: ShipDesign[] = [];
   let remainingPp = pp;
 
   // Guard against zero-cost designs (design validation should prevent this)
   if (totalCost <= 0) {
-      const spawn: RepeatSpawnEntry = {
-        id: nextSyntheticId(),
-        planet_id: planetId,
-        design_id: design.id,
-        production_points_invested: 0,
-        position: 0,
-        is_trade_goods: 0,
-        is_repeat: 0,
-        credits_allocated: 0,
-        design,
-        total_cost: 0 as number,
-      };
+    const spawn: RepeatSpawnEntry = {
+      id: nextSyntheticId(),
+      planet_id: planetId,
+      design_id: design.id,
+      production_points_invested: 0,
+      position: 0,
+      is_trade_goods: 0,
+      is_repeat: 0,
+      credits_allocated: 0,
+      design,
+      total_cost: 0 as number,
+    };
     return { inlineCompletions, partialSpawn: spawn };
   }
 
@@ -269,18 +283,18 @@ function processRepeatSpawns(
       remainingPp -= totalCost;
     } else {
       // 0 <= remainingPp < totalCost — final partial spawn
-        const spawn: RepeatSpawnEntry = {
-          id: nextSyntheticId(),
-          planet_id: planetId,
-          design_id: design.id,
-          production_points_invested: remainingPp,
-          position: 0,
-          is_trade_goods: 0,
-          is_repeat: 0,
-          credits_allocated: 0,
-          design,
-          total_cost: totalCost,
-        };
+      const spawn: RepeatSpawnEntry = {
+        id: nextSyntheticId(),
+        planet_id: planetId,
+        design_id: design.id,
+        production_points_invested: remainingPp,
+        position: 0,
+        is_trade_goods: 0,
+        is_repeat: 0,
+        credits_allocated: 0,
+        design,
+        total_cost: totalCost,
+      };
       return { inlineCompletions, partialSpawn: spawn };
     }
   }
@@ -296,10 +310,10 @@ function processRepeatSpawns(
     is_trade_goods: 0,
     is_repeat: 0,
     credits_allocated: 0,
-          design,
-          total_cost: totalCost,
-        };
-        return { inlineCompletions, partialSpawn: fallback };
+    design,
+    total_cost: totalCost,
+  };
+  return { inlineCompletions, partialSpawn: fallback };
 }
 
 /**
@@ -315,12 +329,14 @@ export function turnsToComplete(
   item: ShipBuildQueueItem,
   shipResourceOutput: number,
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): number {
   if (shipResourceOutput <= 0) return Infinity;
   if (!item.design) return Infinity;
   const design = item.design;
-  const totalCost = item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+  const totalCost =
+    item.total_cost ??
+    computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
   const remaining = totalCost - item.production_points_invested;
   return Math.ceil(remaining / shipResourceOutput);
 }

@@ -1,17 +1,21 @@
 import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
-import { starDistance as sharedStarDistance, computeReachableStars, getBlockadingPlayerIds, computeShipUpkeep } from '@mooo/shared';
+import {
+  starDistance as sharedStarDistance,
+  computeReachableStars,
+  getBlockadingPlayerIds,
+  computeShipUpkeep,
+} from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
 /** Euclidean distance between two stars — re-exported from shared */
 export { sharedStarDistance as starDistance };
 
 /** Find a planet by ID in owned then explored planets */
-export function findPlanetById(
-  state: AiGameState,
-  planetId: number,
-): PlanetWithStats | undefined {
-  return state.planets[String(planetId)]
-    || Object.values(state.exploredPlanets).find((p) => p.id === planetId);
+export function findPlanetById(state: AiGameState, planetId: number): PlanetWithStats | undefined {
+  return (
+    state.planets[String(planetId)] ||
+    Object.values(state.exploredPlanets).find((p) => p.id === planetId)
+  );
 }
 
 /** Get all stars, keyed by id */
@@ -21,9 +25,7 @@ export function getStarsById(state: AiGameState): Map<number, Star> {
 
 /** Get adjacent (within range) stars to a given star */
 export function getAdjacentStars(star: Star, allStars: Star[], range: number): Star[] {
-  return allStars.filter(
-    (s) => s.id !== star.id && sharedStarDistance(star, s) <= range,
-  );
+  return allStars.filter((s) => s.id !== star.id && sharedStarDistance(star, s) <= range);
 }
 
 /** Get the player's owned star IDs */
@@ -36,7 +38,10 @@ export function getOwnedStarIds(state: AiGameState): Set<number> {
 }
 
 /** Get explored but unowned planet info */
-export function getUnownedPlanetsAt(state: AiGameState, starId: number): Record<string, PlanetWithStats> {
+export function getUnownedPlanetsAt(
+  state: AiGameState,
+  starId: number
+): Record<string, PlanetWithStats> {
   const result: Record<string, PlanetWithStats> = {};
   for (const [id, p] of Object.entries(state.exploredPlanets)) {
     if (p.star_id === starId) {
@@ -58,16 +63,12 @@ export function designExists(state: AiGameState, name: string): boolean {
 
 /** Get ships at a given star (not in transit, not at a planet) */
 export function getShipsAtStar(state: AiGameState, starId: number): Ship[] {
-  return state.ships.filter(
-    (s) => s.location_type === 'star' && s.location_id === starId,
-  );
+  return state.ships.filter((s) => s.location_type === 'star' && s.location_id === starId);
 }
 
 /** Get ships at a given planet */
 export function getShipsAtPlanet(state: AiGameState, planetId: number): Ship[] {
-  return state.ships.filter(
-    (s) => s.location_type === 'planet' && s.location_id === planetId,
-  );
+  return state.ships.filter((s) => s.location_type === 'planet' && s.location_id === planetId);
 }
 
 /** Get in-transit ships */
@@ -98,18 +99,17 @@ export function getReachableStarIds(state: AiGameState): Set<number> {
   // Exclude enemy-blockaded owned stars from range base set
   const excludedStarIds = new Set<number>();
   for (const starId of ownedStarIds) {
-    const blockaderIds = getBlockadingPlayerIds(
-      state.ships,
-      starId,
-      state.shipComponents,
-    );
+    const blockaderIds = getBlockadingPlayerIds(state.ships, starId, state.shipComponents);
     blockaderIds.delete(state.player.id);
     if (blockaderIds.size > 0) {
       excludedStarIds.add(starId);
     }
   }
   return computeReachableStars(
-    state.stars, [...ownedStarIds], state.player.max_ship_range, excludedStarIds,
+    state.stars,
+    [...ownedStarIds],
+    state.player.max_ship_range,
+    excludedStarIds
   );
 }
 
@@ -182,10 +182,7 @@ function isArmedShip(ship: Ship): boolean {
 /**
  * Get enemy armed ships at a given star system.
  */
-export function getEnemyArmedShipsAtStar(
-  state: AiGameState,
-  starId: number,
-): Ship[] {
+export function getEnemyArmedShipsAtStar(state: AiGameState, starId: number): Ship[] {
   const result: Ship[] = [];
   for (const ship of state.detectedEnemyShips) {
     if (!isArmedShip(ship)) continue;
@@ -218,8 +215,7 @@ export function getSpottedEnemyStarIds(state: AiGameState): Set<number> {
  * Count total detected enemy ships (detected + spotted).
  */
 export function getDetectedEnemyShipCount(state: AiGameState): number {
-  return state.detectedEnemyShips.length
-    + state.spottedEnemyShips.length;
+  return state.detectedEnemyShips.length + state.spottedEnemyShips.length;
 }
 
 /**
@@ -329,7 +325,7 @@ export function estimateShipUpkeepCost(state: AiGameState): number {
       isTransit,
       ship.is_blockading,
       state.hullSizes,
-      state.shipComponents,
+      state.shipComponents
     );
   }
   return total;

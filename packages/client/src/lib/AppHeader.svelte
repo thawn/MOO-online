@@ -53,18 +53,37 @@
 <header>
   <h1>Master of Orion Online</h1>
   <div class="header-controls">
-    <button class="credits-btn mobile-credits-btn" onclick={() => onOpenFinances()} disabled={loading} title="Empire Finances">
+    <button
+      class="credits-btn mobile-credits-btn"
+      onclick={() => onOpenFinances()}
+      disabled={loading}
+      title="Empire Finances"
+    >
       <span class="coin-icon">&#x1F4B0;</span>
-      <span class="credits-value {(() => { const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{currentPlayerData ? (currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
-      <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
-        {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+      <span
+        class="credits-value {(() => {
+          const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
+          return b < 0 ? 'emergency-active' : '';
+        })()}">{currentPlayerData ? (currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span
+      >
+      <span
+        class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}"
+      >
+        {creditsIncomePerTurn >= 0 ? '▲' : '▼'}
+        {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
       </span>
     </button>
     <button class="primary mobile-end-turn" onclick={onEndTurn} disabled={loading}>
       End Turn ({turn})
     </button>
     <div class="buttons">
-      <button onclick={() => onToggleSettings(true)} disabled={loading} aria-label="Settings" title="Settings" class="settings-btn">⚙</button>
+      <button
+        onclick={() => onToggleSettings(true)}
+        disabled={loading}
+        aria-label="Settings"
+        title="Settings"
+        class="settings-btn">⚙</button
+      >
       <button onclick={() => onOpenPlayers()} disabled={loading}>
         <span class="btn-icon">👥</span>
         <span class="btn-label">Players</span>
@@ -84,13 +103,15 @@
       <button class="battles-btn {battles.length > 0 ? 'has-battles' : ''}" onclick={onOpenBattles}>
         Battles
         {#if battles.some((b) => !b.read)}
-        <span class="battle-count">{battles.filter((b) => !b.read).length}</span>
+          <span class="battle-count">{battles.filter((b) => !b.read).length}</span>
         {/if}
       </button>
       <span class="empire-focus-header-btn">
         <span class="empire-focus-label">Empire focus: </span>
         <span class="empire-focus-value">
-          {currentPlayerData ? (FOCUS_LABELS[currentPlayerData.empire_focus] ?? currentPlayerData.empire_focus) : 'Industry'}
+          {currentPlayerData
+            ? (FOCUS_LABELS[currentPlayerData.empire_focus] ?? currentPlayerData.empire_focus)
+            : 'Industry'}
         </span>
         <select
           class="empire-focus-select"
@@ -105,38 +126,100 @@
           <option value="defenseResources">Defense</option>
         </select>
       </span>
-      <button class="credits-btn" onclick={() => onOpenFinances()} disabled={loading} title="Empire Finances">
-          <span class="coin-icon">&#x1F4B0;</span>
-          <span class="credits-value {(() => { const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn; return b < 0 ? 'emergency-active' : '' })()}">{currentPlayerData ? (currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span>
-          <span class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}">
-            {creditsIncomePerTurn >= 0 ? '▲' : '▼'} {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
-          </span>
+      <button
+        class="credits-btn"
+        onclick={() => onOpenFinances()}
+        disabled={loading}
+        title="Empire Finances"
+      >
+        <span class="coin-icon">&#x1F4B0;</span>
+        <span
+          class="credits-value {(() => {
+            const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
+            return b < 0 ? 'emergency-active' : '';
+          })()}">{currentPlayerData ? (currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span
+        >
+        <span
+          class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}"
+        >
+          {creditsIncomePerTurn >= 0 ? '▲' : '▼'}
+          {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+        </span>
       </button>
       <button class="primary" onclick={onEndTurn} disabled={loading}>
         End Turn ({turn})
       </button>
     </div>
-    <button class="hamburger-btn" onclick={() => onToggleMenu()} aria-label="Menu" aria-expanded={menuOpen}>
+    <button
+      class="hamburger-btn"
+      onclick={() => onToggleMenu()}
+      aria-label="Menu"
+      aria-expanded={menuOpen}
+    >
       <span></span>
       <span></span>
       <span></span>
     </button>
     {#if menuOpen}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div class="mobile-menu" role="navigation" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-        <button onclick={() => { onToggleSettings(true); onToggleMenu(); }}>⚙ Settings</button>
-        <button onclick={() => { onOpenResearch(); onToggleMenu(); }}>🔬 Research</button>
-        <button onclick={() => { onOpenPlayers(); onToggleMenu(); }}>👥 Players</button>
-        <button onclick={() => { onOpenPlanets(); onToggleMenu(); }}>🪐 Planets</button>
-        <button onclick={() => { onOpenShips(); onToggleMenu(); }}>🚀 Ships</button>
-        <button onclick={() => { onOpenFinances(); onToggleMenu(); }}>Finances</button>
-        <button onclick={() => { onOpenBattles(); onToggleMenu(); }}>
+      <div
+        class="mobile-menu"
+        role="navigation"
+        onclick={(e) => e.stopPropagation()}
+        onkeydown={(e) => e.stopPropagation()}
+      >
+        <button
+          onclick={() => {
+            onToggleSettings(true);
+            onToggleMenu();
+          }}>⚙ Settings</button
+        >
+        <button
+          onclick={() => {
+            onOpenResearch();
+            onToggleMenu();
+          }}>🔬 Research</button
+        >
+        <button
+          onclick={() => {
+            onOpenPlayers();
+            onToggleMenu();
+          }}>👥 Players</button
+        >
+        <button
+          onclick={() => {
+            onOpenPlanets();
+            onToggleMenu();
+          }}>🪐 Planets</button
+        >
+        <button
+          onclick={() => {
+            onOpenShips();
+            onToggleMenu();
+          }}>🚀 Ships</button
+        >
+        <button
+          onclick={() => {
+            onOpenFinances();
+            onToggleMenu();
+          }}>Finances</button
+        >
+        <button
+          onclick={() => {
+            onOpenBattles();
+            onToggleMenu();
+          }}
+        >
           Battles
           {#if battles.some((b) => !b.read)}
             <span class="battle-count">{battles.filter((b) => !b.read).length}</span>
           {/if}
         </button>
-        <button onclick={() => { onToggleMenu(); }}>
+        <button
+          onclick={() => {
+            onToggleMenu();
+          }}
+        >
           Empire Focus
         </button>
       </div>

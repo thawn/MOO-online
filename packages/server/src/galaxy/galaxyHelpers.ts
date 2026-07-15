@@ -96,7 +96,7 @@ export function getWeightedProbability(
   g: number,
   b: number,
   age: string,
-  starTypes: StarTypesMap,
+  starTypes: StarTypesMap
 ): number {
   const probKey = getProbKey(age);
   const typeData = starTypes[type];
@@ -108,13 +108,20 @@ export function getWeightedProbability(
   switch (type) {
     case 'red-dwarf':
     case 'red':
-    case 'neutron':   return prob * (r / 128);
-    case 'blackhole': return prob * (r / 128);
-    case 'orange':    return prob * ((2 * r + g) / 384);
-    case 'yellow':    return prob * ((r + g) / 255);
-    case 'white':     return prob * ((r + g + b) / 384);
-    case 'blue':      return prob * (b / 128);
-    default:          return prob;
+    case 'neutron':
+      return prob * (r / 128);
+    case 'blackhole':
+      return prob * (r / 128);
+    case 'orange':
+      return prob * ((2 * r + g) / 384);
+    case 'yellow':
+      return prob * ((r + g) / 255);
+    case 'white':
+      return prob * ((r + g + b) / 384);
+    case 'blue':
+      return prob * (b / 128);
+    default:
+      return prob;
   }
 }
 
@@ -123,7 +130,7 @@ export function getRandomPlanetProps(
   planetNo: number,
   starTypes: StarTypesMap,
   planetEnvironments: PlanetEnvironmentData[],
-  planetSizes: PlanetSizeData[],
+  planetSizes: PlanetSizeData[]
 ): {
   environment: string;
   size: string;
@@ -152,7 +159,7 @@ export function getRandomPlanetProps(
 export function assignRandomSpecials(
   starType: string,
   starTypes: StarTypesMap,
-  planetSpecials: PlanetSpecialData[],
+  planetSpecials: PlanetSpecialData[]
 ): string {
   const st = starTypes[starType];
   const bonusTargets = [...new Set(planetSpecials.map((s) => s.applied_to))];
@@ -185,7 +192,7 @@ export function assignRandomSpecials(
 export function buildDomains(
   numPlayers: number,
   xmax: number,
-  ymax: number,
+  ymax: number
 ): Array<{ x1: number; x2: number; y1: number; y2: number }> {
   const domainColsRows = Math.ceil(Math.sqrt(numPlayers));
   const domainSize = 1 / domainColsRows;

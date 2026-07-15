@@ -81,6 +81,10 @@ describe('validateLockedSliders', () => {
   });
 
   it('accepts all five slider keys', () => {
-    expect(validateLockedSliders('shipResources,defenseResources,industryResources,ecoResources,researchResources')).toBeNull();
+    expect(
+      validateLockedSliders(
+        'shipResources,defenseResources,industryResources,ecoResources,researchResources'
+      )
+    ).toBeNull();
   });
 });

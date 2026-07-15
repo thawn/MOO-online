@@ -9,13 +9,18 @@ import { calculatePlanetStats, computeMinEcoPct, effectiveMaxPop } from './plane
 import { canTerraform } from './terraforming.js';
 import { computeShipCost } from '../config/shipComponents.js';
 
-
 /**
  * A warning about resources that will be wasted this turn.
  */
 export interface WasteWarning {
   /** Specific type of waste being warned about. */
-  type: 'industry-max' | 'ship-no-queue' | 'ship-excess' | 'eco-drain' | 'research-no-tech' | 'pollution-accumulation';
+  type:
+    | 'industry-max'
+    | 'ship-no-queue'
+    | 'ship-excess'
+    | 'eco-drain'
+    | 'research-no-tech'
+    | 'pollution-accumulation';
   /** Planet owning the wasted resource (undefined for star-level or research-level). */
   planetId?: number;
   /** Planet name for display. */
@@ -177,9 +182,10 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
 
     if (queue.length === 0) {
       // All ship production is wasted
-      const planetName = starPlanets.length === 1
-        ? starPlanets[0].name ?? 'Planet'
-        : `${starPlanets.length} planets`;
+      const planetName =
+        starPlanets.length === 1
+          ? (starPlanets[0].name ?? 'Planet')
+          : `${starPlanets.length} planets`;
       warnings.push({
         type: 'ship-no-queue',
         starId: Number(starIdStr),
@@ -191,18 +197,18 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
       // If a repeat marker or trade goods generator is in the queue, any excess
       // production is consumed (repeat spawns more ships, trade goods converts PP
       // to credits).  Do not warn about ship-excess in these cases.
-      const hasRepeatOrTradeGoods = queue.some(
-        (item) => item.is_repeat || item.is_trade_goods
-      );
+      const hasRepeatOrTradeGoods = queue.some((item) => item.is_repeat || item.is_trade_goods);
       if (hasRepeatOrTradeGoods) continue;
 
       // Check for excess production beyond what the queue needs
       let remainingNeed = 0;
       for (const item of queue) {
         const design = item.design;
-        const totalCost = item.total_cost ?? (design
-          ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents)
-          : 0);
+        const totalCost =
+          item.total_cost ??
+          (design
+            ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents)
+            : 0);
         const remaining = Math.max(0, totalCost - item.production_points_invested);
         remainingNeed += remaining;
         if (totalOutput <= remainingNeed) break;
@@ -228,7 +234,9 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     const currentLevel = research.currentLevels[cat];
     const maxLevel = research.maxLevels[cat];
     const categoryTechs = research.categoryTechs[cat];
-    const maxAvailableLevel = categoryTechs ? categoryTechs[categoryTechs.length - 1]?.level ?? 0 : 0;
+    const maxAvailableLevel = categoryTechs
+      ? (categoryTechs[categoryTechs.length - 1]?.level ?? 0)
+      : 0;
     if (!currentLevel || (maxLevel >= maxAvailableLevel && maxAvailableLevel > 0)) {
       const wastedResearch = (allocPct / 100) * research.researchPerTurn;
       warnings.push({

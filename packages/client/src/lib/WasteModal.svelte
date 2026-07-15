@@ -36,37 +36,63 @@
     onkeydown={(event) => event.stopPropagation()}
   >
     <h2 style="color: #d29922;">⚠ Resource Waste Warning</h2>
-    <p class="waste-intro">Ending this turn will waste resources. Adjust allocations or end anyway.</p>
-      <div class="waste-list">
-        {#each wasteWarnings as warning}
-          <div class="waste-item" onclick={(e) => { e.stopPropagation(); onNavigateToWarning(warning); }}
-                style="cursor: pointer;"
-                role="button"
-                tabindex="0"
-                onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); onNavigateToWarning(warning); } }}>
-            <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
-            <span class="waste-msg">{warning.message}</span>
-            {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
-              <button class="eco-fix-btn" onclick={(ev) => { ev.stopPropagation(); onFixEcoWarning(warning); }}>Fix</button>
-            {/if}
-          </div>
-        {/each}
+    <p class="waste-intro">
+      Ending this turn will waste resources. Adjust allocations or end anyway.
+    </p>
+    <div class="waste-list">
+      {#each wasteWarnings as warning}
+        <div
+          class="waste-item"
+          onclick={(e) => {
+            e.stopPropagation();
+            onNavigateToWarning(warning);
+          }}
+          style="cursor: pointer;"
+          role="button"
+          tabindex="0"
+          onkeydown={(e) => {
+            if (e.key === 'Enter' || e.code === 'Space') {
+              e.preventDefault();
+              e.stopPropagation();
+              onNavigateToWarning(warning);
+            }
+          }}
+        >
+          <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
+          <span class="waste-msg">{warning.message}</span>
+          {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
+            <button
+              class="eco-fix-btn"
+              onclick={(ev) => {
+                ev.stopPropagation();
+                onFixEcoWarning(warning);
+              }}>Fix</button
+            >
+          {/if}
+        </div>
+      {/each}
     </div>
     <div class="modal-actions">
-      <label class="waste-checkbox" title="When enabled, ecology problems are automatically fixed whenever this modal appears.">
-        <input type="checkbox" checked={settingsAutoFixEcology} onchange={(e) => { e.stopPropagation(); onAutoFixEcologyChange((e.target as HTMLInputElement).checked); }} />
+      <label
+        class="waste-checkbox"
+        title="When enabled, ecology problems are automatically fixed whenever this modal appears."
+      >
+        <input
+          type="checkbox"
+          checked={settingsAutoFixEcology}
+          onchange={(e) => {
+            e.stopPropagation();
+            onAutoFixEcologyChange((e.target as HTMLInputElement).checked);
+          }}
+        />
         <span>Auto-fix ecology</span>
       </label>
       <button class="waste-fix-btn" onclick={() => onFixAllWarnings()}>
         Fix all ecology issues
       </button>
-      <button class="waste-fix-btn" onclick={() => onDismiss(true)}>
-        Review &amp; Fix
-      </button>
+      <button class="waste-fix-btn" onclick={() => onDismiss(true)}> Review &amp; Fix </button>
       <button onclick={() => onDismiss(false)}>Dismiss</button>
-      <button class="primary" onclick={onEndTurnAnyway}>
-        End Turn Anyway
-      </button>
+      <button class="primary" onclick={onEndTurnAnyway}> End Turn Anyway </button>
     </div>
   </div>
 </div>
@@ -170,7 +196,7 @@
     user-select: none;
   }
 
-  .waste-checkbox input[type="checkbox"] {
+  .waste-checkbox input[type='checkbox'] {
     accent-color: #388bfd;
   }
 

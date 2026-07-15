@@ -42,32 +42,113 @@ export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
     }
 
     const { resetAutoIncrement } = await import('../db/connection.js');
-    for (const t of ['players', 'stars', 'planets', 'ships', 'ship_designs', 'ship_build_queue', 'fleets', 'player_research_allocation']) {
+    for (const t of [
+      'players',
+      'stars',
+      'planets',
+      'ships',
+      'ship_designs',
+      'ship_build_queue',
+      'fleets',
+      'player_research_allocation',
+    ]) {
       await resetAutoIncrement(t);
     }
     if ('checkpoint' in pool) pool.checkpoint();
 
     await PlayersRepo.createPlayers(2);
 
-    const starDefs: Array<{ type: string; name: string; x: number; y: number; deployment_target_star_id: number | null }> = [
-      { type: 'yellow', name: 'Alpha',    x: 0.10, y: 0.10, deployment_target_star_id: null },
-      { type: 'yellow', name: 'Beta',     x: 0.30, y: 0.30, deployment_target_star_id: null },
-      { type: 'white',  name: 'Gamma',    x: 0.15, y: 0.08, deployment_target_star_id: null },
-      { type: 'yellow', name: 'Delta',    x: 0.13, y: 0.18, deployment_target_star_id: null },
-      { type: 'orange', name: 'Epsilon',  x: 0.50, y: 0.50, deployment_target_star_id: null },
+    const starDefs: Array<{
+      type: string;
+      name: string;
+      x: number;
+      y: number;
+      deployment_target_star_id: number | null;
+    }> = [
+      { type: 'yellow', name: 'Alpha', x: 0.1, y: 0.1, deployment_target_star_id: null },
+      { type: 'yellow', name: 'Beta', x: 0.3, y: 0.3, deployment_target_star_id: null },
+      { type: 'white', name: 'Gamma', x: 0.15, y: 0.08, deployment_target_star_id: null },
+      { type: 'yellow', name: 'Delta', x: 0.13, y: 0.18, deployment_target_star_id: null },
+      { type: 'orange', name: 'Epsilon', x: 0.5, y: 0.5, deployment_target_star_id: null },
     ];
     const _stars = await StarsRepo.insertMany(starDefs);
 
     const planetDefs = [
-      { star_id: 1, name: 'Earth',      environment: 'terran',  size: 'medium', special: 'fertile', max_pop: 9.6, owner_id: 1, population: 10,   industry: 100, troops: 0 },
-      { star_id: 1, name: 'New Eden',   environment: 'terran',  size: 'medium', special: 'none',    max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
-      { star_id: 1, name: 'Richland',   environment: 'arid',    size: 'small',  special: 'rich',    max_pop: 7.2, owner_id: null, population: 0, industry: 0, troops: 0 },
+      {
+        star_id: 1,
+        name: 'Earth',
+        environment: 'terran',
+        size: 'medium',
+        special: 'fertile',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 10,
+        industry: 100,
+        troops: 0,
+      },
+      {
+        star_id: 1,
+        name: 'New Eden',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
+      {
+        star_id: 1,
+        name: 'Richland',
+        environment: 'arid',
+        size: 'small',
+        special: 'rich',
+        max_pop: 7.2,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
 
-      { star_id: 2, name: 'Veridian',   environment: 'ocean',   size: 'medium', special: 'none',    max_pop: 9.6, owner_id: 1, population: 5,    industry: 50, troops: 0 },
+      {
+        star_id: 2,
+        name: 'Veridian',
+        environment: 'ocean',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 5,
+        industry: 50,
+        troops: 0,
+      },
 
-      { star_id: 4, name: 'Klark',      environment: 'terran',  size: 'medium', special: 'none',    max_pop: 9.6, owner_id: 2, population: 2,    industry: 50, troops: 0 },
+      {
+        star_id: 4,
+        name: 'Klark',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 2,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
 
-      { star_id: 5, name: 'Xanadu',     environment: 'ocean',   size: 'medium', special: 'none',    max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
+      {
+        star_id: 5,
+        name: 'Xanadu',
+        environment: 'ocean',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
     ];
     await PlanetsRepo.insertMany(planetDefs);
 
@@ -93,14 +174,19 @@ export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
 
     for (const player of allPlayers) {
       const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
-      const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
-      const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
+      const scoutDesign = playerDesigns.find((d) => d.name === 'Scout');
+      const colonyShipDesign = playerDesigns.find((d) => d.name === 'Colony Ship');
       const homePlanets = await PlanetsRepo.getByOwner(player.id);
       if (homePlanets.length === 0) continue;
       const starId = homePlanets[0].star_id;
 
       if (scoutDesign) {
-        const maxHp = computeShipHP(scoutDesign.hull_size, scoutDesign.components, hullConfigs, componentConfigs);
+        const maxHp = computeShipHP(
+          scoutDesign.hull_size,
+          scoutDesign.components,
+          hullConfigs,
+          componentConfigs
+        );
         for (let i = 0; i < 2; i++) {
           await ShipsRepo.insert({
             name: 'Scout',
@@ -120,7 +206,12 @@ export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
         }
       }
       if (colonyShipDesign) {
-        const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components, hullConfigs, componentConfigs);
+        const maxHp = computeShipHP(
+          colonyShipDesign.hull_size,
+          colonyShipDesign.components,
+          hullConfigs,
+          componentConfigs
+        );
         await ShipsRepo.insert({
           name: 'Colony Ship',
           owner_id: player.id,
@@ -139,7 +230,9 @@ export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
       }
     }
 
-    await pool.execute(`UPDATE planets SET focus = 'shipResources', shipResources = 75, industryResources = 0, ecoResources = 25, defenseResources = 0, researchResources = 0 WHERE id IN (1, 4)`);
+    await pool.execute(
+      `UPDATE planets SET focus = 'shipResources', shipResources = 75, industryResources = 0, ecoResources = 25, defenseResources = 0, researchResources = 0 WHERE id IN (1, 4)`
+    );
 
     const data = await buildGameStateResponse(1);
     return reply.send(data);

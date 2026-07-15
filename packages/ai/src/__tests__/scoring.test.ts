@@ -20,7 +20,11 @@ import {
   getDetectionRange,
 } from '../scoring.js';
 
-function makeShip(locType: 'star' | 'planet' | 'transit', locId: number, overrides: Partial<Ship> = {}): Ship {
+function makeShip(
+  locType: 'star' | 'planet' | 'transit',
+  locId: number,
+  overrides: Partial<Ship> = {}
+): Ship {
   const base: ShipDesign = {
     id: 1,
     name: 'Test',
@@ -37,7 +41,8 @@ function makeShip(locType: 'star' | 'planet' | 'transit', locId: number, overrid
     location_id: locId,
     dest_star_id: null,
     transit_progress: 0,
-    is_blockading: false, is_retreating: false,
+    is_blockading: false,
+    is_retreating: false,
     dispatched_this_turn: 0,
     design: base,
     ...overrides,
@@ -56,12 +61,12 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       optimal_env: 'terran',
       gdp: 1,
       research: 1,
-       research_per_capita: 1,
-       research_chance: 0.1,
-       industry_per_capita: 10,
-       pop_growth: 0.07,
-       waste: 1,
-       additional_pop_cost: 200,
+      research_per_capita: 1,
+      research_chance: 0.1,
+      industry_per_capita: 10,
+      pop_growth: 0.07,
+      waste: 1,
+      additional_pop_cost: 200,
       industry_cost: 10,
       waste_cost: 0.5,
       defense_cost: 1000,
@@ -83,9 +88,33 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
     },
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-      { id: 2, type: 'blue', name: 'B', x: 0.15, y: 0.1, system_focus: null, deployment_target_star_id: null },
-      { id: 3, type: 'red', name: 'C', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
+      {
+        id: 1,
+        type: 'yellow',
+        name: 'A',
+        x: 0.1,
+        y: 0.1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+      {
+        id: 2,
+        type: 'blue',
+        name: 'B',
+        x: 0.15,
+        y: 0.1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+      {
+        id: 3,
+        type: 'red',
+        name: 'C',
+        x: 0.9,
+        y: 0.9,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
     ],
     planets: {
       '1': {
@@ -126,7 +155,15 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
     research: {
       points: 0,
       researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
@@ -157,26 +194,88 @@ describe('getStarsById', () => {
 
 describe('getAdjacentStars', () => {
   it('returns stars within range', () => {
-    const star = { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null };
+    const star = {
+      id: 1,
+      type: 'yellow',
+      name: 'A',
+      x: 0.1,
+      y: 0.1,
+      system_focus: null,
+      deployment_target_star_id: null,
+    };
     const all = [
       star,
-      { id: 2, type: 'blue', name: 'B', x: 0.12, y: 0.1, system_focus: null, deployment_target_star_id: null },
-      { id: 3, type: 'red', name: 'C', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
+      {
+        id: 2,
+        type: 'blue',
+        name: 'B',
+        x: 0.12,
+        y: 0.1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+      {
+        id: 3,
+        type: 'red',
+        name: 'C',
+        x: 0.9,
+        y: 0.9,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
     ];
     const adjacent = getAdjacentStars(star, all, 0.1);
     expect(adjacent.map((s) => s.id)).toEqual([2]);
   });
 
   it('excludes the source star itself', () => {
-    const star = { id: 1, type: 'yellow', name: 'A', x: 0, y: 0, system_focus: null, deployment_target_star_id: null };
-    const all = [star, { id: 2, type: 'blue', name: 'B', x: 0.001, y: 0, system_focus: null, deployment_target_star_id: null }];
+    const star = {
+      id: 1,
+      type: 'yellow',
+      name: 'A',
+      x: 0,
+      y: 0,
+      system_focus: null,
+      deployment_target_star_id: null,
+    };
+    const all = [
+      star,
+      {
+        id: 2,
+        type: 'blue',
+        name: 'B',
+        x: 0.001,
+        y: 0,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+    ];
     const adjacent = getAdjacentStars(star, all, 1);
     expect(adjacent.every((s) => s.id !== 1)).toBe(true);
   });
 
   it('returns empty when no stars in range', () => {
-    const star = { id: 1, type: 'yellow', name: 'A', x: 0, y: 0, system_focus: null, deployment_target_star_id: null };
-    const all = [star, { id: 2, type: 'blue', name: 'B', x: 1, y: 1, system_focus: null, deployment_target_star_id: null }];
+    const star = {
+      id: 1,
+      type: 'yellow',
+      name: 'A',
+      x: 0,
+      y: 0,
+      system_focus: null,
+      deployment_target_star_id: null,
+    };
+    const all = [
+      star,
+      {
+        id: 2,
+        type: 'blue',
+        name: 'B',
+        x: 1,
+        y: 1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+    ];
     expect(getAdjacentStars(star, all, 0.001)).toEqual([]);
   });
 });
@@ -239,7 +338,13 @@ describe('getUnownedPlanetsAt', () => {
       researchResources: 0,
       terraform_progress: 0,
       terraform_count: 0,
-      stats: { useable_industry: 0, max_industry: 0, current_gdp: 0, clean_eco_cost: 0, bonus: { industry: 0, research: 0, pop_growth: 0, gdp: 0 } },
+      stats: {
+        useable_industry: 0,
+        max_industry: 0,
+        current_gdp: 0,
+        clean_eco_cost: 0,
+        bonus: { industry: 0, research: 0, pop_growth: 0, gdp: 0 },
+      },
     };
     const state = buildState({
       exploredPlanets: { '10': unowned },
@@ -257,7 +362,20 @@ describe('getUnownedPlanetsAt', () => {
 describe('getBuildQueueForStar', () => {
   it('returns the queue for a star', () => {
     const state = buildState({
-      shipBuildQueues: { '1': [{ id: 1, design_id: 1, planet_id: 1, position: 0, production_points_invested: 0, is_trade_goods: 0, credits_allocated: 0, is_repeat: 0 }] },
+      shipBuildQueues: {
+        '1': [
+          {
+            id: 1,
+            design_id: 1,
+            planet_id: 1,
+            position: 0,
+            production_points_invested: 0,
+            is_trade_goods: 0,
+            credits_allocated: 0,
+            is_repeat: 0,
+          },
+        ],
+      },
     });
     expect(getBuildQueueForStar(state, 1).length).toBe(1);
   });
@@ -271,7 +389,9 @@ describe('getBuildQueueForStar', () => {
 describe('designExists', () => {
   it('returns true when design with matching name exists', () => {
     const state = buildState({
-      shipDesigns: [{ id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 }],
+      shipDesigns: [
+        { id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 },
+      ],
     });
     expect(designExists(state, 'Scout')).toBe(true);
   });
@@ -285,10 +405,7 @@ describe('designExists', () => {
 describe('getShipsAtStar', () => {
   it('returns ships at a given star', () => {
     const state = buildState({
-      ships: [
-        makeShip('star', 1, { id: 1 }),
-        makeShip('star', 2, { id: 2 }),
-      ],
+      ships: [makeShip('star', 1, { id: 1 }), makeShip('star', 2, { id: 2 })],
     });
     expect(getShipsAtStar(state, 1).length).toBe(1);
     expect(getShipsAtStar(state, 2).length).toBe(1);
@@ -296,9 +413,7 @@ describe('getShipsAtStar', () => {
 
   it('excludes ships at planets', () => {
     const state = buildState({
-      ships: [
-        makeShip('planet', 1, { id: 1 }),
-      ],
+      ships: [makeShip('planet', 1, { id: 1 })],
     });
     expect(getShipsAtStar(state, 1).length).toBe(0);
   });
@@ -307,18 +422,14 @@ describe('getShipsAtStar', () => {
 describe('getShipsAtPlanet', () => {
   it('returns ships at a given planet', () => {
     const state = buildState({
-      ships: [
-        makeShip('planet', 1, { id: 1 }),
-      ],
+      ships: [makeShip('planet', 1, { id: 1 })],
     });
     expect(getShipsAtPlanet(state, 1).length).toBe(1);
   });
 
   it('excludes ships at stars', () => {
     const state = buildState({
-      ships: [
-        makeShip('star', 1, { id: 1 }),
-      ],
+      ships: [makeShip('star', 1, { id: 1 })],
     });
     expect(getShipsAtPlanet(state, 1).length).toBe(0);
   });
@@ -327,10 +438,7 @@ describe('getShipsAtPlanet', () => {
 describe('getTransitShips', () => {
   it('returns only transit ships', () => {
     const state = buildState({
-      ships: [
-        makeShip('star', 1, { id: 1 }),
-        makeShip('transit', 2, { id: 2 }),
-      ],
+      ships: [makeShip('star', 1, { id: 1 }), makeShip('transit', 2, { id: 2 })],
     });
     expect(getTransitShips(state).length).toBe(1);
     expect(getTransitShips(state)[0].id).toBe(2);

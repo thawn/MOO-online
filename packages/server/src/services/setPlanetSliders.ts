@@ -11,7 +11,7 @@ import type { ServiceResult } from './types.js';
 export async function setPlanetSliders(
   playerId: number,
   planetId: number,
-  sliders: Sliders,
+  sliders: Sliders
 ): Promise<ServiceResult> {
   const planet = await PlanetsRepo.getById(planetId);
   if (!planet) return fail(404, `Planet ${planetId} not found`);

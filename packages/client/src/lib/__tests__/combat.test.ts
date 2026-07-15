@@ -12,7 +12,7 @@ function makeShip(
   id: number,
   locationType: Ship['location_type'],
   locationId: number,
-  extra: Partial<Ship> = {},
+  extra: Partial<Ship> = {}
 ): Ship {
   return {
     id,
@@ -35,28 +35,20 @@ function makeShip(
   };
 }
 
-function makeStar(
-  id: number,
-  x: number,
-  y: number,
-  extra: Partial<Star> = {},
-): Star {
+function makeStar(id: number, x: number, y: number, extra: Partial<Star> = {}): Star {
   return {
     id,
     x,
     y,
     name: `Star ${id}`,
     type: 'giant',
-    system_focus: null, deployment_target_star_id: null,
+    system_focus: null,
+    deployment_target_star_id: null,
     ...extra,
   };
 }
 
-function makeFleet(
-  id: number,
-  ownerId: number,
-  extra: Partial<Fleet> = {},
-): Fleet {
+function makeFleet(id: number, ownerId: number, extra: Partial<Fleet> = {}): Fleet {
   return {
     id,
     owner_id: ownerId,
@@ -81,8 +73,19 @@ vi.mock('@mooo/shared', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    isWithinInterceptRange: (_interceptor: Ship, _target: Ship, _stars: Star[], _detectionRange: number, _shipDetectionRange: number): boolean => true,
-    estimateEtaTurns: (_ship: Ship, _originStar: Star, _destStar: Star, _ftlSpeed: number): number => 3,
+    isWithinInterceptRange: (
+      _interceptor: Ship,
+      _target: Ship,
+      _stars: Star[],
+      _detectionRange: number,
+      _shipDetectionRange: number
+    ): boolean => true,
+    estimateEtaTurns: (
+      _ship: Ship,
+      _originStar: Star,
+      _destStar: Star,
+      _ftlSpeed: number
+    ): number => 3,
     designHasTroopPods: (d: any): boolean => d && d.components?.includes('troop_pod'),
     computeFleetTroops: (ships: any[], _components: ShipComponent[]): number => {
       if (!ships || ships.length === 0) return 0;
@@ -123,7 +126,7 @@ describe('computeInterceptTargets', () => {
       stars,
       1,
       0.01,
-      0.01,
+      0.01
     );
     expect(result).toHaveLength(1);
     expect(result[0].id).toBe(2);
@@ -142,7 +145,7 @@ describe('computeInterceptTargets', () => {
       stars,
       1,
       0.01,
-      0.01,
+      0.01
     );
     expect(result).toEqual([]);
   });
@@ -159,7 +162,7 @@ describe('computeInterceptTargets', () => {
       stars,
       1,
       0.01,
-      0.01,
+      0.01
     );
     expect(result).toEqual([]);
   });
@@ -176,7 +179,7 @@ describe('computeInterceptTargets', () => {
       stars,
       1,
       0.01,
-      0.01,
+      0.01
     );
     expect(result).toEqual([]);
   });
@@ -197,7 +200,7 @@ describe('computeInterceptTargets', () => {
       stars,
       1,
       0.01,
-      0.01,
+      0.01
     );
     expect(result).toEqual([]);
   });
@@ -218,7 +221,7 @@ describe('computeInterceptTargets', () => {
       stars,
       1,
       0.01,
-      0.01,
+      0.01
     );
     expect(result).toHaveLength(1);
   });
@@ -228,16 +231,7 @@ describe('computeInterceptTargets', () => {
     const enemyShip: Ship = makeShip(2, 'transit', 1, { owner_id: 2 });
     const stars = [makeStar(1, 0, 0)];
     // Mock always returns true for isWithinInterceptRange
-    const result = computeInterceptTargets(
-      1,
-      [interceptor],
-      [enemyShip],
-      [],
-      stars,
-      1,
-      0.01,
-      0.01,
-    );
+    const result = computeInterceptTargets(1, [interceptor], [enemyShip], [], stars, 1, 0.01, 0.01);
     // Mock always returns true, so expect at least 1
     expect(result).toContain(enemyShip);
   });
@@ -290,7 +284,12 @@ describe('computeEnemyShipEta', () => {
   });
 
   it('uses opponent species when opponent not found', () => {
-    const ship: Ship = { ...makeShip(1, 'transit', 1), dest_star_id: 2, owner_id: 99, location_type: 'transit' };
+    const ship: Ship = {
+      ...makeShip(1, 'transit', 1),
+      dest_star_id: 2,
+      owner_id: 99,
+      location_type: 'transit',
+    };
     const stars = [makeStar(1, 0, 0), makeStar(2, 1, 0)];
     const opponents: PlayerPublic[] = [];
     // When opponent not found, species defaults to '' which has no ftl speed
@@ -321,7 +320,13 @@ describe('computeSelectedTroopCountFn', () => {
   });
 
   it('respects invade count of 3 with 5 available', () => {
-    const ships = [makeShip(1, 'star', 1), makeShip(2, 'star', 1), makeShip(3, 'star', 1), makeShip(4, 'star', 1), makeShip(5, 'star', 1)];
+    const ships = [
+      makeShip(1, 'star', 1),
+      makeShip(2, 'star', 1),
+      makeShip(3, 'star', 1),
+      makeShip(4, 'star', 1),
+      makeShip(5, 'star', 1),
+    ];
     // invadeCounts[1] = 3, so first 3 ships are selected
     const result = computeSelectedTroopCountFn(1, { 1: 3 }, ships, []);
     expect(result).toBe(30);

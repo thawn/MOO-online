@@ -7,7 +7,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
-import { PlanetsRepo, PlayersRepo, ShipsRepo, ShipDesignsRepo, ShipBuildQueueRepo } from './integrationFixtures.js';
+import {
+  PlanetsRepo,
+  PlayersRepo,
+  ShipsRepo,
+  ShipDesignsRepo,
+  ShipBuildQueueRepo,
+} from './integrationFixtures.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { computeShipCost } from '@mooo/shared';
 
@@ -15,11 +21,11 @@ import { computeShipCost } from '@mooo/shared';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -32,7 +38,11 @@ vi.mock('../galaxy/generator.js', () => ({
 // ----------------------------------------------------------------
 
 /** Build ship + next_turn a few times to accumulate ships for upkeep testing. */
-async function buildAndCompleteShip(app: ReturnType<typeof Fastify>, playerId: number, planetId: number) {
+async function buildAndCompleteShip(
+  app: ReturnType<typeof Fastify>,
+  playerId: number,
+  planetId: number
+) {
   const designs = await ShipDesignsRepo.getForPlayer(playerId);
   const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
 
@@ -56,7 +66,10 @@ async function buildAndCompleteShip(app: ReturnType<typeof Fastify>, playerId: n
 }
 
 /** Get player game data and extract credits. */
-async function getPlayerCredits(app: ReturnType<typeof Fastify>, playerId: number): Promise<number> {
+async function getPlayerCredits(
+  app: ReturnType<typeof Fastify>,
+  playerId: number
+): Promise<number> {
   const res = await app.inject({
     method: 'POST',
     url: '/api/get_player_game_data',

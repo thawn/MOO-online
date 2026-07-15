@@ -15,10 +15,7 @@ import { pointDistance, transitShipPosition } from './shipMovement.js';
 /**
  * Check if a ship is qualified for interception: has FTL and attack capability.
  */
-export function canIntercept(
-  ship: Ship,
-  componentConfigs: ShipComponent[],
-): boolean {
+export function canIntercept(ship: Ship, componentConfigs: ShipComponent[]): boolean {
   if (!ship.design) return false;
   if (!designHasFTL(ship.design)) return false;
   return computeShipAttack(ship.design.components, componentConfigs) > 0;
@@ -35,14 +32,16 @@ export function isWithinInterceptRange(
   targetShip: Ship,
   stars: Star[],
   detectionRange: number,
-  shipDetectionRange: number,
+  shipDetectionRange: number
 ): boolean {
   const starsById = new Map(stars.map((s) => [s.id, s]));
   const interceptorPos = getInterceptorPosition(interceptorShip, starsById);
   const targetPos = transitShipPosition(targetShip, starsById);
   if (!interceptorPos || !targetPos) return false;
   const effectiveRange = detectionRange + shipDetectionRange;
-  return pointDistance(interceptorPos.x, interceptorPos.y, targetPos.x, targetPos.y) <= effectiveRange;
+  return (
+    pointDistance(interceptorPos.x, interceptorPos.y, targetPos.x, targetPos.y) <= effectiveRange
+  );
 }
 
 /**
@@ -50,7 +49,7 @@ export function isWithinInterceptRange(
  */
 function getInterceptorPosition(
   ship: Ship,
-  starsById: Map<number, Star>,
+  starsById: Map<number, Star>
 ): { x: number; y: number } | null {
   if (ship.location_type === 'star') {
     const star = starsById.get(ship.location_id);
@@ -76,8 +75,14 @@ export function resolveInterception(
   starsById: Map<number, Star>,
   targetOwnerName: string,
   interceptorOwnerName: string,
-  interceptorPlayerId: number,
-): { battleResult: BattleResult; interceptorShip: Ship; targetShip: Ship; destroyInterceptor: Ship[]; destroyTarget: Ship[] } {
+  interceptorPlayerId: number
+): {
+  battleResult: BattleResult;
+  interceptorShip: Ship;
+  targetShip: Ship;
+  destroyInterceptor: Ship[];
+  destroyTarget: Ship[];
+} {
   const targetPos = transitShipPosition(target, starsById);
   if (!targetPos) {
     throw new Error('Cannot intercept: target position unknown');
@@ -110,11 +115,15 @@ export function resolveInterception(
     componentConfigs,
     interceptStarName,
     resolvedStarId,
-    interceptorPlayerId,
+    interceptorPlayerId
   );
 
-  const destroyInterceptorIds = battleResult.attackerSurvivors.filter((s) => s.hp <= 0).map((s) => s.shipId);
-  const destroyTargetIds = battleResult.defenderSurvivors.filter((s) => s.hp <= 0).map((s) => s.shipId);
+  const destroyInterceptorIds = battleResult.attackerSurvivors
+    .filter((s) => s.hp <= 0)
+    .map((s) => s.shipId);
+  const destroyTargetIds = battleResult.defenderSurvivors
+    .filter((s) => s.hp <= 0)
+    .map((s) => s.shipId);
 
   return {
     battleResult,

@@ -1,4 +1,13 @@
-import type { PlanetWithStats, Player, PlanetSpecialBonus, ApiResearchState, SliderKey, Ship, ShipHullSize, ShipComponent } from '@mooo/shared';
+import type {
+  PlanetWithStats,
+  Player,
+  PlanetSpecialBonus,
+  ApiResearchState,
+  SliderKey,
+  Ship,
+  ShipHullSize,
+  ShipComponent,
+} from '@mooo/shared';
 import {
   isEnvironmentColonizable,
   computeTechBonuses,
@@ -12,7 +21,7 @@ import {
 /** Check if planet environment is colonizable by the current player. */
 export function computeIsColonizable(
   selectedPlanet: PlanetWithStats | null,
-  currentPlayerData: Player | null,
+  currentPlayerData: Player | null
 ): boolean {
   return selectedPlanet !== null && currentPlayerData !== null
     ? isEnvironmentColonizable(selectedPlanet.environment, currentPlayerData)
@@ -28,23 +37,25 @@ export function computeCreditsIncomePerTurn(
   planetSpecials: PlanetSpecialBonus[],
   hullSizes: ShipHullSize[],
   shipComponents: ShipComponent[],
-  researchState: ApiResearchState,
+  researchState: ApiResearchState
 ): number {
   if (!currentPlayerData) return 0;
-  const studiedTechs = researchState.visibleTechs.filter(
-    (t) => researchState.researchedTechIds.includes(t.id),
+  const studiedTechs = researchState.visibleTechs.filter((t) =>
+    researchState.researchedTechIds.includes(t.id)
   );
   const techBonuses = computeTechBonuses(studiedTechs);
   const creditIncome = computeTotalCreditGeneration(
     ownedPlanets,
     currentPlayerData,
     planetSpecials,
-    techBonuses,
+    techBonuses
   );
   const ownedPlanetIds = new Set(ownedPlanets.map((p) => p.id));
   const ownedStarIds = new Set(ownedPlanets.map((p) => p.star_id));
   const opponentStarIds = new Set(
-    allPlanets.filter((p) => p.owner_id !== null && p.owner_id !== currentPlayerData.id).map((p) => p.star_id),
+    allPlanets
+      .filter((p) => p.owner_id !== null && p.owner_id !== currentPlayerData.id)
+      .map((p) => p.star_id)
   );
   const upkeep = computeTotalUpkeep(
     ownShips.map((s) => ({ ...s, design: s.design })),
@@ -52,7 +63,7 @@ export function computeCreditsIncomePerTurn(
     ownedStarIds,
     opponentStarIds,
     hullSizes,
-    shipComponents,
+    shipComponents
   );
   return creditIncome - upkeep;
 }
@@ -63,14 +74,14 @@ export function computeEmergencyFundingPpByStarMap(
   creditsIncomePerTurn: number,
   ownedPlanets: PlanetWithStats[],
   planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState,
+  researchState: ApiResearchState
 ): Map<number, number> {
   const ppConsumed = new Map<number, number>();
   if (!currentPlayerData) return ppConsumed;
   const postNetBalance = (currentPlayerData.credits ?? 0) + creditsIncomePerTurn;
   if (postNetBalance >= 0) return ppConsumed;
-  const studiedTechs = researchState.visibleTechs.filter(
-    (t) => researchState.researchedTechIds.includes(t.id),
+  const studiedTechs = researchState.visibleTechs.filter((t) =>
+    researchState.researchedTechIds.includes(t.id)
   );
   const techBonuses = computeTechBonuses(studiedTechs);
   const planetsByStar = new Map<number, PlanetWithStats[]>();
@@ -79,7 +90,12 @@ export function computeEmergencyFundingPpByStarMap(
     group.push(p);
     planetsByStar.set(p.star_id, group);
   }
-  const starOutputs = computeStarShipOutputs(planetsByStar, currentPlayerData, techBonuses, planetSpecials);
+  const starOutputs = computeStarShipOutputs(
+    planetsByStar,
+    currentPlayerData,
+    techBonuses,
+    planetSpecials
+  );
   const result = computeEmergencyFunding(-postNetBalance, starOutputs);
   return result.starPpConsumed;
 }
@@ -90,11 +106,11 @@ export function computeLiveResearchPerTurn(
   ownedPlanets: PlanetWithStats[],
   livePlanetSliders: Record<number, Record<SliderKey, number>>,
   planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState,
+  researchState: ApiResearchState
 ): number {
   if (!currentPlayerData) return 0;
-  const studiedTechs = researchState.visibleTechs.filter(
-    (t) => researchState.researchedTechIds.includes(t.id),
+  const studiedTechs = researchState.visibleTechs.filter((t) =>
+    researchState.researchedTechIds.includes(t.id)
   );
   const techBonuses = computeTechBonuses(studiedTechs);
   let total = 0;

@@ -10,14 +10,7 @@
     onCombineAndMove: (ships: Ship[]) => void;
   }
 
-  let {
-    menu,
-    ownShips,
-    loading,
-    onClose,
-    onMoveStart,
-    onCombineAndMove,
-  }: Props = $props();
+  let { menu, ownShips, loading, onClose, onMoveStart, onCombineAndMove }: Props = $props();
 </script>
 
 <div
@@ -51,7 +44,15 @@
             if (ship) onMoveStart(ship);
           }
         }}
-        style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isCombineAll ? '#1a3a1a' : entry.isFleet ? '#1a1a3a' : '#21262d'}; border: 1px solid {entry.isCombineAll ? '#2ea043' : entry.isFleet ? '#3d3d8f' : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
+        style="width: 100%; padding: 0.5rem; margin: 0.25rem 0; background: {entry.isCombineAll
+          ? '#1a3a1a'
+          : entry.isFleet
+            ? '#1a1a3a'
+            : '#21262d'}; border: 1px solid {entry.isCombineAll
+          ? '#2ea043'
+          : entry.isFleet
+            ? '#3d3d8f'
+            : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
       >
         {entry.isCombineAll ? '✦' : entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
       </button>

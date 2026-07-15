@@ -12,7 +12,11 @@ const STATS = {
   bonus: { industry: 0, research: 0, pop_growth: 0 },
 };
 
-function planet(id: number, population: number, extra: Partial<PlanetWithStats> = {}): PlanetWithStats {
+function planet(
+  id: number,
+  population: number,
+  extra: Partial<PlanetWithStats> = {}
+): PlanetWithStats {
   return {
     id,
     star_id: 1,

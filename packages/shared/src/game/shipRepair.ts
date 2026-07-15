@@ -26,7 +26,7 @@ export function applyShipRepairs(
   ships: Ship[],
   availablePoints: number,
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): { repaired: Ship[]; unrepaired: Ship[]; pointsUsed: number } {
   const unrepaired: Ship[] = [];
   const repaired: Ship[] = [];
@@ -37,7 +37,7 @@ export function applyShipRepairs(
 
   const sorted = [...ships]
     .filter((s) => s.design)
-    .sort((a, b) => (a.hp / a.max_hp) - (b.hp / b.max_hp));
+    .sort((a, b) => a.hp / a.max_hp - b.hp / b.max_hp);
 
   let remaining = availablePoints;
 
@@ -49,7 +49,7 @@ export function applyShipRepairs(
       design.hull_size,
       design.components,
       hullConfigs,
-      componentConfigs,
+      componentConfigs
     );
 
     if (cost <= 0) {

@@ -19,10 +19,7 @@ export function getExploredStarIds(state: AiGameState): Set<number> {
 /**
  * Get the star ID a ship is currently at. Returns null for ships in transit.
  */
-export function getShipStarId(
-  state: AiGameState,
-  ship: Ship,
-): number | null {
+export function getShipStarId(state: AiGameState, ship: Ship): number | null {
   if (ship.location_type === 'star') return ship.location_id;
   if (ship.location_type === 'planet') {
     const planet = findPlanetById(state, ship.location_id);
@@ -36,8 +33,12 @@ export function getShipStarId(
  * before the more versatile FTL ships are dispatched).
  */
 export function sortNonFtlFirst(shipA: Ship, shipB: Ship): number {
-  const aHasFtl = (shipA.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
-  const bHasFtl = (shipB.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ?? false;
+  const aHasFtl =
+    (shipA.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ??
+    false;
+  const bHasFtl =
+    (shipB.design as { components: string[] } | undefined)?.components.includes('ftl_drive') ??
+    false;
   return aHasFtl ? 1 : bHasFtl ? -1 : 0;
 }
 
@@ -48,9 +49,11 @@ export function hasReachableColonizablePlanets(state: AiGameState): boolean {
   const reachableStarIds = getReachableStarIds(state);
   const ownedStarIds = getOwnedStarIds(state);
   for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    if (planet.owner_id === null &&
-        reachableStarIds.has(planet.star_id) &&
-        !ownedStarIds.has(planet.star_id)) {
+    if (
+      planet.owner_id === null &&
+      reachableStarIds.has(planet.star_id) &&
+      !ownedStarIds.has(planet.star_id)
+    ) {
       if (isEnvironmentColonizable(planet.environment, state.player)) {
         return true;
       }

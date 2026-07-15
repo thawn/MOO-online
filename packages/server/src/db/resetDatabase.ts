@@ -28,7 +28,7 @@ type TableNameRow = { name: string } & RowDataPacket;
 async function resetMysql(pool: mysql.Pool): Promise<void> {
   const [tables] = await pool.query<RowDataPacket[]>(
     `SELECT table_name FROM information_schema.tables WHERE table_schema = ?`,
-    [config.db.database],
+    [config.db.database]
   );
   for (const { table_name } of tables) {
     await pool.query(`DROP TABLE IF EXISTS \`${table_name}\``);
@@ -50,7 +50,7 @@ async function resetSqlite(pool: SqlitePool): Promise<void> {
   const db: Database.Database = pool._db;
 
   const [tables] = await pool.execute<TableNameRow[]>(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
   );
   for (const { name } of tables) {
     await pool.execute(`DROP TABLE IF EXISTS \`${name}\``);
@@ -77,7 +77,8 @@ function splitStatements(mysqlSql: string): string[] {
     .split('\n')
     .filter((line) => {
       if (/^\s*--/.test(line)) return false;
-      if (/^\s*(DROP\s+DATABASE|CREATE\s+DATABASE|CREATE\s+USER|GRANT\s+ALL|USE\s+\w)/i.test(line)) return false;
+      if (/^\s*(DROP\s+DATABASE|CREATE\s+DATABASE|CREATE\s+USER|GRANT\s+ALL|USE\s+\w)/i.test(line))
+        return false;
       return true;
     })
     .join('\n')
@@ -106,14 +107,14 @@ async function getStoredSchemaHash(pool: SqlitePool | mysql.Pool): Promise<strin
     if (config.dbDriver === 'mysql') {
       const [rows] = await (pool as mysql.Pool).query<RowDataPacket[]>(
         `SELECT schema_hash FROM schema_versions WHERE version_order = ?`,
-        [SCHEMA_VERSION_ORDER],
+        [SCHEMA_VERSION_ORDER]
       );
       return rows.length > 0 ? String(rows[0].schema_hash) : null;
     } else {
       const sqlitePool = pool as SqlitePool;
       const [rows] = await sqlitePool.execute<RowDataPacket[]>(
         `SELECT schema_hash FROM schema_versions WHERE version_order = ?`,
-        [SCHEMA_VERSION_ORDER],
+        [SCHEMA_VERSION_ORDER]
       );
       return rows.length > 0 ? String(rows[0].schema_hash) : null;
     }
@@ -137,7 +138,7 @@ async function storeSchemaHash(pool: SqlitePool | mysql.Pool, hash: string): Pro
       await conn.execute(
         `INSERT INTO schema_versions (version_order, schema_hash) VALUES (?, ?)
          ON DUPLICATE KEY UPDATE schema_hash = ?`,
-        [SCHEMA_VERSION_ORDER, hashStr, hashStr],
+        [SCHEMA_VERSION_ORDER, hashStr, hashStr]
       );
       await conn.commit();
     } catch {
@@ -151,12 +152,12 @@ async function storeSchemaHash(pool: SqlitePool | mysql.Pool, hash: string): Pro
     // INSERT OR IGNORE + separate UPDATE is portable SQLite (no ON CONFLICT UPDATE in raw better-sqlite3 without RETURNING)
     await sqlitePool.execute(
       `INSERT OR IGNORE INTO schema_versions (version_order, schema_hash) VALUES (?, ?)`,
-      [SCHEMA_VERSION_ORDER, hashStr],
+      [SCHEMA_VERSION_ORDER, hashStr]
     );
-    await sqlitePool.execute(
-      `UPDATE schema_versions SET schema_hash = ? WHERE version_order = ?`,
-      [hashStr, SCHEMA_VERSION_ORDER],
-    );
+    await sqlitePool.execute(`UPDATE schema_versions SET schema_hash = ? WHERE version_order = ?`, [
+      hashStr,
+      SCHEMA_VERSION_ORDER,
+    ]);
   }
 }
 
@@ -193,7 +194,9 @@ export async function ensureSchema(pool: SqlitePool | mysql.Pool): Promise<void>
   const storedHash = await getStoredSchemaHash(pool);
 
   if (storedHash !== currentHash) {
-    console.log(`[ensureSchema] hash mismatch: stored=${storedHash?.substring(0, 16)}..., current=${currentHash?.substring(0, 16)}... — resetting database`);
+    console.log(
+      `[ensureSchema] hash mismatch: stored=${storedHash?.substring(0, 16)}..., current=${currentHash?.substring(0, 16)}... — resetting database`
+    );
   } else {
     console.log(`[ensureSchema] hash matches — skipping reset`);
     return;

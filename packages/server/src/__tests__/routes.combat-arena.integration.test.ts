@@ -15,11 +15,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -95,7 +95,7 @@ describe('POST /api/new_galaxy with mode=combat_arena', () => {
 
     // Verify ships: 2 Destroyers + 1 Crusader + 5 Troop Transports per player
     const ships = await ShipsRepo.getAll();
-    const p1Ships = ships.filter(s => s.owner_id === 1);
+    const p1Ships = ships.filter((s) => s.owner_id === 1);
     expect(p1Ships.length).toBe(8); // 2 + 1 + 5
 
     // Verify all ships at the single star
@@ -132,21 +132,25 @@ describe('POST /api/new_galaxy with mode=combat_arena', () => {
     expect(res.statusCode).toBe(200);
 
     const ships = await ShipsRepo.getAll();
-    const p1Ships = ships.filter(s => s.owner_id === 1);
+    const p1Ships = ships.filter((s) => s.owner_id === 1);
 
     // Check design names
-    const playerDesigns = await (await import('../db/repositories/ShipDesignsRepo.js')).ShipDesignsRepo.getForPlayer(1);
-    const destroyerDesign = playerDesigns.find(d => d.name === 'Destroyer');
-    const crusaderDesign = playerDesigns.find(d => d.name === 'Crusader');
-    const troopTransportDesign = playerDesigns.find(d => d.name === 'Interstellar Troop Transport');
+    const playerDesigns = await (
+      await import('../db/repositories/ShipDesignsRepo.js')
+    ).ShipDesignsRepo.getForPlayer(1);
+    const destroyerDesign = playerDesigns.find((d) => d.name === 'Destroyer');
+    const crusaderDesign = playerDesigns.find((d) => d.name === 'Crusader');
+    const troopTransportDesign = playerDesigns.find(
+      (d) => d.name === 'Interstellar Troop Transport'
+    );
 
     expect(destroyerDesign).toBeDefined();
     expect(crusaderDesign).toBeDefined();
     expect(troopTransportDesign).toBeDefined();
 
-    const destroyerShips = p1Ships.filter(s => s.design_id === destroyerDesign!.id);
-    const crusaderShips = p1Ships.filter(s => s.design_id === crusaderDesign!.id);
-    const troopShips = p1Ships.filter(s => s.design_id === troopTransportDesign!.id);
+    const destroyerShips = p1Ships.filter((s) => s.design_id === destroyerDesign!.id);
+    const crusaderShips = p1Ships.filter((s) => s.design_id === crusaderDesign!.id);
+    const troopShips = p1Ships.filter((s) => s.design_id === troopTransportDesign!.id);
 
     expect(destroyerShips.length).toBe(2);
     expect(crusaderShips.length).toBe(1);
@@ -187,18 +191,20 @@ describe('POST /api/new_galaxy with mode=combat_arena', () => {
       const [star] = await StarsRepo.insertMany([
         { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
       ]);
-      await PlanetsRepo.insertMany([{
-        star_id: star.id,
-        name: 'Earth',
-        environment: 'terran',
-        size: 'medium',
-        special: 'none',
-        max_pop: 9.6,
-        owner_id: 1,
-        population: 2,
-        industry: 20,
-        troops: 0,
-      }]);
+      await PlanetsRepo.insertMany([
+        {
+          star_id: star.id,
+          name: 'Earth',
+          environment: 'terran',
+          size: 'medium',
+          special: 'none',
+          max_pop: 9.6,
+          owner_id: 1,
+          population: 2,
+          industry: 20,
+          troops: 0,
+        },
+      ]);
       return 1;
     });
 

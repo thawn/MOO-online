@@ -22,7 +22,9 @@ export async function cancelOrbitRoute(app: FastifyInstance) {
       return reply.status(404).send({ message: `Ship ${ship_id} not found` });
     }
     if (ship.owner_id !== currentPlayer) {
-      return reply.status(403).send({ message: `Ship ${ship_id} does not belong to player ${currentPlayer}` });
+      return reply
+        .status(403)
+        .send({ message: `Ship ${ship_id} does not belong to player ${currentPlayer}` });
     }
     if (ship.location_type !== 'planet') {
       return reply.status(400).send({ message: `Ship ${ship_id} is not orbiting a planet` });

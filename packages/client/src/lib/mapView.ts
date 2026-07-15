@@ -83,7 +83,7 @@ export function applyDrag(
   dx: number,
   dy: number,
   pixelWidth: number,
-  pixelHeight: number,
+  pixelHeight: number
 ): ViewState {
   const vh = deriveVh(state.vw, pixelWidth, pixelHeight);
   const svgDx = dx * (state.vw / pixelWidth);
@@ -111,22 +111,14 @@ export function applyZoom(
   cursorSvgX: number,
   cursorSvgY: number,
   pixelWidth: number,
-  pixelHeight: number,
-  ): ViewState {
+  pixelHeight: number
+): ViewState {
   const oldVh = deriveVh(state.vw, pixelWidth, pixelHeight);
   const newVw = clamp(state.vw * factor, MIN_VW, MAX_VW);
   const newVh = deriveVh(newVw, pixelWidth, pixelHeight);
 
-  const newVx = clamp(
-    cursorSvgX - (cursorSvgX - state.vx) * (newVw / state.vw),
-    0,
-    maxVx(newVw),
-  );
-  const newVy = clamp(
-    cursorSvgY - (cursorSvgY - state.vy) * (newVh / oldVh),
-    0,
-    maxVy(newVh),
-  );
+  const newVx = clamp(cursorSvgX - (cursorSvgX - state.vx) * (newVw / state.vw), 0, maxVx(newVw));
+  const newVy = clamp(cursorSvgY - (cursorSvgY - state.vy) * (newVh / oldVh), 0, maxVy(newVh));
 
   return { vw: newVw, vx: newVx, vy: newVy };
 }
@@ -140,7 +132,7 @@ export function pixelToSvg(
   px: number,
   py: number,
   pixelWidth: number,
-  pixelHeight: number,
+  pixelHeight: number
 ): { x: number; y: number } {
   const vh = deriveVh(state.vw, pixelWidth, pixelHeight);
   return {
@@ -166,9 +158,9 @@ type Rect = { x1: number; y1: number; x2: number; y2: number };
  */
 function compareStarsByPosition(
   a: { id: number; x: number; y: number },
-  b: { id: number; x: number; y: number },
+  b: { id: number; x: number; y: number }
 ): number {
-  return a.y !== b.y ? a.y - b.y : (a.x !== b.x ? a.x - b.x : a.id - b.id);
+  return a.y !== b.y ? a.y - b.y : a.x !== b.x ? a.x - b.x : a.id - b.id;
 }
 
 /**
@@ -261,7 +253,7 @@ export interface StarOwner {
 
 export function starOwnerColors(
   planets: Array<{ owner_id: number | null }>,
-  players: Record<number, string>,
+  players: Record<number, string>
 ): StarOwner[] {
   const counts = new Map<number, string>();
   for (const p of planets) {
@@ -280,7 +272,7 @@ export function starOwnerColors(
  */
 export function recountStarOwners(
   owners: StarOwner[],
-  planets: Array<{ owner_id: number | null }>,
+  planets: Array<{ owner_id: number | null }>
 ): StarOwner[] {
   const countMap = new Map<number, number>();
   for (const p of planets) {
@@ -300,7 +292,6 @@ export function getOwnerFractions(owners: StarOwner[]): number[] {
   if (total <= 0) return owners.map(() => 1 / owners.length);
   return owners.map((o) => o.count / total);
 }
-
 
 /**
  * Build SVG pie-segment path descriptors for a circle centred at the origin.
@@ -349,16 +340,20 @@ export function buildPieSegments(pieInputs: PieInput[], r: number): PieSegment[]
  * Characters are assigned proportionally — not alternating — so if owner 0
  * has 2/3 share they get ceil(N * fraction) characters from the left.
  */
-export function computeNameCharColors(name: string, fractions: number[]): Array<{ ch: string; colorIdx: number }> {
+export function computeNameCharColors(
+  name: string,
+  fractions: number[]
+): Array<{ ch: string; colorIdx: number }> {
   const chars = name.split('');
   const n = chars.length;
-const result: Array<{ ch: string; colorIdx: number }> = Array.from({ length: n }, () => ({ ch: '', colorIdx: 0 }));
+  const result: Array<{ ch: string; colorIdx: number }> = Array.from({ length: n }, () => ({
+    ch: '',
+    colorIdx: 0,
+  }));
 
   let idx = 0;
   for (let fi = 0; fi < fractions.length; fi++) {
-    const count = fi === fractions.length - 1
-      ? n - idx
-      : Math.ceil(n * fractions[fi]);
+    const count = fi === fractions.length - 1 ? n - idx : Math.ceil(n * fractions[fi]);
     for (let c = 0; c < count && idx < n; c++, idx++) {
       result[idx] = { ch: chars[idx], colorIdx: fi };
     }
@@ -373,11 +368,16 @@ const result: Array<{ ch: string; colorIdx: number }> = Array.from({ length: n }
  * @returns A mapping from star id to label placement (anchor point + text alignment).
  */
 export function computeStarLabelPlacements(
-  stars: Array<{ id: number; x: number; y: number; name: string }>,
+  stars: Array<{ id: number; x: number; y: number; name: string }>
 ): Record<number, StarLabelPlacement> {
   const placedRects: Rect[] = [];
   const placements: Record<number, StarLabelPlacement> = {};
-  const starPoints = stars.map((s) => ({ id: s.id, x: s.x * GALAXY_SIZE, y: s.y * GALAXY_SIZE, name: s.name }));
+  const starPoints = stars.map((s) => ({
+    id: s.id,
+    x: s.x * GALAXY_SIZE,
+    y: s.y * GALAXY_SIZE,
+    name: s.name,
+  }));
 
   const sorted = [...starPoints].sort(compareStarsByPosition);
   for (const star of sorted) {

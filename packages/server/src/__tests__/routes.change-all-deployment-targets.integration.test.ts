@@ -3,11 +3,11 @@ import { createTestDb } from './testDb.js';
 import { buildApp, seedSinglePlayer, StarsRepo, PlanetsRepo } from './integrationFixtures.js';
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -44,8 +44,30 @@ describe('change_all_deployment_targets', () => {
 
     // Add planets at star2 and star3 owned by P1
     await PlanetsRepo.insertMany([
-      { star_id: star2.id, name: 'Beta-1', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-      { star_id: star3.id, name: 'Gamma-1', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
+      {
+        star_id: star2.id,
+        name: 'Beta-1',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
+      {
+        star_id: star3.id,
+        name: 'Gamma-1',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
     ]);
 
     // Set up: star1 and star2 both deploy to star3
@@ -77,7 +99,18 @@ describe('change_all_deployment_targets', () => {
 
     // Create a second player
     await PlanetsRepo.insertMany([
-      { star_id: 999, name: 'dummy', environment: 'terran', size: 'medium', special: 'none', max_pop: 1, owner_id: 2, population: 1, industry: 1, troops: 0 },
+      {
+        star_id: 999,
+        name: 'dummy',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 1,
+        owner_id: 2,
+        population: 1,
+        industry: 1,
+        troops: 0,
+      },
     ]);
     // We need star4 (P2 owned) and star3 (target), star5 (new target)
     const [star2] = await StarsRepo.insertMany([
@@ -93,7 +126,18 @@ describe('change_all_deployment_targets', () => {
     // star1 (P1 owned) deploys to star3
     // star2 (P2 owned) deploys to star3
     await PlanetsRepo.insertMany([
-      { star_id: star2.id, name: 'Beta-1', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
+      {
+        star_id: star2.id,
+        name: 'Beta-1',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 2,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
     ]);
 
     await StarsRepo.updateColumn(star1.id, 'deployment_target_star_id', star3.id);

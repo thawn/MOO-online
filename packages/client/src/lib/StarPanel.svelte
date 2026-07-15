@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Star, StarTypeConfig } from "@mooo/shared";
+  import type { Star, StarTypeConfig } from '@mooo/shared';
   import ImageWithFallback from './ImageWithFallback.svelte';
   import InlineRename from './InlineRename.svelte';
 
@@ -13,9 +13,7 @@
     isExplored: boolean;
   } = $props();
 
-  const starConfig = $derived(
-    starTypeConfig.find((sc) => sc.type === star.type) ?? null,
-  );
+  const starConfig = $derived(starTypeConfig.find((sc) => sc.type === star.type) ?? null);
 </script>
 
 <div class="star-panel">
@@ -28,7 +26,7 @@
     />
     <div class="star-details">
       <h2 class="star-name">{star.name}</h2>
-      <span class="star-type">{star.type.replace("-", " ")}</span>
+      <span class="star-type">{star.type.replace('-', ' ')}</span>
     </div>
   </div>
 

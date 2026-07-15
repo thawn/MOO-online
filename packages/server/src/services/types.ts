@@ -4,8 +4,7 @@
  * Routes map this to HTTP responses; the AI applier silently ignores failures.
  */
 export type ServiceResult<T = undefined> =
-  | { ok: true; data: T }
-  | { ok: false; status: number; message: string };
+  { ok: true; data: T } | { ok: false; status: number; message: string };
 
 /** Convenience helper for a successful result with no payload. */
 export function ok(): ServiceResult<undefined>;

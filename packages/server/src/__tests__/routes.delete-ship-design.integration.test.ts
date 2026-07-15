@@ -8,21 +8,17 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
-vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn(), }));
+vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
-import {
-  buildApp,
-  ShipDesignsRepo,
-  PlayersRepo,
-} from './integrationFixtures.js';
+import { buildApp, ShipDesignsRepo, PlayersRepo } from './integrationFixtures.js';
 
 describe('POST /api/delete_ship_design', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;

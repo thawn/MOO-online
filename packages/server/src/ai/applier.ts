@@ -52,7 +52,7 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
           playerId,
           action.shipId,
           action.destStarId ?? null,
-          action.destPlanetId ?? null,
+          action.destPlanetId ?? null
         );
         break;
 

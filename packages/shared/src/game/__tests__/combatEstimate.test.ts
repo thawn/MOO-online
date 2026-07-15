@@ -6,8 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { computeShipDps, computeFleetStrength, computeFleetCapacity }
-  from '../combatEstimate';
+import { computeShipDps, computeFleetStrength, computeFleetCapacity } from '../combatEstimate';
 import { deterministicSpaceCombat } from '../combatEstimate';
 import { estimateInvasionFeasibility } from '../combatEstimate';
 import { estimateRequiredTroops } from '../combatEstimate';
@@ -49,11 +48,51 @@ function makeShip(overrides: Partial<Ship> = {}): Ship {
 }
 
 const TEST_CONFIGS: ShipComponent[] = [
-  { id: 1, name: 'weapon_laser', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 3 }, tech_id: null },
-  { id: 2, name: 'shield', slot_cost: 1, production_cost: 20, min_hull_size: null, effects: {}, tech_id: null },
-  { id: 3, name: 'troop_pod', slot_cost: 1, production_cost: 30, min_hull_size: null, effects: { troops: 1 }, tech_id: null },
-  { id: 4, name: 'colony_pod', slot_cost: 1, production_cost: 25, min_hull_size: null, effects: { transport_pop: 0.1 }, tech_id: null },
-  { id: 5, name: 'fire_power', slot_cost: 2, production_cost: 50, min_hull_size: null, effects: {}, tech_id: null },
+  {
+    id: 1,
+    name: 'weapon_laser',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { attack: 3 },
+    tech_id: null,
+  },
+  {
+    id: 2,
+    name: 'shield',
+    slot_cost: 1,
+    production_cost: 20,
+    min_hull_size: null,
+    effects: {},
+    tech_id: null,
+  },
+  {
+    id: 3,
+    name: 'troop_pod',
+    slot_cost: 1,
+    production_cost: 30,
+    min_hull_size: null,
+    effects: { troops: 1 },
+    tech_id: null,
+  },
+  {
+    id: 4,
+    name: 'colony_pod',
+    slot_cost: 1,
+    production_cost: 25,
+    min_hull_size: null,
+    effects: { transport_pop: 0.1 },
+    tech_id: null,
+  },
+  {
+    id: 5,
+    name: 'fire_power',
+    slot_cost: 2,
+    production_cost: 50,
+    min_hull_size: null,
+    effects: {},
+    tech_id: null,
+  },
 ];
 
 // ─── computeShipDps ───────────────────────────────────────────────────────
@@ -90,8 +129,8 @@ describe('computeFleetStrength', () => {
   });
 
   it('aggregates attack and hp across multiple ships', () => {
-    const s1 = makeShip({ });
-    const s2 = makeShip({ });
+    const s1 = makeShip({});
+    const s2 = makeShip({});
     const strength = computeFleetStrength([s1, s2], TEST_CONFIGS);
     expect(strength.totalHp).toBe(200);
     expect(strength.totalAttack).toBe(0);
@@ -296,21 +335,23 @@ describe('estimateRequiredTroops', () => {
   } as unknown as Player;
 
   it('calculates troops needed based on defender strength', () => {
-    const result = estimateRequiredTroops(10,
+    const result = estimateRequiredTroops(
+      10,
       { ...mockAttacker, troop_attack: 10 } as Player,
       { ...mockDefender, troop_attack: 2, troop_factor: 5 } as Player,
       { population: 10, defense: 5 },
-      1.0,
+      1.0
     );
     expect(result.troopsNeeded).toBeGreaterThan(0);
   });
 
   it('returns isRisky when victory but low survivors', () => {
-    const result = estimateRequiredTroops(55,
+    const result = estimateRequiredTroops(
+      55,
       { ...mockAttacker, troop_attack: 10 } as Player,
       { ...mockDefender, troop_attack: 2, troop_factor: 5 } as Player,
       { population: 10, defense: 0 },
-      1.0,
+      1.0
     );
     if (result.estimatedResult.viable && result.estimatedResult.attackerSurvivors < 50 * 0.3) {
       expect(result.isRisky).toBe(true);
@@ -318,24 +359,45 @@ describe('estimateRequiredTroops', () => {
   });
 
   it('caps troopsNeeded at least defenderTroops + 1', () => {
-    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, { population: 10, defense: 0 });
+    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, {
+      population: 10,
+      defense: 0,
+    });
     const defenderTroops = 10 * mockDefender.troop_factor * 1.0;
     expect(result.troopsNeeded).toBeGreaterThanOrEqual(defenderTroops + 1);
   });
 
   it('uses troopFactorMultiplier when provided', () => {
-    const r1 = estimateRequiredTroops(5, mockAttacker, mockDefender, { population: 10, defense: 0 }, 1.0);
-    const r2 = estimateRequiredTroops(5, mockAttacker, mockDefender, { population: 10, defense: 0 }, 2.0);
+    const r1 = estimateRequiredTroops(
+      5,
+      mockAttacker,
+      mockDefender,
+      { population: 10, defense: 0 },
+      1.0
+    );
+    const r2 = estimateRequiredTroops(
+      5,
+      mockAttacker,
+      mockDefender,
+      { population: 10, defense: 0 },
+      2.0
+    );
     expect(r2.troopsNeeded).toBeGreaterThanOrEqual(r1.troopsNeeded);
   });
 
   it('returns currentTroops equal to input', () => {
-    const result = estimateRequiredTroops(42, mockAttacker, mockDefender, { population: 10, defense: 0 });
+    const result = estimateRequiredTroops(42, mockAttacker, mockDefender, {
+      population: 10,
+      defense: 0,
+    });
     expect(result.currentTroops).toBe(42);
   });
 
   it('includes estimatedResult with full InvasionEstimate shape', () => {
-    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, { population: 10, defense: 0 });
+    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, {
+      population: 10,
+      defense: 0,
+    });
     expect(result.estimatedResult).toHaveProperty('viable');
     expect(result.estimatedResult).toHaveProperty('attackerWon');
     expect(result.estimatedResult).toHaveProperty('attackerSurvivors');
@@ -345,10 +407,11 @@ describe('estimateRequiredTroops', () => {
   });
 
   it('does not return troopsNeeded less than 1', () => {
-    const result = estimateRequiredTroops(1,
+    const result = estimateRequiredTroops(
+      1,
       { ...mockAttacker, troop_attack: 100 } as Player,
       { ...mockDefender, troop_attack: 0.1, troop_factor: 0.1 } as Player,
-      { population: 1, defense: 0 },
+      { population: 1, defense: 0 }
     );
     expect(result.troopsNeeded).toBeGreaterThanOrEqual(1);
   });
@@ -361,41 +424,51 @@ describe('computeDiplomaticState', () => {
     attackerId: number,
     defenderId: number,
     shipsDestroyed: { attacker: number; defender: number } = { attacker: 0, defender: 0 },
-    surrenderedShips: number = 0,
+    surrenderedShips: number = 0
   ): BattleResult {
     return {
       star_id: 1,
       starName: 'Test Star',
       attackerOwnerId: attackerId,
       defenderOwnerId: defenderId,
-      rounds: shipsDestroyed.attacker > 0 || shipsDestroyed.defender > 0 ? [
-        {
-          round: 1,
-          attackerDamageDealt: shipsDestroyed.attacker * 100,
-          defenderDamageDealt: shipsDestroyed.defender * 100,
-          attackerShipsDestroyed: Array(shipsDestroyed.attacker).fill(null).map((_, i) => ({
-            shipId: 100 + i,
-            shipName: `Destroyed${i}`,
-          })),
-          defenderShipsDestroyed: Array(shipsDestroyed.defender).fill(null).map((_, i) => ({
-            shipId: 200 + i,
-            shipName: `Destroyed${i}`,
-          })),
-        },
-      ] : [],
+      rounds:
+        shipsDestroyed.attacker > 0 || shipsDestroyed.defender > 0
+          ? [
+              {
+                round: 1,
+                attackerDamageDealt: shipsDestroyed.attacker * 100,
+                defenderDamageDealt: shipsDestroyed.defender * 100,
+                attackerShipsDestroyed: Array(shipsDestroyed.attacker)
+                  .fill(null)
+                  .map((_, i) => ({
+                    shipId: 100 + i,
+                    shipName: `Destroyed${i}`,
+                  })),
+                defenderShipsDestroyed: Array(shipsDestroyed.defender)
+                  .fill(null)
+                  .map((_, i) => ({
+                    shipId: 200 + i,
+                    shipName: `Destroyed${i}`,
+                  })),
+              },
+            ]
+          : [],
       attackerSurvivors: [],
       defenderSurvivors: [],
       attackerRetreated: false,
       defenderRetreated: false,
       winnerOwnerId: 0,
       interceptingPlayerId: null,
-      surrenderedShips: surrenderedShips > 0
-        ? Array(surrenderedShips).fill(null).map((_, i) => ({
-            shipId: 300 + i,
-            shipName: `Surrendered${i}`,
-            newOwnerId: attackerId,
-          }))
-        : undefined,
+      surrenderedShips:
+        surrenderedShips > 0
+          ? Array(surrenderedShips)
+              .fill(null)
+              .map((_, i) => ({
+                shipId: 300 + i,
+                shipName: `Surrendered${i}`,
+                newOwnerId: attackerId,
+              }))
+          : undefined,
     };
   }
 

@@ -18,9 +18,15 @@ const localStorageMock = (() => {
   let store: Record<string, string> = {};
   return {
     getItem: (k: string) => store[k] ?? null,
-    setItem: (k: string, v: string) => { store[k] = v; },
-    removeItem: (k: string) => { delete store[k]; },
-    clear: () => { store = {}; },
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+    clear: () => {
+      store = {};
+    },
   };
 })();
 vi.stubGlobal('localStorage', localStorageMock);
@@ -35,7 +41,17 @@ vi.mock('../../api/client.js', () => ({
   },
 }));
 
-import { gameStore, ownedPlanets, exploredPlanets, getPendingInput, queuePlanetUpdate, queueStarUpdate, queueShipUpdate, selectPlanet, getSelectedPlanetForStar } from '../gameStore.js';
+import {
+  gameStore,
+  ownedPlanets,
+  exploredPlanets,
+  getPendingInput,
+  queuePlanetUpdate,
+  queueStarUpdate,
+  queueShipUpdate,
+  selectPlanet,
+  getSelectedPlanetForStar,
+} from '../gameStore.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
 
@@ -49,7 +65,11 @@ const STATS = {
   bonus: { gdp: 0, industry: 0, research: 0, pop_growth: 0 },
 };
 
-function makePlanet(id: number, population: number, extra: Partial<PlanetWithStats> = {}): PlanetWithStats {
+function makePlanet(
+  id: number,
+  population: number,
+  extra: Partial<PlanetWithStats> = {}
+): PlanetWithStats {
   return {
     id,
     star_id: 1,
@@ -78,12 +98,29 @@ function makePlanet(id: number, population: number, extra: Partial<PlanetWithSta
 }
 
 const BASE_PLAYER = {
-  id: 1, name: 'P1', color: '#fff', species: 'Human', homeworld_name: 'Earth',
-  optimal_env: 'terran', gdp: 1, research: 1, research_per_capita: 1, research_chance: 0.1, industry_per_capita: 10,
-  pop_growth: 0.07, waste: 1, additional_pop_cost: 200, industry_cost: 10,
-  waste_cost: 0.5, defense_cost: 1000,
-  can_redirect_ships: 0, detection_range: 3, empire_focus: 'balanced',
-  ftl_speed: 0.01, ship_detection_range: 2, max_ship_range: 0.1,
+  id: 1,
+  name: 'P1',
+  color: '#fff',
+  species: 'Human',
+  homeworld_name: 'Earth',
+  optimal_env: 'terran',
+  gdp: 1,
+  research: 1,
+  research_per_capita: 1,
+  research_chance: 0.1,
+  industry_per_capita: 10,
+  pop_growth: 0.07,
+  waste: 1,
+  additional_pop_cost: 200,
+  industry_cost: 10,
+  waste_cost: 0.5,
+  defense_cost: 1000,
+  can_redirect_ships: 0,
+  detection_range: 3,
+  empire_focus: 'balanced',
+  ftl_speed: 0.01,
+  ship_detection_range: 2,
+  max_ship_range: 0.1,
   colonizable_env: ['desert', 'terran', 'gaia'],
   colony_multiplier: 100,
   terraform_level: 0,
@@ -93,7 +130,7 @@ const BASE_PLAYER = {
 
 function makeGameState(
   ownedMap: Record<string, PlanetWithStats>,
-  exploredMap: Record<string, PlanetWithStats> = {},
+  exploredMap: Record<string, PlanetWithStats> = {}
 ): GameStateResponse {
   return {
     message: 'ok',
@@ -101,8 +138,42 @@ function makeGameState(
     planets: { owned: ownedMap, explored: exploredMap },
     players: { player: { '1': BASE_PLAYER }, opponents: {} },
     ships: { own: [], detected: [], spotted: [] },
-    research: { points: 0, researchPerTurn: 0, allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' }, progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 }, researchedTechIds: [], visibleTechs: [], categoryTechs: {}, completedTechs: [] },
-    config: { species: ['Human'], speciesFtlSpeeds: {}, planetSpecials: [], starTypes: [], shipDesigns: [], shipBuildQueues: {}, hullSizes: [], shipComponents: [], allShipComponents: [], planetEnvironments: [], planetSizes: [], techBonuses: {}, fleets: [], galaxyScale: 100 },
+    research: {
+      points: 0,
+      researchPerTurn: 0,
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      researchedTechIds: [],
+      visibleTechs: [],
+      categoryTechs: {},
+      completedTechs: [],
+    },
+    config: {
+      species: ['Human'],
+      speciesFtlSpeeds: {},
+      planetSpecials: [],
+      starTypes: [],
+      shipDesigns: [],
+      shipBuildQueues: {},
+      hullSizes: [],
+      shipComponents: [],
+      allShipComponents: [],
+      planetEnvironments: [],
+      planetSizes: [],
+      techBonuses: {},
+      fleets: [],
+      galaxyScale: 100,
+    },
     turn: 0,
     battles: [],
   };
@@ -117,7 +188,7 @@ describe('ownedPlanets derived store', () => {
 
   it('reflects game state after load()', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeGameState({ '1': makePlanet(1, 5) }),
+      makeGameState({ '1': makePlanet(1, 5) })
     );
     await gameStore.load(1);
     expect(get(ownedPlanets)).toHaveLength(1);
@@ -127,14 +198,14 @@ describe('ownedPlanets derived store', () => {
   it('updates with fresh planet data after endTurn() (regression)', async () => {
     // Load initial state
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeGameState({ '1': makePlanet(1, 5, { industryResources: 80, ecoResources: 20 }) }),
+      makeGameState({ '1': makePlanet(1, 5, { industryResources: 80, ecoResources: 20 }) })
     );
     await gameStore.load(1);
     expect(get(ownedPlanets)[0].population).toBe(5);
 
     // End turn: server returns updated population and slider values
     vi.mocked(api.nextTurn).mockResolvedValueOnce(
-      makeGameState({ '1': makePlanet(1, 6, { industryResources: 60, ecoResources: 40 }) }),
+      makeGameState({ '1': makePlanet(1, 6, { industryResources: 60, ecoResources: 40 }) })
     );
     await gameStore.endTurn(1);
 
@@ -147,19 +218,19 @@ describe('ownedPlanets derived store', () => {
 
   it('reflects updates to multiple owned planets after endTurn()', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeGameState({ '1': makePlanet(1, 5), '2': makePlanet(2, 3) }),
+      makeGameState({ '1': makePlanet(1, 5), '2': makePlanet(2, 3) })
     );
     await gameStore.load(1);
     expect(get(ownedPlanets)).toHaveLength(2);
 
     vi.mocked(api.nextTurn).mockResolvedValueOnce(
-      makeGameState({ '1': makePlanet(1, 6), '2': makePlanet(2, 4) }),
+      makeGameState({ '1': makePlanet(1, 6), '2': makePlanet(2, 4) })
     );
     await gameStore.endTurn(1);
 
     const planets = get(ownedPlanets);
-    expect(planets.find(p => p.id === 1)!.population).toBe(6);
-    expect(planets.find(p => p.id === 2)!.population).toBe(4);
+    expect(planets.find((p) => p.id === 1)!.population).toBe(6);
+    expect(planets.find((p) => p.id === 2)!.population).toBe(4);
   });
 });
 
@@ -168,13 +239,13 @@ describe('exploredPlanets derived store', () => {
     const explored = makePlanet(10, 0, { owner_id: null });
 
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeGameState({}, { '10': { ...explored, pollution: 0 } }),
+      makeGameState({}, { '10': { ...explored, pollution: 0 } })
     );
     await gameStore.load(1);
     expect(get(exploredPlanets)[0].pollution).toBe(0);
 
     vi.mocked(api.nextTurn).mockResolvedValueOnce(
-      makeGameState({}, { '10': { ...explored, pollution: 5 } }),
+      makeGameState({}, { '10': { ...explored, pollution: 5 } })
     );
     await gameStore.endTurn(1);
     expect(get(exploredPlanets)[0].pollution).toBe(5);
@@ -188,9 +259,12 @@ describe('pending ship input normalization', () => {
   });
 
   it('preserves boolean ship updates from localStorage when ending turn', async () => {
-    localStorage.setItem('mooo_pending_input', JSON.stringify({
-      ships: { '42': { is_retreating: true } },
-    }));
+    localStorage.setItem(
+      'mooo_pending_input',
+      JSON.stringify({
+        ships: { '42': { is_retreating: true } },
+      })
+    );
     vi.mocked(api.nextTurn).mockResolvedValueOnce(makeGameState({}));
 
     await gameStore.endTurn(1);
@@ -208,18 +282,21 @@ describe('getPendingInput', () => {
   });
 
   it('returns planet slider values from localStorage', () => {
-    localStorage.setItem('mooo_pending_input', JSON.stringify({
-      planets: {
-        '1': {
-          shipResources: 50,
-          defenseResources: 20,
-          industryResources: 10,
-          ecoResources: 10,
-          researchResources: 10,
-          focus: 'shipResources',
+    localStorage.setItem(
+      'mooo_pending_input',
+      JSON.stringify({
+        planets: {
+          '1': {
+            shipResources: 50,
+            defenseResources: 20,
+            industryResources: 10,
+            ecoResources: 10,
+            researchResources: 10,
+            focus: 'shipResources',
+          },
         },
-      },
-    }));
+      })
+    );
 
     const pending = getPendingInput();
     expect(pending.planets).toBeDefined();
@@ -234,12 +311,15 @@ describe('getPendingInput', () => {
   });
 
   it('returns multiple planet updates from localStorage', () => {
-    localStorage.setItem('mooo_pending_input', JSON.stringify({
-      planets: {
-        '1': { shipResources: 50, focus: 'shipResources' },
-        '2': { industryResources: 80, focus: 'industryResources' },
-      },
-    }));
+    localStorage.setItem(
+      'mooo_pending_input',
+      JSON.stringify({
+        planets: {
+          '1': { shipResources: 50, focus: 'shipResources' },
+          '2': { industryResources: 80, focus: 'industryResources' },
+        },
+      })
+    );
 
     const pending = getPendingInput();
     expect(pending.planets?.['1']).toEqual({ shipResources: 50, focus: 'shipResources' });
@@ -371,7 +451,11 @@ describe('battle read state preservation', () => {
     };
   }
 
-  function makeState(battles: typeof makeBattle extends (...args: never[]) => infer R ? (R & { read?: boolean })[] : never) {
+  function makeState(
+    battles: typeof makeBattle extends (...args: never[]) => infer R
+      ? (R & { read?: boolean })[]
+      : never
+  ) {
     const base = makeGameState({});
     return { ...base, battles: battles as any };
   }
@@ -379,7 +463,7 @@ describe('battle read state preservation', () => {
   it('preserves read state on existing battles after load()', async () => {
     // Load initial state with battles
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeState([makeBattle(1), makeBattle(2)]),
+      makeState([makeBattle(1), makeBattle(2)])
     );
     await gameStore.load(1);
     expect(get(gameStore)?.battles).toHaveLength(2);
@@ -392,7 +476,7 @@ describe('battle read state preservation', () => {
 
     // Reload — should preserve read state
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeState([makeBattle(1), makeBattle(2)]),
+      makeState([makeBattle(1), makeBattle(2)])
     );
     await gameStore.load(1);
 
@@ -403,7 +487,7 @@ describe('battle read state preservation', () => {
 
   it('drops read state for battles removed from DB after load()', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeState([makeBattle(1), makeBattle(2)]),
+      makeState([makeBattle(1), makeBattle(2)])
     );
     await gameStore.load(1);
 
@@ -411,9 +495,7 @@ describe('battle read state preservation', () => {
     gameStore.markBattleRead(2);
 
     // Reload — battle 2 removed (cleared by user)
-    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeState([makeBattle(1)]),
-    );
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(makeState([makeBattle(1)]));
     await gameStore.load(1);
 
     const after = get(gameStore)?.battles;
@@ -423,17 +505,13 @@ describe('battle read state preservation', () => {
   });
 
   it('new battles from endTurn are unread (server deletes all old battles)', async () => {
-    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeState([makeBattle(1)]),
-    );
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(makeState([makeBattle(1)]));
     await gameStore.load(1);
 
     gameStore.markBattleRead(1);
 
     // endTurn — battle 1 is gone (server clears all), battle 3 is new
-    vi.mocked(api.nextTurn).mockResolvedValueOnce(
-      makeState([makeBattle(3, 'Beta')]),
-    );
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(makeState([makeBattle(3, 'Beta')]));
     await gameStore.endTurn(1);
 
     const after = get(gameStore)?.battles;
@@ -444,7 +522,7 @@ describe('battle read state preservation', () => {
 
   it('marks all battles as read and preserves across load()', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeState([makeBattle(1), makeBattle(2), makeBattle(3)]),
+      makeState([makeBattle(1), makeBattle(2), makeBattle(3)])
     );
     await gameStore.load(1);
 
@@ -452,7 +530,7 @@ describe('battle read state preservation', () => {
     expect(get(gameStore)?.battles?.every((b) => b.read === true)).toBe(true);
 
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
-      makeState([makeBattle(1), makeBattle(2), makeBattle(3)]),
+      makeState([makeBattle(1), makeBattle(2), makeBattle(3)])
     );
     await gameStore.load(1);
 
@@ -464,7 +542,7 @@ describe('battle read state preservation', () => {
       makeState([
         { ...makeBattle(1), observed: true, partialObservation: true },
         { ...makeBattle(2), observed: true, partialObservation: false },
-      ]),
+      ])
     );
     await gameStore.load(1);
 
@@ -483,7 +561,7 @@ describe('battle read state preservation', () => {
       makeState([
         { ...makeBattle(1), observed: true, partialObservation: true },
         { ...makeBattle(2), observed: true, partialObservation: false },
-      ]),
+      ])
     );
     await gameStore.load(1);
 
@@ -495,6 +573,4 @@ describe('battle read state preservation', () => {
     expect(after?.[1].partialObservation).toBe(false);
     expect(after?.[1].read).toBe(false);
   });
-
-
 });

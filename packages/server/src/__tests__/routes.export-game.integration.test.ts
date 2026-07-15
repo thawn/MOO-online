@@ -14,11 +14,11 @@ import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -235,12 +235,15 @@ describe('POST /api/import_game', () => {
 
     const snapshot = exportRes.json();
     const modified: Record<string, unknown> = { ...snapshot };
-    modified.player_research_allocation = (snapshot.player_research_allocation as any[]).map((r: any) => ({
-      ...r,
-      ground_pct: Number(r.ground_pct ?? 0),
-      ground_progress: Number(r.ground_progress ?? 0),
-      current_ground_tech_id: r.current_ground_tech_id !== undefined ? Number(r.current_ground_tech_id) : null,
-    }));
+    modified.player_research_allocation = (snapshot.player_research_allocation as any[]).map(
+      (r: any) => ({
+        ...r,
+        ground_pct: Number(r.ground_pct ?? 0),
+        ground_progress: Number(r.ground_progress ?? 0),
+        current_ground_tech_id:
+          r.current_ground_tech_id !== undefined ? Number(r.current_ground_tech_id) : null,
+      })
+    );
 
     const importRes = await app.inject({
       method: 'POST',

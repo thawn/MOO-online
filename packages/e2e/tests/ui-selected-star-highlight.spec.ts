@@ -23,7 +23,9 @@ test.describe('Selected star highlight', () => {
   });
 
   test('selecting a star shows a highlight ring on the map', async ({ page }) => {
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await page.waitForTimeout(300);
 
@@ -37,22 +39,32 @@ test.describe('Selected star highlight', () => {
   });
 
   test('selecting different star moves the highlight ring', async ({ page }) => {
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
     // Select first star
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await page.waitForTimeout(300);
 
     // First star should be highlighted
-    await expect(page.locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"].selected`)).toBeVisible();
-    await expect(page.locator(`g.star-group[data-star-id="${STAR_WITHIN_RANGE}"].selected`)).toHaveCount(0);
+    await expect(
+      page.locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"].selected`)
+    ).toBeVisible();
+    await expect(
+      page.locator(`g.star-group[data-star-id="${STAR_WITHIN_RANGE}"].selected`)
+    ).toHaveCount(0);
 
     // Select second star
     await page.evaluate((id) => (window as any).__selectStar(id), STAR_WITHIN_RANGE);
     await page.waitForTimeout(300);
 
     // Highlight should move to second star
-    await expect(page.locator(`g.star-group[data-star-id="${STAR_WITHIN_RANGE}"].selected`)).toBeVisible();
-    await expect(page.locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"].selected`)).toHaveCount(0);
+    await expect(
+      page.locator(`g.star-group[data-star-id="${STAR_WITHIN_RANGE}"].selected`)
+    ).toBeVisible();
+    await expect(
+      page.locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"].selected`)
+    ).toHaveCount(0);
   });
 });

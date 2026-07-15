@@ -17,12 +17,40 @@ const hullConfigs: ShipHullSize[] = [
 ];
 
 const componentConfigs: ShipComponent[] = [
-  { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 100, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
-  { id: 2, name: 'weapon_laser', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 }, tech_id: null },
-  { id: 3, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 }, tech_id: null },
+  {
+    id: 1,
+    name: 'ftl_drive',
+    slot_cost: 2,
+    production_cost: 100,
+    min_hull_size: 'small',
+    effects: { ftl: true },
+    tech_id: null,
+  },
+  {
+    id: 2,
+    name: 'weapon_laser',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { attack: 2 },
+    tech_id: null,
+  },
+  {
+    id: 3,
+    name: 'armor_plating',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { hp_bonus: 20 },
+    tech_id: null,
+  },
 ];
 
-function makeDesign(hull: string, components: string[], overrides?: Partial<ShipDesign>): ShipDesign {
+function makeDesign(
+  hull: string,
+  components: string[],
+  overrides?: Partial<ShipDesign>
+): ShipDesign {
   return {
     id: 1,
     name: 'Test',
@@ -33,12 +61,7 @@ function makeDesign(hull: string, components: string[], overrides?: Partial<Ship
   };
 }
 
-function makeShip(
-  hp: number,
-  maxHp: number,
-  design: ShipDesign,
-  overrides?: Partial<Ship>,
-): Ship {
+function makeShip(hp: number, maxHp: number, design: ShipDesign, overrides?: Partial<Ship>): Ship {
   return {
     id: 1,
     name: design.name,
@@ -67,23 +90,31 @@ function makeShip(
 describe('computeShipRepairCost', () => {
   it('returns 0 when ship is at full HP', () => {
     const cost = computeShipRepairCost(
-      20, 20, 'small', ['ftl_drive'], hullConfigs, componentConfigs,
+      20,
+      20,
+      'small',
+      ['ftl_drive'],
+      hullConfigs,
+      componentConfigs
     );
     expect(cost).toBe(0);
   });
 
   it('returns 0 when HP exceeds max (edge case)', () => {
     const cost = computeShipRepairCost(
-      25, 20, 'small', ['ftl_drive'], hullConfigs, componentConfigs,
+      25,
+      20,
+      'small',
+      ['ftl_drive'],
+      hullConfigs,
+      componentConfigs
     );
     expect(cost).toBe(0);
   });
 
   it('computes correct cost for half damage — tiny hull', () => {
     // tiny hull: cost=50, hp=10, damage=5 → cost = 0.5 * (5/10) * 50 = 12.5
-    const cost = computeShipRepairCost(
-      5, 10, 'tiny', [], hullConfigs, componentConfigs,
-    );
+    const cost = computeShipRepairCost(5, 10, 'tiny', [], hullConfigs, componentConfigs);
     expect(cost).toBe(12.5);
   });
 
@@ -91,7 +122,12 @@ describe('computeShipRepairCost', () => {
     // cost = 100 + 100 = 200, hp = 20, damage = 4
     // repair = 0.5 * (4/20) * 200 = 0.5 * 0.2 * 200 = 20
     const cost = computeShipRepairCost(
-      16, 20, 'small', ['ftl_drive'], hullConfigs, componentConfigs,
+      16,
+      20,
+      'small',
+      ['ftl_drive'],
+      hullConfigs,
+      componentConfigs
     );
     expect(cost).toBe(20);
   });
@@ -100,7 +136,12 @@ describe('computeShipRepairCost', () => {
     // cost = 200 + 100 + 40 = 340, hp = 40, damage = 40 (fully destroyed)
     // repair = 0.5 * (40/40) * 340 = 170
     const cost = computeShipRepairCost(
-      0, 40, 'medium', ['ftl_drive', 'weapon_laser'], hullConfigs, componentConfigs,
+      0,
+      40,
+      'medium',
+      ['ftl_drive', 'weapon_laser'],
+      hullConfigs,
+      componentConfigs
     );
     expect(cost).toBe(170);
   });
@@ -112,7 +153,10 @@ describe('applyShipRepairs', () => {
   it('returns all ships unrepaired when budget is 0', () => {
     const scout = makeShip(10, 20, makeDesign('small', ['ftl_drive']));
     const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
-      [scout], 0, hullConfigs, componentConfigs,
+      [scout],
+      0,
+      hullConfigs,
+      componentConfigs
     );
     expect(repaired).toHaveLength(0);
     expect(unrepaired).toHaveLength(1);
@@ -123,7 +167,10 @@ describe('applyShipRepairs', () => {
     // tiny hull, hp=5/10, repair cost = 12.5
     const ship = makeShip(5, 10, makeDesign('tiny', []));
     const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
-      [ship], 50, hullConfigs, componentConfigs,
+      [ship],
+      50,
+      hullConfigs,
+      componentConfigs
     );
     expect(repaired).toHaveLength(1);
     expect(repaired[0].hp).toBe(10);
@@ -136,9 +183,7 @@ describe('applyShipRepairs', () => {
     // tiny hull, hp=5/10, full repair cost = 12.5, budget = 6.25 (half)
     // healRatio = 6.25 / 12.5 = 0.5, healPoints = floor(0.5 * 5) = 2
     const ship = makeShip(5, 10, makeDesign('tiny', []));
-    const { repaired, pointsUsed } = applyShipRepairs(
-      [ship], 6.25, hullConfigs, componentConfigs,
-    );
+    const { repaired, pointsUsed } = applyShipRepairs([ship], 6.25, hullConfigs, componentConfigs);
     expect(repaired).toHaveLength(1);
     expect(repaired[0].hp).toBe(7); // 5 + 2
     expect(pointsUsed).toBeCloseTo(6.25);
@@ -154,9 +199,7 @@ describe('applyShipRepairs', () => {
     // Full repair cost for A: 0.5 * (18/20) * 200 = 0.5 * 0.9 * 200 = 90
     // Full repair cost for B: 0.5 * (5/20) * 200 = 0.5 * 0.25 * 200 = 25
     // Budget = 95 → repairs A fully (90), then B with remaining 5 → partial
-    const { repaired } = applyShipRepairs(
-      [shipA, shipB], 95, hullConfigs, componentConfigs,
-    );
+    const { repaired } = applyShipRepairs([shipA, shipB], 95, hullConfigs, componentConfigs);
     expect(repaired).toHaveLength(2);
     expect(repaired[0].id).toBe(1);
     expect(repaired[0].hp).toBe(20);
@@ -169,7 +212,10 @@ describe('applyShipRepairs', () => {
     const ship = makeShip(5, 10, makeDesign('tiny', []));
     delete (ship as any).design;
     const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
-      [ship], 50, hullConfigs, componentConfigs,
+      [ship],
+      50,
+      hullConfigs,
+      componentConfigs
     );
     expect(repaired).toHaveLength(0);
     expect(unrepaired).toHaveLength(0);
@@ -179,9 +225,7 @@ describe('applyShipRepairs', () => {
   it('handles fully destroyed ship', () => {
     const ship = makeShip(0, 20, makeDesign('small', ['ftl_drive']));
     // repair cost = 0.5 * (20/20) * 200 = 100
-    const { repaired, pointsUsed } = applyShipRepairs(
-      [ship], 200, hullConfigs, componentConfigs,
-    );
+    const { repaired, pointsUsed } = applyShipRepairs([ship], 200, hullConfigs, componentConfigs);
     expect(repaired).toHaveLength(1);
     expect(repaired[0].hp).toBe(20);
     expect(pointsUsed).toBeCloseTo(100);
@@ -189,7 +233,10 @@ describe('applyShipRepairs', () => {
 
   it('handles empty ship list', () => {
     const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
-      [], 50, hullConfigs, componentConfigs,
+      [],
+      50,
+      hullConfigs,
+      componentConfigs
     );
     expect(repaired).toHaveLength(0);
     expect(unrepaired).toHaveLength(0);
@@ -204,7 +251,10 @@ describe('applyShipRepairs', () => {
     const ship1 = makeShip(5, 10, design1, { id: 1 });
     const ship2 = makeShip(0, 10, design2, { id: 2 });
     const { repaired, pointsUsed } = applyShipRepairs(
-      [ship1, ship2], 37.5, hullConfigs, componentConfigs,
+      [ship1, ship2],
+      37.5,
+      hullConfigs,
+      componentConfigs
     );
     expect(repaired).toHaveLength(2);
     expect(pointsUsed).toBeCloseTo(37.5);
@@ -214,9 +264,7 @@ describe('applyShipRepairs', () => {
     const ship = makeShip(5, 10, makeDesign('tiny', []));
     // full repair cost = 12.5, damageHP = 5
     // budget = 0.01, healRatio = 0.01/12.5 = 0.0008, healPoints = floor(0.004) = 0
-    const { repaired, unrepaired } = applyShipRepairs(
-      [ship], 0.01, hullConfigs, componentConfigs,
-    );
+    const { repaired, unrepaired } = applyShipRepairs([ship], 0.01, hullConfigs, componentConfigs);
     expect(repaired).toHaveLength(0);
     expect(unrepaired).toHaveLength(1);
   });

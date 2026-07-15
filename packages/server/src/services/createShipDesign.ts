@@ -9,7 +9,7 @@ export async function createShipDesign(
   playerId: number,
   name: string,
   hullSize: string,
-  components: string[],
+  components: string[]
 ): Promise<ServiceResult<{ design: ShipDesign }>> {
   if (!name || name.trim() === '') return fail(400, 'Design name is required');
   if (!hullSize) return fail(400, 'hull_size is required');
@@ -20,8 +20,7 @@ export async function createShipDesign(
     GameConfigRepo.getShipComponents(),
   ]);
   const validation = validateShipDesign(hullSize, components, hullConfigs, componentConfigs);
-  if (!validation.valid)
-    return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
+  if (!validation.valid) return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
 
   const design = await ShipDesignsRepo.create(name.trim(), hullSize, components, playerId);
   return ok({ design });

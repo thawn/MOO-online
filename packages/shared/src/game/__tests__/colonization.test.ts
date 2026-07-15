@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { parseColonizableEnv, isEnvironmentColonizable, getEnvironmentTier } from '../colonization.js';
+import {
+  parseColonizableEnv,
+  isEnvironmentColonizable,
+  getEnvironmentTier,
+} from '../colonization.js';
 import { player } from './fixtures.js';
 
 describe('parseColonizableEnv', () => {
@@ -75,5 +79,3 @@ describe('getEnvironmentTier', () => {
     expect(getEnvironmentTier('radiated', ['radiated'])).toBe('safe');
   });
 });
-
-

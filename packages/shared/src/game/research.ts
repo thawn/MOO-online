@@ -23,7 +23,7 @@ export function isLevelAvailable(category: TechCategory, level: number, maxLevel
  */
 export function computeVisibleTechIds(
   allTechs: Tech[],
-  maxLevels: PlayerMaxTechLevels,
+  maxLevels: PlayerMaxTechLevels
 ): Set<number> {
   const visible = new Set<number>();
 
@@ -46,7 +46,7 @@ export function computeVisibleTechIds(
 export function getCategoryLevelCost(
   allTechs: Tech[],
   category: TechCategory,
-  level: number,
+  level: number
 ): number {
   const techsAtLevel = allTechs.filter((t) => t.category === category && t.level === level);
   if (techsAtLevel.length === 0) return 0;
@@ -56,10 +56,7 @@ export function getCategoryLevelCost(
 /**
  * Get the max level available for a category.
  */
-export function getMaxLevelForCategory(
-  allTechs: Tech[],
-  category: TechCategory,
-): number {
+export function getMaxLevelForCategory(allTechs: Tech[], category: TechCategory): number {
   const levels = allTechs.filter((t) => t.category === category).map((t) => t.level);
   return levels.length > 0 ? Math.max(...levels) : 0;
 }
@@ -69,9 +66,7 @@ export function getMaxLevelForCategory(
  * Returns a map of column -> multiplicative factor (product of all applicable techs).
  * Only includes columns where factor != 1.0.
  */
-export function computeTechBonuses(
-  researchedTechs: Tech[],
-): Record<string, number> {
+export function computeTechBonuses(researchedTechs: Tech[]): Record<string, number> {
   const columnFactors: Record<string, number[]> = {};
 
   for (const tech of researchedTechs) {
@@ -98,7 +93,10 @@ export function computeTechBonuses(
  * Apply tech bonuses to a player object, returning effective values.
  * Only modifies columns present in the bonus map.
  */
-export function applyTechBonuses(player: Player, bonuses: Record<string, number>): Record<string, number> {
+export function applyTechBonuses(
+  player: Player,
+  bonuses: Record<string, number>
+): Record<string, number> {
   const effective: Record<string, number> = {};
   for (const [col, bonus] of Object.entries(bonuses)) {
     const base = (player as unknown as Record<string, number>)[col];

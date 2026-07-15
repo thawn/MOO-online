@@ -21,11 +21,15 @@
  * and progress keeps its overflow.
  */
 
-import { ENVIRONMENTS, TERRAFORM_LEVEL_WORST_ENV, TERRAFORM_POP_THRESHOLD, type Environment } from '../config/generatedConstants.js';
+import {
+  ENVIRONMENTS,
+  TERRAFORM_LEVEL_WORST_ENV,
+  TERRAFORM_POP_THRESHOLD,
+  type Environment,
+} from '../config/generatedConstants.js';
 /** Ordered worst -> best. Derived from planet_environments.terraform_order */
 export type { Environment } from '../config/generatedConstants.js';
 export { ENVIRONMENTS, TERRAFORM_POP_THRESHOLD };
-
 
 /** Returns the index of the environment in ENVIRONMENTS. */
 export function getEnvIndex(env: string): number {
@@ -99,7 +103,7 @@ export function estimateTerraformingTurns(
   populationFactors: Record<string, number>,
   sizePopulation: number,
   terraformLevel: number,
-  maxTurns = 100,
+  maxTurns = 100
 ): number {
   if (terraformLevel <= 0 || planet.environment === 'gaia') return 0;
   if (!canTerraform(planet.environment, terraformLevel)) return 0;
@@ -137,7 +141,7 @@ export function applyTerraforming(
   currentProgress: number,
   currentCount: number,
   surplusEco: number,
-  terraformLevel = 0,
+  terraformLevel = 0
 ): {
   environment: string;
   terraformProgress: number;

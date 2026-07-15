@@ -20,7 +20,9 @@ export async function buildTradeGoodsRoute(app: FastifyInstance) {
     const planetsAtStar = await PlanetsRepo.getByStarId(star_id);
     const ownedPlanet = planetsAtStar.find((p) => p.owner_id === currentPlayer);
     if (!ownedPlanet) {
-      return reply.status(403).send({ message: `No owned planet at star ${star_id} for player ${currentPlayer}` });
+      return reply
+        .status(403)
+        .send({ message: `No owned planet at star ${star_id} for player ${currentPlayer}` });
     }
 
     // Check if this star already has trade goods

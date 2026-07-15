@@ -1,6 +1,23 @@
 import { describe, it, expect } from 'vitest';
-import { designHasColonyBase, designHasFTL, designColonyPodPop, designColonyBasePop, designColonyShipPopDeduction, designTroopShipTroopDeduction, computeShipHP, computeShipAttack, hullRank, hullAtLeast, validateShipDesign } from '../shipComponents.js';
-import type { ShipDesign, ShipComponent, ComponentEffects, ShipHullSize } from '../../types/ship.js';
+import {
+  designHasColonyBase,
+  designHasFTL,
+  designColonyPodPop,
+  designColonyBasePop,
+  designColonyShipPopDeduction,
+  designTroopShipTroopDeduction,
+  computeShipHP,
+  computeShipAttack,
+  hullRank,
+  hullAtLeast,
+  validateShipDesign,
+} from '../shipComponents.js';
+import type {
+  ShipDesign,
+  ShipComponent,
+  ComponentEffects,
+  ShipHullSize,
+} from '../../types/ship.js';
 
 function makeDesign(components: string[]): ShipDesign {
   return {
@@ -13,12 +30,60 @@ function makeDesign(components: string[]): ShipDesign {
 }
 
 const componentConfigs: ShipComponent[] = [
-  { id: 1, name: 'colony_pod', slot_cost: 2, production_cost: 30, min_hull_size: 'tiny', effects: { transport_pop: 0.1 } as ComponentEffects, tech_id: null },
-  { id: 2, name: 'colony_base', slot_cost: 4, production_cost: 150, min_hull_size: 'small', effects: { colonize: true, pop: 0.1, factories: 0.2 } as ComponentEffects, tech_id: null },
-  { id: 3, name: 'troop_pod', slot_cost: 2, production_cost: 40, min_hull_size: 'tiny', effects: { troops: 1 } as ComponentEffects, tech_id: null },
-  { id: 4, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true } as ComponentEffects, tech_id: null },
-  { id: 5, name: 'armor', slot_cost: 1, production_cost: 20, min_hull_size: 'small', effects: { hp_bonus: 10 } as ComponentEffects, tech_id: null },
-  { id: 6, name: 'weapon_laser', slot_cost: 1, production_cost: 25, min_hull_size: 'tiny', effects: { attack: 5 } as ComponentEffects, tech_id: null },
+  {
+    id: 1,
+    name: 'colony_pod',
+    slot_cost: 2,
+    production_cost: 30,
+    min_hull_size: 'tiny',
+    effects: { transport_pop: 0.1 } as ComponentEffects,
+    tech_id: null,
+  },
+  {
+    id: 2,
+    name: 'colony_base',
+    slot_cost: 4,
+    production_cost: 150,
+    min_hull_size: 'small',
+    effects: { colonize: true, pop: 0.1, factories: 0.2 } as ComponentEffects,
+    tech_id: null,
+  },
+  {
+    id: 3,
+    name: 'troop_pod',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: 'tiny',
+    effects: { troops: 1 } as ComponentEffects,
+    tech_id: null,
+  },
+  {
+    id: 4,
+    name: 'ftl_drive',
+    slot_cost: 2,
+    production_cost: 50,
+    min_hull_size: 'small',
+    effects: { ftl: true } as ComponentEffects,
+    tech_id: null,
+  },
+  {
+    id: 5,
+    name: 'armor',
+    slot_cost: 1,
+    production_cost: 20,
+    min_hull_size: 'small',
+    effects: { hp_bonus: 10 } as ComponentEffects,
+    tech_id: null,
+  },
+  {
+    id: 6,
+    name: 'weapon_laser',
+    slot_cost: 1,
+    production_cost: 25,
+    min_hull_size: 'tiny',
+    effects: { attack: 5 } as ComponentEffects,
+    tech_id: null,
+  },
 ];
 
 const hullConfigs: ShipHullSize[] = [
@@ -51,17 +116,23 @@ describe('designColonyPodPop', () => {
   });
 
   it('returns 0.2 for two pods at multiplier 1', () => {
-    expect(designColonyPodPop(makeDesign(['colony_pod', 'colony_pod']), componentConfigs, 1)).toBe(0.2);
+    expect(designColonyPodPop(makeDesign(['colony_pod', 'colony_pod']), componentConfigs, 1)).toBe(
+      0.2
+    );
   });
 
   for (const mult of [1, 2, 4, 8, 16]) {
     it(`applies multiplier ${mult}x correctly`, () => {
-      expect(designColonyPodPop(makeDesign(['colony_pod']), componentConfigs, mult)).toBe(0.1 * mult);
+      expect(designColonyPodPop(makeDesign(['colony_pod']), componentConfigs, mult)).toBe(
+        0.1 * mult
+      );
     });
   }
 
   it('combines pods and multiplier', () => {
-    expect(designColonyPodPop(makeDesign(['colony_pod', 'colony_pod']), componentConfigs, 8)).toBe(0.2 * 8);
+    expect(designColonyPodPop(makeDesign(['colony_pod', 'colony_pod']), componentConfigs, 8)).toBe(
+      0.2 * 8
+    );
   });
 });
 
@@ -81,7 +152,9 @@ describe('designColonyBasePop', () => {
 
 describe('designColonyShipPopDeduction', () => {
   it('returns 0 for non-colony design', () => {
-    expect(designColonyShipPopDeduction(makeDesign(['ftl_drive', 'weapon_laser']), componentConfigs, 1)).toBe(0);
+    expect(
+      designColonyShipPopDeduction(makeDesign(['ftl_drive', 'weapon_laser']), componentConfigs, 1)
+    ).toBe(0);
   });
 
   it('returns 0.1 for single colony_pod', () => {
@@ -89,27 +162,31 @@ describe('designColonyShipPopDeduction', () => {
   });
 
   it('returns 0.1 for single colony_base', () => {
-    expect(designColonyShipPopDeduction(makeDesign(['colony_base']), componentConfigs, 1)).toBe(0.1);
+    expect(designColonyShipPopDeduction(makeDesign(['colony_base']), componentConfigs, 1)).toBe(
+      0.1
+    );
   });
 
   it('returns sum of pods and base', () => {
-    expect(designColonyShipPopDeduction(makeDesign(['colony_pod', 'colony_base']), componentConfigs, 1)).toBe(0.2);
+    expect(
+      designColonyShipPopDeduction(makeDesign(['colony_pod', 'colony_base']), componentConfigs, 1)
+    ).toBe(0.2);
   });
 
   it('applies multiplier to combined deduction', () => {
-    expect(designColonyShipPopDeduction(
-      makeDesign(['colony_pod', 'colony_base']),
-      componentConfigs,
-      4,
-    )).toBeCloseTo(0.8); // (0.1 + 0.1) * 4
+    expect(
+      designColonyShipPopDeduction(makeDesign(['colony_pod', 'colony_base']), componentConfigs, 4)
+    ).toBeCloseTo(0.8); // (0.1 + 0.1) * 4
   });
 
   it('handles multiple pods with high multiplier', () => {
-    expect(designColonyShipPopDeduction(
-      makeDesign(['colony_pod', 'colony_pod', 'colony_pod']),
-      componentConfigs,
-      16,
-    )).toBeCloseTo(4.8); // 0.3 * 16
+    expect(
+      designColonyShipPopDeduction(
+        makeDesign(['colony_pod', 'colony_pod', 'colony_pod']),
+        componentConfigs,
+        16
+      )
+    ).toBeCloseTo(4.8); // 0.3 * 16
   });
 });
 
@@ -199,7 +276,12 @@ describe('validateShipDesign', () => {
   });
 
   it('rejects component exceeding slot capacity', () => {
-    const result = validateShipDesign('tiny', ['ftl_drive', 'colony_base'], hullConfigs, componentConfigs);
+    const result = validateShipDesign(
+      'tiny',
+      ['ftl_drive', 'colony_base'],
+      hullConfigs,
+      componentConfigs
+    );
     expect(result.valid).toBe(false);
   });
 
@@ -211,7 +293,9 @@ describe('validateShipDesign', () => {
 
 describe('designTroopShipTroopDeduction', () => {
   it('returns 0 for non-troop design', () => {
-    expect(designTroopShipTroopDeduction(makeDesign(['ftl_drive', 'weapon_laser']), componentConfigs)).toBe(0);
+    expect(
+      designTroopShipTroopDeduction(makeDesign(['ftl_drive', 'weapon_laser']), componentConfigs)
+    ).toBe(0);
   });
 
   it('returns 1 for single troop_pod', () => {
@@ -219,14 +303,20 @@ describe('designTroopShipTroopDeduction', () => {
   });
 
   it('returns 2 for two troop_pods', () => {
-    expect(designTroopShipTroopDeduction(makeDesign(['troop_pod', 'troop_pod']), componentConfigs)).toBe(2);
+    expect(
+      designTroopShipTroopDeduction(makeDesign(['troop_pod', 'troop_pod']), componentConfigs)
+    ).toBe(2);
   });
 
   it('returns 0 for design with ftl_drive and troop_pod', () => {
-    expect(designTroopShipTroopDeduction(makeDesign(['ftl_drive', 'troop_pod']), componentConfigs)).toBe(1);
+    expect(
+      designTroopShipTroopDeduction(makeDesign(['ftl_drive', 'troop_pod']), componentConfigs)
+    ).toBe(1);
   });
 
   it('ignores colony_pod and weapon components', () => {
-    expect(designTroopShipTroopDeduction(makeDesign(['colony_pod', 'weapon_laser']), componentConfigs)).toBe(0);
+    expect(
+      designTroopShipTroopDeduction(makeDesign(['colony_pod', 'weapon_laser']), componentConfigs)
+    ).toBe(0);
   });
 });

@@ -57,11 +57,24 @@
   role="listitem"
 >
   {#if isDraggable && handleShipPointerDown}
-    <span class="ship-drag-handle" title="Drag to combine fleet" onpointerdown={(e) => handleShipPointerDown!(e)} role="button" tabindex="0" onkeydown={(e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); }}>⠿</span>
+    <span
+      class="ship-drag-handle"
+      title="Drag to combine fleet"
+      onpointerdown={(e) => handleShipPointerDown!(e)}
+      role="button"
+      tabindex="0"
+      onkeydown={(e: KeyboardEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+      }}>⠿</span
+    >
   {/if}
   <div class="ship-info">
     <span class="ship-name">
-      {#if isOwner}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if}
+      {#if isOwner}<InlineRename
+          value={ship.name}
+          onSave={(n) => queueShipUpdate(ship.id, 'name', n)}
+        />{:else}{ship.name}{/if}
     </span>
     <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
   </div>
@@ -74,7 +87,7 @@
         <button
           class="move-btn"
           class:active={isMoving}
-          onclick={() => isMoving ? handleMoveCancel() : handleMoveStart(ship)}
+          onclick={() => (isMoving ? handleMoveCancel() : handleMoveStart(ship))}
           disabled={loading || (movingShipId !== null && !isMoving)}
           title={isMoving ? 'Cancel move order' : 'Order ship to move to a star'}
         >
@@ -91,16 +104,16 @@
           class="cancel-dispatch-btn"
           onclick={() => handleCancelDispatched(ship)}
           disabled={loading}
-          title="Cancel this ship's dispatch (only available this turn)"
-        >Cancel</button>
+          title="Cancel this ship's dispatch (only available this turn)">Cancel</button
+        >
       {/if}
       {#if isFleetMember && handleLeaveFleet}
         <button
           class="leave-fleet-btn"
           onclick={() => handleLeaveFleet(ship)}
           disabled={loading}
-          title="Remove this ship from the fleet"
-        >Leave Fleet</button>
+          title="Remove this ship from the fleet">Leave Fleet</button
+        >
       {/if}
     </div>
   {/if}
@@ -170,8 +183,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
-
 
   .ship-design {
     font-size: 0.72rem;

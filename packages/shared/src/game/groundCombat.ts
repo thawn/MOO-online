@@ -16,10 +16,7 @@ export function computePlanetTroops(planet: Planet, player: Player): number {
  * Compute total troops carried by a fleet of ships.
  * Sum of troop_pod component counts across all ships in the fleet.
  */
-export function computeFleetTroops(
-  ships: Ship[],
-  componentConfigs: ShipComponent[],
-): number {
+export function computeFleetTroops(ships: Ship[], componentConfigs: ShipComponent[]): number {
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
   const troopComp = compMap.get('troop_pod');
   const troopValue = (troopComp?.effects as ComponentEffects | undefined)?.troops ?? 1;
@@ -63,7 +60,7 @@ export function resolveGroundCombat(
   defenderTroops: number,
   defenderTroopAttack: number,
   planetDefense: number,
-  rng: () => number = Math.random,
+  rng: () => number = Math.random
 ): GroundCombatResult {
   const rounds: GroundCombatRound[] = [];
   const defenderAdvantage = 1.25;
@@ -89,8 +86,10 @@ export function resolveGroundCombat(
     const boostedTroops = Math.min(def, planetDefense);
     const unboostedTroops = def - boostedTroops;
     const defenseMultiplier = 3;
-    const boostedPower = boostedTroops * defenderTroopAttack * defenseMultiplier * (0.5 + rng()) * defenderAdvantage;
-    const unboostedPower = unboostedTroops * defenderTroopAttack * (0.5 + rng()) * defenderAdvantage;
+    const boostedPower =
+      boostedTroops * defenderTroopAttack * defenseMultiplier * (0.5 + rng()) * defenderAdvantage;
+    const unboostedPower =
+      unboostedTroops * defenderTroopAttack * (0.5 + rng()) * defenderAdvantage;
     const totalDefPower = boostedPower + unboostedPower;
 
     // Compute raw defender loss based on attacker power
@@ -108,7 +107,10 @@ export function resolveGroundCombat(
       const lossFraction = Math.min(1, defLossRaw / def);
 
       // Apply loss proportionally to effective HP, then scale back
-      defLossBoosted = Math.min(boostedTroops, (lossFraction * boostedEffectiveHP) / defenseMultiplier);
+      defLossBoosted = Math.min(
+        boostedTroops,
+        (lossFraction * boostedEffectiveHP) / defenseMultiplier
+      );
       defLossUnboosted = Math.min(unboostedTroops, lossFraction * unboostedEffectiveHP);
     } else {
       defLossUnboosted = defLossRaw;

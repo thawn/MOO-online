@@ -114,7 +114,9 @@
           value={settingsAvgPlanets}
           oninput={(e) => onAvgPlanetsChange(Number((e.target as HTMLInputElement).value))}
         />
-        <span class="setting-hint">Mean of a Poisson distribution; higher values produce denser systems.</span>
+        <span class="setting-hint"
+          >Mean of a Poisson distribution; higher values produce denser systems.</span
+        >
       </label>
       {#if species.length > 0}
         {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
@@ -122,7 +124,8 @@
             Player {playerIndex + 1} Species
             <select
               value={selectedSpecies[playerIndex] ?? species[0]}
-              onchange={(event) => onSpeciesSelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
+              onchange={(event) =>
+                onSpeciesSelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
             >
               {#each species as sp}
                 <option value={sp}>{sp}</option>
@@ -133,16 +136,30 @@
       {/if}
     </div>
     <div class="settings-checklist">
-      <label class="settings-checkbox" title="When enabled, the end-of-turn warning modal will show with all ecology problems automatically fixed. Only non-eco warnings (ship production, research, industry) will remain.">
-        <input type="checkbox" checked={settingsAutoFixEcology} onchange={(e) => onAutoFixEcologyChange((e.target as HTMLInputElement).checked)} />
+      <label
+        class="settings-checkbox"
+        title="When enabled, the end-of-turn warning modal will show with all ecology problems automatically fixed. Only non-eco warnings (ship production, research, industry) will remain."
+      >
+        <input
+          type="checkbox"
+          checked={settingsAutoFixEcology}
+          onchange={(e) => onAutoFixEcologyChange((e.target as HTMLInputElement).checked)}
+        />
         <span>Auto-fix ecology problems</span>
-        <span style="font-size: 0.8rem; color: #6e7681;">— automatically fix eco sliders each turn to prevent pollution</span>
+        <span style="font-size: 0.8rem; color: #6e7681;"
+          >— automatically fix eco sliders each turn to prevent pollution</span
+        >
       </label>
     </div>
     <div class="modal-actions">
       <button onclick={onReplayLoad} disabled={loading}>Load Replay</button>
       <button onclick={onClose} disabled={loading}>Cancel</button>
-      <button onclick={onCombatArena} disabled={loading} title="Single-star combat arena with pre-loaded combat and troop fleets">Combat Arena</button>
+      <button
+        onclick={onCombatArena}
+        disabled={loading}
+        title="Single-star combat arena with pre-loaded combat and troop fleets"
+        >Combat Arena</button
+      >
       <button class="primary" onclick={onNewGalaxy} disabled={loading}>Create Galaxy</button>
     </div>
   </div>
@@ -206,7 +223,7 @@
     user-select: none;
   }
 
-  .settings-checkbox input[type="checkbox"] {
+  .settings-checkbox input[type='checkbox'] {
     margin-top: 2px;
     accent-color: #388bfd;
   }

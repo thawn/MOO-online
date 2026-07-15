@@ -24,8 +24,8 @@ services:
       - --certificatesresolvers.default.acme.email=${TRAEFIK_CERT_EMAIL}
       - --certificatesresolvers.default.acme.storage=/data/acme.json
     ports:
-      - "80:80"
-      - "443:443"
+      - '80:80'
+      - '443:443'
     volumes:
       - traefik-data:/data
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -44,7 +44,7 @@ services:
       - db-data:/var/lib/mysql
       - ./db-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect"]
+      test: ['CMD', 'healthcheck.sh', '--connect']
       interval: 5s
       timeout: 5s
       retries: 5
@@ -57,32 +57,38 @@ services:
     environment:
       DB_DRIVER: mysql
       DB_HOST: db
-      DB_PORT: "3306"
+      DB_PORT: '3306'
       DB_USER: mooo
       DB_NAME: mooo
       DB_PASSWORD: ${DB_PASSWORD}
-      HOST: "0.0.0.0"
-      PORT: "3000"
+      HOST: '0.0.0.0'
+      PORT: '3000'
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => { if (!r.ok) process.exit(1) })"]
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/api/health').then(r => { if (!r.ok) process.exit(1) })",
+        ]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 10s
     labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.mooo.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)"
-      - "traefik.http.routers.mooo.entrypoints=web"
-      - "traefik.http.routers.mooo.middlewares=redirect-to-https@docker"
-      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
-      - "traefik.http.routers.mooo-secure.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)"
-      - "traefik.http.routers.mooo-secure.entrypoints=websecure"
-      - "traefik.http.routers.mooo-secure.tls.certresolver=default"
-      - "traefik.http.routers.mooo-secure.tls=true"
-      - "traefik.http.services.mooo.loadbalancer.server.port=3000"
+      - 'traefik.enable=true'
+      - 'traefik.http.routers.mooo.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)'
+      - 'traefik.http.routers.mooo.entrypoints=web'
+      - 'traefik.http.routers.mooo.middlewares=redirect-to-https@docker'
+      - 'traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https'
+      - 'traefik.http.routers.mooo-secure.rule=Host(`${TRAEFIK_TLS_HOSTNAME}`)'
+      - 'traefik.http.routers.mooo-secure.entrypoints=websecure'
+      - 'traefik.http.routers.mooo-secure.tls.certresolver=default'
+      - 'traefik.http.routers.mooo-secure.tls=true'
+      - 'traefik.http.services.mooo.loadbalancer.server.port=3000'
 
 volumes:
   db-data:

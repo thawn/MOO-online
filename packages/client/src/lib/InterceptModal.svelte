@@ -22,17 +22,37 @@
 
 <div class="modal-backdrop" role="presentation" onclick={onClose}>
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-   <div class="modal intercept-modal" role="dialog" aria-modal="true" aria-label="Select intercept target" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+  <div
+    class="modal intercept-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Select intercept target"
+    tabindex="-1"
+    onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
+  >
     <div class="modal-header">
       <h2>Intercept Target</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
     </div>
     <p class="intercept-hint">Select an enemy ship in transit to intercept:</p>
     {#each interceptTargets as target}
-      <div class="intercept-target" class:selected={interceptTargetShipId === target.id} onclick={() => onSelectTarget(target.id)} role="button" tabindex="0" onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); onSelectTarget(target.id); } }}>
+      <div
+        class="intercept-target"
+        class:selected={interceptTargetShipId === target.id}
+        onclick={() => onSelectTarget(target.id)}
+        role="button"
+        tabindex="0"
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            onSelectTarget(target.id);
+          }
+        }}
+      >
         <span class="target-name">{target.name}</span>
         <span class="target-owner">
-          {(opponents.find((o) => o.id === target.owner_id)?.name ?? `Player ${target.owner_id}`)}
+          {opponents.find((o) => o.id === target.owner_id)?.name ?? `Player ${target.owner_id}`}
         </span>
       </div>
     {/each}
@@ -43,9 +63,7 @@
       <button class="primary" onclick={onExecute} disabled={interceptTargetShipId == null}>
         Intercept
       </button>
-      <button class="secondary" onclick={onClose}>
-        Cancel
-      </button>
+      <button class="secondary" onclick={onClose}> Cancel </button>
     </div>
   </div>
 </div>

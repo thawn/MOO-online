@@ -13,7 +13,7 @@ export interface SpeciesBaseValues {
 export function resolveTechEffects(
   techs: Tech[],
   galaxyScale: number,
-  speciesBase: SpeciesBaseValues,
+  speciesBase: SpeciesBaseValues
 ): Tech[] {
   return techs.map((tech) => {
     if (!tech.effect.includes('{{')) return tech;
@@ -26,9 +26,15 @@ export function resolveTechEffects(
     } else if (tech.operation === 'set' && tech.target_column === 'ftl_speed') {
       resolved = resolved.replace(/\{\{speed\}\}/g, formatKpc(val, galaxyScale));
     } else if (tech.operation === 'multiply' && tech.target_column === 'detection_range') {
-      resolved = resolved.replace(/\{\{detection\}\}/g, formatKpc(speciesBase.detectionRange * val, galaxyScale));
+      resolved = resolved.replace(
+        /\{\{detection\}\}/g,
+        formatKpc(speciesBase.detectionRange * val, galaxyScale)
+      );
     } else if (tech.operation === 'multiply' && tech.target_column === 'ship_detection_range') {
-      resolved = resolved.replace(/\{\{ship_detection\}\}/g, formatKpc(speciesBase.shipDetectionRange * val, galaxyScale));
+      resolved = resolved.replace(
+        /\{\{ship_detection\}\}/g,
+        formatKpc(speciesBase.shipDetectionRange * val, galaxyScale)
+      );
     }
 
     return { ...tech, effect: resolved };

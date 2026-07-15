@@ -103,7 +103,9 @@
     </button>
 
     <button class="btn" aria-label="Next turn" onclick={() => step(1)}>&#9654;</button>
-    <button class="btn" aria-label="Last turn" onclick={() => loadTurn(maxTurn)}>&#9654;&#9654;</button>
+    <button class="btn" aria-label="Last turn" onclick={() => loadTurn(maxTurn)}
+      >&#9654;&#9654;</button
+    >
 
     <span class="turn-label">T{currentTurn} / {maxTurn}</span>
 
@@ -120,12 +122,7 @@
 
     <div class="speed-control">
       <label for="replay-speed">Speed:</label>
-      <select
-        id="replay-speed"
-        value={speed}
-        onchange={onSpeedChange}
-        class="speed-dropdown"
-      >
+      <select id="replay-speed" value={speed} onchange={onSpeedChange} class="speed-dropdown">
         <option value={0.5}>0.5x</option>
         <option value={1}>1x</option>
         <option value={2}>2x</option>
@@ -133,11 +130,7 @@
       </select>
     </div>
 
-    <button
-      class="btn close-btn"
-      aria-label="Exit replay"
-      onclick={() => replayStore.deactivate()}
-    >
+    <button class="btn close-btn" aria-label="Exit replay" onclick={() => replayStore.deactivate()}>
       Exit Replay
     </button>
   </div>
@@ -248,20 +241,23 @@
     border: 2px solid #0d1117;
   }
 
-  .player-select, .speed-control {
+  .player-select,
+  .speed-control {
     display: flex;
     align-items: center;
     gap: 0.25rem;
     flex-shrink: 0;
   }
 
-  .player-select label, .speed-control label {
+  .player-select label,
+  .speed-control label {
     color: #8b949e;
     font-size: 0.75rem;
     white-space: nowrap;
   }
 
-  .player-dropdown, .speed-dropdown {
+  .player-dropdown,
+  .speed-dropdown {
     background: #21262d;
     color: #c9d1d9;
     border: 1px solid #30363d;

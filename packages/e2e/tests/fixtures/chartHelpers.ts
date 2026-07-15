@@ -26,7 +26,8 @@ export function extractMetrics(state: GameStateResponse, turn: number): MetricsR
   const totalShips = state.ships.own.length;
   const shipsInTransit = state.ships.own.filter((s) => s.location_type === 'transit').length;
   const buildQueueLength = Object.values(state.config.shipBuildQueues).reduce(
-    (s, q) => s + q.length, 0,
+    (s, q) => s + q.length,
+    0
   );
   const techsResearched = state.research.researchedTechIds.length;
   const researchPoints = state.research.points;
@@ -36,7 +37,7 @@ export function extractMetrics(state: GameStateResponse, turn: number): MetricsR
   for (const p of Object.values(state.planets.explored)) exploredStarIds.add(p.star_id);
   const exploredStars = exploredStarIds.size;
 
-    return {
+  return {
     turn,
     population: Math.round(population * 10) / 10,
     gdp: Math.round(gdp * 10) / 10,
@@ -62,11 +63,7 @@ interface ChartSeries {
   data: SeriesPoint[];
 }
 
-function buildSVG(
-  title: string,
-  series: ChartSeries[],
-  yUnit: string = '',
-): string {
+function buildSVG(title: string, series: ChartSeries[], yUnit: string = ''): string {
   const W = 900;
   const H = 450;
   const pad = { top: 50, right: 160, bottom: 50, left: 70 };
@@ -156,17 +153,21 @@ export async function generateChart(
   series1: { label: string; data: SeriesPoint[] },
   series2: { label: string; data: SeriesPoint[] },
   outputPath: string,
-  yUnit: string = '',
+  yUnit: string = ''
 ): Promise<void> {
-  const svg = buildSVG(title, [
-    { label: series1.label, color: '#3b82f6', data: series1.data },
-    { label: series2.label, color: '#ef4444', data: series2.data },
-  ], yUnit);
+  const svg = buildSVG(
+    title,
+    [
+      { label: series1.label, color: '#3b82f6', data: series1.data },
+      { label: series2.label, color: '#ef4444', data: series2.data },
+    ],
+    yUnit
+  );
 
   await page.setViewportSize({ width: 960, height: 512 });
   await page.setContent(
     `<!DOCTYPE html><html><body style="margin:0;padding:30px;display:flex;justify-content:center;align-items:center;background:white;">${svg}</body></html>`,
-    { waitUntil: 'load' },
+    { waitUntil: 'load' }
   );
 
   await page.screenshot({ path: outputPath, type: 'png', fullPage: false });

@@ -9,10 +9,7 @@ function design(hullSize = 'medium', components: string[] = []) {
   return { id: 0, name: '', owner_id: 0, hull_size: hullSize, components };
 }
 
-function ship(
-  overrides: Partial<Ship> = {},
-  idx = 0,
-): Ship {
+function ship(overrides: Partial<Ship> = {}, idx = 0): Ship {
   return {
     id: idx,
     name: `Ship ${idx}`,
@@ -56,12 +53,10 @@ describe('filterAndSortShips', () => {
   });
 
   it('returns empty array for empty input', () => {
-    expect(
-      filterAndSortShips([], 1, 'all', 'name', true, mockLocation, mockUpkeep),
-    ).toEqual([]);
+    expect(filterAndSortShips([], 1, 'all', 'name', true, mockLocation, mockUpkeep)).toEqual([]);
   });
 
-it('filters by location - star only', () => {
+  it('filters by location - star only', () => {
     const ships = [
       ship({ name: 'A', location_type: 'star', location_id: 1 }),
       ship({ name: 'B', location_type: 'planet', location_id: 1 }),
@@ -102,11 +97,7 @@ it('filters by location - star only', () => {
   });
 
   it('does not mutate the input array', () => {
-    const ships = [
-      ship({ name: 'C' }),
-      ship({ name: 'A' }),
-      ship({ name: 'B' }),
-    ];
+    const ships = [ship({ name: 'C' }), ship({ name: 'A' }), ship({ name: 'B' })];
     filterAndSortShips(ships, 1, 'all', 'name', true, mockLocation, mockUpkeep);
     expect(ships.map((s) => s.name)).toEqual(['C', 'A', 'B']);
   });
@@ -138,12 +129,28 @@ it('filters by location - star only', () => {
 
     it('ascending alphabetical by hull_size', () => {
       // 'large' < 'medium' < 'small' alphabetically
-      const result = filterAndSortShips(ships(), 1, 'all', 'design', true, mockLocation, mockUpkeep);
+      const result = filterAndSortShips(
+        ships(),
+        1,
+        'all',
+        'design',
+        true,
+        mockLocation,
+        mockUpkeep
+      );
       expect(result.map((s) => s.name)).toEqual(['A', 'C', 'B']);
     });
 
     it('descending alphabetical by hull_size', () => {
-      const result = filterAndSortShips(ships(), 1, 'all', 'design', false, mockLocation, mockUpkeep);
+      const result = filterAndSortShips(
+        ships(),
+        1,
+        'all',
+        'design',
+        false,
+        mockLocation,
+        mockUpkeep
+      );
       expect(result.map((s) => s.name)).toEqual(['B', 'C', 'A']);
     });
 
@@ -152,7 +159,15 @@ it('filters by location - star only', () => {
         ship({ name: 'A', design: design('medium') }),
         ship({ name: 'B', design: undefined }),
       ];
-      const result = filterAndSortShips(shipsList, 1, 'all', 'design', true, mockLocation, mockUpkeep);
+      const result = filterAndSortShips(
+        shipsList,
+        1,
+        'all',
+        'design',
+        true,
+        mockLocation,
+        mockUpkeep
+      );
       expect(result[0].name).toBe('B');
       expect(result[1].name).toBe('A');
     });
@@ -160,9 +175,9 @@ it('filters by location - star only', () => {
 
   describe('sort by hp (percentage)', () => {
     const ships = () => [
-      ship({ name: 'A', hp: 50, max_hp: 100 }),  // 50%
-      ship({ name: 'B', hp: 90, max_hp: 100 }),  // 90%
-      ship({ name: 'C', hp: 25, max_hp: 100 }),  // 25%
+      ship({ name: 'A', hp: 50, max_hp: 100 }), // 50%
+      ship({ name: 'B', hp: 90, max_hp: 100 }), // 90%
+      ship({ name: 'C', hp: 25, max_hp: 100 }), // 25%
     ];
 
     it('ascending order', () => {
@@ -194,11 +209,7 @@ it('filters by location - star only', () => {
     };
     const mockLocFn = (s: Ship) => locationMap[s.name] ?? 'Unknown';
 
-    const ships = () => [
-      ship({ name: 'A' }),
-      ship({ name: 'B' }),
-      ship({ name: 'C' }),
-    ];
+    const ships = () => [ship({ name: 'A' }), ship({ name: 'B' }), ship({ name: 'C' })];
 
     it('ascending alphabetical by location string', () => {
       const result = filterAndSortShips(ships(), 1, 'all', 'location', true, mockLocFn, mockUpkeep);
@@ -206,7 +217,15 @@ it('filters by location - star only', () => {
     });
 
     it('descending alphabetical by location string', () => {
-      const result = filterAndSortShips(ships(), 1, 'all', 'location', false, mockLocFn, mockUpkeep);
+      const result = filterAndSortShips(
+        ships(),
+        1,
+        'all',
+        'location',
+        false,
+        mockLocFn,
+        mockUpkeep
+      );
       expect(result.map((s) => s.name)).toEqual(['A', 'C', 'B']);
     });
   });
@@ -219,11 +238,7 @@ it('filters by location - star only', () => {
     };
     const mockUpFn = (s: Ship) => upkeepMap[s.name] ?? 0;
 
-    const ships = () => [
-      ship({ name: 'A' }),
-      ship({ name: 'B' }),
-      ship({ name: 'C' }),
-    ];
+    const ships = () => [ship({ name: 'A' }), ship({ name: 'B' }), ship({ name: 'C' })];
 
     it('ascending order', () => {
       const result = filterAndSortShips(ships(), 1, 'all', 'upkeep', true, mockLocation, mockUpFn);
@@ -248,9 +263,7 @@ it('filters by location - star only', () => {
     });
 
     it('returns empty when filter excludes all ships', () => {
-      const ships = [
-        ship({ name: 'A', location_type: 'planet' }),
-      ];
+      const ships = [ship({ name: 'A', location_type: 'planet' })];
       const result = filterAndSortShips(ships, 1, 'star', 'name', true, mockLocation, mockUpkeep);
       expect(result).toEqual([]);
     });

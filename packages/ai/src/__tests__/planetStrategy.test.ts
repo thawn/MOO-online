@@ -58,23 +58,55 @@ const DEFAULT_SPECIALS = [
   { special: 'gaia', bonus_factor: 2, applied_to: 'pop_growth' as const, description: '' },
 ];
 
-function makePlanet(overrides: Partial<{
-  id: number; star_id: number; name: string; environment: string; size: string;
-  special: string; max_pop: number; owner_id: number | null; population: number;
-  industry: number; defense: number; troops: number; pollution: number;
-  focus: string; lockedSliders: string;
-  shipResources: number; defenseResources: number; industryResources: number;
-  ecoResources: number; researchResources: number;
-  terraform_progress: number; terraform_count: number;
-}> = {}): PlanetWithStats {
+function makePlanet(
+  overrides: Partial<{
+    id: number;
+    star_id: number;
+    name: string;
+    environment: string;
+    size: string;
+    special: string;
+    max_pop: number;
+    owner_id: number | null;
+    population: number;
+    industry: number;
+    defense: number;
+    troops: number;
+    pollution: number;
+    focus: string;
+    lockedSliders: string;
+    shipResources: number;
+    defenseResources: number;
+    industryResources: number;
+    ecoResources: number;
+    researchResources: number;
+    terraform_progress: number;
+    terraform_count: number;
+  }> = {}
+): PlanetWithStats {
   const p = {
-    id: 1, star_id: 1, name: 'Test', environment: 'terran', size: 'medium',
-    special: 'none', max_pop: 9.6, owner_id: 1, population: 5,
-    industry: 50, defense: 0, troops: 0, pollution: 0,
-    focus: 'industryResources', lockedSliders: '',
-    shipResources: 0, defenseResources: 0, industryResources: 50,
-    ecoResources: 50, researchResources: 0,
-    terraform_progress: 0, terraform_count: 0,
+    id: 1,
+    star_id: 1,
+    name: 'Test',
+    environment: 'terran',
+    size: 'medium',
+    special: 'none',
+    max_pop: 9.6,
+    owner_id: 1,
+    population: 5,
+    industry: 50,
+    defense: 0,
+    troops: 0,
+    pollution: 0,
+    focus: 'industryResources',
+    lockedSliders: '',
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 50,
+    ecoResources: 50,
+    researchResources: 0,
+    terraform_progress: 0,
+    terraform_count: 0,
     ...overrides,
   };
   const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_SPECIALS);
@@ -87,8 +119,24 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     player: BASE_PLAYER,
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
-      { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null, deployment_target_star_id: null },
+      {
+        id: 1,
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.5,
+        y: 0.5,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+      {
+        id: 2,
+        type: 'blue',
+        name: 'Beta',
+        x: 0.55,
+        y: 0.55,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
@@ -98,7 +146,15 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     research: {
       points: 0,
       researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
@@ -130,9 +186,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     const state = buildState({
       planets: { '1': planet },
     });
-    
+
     const sliders = optimizePlanetSliders(planet, state.player, state);
-    
+
     // Industry should stay low (not boosted to 60)
     expect(sliders.industryResources).toBeLessThan(20);
     expect(sliders.focus).toBe('researchResources');
@@ -147,9 +203,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     const state = buildState({
       planets: { '1': planet },
     });
-    
+
     const sliders = optimizePlanetSliders(planet, state.player, state);
-    
+
     // Research should be high (at least 35%)
     expect(sliders.researchResources).toBeGreaterThanOrEqual(35);
     expect(sliders.focus).toBe('researchResources');
@@ -165,9 +221,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     const state = buildState({
       planets: { '1': planet },
     });
-    
+
     const sliders = optimizePlanetSliders(planet, state.player, state);
-    
+
     // Eco should be relatively high to support population growth (at least 20%)
     expect(sliders.ecoResources).toBeGreaterThanOrEqual(20);
   });
@@ -182,9 +238,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     const state = buildState({
       planets: { '1': planet },
     });
-    
+
     const sliders = optimizePlanetSliders(planet, state.player, state);
-    
+
     // Research should still be prioritized
     expect(sliders.researchResources).toBeGreaterThanOrEqual(30);
     expect(sliders.ecoResources).toBeGreaterThanOrEqual(20);
@@ -199,9 +255,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     const state = buildState({
       planets: { '1': planet },
     });
-    
+
     const sliders = optimizePlanetSliders(planet, state.player, state);
-    
+
     // Still an artifact planet - should skip industry and focus on research
     expect(sliders.industryResources).toBeLessThan(20);
     expect(sliders.focus).toBe('researchResources');
@@ -216,9 +272,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     const state = buildState({
       planets: { '1': planet },
     });
-    
+
     const sliders = optimizePlanetSliders(planet, state.player, state);
-    
+
     // Regular planet should have boosted industry
     expect(sliders.industryResources).toBeGreaterThanOrEqual(40);
   });
@@ -234,7 +290,7 @@ describe('getPlanetSliderActions — artifact planets', () => {
       ecoResources: 20,
       researchResources: 30,
     });
-    
+
     const regularPlanet = makePlanet({
       id: 2,
       special: 'none',
@@ -243,19 +299,19 @@ describe('getPlanetSliderActions — artifact planets', () => {
       ecoResources: 20,
       researchResources: 30,
     });
-    
+
     const state = buildState({
       planets: {
         '1': artifactPlanet,
         '2': regularPlanet,
       },
     });
-    
+
     const actions = getPlanetSliderActions(state);
-    
+
     expect(actions.length).toBeGreaterThan(0);
-    
-    const artifactAction = actions.find(a => a.planetId === 1);
+
+    const artifactAction = actions.find((a) => a.planetId === 1);
     expect(artifactAction).toBeDefined();
     if (artifactAction) {
       expect(artifactAction.focus).toBe('researchResources');
@@ -271,34 +327,34 @@ describe('getPlanetSliderActions — artifact planets', () => {
       population: 3,
       industry: 20,
     });
-    
+
     const regularPlanet = makePlanet({
       id: 2,
       special: 'none',
       population: 5,
       industry: 20,
     });
-    
+
     const state = buildState({
       planets: {
         '1': artifactPlanet,
         '2': regularPlanet,
       },
     });
-    
+
     const actions = getPlanetSliderActions(state);
-    
-    const artifactAction = actions.find(a => a.planetId === 1);
-    const regularAction = actions.find(a => a.planetId === 2);
-    
+
+    const artifactAction = actions.find((a) => a.planetId === 1);
+    const regularAction = actions.find((a) => a.planetId === 2);
+
     expect(artifactAction).toBeDefined();
     expect(regularAction).toBeDefined();
-    
+
     // Artifact planet should have research focus
     if (artifactAction) {
       expect(artifactAction.focus).toBe('researchResources');
     }
-    
+
     // Regular planet should have industry focus
     if (regularAction) {
       expect(regularAction.focus).toBe('industryResources');

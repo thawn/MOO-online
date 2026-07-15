@@ -3,11 +3,11 @@ import { createTestDb } from './testDb.js';
 import { buildApp, seedSinglePlayer, seedMinimalGame, StarsRepo } from './integrationFixtures.js';
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 

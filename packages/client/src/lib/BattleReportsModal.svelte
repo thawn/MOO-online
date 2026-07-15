@@ -26,7 +26,10 @@
   }
 
   function isPartialObservation(battle: BattleReport): boolean {
-    return (battle as BattleResult).observed === true && (battle as BattleResult).partialObservation === true;
+    return (
+      (battle as BattleResult).observed === true &&
+      (battle as BattleResult).partialObservation === true
+    );
   }
 
   function getSummaryLabel(battle: BattleReport): string {
@@ -88,16 +91,25 @@
       <div class="battle-list">
         {#each battles as battle, i (battle.dbRowId ?? i)}
           <div
-            class="battle-entry {battle.read ? 'read' : 'unread'} {isPartialObservation(battle) ? 'partial' : ''}"
+            class="battle-entry {battle.read ? 'read' : 'unread'} {isPartialObservation(battle)
+              ? 'partial'
+              : ''}"
             onclick={() => handleEntryClick(battle)}
-            onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); handleEntryClick(battle); } }}
+            onkeydown={(e) => {
+              if (e.key === 'Enter' || e.code === 'Space') {
+                e.preventDefault();
+                handleEntryClick(battle);
+              }
+            }}
             role="button"
             tabindex="0"
           >
             <span class="icon">{getIcon(battle)}</span>
             <div class="entry-content">
               <div class="entry-summary">{getSummaryLabel(battle)}</div>
-              <div class="entry-winner {isPartialObservation(battle) ? 'partial-label' : ''}">{getWinnerLabel(battle)}</div>
+              <div class="entry-winner {isPartialObservation(battle) ? 'partial-label' : ''}">
+                {getWinnerLabel(battle)}
+              </div>
             </div>
             {#if !battle.read}
               <span class="unread-dot"></span>

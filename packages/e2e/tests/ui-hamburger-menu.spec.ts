@@ -1,7 +1,6 @@
 import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { waitForReady } from './fixtures/api.js';
 
-
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(viteBaseUrl());
@@ -44,7 +43,16 @@ test('mobile menu buttons are clickable', async ({ page }) => {
   await expect(page.locator('.mobile-menu')).toBeVisible();
 
   // Verify each menu button is visible and enabled
-  for (const text of ['Settings', 'Research', 'Players', 'Planets', 'Ships', 'Finances', 'Battles', 'Empire Focus']) {
+  for (const text of [
+    'Settings',
+    'Research',
+    'Players',
+    'Planets',
+    'Ships',
+    'Finances',
+    'Battles',
+    'Empire Focus',
+  ]) {
     const btn = page.locator('.mobile-menu button', { hasText: text });
     await expect(btn).toBeVisible();
     await expect(btn).toBeEnabled();

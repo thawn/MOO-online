@@ -23,15 +23,24 @@ test.describe('POST /api/store_research', () => {
     expect(res.status()).toBe(200);
 
     const storeResponse = await res.json();
-    const researchFromStore = (storeResponse as Record<string, unknown>).research as Record<string, unknown>;
-    const alloc = (researchFromStore as Record<string, unknown>).allocation as Record<string, number>;
+    const researchFromStore = (storeResponse as Record<string, unknown>).research as Record<
+      string,
+      unknown
+    >;
+    const alloc = (researchFromStore as Record<string, unknown>).allocation as Record<
+      string,
+      number
+    >;
     expect(alloc.industry).toBe(50);
     expect(alloc.research).toBe(30);
     expect(alloc.defense).toBe(10);
     expect(alloc.planetology).toBe(5);
     expect(alloc.propulsion).toBe(5);
     // Focus should be preserved from defaults
-    const allocFull = (researchFromStore as Record<string, unknown>).allocation as Record<string, unknown>;
+    const allocFull = (researchFromStore as Record<string, unknown>).allocation as Record<
+      string,
+      unknown
+    >;
     expect(allocFull.focus).toBe('industry');
     expect(allocFull.lockedCategories).toBe('');
   });
@@ -39,9 +48,14 @@ test.describe('POST /api/store_research', () => {
   test('selects level 3 after completing level 2', async ({ request }) => {
     // After newGalaxy, level 1 is researched and level 2 is current target.
     // First complete level 2 by running turns until maxLevels.industry reaches 2.
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned = (gs as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
     const planetId = String(planet.id as number);
 
@@ -51,8 +65,12 @@ test.describe('POST /api/store_research', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
@@ -70,7 +88,9 @@ test.describe('POST /api/store_research', () => {
     let maxLevel = 1;
     for (let i = 0; i < 80 && maxLevel < 2; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
-      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: playerId },
+      });
       const dataGs = await dataRes.json();
       const r = (dataGs as Record<string, unknown>).research as Record<string, unknown>;
       const maxLevels = (r as Record<string, unknown>).maxLevels as Record<string, number>;
@@ -85,7 +105,9 @@ test.describe('POST /api/store_research', () => {
     expect(res.status()).toBe(200);
 
     const storeResponse = await res.json();
-    const currentLevels = ((storeResponse as Record<string, unknown>).research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const currentLevels = (
+      (storeResponse as Record<string, unknown>).research as Record<string, unknown>
+    ).currentLevels as Record<string, number>;
     expect(currentLevels.industry).toBe(3);
   });
 
@@ -112,12 +134,14 @@ test.describe('POST /api/store_research', () => {
       data: { currentPlayer: playerId, category: 'research', level: null },
     });
 
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const currentLevels = ((gs as Record<string, unknown>).research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const currentLevels = ((gs as Record<string, unknown>).research as Record<string, unknown>)
+      .currentLevels as Record<string, number>;
     expect(currentLevels.research).toBe(0);
   });
-
 }); // end store_research
 
 // ====================================================================
@@ -134,7 +158,9 @@ test.describe('Research state in game data', () => {
   });
 
   test('fresh galaxy has correct initial research state', async ({ request }) => {
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
     const research = (gs as Record<string, unknown>).research as Record<string, unknown>;
 
@@ -149,7 +175,10 @@ test.describe('Research state in game data', () => {
     expect(alloc.propulsion).toBe(20);
 
     // After newGalaxy, no techs are researched yet and level 1 is selected for research.
-    const currentLevels = (research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const currentLevels = (research as Record<string, unknown>).currentLevels as Record<
+      string,
+      number
+    >;
     expect(currentLevels.industry).toBe(1);
     expect(currentLevels.research).toBe(1);
     expect(currentLevels.defense).toBe(1);
@@ -167,7 +196,9 @@ test.describe('Research state in game data', () => {
     expect(Array.isArray(researchedIds)).toBe(true);
     expect(researchedIds.length).toBe(0); // No techs researched yet
 
-    const visibleTechs = (research as Record<string, unknown>).visibleTechs as Array<Record<string, unknown>>;
+    const visibleTechs = (research as Record<string, unknown>).visibleTechs as Array<
+      Record<string, unknown>
+    >;
     const level1Visible = visibleTechs.filter((t) => t.level === 1);
     const level1Categories = new Set(level1Visible.map((t) => String(t.category)));
     expect(level1Categories).toContain('industry');
@@ -178,9 +209,14 @@ test.describe('Research state in game data', () => {
   });
 
   test('research points accumulate after ending turns', async ({ request }) => {
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned = (gs as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
     const planetId = String(planet.id as number);
 
@@ -189,14 +225,20 @@ test.describe('Research state in game data', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
     });
 
-    const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
+    const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+      data: { currentPlayer: playerId },
+    });
     const turnGs = await turnRes.json();
     const turnResearch = (turnGs as Record<string, unknown>).research as Record<string, unknown>;
     const points = turnResearch.points as number;
@@ -206,9 +248,14 @@ test.describe('Research state in game data', () => {
   });
 
   test('level completes after enough turns — researched, slot cleared', async ({ request }) => {
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned = (gs as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
     const planetId = String(planet.id as number);
 
@@ -217,8 +264,12 @@ test.describe('Research state in game data', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
@@ -237,7 +288,9 @@ test.describe('Research state in game data', () => {
     let maxLevel = 0;
     for (let i = 0; i < 35 && maxLevel < 1; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
-      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: playerId },
+      });
       const dataGs = await dataRes.json();
       const r = (dataGs as Record<string, unknown>).research as Record<string, unknown>;
       const maxLevels = (r as Record<string, unknown>).maxLevels as Record<string, number>;
@@ -247,16 +300,24 @@ test.describe('Research state in game data', () => {
     expect(maxLevel).toBe(1);
 
     // After completion, the current level should auto-advance to 2
-    const finalRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const finalRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const finalGs = await finalRes.json();
-    const currentLevels = ((finalGs as Record<string, unknown>).research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const currentLevels = ((finalGs as Record<string, unknown>).research as Record<string, unknown>)
+      .currentLevels as Record<string, number>;
     expect(currentLevels.industry).toBe(2);
   });
 
   test('researched multiply tech affects planet stats', async ({ request }) => {
-    const gs1Res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gs1Res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs1 = await gs1Res.json();
-    const owned1 = (gs1 as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned1 = (gs1 as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet1 = Object.values(owned1.owned)[0] as Record<string, unknown>;
     const baselineStats = (planet1 as Record<string, unknown>).stats as Record<string, unknown>;
     const baselineGdp = Number((baselineStats as Record<string, unknown>).current_gdp);
@@ -268,8 +329,12 @@ test.describe('Research state in game data', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
@@ -288,7 +353,9 @@ test.describe('Research state in game data', () => {
     let maxLevel = 1;
     for (let i = 0; i < 80 && maxLevel < 2; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
-      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: playerId },
+      });
       const dataGs = await dataRes.json();
       const r = (dataGs as Record<string, unknown>).research as Record<string, unknown>;
       const maxLevels = (r as Record<string, unknown>).maxLevels as Record<string, number>;
@@ -297,9 +364,12 @@ test.describe('Research state in game data', () => {
     expect(maxLevel).toBe(2);
 
     // Now ensure level 3 is selected (it may have auto-advanced)
-    const checkRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const checkRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const checkGs = await checkRes.json();
-    const curLevels = ((checkGs as Record<string, unknown>).research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const curLevels = ((checkGs as Record<string, unknown>).research as Record<string, unknown>)
+      .currentLevels as Record<string, number>;
     if (curLevels.industry !== 3) {
       await request.post(`${apiBaseUrl()}/api/store_research`, {
         data: { currentPlayer: playerId, category: 'industry', level: 3 },
@@ -309,23 +379,29 @@ test.describe('Research state in game data', () => {
     // Run turns to complete level 3 (GDP Efficiency is at level 3)
     for (let i = 0; i < 80; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
-      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+      const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: playerId },
+      });
       const dataGs = await dataRes.json();
       const r = (dataGs as Record<string, unknown>).research as Record<string, unknown>;
       const ml = (r as Record<string, unknown>).maxLevels as Record<string, number>;
       if (ml.industry >= 3) break;
     }
 
-    const gs2Res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gs2Res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs2 = await gs2Res.json();
-    const owned2 = (gs2 as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned2 = (gs2 as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet2 = Object.values(owned2.owned)[0] as Record<string, unknown>;
     const newStats = (planet2 as Record<string, unknown>).stats as Record<string, unknown>;
     const newGdp = Number((newStats as Record<string, unknown>).current_gdp);
 
     expect(newGdp).toBeGreaterThan(baselineGdp);
   });
-
 }); // end research state
 
 // ====================================================================
@@ -344,7 +420,9 @@ test.describe('Research UI', () => {
     await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 5_000 });
   });
 
-  test('Research modal shows research output, focus indicator, and lock buttons', async ({ page }) => {
+  test('Research modal shows research output, focus indicator, and lock buttons', async ({
+    page,
+  }) => {
     await page.locator('header').getByRole('button', { name: 'Research' }).click();
     const dialog = page.getByRole('dialog', { name: 'Research' });
     await expect(dialog).toBeVisible({ timeout: 5_000 });
@@ -372,7 +450,10 @@ test.describe('Research UI', () => {
     // industry (focus) = 100 - 30 - 60 = 10.
     const allocFieldset = dialog.locator('fieldset.allocation');
     const researchRange = allocFieldset.locator('.alloc-row').nth(1).locator('input[type="range"]');
-    await researchRange.evaluate((el: HTMLInputElement, v: number) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, 30);
+    await researchRange.evaluate((el: HTMLInputElement, v: number) => {
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, 30);
 
     // Wait debounce to fire
     await page.waitForTimeout(400);
@@ -400,7 +481,10 @@ test.describe('Research UI', () => {
     const allocFieldset = dialog.locator('fieldset.allocation');
     // Set industry to something non-default so we can see transfer
     const industryRange = allocFieldset.locator('.alloc-row').nth(0).locator('input[type="range"]');
-    await industryRange.evaluate((el: HTMLInputElement, v: number) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, 70);
+    await industryRange.evaluate((el: HTMLInputElement, v: number) => {
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, 70);
     await page.waitForTimeout(400);
 
     // Close and reopen
@@ -442,7 +526,10 @@ test.describe('Research UI', () => {
     // Now drag the focus slider (Industry) down, which increases others
     // But planetology should stay at 20 because it's locked
     const industryRange = allocFieldset.locator('.alloc-row').nth(0).locator('input[type="range"]');
-    await industryRange.evaluate((el: HTMLInputElement, v: number) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, 10);
+    await industryRange.evaluate((el: HTMLInputElement, v: number) => {
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, 10);
     await page.waitForTimeout(400);
 
     // Close and reopen to read from server
@@ -509,7 +596,9 @@ test.describe('Research UI', () => {
     await expect(industrySelect).toBeVisible();
     await industrySelect.click();
 
-    await expect(page.getByRole('dialog', { name: 'Technology Tree' })).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: 'Technology Tree' })).toBeVisible({
+      timeout: 5_000,
+    });
   });
 
   test('selecting a level via UI updates game state', async ({ request, page }) => {
@@ -545,10 +634,10 @@ test.describe('Research UI', () => {
       data: { currentPlayer: 1 },
     });
     const gs = await gsRes.json();
-    const currentLevels = ((gs as Record<string, unknown>).research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const currentLevels = ((gs as Record<string, unknown>).research as Record<string, unknown>)
+      .currentLevels as Record<string, number>;
     expect(currentLevels.industry).toBeGreaterThan(0);
   });
-
 }); // end research UI
 
 // ====================================================================
@@ -566,9 +655,14 @@ test.describe('Research completion toasts & auto-open', () => {
 
   test('toast appears after level completes via end turn', async ({ request }) => {
     // Configure a planet to produce research
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned = (gs as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
     const planetId = String(planet.id as number);
 
@@ -577,8 +671,12 @@ test.describe('Research completion toasts & auto-open', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
@@ -595,12 +693,24 @@ test.describe('Research completion toasts & auto-open', () => {
     });
 
     // End turns via API until level completes — with research output (~1-8 points/turn initially, growing to ~8), need many turns for level 1 (cost 25-40) due to probabilistic completion
-    let completedTechs: Array<{ names: string[]; level: number; category: string; lucky: boolean }> = [];
+    let completedTechs: Array<{
+      names: string[];
+      level: number;
+      category: string;
+      lucky: boolean;
+    }> = [];
     for (let i = 0; i < 100 && completedTechs.length === 0; i++) {
-      const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
+      const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+        data: { currentPlayer: playerId },
+      });
       const turnGs = await turnRes.json();
       const research = (turnGs as Record<string, unknown>).research as Record<string, unknown>;
-      completedTechs = (research as Record<string, unknown>).completedTechs as Array<{ names: string[]; level: number; category: string; lucky: boolean }>;
+      completedTechs = (research as Record<string, unknown>).completedTechs as Array<{
+        names: string[];
+        level: number;
+        category: string;
+        lucky: boolean;
+      }>;
     }
 
     expect(completedTechs.length).toBeGreaterThan(0);
@@ -609,18 +719,29 @@ test.describe('Research completion toasts & auto-open', () => {
     expect(completedTechs[0].names.length).toBeGreaterThan(0);
 
     // Verify the level is now reflected in maxLevels (maxLevels = highest level tech researched, so 1 after completing level 1)
-    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const dataGs = await dataRes.json();
-    const maxLevels = ((dataGs as Record<string, unknown>).research as Record<string, unknown>).maxLevels as Record<string, number>;
+    const maxLevels = ((dataGs as Record<string, unknown>).research as Record<string, unknown>)
+      .maxLevels as Record<string, number>;
     expect(maxLevels.industry).toBe(1);
   });
 
-  test('research modal auto-opens when toast appears after completion', async ({ request, page }) => {
+  test('research modal auto-opens when toast appears after completion', async ({
+    request,
+    page,
+  }) => {
     test.setTimeout(30_000);
     // Configure planet for research + ensure level 2 is current for industry
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned = (gs as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
     const planetId = String(planet.id as number);
 
@@ -629,8 +750,12 @@ test.describe('Research completion toasts & auto-open', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
@@ -651,9 +776,12 @@ test.describe('Research completion toasts & auto-open', () => {
     for (let i = 0; i < 40; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
     }
-    const checkRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const checkRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const checkGs = await checkRes.json();
-    const maxLevels = ((checkGs as Record<string, unknown>).research as Record<string, unknown>).maxLevels as Record<string, number>;
+    const maxLevels = ((checkGs as Record<string, unknown>).research as Record<string, unknown>)
+      .maxLevels as Record<string, number>;
     // Level 1 (cost 30) should complete within 40 turns with 100% allocation
     expect(maxLevels.industry).toBeGreaterThanOrEqual(1);
 
@@ -678,7 +806,12 @@ test.describe('Research completion toasts & auto-open', () => {
       await waitForReady(page);
       await page.waitForTimeout(200);
       // Close any non-waste modal to let the toast show through
-      if (await page.locator('.modal-backdrop').isVisible().catch(() => false)) {
+      if (
+        await page
+          .locator('.modal-backdrop')
+          .isVisible()
+          .catch(() => false)
+      ) {
         await page.locator('.modal-backdrop').first().click();
         await page.waitForTimeout(200);
       }
@@ -699,9 +832,14 @@ test.describe('Research completion toasts & auto-open', () => {
 
   test('toast data is ephemeral — cleared after one fetch', async ({ request }) => {
     // Configure planet for research
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned = (gs as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
     const planetId = String(planet.id as number);
 
@@ -710,8 +848,12 @@ test.describe('Research completion toasts & auto-open', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
@@ -729,9 +871,12 @@ test.describe('Research completion toasts & auto-open', () => {
     // End turns until level completes — with low research output (1-2 points/turn), need ~30 turns for level 1 (cost 25-40)
     let turnResponse: Record<string, unknown> | null = null;
     for (let i = 0; i < 35; i++) {
-      const res = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
+      const res = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+        data: { currentPlayer: playerId },
+      });
       const body = await res.json();
-      const c = ((body as Record<string, unknown>).research as Record<string, unknown>).completedTechs as string[];
+      const c = ((body as Record<string, unknown>).research as Record<string, unknown>)
+        .completedTechs as string[];
       if (c.length > 0) {
         turnResponse = body as Record<string, unknown>;
         break;
@@ -739,24 +884,39 @@ test.describe('Research completion toasts & auto-open', () => {
     }
 
     expect(turnResponse).not.toBeNull();
-    const completedTechs = ((turnResponse! as Record<string, unknown>).research as Record<string, unknown>).completedTechs as Array<{ names: string[]; level: number; category: string; lucky: boolean }>;
+    const completedTechs = (
+      (turnResponse! as Record<string, unknown>).research as Record<string, unknown>
+    ).completedTechs as Array<{ names: string[]; level: number; category: string; lucky: boolean }>;
     expect(completedTechs.length).toBeGreaterThan(0);
     expect(completedTechs[0].level).toBe(1);
     expect(completedTechs[0].category).toBe('industry');
     expect(completedTechs[0].names.length).toBeGreaterThan(0);
 
     // Next fetch should have completedTechs empty (ephemeral — cleared on game state refresh)
-    const followRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const followRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const followGs = await followRes.json();
-    const followTechs = ((followGs as Record<string, unknown>).research as Record<string, unknown>).completedTechs as Array<{ names: string[]; level: number; category: string; lucky: boolean }>;
+    const followTechs = ((followGs as Record<string, unknown>).research as Record<string, unknown>)
+      .completedTechs as Array<{
+      names: string[];
+      level: number;
+      category: string;
+      lucky: boolean;
+    }>;
     expect(followTechs).toEqual([]);
   });
 
   test('research progress bar is visible in modal', async ({ request, page }) => {
     // Configure planet for research
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<string, Record<string, Record<string, unknown>>>;
+    const owned = (gs as Record<string, unknown>).planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
     const planetId = String(planet.id as number);
 
@@ -765,8 +925,12 @@ test.describe('Research completion toasts & auto-open', () => {
         currentPlayer: playerId,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 0, industryResources: 0,
-            ecoResources: 30, researchResources: 70, focus: 'researchResources',
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
           },
         },
       },
@@ -788,7 +952,9 @@ test.describe('Research completion toasts & auto-open', () => {
     }
 
     // Verify progress is accumulating (level 1 techs cost 25-40, take ~50 turns with 100% allocation)
-    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
+    const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: playerId },
+    });
     const dataGs = await dataRes.json();
     const research = (dataGs as Record<string, unknown>).research as Record<string, unknown>;
     const _progress = (research as Record<string, unknown>).progress as Record<string, number>;

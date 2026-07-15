@@ -26,7 +26,7 @@ import fs from 'node:fs';
 async function dragSlider(
   slider: import('@playwright/test').Locator,
   dx: number,
-  dy: number,
+  dy: number
 ): Promise<string> {
   const box = await slider.boundingBox();
   if (!box) throw new Error('slider not visible');
@@ -56,11 +56,7 @@ async function dragSlider(
  * @param dx - Horizontal delta
  * @param dy - Vertical delta
  */
-async function pointerSwipe(
-  slider: import('@playwright/test').Locator,
-  dx: number,
-  dy: number,
-) {
+async function pointerSwipe(slider: import('@playwright/test').Locator, dx: number, dy: number) {
   await slider.evaluate(
     (el: HTMLInputElement, args: { dpx: number; dpy: number }) => {
       const { dpx, dpy } = args;
@@ -76,7 +72,7 @@ async function pointerSwipe(
           pointerType: 'touch',
           isPrimary: true,
           bubbles: true,
-        }),
+        })
       );
 
       el.dispatchEvent(
@@ -87,7 +83,7 @@ async function pointerSwipe(
           pointerType: 'touch',
           isPrimary: true,
           bubbles: true,
-        }),
+        })
       );
 
       el.dispatchEvent(
@@ -98,10 +94,10 @@ async function pointerSwipe(
           pointerType: 'touch',
           isPrimary: true,
           bubbles: true,
-        }),
+        })
       );
     },
-    { dpx: dx, dpy: dy },
+    { dpx: dx, dpy: dy }
   );
 }
 
@@ -192,10 +188,7 @@ test.describe('Horizontal swipe on sliders (within 45° of horizontal)', () => {
     const dialog = page.getByRole('dialog', { name: 'Research' });
     const allocFieldset = dialog.locator('fieldset.allocation');
 
-    const researchRange = allocFieldset
-      .locator('.alloc-row')
-      .nth(1)
-      .locator('input[type="range"]');
+    const researchRange = allocFieldset.locator('.alloc-row').nth(1).locator('input[type="range"]');
     const researchPct = allocFieldset.locator('.pct').nth(1);
     const initialValue = await researchPct.textContent();
 
@@ -209,41 +202,30 @@ test.describe('Horizontal swipe on sliders (within 45° of horizontal)', () => {
     await dialog.getByRole('button', { name: 'Close' }).click();
     await openResearchModal(page);
     const newDialog = page.getByRole('dialog', { name: 'Research' });
-    const newPct = newDialog
-      .locator('fieldset.allocation')
-      .locator('.pct')
-      .nth(1);
+    const newPct = newDialog.locator('fieldset.allocation').locator('.pct').nth(1);
     const newValue = await newPct.textContent();
 
     expect(newValue).not.toBe(initialValue);
   });
 
-  test('ReplayOverlay: horizontal drag on seek slider works', async ({
-    page,
-    request,
-  }) => {
+  test('ReplayOverlay: horizontal drag on seek slider works', async ({ page, request }) => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { num_stars: 10, num_players: 2, currentPlayer: 1 },
     });
-    const snap0 = await request
-      .get(`${apiBaseUrl()}/api/export_game`)
-      .then((r) => r.json());
+    const snap0 = await request.get(`${apiBaseUrl()}/api/export_game`).then((r) => r.json());
     await request.post(`${apiBaseUrl()}/api/next_turn`, {
       data: { currentPlayer: 1 },
     });
-    const snap1 = await request
-      .get(`${apiBaseUrl()}/api/export_game`)
-      .then((r) => r.json());
+    const snap1 = await request.get(`${apiBaseUrl()}/api/export_game`).then((r) => r.json());
 
     const tmpPath = 'test-results/tmp-replay-swipe-test.json';
     fs.writeFileSync(tmpPath, JSON.stringify([snap0, snap1]));
 
     try {
       await page.goto(viteBaseUrl());
-      await page.waitForFunction(
-        () => typeof (window as any).__selectStar === 'function',
-        { timeout: 15_000 },
-      );
+      await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+        timeout: 15_000,
+      });
       await expect(page.getByText('Loading...')).toBeHidden({
         timeout: 15_000,
       });
@@ -334,10 +316,7 @@ test.describe('Vertical swipe on sliders (within 45° of vertical)', () => {
     const dialog = page.getByRole('dialog', { name: 'Research' });
     const allocFieldset = dialog.locator('fieldset.allocation');
 
-    const researchRange = allocFieldset
-      .locator('.alloc-row')
-      .nth(1)
-      .locator('input[type="range"]');
+    const researchRange = allocFieldset.locator('.alloc-row').nth(1).locator('input[type="range"]');
     const researchPct = allocFieldset.locator('.pct').nth(1);
     const initialValue = await researchPct.textContent();
 
@@ -364,9 +343,7 @@ test.describe('Swipe angle boundary tests', () => {
     await waitForReady(page);
   });
 
-  test('just under 45° from horizontal (dx > dy) — slider responds', async ({
-    page,
-  }) => {
+  test('just under 45° from horizontal (dx > dy) — slider responds', async ({ page }) => {
     await openPlanetPanel(page);
 
     const slider = page.locator('.slider-row').first().locator('input[type="range"]');

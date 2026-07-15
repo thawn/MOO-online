@@ -7,7 +7,14 @@
 
 import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, waitForReady, newGalaxy } from './fixtures/api.js';
-import { STAR_WITHIN_RANGE, P1_HOMESTAR_ID, P1_HOMEPLANET_ID, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID, P1_UNCOLONIZED_TOXIC_ID } from './fixtures/galaxy.fixture.js';
+import {
+  STAR_WITHIN_RANGE,
+  P1_HOMESTAR_ID,
+  P1_HOMEPLANET_ID,
+  P1_UNCOLONIZED_PLANET_ID,
+  P1_UNCOLONIZED_SPECIAL_ID,
+  P1_UNCOLONIZED_TOXIC_ID,
+} from './fixtures/galaxy.fixture.js';
 
 // ── API: /api/create_ship_design ──────────────────────────────────────────────
 
@@ -85,9 +92,11 @@ test.describe('API: build_ship', () => {
     expect(body.queue_item_id).toBeGreaterThan(0);
 
     // Verify it shows up in the build queue in game state (keyed by star_id)
-    const state = await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-      data: { currentPlayer: 1 },
-    })).json();
+    const state = await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      })
+    ).json();
     const queue = state.config.shipBuildQueues[String(starId)];
     expect(queue).toBeDefined();
     expect(queue.length).toBeGreaterThan(0);
@@ -124,7 +133,9 @@ test.describe('API: move_ship', () => {
 // ── API: game state includes ships ────────────────────────────────────────────
 
 test.describe('API: game state ships field', () => {
-  test('game state response includes ships object with own/detected/spotted arrays', async ({ request }) => {
+  test('game state response includes ships object with own/detected/spotted arrays', async ({
+    request,
+  }) => {
     await newGalaxy(request);
     const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
@@ -142,8 +153,8 @@ test.describe('API: game state ships field', () => {
     // Player 1 own ships
     const ownShips = state.ships.own as { name: string }[];
     expect(ownShips.length).toBe(3);
-    const scoutCount = ownShips.filter(s => s.name === 'Scout').length;
-    const colonyCount = ownShips.filter(s => s.name === 'Colony Ship').length;
+    const scoutCount = ownShips.filter((s) => s.name === 'Scout').length;
+    const colonyCount = ownShips.filter((s) => s.name === 'Colony Ship').length;
     expect(scoutCount).toBe(2);
     expect(colonyCount).toBe(1);
   });
@@ -155,7 +166,9 @@ test.describe('API: game state ships field', () => {
     });
     const state = await res.json();
     expect(state.config.shipDesigns.length).toBeGreaterThan(0);
-    const predefined = state.config.shipDesigns.filter((d: { owner_id: number }) => d.owner_id === 1);
+    const predefined = state.config.shipDesigns.filter(
+      (d: { owner_id: number }) => d.owner_id === 1
+    );
     expect(predefined.length).toBeGreaterThan(0);
   });
 });
@@ -171,14 +184,18 @@ test.describe('UI: ship panel', () => {
 
   test('ship panel renders without error at a selected star', async ({ page, request }) => {
     // Get homeworld star ID from API — scouts are spawned there
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
     expect(ownedPlanets.length).toBeGreaterThan(0);
     const homeworldStarId = ownedPlanets[0].star_id;
 
     // Use the test hook exposed by App.svelte to select the star programmatically
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
     // Wait for the hint to disappear — confirms DOM has updated after selectStar
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
@@ -187,9 +204,14 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('.error-banner')).toBeHidden();
   });
 
-  test('move mode: clicking Move shows prompt and cancel dismisses it', async ({ page, request }) => {
+  test('move mode: clicking Move shows prompt and cancel dismisses it', async ({
+    page,
+    request,
+  }) => {
     // Get homeworld star ID from API — scouts are spawned there
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const ownedPlanets = Object.values(state.planets.owned) as { star_id: number }[];
     expect(ownedPlanets.length).toBeGreaterThan(0);
@@ -197,7 +219,9 @@ test.describe('UI: ship panel', () => {
 
     // Click the homeworld star directly using data-star-id attribute
     // Use the __selectStar test hook exposed by App.svelte
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
     // Wait for DOM update: hint disappears when a star is selected
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
@@ -224,7 +248,9 @@ test.describe('UI: ship panel', () => {
     await page.reload();
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -246,7 +272,9 @@ test.describe('UI: ship panel', () => {
     await page.reload();
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -273,13 +301,18 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('svg.move-mode')).toBeHidden();
   });
 
-  test('move mode: clicking a destination star issues move order and ship enters transit', async ({ page, request }) => {
+  test('move mode: clicking a destination star issues move order and ship enters transit', async ({
+    page,
+    request,
+  }) => {
     await seedTestGalaxy(request);
     await page.reload();
     await waitForReady(page);
 
     // Select P1 homeworld star — ships spawn there
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -290,7 +323,9 @@ test.describe('UI: ship panel', () => {
     await expect(page.locator('svg.move-mode')).toBeVisible();
 
     // Click the reachable destination star (has class 'destination' and data-star-id matching STAR_WITHIN_RANGE)
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('click');
 
@@ -308,18 +343,29 @@ test.describe('UI: ship panel', () => {
     expect(hasTransit).toBe(true);
   });
 
-  test('cancel dispatch: dispatched ship returns to the origin star (regression)', async ({ page, request }) => {
+  test('cancel dispatch: dispatched ship returns to the origin star (regression)', async ({
+    page,
+    request,
+  }) => {
     await seedTestGalaxy(request);
     await page.reload();
     await waitForReady(page);
 
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
-    const shipsBefore = state.ships.own as { id: number; location_type: string; location_id: number }[];
+    const shipsBefore = state.ships.own as {
+      id: number;
+      location_type: string;
+      location_id: number;
+    }[];
     const countBefore = shipsBefore.length;
 
     // Select the homeworld star
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -328,7 +374,9 @@ test.describe('UI: ship panel', () => {
     await expect(moveBtn).toBeVisible({ timeout: 1000 });
     await moveBtn.click();
     await expect(page.locator('svg.move-mode')).toBeVisible();
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('click');
     await expect(page.locator('svg.move-mode')).toBeHidden({ timeout: 10_000 });
@@ -347,15 +395,23 @@ test.describe('UI: ship panel', () => {
     await page.waitForTimeout(500);
 
     // Ship count must be unchanged — ship was NOT deleted, it returned to star
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const shipsAfter = (await gsAfter.json()).ships.own as { id: number; location_type: string; location_id: number }[];
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const shipsAfter = (await gsAfter.json()).ships.own as {
+      id: number;
+      location_type: string;
+      location_id: number;
+    }[];
     expect(shipsAfter.length).toBe(countBefore);
 
     // The cancelled ship must now be at the homeworld star with location_type='star'
     const transitAfter = shipsAfter.filter((s) => s.location_type === 'transit');
     expect(transitAfter.length).toBe(0);
 
-    const atHomeworld = shipsAfter.filter((s) => s.location_type === 'star' && s.location_id === P1_HOMESTAR_ID);
+    const atHomeworld = shipsAfter.filter(
+      (s) => s.location_type === 'star' && s.location_id === P1_HOMESTAR_ID
+    );
     expect(atHomeworld.length).toBe(countBefore); // all ships back at home star
   });
 });
@@ -368,7 +424,9 @@ test.describe('API: colonize', () => {
   });
 
   test('colony ship colonizes an unowned planet and is destroyed', async ({ request }) => {
-    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const gameState = await state.json();
 
     const ships = gameState.ships.own as { id: number; name: string }[];
@@ -384,9 +442,13 @@ test.describe('API: colonize', () => {
     expect(body.message).toMatch(/colonized/i);
 
     // Planet is now owned by player 1
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const stateAfter = await gsAfter.json();
-    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
+    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map(
+      (p) => p.id
+    );
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
 
     // Colony ship is destroyed
@@ -395,7 +457,9 @@ test.describe('API: colonize', () => {
   });
 
   test('colonizing already-owned planet returns 400', async ({ request }) => {
-    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
@@ -408,7 +472,9 @@ test.describe('API: colonize', () => {
   });
 
   test('non-colony ship cannot colonize', async ({ request }) => {
-    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const scout = ships.find((s) => s.name === 'Scout');
@@ -421,7 +487,9 @@ test.describe('API: colonize', () => {
   });
 
   test('colonizing terran environment succeeds', async ({ request }) => {
-    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
@@ -432,14 +500,20 @@ test.describe('API: colonize', () => {
     });
     expect(res.ok()).toBe(true);
 
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const stateAfter = await gsAfter.json();
-    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
+    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map(
+      (p) => p.id
+    );
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
   });
 
   test('colonizing arid environment succeeds', async ({ request }) => {
-    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
@@ -450,14 +524,20 @@ test.describe('API: colonize', () => {
     });
     expect(res.ok()).toBe(true);
 
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const stateAfter = await gsAfter.json();
-    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
+    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map(
+      (p) => p.id
+    );
     expect(ownedIds).toContain(P1_UNCOLONIZED_SPECIAL_ID);
   });
 
   test('colonizing toxic environment is rejected', async ({ request }) => {
-    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const state = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const gameState = await state.json();
     const ships = gameState.ships.own as { id: number; name: string }[];
     const colonyShip = ships.find((s) => s.name === 'Colony Ship');
@@ -472,7 +552,9 @@ test.describe('API: colonize', () => {
     expect(body.message).toMatch(/toxic/i);
 
     // Planet should remain unowned
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const stateAfter = await gsAfter.json();
     const explored = stateAfter.planets.explored as Record<string, { owner_id: number | null }>;
     expect(explored[String(P1_UNCOLONIZED_TOXIC_ID)]?.owner_id).toBe(null);
@@ -489,7 +571,9 @@ test.describe('UI: colonization', () => {
   test('Colonize button appears on unowned planet at homeworld star', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -498,14 +582,18 @@ test.describe('UI: colonization', () => {
     await expect(entry).toBeVisible({ timeout: 5_000 });
     await entry.click();
 
-    await expect(page.locator('.unowned-label', { hasText: 'Uncolonized' })).toBeVisible({ timeout: 1_000 });
+    await expect(page.locator('.unowned-label', { hasText: 'Uncolonized' })).toBeVisible({
+      timeout: 1_000,
+    });
     await expect(page.locator('button.colonize-btn')).toBeVisible();
   });
 
   test('clicking Colonize button colonizes the planet', async ({ page, request }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -525,16 +613,22 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('button.colonize-btn')).toBeHidden({ timeout: 5_000 });
 
     // Verify via API that planet is owned by player 1
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const stateAfter = await gsAfter.json();
-    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map((p) => p.id);
+    const ownedIds = Object.values(stateAfter.planets.owned as Record<string, { id: number }>).map(
+      (p) => p.id
+    );
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
   });
 
   test('Colonize button hidden on toxic uncolonized planet', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -547,7 +641,9 @@ test.describe('UI: colonization', () => {
     await expect(page.locator('.unowned-detail')).toBeVisible({ timeout: 5_000 });
 
     // Should see the environment restriction message, but no colonize button
-    await expect(page.locator('.unowned-label', { hasText: 'Cannot colonize toxic world' })).toBeVisible({ timeout: 1_000 });
+    await expect(
+      page.locator('.unowned-label', { hasText: 'Cannot colonize toxic world' })
+    ).toBeVisible({ timeout: 1_000 });
     await expect(page.locator('button.colonize-btn')).toBeHidden();
   });
 });
@@ -555,13 +651,19 @@ test.describe('UI: colonization', () => {
 // ── API: land colonists (colony pod transport) ────────────────────────────────
 
 test.describe('API: land_colonists', () => {
-  test('landing colonists increases planet population and destroys pod ship', async ({ request }) => {
+  test('landing colonists increases planet population and destroys pod ship', async ({
+    request,
+  }) => {
     await newGalaxy(request);
 
     // Get the homeworld star + planet
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, { id: number; star_id: number; population: number }>);
+    const ownedPlanets = Object.values(
+      state.planets.owned as Record<string, { id: number; star_id: number; population: number }>
+    );
     const homePlanet = ownedPlanets[0];
 
     // Create a colony pod design and ship via API
@@ -587,7 +689,9 @@ test.describe('API: land_colonists', () => {
   test('landing colonists on enemy planet returns 403', async ({ request }) => {
     const state = await newGalaxy(request);
     // Player 2's planet
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2Planets = Object.values(state2.planets.owned as Record<string, { id: number }>);
     const p2Planet = p2Planets[0];
@@ -612,7 +716,10 @@ test.describe('API: land_colonists', () => {
 // ── UI: colonist transport (land colonists panel) ─────────────────────────────
 
 test.describe('UI: colonist transport', () => {
-  test('Land Colonists section is absent when no colony pod ships are present', async ({ page, request }) => {
+  test('Land Colonists section is absent when no colony pod ships are present', async ({
+    page,
+    request,
+  }) => {
     const state = await newGalaxy(request);
     const ships = state.ships.own as { id: number; name: string; location_id: number }[];
     // Homeworld only has Scouts and Colony Ship (no colony pod ships by default)
@@ -620,7 +727,9 @@ test.describe('UI: colonist transport', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), homeworldStarId);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -632,13 +741,25 @@ test.describe('UI: colonist transport', () => {
 // ── UI: auto-shift production display ─────────────────────────────────────────
 
 test.describe('UI: auto-shift production display', () => {
-  test('ship queue PP/turn updates after auto-shift from industry to ships', async ({ page, request }) => {
+  test('ship queue PP/turn updates after auto-shift from industry to ships', async ({
+    page,
+    request,
+  }) => {
     test.setTimeout(30_000);
     // 1. Create a fresh galaxy
     const state = await newGalaxy(request);
-    const ownedPlanets = Object.values(state.planets.owned as Record<string, {
-      id: number; star_id: number; name: string; shipResources: number; industryResources: number;
-    }>);
+    const ownedPlanets = Object.values(
+      state.planets.owned as Record<
+        string,
+        {
+          id: number;
+          star_id: number;
+          name: string;
+          shipResources: number;
+          industryResources: number;
+        }
+      >
+    );
     const homePlanet = ownedPlanets[0];
     const starId = homePlanet.star_id;
     const planetId = homePlanet.id;
@@ -677,7 +798,9 @@ test.describe('UI: auto-shift production display', () => {
     // 5. Open the UI and navigate to the homeworld star
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -693,7 +816,10 @@ test.describe('UI: auto-shift production display', () => {
     for (let i = 0; i < 60; i++) {
       // End turn via the UI button so that both the game state refreshes
       // and the livePlanetSliders reactivity is exercised.
-      await page.locator('header .buttons').getByRole('button', { name: 'End Turn (' }).click({ force: true });
+      await page
+        .locator('header .buttons')
+        .getByRole('button', { name: 'End Turn (' })
+        .click({ force: true });
       await waitForReady(page);
 
       // Re-select the star — end turn refreshes game state

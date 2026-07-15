@@ -21,7 +21,7 @@ function makePlanet(
   id: number,
   starId: number,
   ownerId: number | null = 1,
-  extra: Partial<PlanetWithStats> = {},
+  extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
   return {
     id,
@@ -106,7 +106,7 @@ function _makeShip(
   id: number,
   locationType: Ship['location_type'],
   locationId: number,
-  extra: Partial<Ship> = {},
+  extra: Partial<Ship> = {}
 ): Ship {
   return {
     id,
@@ -129,13 +129,30 @@ function _makeShip(
   };
 }
 
-function makeResearchState(visibleTechs: any[] = [], researchedTechIds: number[] = []): ApiResearchState {
+function makeResearchState(
+  visibleTechs: any[] = [],
+  researchedTechIds: number[] = []
+): ApiResearchState {
   return {
     points: 0,
     researchPerTurn: 0,
-    allocation: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, focus: 'research', lockedCategories: '' },
+    allocation: {
+      industry: 0,
+      research: 0,
+      defense: 0,
+      planetology: 0,
+      propulsion: 0,
+      focus: 'research',
+      lockedCategories: '',
+    },
     progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-    currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+    currentTechs: {
+      industry: null,
+      research: null,
+      defense: null,
+      planetology: null,
+      propulsion: null,
+    },
     researchedTechIds,
     visibleTechs,
     completedTechs: [],
@@ -154,7 +171,7 @@ vi.mock('@mooo/shared', async (importOriginal) => {
       _planets: PlanetWithStats[],
       _player: Player,
       _planetSpecials: PlanetSpecialBonus[],
-      _techBonuses: any,
+      _techBonuses: any
     ): number => 100,
     computeTotalUpkeep: (
       _ships: Ship[],
@@ -162,23 +179,23 @@ vi.mock('@mooo/shared', async (importOriginal) => {
       _ownedStarIds: Set<number>,
       _opponentStarIds: Set<number>,
       _hullSizes: ShipHullSize[],
-      _shipComponents: ShipComponent[],
+      _shipComponents: ShipComponent[]
     ): number => 30,
     computeStarShipOutputs: (
       _planetsByStar: Map<number, PlanetWithStats[]>,
       _player: Player,
       _techBonuses: any,
-      _planetSpecials: PlanetSpecialBonus[],
+      _planetSpecials: PlanetSpecialBonus[]
     ): any => ({ starCreditGeneration: new Map() }),
     computeEmergencyFunding: (
       _creditsNeeded: number,
-      _starOutputs: any,
+      _starOutputs: any
     ): { starPpConsumed: Map<number, number> } => ({ starPpConsumed: new Map() }),
     calculateResearchOutput: (
       _planet: PlanetWithStats,
       _player: Player,
       _planetSpecials: PlanetSpecialBonus[],
-      _techBonuses: any,
+      _techBonuses: any
     ): number => 10,
   };
 });
@@ -223,9 +240,7 @@ describe('computeIsColonizable', () => {
 describe('computeCreditsIncomePerTurn', () => {
   it('returns 0 when no current player', () => {
     const researchState = makeResearchState([], []);
-    expect(
-      computeCreditsIncomePerTurn(null, [], [], [], [], [], [], researchState),
-    ).toBe(0);
+    expect(computeCreditsIncomePerTurn(null, [], [], [], [], [], [], researchState)).toBe(0);
   });
 
   it('returns creditIncome - upkeep', () => {
@@ -246,7 +261,7 @@ describe('computeCreditsIncomePerTurn', () => {
       planetSpecials,
       hullSizes,
       shipComponents,
-      researchState,
+      researchState
     );
     expect(result).toBe(70);
   });
@@ -268,7 +283,7 @@ describe('computeCreditsIncomePerTurn', () => {
       planetSpecials,
       hullSizes,
       shipComponents,
-      researchState,
+      researchState
     );
     expect(result).toBeGreaterThan(0);
   });
@@ -306,7 +321,7 @@ describe('computeEmergencyFundingPpByStarMap', () => {
       -50,
       ownedPlanets,
       [],
-      makeResearchState([]),
+      makeResearchState([])
     );
     // postNetBalance = -200 + (-50) = -250, emergency funding triggers
     // mock returns empty Map but function should still return a Map
@@ -332,7 +347,7 @@ describe('computeLiveResearchPerTurn', () => {
       ownedPlanets,
       livePlanetSliders,
       planetSpecials,
-      researchState,
+      researchState
     );
     // 10 per planet from mock, 2 planets = 20
     expect(result).toBe(20);
@@ -351,7 +366,7 @@ describe('computeLiveResearchPerTurn', () => {
       [planet],
       livePlanetSliders,
       planetSpecials,
-      researchState,
+      researchState
     );
     // Uses overridden value (80) instead of original (50)
     expect(result).toBeGreaterThan(0);
@@ -359,13 +374,7 @@ describe('computeLiveResearchPerTurn', () => {
 
   it('returns 0 when no owned planets', () => {
     const player = makePlayer();
-    const result = computeLiveResearchPerTurn(
-      player,
-      [],
-      {},
-      [],
-      makeResearchState([]),
-    );
+    const result = computeLiveResearchPerTurn(player, [], {}, [], makeResearchState([]));
     expect(result).toBe(0);
   });
 });

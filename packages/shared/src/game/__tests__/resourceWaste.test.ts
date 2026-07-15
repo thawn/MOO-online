@@ -7,7 +7,15 @@ import type { ShipHullSize, ShipComponent, ShipBuildQueueItem } from '../../type
 const EMPTY_RESEARCH: ApiResearchState = {
   points: 0,
   researchPerTurn: 0,
-  allocation: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, focus: 'industry', lockedCategories: '' },
+  allocation: {
+    industry: 0,
+    research: 0,
+    defense: 0,
+    planetology: 0,
+    propulsion: 0,
+    focus: 'industry',
+    lockedCategories: '',
+  },
   progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
   currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
   maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
@@ -65,7 +73,13 @@ function makeQueueItem(overrides: Partial<ShipBuildQueueItem> = {}): ShipBuildQu
   };
 }
 
-function makeParams(overrides: { planets?: Parameters<typeof detectResourceWaste>[0]['planets']; player?: Parameters<typeof detectResourceWaste>[0]['player']; buildQueues?: Parameters<typeof detectResourceWaste>[0]['buildQueues'] } = {}) {
+function makeParams(
+  overrides: {
+    planets?: Parameters<typeof detectResourceWaste>[0]['planets'];
+    player?: Parameters<typeof detectResourceWaste>[0]['player'];
+    buildQueues?: Parameters<typeof detectResourceWaste>[0]['buildQueues'];
+  } = {}
+) {
   return {
     planets: overrides.planets ?? [],
     player: overrides.player ?? BASE_PLAYER,
@@ -137,8 +151,22 @@ describe('detectResourceWaste — pollution accumulation', () => {
   });
 
   it('generates warning for multiple planets with low eco', () => {
-    const p1 = planet({ id: 1, name: 'Alpha', star_id: 1, ecoResources: 5, industryResources: 95, pollution: 0 });
-    const p2 = planet({ id: 2, name: 'Beta', star_id: 2, ecoResources: 0, industryResources: 100, pollution: 0 });
+    const p1 = planet({
+      id: 1,
+      name: 'Alpha',
+      star_id: 1,
+      ecoResources: 5,
+      industryResources: 95,
+      pollution: 0,
+    });
+    const p2 = planet({
+      id: 2,
+      name: 'Beta',
+      star_id: 2,
+      ecoResources: 0,
+      industryResources: 100,
+      pollution: 0,
+    });
     const warnings = detectResourceWaste(makeParams({ planets: [p1, p2] }));
     const pollutionWarnings = warnings.filter((w) => w.type === 'pollution-accumulation');
     expect(pollutionWarnings).toHaveLength(2);
@@ -220,10 +248,12 @@ describe('detectResourceWaste — ship excess suppressed by repeat/trade goods',
       industryResources: 0,
       industry: 50,
     });
-    const warnings = detectResourceWaste(makeParams({
-      planets: [p],
-      buildQueues: { '1': [makeQueueItem({ total_cost: 50 }), makeRepeatItem()] },
-    }));
+    const warnings = detectResourceWaste(
+      makeParams({
+        planets: [p],
+        buildQueues: { '1': [makeQueueItem({ total_cost: 50 }), makeRepeatItem()] },
+      })
+    );
     const shipWarnings = warnings.filter((w) => w.type === 'ship-excess');
     expect(shipWarnings).toHaveLength(0);
   });
@@ -236,10 +266,12 @@ describe('detectResourceWaste — ship excess suppressed by repeat/trade goods',
       industryResources: 0,
       industry: 50,
     });
-    const warnings = detectResourceWaste(makeParams({
-      planets: [p],
-      buildQueues: { '1': [makeQueueItem({ total_cost: 50 }), makeTradeGoodsItem()] },
-    }));
+    const warnings = detectResourceWaste(
+      makeParams({
+        planets: [p],
+        buildQueues: { '1': [makeQueueItem({ total_cost: 50 }), makeTradeGoodsItem()] },
+      })
+    );
     const shipWarnings = warnings.filter((w) => w.type === 'ship-excess');
     expect(shipWarnings).toHaveLength(0);
   });
@@ -252,10 +284,12 @@ describe('detectResourceWaste — ship excess suppressed by repeat/trade goods',
       industryResources: 0,
       industry: 50,
     });
-    const warnings = detectResourceWaste(makeParams({
-      planets: [p],
-      buildQueues: { '1': [makeQueueItem({ total_cost: 50 })] },
-    }));
+    const warnings = detectResourceWaste(
+      makeParams({
+        planets: [p],
+        buildQueues: { '1': [makeQueueItem({ total_cost: 50 })] },
+      })
+    );
     const shipWarnings = warnings.filter((w) => w.type === 'ship-excess');
     expect(shipWarnings).toHaveLength(1);
     expect(shipWarnings[0]!.starId).toBe(1);
@@ -270,10 +304,12 @@ describe('detectResourceWaste — ship excess suppressed by repeat/trade goods',
       industryResources: 0,
       industry: 50,
     });
-    const warnings = detectResourceWaste(makeParams({
-      planets: [p],
-      buildQueues: { '1': [makeRepeatItem()] },
-    }));
+    const warnings = detectResourceWaste(
+      makeParams({
+        planets: [p],
+        buildQueues: { '1': [makeRepeatItem()] },
+      })
+    );
     const noQueue = warnings.filter((w) => w.type === 'ship-no-queue');
     // Queue has length > 0 (the repeat marker), so ship-no-queue won't fire.
     // The repeat marker in the queue counts as "something is queued".
@@ -288,10 +324,12 @@ describe('detectResourceWaste — ship excess suppressed by repeat/trade goods',
       industryResources: 0,
       industry: 50,
     });
-    const warnings = detectResourceWaste(makeParams({
-      planets: [p],
-      buildQueues: { '1': [makeTradeGoodsItem()] },
-    }));
+    const warnings = detectResourceWaste(
+      makeParams({
+        planets: [p],
+        buildQueues: { '1': [makeTradeGoodsItem()] },
+      })
+    );
     const shipWarnings = warnings.filter((w) => w.type === 'ship-excess');
     expect(shipWarnings).toHaveLength(0);
   });

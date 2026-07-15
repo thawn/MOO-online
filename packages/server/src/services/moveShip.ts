@@ -20,14 +20,15 @@ export async function moveShip(
   playerId: number,
   shipId: number,
   destStarId?: number | null,
-  destPlanetId?: number | null,
+  destPlanetId?: number | null
 ): Promise<ServiceResult> {
   if (destStarId == null && destPlanetId == null)
     return fail(400, 'Either dest_star_id or dest_planet_id is required');
 
   const ship = await ShipsRepo.getById(shipId);
   if (!ship) return fail(404, `Ship ${shipId} not found`);
-  if (ship.owner_id !== playerId) return fail(403, `Ship ${shipId} does not belong to player ${playerId}`);
+  if (ship.owner_id !== playerId)
+    return fail(403, `Ship ${shipId} does not belong to player ${playerId}`);
 
   const design = await ShipDesignsRepo.getById(ship.design_id);
 
@@ -65,17 +66,24 @@ export async function moveShip(
         excludedStarIds.add(starId);
       }
     }
-    const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range, excludedStarIds);
+    const reachableStarIds = computeReachableStars(
+      allStars,
+      ownedStarIds,
+      player.max_ship_range,
+      excludedStarIds
+    );
 
     // Stranded check: ship at a unreachable star cannot depart (in-transit ships are not stranded)
     if (ship.location_type === 'star' && !reachableStarIds.has(ship.location_id))
       return fail(403, 'Ship is stranded — this system is not reachable from your territory');
 
-    if (!reachableStarIds.has(destStar.id)) return fail(400, 'Destination star is beyond maximum ship range');
+    if (!reachableStarIds.has(destStar.id))
+      return fail(400, 'Destination star is beyond maximum ship range');
 
     let updated;
     if (ship.location_type === 'transit') {
-      if (player.can_redirect_ships !== 1) return fail(403, 'Player cannot redirect ships in transit');
+      if (player.can_redirect_ships !== 1)
+        return fail(403, 'Player cannot redirect ships in transit');
       const originStar = allStars.find((s) => s.id === ship.location_id);
       if (!originStar) return fail(400, 'Ship origin star not found');
       updated = redirectFTLTransit(ship, originStar, destStar, destStarId);
@@ -129,7 +137,7 @@ export async function moveShip(
       if (!currentPlanet) return fail(400, 'Ship is at an unknown planet location');
       currentStarId = currentPlanet.star_id;
     }
-if (currentStarId == null || planet.star_id !== currentStarId)
+    if (currentStarId == null || planet.star_id !== currentStarId)
       return fail(400, 'Destination planet must be in the same star system as ship');
 
     await ShipsRepo.unassignFleet(shipId);

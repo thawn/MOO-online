@@ -14,7 +14,7 @@ export function filterAndSortShips(
   sortKey: ShipSortKey,
   sortAsc: boolean,
   getLocation: (ship: Ship) => string,
-  getUpkeep: (ship: Ship) => number,
+  getUpkeep: (ship: Ship) => number
 ): Ship[] {
   let result = ships.filter((s) => s.owner_id === currentPlayer);
 
@@ -58,7 +58,7 @@ export function filterAndSortShips(
 export function toggleSort(
   currentKey: ShipSortKey,
   currentAsc: boolean,
-  clickedKey: ShipSortKey,
+  clickedKey: ShipSortKey
 ): { key: ShipSortKey; asc: boolean } {
   if (currentKey === clickedKey) {
     return { key: currentKey, asc: !currentAsc };

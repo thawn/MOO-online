@@ -1,6 +1,23 @@
 <script lang="ts">
-  import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, PlanetSpecialBonus, ShipBuildQueueItem } from '@mooo/shared';
-  import { computeShipUpkeep, computeShipUpkeepFactor, computeCreditGeneration, computeEmergencyFunding, computeStarShipOutputs, computePpBreakdown, applyShipRepairs } from '@mooo/shared';
+  import type {
+    Ship,
+    ShipHullSize,
+    ShipComponent,
+    Star,
+    PlanetWithStats,
+    Player,
+    PlanetSpecialBonus,
+    ShipBuildQueueItem,
+  } from '@mooo/shared';
+  import {
+    computeShipUpkeep,
+    computeShipUpkeepFactor,
+    computeCreditGeneration,
+    computeEmergencyFunding,
+    computeStarShipOutputs,
+    computePpBreakdown,
+    applyShipRepairs,
+  } from '@mooo/shared';
   let {
     ships,
     stars = [],
@@ -29,9 +46,19 @@
 
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const planetsById = $derived(new Map(planets.map((p) => [p.id, p])));
-  const ownedPlanetIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id)));
-  const ownedStarIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.star_id)));
-  const opponentStarIds = $derived(new Set(planets.filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer).map((p) => p.star_id)));
+  const ownedPlanetIds = $derived(
+    new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id))
+  );
+  const ownedStarIds = $derived(
+    new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.star_id))
+  );
+  const opponentStarIds = $derived(
+    new Set(
+      planets
+        .filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer)
+        .map((p) => p.star_id)
+    )
+  );
 
   // Per-planet credit income
   interface PlanetIncome {
@@ -65,47 +92,69 @@
     reason: string;
   }
 
-  const shipUpkeeps = $derived(ships
-    .filter((s) => s.owner_id === currentPlayer)
-    .map((s): ShipUpkeep => {
-      if (!s.design) {
-        return { ship: s, upkeep: 0, location: '?', locationType: s.location_type, factor: 1, reason: 'unknown' };
-      }
-      const isOwnStar = s.location_type === 'planet'
-        ? ownedPlanetIds.has(s.location_id)
-        : s.location_type === 'star'
-          ? ownedStarIds.has(s.location_id)
-          : false;
-      const isTransit = s.location_type === 'transit';
-      const isNeutralStar = !isTransit && s.location_type === 'star'
-        ? !ownedStarIds.has(s.location_id) && !opponentStarIds.has(s.location_id)
-        : !isTransit && s.location_type === 'planet'
-          ? !ownedPlanetIds.has(s.location_id)
-          : false;
-      const upk = computeShipUpkeep(
-        { ...s, design: s.design },
-        isOwnStar,
-        isNeutralStar,
-        isTransit,
-        s.is_blockading,
-        hullSizes,
-        shipComponents,
-      );
-      const { factor, reason } = computeShipUpkeepFactor(isOwnStar, isNeutralStar, isTransit, s.is_blockading);
-      let loc = '?';
-      if (s.location_type === 'transit') {
-        const dest = starsById.get(s.dest_star_id ?? 0);
-        loc = `→ ${dest?.name ?? '?'}`;
-      } else if (s.location_type === 'planet') {
-        const pl = planetsById.get(s.location_id);
-        loc = pl?.name ?? '?';
-      } else {
-        const st = starsById.get(s.location_id);
-        loc = st?.name ?? '?';
-      }
-      return { ship: s, upkeep: upk, location: loc, locationType: s.location_type, factor, reason };
-    })
-    .sort((a, b) => b.upkeep - a.upkeep)
+  const shipUpkeeps = $derived(
+    ships
+      .filter((s) => s.owner_id === currentPlayer)
+      .map((s): ShipUpkeep => {
+        if (!s.design) {
+          return {
+            ship: s,
+            upkeep: 0,
+            location: '?',
+            locationType: s.location_type,
+            factor: 1,
+            reason: 'unknown',
+          };
+        }
+        const isOwnStar =
+          s.location_type === 'planet'
+            ? ownedPlanetIds.has(s.location_id)
+            : s.location_type === 'star'
+              ? ownedStarIds.has(s.location_id)
+              : false;
+        const isTransit = s.location_type === 'transit';
+        const isNeutralStar =
+          !isTransit && s.location_type === 'star'
+            ? !ownedStarIds.has(s.location_id) && !opponentStarIds.has(s.location_id)
+            : !isTransit && s.location_type === 'planet'
+              ? !ownedPlanetIds.has(s.location_id)
+              : false;
+        const upk = computeShipUpkeep(
+          { ...s, design: s.design },
+          isOwnStar,
+          isNeutralStar,
+          isTransit,
+          s.is_blockading,
+          hullSizes,
+          shipComponents
+        );
+        const { factor, reason } = computeShipUpkeepFactor(
+          isOwnStar,
+          isNeutralStar,
+          isTransit,
+          s.is_blockading
+        );
+        let loc = '?';
+        if (s.location_type === 'transit') {
+          const dest = starsById.get(s.dest_star_id ?? 0);
+          loc = `→ ${dest?.name ?? '?'}`;
+        } else if (s.location_type === 'planet') {
+          const pl = planetsById.get(s.location_id);
+          loc = pl?.name ?? '?';
+        } else {
+          const st = starsById.get(s.location_id);
+          loc = st?.name ?? '?';
+        }
+        return {
+          ship: s,
+          upkeep: upk,
+          location: loc,
+          locationType: s.location_type,
+          factor,
+          reason,
+        };
+      })
+      .sort((a, b) => b.upkeep - a.upkeep)
   );
 
   const totalUpkeep = $derived(shipUpkeeps.reduce((s, sh) => s + sh.upkeep, 0));
@@ -116,7 +165,8 @@
     // Use totalPlanetIncome (GDP only) to match server behavior: emergency funding
     // is computed before trade goods credits are added.
     const postNetBalance = balance + totalPlanetIncome - totalUpkeep;
-    if (postNetBalance >= 0) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
+    if (postNetBalance >= 0)
+      return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
     if (!player) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
     const owned = planets.filter((p) => p.owner_id === currentPlayer);
     const planetsByStar = new Map<number, PlanetWithStats[]>();
@@ -181,9 +231,10 @@
 
       const damagedShips = damagedShipsByStar.get(starId) ?? [];
       const ppAfterEmergency = Math.max(0, totalPp - emergencyPp);
-      const repairResult = damagedShips.length > 0
-        ? applyShipRepairs(damagedShips, ppAfterEmergency, hullSizes, shipComponents)
-        : { pointsUsed: 0 };
+      const repairResult =
+        damagedShips.length > 0
+          ? applyShipRepairs(damagedShips, ppAfterEmergency, hullSizes, shipComponents)
+          : { pointsUsed: 0 };
 
       const ppAfterRepair = Math.max(0, ppAfterEmergency - repairResult.pointsUsed);
 
@@ -202,7 +253,9 @@
   // Planet count by GDP range
   const gdpBreakdown = $derived.by(() => {
     const owned = planets.filter((p) => p.owner_id === currentPlayer);
-    let high = 0, med = 0, low = 0;
+    let high = 0,
+      med = 0,
+      low = 0;
     for (const p of owned) {
       const g = p.stats?.current_gdp ?? 0;
       if (g >= 10) high++;
@@ -227,7 +280,9 @@
     aria-label="Empire Finances"
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}
+    onkeydown={(e) => {
+      if (e.key === 'Escape') onClose();
+    }}
   >
     <div class="modal-header">
       <h2>Empire Finances</h2>
@@ -253,7 +308,9 @@
       <div class="summary-divider"></div>
       <div class="summary-item">
         <div class="summary-label">Net</div>
-        <div class="summary-value net {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}">
+        <div
+          class="summary-value net {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}"
+        >
           {netCredits >= 0 ? '+' : ''}{netCredits.toFixed(1)}
         </div>
       </div>
@@ -267,7 +324,13 @@
       <div class="summary-divider"></div>
       <div class="summary-item">
         <div class="summary-label">Adjusted</div>
-        <div class="summary-value adjusted {adjustedNet < 0 ? 'negative' : adjustedNet > 0 ? 'positive' : ''}">
+        <div
+          class="summary-value adjusted {adjustedNet < 0
+            ? 'negative'
+            : adjustedNet > 0
+              ? 'positive'
+              : ''}"
+        >
           {adjustedNet >= 0 ? '+' : ''}{adjustedNet.toFixed(1)}
         </div>
       </div>
@@ -355,9 +418,9 @@
             <tr>
               <th>Ship</th>
               <th class="num">Hull</th>
-                <th class="num">Factor</th>
-                <th class="num">Location</th>
-                <th class="num">Upkeep</th>
+              <th class="num">Factor</th>
+              <th class="num">Location</th>
+              <th class="num">Upkeep</th>
             </tr>
           </thead>
           <tbody>
@@ -365,10 +428,14 @@
               <tr>
                 <td class="ship-name">{su.ship.name}</td>
                 <td class="num">
-                  <span class="hull-tag {su.ship.design?.hull_size}">{su.ship.design?.hull_size ?? '?'}</span>
+                  <span class="hull-tag {su.ship.design?.hull_size}"
+                    >{su.ship.design?.hull_size ?? '?'}</span
+                  >
                 </td>
                 <td class="num">
-                  <span class="factor-badge" title={su.reason}>{su.factor.toFixed(1)}x ({su.reason})</span>
+                  <span class="factor-badge" title={su.reason}
+                    >{su.factor.toFixed(1)}x ({su.reason})</span
+                  >
                 </td>
                 <td class="num">
                   <span class="location-badge {badgeClass(su.locationType)}">{su.location}</span>
@@ -627,12 +694,24 @@
     text-transform: uppercase;
   }
 
-  .hull-tag.tiny { color: #a5d6ff; }
-  .hull-tag.small { color: #79c0ff; }
-  .hull-tag.medium { color: #58a6ff; }
-  .hull-tag.large { color: #d2a8ff; }
-  .hull-tag.huge { color: #f778ba; }
-  .hull-tag.gigantic { color: #ff7b72; }
+  .hull-tag.tiny {
+    color: #a5d6ff;
+  }
+  .hull-tag.small {
+    color: #79c0ff;
+  }
+  .hull-tag.medium {
+    color: #58a6ff;
+  }
+  .hull-tag.large {
+    color: #d2a8ff;
+  }
+  .hull-tag.huge {
+    color: #f778ba;
+  }
+  .hull-tag.gigantic {
+    color: #ff7b72;
+  }
 
   .factor-badge {
     font-size: 0.75rem;

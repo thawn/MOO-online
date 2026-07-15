@@ -21,7 +21,13 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Resolve relative to repo root (packages/server/src/galaxy/ → ../../../../assets/...)
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const DEFAULT_MAP = path.join(REPO_ROOT, 'assets', 'images', 'galaxy_maps', 'm101_probability_map.png');
+const DEFAULT_MAP = path.join(
+  REPO_ROOT,
+  'assets',
+  'images',
+  'galaxy_maps',
+  'm101_probability_map.png'
+);
 
 // ---- Main generator ----
 
@@ -31,7 +37,7 @@ export async function generateGalaxy(
   speciesNames?: string[],
   mapFilename = DEFAULT_MAP,
   age = 'average',
-  avgPlanetsPerStar = 5,
+  avgPlanetsPerStar = 5
 ): Promise<number> {
   if (numStars < numPlayers) {
     throw new Error('Number of players must be less than number of stars.');
@@ -65,7 +71,7 @@ export async function generateGalaxy(
 
   // Load star names from DB
   const [nameRows] = await pool.execute<Array<{ name: string } & RowDataPacket>>(
-    'SELECT name FROM star_names',
+    'SELECT name FROM star_names'
   );
   const starNamePool = nameRows.map((r) => r.name);
   const usedNameCounts: Record<string, number> = {};
@@ -175,7 +181,8 @@ export async function generateGalaxy(
 
   // --- Create players ---
   const players = await PlayersRepo.createPlayers(numPlayers, speciesNames);
-  if (players.length === 0) throw new Error('No players were created — is the species table empty?');
+  if (players.length === 0)
+    throw new Error('No players were created — is the species table empty?');
 
   // --- Create homeworlds ---
   // Player i gets starting star i (the first numPlayers stars are yellow starting systems)
@@ -191,16 +198,16 @@ export async function generateGalaxy(
         startingStar.id,
         player.id,
         player.species,
-        player.homeworld_name,
+        player.homeworld_name
       );
     } else {
       await PlanetsRepo.insertHomeworld(
         startingStar.id,
         player.id,
         player.species,
-         player.homeworld_name,
-       );
-     }
+        player.homeworld_name
+      );
+    }
   }
 
   return players[0].id;

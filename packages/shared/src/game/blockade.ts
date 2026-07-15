@@ -35,7 +35,7 @@ export function isStarBlockadedBy(
   ships: Ship[],
   starId: number,
   byPlayerId: number,
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): boolean {
   return ships.some(
     (s) =>
@@ -43,7 +43,7 @@ export function isStarBlockadedBy(
       s.location_type === 'star' &&
       s.location_id === starId &&
       s.is_blockading &&
-      computeShipAttack(s.design?.components ?? [], componentConfigs) > 0,
+      computeShipAttack(s.design?.components ?? [], componentConfigs) > 0
   );
 }
 
@@ -58,7 +58,7 @@ export function isStarBlockadedBy(
 export function getBlockadingPlayerIds(
   ships: Ship[],
   starId: number,
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): Set<number> {
   const ids = new Set<number>();
   for (const s of ships) {
@@ -87,7 +87,7 @@ export function isPlayerBlockadedAtStar(
   ships: Ship[],
   starId: number,
   playerId: number,
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): boolean {
   const blockaders = getBlockadingPlayerIds(ships, starId, componentConfigs);
   blockaders.delete(playerId);

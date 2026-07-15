@@ -2,11 +2,11 @@
 
 ## Prerequisites
 
-| Tool | Version | Notes |
-|------|---------|-------|
-| Node.js | ≥ 20 | |
-| npm | ≥ 10 | workspaces support |
-| MySQL | 8.x | optional — only needed if you set `DB_DRIVER=mysql` |
+| Tool    | Version | Notes                                               |
+| ------- | ------- | --------------------------------------------------- |
+| Node.js | ≥ 20    |                                                     |
+| npm     | ≥ 10    | workspaces support                                  |
+| MySQL   | 8.x     | optional — only needed if you set `DB_DRIVER=mysql` |
 
 ## Install
 
@@ -48,7 +48,7 @@ DB_DRIVER=mysql npm run dev
 
 The schema creates:
 
-- `species` — race definitions seeded with *Human*
+- `species` — race definitions seeded with _Human_
 - `players` — created at game start by `PlayersRepo.createPlayers()`
 - `stars` / `star_names` / `star_types` — galaxy map tables
 - `planets` / `planet_sizes` / `planet_environments` / `planet_specials`
@@ -80,6 +80,7 @@ npm run build
 ```
 
 Outputs:
+
 - `packages/shared/dist/` — compiled shared library
 - `packages/server/dist/` — compiled server
 - `packages/client/dist/` — Vite bundle (serve with any static host)

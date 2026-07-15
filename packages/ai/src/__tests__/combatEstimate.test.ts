@@ -12,7 +12,11 @@ import type { Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
-function makeShip(locType: 'star' | 'planet' | 'transit', locId: number, opts: Record<string, any> = {}): Ship {
+function makeShip(
+  locType: 'star' | 'planet' | 'transit',
+  locId: number,
+  opts: Record<string, any> = {}
+): Ship {
   const base: Record<string, any> = {
     id: 100,
     owner_id: 2,
@@ -152,8 +156,24 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     },
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-      { id: 2, type: 'blue', name: 'B', x: 0.15, y: 0.1, system_focus: null, deployment_target_star_id: null },
+      {
+        id: 1,
+        type: 'yellow',
+        name: 'A',
+        x: 0.1,
+        y: 0.1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+      {
+        id: 2,
+        type: 'blue',
+        name: 'B',
+        x: 0.15,
+        y: 0.1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
     ],
     planets: { '1': planetWithProps() },
     exploredPlanets: {},
@@ -163,7 +183,15 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     research: {
       points: 0,
       researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
@@ -219,10 +247,12 @@ describe('assessStarSystemCombat', () => {
 
   it('returns avoid when enemy is much stronger (>> 1.5x attack)', () => {
     const state = buildState({
-      ships: [makeShip('star', 1, {
-        owner_id: 2,
-        design: { components: ['sensor_b'] },
-      })],
+      ships: [
+        makeShip('star', 1, {
+          owner_id: 2,
+          design: { components: ['sensor_b'] },
+        }),
+      ],
       detectedEnemyShips: [armedEnemyShip('star', 1)],
     });
     const result = assessStarSystemCombat(state, 1);
@@ -232,10 +262,12 @@ describe('assessStarSystemCombat', () => {
 
   it('returns retreat when AI is weaker but both armed (< 0.4x attack)', () => {
     const state = buildState({
-      ships: [makeShip('star', 1, {
-        owner_id: 2,
-        design: { components: ['weapon_laser'] },
-      })],
+      ships: [
+        makeShip('star', 1, {
+          owner_id: 2,
+          design: { components: ['weapon_laser'] },
+        }),
+      ],
       detectedEnemyShips: [
         makeShip('star', 1, {
           owner_id: 99,
@@ -263,10 +295,12 @@ describe('assessStarSystemCombat', () => {
       planets: {
         '1': planetWithProps({ star_id: 1, owner_id: 2 }),
       },
-      ships: [makeShip('planet', 1, {
-        owner_id: 2,
-        design: { components: ['weapon_laser'] },
-      })],
+      ships: [
+        makeShip('planet', 1, {
+          owner_id: 2,
+          design: { components: ['weapon_laser'] },
+        }),
+      ],
     });
     const result = assessStarSystemCombat(stateWithPlanetShip, 1);
     expect(result.aiIsArmed).toBe(true);
@@ -277,10 +311,12 @@ describe('assessStarSystemCombat', () => {
       planets: {
         '1': planetWithProps({ star_id: 1, owner_id: 2 }),
       },
-      detectedEnemyShips: [makeShip('planet', 1, {
-        owner_id: 99,
-        design: { components: ['weapon_laser'] },
-      })],
+      detectedEnemyShips: [
+        makeShip('planet', 1, {
+          owner_id: 99,
+          design: { components: ['weapon_laser'] },
+        }),
+      ],
     });
     const result = assessStarSystemCombat(state, 1);
     expect(result.enemyIsArmed).toBe(true);
@@ -331,10 +367,12 @@ describe('assessInvasionFeasibility', () => {
   it('returns not viable without arms for unowned planet', () => {
     const state = buildState({
       planets: { '1': planetWithProps({ owner_id: null, population: 5 }) },
-      ships: [makeShip('star', 1, {
-        owner_id: 2,
-        design: { components: ['ftl_drive'] },
-      })],
+      ships: [
+        makeShip('star', 1, {
+          owner_id: 2,
+          design: { components: ['ftl_drive'] },
+        }),
+      ],
     });
     const result = assessInvasionFeasibility(state, 1);
     expect(result.viable).toBe(false);
@@ -344,10 +382,12 @@ describe('assessInvasionFeasibility', () => {
   it('returns suicidal when enemy armed and AI has no weapons', () => {
     const state = buildState({
       planets: { '1': planetWithProps({ owner_id: 2 }) },
-      ships: [makeShip('star', 1, {
-        owner_id: 2,
-        design: { components: ['ftl_drive'] },
-      })],
+      ships: [
+        makeShip('star', 1, {
+          owner_id: 2,
+          design: { components: ['ftl_drive'] },
+        }),
+      ],
       detectedEnemyShips: [armedEnemyShip('star', 1)],
     });
     const result = assessInvasionFeasibility(state, 1);
@@ -376,7 +416,6 @@ describe('assessInvasionFeasibility', () => {
     expect(result.defenderSurvivors).toBeGreaterThanOrEqual(0);
     expect(result.requiresReinforcements).toBeDefined();
   });
-
 });
 
 // ─── computeWarState ─────────────────────────────────────────────────────
@@ -397,7 +436,12 @@ describe('computeWarState', () => {
       attackerOwnerId: 2,
       defenderOwnerId: 99,
       rounds: [
-        { attackerShipsDestroyed: [{ shipId: 1, shipName: 's' }, { shipId: 2, shipName: 's' }] },
+        {
+          attackerShipsDestroyed: [
+            { shipId: 1, shipName: 's' },
+            { shipId: 2, shipName: 's' },
+          ],
+        },
       ],
     });
     const result = computeWarState([battleWithDestroyed], 100, 2, 0);
@@ -409,9 +453,7 @@ describe('computeWarState', () => {
     const battleWithSomeLoss = makeBattleResult({
       attackerOwnerId: 0, // skipped (0)
       defenderOwnerId: 99,
-      rounds: [
-        { attackerShipsDestroyed: [{ id: 1 }] },
-      ],
+      rounds: [{ attackerShipsDestroyed: [{ id: 1 }] }],
     });
     const result = computeWarState([battleWithSomeLoss], 1000, 1.0, 0);
     // 0-owner battles should be skipped, so this won't count
@@ -422,9 +464,7 @@ describe('computeWarState', () => {
     const battleWithZeroOwner = makeBattleResult({
       attackerOwnerId: 0,
       defenderOwnerId: 99,
-      rounds: [
-        { attackerShipsDestroyed: [{ id: 1 }] },
-      ],
+      rounds: [{ attackerShipsDestroyed: [{ id: 1 }] }],
     });
     const result = computeWarState([battleWithZeroOwner], 1000, 1.0, 0);
     expect(result).toBe('peace');
@@ -445,9 +485,7 @@ describe('computeWarState', () => {
     const battleWithDefenderDestroyed = makeBattleResult({
       attackerOwnerId: 2,
       defenderOwnerId: 99,
-      rounds: [
-        { defenderShipsDestroyed: [{ id: 1 }, { id: 2 }] },
-      ],
+      rounds: [{ defenderShipsDestroyed: [{ id: 1 }, { id: 2 }] }],
     });
     const result = computeWarState([battleWithDefenderDestroyed], 1000, 1.0, 0);
     // 2 ships destroyed = 200 PP lost
@@ -468,9 +506,7 @@ describe('computeWarState', () => {
     const battleWithDestroyed = makeBattleResult({
       attackerOwnerId: 2,
       defenderOwnerId: 99,
-      rounds: [
-        { attackerShipsDestroyed: [{ id: 1 }, { id: 2 }] },
-      ],
+      rounds: [{ attackerShipsDestroyed: [{ id: 1 }, { id: 2 }] }],
     });
     // Aggression 0.1 means effective threshold = 1000/0.1 = 10000
     const peaceful = computeWarState([battleWithDestroyed], 1000, 0.1, 0);
@@ -482,7 +518,6 @@ describe('computeWarState', () => {
     // 200 PP at threshold 500 → peace (too far below)
     expect(warlike).toBe('peace');
   });
-
 });
 
 // ─── computeThreatLevel ──────────────────────────────────────────────────
@@ -539,7 +574,9 @@ describe('computeThreatLevel', () => {
   it('caps threat at 1.0 with many ships', () => {
     const state = buildState({
       warState: 'peace',
-      detectedEnemyShips: Array(10).fill(null).map((_) => armedEnemyShip('star', 1)),
+      detectedEnemyShips: Array(10)
+        .fill(null)
+        .map((_) => armedEnemyShip('star', 1)),
     });
     const threat = computeThreatLevel(state);
     expect(threat).toBe(1.0);
@@ -555,7 +592,6 @@ describe('computeThreatLevel', () => {
     // 2 ships total → threat = min(1, 2/5) = 0.4 before boost
     expect(threat).toBeGreaterThan(0);
   });
-
 });
 
 // ─── hasThreat ───────────────────────────────────────────────────────────
@@ -575,7 +611,6 @@ describe('hasThreat', () => {
     const state = buildState({ warState: 'peace' });
     expect(hasThreat(state)).toBe(false);
   });
-
 });
 
 // ─── isAtWar ─────────────────────────────────────────────────────────────
@@ -595,5 +630,4 @@ describe('isAtWar', () => {
     const state = buildState({ warState: 'peace' });
     expect(isAtWar(state)).toBe(false);
   });
-
 });

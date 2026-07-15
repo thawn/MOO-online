@@ -1,9 +1,19 @@
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 import type { Star } from '../types/star.js';
-import { calculatePlanetStats, calculateResearchOutput, type PlanetSpecialBonus } from './planetStats.js';
+import {
+  calculatePlanetStats,
+  calculateResearchOutput,
+  type PlanetSpecialBonus,
+} from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
-import { ensureSliderSum, transferFocusWithMinEco, getMinEcoPct, SLIDER_KEYS, type SliderKey } from './sliders.js';
+import {
+  ensureSliderSum,
+  transferFocusWithMinEco,
+  getMinEcoPct,
+  SLIDER_KEYS,
+  type SliderKey,
+} from './sliders.js';
 import { applyTerraforming, canTerraform } from './terraforming.js';
 import { ENVIRONMENT_TIERS, TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
 
@@ -42,7 +52,7 @@ const DEFAULT_TERRAFORMING: TurnTerraformingParams = {
 function recalculateMaxPop(
   sizePopulation: number,
   environment: string,
-  populationFactors: PopulationFactorMap,
+  populationFactors: PopulationFactorMap
 ): number {
   const factor = populationFactors[environment] ?? 1;
   return Math.round(sizePopulation * factor);
@@ -52,10 +62,7 @@ function recalculateMaxPop(
  * Compute the troop capacity for a planet.
  * Applies the defense spending multiplier: 0%→1x, 100%→4x.
  */
-export function calculateTroopCap(
-  planet: Planet,
-  player: Player,
-): number {
+export function calculateTroopCap(planet: Planet, player: Player): number {
   const troopMultiplier = 1 + 3 * ((planet.defenseResources ?? 0) / 100);
   return (planet.population ?? 0) * player.troop_factor * troopMultiplier;
 }
@@ -77,7 +84,7 @@ export function applyTurnToPlanet(
   techBonuses?: Record<string, number>,
   terraforming?: TurnTerraformingParams,
   star?: Star | null,
-  options?: { skipTroopCap?: boolean },
+  options?: { skipTroopCap?: boolean }
 ): { planet: Planet; research: number; terraformingGdp: number } {
   ensureSliderSum(planet);
 
@@ -94,10 +101,7 @@ export function applyTurnToPlanet(
   const wasPolluted = p.pollution > 0;
 
   // Defense accumulation
-  p.defense +=
-    (p.defenseResources / 100) *
-    stats.current_gdp /
-    player.defense_cost;
+  p.defense += ((p.defenseResources / 100) * stats.current_gdp) / player.defense_cost;
 
   // Ecology: surplus or deficit
   const eco_allocation = (p.ecoResources / 100) * stats.current_gdp;
@@ -135,7 +139,7 @@ export function applyTurnToPlanet(
           p.terraform_progress ?? tf.terraformProgress,
           p.terraform_count ?? tf.terraformCount,
           remaining,
-          tf.terraformLevel,
+          tf.terraformLevel
         );
 
         p.terraform_progress = result.terraformProgress;
@@ -171,11 +175,7 @@ export function applyTurnToPlanet(
   }
 
   // Population growth
-  p.population = calculatePopulationGrowth(
-    p.population,
-    stats.bonus.pop_growth,
-    effective_max_pop,
-  );
+  p.population = calculatePopulationGrowth(p.population, stats.bonus.pop_growth, effective_max_pop);
 
   // Troop production: defense spending boosts both regen rate and capacity cap.
   // Uses post-growth population so cap expands as population grows.
@@ -190,10 +190,7 @@ export function applyTurnToPlanet(
   }
 
   // Industry accumulation (capped at max)
-  p.industry +=
-    (p.industryResources / 100) *
-    stats.current_gdp /
-    player.industry_cost;
+  p.industry += ((p.industryResources / 100) * stats.current_gdp) / player.industry_cost;
 
   if (p.industry > stats.max_industry) {
     p.industry = stats.max_industry;
@@ -208,7 +205,7 @@ export function applyTurnToPlanet(
         player.waste,
         player.waste_cost,
         techBonuses,
-        p.pollution > 0.001 ? 0.1 : 0,
+        p.pollution > 0.001 ? 0.1 : 0
       );
       const oldSliders = {
         shipResources: p.shipResources,
@@ -236,11 +233,17 @@ export function applyTurnToPlanet(
   // Auto-switch focus from eco when terraforming is done or pollution cleaned
   // - terraforming done: planet advanced to gaia, or planet is terran with terraforming active
   // - pollution cleaned: was polluted at start of turn, now clean
-  const terraformDone = advancedToGaia
-    || (p.environment === 'terran' && p.terraform_count > 0 && !canTerraform('terran', tf.terraformLevel));
+  const terraformDone =
+    advancedToGaia ||
+    (p.environment === 'terran' &&
+      p.terraform_count > 0 &&
+      !canTerraform('terran', tf.terraformLevel));
   const pollutionCleaned = wasPolluted && p.pollution <= 0.001;
 
-  if ((terraformDone || (pollutionCleaned && !canTerraform(p.environment, tf.terraformLevel))) && p.focus === 'ecoResources') {
+  if (
+    (terraformDone || (pollutionCleaned && !canTerraform(p.environment, tf.terraformLevel))) &&
+    p.focus === 'ecoResources'
+  ) {
     autoSwitch(effectiveFocus as SliderKey);
   }
 
@@ -256,12 +259,15 @@ export function applyTurnToPlanet(
       player.industry_per_capita,
       player.waste,
       player.waste_cost,
-      techBonuses,
+      techBonuses
     );
     if (p.ecoResources > minEcoDrain) {
       let targetFocus: SliderKey | null = null;
       if (p.focus === 'ecoResources') {
-        if (SLIDER_KEYS.includes(effectiveFocus as SliderKey) && effectiveFocus !== 'ecoResources') {
+        if (
+          SLIDER_KEYS.includes(effectiveFocus as SliderKey) &&
+          effectiveFocus !== 'ecoResources'
+        ) {
           targetFocus = effectiveFocus as SliderKey;
         }
       }
@@ -308,7 +314,7 @@ export function applyTurnForPlayer(
   techBonuses?: Record<string, number>,
   terraforming?: TurnTerraformingParams,
   starsById?: ReadonlyMap<number, Star>,
-  options?: { skipTroopCap?: boolean },
+  options?: { skipTroopCap?: boolean }
 ): { planets: Planet[]; production: TurnProduction } {
   let totalResearch = 0;
   const updatedPlanets: Planet[] = [];
@@ -317,10 +323,18 @@ export function applyTurnForPlayer(
     // Derive per-planet sizePopulation from max_pop / population_factor of current environment
     const factor = terraforming?.populationFactors[planet.environment] ?? 1;
     const planetTf = terraforming
-      ? { ...terraforming, sizePopulation: terraforming.sizePopulation || (planet.max_pop / factor) }
+      ? { ...terraforming, sizePopulation: terraforming.sizePopulation || planet.max_pop / factor }
       : undefined;
     const star = starsById?.get(planet.star_id) ?? null;
-    const { planet: updated, research } = applyTurnToPlanet(planet, player, planetSpecials, techBonuses, planetTf, star, options);
+    const { planet: updated, research } = applyTurnToPlanet(
+      planet,
+      player,
+      planetSpecials,
+      techBonuses,
+      planetTf,
+      star,
+      options
+    );
     updatedPlanets.push(updated);
     totalResearch += research;
   }

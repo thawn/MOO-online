@@ -14,11 +14,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -39,9 +39,19 @@ async function createShipForP1(starId: number, name: string) {
   const designs = await ShipDesignsRepo.getForPlayer(1);
   const scoutDesign = designs.find((d) => d.name === 'Scout')!;
   return ShipsRepo.insert({
-    name, owner_id: 1, design_id: scoutDesign.id,
-    location_type: 'star', location_id: starId, dest_star_id: null,
-    transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+    name,
+    owner_id: 1,
+    design_id: scoutDesign.id,
+    location_type: 'star',
+    location_id: starId,
+    dest_star_id: null,
+    transit_progress: 0,
+    hp: 20,
+    max_hp: 20,
+    is_retreating: false,
+    fleet_id: null,
+    origin_x: null,
+    origin_y: null,
   });
 }
 
@@ -227,7 +237,8 @@ describe('POST /api/combine_ships', () => {
 
   it('returns 400 without currentPlayer', async () => {
     const res = await app.inject({
-      method: 'POST', url: '/api/combine_ships',
+      method: 'POST',
+      url: '/api/combine_ships',
       payload: { ship_ids: [1, 2] },
     });
     expect(res.statusCode).toBe(400);
@@ -235,7 +246,8 @@ describe('POST /api/combine_ships', () => {
 
   it('returns 400 with fewer than 2 ship_ids', async () => {
     const res = await app.inject({
-      method: 'POST', url: '/api/combine_ships',
+      method: 'POST',
+      url: '/api/combine_ships',
       payload: { currentPlayer: 1, ship_ids: [1] },
     });
     expect(res.statusCode).toBe(400);
@@ -251,7 +263,8 @@ describe('POST /api/combine_ships', () => {
     await ShipsRepo.updateColumn(other.id, 'owner_id', 2);
 
     const res = await app.inject({
-      method: 'POST', url: '/api/combine_ships',
+      method: 'POST',
+      url: '/api/combine_ships',
       payload: { currentPlayer: 1, ship_ids: [mine.id, other.id] },
     });
     expect(res.statusCode).toBe(403);
@@ -262,7 +275,8 @@ describe('POST /api/combine_ships', () => {
     await createShipForP1(star1.id, 'P1-B');
 
     const res = await app.inject({
-      method: 'POST', url: '/api/combine_ships',
+      method: 'POST',
+      url: '/api/combine_ships',
       payload: { currentPlayer: 1, ship_ids: [1, 2] },
     });
     expect(res.statusCode).toBe(200);
@@ -295,7 +309,8 @@ describe('POST /api/assign_to_fleet', () => {
 
   it('returns 400 without fleet_id', async () => {
     const res = await app.inject({
-      method: 'POST', url: '/api/assign_to_fleet',
+      method: 'POST',
+      url: '/api/assign_to_fleet',
       payload: { currentPlayer: 1, ship_ids: [1] },
     });
     expect(res.statusCode).toBe(400);
@@ -303,7 +318,8 @@ describe('POST /api/assign_to_fleet', () => {
 
   it('returns 404 when fleet not found', async () => {
     const res = await app.inject({
-      method: 'POST', url: '/api/assign_to_fleet',
+      method: 'POST',
+      url: '/api/assign_to_fleet',
       payload: { currentPlayer: 1, ship_ids: [1], fleet_id: 999 },
     });
     expect(res.statusCode).toBe(404);
@@ -313,7 +329,8 @@ describe('POST /api/assign_to_fleet', () => {
     await createFleetForPlayer(2, 'Enemy Fleet');
     await createShipForP1(star1.id, 'P1-A');
     const res = await app.inject({
-      method: 'POST', url: '/api/assign_to_fleet',
+      method: 'POST',
+      url: '/api/assign_to_fleet',
       payload: { currentPlayer: 1, ship_ids: [1], fleet_id: 1 },
     });
     expect(res.statusCode).toBe(403);
@@ -325,7 +342,8 @@ describe('POST /api/assign_to_fleet', () => {
     await ShipsRepo.unassignFleet(1);
 
     const res = await app.inject({
-      method: 'POST', url: '/api/assign_to_fleet',
+      method: 'POST',
+      url: '/api/assign_to_fleet',
       payload: { currentPlayer: 1, ship_ids: [1], fleet_id: fleet.id },
     });
     expect(res.statusCode).toBe(200);
@@ -351,13 +369,24 @@ describe('POST /api/remove_from_fleet', () => {
   it('removes a ship from its fleet', async () => {
     const fleet = await FleetsRepo.insert(1, 'Test');
     const ship = await ShipsRepo.insert({
-      name: 'Solo', owner_id: 1, design_id: 1,
-      location_type: 'star', location_id: 1, dest_star_id: null,
-      transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: fleet.id, origin_x: null, origin_y: null,
+      name: 'Solo',
+      owner_id: 1,
+      design_id: 1,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: fleet.id,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
-      method: 'POST', url: '/api/remove_from_fleet',
+      method: 'POST',
+      url: '/api/remove_from_fleet',
       payload: { currentPlayer: 1, ship_id: ship.id },
     });
     expect(res.statusCode).toBe(200);
@@ -383,7 +412,8 @@ describe('POST /api/disband_fleet', () => {
   it('returns 403 when fleet does not belong to player', async () => {
     await FleetsRepo.insert(2, 'Enemy Fleet');
     const res = await app.inject({
-      method: 'POST', url: '/api/disband_fleet',
+      method: 'POST',
+      url: '/api/disband_fleet',
       payload: { currentPlayer: 1, fleet_id: 1 },
     });
     expect(res.statusCode).toBe(403);
@@ -392,13 +422,24 @@ describe('POST /api/disband_fleet', () => {
   it('disbands fleet and unassigns ships', async () => {
     const fleet = await FleetsRepo.insert(1, 'Disband Me');
     const ship = await ShipsRepo.insert({
-      name: 'Member', owner_id: 1, design_id: 1,
-      location_type: 'star', location_id: 1, dest_star_id: null,
-      transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: fleet.id, origin_x: null, origin_y: null,
+      name: 'Member',
+      owner_id: 1,
+      design_id: 1,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: fleet.id,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
-      method: 'POST', url: '/api/disband_fleet',
+      method: 'POST',
+      url: '/api/disband_fleet',
       payload: { currentPlayer: 1, fleet_id: fleet.id },
     });
     expect(res.statusCode).toBe(200);
@@ -427,7 +468,8 @@ describe('POST /api/fleet_rename', () => {
   it('returns 403 when fleet does not belong to player', async () => {
     await FleetsRepo.insert(2, 'Enemy Fleet');
     const res = await app.inject({
-      method: 'POST', url: '/api/fleet_rename',
+      method: 'POST',
+      url: '/api/fleet_rename',
       payload: { currentPlayer: 1, fleet_id: 1, name: 'New Name' },
     });
     expect(res.statusCode).toBe(403);
@@ -436,7 +478,8 @@ describe('POST /api/fleet_rename', () => {
   it('renames a fleet', async () => {
     const fleet = await FleetsRepo.insert(1, 'Old Name');
     const res = await app.inject({
-      method: 'POST', url: '/api/fleet_rename',
+      method: 'POST',
+      url: '/api/fleet_rename',
       payload: { currentPlayer: 1, fleet_id: fleet.id, name: 'New Name' },
     });
     expect(res.statusCode).toBe(200);

@@ -10,7 +10,13 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, seedTestGalaxy, seedWithTechs, nextTurn, getGameState } from './fixtures/api.js';
+import {
+  apiBaseUrl,
+  seedTestGalaxy,
+  seedWithTechs,
+  nextTurn,
+  getGameState,
+} from './fixtures/api.js';
 
 // ── Colony base techs: API-level tests ───────────────────────────────────────
 
@@ -58,9 +64,18 @@ test.describe('Colony base tech tests', () => {
     expect(res.ok()).toBe(true);
   });
 
-  test('colony ship CAN colonize toxic world after researching chain of colony techs', async ({ request }) => {
+  test('colony ship CAN colonize toxic world after researching chain of colony techs', async ({
+    request,
+  }) => {
     // Grant full chain for toxic: Colony Minimal(29) through Toxic(34)
-    await seedWithTechs(request, ['Colony: Minimal World', 'Colony: Barren World', 'Colony: Tundra World', 'Colony: Dead World', 'Colony: Inferno World', 'Colony: Toxic World']);
+    await seedWithTechs(request, [
+      'Colony: Minimal World',
+      'Colony: Barren World',
+      'Colony: Tundra World',
+      'Colony: Dead World',
+      'Colony: Inferno World',
+      'Colony: Toxic World',
+    ]);
     const state = await getGameState(request, 1);
     const colonyShip = state.ships.own.find((s: any) => s.name === 'Colony Ship');
     expect(colonyShip).toBeDefined();
@@ -73,7 +88,14 @@ test.describe('Colony base tech tests', () => {
   });
 
   test('colonizable_env includes toxic after granting toxic colony tech', async ({ request }) => {
-    await seedWithTechs(request, ['Colony: Minimal World', 'Colony: Barren World', 'Colony: Tundra World', 'Colony: Dead World', 'Colony: Inferno World', 'Colony: Toxic World']);
+    await seedWithTechs(request, [
+      'Colony: Minimal World',
+      'Colony: Barren World',
+      'Colony: Tundra World',
+      'Colony: Dead World',
+      'Colony: Inferno World',
+      'Colony: Toxic World',
+    ]);
     const state = await getGameState(request, 1);
     const player = state.players.player['1'] as any;
     expect(player.colonizable_env).toContain('toxic');
@@ -119,7 +141,9 @@ test.describe('Terraforming', () => {
 
   test('terraforming progresses and advances planet environment', async ({ request }) => {
     // Grant Colony: Minimal World(29) + Terraforming(36)
-    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming'], { terraform_planet_id: 1 });
+    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming'], {
+      terraform_planet_id: 1,
+    });
     const state = await getGameState(request, 1);
     const player = state.players.player['1'] as any;
     expect(Number(player.terraform_level)).toBe(1);
@@ -160,7 +184,21 @@ test.describe('Terraforming', () => {
 
   test('terraforming advances environment to gaia with Gaia tech', async ({ request }) => {
     // Grant full chain: Colony: Minimal World(29) + Terraforming(36) through Gaia Terraforming(43)
-    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
+    await seedWithTechs(
+      request,
+      [
+        'Colony: Minimal World',
+        'Terraforming',
+        'Terraforming II',
+        'Terraforming III',
+        'Terraforming IV',
+        'Terraforming V',
+        'Terraforming VI',
+        'Terraforming VII',
+        'Gaia Terraforming',
+      ],
+      { terraform_planet_id: 1 }
+    );
     const state = await getGameState(request, 1);
     const player = state.players.player['1'] as any;
     expect(Number(player.terraform_level)).toBe(8);

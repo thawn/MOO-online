@@ -11,7 +11,14 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { pool } from '../db/connection.js';
 import { computeShipHP, CATEGORY_CONFIG } from '@mooo/shared';
-import { MAX_STARS, MIN_PLAYERS, MAX_PLAYERS, MIN_AVG_PLANETS, MAX_AVG_PLANETS, MIN_STARS_PER_PLAYER } from '@mooo/shared';
+import {
+  MAX_STARS,
+  MIN_PLAYERS,
+  MAX_PLAYERS,
+  MIN_AVG_PLANETS,
+  MAX_AVG_PLANETS,
+  MIN_STARS_PER_PLAYER,
+} from '@mooo/shared';
 
 export async function newGalaxyRoute(app: FastifyInstance) {
   app.post<{
@@ -48,12 +55,17 @@ export async function newGalaxyRoute(app: FastifyInstance) {
 
     const avgPlanets = Math.max(
       MIN_AVG_PLANETS,
-      Math.min(MAX_AVG_PLANETS, Number(avg_planets_per_star) || 5),
+      Math.min(MAX_AVG_PLANETS, Number(avg_planets_per_star) || 5)
     );
 
-    const players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(Number(num_players) || 2)));
+    const players = Math.max(
+      MIN_PLAYERS,
+      Math.min(MAX_PLAYERS, Math.floor(Number(num_players) || 2))
+    );
     if (species_names && (!Array.isArray(species_names) || species_names.length !== players)) {
-      return reply.status(400).send({ message: `species_names must contain exactly ${players} entries` });
+      return reply
+        .status(400)
+        .send({ message: `species_names must contain exactly ${players} entries` });
     }
     if (species_names && species_names.some((s) => typeof s !== 'string' || s.trim() === '')) {
       return reply.status(400).send({ message: 'species_names entries must be non-empty strings' });
@@ -68,7 +80,14 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     } else {
       const min_stars = players * MIN_STARS_PER_PLAYER;
       const stars = Math.max(min_stars, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
-      firstPlayerId = await generateGalaxy(stars, players, species_names, undefined, galaxy_age, avgPlanets);
+      firstPlayerId = await generateGalaxy(
+        stars,
+        players,
+        species_names,
+        undefined,
+        galaxy_age,
+        avgPlanets
+      );
     }
 
     // Grant 1 defense to every homeworld (standard galaxy only)
@@ -92,7 +111,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
         const cfg = CATEGORY_CONFIG[cat];
         await pool.execute(
           `UPDATE player_research_allocation SET ${cfg.currentKey} = 1 WHERE player_id = ?`,
-          [pid.id],
+          [pid.id]
         );
       }
     }
@@ -112,15 +131,22 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       // Combat arena fleet: 2 Destroyers + 1 Crusader + 5 Interstellar Troop Transports
       for (const player of allPlayersInit) {
         const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
-        const destroyerDesign = playerDesigns.find(d => d.name === 'Destroyer');
-        const crusaderDesign = playerDesigns.find(d => d.name === 'Crusader');
-        const troopTransportDesign = playerDesigns.find(d => d.name === 'Interstellar Troop Transport');
+        const destroyerDesign = playerDesigns.find((d) => d.name === 'Destroyer');
+        const crusaderDesign = playerDesigns.find((d) => d.name === 'Crusader');
+        const troopTransportDesign = playerDesigns.find(
+          (d) => d.name === 'Interstellar Troop Transport'
+        );
         const homePlanets = await PlanetsRepo.getByOwner(player.id);
         if (homePlanets.length === 0) continue;
         const starId = homePlanets[0].star_id;
 
         if (destroyerDesign) {
-          const maxHp = computeShipHP(destroyerDesign.hull_size, destroyerDesign.components, hullConfigs, componentConfigs);
+          const maxHp = computeShipHP(
+            destroyerDesign.hull_size,
+            destroyerDesign.components,
+            hullConfigs,
+            componentConfigs
+          );
           for (let i = 0; i < 2; i++) {
             await ShipsRepo.insert({
               name: 'Destroyer',
@@ -140,7 +166,12 @@ export async function newGalaxyRoute(app: FastifyInstance) {
           }
         }
         if (crusaderDesign) {
-          const maxHp = computeShipHP(crusaderDesign.hull_size, crusaderDesign.components, hullConfigs, componentConfigs);
+          const maxHp = computeShipHP(
+            crusaderDesign.hull_size,
+            crusaderDesign.components,
+            hullConfigs,
+            componentConfigs
+          );
           await ShipsRepo.insert({
             name: 'Crusader',
             owner_id: player.id,
@@ -158,7 +189,12 @@ export async function newGalaxyRoute(app: FastifyInstance) {
           });
         }
         if (troopTransportDesign) {
-          const maxHp = computeShipHP(troopTransportDesign.hull_size, troopTransportDesign.components, hullConfigs, componentConfigs);
+          const maxHp = computeShipHP(
+            troopTransportDesign.hull_size,
+            troopTransportDesign.components,
+            hullConfigs,
+            componentConfigs
+          );
           for (let i = 0; i < 5; i++) {
             await ShipsRepo.insert({
               name: 'Interstellar Troop Transport',
@@ -182,13 +218,18 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       // Standard galaxy: 2 Scouts + 1 Colony Ship per player
       for (const player of allPlayersInit) {
         const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
-        const scoutDesign = playerDesigns.find(d => d.name === 'Scout');
-        const colonyShipDesign = playerDesigns.find(d => d.name === 'Colony Ship');
+        const scoutDesign = playerDesigns.find((d) => d.name === 'Scout');
+        const colonyShipDesign = playerDesigns.find((d) => d.name === 'Colony Ship');
         const homePlanets = await PlanetsRepo.getByOwner(player.id);
         if (homePlanets.length === 0) continue;
         const starId = homePlanets[0].star_id;
         if (scoutDesign) {
-          const maxHp = computeShipHP(scoutDesign.hull_size, scoutDesign.components, hullConfigs, componentConfigs);
+          const maxHp = computeShipHP(
+            scoutDesign.hull_size,
+            scoutDesign.components,
+            hullConfigs,
+            componentConfigs
+          );
           for (let i = 0; i < 2; i++) {
             await ShipsRepo.insert({
               name: 'Scout',
@@ -208,7 +249,12 @@ export async function newGalaxyRoute(app: FastifyInstance) {
           }
         }
         if (colonyShipDesign) {
-          const maxHp = computeShipHP(colonyShipDesign.hull_size, colonyShipDesign.components, hullConfigs, componentConfigs);
+          const maxHp = computeShipHP(
+            colonyShipDesign.hull_size,
+            colonyShipDesign.components,
+            hullConfigs,
+            componentConfigs
+          );
           await ShipsRepo.insert({
             name: 'Colony Ship',
             owner_id: player.id,
@@ -217,8 +263,8 @@ export async function newGalaxyRoute(app: FastifyInstance) {
             location_id: starId,
             dest_star_id: null,
             transit_progress: 0,
-              origin_x: null,
-              origin_y: null,
+            origin_x: null,
+            origin_y: null,
             hp: maxHp,
             max_hp: maxHp,
             is_retreating: false,

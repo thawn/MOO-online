@@ -17,11 +17,16 @@ test.describe('Mobile: build queue scrollable above bottom tabs', () => {
     await waitForReady(page);
   });
 
-  test('last queue item in a long build queue is scrollable into full view', async ({ page, request }) => {
+  test('last queue item in a long build queue is scrollable into full view', async ({
+    page,
+    request,
+  }) => {
     await expect(page.locator('.bottom-tabs')).toBeVisible({ timeout: 5_000 });
 
     // Select P1 homeworld star to see ship build panel
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -48,7 +53,9 @@ test.describe('Mobile: build queue scrollable above bottom tabs', () => {
     await waitForReady(page);
 
     // Re-select star and switch to sidebar
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
     await page.locator('.tab-btn', { hasText: 'Star System' }).click();

@@ -4,13 +4,13 @@
 
 Each planet has five resource sliders that must sum to exactly 100%:
 
-| Slider | ID | Purpose |
-|--------|----|---------|
-| **Ships** | `shipResources` | Production points for ship construction queue |
-| **Defense** | `defenseResources` | Accumulates planetary defense installations |
-| **Industry** | `industryResources` | Accumulates infrastructure, which increases GDP |
-| **Economy (ECO)** | `ecoResources` | Cleans pollution, grows population, fuels terraforming |
-| **Research** | `researchResources` | Generates research points |
+| Slider            | ID                  | Purpose                                                |
+| ----------------- | ------------------- | ------------------------------------------------------ |
+| **Ships**         | `shipResources`     | Production points for ship construction queue          |
+| **Defense**       | `defenseResources`  | Accumulates planetary defense installations            |
+| **Industry**      | `industryResources` | Accumulates infrastructure, which increases GDP        |
+| **Economy (ECO)** | `ecoResources`      | Cleans pollution, grows population, fuels terraforming |
+| **Research**      | `researchResources` | Generates research points                              |
 
 ### Focus system
 
@@ -48,16 +48,16 @@ planet's production focus.
 Planet stats are computed on the fly each turn by `calculatePlanetStats()` —
 never stored in the database. Key stats:
 
-| Stat | Formula |
-|------|---------|
-| **Max GDP** | `population × 10 + industry` |
-| **Clean eco cost** | `industry × waste × waste_cost` |
-| **Max industry** | `population × industry_per_capita` |
-| **Current GDP** | `population × 10 + industry × (1 - pollution / (2 × max_pop))` |
-| **Defense output** | `defenseResources / 100 × current_gdp / defense_cost` |
-| **Ship PP output** | `shipResources / 100 × current_gdp` |
-| **Research output** | `researchResources / 100 × current_gdp / research_cost` |
-| **ECO output** | `ecoResources / 100 × current_gdp` |
+| Stat                | Formula                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| **Max GDP**         | `population × 10 + industry`                                   |
+| **Clean eco cost**  | `industry × waste × waste_cost`                                |
+| **Max industry**    | `population × industry_per_capita`                             |
+| **Current GDP**     | `population × 10 + industry × (1 - pollution / (2 × max_pop))` |
+| **Defense output**  | `defenseResources / 100 × current_gdp / defense_cost`          |
+| **Ship PP output**  | `shipResources / 100 × current_gdp`                            |
+| **Research output** | `researchResources / 100 × current_gdp / research_cost`        |
+| **ECO output**      | `ecoResources / 100 × current_gdp`                             |
 
 Player species stats and tech bonuses multiply into these calculations. Planet
 special bonuses (derived from `planet_specials` row) add bonuses to GDP,
@@ -94,16 +94,16 @@ table, ordered by `terraform_order`).
 - Player's `terraform_level` (from researched techs) must be sufficient. Higher
   terraform levels let you terraform harsher environments:
 
-| Level | Worst terraformable |
-|-------|-------------------|
-| 1 | Minimal+ |
-| 2 | Barren+ |
-| 3 | Tundra+ |
-| 4 | Dead+ |
-| 5 | Inferno+ |
-| 6 | Toxic+ |
-| 7 | Radiated+ |
-| 8 | All (including terran → gaia) |
+| Level | Worst terraformable           |
+| ----- | ----------------------------- |
+| 1     | Minimal+                      |
+| 2     | Barren+                       |
+| 3     | Tundra+                       |
+| 4     | Dead+                         |
+| 5     | Inferno+                      |
+| 6     | Toxic+                        |
+| 7     | Radiated+                     |
+| 8     | All (including terran → gaia) |
 
 - Population must be at least 80% of `max_pop` (`TERRAFORM_POP_THRESHOLD`).
 - The planet's current environment must not be gaia.
@@ -175,12 +175,12 @@ threshold is the cheapest tech at that level, not the sum of all tech costs.
 
 When a tech completes, its effect is applied:
 
-| Operation | Target column | Effect |
-|-----------|--------------|--------|
-| `set` | any player column | Sets the column to `target_value` |
-| `append` | JSON array column | Appends `target_value` to the existing array |
+| Operation  | Target column     | Effect                                                                  |
+| ---------- | ----------------- | ----------------------------------------------------------------------- |
+| `set`      | any player column | Sets the column to `target_value`                                       |
+| `append`   | JSON array column | Appends `target_value` to the existing array                            |
 | `multiply` | any player column | Multiplies the column by `target_value` (computed on-the-fly each turn) |
-| `unmask` | — | Unlocks visibility of new techs |
+| `unmask`   | —                 | Unlocks visibility of new techs                                         |
 
 Some tech effect strings contain placeholder tokens (`{{range}}`, `{{speed}}`,
 etc.) that are resolved to human-readable kpc values when displayed.
@@ -243,12 +243,12 @@ Each turn, a player's credits flow is calculated:
 
 Every ship costs credits each turn: `5% of production cost × location multiplier`
 
-| Location | Multiplier |
-|----------|-----------|
-| Own star system | 0.5× |
-| In transit | 1× |
-| Enemy star system | 2× |
-| Blockading | additional 2× |
+| Location          | Multiplier    |
+| ----------------- | ------------- |
+| Own star system   | 0.5×          |
+| In transit        | 1×            |
+| Enemy star system | 2×            |
+| Blockading        | additional 2× |
 
 Ships far from home with active blockades cost up to 4× (40% of production cost
 per turn), creating strong strategic incentives to keep fleets close to home.
@@ -310,6 +310,7 @@ When ships from opposing players occupy the same star system, combat resolves
 automatically each turn. Combat resolves as a series of rounds (up to 20):
 
 Each round:
+
 1. Ships flagged `is_retreating` exit combat before the round (if not destroyed)
 2. Each ship rolls damage: `attack × random(0.5, 1.5)`
 3. Total damage from each fleet is spread evenly across opposing ships
@@ -453,14 +454,14 @@ Beta", etc. After "Fleet Omega", numeric names wrap in ("Fleet 1", "Fleet 2").
 
 ### Fleet operations
 
-| Operation | Endpoint | Description |
-|-----------|----------|-------------|
-| **Combine** | `POST /api/combine_ships` | Create a new fleet from selected ships |
-| **Assign** | `POST /api/assign_to_fleet` | Add ships to an existing fleet |
-| **Remove** | `POST /api/remove_from_fleet` | Remove a single ship from its fleet |
-| **Merge** | `POST /api/merge_fleets` | Merge one fleet into another |
-| **Rename** | `POST /api/fleet_rename` | Rename a fleet |
-| **Disband** | `POST /api/disband_fleet` | Disband a fleet, freeing all ships |
+| Operation   | Endpoint                      | Description                            |
+| ----------- | ----------------------------- | -------------------------------------- |
+| **Combine** | `POST /api/combine_ships`     | Create a new fleet from selected ships |
+| **Assign**  | `POST /api/assign_to_fleet`   | Add ships to an existing fleet         |
+| **Remove**  | `POST /api/remove_from_fleet` | Remove a single ship from its fleet    |
+| **Merge**   | `POST /api/merge_fleets`      | Merge one fleet into another           |
+| **Rename**  | `POST /api/fleet_rename`      | Rename a fleet                         |
+| **Disband** | `POST /api/disband_fleet`     | Disband a fleet, freeing all ships     |
 
 All fleet operations update the `fleet_id` on ships. Ships not in a fleet have
 `fleet_id = null`.
@@ -474,12 +475,12 @@ component ships move together.
 
 A player's visibility into the galaxy is limited by detection ranges:
 
-| Source | Range | Effect |
-|--------|-------|--------|
-| Owned planets | `detection_range` | **Detected**: full ship detail visible |
-| Owned ships | `ship_detection_range` | **Detected**: full ship detail visible |
-| Owned planets | `2 × detection_range` | **Spotted**: limited info (position + design name) |
-| Owned ships | `2 × ship_detection_range` | **Spotted**: limited info |
+| Source        | Range                      | Effect                                             |
+| ------------- | -------------------------- | -------------------------------------------------- |
+| Owned planets | `detection_range`          | **Detected**: full ship detail visible             |
+| Owned ships   | `ship_detection_range`     | **Detected**: full ship detail visible             |
+| Owned planets | `2 × detection_range`      | **Spotted**: limited info (position + design name) |
+| Owned ships   | `2 × ship_detection_range` | **Spotted**: limited info                          |
 
 A player always sees their own ships in full detail. Enemy ships outside both
 detection and spotting ranges are completely invisible.

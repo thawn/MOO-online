@@ -9,11 +9,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -60,7 +60,9 @@ describe('POST /api/scrap_ship', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
     shipId = ship.id;
   });
@@ -118,7 +120,7 @@ describe('POST /api/scrap_ship', () => {
 
   it('credits player with 20% refund on scrap', async () => {
     const playerBefore = await PlayersRepo.getById(1);
-    const creditsBefore = playerBefore!.credits ?? (playerBefore!)['credits'];
+    const creditsBefore = playerBefore!.credits ?? playerBefore!['credits'];
 
     const res = await app.inject({
       method: 'POST',
@@ -129,7 +131,7 @@ describe('POST /api/scrap_ship', () => {
     const body = res.json();
 
     const playerAfter = await PlayersRepo.getById(1);
-    const creditsAfter = playerAfter!.credits ?? (playerAfter!)['credits'];
+    const creditsAfter = playerAfter!.credits ?? playerAfter!['credits'];
     expect(creditsAfter - creditsBefore).toBeCloseTo(body.creditRefund, 2);
   });
 });
@@ -176,7 +178,9 @@ describe('GET /api/export_game', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -255,7 +259,9 @@ describe('POST /api/remove_from_fleet — error paths', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: fleet.id, origin_x: null, origin_y: null,
+      fleet_id: fleet.id,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -279,7 +285,9 @@ describe('POST /api/remove_from_fleet — error paths', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({

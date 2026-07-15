@@ -8,7 +8,14 @@
  * navigation, and "end turn anyway".
  */
 
-import { test, expect, viteBaseUrl, apiBaseUrl, waitForReady, seedTestGalaxy } from './fixtures/api.js';
+import {
+  test,
+  expect,
+  viteBaseUrl,
+  apiBaseUrl,
+  waitForReady,
+  seedTestGalaxy,
+} from './fixtures/api.js';
 import type { APIRequestContext } from '@playwright/test';
 
 /** Click the first planet entry in the sidebar. */
@@ -38,11 +45,14 @@ async function waitForReadyNoModal(page: import('@playwright/test').Page) {
  * research-no-tech warnings don't fire in tests that should only test
  * planet-level waste.
  */
-async function selectTechsForAllAllocatedCategories(request: APIRequestContext, gameState: Record<string, unknown>) {
-  const research = (gameState.research as Record<string, unknown>) as Record<string, unknown>;
-  const currentLevels = (research.currentLevels as Record<string, unknown>) as Record<string, number>;
-  const techAlloc = (research.allocation as Record<string, unknown>) as Record<string, number>;
-  const maxLevels = (research.maxLevels as Record<string, unknown>) as Record<string, number>;
+async function selectTechsForAllAllocatedCategories(
+  request: APIRequestContext,
+  gameState: Record<string, unknown>
+) {
+  const research = gameState.research as Record<string, unknown> as Record<string, unknown>;
+  const currentLevels = research.currentLevels as Record<string, unknown> as Record<string, number>;
+  const techAlloc = research.allocation as Record<string, unknown> as Record<string, number>;
+  const maxLevels = research.maxLevels as Record<string, unknown> as Record<string, number>;
   for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
     if (!currentLevels[cat] && (techAlloc[cat] ?? 0) > 0) {
       const nextLevel = (maxLevels[cat] ?? 0) + 1;
@@ -59,13 +69,23 @@ async function selectTechsForAllAllocatedCategories(request: APIRequestContext, 
  * Neutralize all planet-level waste so only research-no-tech warnings fire.
  * Sets all planet sliders to eco-only (above min, no ship/industry waste).
  */
-async function neutralizePlanetWaste(request: APIRequestContext, gameState: Record<string, unknown>) {
-  const owned = (gameState.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+async function neutralizePlanetWaste(
+  request: APIRequestContext,
+  gameState: Record<string, unknown>
+) {
+  const owned = (gameState.planets as Record<string, unknown>).owned as Record<
+    string,
+    Record<string, unknown>
+  >;
   const planetUpdates: Record<string, Record<string, unknown>> = {};
   for (const pid of Object.keys(owned)) {
     planetUpdates[pid] = {
-      shipResources: 0, defenseResources: 0, industryResources: 0,
-      ecoResources: 80, researchResources: 20, focus: 'ecoResources',
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 80,
+      researchResources: 20,
+      focus: 'ecoResources',
     };
   }
   if (Object.keys(planetUpdates).length > 0) {
@@ -84,12 +104,15 @@ test.describe('Waste warning — research no tech', () => {
     await waitForReady(page);
   });
 
-  test('shows waste modal when research allocated to category with no tech', async ({ page, request }) => {
+  test('shows waste modal when research allocated to category with no tech', async ({
+    page,
+    request,
+  }) => {
     // Neutralize planet-level waste so only research warning fires
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
+    const state = (await gs.json()) as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
     // Deselect industry tech so research-no-tech warning fires
@@ -117,7 +140,7 @@ test.describe('Waste warning — research no tech', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
+    const state = (await gs.json()) as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
     // Deselect industry tech so research-no-tech warning fires
@@ -150,7 +173,7 @@ test.describe('Waste warning — research no tech', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
+    const state = (await gs.json()) as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
     // Deselect industry tech so research-no-tech warning fires
@@ -180,7 +203,7 @@ test.describe('Waste warning — research no tech', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
+    const state = (await gs.json()) as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
     // Deselect industry tech so research-no-tech warning fires
@@ -212,14 +235,20 @@ test.describe('Waste warning — research no tech', () => {
 // ── UI: ship production no queue warning ──
 
 test.describe('Waste warning — ship production no queue', () => {
-  test('shows waste modal when ship resources allocated but no ships queued', async ({ request, page }) => {
+  test('shows waste modal when ship resources allocated but no ships queued', async ({
+    request,
+    page,
+  }) => {
     await seedTestGalaxy(request);
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
-    const owned = (state.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+    const state = (await gs.json()) as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<
+      string,
+      Record<string, unknown>
+    >;
     const planetId = Number(Object.keys(owned)[0]);
 
     // Allocate ship resources but don't queue any ships
@@ -228,8 +257,12 @@ test.describe('Waste warning — ship production no queue', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources: 50, defenseResources: 10, industryResources: 10,
-            ecoResources: 30, researchResources: 0, focus: 'shipResources',
+            shipResources: 50,
+            defenseResources: 10,
+            industryResources: 10,
+            ecoResources: 30,
+            researchResources: 0,
+            focus: 'shipResources',
           },
         },
       },
@@ -247,9 +280,12 @@ test.describe('Waste warning — ship production no queue', () => {
     const starId = ownedPlanetsArr[0].star_id;
     await page.waitForFunction(
       () => typeof (window as unknown as Record<string, unknown>).__selectStar === 'function',
-      { timeout: 10_000 },
+      { timeout: 10_000 }
     );
-    await page.evaluate((id: number) => (window as unknown as Record<string, (id: number) => void>).__selectStar(id), starId);
+    await page.evaluate(
+      (id: number) => (window as unknown as Record<string, (id: number) => void>).__selectStar(id),
+      starId
+    );
 
     await page.getByRole('button', { name: 'End Turn' }).click();
     await expectWasteModalVisible(page);
@@ -261,14 +297,20 @@ test.describe('Waste warning — ship production no queue', () => {
 // ── UI: eco drain warning ──
 
 test.describe('Waste warning — excess ecology drain', () => {
-  test('shows waste modal when eco is above minimum at near-max population', async ({ request, page }) => {
+  test('shows waste modal when eco is above minimum at near-max population', async ({
+    request,
+    page,
+  }) => {
     await seedTestGalaxy(request);
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
-    const owned = (state.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+    const state = (await gs.json()) as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<
+      string,
+      Record<string, unknown>
+    >;
     const planetId = Number(Object.keys(owned)[0]);
 
     // Set sliders with high eco and grow population
@@ -278,8 +320,12 @@ test.describe('Waste warning — excess ecology drain', () => {
         players: { 1: { empire_focus: 'defenseResources' } },
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 20, industryResources: 0,
-            ecoResources: 80, researchResources: 0, focus: 'defenseResources',
+            shipResources: 0,
+            defenseResources: 20,
+            industryResources: 0,
+            ecoResources: 80,
+            researchResources: 0,
+            focus: 'defenseResources',
           },
         },
       },
@@ -291,7 +337,7 @@ test.describe('Waste warning — excess ecology drain', () => {
       const check = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
-      const body = await check.json() as Record<string, unknown>;
+      const body = (await check.json()) as Record<string, unknown>;
       const bp = body.planets as Record<string, Record<string, Record<string, number>>>;
       const p = bp.owned[planetId];
       if (p.population >= p.max_pop * 0.95 && p.pollution <= 0.001) {
@@ -303,7 +349,7 @@ test.describe('Waste warning — excess ecology drain', () => {
     const verifyGs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const verifyState = await verifyGs.json() as Record<string, unknown>;
+    const verifyState = (await verifyGs.json()) as Record<string, unknown>;
 
     // Select techs to prevent research-no-tech warnings
     await selectTechsForAllAllocatedCategories(request, verifyState);
@@ -314,8 +360,12 @@ test.describe('Waste warning — excess ecology drain', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 20, industryResources: 0,
-            ecoResources: 80, researchResources: 0, focus: 'defenseResources',
+            shipResources: 0,
+            defenseResources: 20,
+            industryResources: 0,
+            ecoResources: 80,
+            researchResources: 0,
+            focus: 'defenseResources',
           },
         },
       },
@@ -330,14 +380,20 @@ test.describe('Waste warning — excess ecology drain', () => {
     await expect(page.locator('.waste-item')).toContainText(/[Ee]colog/i);
   });
 
-  test('does NOT warn when eco is only slightly above minimum at max population', async ({ request, page }) => {
+  test('does NOT warn when eco is only slightly above minimum at max population', async ({
+    request,
+    page,
+  }) => {
     await seedTestGalaxy(request);
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
-    const owned = (state.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+    const state = (await gs.json()) as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<
+      string,
+      Record<string, unknown>
+    >;
     const planetId = Number(Object.keys(owned)[0]);
 
     // Set eco to a reasonable level (well above min but not excessive) and grow pop
@@ -347,8 +403,12 @@ test.describe('Waste warning — excess ecology drain', () => {
         players: { 1: { empire_focus: 'defenseResources' } },
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 20, industryResources: 0,
-            ecoResources: 30, researchResources: 50, focus: 'defenseResources',
+            shipResources: 0,
+            defenseResources: 20,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 50,
+            focus: 'defenseResources',
           },
         },
       },
@@ -360,7 +420,7 @@ test.describe('Waste warning — excess ecology drain', () => {
       const check = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
-      const body = await check.json() as Record<string, unknown>;
+      const body = (await check.json()) as Record<string, unknown>;
       const bp = body.planets as Record<string, Record<string, Record<string, number>>>;
       const p = bp.owned[planetId];
       if (p.population >= p.max_pop * 0.95 && p.pollution <= 0.001) {
@@ -371,14 +431,20 @@ test.describe('Waste warning — excess ecology drain', () => {
     // Compute minEcoPct from the planet stats and set eco exactly to it.
     // This avoids both the pollution accumulation warning (eco not below min)
     // and the eco-drain warning (eco not above min + 1%).
-    const freshState = (await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-      data: { currentPlayer: 1 },
-    })).json()) as Record<string, unknown>;
-    const freshPlanets = freshState.planets as Record<string, Record<string, Record<string, unknown>>>;
+    const freshState = (await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      })
+    ).json()) as Record<string, unknown>;
+    const freshPlanets = freshState.planets as Record<
+      string,
+      Record<string, Record<string, unknown>>
+    >;
     const planetStats = freshPlanets.owned[planetId].stats as Record<string, number>;
-    const minEcoPct = planetStats.current_gdp > 0
-      ? (planetStats.clean_eco_cost / planetStats.current_gdp) * 100
-      : 0;
+    const minEcoPct =
+      planetStats.current_gdp > 0
+        ? (planetStats.clean_eco_cost / planetStats.current_gdp) * 100
+        : 0;
     const ecoVal = Math.ceil(minEcoPct);
 
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
@@ -386,8 +452,12 @@ test.describe('Waste warning — excess ecology drain', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 100 - ecoVal, industryResources: 0,
-            ecoResources: ecoVal, researchResources: 0, focus: 'defenseResources',
+            shipResources: 0,
+            defenseResources: 100 - ecoVal,
+            industryResources: 0,
+            ecoResources: ecoVal,
+            researchResources: 0,
+            focus: 'defenseResources',
           },
         },
       },
@@ -410,14 +480,20 @@ test.describe('Waste warning — excess ecology drain', () => {
     }
   });
 
-  test('eco waste warning disappears after adjusting eco slider in UI', async ({ request, page }) => {
+  test('eco waste warning disappears after adjusting eco slider in UI', async ({
+    request,
+    page,
+  }) => {
     await seedTestGalaxy(request);
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
-    const owned = (state.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+    const state = (await gs.json()) as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<
+      string,
+      Record<string, unknown>
+    >;
     const planetId = Number(Object.keys(owned)[0]);
 
     // Set high eco and grow pop to near max
@@ -427,8 +503,12 @@ test.describe('Waste warning — excess ecology drain', () => {
         players: { 1: { empire_focus: 'defenseResources' } },
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 20, industryResources: 0,
-            ecoResources: 80, researchResources: 0, focus: 'defenseResources',
+            shipResources: 0,
+            defenseResources: 20,
+            industryResources: 0,
+            ecoResources: 80,
+            researchResources: 0,
+            focus: 'defenseResources',
           },
         },
       },
@@ -440,7 +520,7 @@ test.describe('Waste warning — excess ecology drain', () => {
       const check = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
-      const body = await check.json() as Record<string, unknown>;
+      const body = (await check.json()) as Record<string, unknown>;
       const bp = body.planets as Record<string, Record<string, Record<string, number>>>;
       const p = bp.owned[planetId];
       if (p.population >= p.max_pop * 0.95 && p.pollution <= 0.001) break;
@@ -452,17 +532,23 @@ test.describe('Waste warning — excess ecology drain', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources: 0, defenseResources: 20, industryResources: 0,
-            ecoResources: 80, researchResources: 0, focus: 'defenseResources',
+            shipResources: 0,
+            defenseResources: 20,
+            industryResources: 0,
+            ecoResources: 80,
+            researchResources: 0,
+            focus: 'defenseResources',
           },
         },
       },
     });
 
     // Get fresh state for stats computation
-    const freshState = await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-      data: { currentPlayer: 1 },
-    })).json() as Record<string, unknown>;
+    const freshState = (await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      })
+    ).json()) as Record<string, unknown>;
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
@@ -472,9 +558,12 @@ test.describe('Waste warning — excess ecology drain', () => {
     const starId = plan.owned[planetId].star_id;
     await page.waitForFunction(
       () => typeof (window as unknown as Record<string, unknown>).__selectStar === 'function',
-      { timeout: 10_000 },
+      { timeout: 10_000 }
     );
-    await page.evaluate((id: number) => (window as unknown as Record<string, (id: number) => void>).__selectStar(id), starId);
+    await page.evaluate(
+      (id: number) => (window as unknown as Record<string, (id: number) => void>).__selectStar(id),
+      starId
+    );
 
     // Click end turn — waste modal should appear with eco drain warning
     await page.getByRole('button', { name: 'End Turn' }).click();
@@ -527,8 +616,11 @@ test.describe('Waste warning — multiple warnings', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
-    const owned = (state.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+    const state = (await gs.json()) as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<
+      string,
+      Record<string, unknown>
+    >;
     const planetId = Number(Object.keys(owned)[0]);
 
     // Create multiple waste scenarios:
@@ -548,8 +640,12 @@ test.describe('Waste warning — multiple warnings', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources: 40, defenseResources: 10, industryResources: 40,
-            ecoResources: 10, researchResources: 0, focus: 'shipResources',
+            shipResources: 40,
+            defenseResources: 10,
+            industryResources: 40,
+            ecoResources: 10,
+            researchResources: 0,
+            focus: 'shipResources',
           },
         },
       },
@@ -576,7 +672,7 @@ test.describe('Waste warning — modal interaction', () => {
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
+    const state = (await gs.json()) as Record<string, unknown>;
     await neutralizePlanetWaste(request, state);
 
     // Deselect industry tech so research-no-tech warning fires
@@ -602,7 +698,7 @@ test.describe('Waste warning — modal interaction', () => {
     const box = await wasteModal.boundingBox();
     expect(box).not.toBeNull();
     // Click above the modal (in the backdrop area)
-    await page.mouse.click((box!.x + box!.width / 2), Math.max(0, box!.y - 20));
+    await page.mouse.click(box!.x + box!.width / 2, Math.max(0, box!.y - 20));
     await expectWasteModalHidden(page);
   });
 });

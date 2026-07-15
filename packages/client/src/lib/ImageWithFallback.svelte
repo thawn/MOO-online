@@ -27,7 +27,7 @@
   }
 </script>
 
-<img class={className} src={src} alt={alt} onerror={handleError} />
+<img class={className} {src} {alt} onerror={handleError} />
 
 <style>
   /* Size classes for planet images, applied via className, must be :global so parent CSS

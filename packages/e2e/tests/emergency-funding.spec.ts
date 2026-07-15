@@ -16,7 +16,14 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, viteBaseUrl, seedTestGalaxy, getGameState, nextTurn, waitForReady } from './fixtures/api.js';
+import {
+  apiBaseUrl,
+  viteBaseUrl,
+  seedTestGalaxy,
+  getGameState,
+  nextTurn,
+  waitForReady,
+} from './fixtures/api.js';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -26,7 +33,13 @@ import { apiBaseUrl, viteBaseUrl, seedTestGalaxy, getGameState, nextTurn, waitFo
 async function setSliders(
   request: import('@playwright/test').APIRequestContext,
   planetId: number,
-  sliders: { shipResources: number; defenseResources: number; industryResources: number; ecoResources: number; researchResources: number },
+  sliders: {
+    shipResources: number;
+    defenseResources: number;
+    industryResources: number;
+    ecoResources: number;
+    researchResources: number;
+  }
 ) {
   await request.post(`${apiBaseUrl()}/api/store_user_input`, {
     data: { currentPlayer: 1, planets: { [planetId]: sliders } },
@@ -36,7 +49,9 @@ async function setSliders(
 /**
  * Get current player credits from game state.
  */
-async function getPlayerCredits(request: import('@playwright/test').APIRequestContext): Promise<number> {
+async function getPlayerCredits(
+  request: import('@playwright/test').APIRequestContext
+): Promise<number> {
   const gs = await getGameState(request, 1);
   return (gs as any).players.player['1'].credits ?? 0;
 }
@@ -44,7 +59,9 @@ async function getPlayerCredits(request: import('@playwright/test').APIRequestCo
 /**
  * Get the homeworld planet ID and star ID from game state.
  */
-async function getHomeworld(request: import('@playwright/test').APIRequestContext): Promise<{ planetId: number; starId: number }> {
+async function getHomeworld(
+  request: import('@playwright/test').APIRequestContext
+): Promise<{ planetId: number; starId: number }> {
   const gs = await getGameState(request, 1);
   const planets = (gs as any).planets.owned as Record<string, { id: number; star_id: number }>;
   const homeworld = Object.values(planets)[0];
@@ -66,7 +83,11 @@ test.describe('emergency funding — API behavior', () => {
 
     // Set 0% eco so there's no credit income — only upkeep drains
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Advance 5 turns and track credits
@@ -104,7 +125,11 @@ test.describe('emergency funding — API behavior', () => {
 
     // Set 0% eco → no credit income, only upkeep drains
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Record credits before drain
@@ -139,8 +164,12 @@ test.describe('emergency funding — API behavior', () => {
 
     // After emergency funding kicks in, late deltas should be less negative
     // (or near 0) because PP is covering the shortfall
-    const avgEarly = earlyDeltas.length ? earlyDeltas.reduce((a, b) => a + b, 0) / earlyDeltas.length : 0;
-    const avgLate = lateDeltas.length ? lateDeltas.reduce((a, b) => a + b, 0) / lateDeltas.length : 0;
+    const avgEarly = earlyDeltas.length
+      ? earlyDeltas.reduce((a, b) => a + b, 0) / earlyDeltas.length
+      : 0;
+    const avgLate = lateDeltas.length
+      ? lateDeltas.reduce((a, b) => a + b, 0) / lateDeltas.length
+      : 0;
 
     // Emergency funding reduces the decline → avgLate > avgEarly (less negative)
     expect(avgLate).toBeGreaterThan(avgEarly);
@@ -156,7 +185,11 @@ test.describe('emergency funding — API behavior', () => {
 
     // Drain credits
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Advance enough turns to trigger emergency funding
@@ -168,7 +201,7 @@ test.describe('emergency funding — API behavior', () => {
 
     // Queue a tiny ship for production
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny');
     const designId = tinyDesign?.id ?? designs[0].id;
 
@@ -180,7 +213,7 @@ test.describe('emergency funding — API behavior', () => {
 
     // Record initial queue state (the just-enqueued item has 0 production_points_invested)
     const gsBefore = await getGameState(request, 1);
-    const queueBefore = ((gsBefore as any).config.shipBuildQueues[String(starId)] ?? []);
+    const queueBefore = (gsBefore as any).config.shipBuildQueues[String(starId)] ?? [];
     const beforeItem = queueBefore.find((q: any) => q.id === queue_item_id);
     expect(beforeItem).toBeDefined();
 
@@ -191,7 +224,7 @@ test.describe('emergency funding — API behavior', () => {
 
     // Check queue item production progress
     const gsAfter = await getGameState(request, 1);
-    const queueAfter = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+    const queueAfter = (gsAfter as any).config.shipBuildQueues[String(starId)] ?? [];
     const afterItem = queueAfter.find((q: any) => q.id === queue_item_id);
 
     // Credits should be low (consistent with emergency funding being active)
@@ -226,7 +259,11 @@ test.describe('emergency funding — UI display', () => {
 
     // Drain credits via API so emergency funding activates
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Drain until emergency funding is active
@@ -264,7 +301,11 @@ test.describe('emergency funding — UI display', () => {
 
     // Drain credits so emergency funding activates
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     for (let i = 0; i < 18; i++) {
@@ -280,7 +321,9 @@ test.describe('emergency funding — UI display', () => {
 
     // Click credits button to open FinancesModal
     await creditsBtn.click();
-    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Check that the summary card has 6 labels
     const allLabels = page.locator('.summary-label');
@@ -309,7 +352,9 @@ test.describe('emergency funding — UI display', () => {
     const creditsBtn = page.locator('.credits-btn:not(.mobile-credits-btn)');
     await expect(creditsBtn).toBeVisible({ timeout: 5000 });
     await creditsBtn.click();
-    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Should have 6 labels
     const allLabels = page.locator('.summary-label');

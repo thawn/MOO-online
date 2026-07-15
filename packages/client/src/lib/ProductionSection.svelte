@@ -1,5 +1,12 @@
 <script lang="ts">
-  import type { ShipDesign, ShipBuildQueueItem, PlanetWithStats, ShipHullSize, ShipComponent, Star } from '@mooo/shared';
+  import type {
+    ShipDesign,
+    ShipBuildQueueItem,
+    PlanetWithStats,
+    ShipHullSize,
+    ShipComponent,
+    Star,
+  } from '@mooo/shared';
   import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
 
   let {
@@ -80,12 +87,10 @@
   } = $props();
 
   const selectedDesign = $derived(
-    selectedDesignId !== null ? designs.find(d => d.id === selectedDesignId) : undefined,
+    selectedDesignId !== null ? designs.find((d) => d.id === selectedDesignId) : undefined
   );
 
-  const tradeGoodsCount = $derived(
-    starBuildQueue.filter((item) => item.is_trade_goods).length
-  );
+  const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
 
   const ppBreakdown = $derived(
     computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
@@ -93,7 +98,7 @@
 
   const deploymentTargetStarName = $derived(
     deploymentTargetStarId !== null
-      ? (stars.find(s => s.id === deploymentTargetStarId)?.name ?? deploymentTargetStarId)
+      ? (stars.find((s) => s.id === deploymentTargetStarId)?.name ?? deploymentTargetStarId)
       : null
   );
 </script>
@@ -109,7 +114,7 @@
 {#if ownedStarPlanets.length > 1}
   <div class="build-row">
     <label class="build-field-label" for="building-at-placeholder">Building at</label>
-    <span class="build-star-planets">{ownedStarPlanets.map(p => p.name).join(', ')}</span>
+    <span class="build-star-planets">{ownedStarPlanets.map((p) => p.name).join(', ')}</span>
   </div>
 {/if}
 
@@ -172,44 +177,49 @@
 
 {#if selectedDesign}
   <div class="build-cost">
-    Cost: {computeShipCost(selectedDesign.hull_size, selectedDesign.components, hullSizes, shipComponents)} PP
+    Cost: {computeShipCost(
+      selectedDesign.hull_size,
+      selectedDesign.components,
+      hullSizes,
+      shipComponents
+    )} PP
   </div>
 {/if}
 
-  <button
-    class="build-btn"
-    onclick={handleBuildShip}
-    disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
-    title="Add ship to build queue"
-  >
-    Queue Build
-  </button>
+<button
+  class="build-btn"
+  onclick={handleBuildShip}
+  disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
+  title="Add ship to build queue"
+>
+  Queue Build
+</button>
 
-  <button
-    class="repeat-btn"
-    onclick={handleRepeatQueueItem}
-    disabled={loading || !canRepeat}
-    title="Add repeat — permanently clones the item before it each time it completes"
-  >
-    Repeat Previous
-  </button>
+<button
+  class="repeat-btn"
+  onclick={handleRepeatQueueItem}
+  disabled={loading || !canRepeat}
+  title="Add repeat — permanently clones the item before it each time it completes"
+>
+  Repeat Previous
+</button>
 
-  {#if !hasTradeGoods}
-    <button
-      class="build-gen-btn"
-      onclick={handleBuildTradeGoods}
-      disabled={loading}
-      title="Add a trade goods — converts available PP into credits (2 PP = 1 credit/turn)"
-    >
-      Build Trade Goods (2PP = 1 credit)
-    </button>
-  {/if}
+{#if !hasTradeGoods}
+  <button
+    class="build-gen-btn"
+    onclick={handleBuildTradeGoods}
+    disabled={loading}
+    title="Add a trade goods — converts available PP into credits (2 PP = 1 credit/turn)"
+  >
+    Build Trade Goods (2PP = 1 credit)
+  </button>
+{/if}
 
 {#if starBuildQueue.length > 0}
   <div class="queue-list" role="list">
     <div class="queue-header">
       <span class="queue-label">Queue</span>
-       <span class="queue-output">
+      <span class="queue-output">
         {Math.round(starShipOutput)} PP/turn · {(() => {
           const parts: string[] = [];
           const efCr = Math.round(ppBreakdown.emergencyFundingPp);
@@ -220,56 +230,88 @@
           parts.push(`Ships: ${shipVal}`);
           return parts.join(' · ');
         })()}
-       </span>
+      </span>
     </div>
     {#each starBuildQueue as item, idx (item.id)}
-        {@const qDesign = item.design ?? (undefined as ShipDesign | undefined)}
-        {@const eta = starBuildQueueETA()[idx]}
-        {@const isGen = item.is_trade_goods}
-        {@const isRepeat = item.is_repeat}
-          <div
-            class="queue-item queue-drag-target"
-            data-drag-id={item.id}
-            draggable="true"
-            class:drag-over={dragState.dragOverItemId === item.id}
-            class:dragging={dragState.draggedItemId === item.id}
-            class:generator={isGen}
-            class:repeat={isRepeat}
-              role="listitem"
-            >
-              <span class="queue-drag-handle" title="Drag to reorder" onpointerdown={(e) => startQueueDrag(e, item.id)} role="button" tabindex="0" onkeydown={(e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); }}>⠿</span>
+      {@const qDesign = item.design ?? (undefined as ShipDesign | undefined)}
+      {@const eta = starBuildQueueETA()[idx]}
+      {@const isGen = item.is_trade_goods}
+      {@const isRepeat = item.is_repeat}
+      <div
+        class="queue-item queue-drag-target"
+        data-drag-id={item.id}
+        draggable="true"
+        class:drag-over={dragState.dragOverItemId === item.id}
+        class:dragging={dragState.draggedItemId === item.id}
+        class:generator={isGen}
+        class:repeat={isRepeat}
+        role="listitem"
+      >
+        <span
+          class="queue-drag-handle"
+          title="Drag to reorder"
+          onpointerdown={(e) => startQueueDrag(e, item.id)}
+          role="button"
+          tabindex="0"
+          onkeydown={(e: KeyboardEvent) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}>⠿</span
+        >
         <span class="queue-pos">{idx + 1}.</span>
-        <span class="queue-name">{isGen ? 'Trade Goods' : isRepeat ? '↻ Repeat' : (qDesign?.name ?? `Design #${item.design_id}`)}</span>
-         {#if isGen}
-           <span class="queue-gen-info">Trade Goods</span>
-         {:else if isRepeat}
-           <span class="queue-gen-info">Repeat</span>
+        <span class="queue-name"
+          >{isGen
+            ? 'Trade Goods'
+            : isRepeat
+              ? '↻ Repeat'
+              : (qDesign?.name ?? `Design #${item.design_id}`)}</span
+        >
+        {#if isGen}
+          <span class="queue-gen-info">Trade Goods</span>
+        {:else if isRepeat}
+          <span class="queue-gen-info">Repeat</span>
         {:else}
           <span class="queue-progress">
-            {(item.production_points_invested + ((item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)).toFixed(0)}/{item.total_cost ?? computeShipCost(qDesign?.hull_size ?? '', qDesign?.components ?? [], hullSizes, shipComponents)} PP
-            · {eta === Infinity ? '∞' : eta === 0 ? 'done' : eta + (eta === 1 ? ' turn' : ' turns')}
+            {(
+              item.production_points_invested +
+              (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO
+            ).toFixed(0)}/{item.total_cost ??
+              computeShipCost(
+                qDesign?.hull_size ?? '',
+                qDesign?.components ?? [],
+                hullSizes,
+                shipComponents
+              )} PP · {eta === Infinity
+              ? '∞'
+              : eta === 0
+                ? 'done'
+                : eta + (eta === 1 ? ' turn' : ' turns')}
           </span>
-            {@const needed = creditsNeededForItem(item)}
-             {#if needed > 0 && playerCredits >= needed}
-              <button
-                class="buy-btn"
-                onclick={() => handleAllocateCredits(item)}
-                disabled={loading}
-                title={`Spend ${needed} credits to complete immediately`}
-              >Buy ({needed})</button>
-            {/if}
+          {@const needed = creditsNeededForItem(item)}
+          {#if needed > 0 && playerCredits >= needed}
+            <button
+              class="buy-btn"
+              onclick={() => handleAllocateCredits(item)}
+              disabled={loading}
+              title={`Spend ${needed} credits to complete immediately`}>Buy ({needed})</button
+            >
           {/if}
+        {/if}
         <button
           class="queue-delete-btn"
           onclick={() => handleRemoveQueueItem(item.id)}
           disabled={loading}
           title="Remove from queue"
-          aria-label="Remove from build queue"
-        >×</button>
-       </div>
+          aria-label="Remove from build queue">×</button
+        >
+      </div>
     {/each}
     {#if starBuildQueue.length > 1}
-      <div class="queue-end-zone queue-drag-target" data-drag-id="end" class:drag-over={dragState.dragOverItemId === 'end'}></div>
+      <div
+        class="queue-end-zone queue-drag-target"
+        data-drag-id="end"
+        class:drag-over={dragState.dragOverItemId === 'end'}
+      ></div>
     {/if}
   </div>
 {:else}
@@ -289,8 +331,13 @@
   }
 
   @keyframes waste-pulse {
-    0%, 100% { background: rgba(210, 153, 34, 0.08); }
-    50% { background: rgba(210, 153, 34, 0.18); }
+    0%,
+    100% {
+      background: rgba(210, 153, 34, 0.08);
+    }
+    50% {
+      background: rgba(210, 153, 34, 0.18);
+    }
   }
 
   .production-header {

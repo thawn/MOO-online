@@ -12,7 +12,7 @@ import type { ServiceResult } from './types.js';
 export async function landColonists(
   playerId: number,
   planetId: number,
-  shipIds: number[],
+  shipIds: number[]
 ): Promise<ServiceResult<{ pop_added: number }>> {
   if (!Array.isArray(shipIds) || shipIds.length === 0)
     return fail(400, 'ship_ids must be a non-empty array');
@@ -26,7 +26,8 @@ export async function landColonists(
   const playerTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
   const allTechs = await TechRepo.getAll();
   const techBonuses = computeTechBonuses(allTechs.filter((t) => playerTechs.includes(t.id)));
-  const colonyMultiplier = (player?.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
+  const colonyMultiplier =
+    (player?.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
   const componentConfigs = await GameConfigRepo.getShipComponents();
 
   let popToAdd = 0;
@@ -35,7 +36,8 @@ export async function landColonists(
   for (const shipId of shipIds) {
     const ship = await ShipsRepo.getById(shipId);
     if (!ship) return fail(404, `Ship ${shipId} not found`);
-    if (ship.owner_id !== playerId) return fail(403, `Ship ${shipId} does not belong to player ${playerId}`);
+    if (ship.owner_id !== playerId)
+      return fail(403, `Ship ${shipId} does not belong to player ${playerId}`);
     if (ship.location_type === 'transit') return fail(400, `Ship ${shipId} is in FTL transit`);
 
     const shipAtStar =

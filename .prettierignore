@@ -5,4 +5,5 @@ packages/shared/src/config/generatedConstants.ts
 docs/_api/
 docs/_build/
 packages/ai-rl/**/*.py
+packages/ai-rl/.venv/
 *.db

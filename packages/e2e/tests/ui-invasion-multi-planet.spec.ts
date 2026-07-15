@@ -34,7 +34,10 @@ interface GameStateData {
 test.describe('UI: Multi-planet Invasion', () => {
   test.setTimeout(120_000);
 
-  test('orbiting transports are NOT redirected when attacking a second planet', async ({ page, request }) => {
+  test('orbiting transports are NOT redirected when attacking a second planet', async ({
+    page,
+    request,
+  }) => {
     // Create combat arena
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
@@ -58,18 +61,27 @@ test.describe('UI: Multi-planet Invasion', () => {
 
     // Get P1's troop ships at star level
     const troopShipIds = galaxyData.ships.own
-      .filter((s) => s.location_type === 'star' && (designs.get(s.design_id) as ShipDesign | undefined)?.components.includes('troop_pod'))
+      .filter(
+        (s) =>
+          s.location_type === 'star' &&
+          (designs.get(s.design_id) as ShipDesign | undefined)?.components.includes('troop_pod')
+      )
       .map((s) => s.id);
     expect(troopShipIds.length).toBeGreaterThan(1);
 
     // Move P2's armed ships away so invasion isn't blocked
-    const p2State = await getGameState(request, 2) as GameStateData;
+    const p2State = (await getGameState(request, 2)) as GameStateData;
     const _p2Designs = new Map((p2State as any).config.shipDesigns.map((d: any) => [d.id, d]));
     const neutralPlanetId = Number(
-      Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null) || '0'
+      Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null) ||
+        '0'
     );
-    const p2ArmedShips = (p2State as any).ships.own.filter((s: any) =>
-      s.design && s.design.components.some((c: string) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    const p2ArmedShips = (p2State as any).ships.own.filter(
+      (s: any) =>
+        s.design &&
+        s.design.components.some((c: string) =>
+          ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c)
+        )
     );
     if (neutralPlanetId > 0) {
       for (const as of p2ArmedShips) {
@@ -92,7 +104,7 @@ test.describe('UI: Multi-planet Invasion', () => {
     }
 
     // Verify 3 troop ships are orbiting planet A
-    const state = await getGameState(request, 1) as GameStateData;
+    const state = (await getGameState(request, 1)) as GameStateData;
     const orbitingA = state.ships.own.filter(
       (s) => s.location_type === 'planet' && s.location_id === planetA
     );
@@ -101,7 +113,9 @@ test.describe('UI: Multi-planet Invasion', () => {
     // --- Step 2: Load UI and verify orbiting ships are NOT available for invading ---
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
     const starId = galaxyData.stars[0].id;
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
@@ -112,22 +126,24 @@ test.describe('UI: Multi-planet Invasion', () => {
 
     // Click on planet A (P2's homeworld) in sidebar by name
     const planetAName = exploredPlanets[String(planetA)].name;
-    const clicked = await page.evaluate(
-      (name) => {
-        const entries = document.querySelectorAll('.planet-entry [class*="planet-entry-name"] span');
-        for (const el of entries) {
-          if (el.textContent && el.textContent.startsWith(name) && !el.className.includes('inline-rename') && !el.className.includes('rename-display')) {
-            const header = el.closest('.planet-entry')?.querySelector('.planet-entry-header');
-            if (header) {
-              (header as HTMLElement).click();
-              return true;
-            }
+    const clicked = await page.evaluate((name) => {
+      const entries = document.querySelectorAll('.planet-entry [class*="planet-entry-name"] span');
+      for (const el of entries) {
+        if (
+          el.textContent &&
+          el.textContent.startsWith(name) &&
+          !el.className.includes('inline-rename') &&
+          !el.className.includes('rename-display')
+        ) {
+          const header = el.closest('.planet-entry')?.querySelector('.planet-entry-header');
+          if (header) {
+            (header as HTMLElement).click();
+            return true;
           }
         }
-        return false;
-      },
-      planetAName
-    );
+      }
+      return false;
+    }, planetAName);
     expect(clicked).toBe(true);
     await page.waitForTimeout(300);
 
@@ -150,11 +166,13 @@ test.describe('UI: Multi-planet Invasion', () => {
     await page.waitForTimeout(3000);
 
     // Verify planet A ownership changed to P1
-    const finalState = await getGameState(request, 1) as GameStateData;
+    const finalState = (await getGameState(request, 1)) as GameStateData;
     expect(finalState.planets.owned[planetA]).toBeDefined();
   });
 
-  test('API: orbiting transports not counted as available for other planets', async ({ request }) => {
+  test('API: orbiting transports not counted as available for other planets', async ({
+    request,
+  }) => {
     // Create combat arena
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
@@ -173,16 +191,23 @@ test.describe('UI: Multi-planet Invasion', () => {
     const planetA = p2PlanetIds[0];
 
     // Move P2 armed ships away
-    const p2State = await getGameState(request, 2) as GameStateData;
+    const p2State = (await getGameState(request, 2)) as GameStateData;
     const p2Designs = new Map((p2State as any).config.shipDesigns.map((d: any) => [d.id, d]));
     const neutralPlanets = Object.entries(galaxyData.planets.explored)
       .filter(([, p]) => p.owner_id === null)
       .map(([id]) => Number(id));
 
-    const armedShipIds = p2State.ships.own.filter((s) => {
-      const d = p2Designs.get(s.design_id) as { components?: string[] } | undefined;
-      return d && d.components?.some((c: string) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c));
-    }).map((s) => s.id);
+    const armedShipIds = p2State.ships.own
+      .filter((s) => {
+        const d = p2Designs.get(s.design_id) as { components?: string[] } | undefined;
+        return (
+          d &&
+          d.components?.some((c: string) =>
+            ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c)
+          )
+        );
+      })
+      .map((s) => s.id);
 
     if (neutralPlanets.length > 0) {
       for (const shipId of armedShipIds) {
@@ -194,7 +219,11 @@ test.describe('UI: Multi-planet Invasion', () => {
 
     const designs = new Map(galaxyData.config.shipDesigns.map((d) => [d.id, d]));
     const troopShipIds = galaxyData.ships.own
-      .filter((s) => s.location_type === 'star' && (designs.get(s.design_id) as ShipDesign | undefined)?.components.includes('troop_pod'))
+      .filter(
+        (s) =>
+          s.location_type === 'star' &&
+          (designs.get(s.design_id) as ShipDesign | undefined)?.components.includes('troop_pod')
+      )
       .map((s) => s.id);
 
     // Send 3 to orbit planet A
@@ -205,16 +234,22 @@ test.describe('UI: Multi-planet Invasion', () => {
     }
 
     // Verify: 3 orbiting, 2 at star
-    const state = await getGameState(request, 1) as GameStateData;
-    const orbiting = state.ships.own.filter((s) => s.location_type === 'planet' && s.location_id === planetA);
-    const atStar = state.ships.own.filter((s) => s.location_type === 'star' && (designs.get(s.design_id) as ShipDesign | undefined)?.components.includes('troop_pod'));
+    const state = (await getGameState(request, 1)) as GameStateData;
+    const orbiting = state.ships.own.filter(
+      (s) => s.location_type === 'planet' && s.location_id === planetA
+    );
+    const atStar = state.ships.own.filter(
+      (s) =>
+        s.location_type === 'star' &&
+        (designs.get(s.design_id) as ShipDesign | undefined)?.components.includes('troop_pod')
+    );
     expect(orbiting.length).toBe(3);
     expect(atStar.length).toBe(2);
 
     // End turn to invade planet A, then verify it's conquered
     const nextTurnResp = await nextTurn(request, 1);
     expect(nextTurnResp).toBeDefined();
-    const nextTurnState = await getGameState(request, 1) as GameStateData;
+    const nextTurnState = (await getGameState(request, 1)) as GameStateData;
     expect(nextTurnState.planets.owned[planetA]).toBeDefined();
   });
 });

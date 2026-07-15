@@ -1,4 +1,11 @@
-import type { ShipsRow, ShipDesignsRow, ShipHullSizesRow, ShipComponentsRow, ShipBuildQueueRow, FleetsRow } from './generated.js';
+import type {
+  ShipsRow,
+  ShipDesignsRow,
+  ShipHullSizesRow,
+  ShipComponentsRow,
+  ShipBuildQueueRow,
+  FleetsRow,
+} from './generated.js';
 
 // ── Hull sizes ────────────────────────────────────────────────────────────────
 
@@ -132,11 +139,11 @@ export interface BattleResult extends DbRowIdExtension {
   winnerOwnerId: number | null;
   /** Which player initiated the interception (null if regular end-of-turn combat). */
   interceptingPlayerId: number | null;
-   /**
-    * Ships that surrendered to the winning armed fleet.
-    * These ships switch ownership (newOwnerId) rather than being destroyed.
-    */
-   surrenderedShips?: { shipId: number; shipName: string; newOwnerId: number }[];
+  /**
+   * Ships that surrendered to the winning armed fleet.
+   * These ships switch ownership (newOwnerId) rather than being destroyed.
+   */
+  surrenderedShips?: { shipId: number; shipName: string; newOwnerId: number }[];
   /**
    * Unarmed ships that were destroyed during a surrender encounter
    * (those that failed to surrender and were eliminated).

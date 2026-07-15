@@ -2,18 +2,14 @@
  * Calculate population after one turn of growth.
  *
  * Population grows exponentially until ~80% of max, then slows logistically.
- * It is possible to exceed max population by pushing ecology, but growth 
+ * It is possible to exceed max population by pushing ecology, but growth
  * slows dramatically and population will naturally decline back to max if eco is reduced again.
  * If population exceeds max it declines.
  * Minimum population is always 0.1.
  *
  * Ported from PHP Planets::calculate_population_growth().
  */
-export function calculatePopulationGrowth(
-  pop: number,
-  growth: number,
-  max_pop: number,
-): number {
+export function calculatePopulationGrowth(pop: number, growth: number, max_pop: number): number {
   if (pop < max_pop) {
     const new_pop = pop + pop * growth;
     if (new_pop < 0.8 * max_pop) {

@@ -9,11 +9,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -59,15 +59,12 @@ describe('POST /api/intercept — success paths', () => {
     const allTechs = await TechRepo.getAll();
     const interceptTech = allTechs.find((t) => t.name === 'FTL Interception');
     if (interceptTech) {
-      await currentPool.execute(
-        `INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`,
-        [playerId, interceptTech.id],
-      );
+      await currentPool.execute(`INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`, [
+        playerId,
+        interceptTech.id,
+      ]);
     }
-    await currentPool.execute(
-      `UPDATE players SET can_intercept = 1 WHERE id = ?`,
-      [playerId],
-    );
+    await currentPool.execute(`UPDATE players SET can_intercept = 1 WHERE id = ?`, [playerId]);
   }
 
   async function createArmedInterceptor(playerId: number, starId: number) {
@@ -75,7 +72,7 @@ describe('POST /api/intercept — success paths', () => {
       'Interceptor',
       'tiny',
       ['ftl_drive', 'weapon_laser'],
-      playerId,
+      playerId
     );
     return ShipsRepo.insert({
       name: 'Interceptor',
@@ -88,7 +85,9 @@ describe('POST /api/intercept — success paths', () => {
       hp: 100,
       max_hp: 100,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
   }
 
@@ -106,7 +105,9 @@ describe('POST /api/intercept — success paths', () => {
       hp: 50,
       max_hp: 50,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
   }
 
@@ -147,7 +148,9 @@ describe('POST /api/intercept — success paths', () => {
       hp: 100,
       max_hp: 100,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
     const target = await createTransitTarget(2, star1Id, star2Id);
 
@@ -166,7 +169,9 @@ describe('POST /api/intercept — success paths', () => {
   });
 
   it('returns 400 when target is out of interception range', async () => {
-    const farStar = await StarsRepo.insertMany([{ type: 'red', name: 'Far', x: 0.9, y: 0.9, deployment_target_star_id: null }]);
+    const farStar = await StarsRepo.insertMany([
+      { type: 'red', name: 'Far', x: 0.9, y: 0.9, deployment_target_star_id: null },
+    ]);
     await seedInterceptTech(1);
 
     const interceptor = await createArmedInterceptor(1, star1Id);

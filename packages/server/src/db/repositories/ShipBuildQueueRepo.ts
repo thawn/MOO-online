@@ -15,7 +15,7 @@ export const ShipBuildQueueRepo = {
        LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
        WHERE q.planet_id = ?
        ORDER BY q.position`,
-      [planet_id],
+      [planet_id]
     );
     return rows.map(parseQueueItem);
   },
@@ -31,7 +31,7 @@ export const ShipBuildQueueRepo = {
        LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
        WHERE q.planet_id IN (${placeholders})
        ORDER BY q.planet_id, q.position`,
-      planet_ids,
+      planet_ids
     );
     return rows.map(parseQueueItem);
   },
@@ -46,7 +46,7 @@ export const ShipBuildQueueRepo = {
        JOIN planets p ON p.id = q.planet_id
        WHERE p.star_id = ? AND p.owner_id = ?
        ORDER BY q.position, q.id`,
-      [star_id, owner_id],
+      [star_id, owner_id]
     );
     return rows.map(parseQueueItem);
   },
@@ -59,7 +59,7 @@ export const ShipBuildQueueRepo = {
        FROM ship_build_queue q
        LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
        WHERE q.id = ?`,
-      [id],
+      [id]
     );
     return rows[0] ? parseQueueItem(rows[0]) : null;
   },
@@ -67,14 +67,14 @@ export const ShipBuildQueueRepo = {
   async enqueue(planet_id: number, design_id: number): Promise<ShipBuildQueueItem> {
     const [posRows] = await pool.execute<RowDataPacket[]>(
       'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
-      [planet_id],
+      [planet_id]
     );
-    const nextPos = (posRows[0] as Record<string, unknown>)['next_pos'] as number ?? 0;
+    const nextPos = ((posRows[0] as Record<string, unknown>)['next_pos'] as number) ?? 0;
 
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position)
        VALUES (?, ?, 0, ?)`,
-      [planet_id, design_id, nextPos],
+      [planet_id, design_id, nextPos]
     );
     const item = await ShipBuildQueueRepo.getById(result.insertId);
     if (!item) throw new Error('Failed to retrieve created queue item');
@@ -85,14 +85,14 @@ export const ShipBuildQueueRepo = {
   async enqueueTradeGoods(planet_id: number): Promise<ShipBuildQueueItem> {
     const [posRows] = await pool.execute<RowDataPacket[]>(
       'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
-      [planet_id],
+      [planet_id]
     );
-    const nextPos = (posRows[0] as Record<string, unknown>)['next_pos'] as number ?? 0;
+    const nextPos = ((posRows[0] as Record<string, unknown>)['next_pos'] as number) ?? 0;
 
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_trade_goods)
        VALUES (?, ?, 0, ?, 1)`,
-      [planet_id, TRADE_GOODS_DESIGN_ID, nextPos],
+      [planet_id, TRADE_GOODS_DESIGN_ID, nextPos]
     );
     const item = await ShipBuildQueueRepo.getById(result.insertId);
     if (!item) throw new Error('Failed to retrieve created trade goods item');
@@ -106,7 +106,7 @@ export const ShipBuildQueueRepo = {
        JOIN planets p ON p.id = q.planet_id
        WHERE p.star_id = ? AND p.owner_id = ? AND q.is_trade_goods = 1
        LIMIT 1`,
-      [star_id, owner_id],
+      [star_id, owner_id]
     );
     return rows.length > 0;
   },
@@ -118,48 +118,51 @@ export const ShipBuildQueueRepo = {
   async enqueueRepeat(planet_id: number): Promise<ShipBuildQueueItem> {
     const [posRows] = await pool.execute<RowDataPacket[]>(
       'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
-      [planet_id],
+      [planet_id]
     );
-    const nextPos = (posRows[0] as Record<string, unknown>)['next_pos'] as number ?? 0;
+    const nextPos = ((posRows[0] as Record<string, unknown>)['next_pos'] as number) ?? 0;
 
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_repeat)
        VALUES (?, ?, 0, ?, 1)`,
-      [planet_id, TRADE_GOODS_DESIGN_ID, nextPos],
+      [planet_id, TRADE_GOODS_DESIGN_ID, nextPos]
     );
     const item = await ShipBuildQueueRepo.getById(result.insertId);
     if (!item) throw new Error('Failed to retrieve created repeat item');
     return item;
   },
 
-   /**
-    * Enqueue a repeat-spawned item (copy of a design that was repeated).
-    * @param production_points_invested excess PP carried over from the completed item (may be > 0).
-    */
-   async enqueueRepeatSpawn(
-     planet_id: number, design_id: number, position: number, production_points_invested: number,
-   ): Promise<ShipBuildQueueItem> {
-     const [result] = await pool.execute<ResultSetHeader>(
-       `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position)
+  /**
+   * Enqueue a repeat-spawned item (copy of a design that was repeated).
+   * @param production_points_invested excess PP carried over from the completed item (may be > 0).
+   */
+  async enqueueRepeatSpawn(
+    planet_id: number,
+    design_id: number,
+    position: number,
+    production_points_invested: number
+  ): Promise<ShipBuildQueueItem> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position)
         VALUES (?, ?, ?, ?)`,
-       [planet_id, design_id, production_points_invested, position],
-     );
-     const item = await ShipBuildQueueRepo.getById(result.insertId);
-     if (!item) throw new Error('Failed to retrieve created repeat spawn item');
-     return item;
-   },
-  async updateInvested(id: number, production_points_invested: number): Promise<void> {
-    await pool.execute(
-      'UPDATE ship_build_queue SET production_points_invested = ? WHERE id = ?',
-      [production_points_invested, id],
+      [planet_id, design_id, production_points_invested, position]
     );
+    const item = await ShipBuildQueueRepo.getById(result.insertId);
+    if (!item) throw new Error('Failed to retrieve created repeat spawn item');
+    return item;
+  },
+  async updateInvested(id: number, production_points_invested: number): Promise<void> {
+    await pool.execute('UPDATE ship_build_queue SET production_points_invested = ? WHERE id = ?', [
+      production_points_invested,
+      id,
+    ]);
   },
 
   async updateCreditsAllocated(id: number, credits_allocated: number): Promise<void> {
-    await pool.execute(
-      'UPDATE ship_build_queue SET credits_allocated = ? WHERE id = ?',
-      [credits_allocated, id],
-    );
+    await pool.execute('UPDATE ship_build_queue SET credits_allocated = ? WHERE id = ?', [
+      credits_allocated,
+      id,
+    ]);
   },
 
   /** Set credits_allocated for a queue item and immediately consume them as bonus PP. */
@@ -171,7 +174,7 @@ export const ShipBuildQueueRepo = {
        SET production_points_invested = production_points_invested + ?,
            credits_allocated = credits_allocated + ?
        WHERE id = ?`,
-      [ppFromCredits, credits, id],
+      [ppFromCredits, credits, id]
     );
     return ppFromCredits;
   },
@@ -181,18 +184,15 @@ export const ShipBuildQueueRepo = {
   },
 
   async updatePosition(id: number, position: number): Promise<void> {
-    await pool.execute(
-      'UPDATE ship_build_queue SET position = ? WHERE id = ?',
-      [position, id],
-    );
+    await pool.execute('UPDATE ship_build_queue SET position = ? WHERE id = ?', [position, id]);
   },
 
   async setPositions(orderedIds: number[]): Promise<void> {
     for (let i = 0; i < orderedIds.length; i++) {
-      await pool.execute(
-        'UPDATE ship_build_queue SET position = ? WHERE id = ?',
-        [i, orderedIds[i]],
-      );
+      await pool.execute('UPDATE ship_build_queue SET position = ? WHERE id = ?', [
+        i,
+        orderedIds[i],
+      ]);
     }
   },
 
@@ -214,10 +214,13 @@ function parseQueueItem(row: RowDataPacket): ShipBuildQueueItem {
   let design: ShipDesign | undefined;
   if (!isTradeGoods && !isRepeat && r['design_name']) {
     design = {
-      id: (r['design_id'] as number),
+      id: r['design_id'] as number,
       name: r['design_name'] as string,
       hull_size: r['hull_size'] as string,
-      components: typeof r['components'] === 'string' ? JSON.parse(r['components'] as string) : (r['components'] as string[]),
+      components:
+        typeof r['components'] === 'string'
+          ? JSON.parse(r['components'] as string)
+          : (r['components'] as string[]),
       owner_id: Number(r['design_owner_id']),
     };
   }
@@ -230,7 +233,7 @@ function parseQueueItem(row: RowDataPacket): ShipBuildQueueItem {
     position: r['position'] as number,
     is_trade_goods: isTradeGoods ? 1 : 0,
     is_repeat: isRepeat ? 1 : 0,
-    credits_allocated: r['credits_allocated'] as number ?? 0,
+    credits_allocated: (r['credits_allocated'] as number) ?? 0,
     design,
   };
 }

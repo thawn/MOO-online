@@ -1,4 +1,11 @@
-import type { Ship, Planet, Star as StarType, ShipComponent, ShipDesign, Player } from '@mooo/shared';
+import type {
+  Ship,
+  Planet,
+  Star as StarType,
+  ShipComponent,
+  ShipDesign,
+  Player,
+} from '@mooo/shared';
 import {
   isPlayerBlockadedAtStar,
   computeShipAttack,
@@ -23,7 +30,7 @@ export async function resolveInvasion(
   starsById: Map<number, StarType>,
   allDesignsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
-  techBonuses: Map<number, Record<string, number>>,
+  techBonuses: Map<number, Record<string, number>>
 ): Promise<GroundBattleResult[]> {
   const invasionShips = await ShipsRepo.getAll();
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -60,8 +67,13 @@ export async function resolveInvasion(
       const defenderPlayer = playersById.get(planet.owner_id);
       if (!attackerPlayer || !defenderPlayer) continue;
 
-      const enrichedAllShips = invasionShips.map((s) => ({ ...s, design: allDesignsById.get(s.design_id) }));
-      if (isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)) {
+      const enrichedAllShips = invasionShips.map((s) => ({
+        ...s,
+        design: allDesignsById.get(s.design_id),
+      }));
+      if (
+        isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)
+      ) {
         continue;
       }
 
@@ -92,7 +104,13 @@ export async function resolveInvasion(
       const atkAttack = attackerPlayer.troop_attack * (atkBonuses['troop_attack'] ?? 1);
       const defAttack = defenderPlayer.troop_attack * (defBonuses['troop_attack'] ?? 1);
 
-      const combatResult = resolveGroundCombat(atkPods, atkAttack, defTroops, defAttack, planet.defense ?? 0);
+      const combatResult = resolveGroundCombat(
+        atkPods,
+        atkAttack,
+        defTroops,
+        defAttack,
+        planet.defense ?? 0
+      );
 
       const planetStar = starsById.get(planet.star_id);
       const groundBattle: GroundBattleResult = {
@@ -135,7 +153,7 @@ export async function resolveInvasion(
           }
           await ShipsRepo.deleteById(entry.ship.id);
         }
-} else {
+      } else {
         await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
         planet.troops = combatResult.defenderSurvivors;
 
@@ -163,7 +181,7 @@ export async function resolveOrphanCleanup(
   stars: StarType[],
   allDesignsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
-  players: Player[],
+  players: Player[]
 ): Promise<BattleResult[]> {
   const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
   const postCombatShips = await ShipsRepo.getAll();
@@ -222,9 +240,13 @@ export async function resolveOrphanCleanup(
     const starName = star?.name ?? `Star ${starId}`;
 
     const { battles, survivors } = resolveOrphanSurvivors(
-      enrichedOrphans, armedAtStarOpponents, componentConfigs,
-      surrenderChances, xenoFriendliness,
-      starName, starId,
+      enrichedOrphans,
+      armedAtStarOpponents,
+      componentConfigs,
+      surrenderChances,
+      xenoFriendliness,
+      starName,
+      starId
     );
     orphanBattles.push(...battles);
 
@@ -234,7 +256,10 @@ export async function resolveOrphanCleanup(
         await ShipsRepo.deleteById(orphan.id);
       } else {
         const survivorEntry = survivors.find((s) => s.id === orphan.id);
-        if (survivorEntry && (survivorEntry.owner_id !== orphan.owner_id || survivorEntry.hp !== orphan.hp)) {
+        if (
+          survivorEntry &&
+          (survivorEntry.owner_id !== orphan.owner_id || survivorEntry.hp !== orphan.hp)
+        ) {
           await ShipsRepo.update(survivorEntry);
         }
       }

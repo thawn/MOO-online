@@ -4,7 +4,27 @@ import type { PlanetsRow } from './generated.js';
  * Planet as used in game logic — columns that always carry defaults are
  * narrowed from `T | null` to `T`.  The raw DB row type is `PlanetsRow`.
  */
-export interface Planet extends Omit<PlanetsRow, 'name' | 'environment' | 'size' | 'special' | 'industry' | 'population' | 'defense' | 'troops' | 'pollution' | 'focus' | 'lockedSliders' | 'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources' | 'terraform_progress' | 'terraform_count'> {
+export interface Planet extends Omit<
+  PlanetsRow,
+  | 'name'
+  | 'environment'
+  | 'size'
+  | 'special'
+  | 'industry'
+  | 'population'
+  | 'defense'
+  | 'troops'
+  | 'pollution'
+  | 'focus'
+  | 'lockedSliders'
+  | 'shipResources'
+  | 'defenseResources'
+  | 'industryResources'
+  | 'ecoResources'
+  | 'researchResources'
+  | 'terraform_progress'
+  | 'terraform_count'
+> {
   name: string | null;
   environment: string;
   size: string;

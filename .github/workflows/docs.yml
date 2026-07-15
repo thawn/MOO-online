@@ -49,7 +49,7 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: "docs/uv.lock"
+          cache-dependency-glob: 'docs/uv.lock'
 
       - name: Sync docs dependencies
         run: uv sync --directory docs

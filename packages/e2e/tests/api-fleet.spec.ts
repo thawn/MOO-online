@@ -9,7 +9,14 @@ import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, nextTurn, getGameState } from './fixtures/api.js';
 import { STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-type ShipRow = { id: number; name: string; owner_id: number; location_type: string; location_id: number; fleet_id: number | null };
+type ShipRow = {
+  id: number;
+  name: string;
+  owner_id: number;
+  location_type: string;
+  location_id: number;
+  fleet_id: number | null;
+};
 type FleetRow = { id: number; name: string; owner_id: number };
 
 test.beforeEach(async ({ request }) => {
@@ -20,7 +27,9 @@ test.beforeEach(async ({ request }) => {
 
 test.describe('POST /api/combine_ships', () => {
   test('combines two owned ships into a fleet', async ({ request }) => {
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const ships = (state as any).ships.own as ShipRow[];
     const shipIds = ships.map((s) => s.id);
@@ -235,7 +244,9 @@ test.describe('POST /api/remove_from_fleet', () => {
     const stateAfter = gsAfter as any;
     const fleet = (stateAfter.config.fleets as FleetRow[]).find((f: FleetRow) => f.id === fleet_id);
     expect(fleet).toBeDefined();
-    const fleetShips = (stateAfter.ships.own as ShipRow[]).filter((s: ShipRow) => s.fleet_id === fleet_id);
+    const fleetShips = (stateAfter.ships.own as ShipRow[]).filter(
+      (s: ShipRow) => s.fleet_id === fleet_id
+    );
     expect(fleetShips.length).toBe(1);
   });
 });
@@ -346,14 +357,18 @@ test.describe('Empty fleet auto-cleanup', () => {
     // Fleet still exists before next turn
     const gsBefore = await getGameState(request, 1);
     const stateBefore = gsBefore as any;
-    expect((stateBefore.config.fleets as FleetRow[]).find((f: FleetRow) => f.id === fleet_id)).toBeDefined();
+    expect(
+      (stateBefore.config.fleets as FleetRow[]).find((f: FleetRow) => f.id === fleet_id)
+    ).toBeDefined();
 
     // Advance turn — should clean up empty fleet
     await nextTurn(request, 1);
 
     const gsAfter = await getGameState(request, 1);
     const stateAfter = gsAfter as any;
-    expect((stateAfter.config.fleets as FleetRow[]).find((f: FleetRow) => f.id === fleet_id)).toBeUndefined();
+    expect(
+      (stateAfter.config.fleets as FleetRow[]).find((f: FleetRow) => f.id === fleet_id)
+    ).toBeUndefined();
     expect((stateAfter.config.fleets as FleetRow[]).length).toBe(0);
   });
 });
@@ -378,7 +393,9 @@ test.describe('Fleet persistence across turns', () => {
     const fleets = stateAfter.config.fleets as FleetRow[];
     expect(fleets.length).toBe(1);
 
-    const fleetShips = (stateAfter.ships.own as ShipRow[]).filter((s: ShipRow) => s.fleet_id === fleet_id);
+    const fleetShips = (stateAfter.ships.own as ShipRow[]).filter(
+      (s: ShipRow) => s.fleet_id === fleet_id
+    );
     expect(fleetShips.length).toBe(2);
   });
 });
@@ -399,10 +416,14 @@ test.describe('Fleet in game state response', () => {
     const stateAfter = gsAfter as any;
     const fleet = (stateAfter.config.fleets as FleetRow[])[0];
 
-    const fleetMembers = (stateAfter.ships.own as ShipRow[]).filter((s: ShipRow) => s.fleet_id === fleet.id);
+    const fleetMembers = (stateAfter.ships.own as ShipRow[]).filter(
+      (s: ShipRow) => s.fleet_id === fleet.id
+    );
     expect(fleetMembers.length).toBe(2);
 
-    const soloShips = (stateAfter.ships.own as ShipRow[]).filter((s: ShipRow) => s.fleet_id == null);
+    const soloShips = (stateAfter.ships.own as ShipRow[]).filter(
+      (s: ShipRow) => s.fleet_id == null
+    );
     expect(soloShips.length).toBe((stateAfter.ships.own as ShipRow[]).length - 2);
   });
 });
@@ -429,7 +450,9 @@ test.describe('Fleet movement', () => {
     // Check that both ships were moved (fleet move behavior)
     const gsAfter = await getGameState(request, 1);
     const stateAfter = gsAfter as any;
-    const fleetShips = (stateAfter.ships.own as ShipRow[]).filter((s: ShipRow) => s.fleet_id === fleet_id);
+    const fleetShips = (stateAfter.ships.own as ShipRow[]).filter(
+      (s: ShipRow) => s.fleet_id === fleet_id
+    );
 
     expect(fleetShips.length).toBe(2);
     // Both ships should be in transit or have same destination
@@ -499,7 +522,9 @@ test.describe('combine_ships: all ships at star (UI "Combine All")', () => {
     const allShipsAfter = stateAfter.ships.own as ShipRow[];
 
     // All ships should share the same fleet_id
-    const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f) => f != null));
+    const fleetIds = new Set(
+      allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f) => f != null)
+    );
     expect(fleetIds.size).toBe(1);
   });
 });

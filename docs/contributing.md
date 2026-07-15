@@ -42,19 +42,20 @@ schema.sql (define) → codegen (generate) → TypeScript/Python (consume)
 ```
 
 Run `npm run codegen -w packages/shared` after every schema change. The codegen generates:
+
 - `src/types/generated.ts` — raw DB row types (auto-generated, do not edit)
 - `src/config/generatedConstants.ts` — constants like ENVIRONMENTS, TECH_CATEGORIES, etc.
 
 ## Package responsibility
 
-| Package | Responsibility | Imports from |
-|---------|---------------|--------------|
-| `packages/shared` | Game mechanics — pure logic, no DB/HTTP | Nothing |
-| `packages/server` | DB persistence + HTTP API | `@mooo/shared`, `@mooo/ai` |
-| `packages/client` | UI only — predictions use shared functions | `@mooo/shared` |
-| `packages/ai` | Heuristic AI decisions | `@mooo/shared` |
-| `packages/ai-rl` | RL AI — training and inference | HTTP API + JSON config |
-| `packages/e2e` | Playwright end-to-end tests | HTTP API |
+| Package           | Responsibility                             | Imports from               |
+| ----------------- | ------------------------------------------ | -------------------------- |
+| `packages/shared` | Game mechanics — pure logic, no DB/HTTP    | Nothing                    |
+| `packages/server` | DB persistence + HTTP API                  | `@mooo/shared`, `@mooo/ai` |
+| `packages/client` | UI only — predictions use shared functions | `@mooo/shared`             |
+| `packages/ai`     | Heuristic AI decisions                     | `@mooo/shared`             |
+| `packages/ai-rl`  | RL AI — training and inference             | HTTP API + JSON config     |
+| `packages/e2e`    | Playwright end-to-end tests                | HTTP API                   |
 
 ### Rules
 

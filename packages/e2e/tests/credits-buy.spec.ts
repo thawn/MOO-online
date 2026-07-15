@@ -11,7 +11,15 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, newGalaxy, nextTurn, getGameState, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import {
+  apiBaseUrl,
+  newGalaxy,
+  nextTurn,
+  getGameState,
+  viteBaseUrl,
+  seedTestGalaxy,
+  waitForReady,
+} from './fixtures/api.js';
 
 test.describe('buy button visibility conditions', () => {
   test('buy button NOT visible when credits insufficient', async ({ request }) => {
@@ -20,18 +28,21 @@ test.describe('buy button visibility conditions', () => {
     const starId = ownedPlanets[0].star_id;
 
     // Find a large design (expensive enough that 500 starting credits won't cover it)
-    const largeDesign = state.config.shipDesigns.find((d: any) => d.hull_size === 'crucible' || d.hull_size === 'large')!;
+    const largeDesign = state.config.shipDesigns.find(
+      (d: any) => d.hull_size === 'crucible' || d.hull_size === 'large'
+    )!;
     const designId = largeDesign.id;
 
     const hullConfig = state.config.hullSizes.find((h: any) => h.name === largeDesign.hull_size)!;
-    const compMap = new Map(
-      state.config.allShipComponents.map((c: any) => [c.name, c]),
-    ) as Map<string, any>;
+    const compMap = new Map(state.config.allShipComponents.map((c: any) => [c.name, c])) as Map<
+      string,
+      any
+    >;
     const totalCost =
       hullConfig.base_cost +
       (largeDesign.components ?? []).reduce(
         (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
-        0,
+        0
       );
     const creditsNeeded = Math.ceil(totalCost / 0.5);
 
@@ -75,14 +86,15 @@ test.describe('buy button visibility conditions', () => {
     const designId = tinyDesign.id;
 
     const hullConfig = state.config.hullSizes.find((h: any) => h.name === tinyDesign.hull_size)!;
-    const compMap = new Map(
-      state.config.allShipComponents.map((c: any) => [c.name, c]),
-    ) as Map<string, any>;
+    const compMap = new Map(state.config.allShipComponents.map((c: any) => [c.name, c])) as Map<
+      string,
+      any
+    >;
     const totalCost =
       hullConfig.base_cost +
       (tinyDesign.components ?? []).reduce(
         (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
-        0,
+        0
       );
     const creditsNeeded = Math.ceil(totalCost / 0.5);
 
@@ -105,7 +117,7 @@ test.describe('buy button visibility conditions', () => {
 
     // Set ship production so queue can process
     const planets = Object.values(state.planets.owned as Record<string, any>).filter(
-      (p: any) => p.star_id === starId,
+      (p: any) => p.star_id === starId
     );
     for (const p of planets) {
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
@@ -138,7 +150,10 @@ test.describe('buy button visibility conditions', () => {
     const shipQueue = (gsAfterBuild as any).config.shipBuildQueues[String(starId)];
     const item = shipQueue.find((q: any) => q.id === queueItemId);
     expect(item).toBeDefined();
-    const remainingPp = Math.max(0, (item.total_cost ?? totalCost) - item.production_points_invested);
+    const remainingPp = Math.max(
+      0,
+      (item.total_cost ?? totalCost) - item.production_points_invested
+    );
     const needed = Math.ceil(remainingPp / 0.5);
 
     // The buy button should be visible: credits >= needed && needed > 0
@@ -190,27 +205,30 @@ test.describe('buy button visibility conditions', () => {
     expect((await buyRes.json()).message).toContain('trade goods');
   });
 
-  test('double-buy of same queue item is rejected — credits only deducted once', async ({ request }) => {
+  test('double-buy of same queue item is rejected — credits only deducted once', async ({
+    request,
+  }) => {
     const state = (await newGalaxy(request)) as Record<string, any>;
     const ownedPlanets = Object.values(state.planets.owned as Record<string, { star_id: number }>);
     const starId = ownedPlanets[0].star_id;
 
     const tinyDesign = state.config.shipDesigns.find((d: any) => d.hull_size === 'tiny')!;
     const hullConfig = state.config.hullSizes.find((h: any) => h.name === tinyDesign.hull_size)!;
-    const compMap = new Map(
-      state.config.allShipComponents.map((c: any) => [c.name, c]),
-    ) as Map<string, any>;
+    const compMap = new Map(state.config.allShipComponents.map((c: any) => [c.name, c])) as Map<
+      string,
+      any
+    >;
     const totalCost =
       hullConfig.base_cost +
       (tinyDesign.components ?? []).reduce(
         (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
-        0,
+        0
       );
     const creditsNeeded = Math.ceil(totalCost / 0.5);
 
     // Set ship production
     const planets = Object.values(state.planets.owned as Record<string, any>).filter(
-      (p: any) => p.star_id === starId,
+      (p: any) => p.star_id === starId
     );
     for (const p of planets) {
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
@@ -248,7 +266,7 @@ test.describe('buy button visibility conditions', () => {
     expect(buildBody.ok()).toBe(true);
     const { queue_item_id } = await buildBody.json();
 
-    const creditsStart = (await getGameState(request, 1) as any).players.player['1'].credits;
+    const creditsStart = ((await getGameState(request, 1)) as any).players.player['1'].credits;
 
     // First buy succeeds
     const firstBuy = await request.post(`${apiBaseUrl()}/api/allocate_credits`, {
@@ -264,7 +282,7 @@ test.describe('buy button visibility conditions', () => {
     expect((await secondBuy.json()).message).toContain('already');
 
     // Credits should only have been deducted once
-    const creditsEnd = (await getGameState(request, 1) as any).players.player['1'].credits;
+    const creditsEnd = ((await getGameState(request, 1)) as any).players.player['1'].credits;
     expect(creditsEnd).toBeCloseTo(creditsStart - creditsNeeded, 0);
 
     // After next_turn, only one ship should appear
@@ -285,7 +303,7 @@ test.describe('buy button UI visibility', () => {
   async function accumulateCredits(
     request: import('@playwright/test').APIRequestContext,
     target: number,
-    maxTurns = 40,
+    maxTurns = 40
   ): Promise<number> {
     let credits = 0;
     for (let i = 0; i < maxTurns && credits < target; i++) {
@@ -329,7 +347,9 @@ test.describe('buy button UI visibility', () => {
     // Navigate to the star in the UI
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
@@ -352,14 +372,15 @@ test.describe('buy button UI visibility', () => {
     const config = (gs as any).config;
     const tinyDesign = config.shipDesigns.find((d: any) => d.hull_size === 'tiny');
     const hullConfig = config.hullSizes.find((h: any) => h.name === tinyDesign.hull_size);
-    const compMap = new Map(
-      config.allShipComponents.map((c: any) => [c.name, c]),
-    ) as Map<string, any>;
+    const compMap = new Map(config.allShipComponents.map((c: any) => [c.name, c])) as Map<
+      string,
+      any
+    >;
     const totalCost =
       hullConfig.base_cost +
       (tinyDesign.components ?? []).reduce(
         (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
-        0,
+        0
       );
     const creditsNeeded = Math.ceil(totalCost / 0.5);
 
@@ -395,7 +416,9 @@ test.describe('buy button UI visibility', () => {
     // Navigate to the star in the UI
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 

@@ -7,9 +7,14 @@ import type { ServiceResult } from './types.js';
  */
 export async function setEmpireFocus(
   playerId: number,
-  empireFocus: string,
+  empireFocus: string
 ): Promise<ServiceResult> {
-  const affected = await PlayersRepo.updateColumnForOwner(playerId, playerId, 'empire_focus', empireFocus);
+  const affected = await PlayersRepo.updateColumnForOwner(
+    playerId,
+    playerId,
+    'empire_focus',
+    empireFocus
+  );
   if (affected === 0) return fail(404, `Player ${playerId} not found`);
   return ok();
 }

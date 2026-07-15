@@ -46,7 +46,12 @@ export async function allocateCreditsRoute(app: FastifyInstance) {
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
     ]);
-    const totalCost = computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+    const totalCost = computeShipCost(
+      design.hull_size,
+      design.components,
+      hullConfigs,
+      componentConfigs
+    );
 
     // This item is already complete — nothing to buy
     const creditsAlreadyAllocated = item.credits_allocated ?? 0;
@@ -72,7 +77,7 @@ export async function allocateCreditsRoute(app: FastifyInstance) {
       currentPlayer,
       currentPlayer,
       'credits',
-      (player.credits ?? 0) - creditsNeeded,
+      (player.credits ?? 0) - creditsNeeded
     );
 
     // Set credits_allocated — next_turn will convert to PP and complete the ship

@@ -61,7 +61,12 @@ function extractColumnConstants(source: string): Record<string, string[]> {
     const constName = match[1];
     const cols = match[2]
       .split(',')
-      .map((c: string) => c.trim().replace(/^\w+\.\s*/, '').trim())
+      .map((c: string) =>
+        c
+          .trim()
+          .replace(/^\w+\.\s*/, '')
+          .trim()
+      )
       .filter((c: string) => c.length > 0);
     result[constName] = cols;
   }
@@ -74,7 +79,7 @@ function extractColumnConstants(source: string): Record<string, string[]> {
  */
 function _resolveColumns(
   colsPart: string,
-  _columnConstants: Record<string, string[]>,
+  _columnConstants: Record<string, string[]>
 ): string | null {
   // Find ${CONST_NAME} patterns (these were ${SELECT_COLS} before being replaced by findSelectStatements)
   // Since findSelectStatements replaces ${...} with ?, we need to check the original source
@@ -92,7 +97,7 @@ function _resolveColumns(
 function parseSelect(
   source: string,
   sql: string,
-  columnConstants: Record<string, string[]>,
+  columnConstants: Record<string, string[]>
 ): { table: string; columns: string[] } | null {
   const trimmed = sql.trim();
 
@@ -186,9 +191,7 @@ function validateRepos(): Violation[] {
 
       // Check for missing columns
       const selected = new Set(columns.map((c: string) => c.toLowerCase()));
-      const missing = expectedCols.filter(
-        (col: string) => !selected.has(col.toLowerCase())
-      );
+      const missing = expectedCols.filter((col: string) => !selected.has(col.toLowerCase()));
 
       if (missing.length > 0) {
         violations.push({

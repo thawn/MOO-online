@@ -9,7 +9,13 @@ import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, waitForReady, getGameState } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-type ShipRow = { id: number; name: string; fleet_id: number | null; location_type: string; location_id: number };
+type ShipRow = {
+  id: number;
+  name: string;
+  fleet_id: number | null;
+  location_type: string;
+  location_id: number;
+};
 type FleetRow = { id: number; name: string; owner_id: number };
 
 test.beforeEach(async ({ request }) => {
@@ -21,7 +27,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -78,7 +86,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -114,7 +124,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -135,7 +147,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -180,7 +194,9 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -199,8 +215,12 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
     const startX = soloHandle.x + soloHandle.width / 2;
     const startY = soloHandle.y + soloHandle.height / 2;
     const endFleetHandle = await fleetHeader.locator('.fleet-drag-handle').boundingBox();
-    const endX = endFleetHandle ? endFleetHandle.x + endFleetHandle.width / 2 : fleetBox.x + fleetBox.width / 2;
-    const endY = endFleetHandle ? endFleetHandle.y + endFleetHandle.height / 2 : fleetBox.y + fleetBox.height / 2;
+    const endX = endFleetHandle
+      ? endFleetHandle.x + endFleetHandle.width / 2
+      : fleetBox.x + fleetBox.width / 2;
+    const endY = endFleetHandle
+      ? endFleetHandle.y + endFleetHandle.height / 2
+      : fleetBox.y + fleetBox.height / 2;
 
     await page.mouse.move(startX, startY);
     await page.mouse.down();
@@ -225,7 +245,10 @@ test.describe('UI: Fleet combination via drag-and-drop', () => {
 });
 
 test.describe('UI: Drag highlight', () => {
-  test('fleet header gets blue outline when a solo ship is dragged over it', async ({ page, request }) => {
+  test('fleet header gets blue outline when a solo ship is dragged over it', async ({
+    page,
+    request,
+  }) => {
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
     await request.post(`${apiBaseUrl()}/api/combine_ships`, {
@@ -235,7 +258,9 @@ test.describe('UI: Drag highlight', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -266,11 +291,15 @@ test.describe('UI: Drag highlight', () => {
     await expect(fleetHeader).not.toHaveClass(/ship-drag-over/);
   });
 
-  test('solo ship target gets blue outline when another solo ship is dragged over it', async ({ page }) => {
+  test('solo ship target gets blue outline when another solo ship is dragged over it', async ({
+    page,
+  }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -321,7 +350,9 @@ test.describe('UI: Fleet movement', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -331,7 +362,10 @@ test.describe('UI: Fleet movement', () => {
     await expect(fleetMoveBtn).toHaveText('Move Fleet');
   });
 
-  test('clicking Move Fleet moves all fleet ships to the destination star', async ({ page, request }) => {
+  test('clicking Move Fleet moves all fleet ships to the destination star', async ({
+    page,
+    request,
+  }) => {
     // Create fleet via API
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
@@ -342,7 +376,9 @@ test.describe('UI: Fleet movement', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -369,15 +405,18 @@ test.describe('UI: Fleet movement', () => {
     expect(inTransit.length).toBeGreaterThanOrEqual(1);
 
     // No fleet ships should still be at the homestar
-    const stillAtStar = fleetShips.filter((s: ShipRow) =>
-      s.location_type === 'star' && s.location_id === P1_HOMESTAR_ID
+    const stillAtStar = fleetShips.filter(
+      (s: ShipRow) => s.location_type === 'star' && s.location_id === P1_HOMESTAR_ID
     );
     expect(stillAtStar.length).toBe(0);
   });
 });
 
 test.describe('UI: Right-click ship context menu with fleets', () => {
-  test('right-click ship diamond shows fleet and solo ships, not individual fleet members', async ({ page, request }) => {
+  test('right-click ship diamond shows fleet and solo ships, not individual fleet members', async ({
+    page,
+    request,
+  }) => {
     // Create fleet via API
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
@@ -388,14 +427,21 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Right-click the ship diamond indicator at P1 homestar
-    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
-      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
-    });
+    await page
+      .locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]')
+      .first()
+      .evaluate((el) => {
+        el.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 })
+        );
+      });
 
     // Wait for ship picker menu to appear
     await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
@@ -407,7 +453,10 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     expect(count).toBe(6);
   });
 
-  test('right-click fleet menu entry enters move mode for entire fleet', async ({ page, request }) => {
+  test('right-click fleet menu entry enters move mode for entire fleet', async ({
+    page,
+    request,
+  }) => {
     // Create fleet via API
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
@@ -418,14 +467,21 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Right-click the ship diamond indicator
-    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
-      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
-    });
+    await page
+      .locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]')
+      .first()
+      .evaluate((el) => {
+        el.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 })
+        );
+      });
 
     // Wait for menu
     await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
@@ -441,7 +497,9 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -475,7 +533,9 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -484,7 +544,10 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     await expect(combineAllBtn).not.toBeVisible();
   });
 
-  test('"Combine All" button merges fleet + solo ships into one fleet', async ({ page, request }) => {
+  test('"Combine All" button merges fleet + solo ships into one fleet', async ({
+    page,
+    request,
+  }) => {
     // Create a fleet of 2 ships, leaving 2 solo ships
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
@@ -495,7 +558,9 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -508,25 +573,37 @@ test.describe('UI: Right-click ship context menu with fleets', () => {
 
     const gsAfter = await getGameState(request, 1);
     const allShipsAfter = (gsAfter as any).ships.own as ShipRow[];
-    const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f) => f != null));
+    const fleetIds = new Set(
+      allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f) => f != null)
+    );
     expect(fleetIds.size).toBe(1);
   });
 });
 
 test.describe('UI: All entry in ship picker', () => {
-  test('right-click ship diamond includes All entry at top of picker', async ({ page, request }) => {
+  test('right-click ship diamond includes All entry at top of picker', async ({
+    page,
+    request,
+  }) => {
     await seedTestGalaxy(request);
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Right-click the ship diamond indicator
-    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
-      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
-    });
+    await page
+      .locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]')
+      .first()
+      .evaluate((el) => {
+        el.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 })
+        );
+      });
 
     await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
 
@@ -538,19 +615,29 @@ test.describe('UI: All entry in ship picker', () => {
     await expect(firstItem).toHaveClass(/combine-all-entry/);
   });
 
-  test('clicking All entry combines all FTL ships into a fleet and enters move mode', async ({ page, request }) => {
+  test('clicking All entry combines all FTL ships into a fleet and enters move mode', async ({
+    page,
+    request,
+  }) => {
     await seedTestGalaxy(request);
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Right-click the ship diamond indicator
-    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
-      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
-    });
+    await page
+      .locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]')
+      .first()
+      .evaluate((el) => {
+        el.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 })
+        );
+      });
 
     await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
 
@@ -564,7 +651,9 @@ test.describe('UI: All entry in ship picker', () => {
     // All FTL ships should now be in one fleet
     const gsAfter = await getGameState(request, 1);
     const allShipsAfter = (gsAfter as any).ships.own as ShipRow[];
-    const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f: number | null) => f != null));
+    const fleetIds = new Set(
+      allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f: number | null) => f != null)
+    );
     expect(fleetIds.size).toBe(1);
     const inFleet = allShipsAfter.filter((s: ShipRow) => s.fleet_id != null);
     expect(inFleet.length).toBe(6); // All 6 P1 ships have FTL
@@ -578,20 +667,27 @@ test.describe('UI: All entry in ship picker', () => {
     const gs = await getGameState(request, 1);
     const _ships = (gs as any).ships.own as ShipRow[];
 
-    // The colony ship and interstellar troop transports have FTL. 
+    // The colony ship and interstellar troop transports have FTL.
     // 6 ships have FTL in the default galaxy (2 scouts, 2 destroyers, 2 interstellar troop transports),
     // so the All entry should show "All (6 ships)".
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // Right-click the ship diamond indicator
-    await page.locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]').first().evaluate((el) => {
-      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 }));
-    });
+    await page
+      .locator('.star-group[data-star-id="1"] polygon[fill="#00ffcc"]')
+      .first()
+      .evaluate((el) => {
+        el.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300, button: 2 })
+        );
+      });
 
     await page.locator('[role="menu"]').first().waitFor({ state: 'visible', timeout: 5000 });
 
@@ -606,7 +702,9 @@ test.describe('UI: Move All button', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -624,7 +722,9 @@ test.describe('UI: Move All button', () => {
     // All 6 ships should now be in one fleet
     const gsAfter = await getGameState(request, 1);
     const allShipsAfter = (gsAfter as any).ships.own as ShipRow[];
-    const fleetIds = new Set(allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f: number | null) => f != null));
+    const fleetIds = new Set(
+      allShipsAfter.map((s: ShipRow) => s.fleet_id).filter((f: number | null) => f != null)
+    );
     expect(fleetIds.size).toBe(1);
     const inFleet = allShipsAfter.filter((s: ShipRow) => s.fleet_id != null);
     expect(inFleet.length).toBe(6);
@@ -635,7 +735,9 @@ test.describe('UI: Move All button', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -662,7 +764,9 @@ test.describe('UI: Transit fleet grouping', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -685,7 +789,9 @@ test.describe('UI: Transit fleet grouping', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -694,7 +800,10 @@ test.describe('UI: Transit fleet grouping', () => {
     expect(await cancelAllBtn.count()).toBeGreaterThanOrEqual(1);
   });
 
-  test('transit fleet header shows Redirect button when redirect tech is available', async ({ page, request }) => {
+  test('transit fleet header shows Redirect button when redirect tech is available', async ({
+    page,
+    request,
+  }) => {
     // Seed with redirect tech (tech id 50 = Remote Redirect)
     await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
       data: { grant_techs: { '1': ['Remote Redirect'] } },
@@ -712,7 +821,9 @@ test.describe('UI: Transit fleet grouping', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -722,7 +833,10 @@ test.describe('UI: Transit fleet grouping', () => {
     expect(await redirectBtn.count()).toBeGreaterThanOrEqual(1);
   });
 
-  test('expanding transit fleet shows individual ship rows with per-ship actions', async ({ page, request }) => {
+  test('expanding transit fleet shows individual ship rows with per-ship actions', async ({
+    page,
+    request,
+  }) => {
     await seedTestGalaxy(request);
     const gs = await getGameState(request, 1);
     const ships = (gs as any).ships.own as ShipRow[];
@@ -736,7 +850,9 @@ test.describe('UI: Transit fleet grouping', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 

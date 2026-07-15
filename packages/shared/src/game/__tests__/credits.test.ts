@@ -4,7 +4,16 @@
 
 import { describe, it, expect } from 'vitest';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '../shipUpkeep.js';
-import { computeCreditGeneration, computeTotalCreditGeneration, computeTotalUpkeep, computeAutoTradeGoodsStars, computeEmergencyFunding, computeStarShipOutputs, computeTradeGoodsPP, computePpBreakdown } from '../credits.js';
+import {
+  computeCreditGeneration,
+  computeTotalCreditGeneration,
+  computeTotalUpkeep,
+  computeAutoTradeGoodsStars,
+  computeEmergencyFunding,
+  computeStarShipOutputs,
+  computeTradeGoodsPP,
+  computePpBreakdown,
+} from '../credits.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
@@ -17,9 +26,33 @@ const TEST_HULL_CONFIGS: ShipHullSize[] = [
 ];
 
 const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
-  { id: 1, name: 'weapon_laser', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 }, tech_id: null },
-  { id: 2, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 }, tech_id: null },
-  { id: 3, name: 'ftl_drive', slot_cost: 2, production_cost: 30, min_hull_size: null, effects: {}, tech_id: null },
+  {
+    id: 1,
+    name: 'weapon_laser',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { attack: 2 },
+    tech_id: null,
+  },
+  {
+    id: 2,
+    name: 'armor_plating',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { hp_bonus: 20 },
+    tech_id: null,
+  },
+  {
+    id: 3,
+    name: 'ftl_drive',
+    slot_cost: 2,
+    production_cost: 30,
+    min_hull_size: null,
+    effects: {},
+    tech_id: null,
+  },
 ];
 
 function makeDesign(hull: string = 'tiny', components: string[] = []): ShipDesign {
@@ -30,7 +63,7 @@ function makeShip(
   id: number,
   hull: string = 'tiny',
   components: string[] = [],
-  overrides: Partial<Ship & { design?: ShipDesign }> = {},
+  overrides: Partial<Ship & { design?: ShipDesign }> = {}
 ): Ship & { design?: ShipDesign } {
   const base: Ship & { design: ShipDesign } = {
     id,
@@ -76,7 +109,15 @@ describe('computeShipUpkeep', () => {
   it('returns 0 when design is missing', () => {
     const ship = makeShip(1);
     ship.design = undefined;
-    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      true,
+      false,
+      false,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBe(0);
   });
 
@@ -86,7 +127,15 @@ describe('computeShipUpkeep', () => {
       ...makeShip(1),
       design: makeDesign('unknown_hull_999', []),
     };
-    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      true,
+      false,
+      false,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBe(0);
   });
 
@@ -94,56 +143,120 @@ describe('computeShipUpkeep', () => {
     // tiny hull = 50, no components → cost 50
     // base = 50 * 0.05 = 2.5, own multiplier = 0.5 → 1.25
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      true,
+      false,
+      false,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(1.25);
   });
 
   it('applies 1.5x multiplier for transit', () => {
     // tiny hull = 50, transit → 2.5 * 1.5 = 3.75
     const ship = makeShip(1, 'tiny', [], { location_type: 'transit' });
-    const upkeep = computeShipUpkeep(ship, false, false, true, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      false,
+      false,
+      true,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(3.75);
   });
 
   it('applies 2x multiplier for opponent star', () => {
     // tiny hull = 50, opponent → 2.5 * 2 = 5
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, false, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      false,
+      false,
+      false,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(5);
   });
 
   it('applies 1x multiplier for neutral star', () => {
     // tiny hull = 50, neutral → 2.5 * 1 = 2.5
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, false, true, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      false,
+      true,
+      false,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(2.5);
   });
 
   it('doubles upkeep when blockading', () => {
     // tiny hull = 50, own star (0.5x) + blockading (2x) → 2.5
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, true, false, false, true, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      true,
+      false,
+      false,
+      true,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(2.5);
   });
 
   it('applies component cost to upkeep', () => {
     // tiny + laser = 50 + 40 = 90 → base 4.5, own (0.5x) → 2.25
     const ship = makeShip(1, 'tiny', ['weapon_laser']);
-    const upkeep = computeShipUpkeep(ship, true, false, false, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      true,
+      false,
+      false,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(2.25);
   });
 
   it('medium hull with components has higher upkeep', () => {
     // medium + laser + armor = 200 + 40 + 40 = 280 → base 14, transit (1.5x) → 21
     const ship = makeShip(1, 'medium', ['weapon_laser', 'armor_plating']);
-    const upkeep = computeShipUpkeep(ship, false, false, true, false, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      false,
+      false,
+      true,
+      false,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(21);
   });
 
   it('applies opponent + blockading stacking correctly', () => {
     // tiny = 50 → base 2.5, opponent (2x) × blockading (2x) = 4x → 10
     const ship = makeShip(1);
-    const upkeep = computeShipUpkeep(ship, false, false, false, true, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeShipUpkeep(
+      ship,
+      false,
+      false,
+      false,
+      true,
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBeCloseTo(10);
   });
 });
@@ -190,7 +303,9 @@ describe('computeCreditGeneration', () => {
     });
     const pl = player({ credits_per_gdp: 0.2 });
     const base = computeCreditGeneration(p, pl, DEFAULT_PLANET_SPECIALS, {});
-    const withBonus = computeCreditGeneration(p, pl, DEFAULT_PLANET_SPECIALS, { credits_per_gdp: 2 });
+    const withBonus = computeCreditGeneration(p, pl, DEFAULT_PLANET_SPECIALS, {
+      credits_per_gdp: 2,
+    });
     expect(withBonus).toBeCloseTo(base * 2);
   });
 
@@ -254,7 +369,14 @@ describe('computeTotalCreditGeneration', () => {
 
 describe('computeTotalUpkeep', () => {
   it('returns 0 for empty ship list', () => {
-    const upkeep = computeTotalUpkeep([], new Set(), new Set(), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS);
+    const upkeep = computeTotalUpkeep(
+      [],
+      new Set(),
+      new Set(),
+      new Set(),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
+    );
     expect(upkeep).toBe(0);
   });
 
@@ -264,7 +386,12 @@ describe('computeTotalUpkeep', () => {
       location_id: 1,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship],
+      new Set(),
+      new Set([1]),
+      new Set(),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
     );
     // own star → 0.5x → 1.25
     expect(upkeep).toBeCloseTo(1.25);
@@ -276,7 +403,12 @@ describe('computeTotalUpkeep', () => {
       location_id: 10,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set([10]), new Set(), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship],
+      new Set([10]),
+      new Set(),
+      new Set(),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
     );
     expect(upkeep).toBeCloseTo(1.25);
   });
@@ -287,7 +419,12 @@ describe('computeTotalUpkeep', () => {
       location_id: 99,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), new Set([99]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship],
+      new Set(),
+      new Set([1]),
+      new Set([99]),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
     );
     // enemy star → 2x → 5
     expect(upkeep).toBeCloseTo(5);
@@ -299,7 +436,12 @@ describe('computeTotalUpkeep', () => {
       location_id: 99,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship],
+      new Set(),
+      new Set([1]),
+      new Set(),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
     );
     // neutral star → 1x → 2.5
     expect(upkeep).toBeCloseTo(2.5);
@@ -311,7 +453,12 @@ describe('computeTotalUpkeep', () => {
       location_id: 1,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), new Set(), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship],
+      new Set(),
+      new Set([1]),
+      new Set(),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
     );
     // transit → 1.5x → 3.75
     expect(upkeep).toBeCloseTo(3.75);
@@ -324,7 +471,12 @@ describe('computeTotalUpkeep', () => {
       is_blockading: true,
     });
     const upkeep = computeTotalUpkeep(
-      [ship], new Set(), new Set([1]), new Set([99]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      [ship],
+      new Set(),
+      new Set([1]),
+      new Set([99]),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
     );
     // opponent (2x) × blockading (2x) = 4x → 10
     expect(upkeep).toBeCloseTo(10);
@@ -336,7 +488,12 @@ describe('computeTotalUpkeep', () => {
       makeShip(2, 'tiny', [], { location_type: 'star', location_id: 99, is_blockading: false }),
     ];
     const upkeep = computeTotalUpkeep(
-      ships, new Set(), new Set([1]), new Set([99]), TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS,
+      ships,
+      new Set(),
+      new Set([1]),
+      new Set([99]),
+      TEST_HULL_CONFIGS,
+      TEST_COMPONENT_CONFIGS
     );
     // Ship 1: own → 1.25, Ship 2: opponent → 5.0, total = 6.25
     expect(upkeep).toBeCloseTo(6.25);
@@ -362,14 +519,24 @@ describe('computeAutoTradeGoodsStars', () => {
     // Star 1: high ship PP (shipResources=50, GDP is high)
     // Star 2: low ship PP (shipResources=10)
     const p1 = planet({
-      id: 1, star_id: 1, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 50, industryResources: 50,
+      id: 1,
+      star_id: 1,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 50,
+      industryResources: 50,
     });
     const p2 = planet({
-      id: 2, star_id: 2, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 10, industryResources: 90,
+      id: 2,
+      star_id: 2,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 10,
+      industryResources: 90,
     });
     const planetsByStar = new Map([
       [1, [p1]],
@@ -387,21 +554,38 @@ describe('computeAutoTradeGoodsStars', () => {
 
   it('skips stars that already have a generator', () => {
     const p1 = planet({
-      id: 1, star_id: 1, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 50, industryResources: 50,
+      id: 1,
+      star_id: 1,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 50,
+      industryResources: 50,
     });
     const p2 = planet({
-      id: 2, star_id: 2, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 50, industryResources: 50,
+      id: 2,
+      star_id: 2,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 50,
+      industryResources: 50,
     });
     const planetsByStar = new Map([
       [1, [p1]],
       [2, [p2]],
     ]);
 
-    const result = computeAutoTradeGoodsStars(100, planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS, new Set([1]));
+    const result = computeAutoTradeGoodsStars(
+      100,
+      planetsByStar,
+      pl,
+      {},
+      DEFAULT_PLANET_SPECIALS,
+      new Set([1])
+    );
     // Star 1 already has a generator, so only star 2 should be picked
     expect(result).not.toContain(1);
     if (result.length > 0) {
@@ -412,14 +596,23 @@ describe('computeAutoTradeGoodsStars', () => {
   it('stops early when shortfall is covered', () => {
     // High production at star 1
     const p1 = planet({
-      id: 1, star_id: 1, size: 'large', population: 15,
-      environment: 'gaia', industry: 50,
+      id: 1,
+      star_id: 1,
+      size: 'large',
+      population: 15,
+      environment: 'gaia',
+      industry: 50,
       shipResources: 100,
     });
     const p2 = planet({
-      id: 2, star_id: 2, size: 'small', population: 3,
-      environment: 'terran', industry: 30,
-      shipResources: 10, industryResources: 90,
+      id: 2,
+      star_id: 2,
+      size: 'small',
+      population: 3,
+      environment: 'terran',
+      industry: 30,
+      shipResources: 10,
+      industryResources: 90,
     });
     const planetsByStar = new Map([
       [1, [p1]],
@@ -508,14 +701,24 @@ describe('computeStarShipOutputs', () => {
 
   it('returns only stars with positive ship output', () => {
     const p1 = planet({
-      id: 1, star_id: 1, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 50, industryResources: 50,
+      id: 1,
+      star_id: 1,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 50,
+      industryResources: 50,
     });
     const p2 = planet({
-      id: 2, star_id: 2, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 0, industryResources: 100,
+      id: 2,
+      star_id: 2,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 0,
+      industryResources: 100,
     });
     const planetsByStar = new Map([
       [1, [p1]],
@@ -529,18 +732,26 @@ describe('computeStarShipOutputs', () => {
 
   it('sums PP across multiple planets at the same star', () => {
     const p1 = planet({
-      id: 1, star_id: 1, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 50, industryResources: 50,
+      id: 1,
+      star_id: 1,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 50,
+      industryResources: 50,
     });
     const p2 = planet({
-      id: 2, star_id: 1, size: 'medium', population: 10,
-      environment: 'terran', industry: 50,
-      shipResources: 50, industryResources: 50,
+      id: 2,
+      star_id: 1,
+      size: 'medium',
+      population: 10,
+      environment: 'terran',
+      industry: 50,
+      shipResources: 50,
+      industryResources: 50,
     });
-    const planetsByStar = new Map([
-      [1, [p1, p2]],
-    ]);
+    const planetsByStar = new Map([[1, [p1, p2]]]);
     const result = computeStarShipOutputs(planetsByStar, pl, {}, DEFAULT_PLANET_SPECIALS);
     expect(result.length).toBe(1);
     expect(result[0].starId).toBe(1);

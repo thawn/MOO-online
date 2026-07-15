@@ -4,16 +4,14 @@ import type { Fleet } from '@mooo/shared';
 
 export const FleetsRepo = {
   async getAll(): Promise<Fleet[]> {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, owner_id, name FROM fleets',
-    );
+    const [rows] = await pool.execute<RowDataPacket[]>('SELECT id, owner_id, name FROM fleets');
     return rows as Fleet[];
   },
 
   async getByOwner(ownerId: number): Promise<Fleet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT id, owner_id, name FROM fleets WHERE owner_id = ?',
-      [ownerId],
+      [ownerId]
     );
     return rows as Fleet[];
   },
@@ -21,7 +19,7 @@ export const FleetsRepo = {
   async getById(id: number): Promise<Fleet | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT id, owner_id, name FROM fleets WHERE id = ?',
-      [id],
+      [id]
     );
     return (rows as Fleet[])[0] ?? null;
   },
@@ -29,7 +27,7 @@ export const FleetsRepo = {
   async insert(ownerId: number, name: string): Promise<Fleet> {
     const [result] = await pool.execute<ResultSetHeader>(
       'INSERT INTO fleets (owner_id, name) VALUES (?, ?)',
-      [ownerId, name],
+      [ownerId, name]
     );
     return { id: result.insertId, owner_id: ownerId, name };
   },
@@ -37,7 +35,7 @@ export const FleetsRepo = {
   async update(fleet: Fleet): Promise<number> {
     const [result] = await pool.execute<ResultSetHeader>(
       'UPDATE fleets SET name = ? WHERE id = ? AND owner_id = ?',
-      [fleet.name, fleet.id, fleet.owner_id],
+      [fleet.name, fleet.id, fleet.owner_id]
     );
     return result.affectedRows;
   },
@@ -49,7 +47,7 @@ export const FleetsRepo = {
   async countByOwner(ownerId: number): Promise<number> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT COUNT(*) AS cnt FROM fleets WHERE owner_id = ?',
-      [ownerId],
+      [ownerId]
     );
     return Number((rows[0] as RowDataPacket).cnt);
   },
@@ -61,7 +59,7 @@ export const FleetsRepo = {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT f.id FROM fleets f
         LEFT JOIN ships s ON s.fleet_id = f.id
-        WHERE s.id IS NULL`,
+        WHERE s.id IS NULL`
     );
     return (rows as RowDataPacket[]).map((r) => r.id as number);
   },

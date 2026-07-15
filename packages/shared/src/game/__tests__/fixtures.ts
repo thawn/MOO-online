@@ -56,7 +56,7 @@ export const BASE_PLANET: Planet = {
   environment: 'terran',
   size: 'medium',
   special: 'none',
-  max_pop: 9.6,   // medium(8) * terran(1.2)
+  max_pop: 9.6, // medium(8) * terran(1.2)
   owner_id: 1,
   industry: 50,
   population: 5,

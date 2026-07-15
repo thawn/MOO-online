@@ -19,7 +19,14 @@
  * Pure function — no side effects, seeded random for testability.
  */
 
-import type { Ship, CombatResult, CombatRound, BattleResult, BattleRoundLog, ComponentEffects } from '../types/ship.js';
+import type {
+  Ship,
+  CombatResult,
+  CombatRound,
+  BattleResult,
+  BattleRoundLog,
+  ComponentEffects,
+} from '../types/ship.js';
 import type { ShipComponent, ShipHullSize } from '../types/ship.js';
 import { computeShipAttack, buildComponentMap } from '../config/shipComponents.js';
 
@@ -60,7 +67,7 @@ const FALLBACK_ARMOR = 'armor_plating';
  */
 export function getBestWeaponComponent(
   componentConfigs: ShipComponent[],
-  researchedTechIds: number[],
+  researchedTechIds: number[]
 ): ShipComponent {
   const compMap = buildComponentMap(componentConfigs);
   let best: ShipComponent | undefined;
@@ -97,7 +104,7 @@ export function getBestWeaponComponent(
 export function computeDefenseStats(
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[],
-  researchedTechIds: number[],
+  researchedTechIds: number[]
 ): { hp: number; attack: number } {
   const hull = hullConfigs.find((h) => h.name === BATTLESHIP_HULL);
   if (!hull) return { hp: 220, attack: 16 };
@@ -106,8 +113,11 @@ export function computeDefenseStats(
   const bestWeapon = getBestWeaponComponent(componentConfigs, researchedTechIds);
   const armorComp = compMap.get(FALLBACK_ARMOR);
 
-  const attack = BATTLESHIP_WEAPON_SLOTS * ((bestWeapon?.effects as ComponentEffects | undefined)?.attack ?? 0);
-  const hp = hull.base_hp + BATTLESHIP_ARMOR_SLOTS * ((armorComp?.effects as ComponentEffects | undefined)?.hp_bonus ?? 0);
+  const attack =
+    BATTLESHIP_WEAPON_SLOTS * ((bestWeapon?.effects as ComponentEffects | undefined)?.attack ?? 0);
+  const hp =
+    hull.base_hp +
+    BATTLESHIP_ARMOR_SLOTS * ((armorComp?.effects as ComponentEffects | undefined)?.hp_bonus ?? 0);
   return { hp, attack };
 }
 
@@ -123,7 +133,7 @@ function createDefenseShip(
   planetOwnerId: number,
   defense: number,
   starId: number,
-  battleshipStats: { hp: number; attack: number },
+  battleshipStats: { hp: number; attack: number }
 ): DefenseShip {
   const hp = Math.round(defense * battleshipStats.hp * 100) / 100;
   const scaledAttack = Math.round(defense * battleshipStats.attack * 100) / 100;
@@ -170,7 +180,7 @@ function resolveRound(
   attackers: (Ship | DefenseShip)[],
   defenders: (Ship | DefenseShip)[],
   rng: () => number,
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): { attackers: (Ship | DefenseShip)[]; defenders: (Ship | DefenseShip)[]; round: CombatRound } {
   const getAttack = (s: Ship | DefenseShip): number => {
     if (isDefenseShip(s)) return s._defenseScaledAttack;
@@ -185,7 +195,10 @@ function resolveRound(
     return sum + getAttack(s) * (0.5 + rng());
   }, 0);
 
-  const applyDamage = (fleet: (Ship | DefenseShip)[], totalDamage: number): (Ship | DefenseShip)[] => {
+  const applyDamage = (
+    fleet: (Ship | DefenseShip)[],
+    totalDamage: number
+  ): (Ship | DefenseShip)[] => {
     if (fleet.length === 0 || totalDamage <= 0) return fleet;
     const dmgPerShip = totalDamage / fleet.length;
     return fleet.map((s) => ({ ...s, hp: Math.max(0, s.hp - Math.floor(dmgPerShip)) }));
@@ -219,7 +232,7 @@ function resolveSurrenderEncounter(
   xenoFriendliness: Record<number, number>,
   starName: string,
   starId: number | null,
-  rng: () => number,
+  rng: () => number
 ): { battle: BattleResult; capturedShips: Ship[] } {
   const surrendered: Ship[] = [];
   const surrenderLog: { shipId: number; shipName: string; newOwnerId: number }[] = [];
@@ -246,7 +259,10 @@ function resolveSurrenderEncounter(
   const unarmedOwnerId = unarmedFleet[0]?.owner_id ?? 0;
 
   const armedSurvivors = armedFleet.map((s) => ({
-    shipId: s.id, shipName: s.name, hp: s.hp, maxHp: s.max_hp,
+    shipId: s.id,
+    shipName: s.name,
+    hp: s.hp,
+    maxHp: s.max_hp,
   }));
 
   const battle: BattleResult = {
@@ -275,9 +291,15 @@ function resolveSurrenderEncounter(
 function mergeOrPushBattle(battles: BattleResult[], battle: BattleResult): void {
   if (battles.length > 0 && battles[battles.length - 1].star_id === battle.star_id) {
     const last = battles[battles.length - 1];
-    const mergedSurrendered = [...(last.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+    const mergedSurrendered = [
+      ...(last.surrenderedShips ?? []),
+      ...(battle.surrenderedShips ?? []),
+    ];
     last.surrenderedShips = mergedSurrendered.length > 0 ? mergedSurrendered : undefined;
-    const mergedDestroyed = [...(last.destroyedUnarmedShips ?? []), ...(battle.destroyedUnarmedShips ?? [])];
+    const mergedDestroyed = [
+      ...(last.destroyedUnarmedShips ?? []),
+      ...(battle.destroyedUnarmedShips ?? []),
+    ];
     last.destroyedUnarmedShips = mergedDestroyed.length > 0 ? mergedDestroyed : undefined;
   } else {
     battles.push(battle);
@@ -303,7 +325,7 @@ function runCombatLoop(
   attackers: Ship[],
   defenders: Ship[],
   componentConfigs: ShipComponent[],
-  rng: () => number,
+  rng: () => number
 ): CombatLoopResult {
   let atk = attackers.map((s) => ({ ...s }));
   let defn = defenders.map((s) => ({ ...s }));
@@ -361,14 +383,8 @@ function runCombatLoop(
     if (atk.length === 0 || defn.length === 0) break;
   }
 
-  const attackerSurvivors = [
-    ...atk,
-    ...attackers.filter((s) => s.is_retreating && s.hp > 0),
-  ];
-  const defenderSurvivors = [
-    ...defn,
-    ...defenders.filter((s) => s.is_retreating && s.hp > 0),
-  ];
+  const attackerSurvivors = [...atk, ...attackers.filter((s) => s.is_retreating && s.hp > 0)];
+  const defenderSurvivors = [...defn, ...defenders.filter((s) => s.is_retreating && s.hp > 0)];
 
   return {
     attackerSurvivors,
@@ -387,7 +403,7 @@ export function resolveCombat(
   attackers: Ship[],
   defenders: Ship[],
   componentConfigs: ShipComponent[],
-  rng: () => number = Math.random,
+  rng: () => number = Math.random
 ): CombatResult {
   const loop = runCombatLoop(attackers, defenders, componentConfigs, rng);
   return {
@@ -410,7 +426,7 @@ function determineWinner(
   atkSurvivors: SurvivorEntry[],
   defSurvivors: SurvivorEntry[],
   attackers: Ship[],
-  defenders: Ship[],
+  defenders: Ship[]
 ): number | null {
   if (atkSurvivors.length === 0 && defSurvivors.length === 0) return null;
   if (atkSurvivors.length === 0) return defenders[0]?.owner_id ?? null;
@@ -428,7 +444,7 @@ export function resolveCombatDetailed(
   starName: string,
   starId: number | null,
   interceptingPlayerId: number | null,
-  rng: () => number = Math.random,
+  rng: () => number = Math.random
 ): BattleResult {
   const loop = runCombatLoop(attackers, defenders, componentConfigs, rng);
 
@@ -465,13 +481,13 @@ function runSurvivorPassCore(
   rng: () => number,
   combatHappened: boolean,
   logBattles: boolean,
-  battles: BattleResult[],
+  battles: BattleResult[]
 ): void {
   const unarmedOwners = new Set(
     ownerIds.filter((oid) => {
       const fleet = survivors.get(oid) ?? [];
       return fleet.length > 0 && !isFleetArmed(fleet, componentConfigs);
-    }),
+    })
   );
   const armedExists = ownerIds.some((oid) => {
     const fleet = survivors.get(oid) ?? [];
@@ -503,7 +519,7 @@ function runSurvivorPassCore(
         xenoFriendliness,
         starName,
         starId,
-        rng,
+        rng
       );
 
       if (logBattles) {
@@ -540,7 +556,7 @@ export function resolveLocationCombat(
   componentConfigs: ShipComponent[],
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
-  rng: () => number = Math.random,
+  rng: () => number = Math.random
 ): Ship[] {
   return resolveLocationCombatCore(ships, {
     componentConfigs,
@@ -564,7 +580,7 @@ export function resolveLocationCombatDetailed(
   starId: number,
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
-  rng: () => number = Math.random,
+  rng: () => number = Math.random
 ): { survivors: Ship[]; battles: BattleResult[] } {
   const opts: LocationCombatOpts = {
     componentConfigs,
@@ -580,11 +596,9 @@ export function resolveLocationCombatDetailed(
   return { survivors, battles };
 }
 
-function resolveLocationCombatCore(
-  ships: Ship[],
-  opts: LocationCombatOpts,
-): Ship[] {
-  const { componentConfigs, surrenderChances, xenoFriendliness, rng, detailed, starName, starId } = opts;
+function resolveLocationCombatCore(ships: Ship[], opts: LocationCombatOpts): Ship[] {
+  const { componentConfigs, surrenderChances, xenoFriendliness, rng, detailed, starName, starId } =
+    opts;
 
   const byOwner = new Map<number, Ship[]>();
   for (const ship of ships) {
@@ -614,44 +628,71 @@ function resolveLocationCombatCore(
 
       if (!atkArmed && !defArmed) {
         continue;
-
       } else if (atkArmed && !defArmed) {
         combatHappened = true;
         const { battle, capturedShips } = resolveSurrenderEncounter(
-          atkFleet, defFleet, true, surrenderChances, xenoFriendliness, starName, starId, rng,
+          atkFleet,
+          defFleet,
+          true,
+          surrenderChances,
+          xenoFriendliness,
+          starName,
+          starId,
+          rng
         );
         if (detailed) mergeOrPushBattle(battles, battle);
         survivors.set(ownerIds[i], [...atkFleet, ...capturedShips]);
         survivors.set(ownerIds[j], []);
-
       } else if (!atkArmed && defArmed) {
         combatHappened = true;
         const { battle, capturedShips } = resolveSurrenderEncounter(
-          defFleet, atkFleet, false, surrenderChances, xenoFriendliness, starName, starId, rng,
+          defFleet,
+          atkFleet,
+          false,
+          surrenderChances,
+          xenoFriendliness,
+          starName,
+          starId,
+          rng
         );
         if (detailed) mergeOrPushBattle(battles, battle);
         survivors.set(ownerIds[j], [...defFleet, ...capturedShips]);
         survivors.set(ownerIds[i], []);
-
       } else {
         combatHappened = true;
         if (detailed) {
           const battle = resolveCombatDetailed(
-            atkFleet, defFleet, componentConfigs, starName, starId, null, rng,
+            atkFleet,
+            defFleet,
+            componentConfigs,
+            starName,
+            starId,
+            null,
+            rng
           );
           battles.push(battle);
 
           const atkSurvivorMap = new Map(battle.attackerSurvivors.map((s) => [s.shipId, s]));
           const defSurvivorMap = new Map(battle.defenderSurvivors.map((s) => [s.shipId, s]));
 
-          survivors.set(ownerIds[i], atkFleet.filter((s) => atkSurvivorMap.has(s.id)).map((s) => ({
-            ...s,
-            hp: atkSurvivorMap.get(s.id)!.hp,
-          })));
-          survivors.set(ownerIds[j], defFleet.filter((s) => defSurvivorMap.has(s.id)).map((s) => ({
-            ...s,
-            hp: defSurvivorMap.get(s.id)!.hp,
-          })));
+          survivors.set(
+            ownerIds[i],
+            atkFleet
+              .filter((s) => atkSurvivorMap.has(s.id))
+              .map((s) => ({
+                ...s,
+                hp: atkSurvivorMap.get(s.id)!.hp,
+              }))
+          );
+          survivors.set(
+            ownerIds[j],
+            defFleet
+              .filter((s) => defSurvivorMap.has(s.id))
+              .map((s) => ({
+                ...s,
+                hp: defSurvivorMap.get(s.id)!.hp,
+              }))
+          );
         } else {
           const result = resolveCombat(atkFleet, defFleet, componentConfigs, rng);
           survivors.set(ownerIds[i], result.attackerSurvivors);
@@ -662,8 +703,17 @@ function resolveLocationCombatCore(
   }
 
   runSurvivorPassCore(
-    survivors, ownerIds, componentConfigs, surrenderChances, xenoFriendliness,
-    starName, starId, rng, combatHappened, detailed, battles,
+    survivors,
+    ownerIds,
+    componentConfigs,
+    surrenderChances,
+    xenoFriendliness,
+    starName,
+    starId,
+    rng,
+    combatHappened,
+    detailed,
+    battles
   );
 
   return [...survivors.values()].flat();
@@ -684,7 +734,7 @@ export function resolveOrphanSurvivors(
   xenoFriendliness: Record<number, number>,
   starName: string,
   starId: number,
-  rng: () => number = Math.random,
+  rng: () => number = Math.random
 ): { battles: BattleResult[]; survivors: Ship[] } {
   if (orphanShips.length === 0) return { battles: [], survivors: [] };
   if (armedOpponents.length === 0) return { battles: [], survivors: [] };
@@ -706,7 +756,14 @@ export function resolveOrphanSurvivors(
       if (armedFleet.length === 0) continue;
 
       const { battle, capturedShips } = resolveSurrenderEncounter(
-        armedFleet, orphanFleet, false, surrenderChances, xenoFriendliness, starName, starId, rng,
+        armedFleet,
+        orphanFleet,
+        false,
+        surrenderChances,
+        xenoFriendliness,
+        starName,
+        starId,
+        rng
       );
       battles.push(battle);
       survivors.push(...capturedShips);
@@ -747,7 +804,7 @@ export function resolveLocationCombatWithDefense(
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
-  playerTechIds: Map<number, number[]> = new Map(),
+  playerTechIds: Map<number, number[]> = new Map()
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
   // Pre-compute defense stats per owner so planets sharing an owner reuse the same stats
   const statsCache = new Map<number, { hp: number; attack: number }>();
@@ -771,7 +828,13 @@ export function resolveLocationCombatWithDefense(
 
   if (defenseShips.length === 0) {
     const result = resolveLocationCombatDetailed(
-      ships, componentConfigs, starName, starId, surrenderChances, xenoFriendliness, rng,
+      ships,
+      componentConfigs,
+      starName,
+      starId,
+      surrenderChances,
+      xenoFriendliness,
+      rng
     );
     return {
       survivors: result.survivors,
@@ -782,7 +845,13 @@ export function resolveLocationCombatWithDefense(
 
   const allShips = [...ships, ...defenseShips];
   const result = resolveLocationCombatDetailed(
-    allShips, componentConfigs, starName, starId, surrenderChances, xenoFriendliness, rng,
+    allShips,
+    componentConfigs,
+    starName,
+    starId,
+    surrenderChances,
+    xenoFriendliness,
+    rng
   );
 
   const realSurvivors: Ship[] = [];
@@ -803,7 +872,8 @@ export function resolveLocationCombatWithDefense(
         defenseRemaining[planetId] = 0;
       } else if (originalHp > 0) {
         const ratio = ship.hp / originalHp;
-        defenseRemaining[planetId] = Math.round(ratio * originalDefense.get(planetId)! * 1000) / 1000;
+        defenseRemaining[planetId] =
+          Math.round(ratio * originalDefense.get(planetId)! * 1000) / 1000;
       }
     } else {
       realSurvivors.push(ship as Ship);

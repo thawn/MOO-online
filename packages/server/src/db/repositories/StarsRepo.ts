@@ -5,7 +5,7 @@ import type { Star } from '@mooo/shared';
 export const StarsRepo = {
   async getAll(): Promise<Star[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, type, name, x, y, system_focus, deployment_target_star_id FROM stars',
+      'SELECT id, type, name, x, y, system_focus, deployment_target_star_id FROM stars'
     );
     return rows as Star[];
   },
@@ -15,16 +15,14 @@ export const StarsRepo = {
     await resetAutoIncrement('stars');
   },
 
-  async insertMany(
-    stars: Omit<Star, 'id'>[],
-  ): Promise<Star[]> {
+  async insertMany(stars: Omit<Star, 'id'>[]): Promise<Star[]> {
     if (stars.length === 0) return [];
     const inserted: Star[] = [];
     // Insert one by one to get IDs back (could be batched with a single INSERT + last_insert_id trick)
     for (const star of stars) {
       const [result] = await pool.execute<ResultSetHeader>(
         'INSERT INTO stars (type, name, x, y) VALUES (?, ?, ?, ?)',
-        [star.type, star.name, star.x, star.y],
+        [star.type, star.name, star.x, star.y]
       );
       inserted.push({ id: result.insertId, ...star, system_focus: null });
     }
@@ -34,7 +32,7 @@ export const StarsRepo = {
   async updateColumn(id: number, col: string, value: string | number | null): Promise<number> {
     const [result] = await pool.execute<ResultSetHeader>(
       `UPDATE stars SET \`${col}\` = ? WHERE id = ?`,
-      [value, id],
+      [value, id]
     );
     return result.affectedRows;
   },

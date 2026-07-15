@@ -44,7 +44,10 @@ describe('gameStore.markBattleRead', () => {
     bonus: { gdp: 0, industry: 0, research: 0, pop_growth: 0 },
   };
 
-  function _makePlanet(id: number, population: number): GameStateResponse['planets']['owned'][string] {
+  function _makePlanet(
+    id: number,
+    population: number
+  ): GameStateResponse['planets']['owned'][string] {
     return {
       id,
       star_id: 1,
@@ -71,7 +74,11 @@ describe('gameStore.markBattleRead', () => {
     };
   }
 
-  function makeState(battles: typeof makeBattle extends (...args: never[]) => infer R ? (R & { read?: boolean })[] : never) {
+  function makeState(
+    battles: typeof makeBattle extends (...args: never[]) => infer R
+      ? (R & { read?: boolean })[]
+      : never
+  ) {
     const ownedMap: Record<string, GameStateResponse['planets']['owned'][string]> = {};
     return {
       message: 'ok',
@@ -140,9 +147,23 @@ describe('gameStore.markBattleRead', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+        allocation: {
+          industry: 20,
+          research: 20,
+          defense: 20,
+          planetology: 20,
+          propulsion: 20,
+          focus: 'industry',
+          lockedCategories: '',
+        },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+        currentTechs: {
+          industry: null,
+          research: null,
+          defense: null,
+          planetology: null,
+          propulsion: null,
+        },
         researchedTechIds: [],
         visibleTechs: [],
         completedTechs: [],

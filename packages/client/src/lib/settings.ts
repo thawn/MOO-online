@@ -2,7 +2,7 @@
 export function ensureSpeciesSelectionsLogic(
   speciesPool: string[],
   playerCount: number,
-  current: string[],
+  current: string[]
 ): string[] {
   if (speciesPool.length === 0) return current;
   let next = current.slice();

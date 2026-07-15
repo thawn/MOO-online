@@ -102,7 +102,17 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
     turn: 0,
     player: basePlayer,
     opponents: {},
-    stars: [{ id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null }],
+    stars: [
+      {
+        id: 1,
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.5,
+        y: 0.5,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+    ],
     planets: { '1': p },
     exploredPlanets: {},
     ships: [],
@@ -111,7 +121,15 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
     research: {
       points: 0,
       researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
@@ -158,7 +176,12 @@ describe('runAITurn', () => {
     const a = sliderActions[0];
     expect(a.type).toBe('setPlanetSliders');
     if (a.type === 'setPlanetSliders') {
-      const sum = a.shipResources + a.defenseResources + a.industryResources + a.ecoResources + a.researchResources;
+      const sum =
+        a.shipResources +
+        a.defenseResources +
+        a.industryResources +
+        a.ecoResources +
+        a.researchResources;
       expect(sum).toBeCloseTo(100, 1);
     }
   });
@@ -170,7 +193,12 @@ describe('getPlanetSliderActions', () => {
     const actions = getPlanetSliderActions(state);
     for (const a of actions) {
       if (a.type === 'setPlanetSliders') {
-        const sum = a.shipResources + a.defenseResources + a.industryResources + a.ecoResources + a.researchResources;
+        const sum =
+          a.shipResources +
+          a.defenseResources +
+          a.industryResources +
+          a.ecoResources +
+          a.researchResources;
         expect(sum).toBeCloseTo(100, 1);
       }
     }
@@ -213,23 +241,57 @@ describe('getResearchActions', () => {
 
   it('selects techs with met prerequisites', () => {
     const visibleTechs: Tech[] = [
-      { id: 1, name: 'Basic Industry', description: '', category: 'industry', level: 1, cost: 50, operation: 'multiply', target_table: 'players', target_column: 'gdp', target_value: '1.2', effect: '+20% GDP' },
-      { id: 2, name: 'Basic Propulsion', description: '', category: 'propulsion', level: 1, cost: 40, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '+0.05 range' },
+      {
+        id: 1,
+        name: 'Basic Industry',
+        description: '',
+        category: 'industry',
+        level: 1,
+        cost: 50,
+        operation: 'multiply',
+        target_table: 'players',
+        target_column: 'gdp',
+        target_value: '1.2',
+        effect: '+20% GDP',
+      },
+      {
+        id: 2,
+        name: 'Basic Propulsion',
+        description: '',
+        category: 'propulsion',
+        level: 1,
+        cost: 40,
+        operation: 'set',
+        target_table: 'players',
+        target_column: 'max_ship_range',
+        target_value: '0.15',
+        effect: '+0.05 range',
+      },
     ];
     const state = buildMinimalState({
       research: {
         points: 0,
         researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
-      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        allocation: {
+          industry: 20,
+          research: 20,
+          defense: 20,
+          planetology: 20,
+          propulsion: 20,
+          focus: 'industry',
+          lockedCategories: '',
+        },
+        progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+        maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         researchedTechIds: [],
         visibleTechs,
         categoryTechs: {
           industry: [{ level: 1, cost: 50, techs: [visibleTechs[0]] }],
           propulsion: [{ level: 1, cost: 40, techs: [visibleTechs[1]] }],
-          research: [], defense: [], planetology: [],
+          research: [],
+          defense: [],
+          planetology: [],
         },
         completedTechs: [],
       },
@@ -245,8 +307,20 @@ describe('getShipActions', () => {
     const state = buildMinimalState({
       shipDesigns: [
         { id: 1, name: 'AI Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 1 },
-        { id: 2, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
-        { id: 3, name: 'AI Transport', hull_size: 'tiny', components: ['ftl_drive', 'colony_pod'], owner_id: 1 },
+        {
+          id: 2,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
+        {
+          id: 3,
+          name: 'AI Transport',
+          hull_size: 'tiny',
+          components: ['ftl_drive', 'colony_pod'],
+          owner_id: 1,
+        },
       ],
     });
     const actions = getShipActions(state);
@@ -258,7 +332,7 @@ describe('scoreColonizePlanet', () => {
   it('returns -Infinity for already-owned planets', () => {
     const score = scoreColonizePlanet(
       { id: 1, star_id: 1, max_pop: 10, environment: 'terran', special: 'none', owner_id: 1 },
-      BASE_PLAYER,
+      BASE_PLAYER
     );
     expect(score).toBe(-Infinity);
   });
@@ -266,7 +340,7 @@ describe('scoreColonizePlanet', () => {
   it('returns -Infinity for non-colonizable environments', () => {
     const score = scoreColonizePlanet(
       { id: 1, star_id: 1, max_pop: 10, environment: 'toxic', special: 'none', owner_id: null },
-      BASE_PLAYER,
+      BASE_PLAYER
     );
     expect(score).toBe(-Infinity);
   });
@@ -274,11 +348,11 @@ describe('scoreColonizePlanet', () => {
   it('scores optimal environment higher', () => {
     const nonOptimal = scoreColonizePlanet(
       { id: 1, star_id: 1, max_pop: 10, environment: 'desert', special: 'none', owner_id: null },
-      BASE_PLAYER,
+      BASE_PLAYER
     );
     const optimal = scoreColonizePlanet(
       { id: 2, star_id: 1, max_pop: 10, environment: 'terran', special: 'none', owner_id: null },
-      BASE_PLAYER,
+      BASE_PLAYER
     );
     expect(optimal).toBeGreaterThan(nonOptimal);
   });
@@ -286,11 +360,11 @@ describe('scoreColonizePlanet', () => {
   it('scores larger max_pop higher', () => {
     const small = scoreColonizePlanet(
       { id: 1, star_id: 1, max_pop: 5, environment: 'terran', special: 'none', owner_id: null },
-      BASE_PLAYER,
+      BASE_PLAYER
     );
     const large = scoreColonizePlanet(
       { id: 2, star_id: 1, max_pop: 20, environment: 'terran', special: 'none', owner_id: null },
-      BASE_PLAYER,
+      BASE_PLAYER
     );
     expect(large).toBeGreaterThan(small);
   });
@@ -302,34 +376,114 @@ describe('research fuel range fallback', () => {
       turn: 10,
       player: { ...BASE_PLAYER, max_ship_range: 0.1 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Far', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.1,
+          y: 0.1,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Far',
+          x: 0.9,
+          y: 0.9,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       exploredPlanets: {
         '10': {
-          id: 10, star_id: 2, name: 'Far Planet', environment: 'terran', size: 'medium',
-          special: 'none', max_pop: 10, owner_id: null, industry: 0, population: 0,
-          defense: 0, pollution: 0, focus: 'industryResources', lockedSliders: '',
-          shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
-          researchResources: 0, terraform_progress: 0, terraform_count: 0,
-          stats: { useable_industry: 0, max_industry: 0, current_gdp: 0, clean_eco_cost: 0, bonus: { gdp: 0, research: 0, pop_growth: 0 } },
+          id: 10,
+          star_id: 2,
+          name: 'Far Planet',
+          environment: 'terran',
+          size: 'medium',
+          special: 'none',
+          max_pop: 10,
+          owner_id: null,
+          industry: 0,
+          population: 0,
+          defense: 0,
+          pollution: 0,
+          focus: 'industryResources',
+          lockedSliders: '',
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 100,
+          ecoResources: 0,
+          researchResources: 0,
+          terraform_progress: 0,
+          terraform_count: 0,
+          stats: {
+            useable_industry: 0,
+            max_industry: 0,
+            current_gdp: 0,
+            clean_eco_cost: 0,
+            bonus: { gdp: 0, research: 0, pop_growth: 0 },
+          },
         } as PlanetWithStats,
       },
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        allocation: {
+          industry: 20,
+          research: 20,
+          defense: 20,
+          planetology: 20,
+          propulsion: 20,
+          focus: 'propulsion',
+          lockedCategories: '',
+        },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 0 },
         researchedTechIds: [],
         visibleTechs: [
-          { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
+          {
+            id: 23,
+            name: 'Improved Fuel Tanks',
+            description: '',
+            category: 'propulsion',
+            level: 1,
+            cost: 45,
+            operation: 'set',
+            target_table: 'players',
+            target_column: 'max_ship_range',
+            target_value: '0.15',
+            effect: '',
+          },
         ],
         categoryTechs: {
-          industry: [], research: [], defense: [], planetology: [], propulsion: [{ level: 1, cost: 45, techs: [
-            { id: 23, name: 'Improved Fuel Tanks', description: '', category: 'propulsion', level: 1, cost: 45, operation: 'set', target_table: 'players', target_column: 'max_ship_range', target_value: '0.15', effect: '' },
-          ] }],
+          industry: [],
+          research: [],
+          defense: [],
+          planetology: [],
+          propulsion: [
+            {
+              level: 1,
+              cost: 45,
+              techs: [
+                {
+                  id: 23,
+                  name: 'Improved Fuel Tanks',
+                  description: '',
+                  category: 'propulsion',
+                  level: 1,
+                  cost: 45,
+                  operation: 'set',
+                  target_table: 'players',
+                  target_column: 'max_ship_range',
+                  target_value: '0.15',
+                  effect: '',
+                },
+              ],
+            },
+          ],
         },
         completedTechs: [],
       },
@@ -346,35 +500,114 @@ describe('research fuel range fallback', () => {
       turn: 10,
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Near', x: 0.15, y: 0.15, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.1,
+          y: 0.1,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Near',
+          x: 0.15,
+          y: 0.15,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       exploredPlanets: {
         '10': {
-          id: 10, star_id: 2, name: 'Toxic World', environment: 'toxic', size: 'medium',
-          special: 'none', max_pop: 10, owner_id: null, industry: 0, population: 0,
-          defense: 0, pollution: 0, focus: 'industryResources', lockedSliders: '',
-          shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
-          researchResources: 0, terraform_progress: 0, terraform_count: 0,
-          stats: { useable_industry: 0, max_industry: 0, current_gdp: 0, clean_eco_cost: 0, bonus: { gdp: 0, research: 0, pop_growth: 0 } },
+          id: 10,
+          star_id: 2,
+          name: 'Toxic World',
+          environment: 'toxic',
+          size: 'medium',
+          special: 'none',
+          max_pop: 10,
+          owner_id: null,
+          industry: 0,
+          population: 0,
+          defense: 0,
+          pollution: 0,
+          focus: 'industryResources',
+          lockedSliders: '',
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 100,
+          ecoResources: 0,
+          researchResources: 0,
+          terraform_progress: 0,
+          terraform_count: 0,
+          stats: {
+            useable_industry: 0,
+            max_industry: 0,
+            current_gdp: 0,
+            clean_eco_cost: 0,
+            bonus: { gdp: 0, research: 0, pop_growth: 0 },
+          },
         } as PlanetWithStats,
       },
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'planetology', lockedCategories: '' },
+        allocation: {
+          industry: 20,
+          research: 20,
+          defense: 20,
+          planetology: 20,
+          propulsion: 20,
+          focus: 'planetology',
+          lockedCategories: '',
+        },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 6, propulsion: 1 },
         researchedTechIds: [],
         visibleTechs: [
-          { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
+          {
+            id: 50,
+            name: 'Colony: Toxic World',
+            description: '',
+            category: 'planetology',
+            level: 7,
+            cost: 400,
+            operation: 'append',
+            target_table: 'players',
+            target_column: 'colonizable_env',
+            target_value: 'toxic',
+            effect: '',
+          },
         ],
         categoryTechs: {
-          industry: [], research: [], defense: [], propulsion: [],
-          planetology: [{ level: 7, cost: 400, techs: [
-            { id: 50, name: 'Colony: Toxic World', description: '', category: 'planetology', level: 7, cost: 400, operation: 'append', target_table: 'players', target_column: 'colonizable_env', target_value: 'toxic', effect: '' },
-          ] }],
+          industry: [],
+          research: [],
+          defense: [],
+          propulsion: [],
+          planetology: [
+            {
+              level: 7,
+              cost: 400,
+              techs: [
+                {
+                  id: 50,
+                  name: 'Colony: Toxic World',
+                  description: '',
+                  category: 'planetology',
+                  level: 7,
+                  cost: 400,
+                  operation: 'append',
+                  target_table: 'players',
+                  target_column: 'colonizable_env',
+                  target_value: 'toxic',
+                  effect: '',
+                },
+              ],
+            },
+          ],
         },
         completedTechs: [],
       },
@@ -391,15 +624,31 @@ describe('colony ship design creation', () => {
   it('creates colony ship design from AI_DESIGNS', () => {
     const state = buildMinimalState({
       shipComponents: [
-        { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
-        { id: 2, name: 'colony_base', slot_cost: 4, production_cost: 150, min_hull_size: 'small', effects: { colonize: true, pop: 0.1, factories: 2 }, tech_id: null },
+        {
+          id: 1,
+          name: 'ftl_drive',
+          slot_cost: 2,
+          production_cost: 50,
+          min_hull_size: 'small',
+          effects: { ftl: true },
+          tech_id: null,
+        },
+        {
+          id: 2,
+          name: 'colony_base',
+          slot_cost: 4,
+          production_cost: 150,
+          min_hull_size: 'small',
+          effects: { colonize: true, pop: 0.1, factories: 2 },
+          tech_id: null,
+        },
       ],
       shipDesigns: [],
     });
     const actions = getShipActions(state);
     const designActions = actions.filter((a) => a.type === 'createShipDesign');
-    const colonyDesign = designActions.find((a) =>
-      a.type === 'createShipDesign' && a.components.includes('colony_base'),
+    const colonyDesign = designActions.find(
+      (a) => a.type === 'createShipDesign' && a.components.includes('colony_base')
     );
     expect(colonyDesign).toBeDefined();
     expect(colonyDesign?.components).toContain('ftl_drive');
@@ -422,7 +671,31 @@ describe('expansion phase — zero defense before opponent detection', () => {
     return buildMinimalState({
       turn: 20,
       detectedEnemyShips: [
-        { id: 99, owner_id: 2, name: 'Enemy', design_id: 99, location_type: 'star' as const, location_id: 99, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null,design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
+        {
+          id: 99,
+          owner_id: 2,
+          name: 'Enemy',
+          design_id: 99,
+          location_type: 'star' as const,
+          location_id: 99,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
+          design: {
+            id: 99,
+            name: 'Enemy Fighter',
+            hull_size: 'small',
+            components: ['ftl_drive', 'weapon_laser'],
+            owner_id: 2,
+          },
+        },
       ],
       spottedEnemyShips: [],
       ...overrides,
@@ -442,15 +715,31 @@ describe('expansion phase — zero defense before opponent detection', () => {
   it('does not create fighter ship design during expansion phase', () => {
     const state = expansionState({
       shipComponents: [
-        { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
-        { id: 2, name: 'weapon_laser', slot_cost: 1, production_cost: 30, min_hull_size: 'small', effects: { attack: 10 }, tech_id: null },
+        {
+          id: 1,
+          name: 'ftl_drive',
+          slot_cost: 2,
+          production_cost: 50,
+          min_hull_size: 'small',
+          effects: { ftl: true },
+          tech_id: null,
+        },
+        {
+          id: 2,
+          name: 'weapon_laser',
+          slot_cost: 1,
+          production_cost: 30,
+          min_hull_size: 'small',
+          effects: { attack: 10 },
+          tech_id: null,
+        },
       ],
       shipDesigns: [],
     });
     const actions = getShipActions(state);
     const designActions = actions.filter((a) => a.type === 'createShipDesign');
-    const fighterDesign = designActions.find((a) =>
-      a.type === 'createShipDesign' && a.components.some((c) => c.includes('weapon')),
+    const fighterDesign = designActions.find(
+      (a) => a.type === 'createShipDesign' && a.components.some((c) => c.includes('weapon'))
     );
     expect(fighterDesign).toBeUndefined();
   });
@@ -458,15 +747,31 @@ describe('expansion phase — zero defense before opponent detection', () => {
   it('creates fighter design after expansion phase', () => {
     const state = postExpansionState({
       shipComponents: [
-        { id: 1, name: 'ftl_drive', slot_cost: 2, production_cost: 50, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
-        { id: 2, name: 'weapon_laser', slot_cost: 1, production_cost: 30, min_hull_size: 'small', effects: { attack: 10 }, tech_id: null },
+        {
+          id: 1,
+          name: 'ftl_drive',
+          slot_cost: 2,
+          production_cost: 50,
+          min_hull_size: 'small',
+          effects: { ftl: true },
+          tech_id: null,
+        },
+        {
+          id: 2,
+          name: 'weapon_laser',
+          slot_cost: 1,
+          production_cost: 30,
+          min_hull_size: 'small',
+          effects: { attack: 10 },
+          tech_id: null,
+        },
       ],
       shipDesigns: [],
     });
     const actions = getShipActions(state);
     const designActions = actions.filter((a) => a.type === 'createShipDesign');
-    const fighterDesign = designActions.find((a) =>
-      a.type === 'createShipDesign' && a.components.some((c) => c.includes('weapon')),
+    const fighterDesign = designActions.find(
+      (a) => a.type === 'createShipDesign' && a.components.some((c) => c.includes('weapon'))
     );
     expect(fighterDesign).toBeDefined();
   });
@@ -477,14 +782,18 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '1': withStats(makePlanet({ star_id: 1 })),
       },
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
+        {
+          id: 1,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
       ],
       shipBuildQueues: {},
     });
     const buildActions = getBuildActions(state);
-    const warshipBuilds = buildActions.filter((a) =>
-      a.type === 'buildShip' && a.designId === 1,
-    );
+    const warshipBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 1);
     expect(warshipBuilds.length).toBe(0);
   });
 
@@ -495,18 +804,38 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '2': withStats(makePlanet({ star_id: 2, industry: 96 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Beta',
+          x: 0.6,
+          y: 0.6,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
+        {
+          id: 1,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
       ],
       shipBuildQueues: {},
     });
     const buildActions = getBuildActions(twoStarsState);
-    const warshipBuilds = buildActions.filter((a) =>
-      a.type === 'buildShip' && a.designId === 1,
-    );
+    const warshipBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 1);
     expect(warshipBuilds.length).toBeGreaterThan(0);
   });
 
@@ -515,13 +844,21 @@ describe('expansion phase — zero defense before opponent detection', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        allocation: {
+          industry: 20,
+          research: 20,
+          defense: 20,
+          planetology: 20,
+          propulsion: 20,
+          focus: 'propulsion',
+          lockedCategories: '',
+        },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+        maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
         researchedTechIds: [],
-        visibleTechs: [] as import("@mooo/shared").Tech[],
-         categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+        visibleTechs: [] as import('@mooo/shared').Tech[],
+        categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
         completedTechs: [],
       },
     });
@@ -537,13 +874,21 @@ describe('expansion phase — zero defense before opponent detection', () => {
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        allocation: {
+          industry: 20,
+          research: 20,
+          defense: 20,
+          planetology: 20,
+          propulsion: 20,
+          focus: 'propulsion',
+          lockedCategories: '',
+        },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+        maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
         researchedTechIds: [],
-        visibleTechs: [] as import("@mooo/shared").Tech[],
-         categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+        visibleTechs: [] as import('@mooo/shared').Tech[],
+        categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
         completedTechs: [],
       },
     });
@@ -560,18 +905,34 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '1': withStats(makePlanet({ star_id: 1, owner_id: 1 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       research: {
         points: 0,
         researchPerTurn: 0,
-        allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'propulsion', lockedCategories: '' },
+        allocation: {
+          industry: 20,
+          research: 20,
+          defense: 20,
+          planetology: 20,
+          propulsion: 20,
+          focus: 'propulsion',
+          lockedCategories: '',
+        },
         progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-         maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+        maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
         researchedTechIds: [],
-        visibleTechs: [] as import("@mooo/shared").Tech[],
-         categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+        visibleTechs: [] as import('@mooo/shared').Tech[],
+        categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
         completedTechs: [],
       },
     });
@@ -605,17 +966,77 @@ describe('offensive AI strategy', () => {
         '3': withStats(makePlanet({ star_id: 3, owner_id: 1, industry: 96 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.1,
+          y: 0.1,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Beta',
+          x: 0.2,
+          y: 0.2,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 3,
+          type: 'red',
+          name: 'Gamma',
+          x: 0.3,
+          y: 0.3,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       detectedEnemyShips: [
-        { id: 99, owner_id: 2, name: 'Enemy Fighter', design_id: 99, location_type: 'star' as const, location_id: 5, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
+        {
+          id: 99,
+          owner_id: 2,
+          name: 'Enemy Fighter',
+          design_id: 99,
+          location_type: 'star' as const,
+          location_id: 5,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
+          design: {
+            id: 99,
+            name: 'Enemy Fighter',
+            hull_size: 'small',
+            components: ['ftl_drive', 'weapon_laser'],
+            owner_id: 2,
+          },
+        },
       ],
       spottedEnemyShips: [],
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
-        { id: 2, name: 'AI Troop Transport', hull_size: 'small', components: ['ftl_drive', 'troop_pod'], owner_id: 1 },
+        {
+          id: 1,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
+        {
+          id: 2,
+          name: 'AI Troop Transport',
+          hull_size: 'small',
+          components: ['ftl_drive', 'troop_pod'],
+          owner_id: 1,
+        },
       ],
       shipBuildQueues: {},
       ...overrides,
@@ -632,17 +1053,77 @@ describe('offensive AI strategy', () => {
         '3': withStats(makePlanet({ star_id: 3, owner_id: 1, industry: 96 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.1,
+          y: 0.1,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Beta',
+          x: 0.2,
+          y: 0.2,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 3,
+          type: 'red',
+          name: 'Gamma',
+          x: 0.3,
+          y: 0.3,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       detectedEnemyShips: [
-        { id: 99, owner_id: 2, name: 'Enemy Troop Ship', design_id: 99, location_type: 'star' as const, location_id: 5, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 99, name: 'Enemy Troop Ship', hull_size: 'small', components: ['ftl_drive', 'troop_pod'], owner_id: 2 } },
+        {
+          id: 99,
+          owner_id: 2,
+          name: 'Enemy Troop Ship',
+          design_id: 99,
+          location_type: 'star' as const,
+          location_id: 5,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
+          design: {
+            id: 99,
+            name: 'Enemy Troop Ship',
+            hull_size: 'small',
+            components: ['ftl_drive', 'troop_pod'],
+            owner_id: 2,
+          },
+        },
       ],
       spottedEnemyShips: [],
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
-        { id: 2, name: 'AI Troop Transport', hull_size: 'small', components: ['ftl_drive', 'troop_pod'], owner_id: 1 },
+        {
+          id: 1,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
+        {
+          id: 2,
+          name: 'AI Troop Transport',
+          hull_size: 'small',
+          components: ['ftl_drive', 'troop_pod'],
+          owner_id: 1,
+        },
       ],
       shipBuildQueues: {},
       ...overrides,
@@ -652,9 +1133,7 @@ describe('offensive AI strategy', () => {
   it('builds warships immediately after enemy detection', () => {
     const state = postExpansionWarOnly();
     const buildActions = getBuildActions(state);
-    const warshipBuilds = buildActions.filter((a) =>
-      a.type === 'buildShip' && a.designId === 1,
-    );
+    const warshipBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 1);
     expect(warshipBuilds.length).toBeGreaterThan(0);
   });
 
@@ -662,26 +1141,100 @@ describe('offensive AI strategy', () => {
     const state = postExpansionWarOnly({
       exploredPlanets: {
         '10': {
-          id: 10, star_id: 4, name: 'Enemy World', environment: 'terran', size: 'medium',
-          special: 'none', max_pop: 10, owner_id: 2, population: 5, industry: 0,
-          defense: 0, pollution: 0, troops: 0, focus: 'industryResources', lockedSliders: '',
-          shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
-          researchResources: 0, terraform_progress: 0, terraform_count: 0,
-          stats: calculatePlanetStats({ id: 10, star_id: 4, name: 'Enemy World', environment: 'terran', size: 'medium', special: 'none', max_pop: 10, owner_id: 2, population: 5, defense: 0, troops: 0, pollution: 0, focus: 'industryResources', lockedSliders: '', shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0, researchResources: 0, terraform_progress: 0, terraform_count: 0, industry: 0 }, BASE_PLAYER, DEFAULT_SPECIALS),
+          id: 10,
+          star_id: 4,
+          name: 'Enemy World',
+          environment: 'terran',
+          size: 'medium',
+          special: 'none',
+          max_pop: 10,
+          owner_id: 2,
+          population: 5,
+          industry: 0,
+          defense: 0,
+          pollution: 0,
+          troops: 0,
+          focus: 'industryResources',
+          lockedSliders: '',
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 100,
+          ecoResources: 0,
+          researchResources: 0,
+          terraform_progress: 0,
+          terraform_count: 0,
+          stats: calculatePlanetStats(
+            {
+              id: 10,
+              star_id: 4,
+              name: 'Enemy World',
+              environment: 'terran',
+              size: 'medium',
+              special: 'none',
+              max_pop: 10,
+              owner_id: 2,
+              population: 5,
+              defense: 0,
+              troops: 0,
+              pollution: 0,
+              focus: 'industryResources',
+              lockedSliders: '',
+              shipResources: 0,
+              defenseResources: 0,
+              industryResources: 100,
+              ecoResources: 0,
+              researchResources: 0,
+              terraform_progress: 0,
+              terraform_count: 0,
+              industry: 0,
+            },
+            BASE_PLAYER,
+            DEFAULT_SPECIALS
+          ),
         } as PlanetWithStats,
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
-        { id: 4, type: 'blue', name: 'Delta', x: 0.35, y: 0.35, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.1,
+          y: 0.1,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Beta',
+          x: 0.2,
+          y: 0.2,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 3,
+          type: 'red',
+          name: 'Gamma',
+          x: 0.3,
+          y: 0.3,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 4,
+          type: 'blue',
+          name: 'Delta',
+          x: 0.35,
+          y: 0.35,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
     });
     const buildActions = getBuildActions(state);
-    const troopBuilds = buildActions.filter((a) =>
-      a.type === 'buildShip' && a.designId === 2,
-    );
+    const troopBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 2);
     expect(troopBuilds.length).toBeGreaterThan(0);
   });
 
@@ -710,20 +1263,74 @@ describe('offensive AI strategy', () => {
   it('warships move toward enemy ships', () => {
     const state = postExpansionWarOnly({
       ships: [
-        { id: 10, owner_id: 1, name: 'My Fighter', design_id: 1, location_type: 'star' as const, location_id: 1, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 20, max_hp: 20, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 } },
+        {
+          id: 10,
+          owner_id: 1,
+          name: 'My Fighter',
+          design_id: 1,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 20,
+          max_hp: 20,
+          is_retreating: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
+          design: {
+            id: 1,
+            name: 'AI Fighter',
+            hull_size: 'small',
+            components: ['ftl_drive', 'weapon_laser'],
+            owner_id: 1,
+          },
+        },
       ],
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
-        { id: 5, type: 'blue', name: 'Epsilon', x: 0.35, y: 0.35, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.1,
+          y: 0.1,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Beta',
+          x: 0.2,
+          y: 0.2,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 3,
+          type: 'red',
+          name: 'Gamma',
+          x: 0.3,
+          y: 0.3,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 5,
+          type: 'blue',
+          name: 'Epsilon',
+          x: 0.35,
+          y: 0.35,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
     });
     const actions = getMovementActions(state);
-    const warshipMove = actions.find((a) =>
-      a.type === 'moveShip' && a.shipId === 10,
-    );
+    const warshipMove = actions.find((a) => a.type === 'moveShip' && a.shipId === 10);
     expect(warshipMove).toBeDefined();
     if (warshipMove) {
       expect(warshipMove.destStarId).toBe(5);
@@ -739,25 +1346,73 @@ describe('offensive AI strategy', () => {
         '1': withStats(makePlanet({ star_id: 1 })),
       },
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
+        {
+          id: 1,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
       ],
       shipBuildQueues: {},
     });
     const buildActions = getBuildActions(state);
-    const warshipBuilds = buildActions.filter((a) =>
-      a.type === 'buildShip' && a.designId === 1,
-    );
+    const warshipBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 1);
     expect(warshipBuilds.length).toBe(0);
   });
 
   it('invasion targets penalized when defender has armed ships', () => {
     const enemyPlanet = {
-      id: 10, star_id: 5, name: 'Enemy World', environment: 'terran', size: 'medium',
-      special: 'none', max_pop: 10, owner_id: 2, population: 5,
-      defense: 0, pollution: 0, troops: 0, focus: 'industryResources', lockedSliders: '',
-      shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0,
-      researchResources: 0, terraform_progress: 0, terraform_count: 0, industry: 0,
-      stats: calculatePlanetStats({ id: 10, star_id: 5, name: 'Enemy World', environment: 'terran', size: 'medium', special: 'none', max_pop: 10, owner_id: 2, population: 5, defense: 0, troops: 0, pollution: 0, focus: 'industryResources', lockedSliders: '', shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0, researchResources: 0, terraform_progress: 0, terraform_count: 0, industry: 0 }, BASE_PLAYER, DEFAULT_SPECIALS),
+      id: 10,
+      star_id: 5,
+      name: 'Enemy World',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 10,
+      owner_id: 2,
+      population: 5,
+      defense: 0,
+      pollution: 0,
+      troops: 0,
+      focus: 'industryResources',
+      lockedSliders: '',
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 100,
+      ecoResources: 0,
+      researchResources: 0,
+      terraform_progress: 0,
+      terraform_count: 0,
+      industry: 0,
+      stats: calculatePlanetStats(
+        {
+          id: 10,
+          star_id: 5,
+          name: 'Enemy World',
+          environment: 'terran',
+          size: 'medium',
+          special: 'none',
+          max_pop: 10,
+          owner_id: 2,
+          population: 5,
+          defense: 0,
+          troops: 0,
+          pollution: 0,
+          focus: 'industryResources',
+          lockedSliders: '',
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 100,
+          ecoResources: 0,
+          researchResources: 0,
+          terraform_progress: 0,
+          terraform_count: 0,
+          industry: 0,
+        },
+        BASE_PLAYER,
+        DEFAULT_SPECIALS
+      ),
     } as PlanetWithStats;
 
     const _state = postExpansionWarOnly({
@@ -767,7 +1422,7 @@ describe('offensive AI strategy', () => {
     // Score should be penalized.
     const score = scoreColonizePlanet(
       { id: 10, star_id: 5, max_pop: 10, environment: 'terran', special: 'none', owner_id: 2 },
-      BASE_PLAYER,
+      BASE_PLAYER
     );
     // scoreColonizePlanet returns -Infinity for non-null owner — that's correct
     // (it's for colonization, not invasion). Invasion scoring is in getInvasionTargets
@@ -781,7 +1436,7 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
   function buildStateWithIndustry(
     industryVal: number,
     maxIndustryVal: number,
-    overrides: Partial<AiGameState> = {},
+    overrides: Partial<AiGameState> = {}
   ): AiGameState {
     const basePlayer = BASE_PLAYER;
     const planet = makePlanet({
@@ -791,19 +1446,81 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
     const stats = calculatePlanetStats(planet, basePlayer, DEFAULT_SPECIALS);
     return buildMinimalState({
       turn: 15,
-      planets: { '1': { ...planet, stats: { ...stats, max_industry: maxIndustryVal } } as PlanetWithStats },
+      planets: {
+        '1': { ...planet, stats: { ...stats, max_industry: maxIndustryVal } } as PlanetWithStats,
+      },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.1,
+          y: 0.1,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Beta',
+          x: 0.2,
+          y: 0.2,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
+        {
+          id: 3,
+          type: 'red',
+          name: 'Gamma',
+          x: 0.3,
+          y: 0.3,
+          system_focus: null,
+          deployment_target_star_id: null,
+        },
       ],
       detectedEnemyShips: [
-        { id: 99, owner_id: 2, name: 'Enemy Fighter', design_id: 99, location_type: 'star' as const, location_id: 2, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
+        {
+          id: 99,
+          owner_id: 2,
+          name: 'Enemy Fighter',
+          design_id: 99,
+          location_type: 'star' as const,
+          location_id: 2,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
+          design: {
+            id: 99,
+            name: 'Enemy Fighter',
+            hull_size: 'small',
+            components: ['ftl_drive', 'weapon_laser'],
+            owner_id: 2,
+          },
+        },
       ],
       spottedEnemyShips: [],
       shipDesigns: [
-        { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
-        { id: 2, name: 'AI Troop Transport', hull_size: 'small', components: ['ftl_drive', 'troop_pod'], owner_id: 1 },
+        {
+          id: 1,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
+        {
+          id: 2,
+          name: 'AI Troop Transport',
+          hull_size: 'small',
+          components: ['ftl_drive', 'troop_pod'],
+          owner_id: 1,
+        },
       ],
       shipBuildQueues: {},
       warState: 'war',
@@ -815,27 +1532,21 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
     // industry = 50, max_industry = 96 (9.6 * 10), so not maxed
     const state = buildStateWithIndustry(50, 96);
     const buildActions = getBuildActions(state);
-    const warshipBuilds = buildActions.filter(
-      (a) => a.type === 'buildShip' && a.designId === 1,
-    );
+    const warshipBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 1);
     expect(warshipBuilds.length).toBe(0);
   });
 
   it('builds warships only after all owned planets have maxed industry', () => {
     const state = buildStateWithIndustry(96, 96);
     const buildActions = getBuildActions(state);
-    const warshipBuilds = buildActions.filter(
-      (a) => a.type === 'buildShip' && a.designId === 1,
-    );
+    const warshipBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 1);
     expect(warshipBuilds.length).toBeGreaterThan(0);
   });
 
   it('does not build troop transports when industry is below max', () => {
     const state = buildStateWithIndustry(50, 96);
     const buildActions = getBuildActions(state);
-    const troopBuilds = buildActions.filter(
-      (a) => a.type === 'buildShip' && a.designId === 2,
-    );
+    const troopBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 2);
     expect(troopBuilds.length).toBe(0);
   });
 
@@ -849,9 +1560,7 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
       ],
     });
     const buildActions = getBuildActions(state);
-    const scoutBuilds = buildActions.filter(
-      (a) => a.type === 'buildShip' && a.designId === 10,
-    );
+    const scoutBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 10);
     expect(scoutBuilds.length).toBe(0);
   });
 
@@ -889,11 +1598,7 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
       researchResources: 50,
     });
     const pl = BASE_PLAYER;
-    const stats = calculatePlanetStats(
-      { ...maxIndustry, max_pop: 10 },
-      pl,
-      DEFAULT_SPECIALS,
-    );
+    const stats = calculatePlanetStats({ ...maxIndustry, max_pop: 10 }, pl, DEFAULT_SPECIALS);
     const state = buildMinimalState({
       turn: 15,
       planets: {

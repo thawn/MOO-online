@@ -34,7 +34,9 @@ function makeQueueItem(overrides: Partial<ShipBuildQueueItem> = {}): ShipBuildQu
   };
 }
 
-function makeRepeatItem(overrides: Partial<{ id: number; position: number; planet_id: number }> = {}): ShipBuildQueueItem {
+function makeRepeatItem(
+  overrides: Partial<{ id: number; position: number; planet_id: number }> = {}
+): ShipBuildQueueItem {
   return {
     id: 99,
     planet_id: 1,
@@ -87,7 +89,7 @@ describe('advanceBuildQueue', () => {
     const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 100 });
     const { updated, completed } = advanceBuildQueue([item1, item2], 80, [], []);
     expect(completed).toHaveLength(1); // item1 done
-    expect(updated).toHaveLength(1);  // item2 still in progress
+    expect(updated).toHaveLength(1); // item2 still in progress
     expect(updated[0].production_points_invested).toBeCloseTo(30);
   });
 
@@ -117,42 +119,50 @@ describe('advanceBuildQueue', () => {
     const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
     const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 60 });
     const { updated, completed, held } = advanceBuildQueue(
-      [item1, item2], 130, [], [],
-      () => false,
+      [item1, item2],
+      130,
+      [],
+      [],
+      () => false
     );
     expect(completed).toHaveLength(0);
     expect(held).toHaveLength(2);
     expect(updated).toHaveLength(2);
-    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
-    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(60);
+    expect(updated.find((i) => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated.find((i) => i.id === 2)!.production_points_invested).toBe(60);
   });
 
   it('completes ship when canComplete allows and holds when blocked', () => {
     const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
     const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 60 });
     const { updated, completed, held } = advanceBuildQueue(
-      [item1, item2], 130, [], [],
-      (item) => item.id === 1,
+      [item1, item2],
+      130,
+      [],
+      [],
+      (item) => item.id === 1
     );
     expect(completed).toHaveLength(1);
     expect(completed[0].design.id).toBe(1);
     expect(held).toHaveLength(1);
     expect(held[0].itemId).toBe(2);
-    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(60);
+    expect(updated.find((i) => i.id === 2)!.production_points_invested).toBe(60);
   });
 
   it('held ships accumulate points across turns', () => {
     const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
-    const { completed, held, updated } = advanceBuildQueue(
-      [item1], 50, [], [], () => false,
-    );
+    const { completed, held, updated } = advanceBuildQueue([item1], 50, [], [], () => false);
     expect(completed).toHaveLength(0);
     expect(held).toHaveLength(1);
     expect(updated[0].production_points_invested).toBe(50);
 
     const item1Updated = updated[0];
     const { completed: completed2, held: held2 } = advanceBuildQueue(
-      [item1Updated], 10, [], [], () => true,
+      [item1Updated],
+      10,
+      [],
+      [],
+      () => true
     );
     expect(completed2).toHaveLength(1);
     expect(held2).toHaveLength(0);
@@ -160,14 +170,10 @@ describe('advanceBuildQueue', () => {
 
   it('held ship at cost does not consume PP on subsequent turns', () => {
     const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
-    const { updated } = advanceBuildQueue(
-      [item1], 50, [], [], () => false,
-    );
+    const { updated } = advanceBuildQueue([item1], 50, [], [], () => false);
     expect(updated[0].production_points_invested).toBe(50);
 
-    const { updated: updated2 } = advanceBuildQueue(
-      updated, 40, [], [], () => false,
-    );
+    const { updated: updated2 } = advanceBuildQueue(updated, 40, [], [], () => false);
     expect(updated2[0].production_points_invested).toBe(50);
   });
 
@@ -175,17 +181,13 @@ describe('advanceBuildQueue', () => {
     const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
     const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 60 });
 
-    const { updated } = advanceBuildQueue(
-      [item1, item2], 130, [], [], () => false,
-    );
-    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
-    expect(updated.find(i => i.id === 2)!.production_points_invested).toBe(60);
+    const { updated } = advanceBuildQueue([item1, item2], 130, [], [], () => false);
+    expect(updated.find((i) => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated.find((i) => i.id === 2)!.production_points_invested).toBe(60);
 
-    const { updated: updated2 } = advanceBuildQueue(
-      updated, 100, [], [], () => false,
-    );
-    expect(updated2.find(i => i.id === 1)!.production_points_invested).toBe(50);
-    expect(updated2.find(i => i.id === 2)!.production_points_invested).toBe(60);
+    const { updated: updated2 } = advanceBuildQueue(updated, 100, [], [], () => false);
+    expect(updated2.find((i) => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated2.find((i) => i.id === 2)!.production_points_invested).toBe(60);
   });
 
   it('held ship at cost lets PP flow to next item that can complete', () => {
@@ -193,14 +195,17 @@ describe('advanceBuildQueue', () => {
     const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 40 });
 
     const { completed, held, updated } = advanceBuildQueue(
-      [item1, item2], 90, [], [],
-      (item) => item.id !== 1,
+      [item1, item2],
+      90,
+      [],
+      [],
+      (item) => item.id !== 1
     );
     expect(completed).toHaveLength(1);
     expect(completed[0].position).toBe(1);
     expect(held).toHaveLength(1);
     expect(held[0].itemId).toBe(1);
-    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated.find((i) => i.id === 1)!.production_points_invested).toBe(50);
   });
 
   it('returns empty held array by default', () => {
@@ -209,15 +214,20 @@ describe('advanceBuildQueue', () => {
   });
 
   it('completes item further down queue when already at cost from credits', () => {
-    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 100, production_points_invested: 0 });
-    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 50, production_points_invested: 50 });
+    const item1 = makeQueueItem({
+      id: 1,
+      position: 0,
+      total_cost: 100,
+      production_points_invested: 0,
+    });
+    const item2 = makeQueueItem({
+      id: 2,
+      position: 1,
+      total_cost: 50,
+      production_points_invested: 50,
+    });
 
-    const { updated, completed } = advanceBuildQueue(
-      [item1, item2],
-      30,
-      [],
-      [],
-    );
+    const { updated, completed } = advanceBuildQueue([item1, item2], 30, [], []);
 
     expect(completed).toHaveLength(1);
     expect(completed[0].position).toBe(1);
@@ -227,41 +237,61 @@ describe('advanceBuildQueue', () => {
   });
 
   it('completes multiple credit-bought items even when PP is zero', () => {
-    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 100, production_points_invested: 50 });
-    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 50, production_points_invested: 50 });
-    const item3 = makeQueueItem({ id: 3, position: 2, total_cost: 30, production_points_invested: 30 });
+    const item1 = makeQueueItem({
+      id: 1,
+      position: 0,
+      total_cost: 100,
+      production_points_invested: 50,
+    });
+    const item2 = makeQueueItem({
+      id: 2,
+      position: 1,
+      total_cost: 50,
+      production_points_invested: 50,
+    });
+    const item3 = makeQueueItem({
+      id: 3,
+      position: 2,
+      total_cost: 30,
+      production_points_invested: 30,
+    });
 
-    const { updated, completed } = advanceBuildQueue(
-      [item1, item2, item3],
-      0,
-      [],
-      [],
-    );
+    const { updated, completed } = advanceBuildQueue([item1, item2, item3], 0, [], []);
 
     expect(completed).toHaveLength(2);
-    expect(completed.map(c => c.position)).toEqual([1, 2]);
+    expect(completed.map((c) => c.position)).toEqual([1, 2]);
     expect(updated).toHaveLength(1);
     expect(updated[0].id).toBe(1);
     expect(updated[0].production_points_invested).toBe(50);
   });
 
   it('holds credit-bought item when canComplete blocks and points flow to next', () => {
-    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50, production_points_invested: 50 });
-    const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 20, production_points_invested: 0 });
+    const item1 = makeQueueItem({
+      id: 1,
+      position: 0,
+      total_cost: 50,
+      production_points_invested: 50,
+    });
+    const item2 = makeQueueItem({
+      id: 2,
+      position: 1,
+      total_cost: 20,
+      production_points_invested: 0,
+    });
 
     const { updated, completed, held } = advanceBuildQueue(
       [item1, item2],
       70,
       [],
       [],
-      (item) => item.id !== 1,
+      (item) => item.id !== 1
     );
 
     expect(completed).toHaveLength(1);
     expect(completed[0].position).toBe(1);
     expect(held).toHaveLength(1);
     expect(held[0].itemId).toBe(1);
-    expect(updated.find(i => i.id === 1)!.production_points_invested).toBe(50);
+    expect(updated.find((i) => i.id === 1)!.production_points_invested).toBe(50);
   });
 
   it('skips repeat items — zero cost, no PP consumed, stays in queue', () => {
@@ -380,13 +410,21 @@ describe('advanceBuildQueue', () => {
     // Queue: shipA(partial, cost=100, invested=90), repeat(pos=1), shipB(pos=2, cost=50).
     // 15 PP: shipA completes, excess 5, nextIsRepeat triggers spawn. Spawn goes
     // before repeat. shipB after repeat.
-    const itemA = makeQueueItem({ id: 1, position: 0, total_cost: 100, production_points_invested: 90 });
+    const itemA = makeQueueItem({
+      id: 1,
+      position: 0,
+      total_cost: 100,
+      production_points_invested: 90,
+    });
     const repeatItem = makeRepeatItem({ position: 1 });
-    const itemB = makeQueueItem({ id: 2, design: makeDesign({ id: 2, name: 'B' }), position: 2, total_cost: 50 });
+    const itemB = makeQueueItem({
+      id: 2,
+      design: makeDesign({ id: 2, name: 'B' }),
+      position: 2,
+      total_cost: 50,
+    });
 
-    const { updated } = advanceBuildQueue(
-      [itemA, repeatItem, itemB] as any[], 15, [], []
-    );
+    const { updated } = advanceBuildQueue([itemA, repeatItem, itemB] as any[], 15, [], []);
 
     const spawn = findSyntheticSpawn(updated);
     const repeat = updated.find((u) => u.is_repeat);
@@ -399,7 +437,12 @@ describe('advanceBuildQueue', () => {
   });
 
   it('repeat spawns when credit-bought item completes before repeat', () => {
-    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 50, production_points_invested: 50 });
+    const item1 = makeQueueItem({
+      id: 1,
+      position: 0,
+      total_cost: 50,
+      production_points_invested: 50,
+    });
     const repeatItem = makeRepeatItem();
 
     const { updated, completed } = advanceBuildQueue([item1, repeatItem], 0, [], []);
@@ -468,7 +511,12 @@ describe('advanceBuildQueue', () => {
   });
 
   it('repeat with already-progressed item should still multi-spawn', () => {
-    const item1 = makeQueueItem({ id: 1, position: 0, total_cost: 10, production_points_invested: 5 });
+    const item1 = makeQueueItem({
+      id: 1,
+      position: 0,
+      total_cost: 10,
+      production_points_invested: 5,
+    });
     const repeatItem = makeRepeatItem();
 
     const { updated, completed } = advanceBuildQueue([item1, repeatItem], 70, [], []);
@@ -510,17 +558,15 @@ describe('advanceBuildQueue', () => {
     const item2 = makeQueueItem({ id: 2, position: 1, total_cost: 100 });
     const repeatItem = makeRepeatItem({ position: 2 });
 
-    const { updated, completed } = advanceBuildQueue(
-      [item1, item2, repeatItem], 50, [], []
-    );
+    const { updated, completed } = advanceBuildQueue([item1, item2, repeatItem], 50, [], []);
 
     expect(completed).toHaveLength(1);
     // item1 completed. Spawn + repeat + item2 in queue.
     // But wait: next item after item1 is item2 (not repeat), so no spawn.
     expect(findSyntheticSpawn(updated)).toBeUndefined();
     expect(updated).toHaveLength(2); // item2 + repeat
-    expect(updated.find(u => u.id === 2)).toBeDefined();
-    expect(updated.find(u => u.is_repeat)).toBeDefined();
+    expect(updated.find((u) => u.id === 2)).toBeDefined();
+    expect(updated.find((u) => u.is_repeat)).toBeDefined();
   });
 
   it('multiple completions credit + inline', () => {

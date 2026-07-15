@@ -7,26 +7,45 @@
 
 import { test } from './fixtures/api.js';
 import { expect } from '@playwright/test';
-import { apiBaseUrl, newGalaxy, seedTestGalaxy, nextTurn, getGameState, viteBaseUrl, waitForReady, clearBattles } from './fixtures/api.js';
+import {
+  apiBaseUrl,
+  newGalaxy,
+  seedTestGalaxy,
+  nextTurn,
+  getGameState,
+  viteBaseUrl,
+  waitForReady,
+  clearBattles,
+} from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
+type ShipRow = {
+  id: number;
+  name: string;
+  location_type: string;
+  location_id: number;
+  owner_id: number;
+};
 
 test.describe('Multi-player state asymmetry', () => {
   test('each player only owns their own planets', async ({ request }) => {
     await newGalaxy(request);
 
-    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state1 = await gs1.json();
 
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
 
     const p1PlanetIds = new Set(
-      Object.values(state1.planets.owned as Record<string, { id: number }>).map((p) => p.id),
+      Object.values(state1.planets.owned as Record<string, { id: number }>).map((p) => p.id)
     );
     const p2PlanetIds = new Set(
-      Object.values(state2.planets.owned as Record<string, { id: number }>).map((p) => p.id),
+      Object.values(state2.planets.owned as Record<string, { id: number }>).map((p) => p.id)
     );
 
     // No overlap between owned planets
@@ -42,10 +61,14 @@ test.describe('Multi-player state asymmetry', () => {
   test('each player only owns their own ships', async ({ request }) => {
     await newGalaxy(request);
 
-    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state1 = await gs1.json();
 
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
 
     const p1ShipIds = new Set((state1.ships.own as ShipRow[]).map((s) => s.id));
@@ -61,10 +84,14 @@ test.describe('Multi-player state asymmetry', () => {
     await newGalaxy(request);
 
     // Get game state for both players
-    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state1 = await gs1.json();
 
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
 
     // Verify structure: P1 should have own/detected/spotted arrays
@@ -92,7 +119,9 @@ test.describe('Multi-player state asymmetry', () => {
   test('players object contains only the requesting player and opponents', async ({ request }) => {
     await newGalaxy(request);
 
-    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state1 = await gs1.json();
 
     // P1's own data
@@ -191,12 +220,15 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     // P2 ships at star 4 are spotted by P1 — grey crosses should exist
     // Poll for them to appear after page load
-    await page.waitForFunction(() => {
-      const svg = document.querySelector('svg.galaxy-map');
-      if (!svg) return false;
-      const lines = svg.querySelectorAll('line[stroke="#888888"]');
-      return lines.length > 0;
-    }, { timeout: 10_000 });
+    await page.waitForFunction(
+      () => {
+        const svg = document.querySelector('svg.galaxy-map');
+        if (!svg) return false;
+        const lines = svg.querySelectorAll('line[stroke="#888888"]');
+        return lines.length > 0;
+      },
+      { timeout: 10_000 }
+    );
   });
 
   test('spotted ship diamonds are not clickable', async ({ request, page }) => {
@@ -205,10 +237,15 @@ test.describe('Ship visibility — spotted and detected', () => {
     await waitForReady(page);
 
     // Wait for spotted crosses to appear (rendered as <line> elements with stroke="#888888")
-    const hasSpotted = await page.waitForFunction(() => {
-      const svg = document.querySelector('svg.galaxy-map');
-      return svg ? svg.querySelectorAll('line[stroke="#888888"]').length > 0 : false;
-    }, { timeout: 10_000 }).catch(() => null);
+    const hasSpotted = await page
+      .waitForFunction(
+        () => {
+          const svg = document.querySelector('svg.galaxy-map');
+          return svg ? svg.querySelectorAll('line[stroke="#888888"]').length > 0 : false;
+        },
+        { timeout: 10_000 }
+      )
+      .catch(() => null);
 
     if (!hasSpotted) {
       // spotted crosses may not be visible if star 4 is out of view; skip
@@ -254,16 +291,20 @@ test.describe('Ship visibility — spotted and detected', () => {
     await waitForReady(page);
 
     const p2Color = state1.players.opponents['2']?.color ?? '#9060f0';
-    await page.waitForFunction((color) => {
-      const svg = document.querySelector('svg.galaxy-map');
-      if (!svg) return false;
-      const groups = svg.querySelectorAll('g[role="button"]');
-      for (const g of groups) {
-        const polygon = g.querySelector('polygon');
-        if (polygon && polygon.getAttribute('fill') === color) return true;
-      }
-      return false;
-    }, p2Color, { timeout: 10_000 });
+    await page.waitForFunction(
+      (color) => {
+        const svg = document.querySelector('svg.galaxy-map');
+        if (!svg) return false;
+        const groups = svg.querySelectorAll('g[role="button"]');
+        for (const g of groups) {
+          const polygon = g.querySelector('polygon');
+          if (polygon && polygon.getAttribute('fill') === color) return true;
+        }
+        return false;
+      },
+      p2Color,
+      { timeout: 10_000 }
+    );
   });
 
   test('clicking detected ship opens modal with ship details', async ({ request, page }) => {
@@ -291,12 +332,17 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
-    await page.waitForFunction(() => {
-      const svg = document.querySelector('svg.galaxy-map');
-      return svg ? svg.querySelector('g[aria-label^="View detected"]') : false;
-    }, { timeout: 10_000 });
+    await page.waitForFunction(
+      () => {
+        const svg = document.querySelector('svg.galaxy-map');
+        return svg ? svg.querySelector('g[aria-label^="View detected"]') : false;
+      },
+      { timeout: 10_000 }
+    );
 
     await page.evaluate(() => {
       const svg = document.querySelector('svg.galaxy-map');
@@ -336,9 +382,7 @@ test.describe('Ship visibility — spotted and detected', () => {
     await nextTurn(request, 1); // ship advances to progress ≈ 0.72, within detection range
 
     const state1 = (await getGameState(request, 1)) as any;
-    const detectedTransit = state1.ships.detected.find(
-      (s: any) => s.location_type === 'transit',
-    );
+    const detectedTransit = state1.ships.detected.find((s: any) => s.location_type === 'transit');
     if (!detectedTransit) {
       test.skip();
     }
@@ -348,12 +392,13 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
     // Click detected ship diamonds until we find a transit ship
-    const diamonds = await page.$$eval(
-      'svg.galaxy-map g[aria-label^="View detected"]',
-      els => els.map(el => el.getAttribute('aria-label')!),
+    const diamonds = await page.$$eval('svg.galaxy-map g[aria-label^="View detected"]', (els) =>
+      els.map((el) => el.getAttribute('aria-label')!)
     );
 
     let transitModalOpen = false;
@@ -361,7 +406,7 @@ test.describe('Ship visibility — spotted and detected', () => {
       await page.evaluate((label: string) => {
         const svg = document.querySelector('svg.galaxy-map');
         const diamonds = svg?.querySelectorAll('g[aria-label^="View detected"]');
-        diamonds?.forEach(d => {
+        diamonds?.forEach((d) => {
           if (d.getAttribute('aria-label') === label) {
             d.dispatchEvent(new MouseEvent('click', { bubbles: true }));
           }
@@ -439,7 +484,7 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     // Find a detected ship that's NOT in transit (at a star or planet)
     const detectedStationary = state1.ships.detected.find(
-      (s: any) => s.location_type === 'star' || s.location_type === 'planet',
+      (s: any) => s.location_type === 'star' || s.location_type === 'planet'
     );
     if (!detectedStationary) {
       test.skip();
@@ -447,12 +492,17 @@ test.describe('Ship visibility — spotted and detected', () => {
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
-    await page.waitForFunction(() => {
-      const svg = document.querySelector('svg.galaxy-map');
-      return svg ? svg.querySelector('g[aria-label^="View detected"]') : false;
-    }, { timeout: 10_000 });
+    await page.waitForFunction(
+      () => {
+        const svg = document.querySelector('svg.galaxy-map');
+        return svg ? svg.querySelector('g[aria-label^="View detected"]') : false;
+      },
+      { timeout: 10_000 }
+    );
 
     await page.evaluate(() => {
       const svg = document.querySelector('svg.galaxy-map');

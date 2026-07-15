@@ -3,14 +3,29 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { resolveCombat, resolveLocationCombat, resolveCombatDetailed, resolveLocationCombatDetailed, resolveOrphanSurvivors, resolveLocationCombatWithDefense, getBestWeaponComponent, computeDefenseStats } from '../shipCombat.js';
+import {
+  resolveCombat,
+  resolveLocationCombat,
+  resolveCombatDetailed,
+  resolveLocationCombatDetailed,
+  resolveOrphanSurvivors,
+  resolveLocationCombatWithDefense,
+  getBestWeaponComponent,
+  computeDefenseStats,
+} from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
   return { id: 1, name: 'Test', hull_size: 'small', components, owner_id: 1 };
 }
 
-function makeShip(id: number, owner: number, hp: number, components: string[] = [], isRetreating = false): Ship {
+function makeShip(
+  id: number,
+  owner: number,
+  hp: number,
+  components: string[] = [],
+  isRetreating = false
+): Ship {
   return {
     id,
     owner_id: owner,
@@ -25,7 +40,8 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
     origin_y: null,
     hp,
     max_hp: hp,
-    is_retreating: isRetreating, is_blockading: false,
+    is_retreating: isRetreating,
+    is_blockading: false,
     dispatched_this_turn: 0,
     fleet_id: null,
     design: makeDesign(components),
@@ -34,15 +50,47 @@ function makeShip(id: number, owner: number, hp: number, components: string[] = 
 
 /** Minimal component configs for tests — matches schema.sql seed data */
 const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
-  { id: 1, name: 'weapon_laser',  slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 }, tech_id: null },
-  { id: 2, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 }, tech_id: null },
+  {
+    id: 1,
+    name: 'weapon_laser',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { attack: 2 },
+    tech_id: null,
+  },
+  {
+    id: 2,
+    name: 'armor_plating',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { hp_bonus: 20 },
+    tech_id: null,
+  },
 ];
 
 /** Extended component configs including tech-locked weapons for defense-scaling tests */
 const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
   ...TEST_COMPONENT_CONFIGS,
-  { id: 3, name: 'weapon_missile',  slot_cost: 2, production_cost: 55, min_hull_size: null, effects: { attack: 4 }, tech_id: 14 },
-  { id: 4, name: 'weapon_plasma',   slot_cost: 2, production_cost: 70, min_hull_size: 'medium', effects: { attack: 8 }, tech_id: 17 },
+  {
+    id: 3,
+    name: 'weapon_missile',
+    slot_cost: 2,
+    production_cost: 55,
+    min_hull_size: null,
+    effects: { attack: 4 },
+    tech_id: 14,
+  },
+  {
+    id: 4,
+    name: 'weapon_plasma',
+    slot_cost: 2,
+    production_cost: 70,
+    min_hull_size: 'medium',
+    effects: { attack: 8 },
+    tech_id: 17,
+  },
 ];
 
 // Deterministic RNG: always returns 0.5 (so attack = power * 1.0)
@@ -105,10 +153,7 @@ describe('resolveCombat', () => {
     // Each round: attacker deals 4 dmg split over 2 ships = 2 each. Warship dies in 5 rounds.
     // Transport survives because it has high enough HP to outlast.
     const attackers = [makeShip(1, 1, 50, ['weapon_laser', 'weapon_laser'])];
-    const defenders = [
-      makeShip(2, 2, 10, ['weapon_laser']),
-      makeShip(3, 2, 50, []),
-    ];
+    const defenders = [makeShip(2, 2, 10, ['weapon_laser']), makeShip(3, 2, 50, [])];
     const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
     // After warship dies round 5, attacker power (4) is focused on transport alone.
     // Transport at 20-50hp will survive some rounds but eventually die. Let's check actual outcome.
@@ -125,8 +170,13 @@ describe('resolveCombatDetailed', () => {
     const defenders = [makeShip(2, 2, 100, [])]; // 0 attack
 
     const result = resolveCombatDetailed(
-      attackers, defenders, TEST_COMPONENT_CONFIGS,
-      'Test Star', 1, null, deterministicRng,
+      attackers,
+      defenders,
+      TEST_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
     );
 
     expect(result.attackerOwnerId).toBe(1);
@@ -146,8 +196,13 @@ describe('resolveCombatDetailed', () => {
     const defenders = [makeShip(2, 2, 200, ['weapon_laser'])];
 
     const result = resolveCombatDetailed(
-      attackers, defenders, TEST_COMPONENT_CONFIGS,
-      'Test Star', 1, null, deterministicRng,
+      attackers,
+      defenders,
+      TEST_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
     );
 
     const firstRound = result.rounds[0];
@@ -162,14 +217,16 @@ describe('resolveCombatDetailed', () => {
     // done at the location level. It only runs the pairwise combat loop and
     // returns whatever ships have hp > 0.
     const attackers = [makeShip(1, 1, 50, ['weapon_laser', 'weapon_laser'])];
-    const defenders = [
-      makeShip(2, 2, 10, ['weapon_laser']),
-      makeShip(3, 2, 50, []),
-    ];
+    const defenders = [makeShip(2, 2, 10, ['weapon_laser']), makeShip(3, 2, 50, [])];
 
     const result = resolveCombatDetailed(
-      attackers, defenders, TEST_COMPONENT_CONFIGS,
-      'Test Star', 1, null, deterministicRng,
+      attackers,
+      defenders,
+      TEST_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
     );
 
     // The point: resolveCombatDetailed returns all surviving ships, unarmed included.
@@ -181,10 +238,7 @@ describe('resolveCombatDetailed', () => {
 
 describe('resolveLocationCombat', () => {
   it('no combat when all ships have the same owner', () => {
-    const ships = [
-      makeShip(1, 1, 10, ['weapon_laser']),
-      makeShip(2, 1, 10, ['weapon_laser']),
-    ];
+    const ships = [makeShip(1, 1, 10, ['weapon_laser']), makeShip(2, 1, 10, ['weapon_laser'])];
     const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
     expect(result).toHaveLength(2);
   });
@@ -204,11 +258,17 @@ describe('resolveLocationCombat', () => {
   it('armed vs unarmed: unarmed ships surrender with 100% chance', () => {
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed
-      makeShip(2, 2, 10, []),                 // player 2, unarmed
+      makeShip(2, 2, 10, []), // player 2, unarmed
     ];
     // rng always returns 0 → 0 < 1.0 (surrender_chance) → always surrenders
     const alwaysSurrender = () => 0;
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 1.0 }, {}, alwaysSurrender);
+    const result = resolveLocationCombat(
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      { 2: 1.0 },
+      {},
+      alwaysSurrender
+    );
     // Ship 2 surrenders to player 1 — now owned by player 1
     expect(result).toHaveLength(2);
     expect(result.every((s) => s.owner_id === 1)).toBe(true);
@@ -217,11 +277,17 @@ describe('resolveLocationCombat', () => {
   it('armed vs unarmed: unarmed ships are destroyed with 0% surrender chance', () => {
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed
-      makeShip(2, 2, 10, []),                 // player 2, unarmed
+      makeShip(2, 2, 10, []), // player 2, unarmed
     ];
     // surrender_chance = 0 → no surrender → destroyed
     const neverSurrender = () => 0.5;
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, { 2: 0.0 }, {}, neverSurrender);
+    const result = resolveLocationCombat(
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      { 2: 0.0 },
+      {},
+      neverSurrender
+    );
     // Only player 1's ship survives
     expect(result).toHaveLength(1);
     expect(result[0].owner_id).toBe(1);
@@ -230,12 +296,16 @@ describe('resolveLocationCombat', () => {
   it('xeno_friendliness multiplies surrender chance', () => {
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed, xeno_friendliness=2
-      makeShip(2, 2, 10, []),                 // player 2, unarmed, base surrender=0.3
+      makeShip(2, 2, 10, []), // player 2, unarmed, base surrender=0.3
     ];
     // effective = min(1, 0.3 * 2.0) = 0.6; rng()=0.5 < 0.6 → surrenders
     const rng05 = () => 0.5;
     const result = resolveLocationCombat(
-      ships, TEST_COMPONENT_CONFIGS, { 2: 0.3 }, { 1: 2.0 }, rng05,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      { 2: 0.3 },
+      { 1: 2.0 },
+      rng05
     );
     expect(result).toHaveLength(2);
     expect(result.every((s) => s.owner_id === 1)).toBe(true);
@@ -248,8 +318,8 @@ describe('resolveLocationCombat', () => {
     // for surrender → transport is destroyed by post-combat cleanup.
     const ships = [
       makeShip(1, 1, 2, ['weapon_laser', 'weapon_laser']), // P1 warship, 4 atk, 2 hp
-      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 warship, 2 atk, 1 hp — dies round 1
-      makeShip(3, 2, 10, []),                               // P2 transport, unarmed
+      makeShip(2, 2, 1, ['weapon_laser']), // P2 warship, 2 atk, 1 hp — dies round 1
+      makeShip(3, 2, 10, []), // P2 transport, unarmed
     ];
     const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
     expect(result.filter((s) => s.owner_id === 1)).toHaveLength(0);
@@ -258,7 +328,7 @@ describe('resolveLocationCombat', () => {
 
   it('armed vs armed: resolves combat normally', () => {
     const ships = [
-      makeShip(1, 1, 5, []),                               // player 1, no weapons, dies
+      makeShip(1, 1, 5, []), // player 1, no weapons, dies
       makeShip(2, 2, 100, ['weapon_laser', 'weapon_laser']), // player 2, strong
     ];
     const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
@@ -273,7 +343,14 @@ describe('resolveOrphanSurvivors', () => {
     // No armed opponents → orphans are destroyed
     const orphans = [makeShip(10, 2, 10, [])];
     const { battles, survivors } = resolveOrphanSurvivors(
-      orphans, [], TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+      orphans,
+      [],
+      TEST_COMPONENT_CONFIGS,
+      {},
+      {},
+      'Sol',
+      1,
+      deterministicRng
     );
     expect(survivors).toHaveLength(0);
     expect(battles).toHaveLength(0);
@@ -284,7 +361,14 @@ describe('resolveOrphanSurvivors', () => {
     const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
     const alwaysSurrender = () => 0; // rng < chance → surrenders
     const { battles, survivors } = resolveOrphanSurvivors(
-      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+      orphans,
+      armed,
+      TEST_COMPONENT_CONFIGS,
+      { 2: 1.0 },
+      {},
+      'Sol',
+      1,
+      alwaysSurrender
     );
     expect(survivors).toHaveLength(1);
     expect(survivors[0].owner_id).toBe(1);
@@ -296,7 +380,14 @@ describe('resolveOrphanSurvivors', () => {
     const orphans = [makeShip(10, 2, 10, [])];
     const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
     const { battles, survivors } = resolveOrphanSurvivors(
-      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 0.0 }, {}, 'Sol', 1, deterministicRng,
+      orphans,
+      armed,
+      TEST_COMPONENT_CONFIGS,
+      { 2: 0.0 },
+      {},
+      'Sol',
+      1,
+      deterministicRng
     );
     expect(survivors).toHaveLength(0);
     expect(battles).toHaveLength(1);
@@ -304,14 +395,18 @@ describe('resolveOrphanSurvivors', () => {
 
   it('groups orphaned ships by owner and resolves each batch', () => {
     // P2 and P3 both have orphaned ships, P1 has armed ships
-    const orphans = [
-      makeShip(10, 2, 10, []),
-      makeShip(11, 3, 15, []),
-    ];
+    const orphans = [makeShip(10, 2, 10, []), makeShip(11, 3, 15, [])];
     const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
     const alwaysSurrender = () => 0;
     const { battles, survivors } = resolveOrphanSurvivors(
-      orphans, armed, TEST_COMPONENT_CONFIGS, { 2: 1.0, 3: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+      orphans,
+      armed,
+      TEST_COMPONENT_CONFIGS,
+      { 2: 1.0, 3: 1.0 },
+      {},
+      'Sol',
+      1,
+      alwaysSurrender
     );
     expect(survivors).toHaveLength(2);
     expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
@@ -323,7 +418,14 @@ describe('resolveOrphanSurvivors', () => {
     const orphans = [makeShip(10, 1, 10, [])];
     const armed = [makeShip(20, 1, 100, ['weapon_laser'])];
     const { battles, survivors } = resolveOrphanSurvivors(
-      orphans, armed, TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+      orphans,
+      armed,
+      TEST_COMPONENT_CONFIGS,
+      {},
+      {},
+      'Sol',
+      1,
+      deterministicRng
     );
     // Same owner — no surrender should happen, no survivors returned (orphan remains as-is)
     expect(survivors).toHaveLength(0);
@@ -332,7 +434,14 @@ describe('resolveOrphanSurvivors', () => {
 
   it('empty input returns empty results', () => {
     const { battles, survivors } = resolveOrphanSurvivors(
-      [], [makeShip(20, 1, 100, ['weapon_laser'])], TEST_COMPONENT_CONFIGS, {}, {}, 'Sol', 1, deterministicRng,
+      [],
+      [makeShip(20, 1, 100, ['weapon_laser'])],
+      TEST_COMPONENT_CONFIGS,
+      {},
+      {},
+      'Sol',
+      1,
+      deterministicRng
     );
     expect(survivors).toHaveLength(0);
     expect(battles).toHaveLength(0);
@@ -341,12 +450,15 @@ describe('resolveOrphanSurvivors', () => {
 
 describe('resolveLocationCombatDetailed', () => {
   it('no battle logged when both sides are unarmed', () => {
-    const ships = [
-      makeShip(1, 1, 10, []),
-      makeShip(2, 2, 10, []),
-    ];
+    const ships = [makeShip(1, 1, 10, []), makeShip(2, 2, 10, [])];
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      {},
+      {},
+      deterministicRng
     );
     expect(battles).toHaveLength(0);
     expect(survivors).toHaveLength(2);
@@ -355,11 +467,17 @@ describe('resolveLocationCombatDetailed', () => {
   it('surrender battle logged when armed meets unarmed', () => {
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']), // armed
-      makeShip(2, 2, 10, []),                 // unarmed
+      makeShip(2, 2, 10, []), // unarmed
     ];
     const alwaysSurrender = () => 0; // rng < chance → surrenders
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, alwaysSurrender,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 1.0 },
+      {},
+      alwaysSurrender
     );
     expect(battles).toHaveLength(1);
     expect(battles[0].surrenderedShips).toHaveLength(1);
@@ -371,12 +489,15 @@ describe('resolveLocationCombatDetailed', () => {
   });
 
   it('destroyed when no surrender', () => {
-    const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),
-      makeShip(2, 2, 10, []),
-    ];
+    const ships = [makeShip(1, 1, 100, ['weapon_laser']), makeShip(2, 2, 10, [])];
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 0.0 },
+      {},
+      deterministicRng
     );
     expect(battles).toHaveLength(1);
     expect(battles[0].surrenderedShips).toHaveLength(0);
@@ -385,12 +506,15 @@ describe('resolveLocationCombatDetailed', () => {
   });
 
   it('tracks destroyed unarmed ships when no surrender', () => {
-    const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),
-      makeShip(2, 2, 10, []),
-    ];
+    const ships = [makeShip(1, 1, 100, ['weapon_laser']), makeShip(2, 2, 10, [])];
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 0.0 },
+      {},
+      deterministicRng
     );
     expect(battles[0].destroyedUnarmedShips).toHaveLength(1);
     expect(battles[0].destroyedUnarmedShips![0].shipId).toBe(2);
@@ -410,7 +534,13 @@ describe('resolveLocationCombatDetailed', () => {
       makeShip(3, 2, 10, []),
     ];
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.5 }, {}, partialRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 0.5 },
+      {},
+      partialRng
     );
     expect(battles[0].surrenderedShips).toHaveLength(1);
     expect(battles[0].surrenderedShips![0].shipId).toBe(2);
@@ -427,7 +557,13 @@ describe('resolveLocationCombatDetailed', () => {
       makeShip(4, 3, 50, []),
     ];
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 0.0 }, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 3: 0.0 },
+      {},
+      deterministicRng
     );
     expect(battles).toHaveLength(1);
     expect(battles[0].rounds.length).toBeGreaterThan(0);
@@ -435,13 +571,16 @@ describe('resolveLocationCombatDetailed', () => {
   });
 
   it('destroyedUnarmedShips undefined when all unarmed ships surrender', () => {
-    const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),
-      makeShip(2, 2, 10, []),
-    ];
+    const ships = [makeShip(1, 1, 100, ['weapon_laser']), makeShip(2, 2, 10, [])];
     const alwaysSurrender = () => 0;
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, alwaysSurrender,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 1.0 },
+      {},
+      alwaysSurrender
     );
     expect(battles[0].surrenderedShips).toHaveLength(1);
     expect(battles[0].destroyedUnarmedShips).toBeUndefined();
@@ -450,11 +589,17 @@ describe('resolveLocationCombatDetailed', () => {
   it('xeno_friendliness boosts surrender chance in detailed combat', () => {
     const ships = [
       makeShip(1, 1, 100, ['weapon_laser']), // armed, xeno=2.0
-      makeShip(2, 2, 10, []),                 // unarmed, base=0.3
+      makeShip(2, 2, 10, []), // unarmed, base=0.3
     ];
     // effective = min(1, 0.3 * 2.0) = 0.6; rng=0.5 < 0.6 → surrenders
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.3 }, { 1: 2.0 }, () => 0.5,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 0.3 },
+      { 1: 2.0 },
+      () => 0.5
     );
     expect(battles[0].surrenderedShips).toHaveLength(1);
     expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
@@ -466,11 +611,17 @@ describe('resolveLocationCombatDetailed', () => {
     // for surrender → transport is destroyed by post-combat cleanup.
     const ships = [
       makeShip(1, 1, 2, ['weapon_laser', 'weapon_laser']), // P1 warship, 4 atk, 2 hp
-      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 warship, 2 atk, 1 hp — dies round 1
-      makeShip(3, 2, 10, []),                               // P2 transport, unarmed
+      makeShip(2, 2, 1, ['weapon_laser']), // P2 warship, 2 atk, 1 hp — dies round 1
+      makeShip(3, 2, 10, []), // P2 transport, unarmed
     ];
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      {},
+      {},
+      deterministicRng
     );
     expect(battles).toHaveLength(1);
     expect(survivors.filter((s) => s.owner_id === 1)).toHaveLength(0);
@@ -481,13 +632,19 @@ describe('resolveLocationCombatDetailed', () => {
     // P1 armed, P2 armed, P3 unarmed — all at same star.
     // P1 vs P2: armed combat (1 battle). P1 vs P3: armed vs unarmed (should merge, NOT new battle).
     const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),                // P1 armed attacker
-      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 armed defender — dies in combat
-      makeShip(3, 3, 50, []),                               // P3 unarmed transport
+      makeShip(1, 1, 100, ['weapon_laser']), // P1 armed attacker
+      makeShip(2, 2, 1, ['weapon_laser']), // P2 armed defender — dies in combat
+      makeShip(3, 3, 50, []), // P3 unarmed transport
     ];
     const alwaysSurrender = () => 0; // rng < chance → surrenders
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 1.0 }, {}, alwaysSurrender,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 3: 1.0 },
+      {},
+      alwaysSurrender
     );
     // Should be exactly 1 battle: combat + surrender merged
     expect(battles).toHaveLength(1);
@@ -500,12 +657,18 @@ describe('resolveLocationCombatDetailed', () => {
     // P1 armed attacker, P2 armed + unarmed at same star.
     // P1 vs P2 armed: combat (1 battle). survivorPassDetailed merges P2 unarmed.
     const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),                // P1 armed
-      makeShip(2, 2, 1, ['weapon_laser']),                  // P2 armed — dies
-      makeShip(3, 2, 50, []),                               // P2 unarmed — should be destroyed (no armed left)
+      makeShip(1, 1, 100, ['weapon_laser']), // P1 armed
+      makeShip(2, 2, 1, ['weapon_laser']), // P2 armed — dies
+      makeShip(3, 2, 50, []), // P2 unarmed — should be destroyed (no armed left)
     ];
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.0 }, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 0.0 },
+      {},
+      deterministicRng
     );
     // 1 battle for combat; P2 unarmed destroyed (no armed survivor for surrender)
     expect(battles).toHaveLength(1);
@@ -517,14 +680,20 @@ describe('resolveLocationCombatDetailed', () => {
   it('merges surrender into combat battle when P1 armed wins and P3 unarmed surrenders', () => {
     // P1 wins combat, P3 unarmed surrenders to P1 — single merged report.
     const ships: any[] = [
-      makeShip(1, 1, 100, ['weapon_laser']),                // P1 armed
-      makeShip(2, 2, 5, ['weapon_laser']),                  // P2 armed — dies
-      makeShip(3, 3, 50, []),                               // P3 unarmed
+      makeShip(1, 1, 100, ['weapon_laser']), // P1 armed
+      makeShip(2, 2, 5, ['weapon_laser']), // P2 armed — dies
+      makeShip(3, 3, 50, []), // P3 unarmed
     ];
     // Ensure P1 wins: P2 has low HP, P1 high HP. P3 surrenders reliably.
     const alwaysSurrender = () => 0;
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 1.0 }, {}, alwaysSurrender,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 3: 1.0 },
+      {},
+      alwaysSurrender
     );
     expect(battles.length).toBe(1);
     expect(battles[0].surrenderedShips).toBeDefined();
@@ -541,8 +710,14 @@ describe('resolveOrphanSurvivors merges with existing battles', () => {
     const alwaysSurrender = () => 0;
 
     const { battles } = resolveOrphanSurvivors(
-      orphanShips, armedEnemies, componentConfigs,
-      { 2: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
+      orphanShips,
+      armedEnemies,
+      componentConfigs,
+      { 2: 1.0 },
+      {},
+      'Sol',
+      1,
+      alwaysSurrender
     );
 
     expect(battles).toHaveLength(1);
@@ -558,11 +733,15 @@ const TEST_HULL_CONFIGS: ShipHullSize[] = [
 ];
 
 /** Extract all ship names referenced in a BattleResult (survivors, destroyed, surrendered). */
-function battleShipNames(battle: ReturnType<typeof resolveLocationCombatWithDefense>['battles'][number]): string[] {
+function battleShipNames(
+  battle: ReturnType<typeof resolveLocationCombatWithDefense>['battles'][number]
+): string[] {
   const names: string[] = [
     ...battle.attackerSurvivors.map((s) => s.shipName),
     ...battle.defenderSurvivors.map((s) => s.shipName),
-    ...battle.rounds.flatMap((r) => [...r.attackerShipsDestroyed, ...r.defenderShipsDestroyed].map((s) => s.shipName)),
+    ...battle.rounds.flatMap((r) =>
+      [...r.attackerShipsDestroyed, ...r.defenderShipsDestroyed].map((s) => s.shipName)
+    ),
   ];
   if (battle.surrenderedShips) {
     names.push(...battle.surrenderedShips.map((s) => s.shipName));
@@ -574,16 +753,21 @@ describe('resolveLocationCombatWithDefense', () => {
   it('PD ship name uses planet name in battle report', () => {
     // Owner 2 must have a real ship at the star for PD to activate
     const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),   // attacker
-      makeShip(2, 2, 5, ['weapon_laser']),      // defender (low HP, will be destroyed)
+      makeShip(1, 1, 100, ['weapon_laser']), // attacker
+      makeShip(2, 2, 5, ['weapon_laser']), // defender (low HP, will be destroyed)
     ];
-    const planetDefenses = [
-      { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 },
-    ];
+    const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }];
 
     const { battles } = resolveLocationCombatWithDefense(
-      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
     );
 
     expect(battles).toHaveLength(1);
@@ -594,16 +778,21 @@ describe('resolveLocationCombatWithDefense', () => {
 
   it('PD ship name falls back to Planet <id> when planet has no name', () => {
     const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),   // attacker
-      makeShip(2, 2, 5, ['weapon_laser']),      // defender
+      makeShip(1, 1, 100, ['weapon_laser']), // attacker
+      makeShip(2, 2, 5, ['weapon_laser']), // defender
     ];
-    const planetDefenses = [
-      { planetId: 7, planetName: 'Planet 7', ownerId: 2, defense: 1 },
-    ];
+    const planetDefenses = [{ planetId: 7, planetName: 'Planet 7', ownerId: 2, defense: 1 }];
 
     const { battles } = resolveLocationCombatWithDefense(
-      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
     );
 
     expect(battles).toHaveLength(1);
@@ -616,15 +805,20 @@ describe('resolveLocationCombatWithDefense', () => {
       makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser']),
       makeShip(2, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser']),
       makeShip(3, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser']),
-      makeShip(4, 2, 5, ['weapon_laser']),      // defender ship so PD activates
+      makeShip(4, 2, 5, ['weapon_laser']), // defender ship so PD activates
     ];
-    const planetDefenses = [
-      { planetId: 3, planetName: 'Mars', ownerId: 2, defense: 0.5 },
-    ];
+    const planetDefenses = [{ planetId: 3, planetName: 'Mars', ownerId: 2, defense: 0.5 }];
 
     const { battles } = resolveLocationCombatWithDefense(
-      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
     );
 
     expect(battles).toHaveLength(1);
@@ -634,16 +828,19 @@ describe('resolveLocationCombatWithDefense', () => {
 
   it('creates PD ship even when defense owner has no ships present', () => {
     // Defense installations can fight independently — no real ships needed.
-    const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']),
-    ];
-    const planetDefenses = [
-      { planetId: 5, planetName: 'Terra', ownerId: 3, defense: 0.05 },
-    ];
+    const ships = [makeShip(1, 1, 100, ['weapon_laser'])];
+    const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 3, defense: 0.05 }];
 
     const { battles } = resolveLocationCombatWithDefense(
-      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
     );
 
     expect(battles).toHaveLength(1);
@@ -653,16 +850,19 @@ describe('resolveLocationCombatWithDefense', () => {
 
   it('PD only fights when owner differs from ship owners', () => {
     // Same owner has defense and ships — should still fight normally.
-    const ships = [
-      makeShip(1, 1, 10, ['weapon_laser']),
-    ];
-    const planetDefenses = [
-      { planetId: 5, planetName: 'Terra', ownerId: 1, defense: 1 },
-    ];
+    const ships = [makeShip(1, 1, 10, ['weapon_laser'])];
+    const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 1, defense: 1 }];
 
     const { battles, survivors } = resolveLocationCombatWithDefense(
-      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
     );
 
     // Single owner — no combat, only one side present
@@ -671,16 +871,19 @@ describe('resolveLocationCombatWithDefense', () => {
   });
 
   it('PD degrades from combat without defending ships', () => {
-    const ships = [
-      makeShip(1, 1, 50, ['weapon_laser']),
-    ];
-    const planetDefenses = [
-      { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 2 },
-    ];
+    const ships = [makeShip(1, 1, 50, ['weapon_laser'])];
+    const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 2 }];
 
     const { defenseRemaining, battles } = resolveLocationCombatWithDefense(
-      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
     );
 
     expect(battles).toHaveLength(1);
@@ -693,13 +896,18 @@ describe('resolveLocationCombatWithDefense', () => {
     const ships = [
       makeShip(1, 1, 10, ['weapon_laser']), // weak attacker — won't destroy PD
     ];
-    const planetDefenses = [
-      { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 5 },
-    ];
+    const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 5 }];
 
     const { defenseRemaining } = resolveLocationCombatWithDefense(
-      ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1, planetDefenses, {}, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
     );
 
     expect(defenseRemaining[5]).toBeDefined();
@@ -713,7 +921,7 @@ describe('resolveLocationCombatWithDefense', () => {
     // rounds to 0, placing it in the unarmed-vs-armed surrender flow.
     // Even so, it must be destroyed, never captured/surrendered.
     const ships: any[] = [
-      makeShip(1, 1, 100, ['weapon_laser']),   // armed attacker
+      makeShip(1, 1, 100, ['weapon_laser']), // armed attacker
       // Synthetic PD ship with 0 attack (treated as unarmed)
       {
         id: -5,
@@ -741,7 +949,13 @@ describe('resolveLocationCombatWithDefense', () => {
 
     const alwaysSurrender = () => 0; // rng < chance → would surrender
     const { survivors, battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, alwaysSurrender,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 1.0 },
+      {},
+      alwaysSurrender
     );
 
     // PD ship must NOT appear in surrenderedShips
@@ -761,7 +975,7 @@ describe('resolveLocationCombatWithDefense', () => {
     // A PD ship with sufficient attack should enter armed-vs-armed combat,
     // not the surrender path.
     const ships: any[] = [
-      makeShip(1, 1, 100, ['weapon_laser']),   // armed attacker
+      makeShip(1, 1, 100, ['weapon_laser']), // armed attacker
       {
         id: -5,
         owner_id: 2,
@@ -787,7 +1001,13 @@ describe('resolveLocationCombatWithDefense', () => {
     ];
 
     const { battles } = resolveLocationCombatDetailed(
-      ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 1.0 }, {}, deterministicRng,
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 1.0 },
+      {},
+      deterministicRng
     );
 
     // Must be armed-vs-armed combat (rounds logged, not surrender)
@@ -799,11 +1019,15 @@ describe('resolveLocationCombatWithDefense', () => {
   it('PD uses weapon_laser when no tech is researched (8x laser = attack 16)', () => {
     const { battles } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 2000, ['weapon_plasma', 'weapon_plasma', 'weapon_plasma', 'weapon_plasma'])],
-      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1,
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
       [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
-      {}, {}, deterministicRng,
-      new Map([[2, []]]),
+      {},
+      {},
+      deterministicRng,
+      new Map([[2, []]])
     );
 
     // PD should fight (armed-vs-armed), showing it has attack from lasers
@@ -815,11 +1039,15 @@ describe('resolveLocationCombatWithDefense', () => {
   it('PD uses missile when Missile Systems tech is researched (8x missile = attack 32)', () => {
     const { battles } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 1000, ['weapon_plasma', 'weapon_plasma', 'weapon_plasma', 'weapon_plasma'])],
-      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1,
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
       [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
-      {}, {}, deterministicRng,
-      new Map([[2, [14]]]),
+      {},
+      {},
+      deterministicRng,
+      new Map([[2, [14]]])
     );
 
     expect(battles).toHaveLength(1);
@@ -830,11 +1058,15 @@ describe('resolveLocationCombatWithDefense', () => {
     const { battles, defenseRemaining } = resolveLocationCombatWithDefense(
       // 4 lasers = 8 attack vs 8 plasma = 64 attack PD
       [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser', 'weapon_laser'])],
-      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1,
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
       [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
-      {}, {}, deterministicRng,
-      new Map([[2, [17]]]),
+      {},
+      {},
+      deterministicRng,
+      new Map([[2, [17]]])
     );
 
     // PD with plasma should dominate — attacker should be destroyed
@@ -847,11 +1079,15 @@ describe('resolveLocationCombatWithDefense', () => {
     // Best available: missile (attack 4), not plasma (attack 8)
     const { battles } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 1000, ['weapon_plasma', 'weapon_plasma', 'weapon_plasma', 'weapon_plasma'])],
-      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1,
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
       [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
-      {}, {}, deterministicRng,
-      new Map([[2, [14]]]),
+      {},
+      {},
+      deterministicRng,
+      new Map([[2, [14]]])
     );
 
     expect(battles).toHaveLength(1);
@@ -861,20 +1097,22 @@ describe('resolveLocationCombatWithDefense', () => {
   it('PD stats differ per player based on their tech', () => {
     // Player 2 has lasers only, player 3 has plasma
     const { battles } = resolveLocationCombatWithDefense(
-      [makeShip(1, 1, 5000, [])],  // unarmed attacker — PD is armed
-      EXTENDED_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
-      'Sol', 1,
+      [makeShip(1, 1, 5000, [])], // unarmed attacker — PD is armed
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
       [
         { planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 },
         { planetId: 6, planetName: 'Venus', ownerId: 3, defense: 1 },
       ],
       { 2: 1.0, 3: 1.0 },
       {},
-      () => 0,  // always < chance, would surrender if not PD
+      () => 0, // always < chance, would surrender if not PD
       new Map([
-        [2, []],          // player 2: only lasers → PD attack = 16
-        [3, [17]],        // player 3: plasma → PD attack = 64
-      ]),
+        [2, []], // player 2: only lasers → PD attack = 16
+        [3, [17]], // player 3: plasma → PD attack = 64
+      ])
     );
 
     // Two battles because each PD owner fights the unarmed attacker separately
@@ -891,9 +1129,7 @@ describe('resolveLocationCombatWithDefense', () => {
 
 describe('computeDefenseStats', () => {
   it('computes correct stats with only weapon_laser available', () => {
-    const stats = computeDefenseStats(
-      TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS, [],
-    );
+    const stats = computeDefenseStats(TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS, []);
     // Huge hull: base_hp=220, + 4×20 armor = 300 HP
     // 8× laser(atk=2) = 16 attack
     expect(stats).toEqual({ hp: 300, attack: 16 });
@@ -929,8 +1165,24 @@ describe('getBestWeaponComponent', () => {
   it('falls back to weapon_laser when only configs have tech requirements none of which are met', () => {
     // Only pass configs where all weapons are tech-locked (no laser)
     const noLaserConfigs: ShipComponent[] = [
-      { id: 100, name: 'armor_plating', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { hp_bonus: 20 }, tech_id: null },
-      { id: 3, name: 'weapon_missile', slot_cost: 2, production_cost: 55, min_hull_size: null, effects: { attack: 4 }, tech_id: 14 },
+      {
+        id: 100,
+        name: 'armor_plating',
+        slot_cost: 2,
+        production_cost: 40,
+        min_hull_size: null,
+        effects: { hp_bonus: 20 },
+        tech_id: null,
+      },
+      {
+        id: 3,
+        name: 'weapon_missile',
+        slot_cost: 2,
+        production_cost: 55,
+        min_hull_size: null,
+        effects: { attack: 4 },
+        tech_id: 14,
+      },
     ];
     const weapon = getBestWeaponComponent(noLaserConfigs, []);
     expect(weapon).toBeUndefined();

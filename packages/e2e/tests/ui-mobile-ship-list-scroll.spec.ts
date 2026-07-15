@@ -19,12 +19,16 @@ test.describe('Mobile: ship list top visible above header', () => {
     await waitForReady(page);
   });
 
-  test('ship designs section and action buttons are fully visible at top of sidebar', async ({ page }) => {
+  test('ship designs section and action buttons are fully visible at top of sidebar', async ({
+    page,
+  }) => {
     // Verify mobile layout is active
     await expect(page.locator('.bottom-tabs')).toBeVisible({ timeout: 5_000 });
 
     // Select P1 homeworld star to see ships in sidebar
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -85,7 +89,10 @@ test.describe('Mobile: ship list top visible above header', () => {
     expect(sectionBox!.y).toBeGreaterThan(headerBottom - 2);
   });
 
-  test('ship list top remains visible with many ships pushing content up', async ({ page, request }) => {
+  test('ship list top remains visible with many ships pushing content up', async ({
+    page,
+    request,
+  }) => {
     // Many ships in the list can push the ship panel far down in the sidebar,
     // but with scroll to top, the panel header should still be visible.
 
@@ -109,7 +116,9 @@ test.describe('Mobile: ship list top visible above header', () => {
     await page.reload();
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 

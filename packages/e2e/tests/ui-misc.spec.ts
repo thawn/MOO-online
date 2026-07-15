@@ -41,12 +41,16 @@ test.describe('UI: error banner', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const ownedPlanets = Object.values(state.planets.owned as Record<string, { star_id: number }>);
     const homeworldStarId = ownedPlanets[0].star_id;
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
 
     await expect(page.locator('.error-banner')).toBeHidden();
@@ -100,7 +104,9 @@ test.describe('UI: settings modal', () => {
     await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeVisible();
 
     // Set star count to a specific value
-    const starInput = page.locator('#num-stars, input[aria-label*="star"], input[placeholder*="star"]');
+    const starInput = page.locator(
+      '#num-stars, input[aria-label*="star"], input[placeholder*="star"]'
+    );
     if (await starInput.isVisible()) {
       await starInput.fill('8');
     }
@@ -115,7 +121,10 @@ test.describe('UI: settings modal', () => {
     expect(await page.locator('g.star-group').count()).toBeGreaterThanOrEqual(10);
   });
 
-  test('cancel button closes settings modal without generating new galaxy', async ({ page, request }) => {
+  test('cancel button closes settings modal without generating new galaxy', async ({
+    page,
+    request,
+  }) => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
@@ -131,7 +140,9 @@ test.describe('UI: settings modal', () => {
     await page.getByRole('button', { name: 'Cancel' }).click();
 
     // Modal should close
-    await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeHidden({ timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeHidden({
+      timeout: 5_000,
+    });
 
     // Star count should be unchanged (new galaxy was not created)
     expect(await page.locator('g.star-group').count()).toBe(starCountBefore);
@@ -149,8 +160,7 @@ test.describe('UI: settings modal', () => {
 
     // Galaxy age selector should be present (select or radio buttons)
     const ageSelector = page.locator('#galaxy-age, select').first();
-    if (await ageSelector.isVisible({ timeout: 3_000 })
-      .catch(() => false)) {
+    if (await ageSelector.isVisible({ timeout: 3_000 }).catch(() => false)) {
       await expect(ageSelector).toBeVisible();
     } else {
       // Galaxy age might be radio buttons or other controls

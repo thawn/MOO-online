@@ -26,11 +26,4 @@
   const etaTurns = $derived(computeEnemyShipEta(ship, stars, opponents, speciesFtlSpeeds));
 </script>
 
-<DetectedShipModal
-  {ship}
-  {ownerName}
-  {ownerColor}
-  {starName}
-  {etaTurns}
-  onclose={onClose}
-/>
+<DetectedShipModal {ship} {ownerName} {ownerColor} {starName} {etaTurns} onclose={onClose} />

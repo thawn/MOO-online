@@ -15,8 +15,14 @@ export async function landColonistsRoute(app: FastifyInstance) {
     if (!Number.isInteger(planet_id) || planet_id <= 0) {
       return reply.status(400).send({ message: 'planet_id is required' });
     }
-    if (!Array.isArray(ship_ids) || ship_ids.length === 0 || !ship_ids.every((id) => Number.isInteger(id) && id > 0)) {
-      return reply.status(400).send({ message: 'ship_ids must be a non-empty array of positive integers' });
+    if (
+      !Array.isArray(ship_ids) ||
+      ship_ids.length === 0 ||
+      !ship_ids.every((id) => Number.isInteger(id) && id > 0)
+    ) {
+      return reply
+        .status(400)
+        .send({ message: 'ship_ids must be a non-empty array of positive integers' });
     }
 
     const result = await landColonists(currentPlayer, planet_id, ship_ids);

@@ -52,7 +52,10 @@ export async function exportGameRoute(app: FastifyInstance) {
         x: Number(r.x),
         y: Number(r.y),
         system_focus: (r.system_focus as string | null) ?? null,
-        deployment_target_star_id: r.deployment_target_star_id !== null && r.deployment_target_star_id !== undefined ? Number(r.deployment_target_star_id) : null,
+        deployment_target_star_id:
+          r.deployment_target_star_id !== null && r.deployment_target_star_id !== undefined
+            ? Number(r.deployment_target_star_id)
+            : null,
       })),
       planets: rowsToArray(planetRows as Row[]).map((r: Row) => ({
         id: Number(r.id),
@@ -64,18 +67,38 @@ export async function exportGameRoute(app: FastifyInstance) {
         max_pop: Number(r.max_pop),
         owner_id: r.owner_id !== null && r.owner_id !== undefined ? Number(r.owner_id) : null,
         industry: r.industry !== null && r.industry !== undefined ? Number(r.industry) : null,
-        population: r.population !== null && r.population !== undefined ? Number(r.population) : null,
+        population:
+          r.population !== null && r.population !== undefined ? Number(r.population) : null,
         defense: r.defense !== null && r.defense !== undefined ? Number(r.defense) : null,
         pollution: r.pollution !== null && r.pollution !== undefined ? Number(r.pollution) : null,
         focus: (r.focus as string) ?? null,
         lockedSliders: (r.lockedSliders as string) ?? null,
-        shipResources: r.shipResources !== null && r.shipResources !== undefined ? Number(r.shipResources) : null,
-        defenseResources: r.defenseResources !== null && r.defenseResources !== undefined ? Number(r.defenseResources) : null,
-        industryResources: r.industryResources !== null && r.industryResources !== undefined ? Number(r.industryResources) : null,
-        ecoResources: r.ecoResources !== null && r.ecoResources !== undefined ? Number(r.ecoResources) : null,
-        researchResources: r.researchResources !== null && r.researchResources !== undefined ? Number(r.researchResources) : null,
-        terraform_progress: r.terraform_progress !== null && r.terraform_progress !== undefined ? Number(r.terraform_progress) : null,
-        terraform_count: r.terraform_count !== null && r.terraform_count !== undefined ? Number(r.terraform_count) : null,
+        shipResources:
+          r.shipResources !== null && r.shipResources !== undefined
+            ? Number(r.shipResources)
+            : null,
+        defenseResources:
+          r.defenseResources !== null && r.defenseResources !== undefined
+            ? Number(r.defenseResources)
+            : null,
+        industryResources:
+          r.industryResources !== null && r.industryResources !== undefined
+            ? Number(r.industryResources)
+            : null,
+        ecoResources:
+          r.ecoResources !== null && r.ecoResources !== undefined ? Number(r.ecoResources) : null,
+        researchResources:
+          r.researchResources !== null && r.researchResources !== undefined
+            ? Number(r.researchResources)
+            : null,
+        terraform_progress:
+          r.terraform_progress !== null && r.terraform_progress !== undefined
+            ? Number(r.terraform_progress)
+            : null,
+        terraform_count:
+          r.terraform_count !== null && r.terraform_count !== undefined
+            ? Number(r.terraform_count)
+            : null,
         troops: r.troops !== null && r.troops !== undefined ? Number(r.troops) : null,
       })),
       ships: rowsToArray(shipRows as Row[]).map((r: Row) => ({
@@ -85,7 +108,8 @@ export async function exportGameRoute(app: FastifyInstance) {
         design_id: Number(r.design_id),
         location_type: (r.location_type as string) ?? null,
         location_id: Number(r.location_id),
-        dest_star_id: r.dest_star_id !== null && r.dest_star_id !== undefined ? Number(r.dest_star_id) : null,
+        dest_star_id:
+          r.dest_star_id !== null && r.dest_star_id !== undefined ? Number(r.dest_star_id) : null,
         transit_progress: Number(r.transit_progress),
         origin_x: r.origin_x !== null && r.origin_x !== undefined ? Number(r.origin_x) : null,
         origin_y: r.origin_y !== null && r.origin_y !== undefined ? Number(r.origin_y) : null,
@@ -215,26 +239,50 @@ export async function exportGameRoute(app: FastifyInstance) {
       for (const p of body.players) {
         await conn.execute(
           `INSERT INTO players (id, name, color, species, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, additional_pop_cost, industry_cost, waste_cost, defense_cost, detection_range, ship_detection_range, ftl_speed, max_ship_range, empire_focus, can_redirect_ships, can_intercept, colonizable_env, terraform_level, research_points, colony_multiplier, turn, surrender_chance, xeno_friendliness, credits, credits_per_gdp) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-           [
-             p.name, p.color, p.species, p.homeworld_name, p.optimal_env,
-             p.gdp, p.research, p.research_per_capita, p.industry_per_capita,
-             p.pop_growth, p.waste, p.additional_pop_cost, p.industry_cost,
-             p.waste_cost, p.defense_cost, p.detection_range,
-             p.ship_detection_range, p.ftl_speed, p.max_ship_range,
-             p.empire_focus, p.can_redirect_ships, p.can_intercept, p.colonizable_env,
-             p.terraform_level, p.research_points, p.colony_multiplier, p.turn,
-             p.surrender_chance ?? 0.2, p.xeno_friendliness ?? 1.0,
-            p.credits ?? 0, p.credits_per_gdp ?? 0.5,
-            ],
-          );
+          [
+            p.name,
+            p.color,
+            p.species,
+            p.homeworld_name,
+            p.optimal_env,
+            p.gdp,
+            p.research,
+            p.research_per_capita,
+            p.industry_per_capita,
+            p.pop_growth,
+            p.waste,
+            p.additional_pop_cost,
+            p.industry_cost,
+            p.waste_cost,
+            p.defense_cost,
+            p.detection_range,
+            p.ship_detection_range,
+            p.ftl_speed,
+            p.max_ship_range,
+            p.empire_focus,
+            p.can_redirect_ships,
+            p.can_intercept,
+            p.colonizable_env,
+            p.terraform_level,
+            p.research_points,
+            p.colony_multiplier,
+            p.turn,
+            p.surrender_chance ?? 0.2,
+            p.xeno_friendliness ?? 1.0,
+            p.credits ?? 0,
+            p.credits_per_gdp ?? 0.5,
+          ]
+        );
       }
 
       // Insert stars
       for (const s of body.stars) {
-        await conn.execute(
-          `INSERT INTO stars (id, name, type, x, y) VALUES (NULL, ?, ?, ?, ?)`,
-          [s.name, s.type, s.x, s.y],
-        );
+        await conn.execute(`INSERT INTO stars (id, name, type, x, y) VALUES (NULL, ?, ?, ?, ?)`, [
+          s.name,
+          s.type,
+          s.x,
+          s.y,
+        ]);
       }
 
       // Insert planets
@@ -242,12 +290,27 @@ export async function exportGameRoute(app: FastifyInstance) {
         await conn.execute(
           `INSERT INTO planets (id, star_id, name, environment, size, special, max_pop, owner_id, industry, population, defense, pollution, focus, lockedSliders, shipResources, defenseResources, industryResources, ecoResources, researchResources, terraform_progress, terraform_count) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            p.star_id, p.name, p.environment, p.size, p.special, p.max_pop,
-            p.owner_id, p.industry, p.population, p.defense, p.pollution,
-            p.focus, p.lockedSliders, p.shipResources, p.defenseResources,
-            p.industryResources, p.ecoResources, p.researchResources,
-            p.terraform_progress, p.terraform_count,
-          ],
+            p.star_id,
+            p.name,
+            p.environment,
+            p.size,
+            p.special,
+            p.max_pop,
+            p.owner_id,
+            p.industry,
+            p.population,
+            p.defense,
+            p.pollution,
+            p.focus,
+            p.lockedSliders,
+            p.shipResources,
+            p.defenseResources,
+            p.industryResources,
+            p.ecoResources,
+            p.researchResources,
+            p.terraform_progress,
+            p.terraform_count,
+          ]
         );
       }
 
@@ -256,9 +319,17 @@ export async function exportGameRoute(app: FastifyInstance) {
         await conn.execute(
           `INSERT INTO ships (id, name, owner_id, design_id, location_type, location_id, dest_star_id, transit_progress, hp, max_hp, is_retreating, dispatched_this_turn) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
           [
-            s.name, s.owner_id, s.design_id, s.location_type, s.location_id,
-            s.dest_star_id, s.transit_progress, s.hp, s.max_hp, s.is_retreating,
-          ],
+            s.name,
+            s.owner_id,
+            s.design_id,
+            s.location_type,
+            s.location_id,
+            s.dest_star_id,
+            s.transit_progress,
+            s.hp,
+            s.max_hp,
+            s.is_retreating,
+          ]
         );
       }
 
@@ -266,32 +337,39 @@ export async function exportGameRoute(app: FastifyInstance) {
       for (const d of body.ship_designs) {
         await conn.execute(
           `INSERT INTO ship_designs (id, name, hull_size, components, owner_id) VALUES (NULL, ?, ?, ?, ?)`,
-          [d.name, d.hull_size, d.components, d.owner_id],
+          [d.name, d.hull_size, d.components, d.owner_id]
         );
       }
 
       // Insert explored_stars
       for (const e of body.explored_stars) {
-        await conn.execute(
-          `INSERT INTO explored_stars (player_id, star_id) VALUES (?, ?)`,
-          [e.player_id, e.star_id],
-        );
+        await conn.execute(`INSERT INTO explored_stars (player_id, star_id) VALUES (?, ?)`, [
+          e.player_id,
+          e.star_id,
+        ]);
       }
 
       // Insert ship_build_queue
       for (const q of body.ship_build_queue) {
         await conn.execute(
           `INSERT INTO ship_build_queue (id, design_id, planet_id, position, production_points_invested, is_trade_goods, is_repeat) VALUES (NULL, ?, ?, ?, ?, ?, ?)`,
-          [q.design_id, q.planet_id, q.position, q.production_points_invested, q.is_trade_goods ?? 0, q.is_repeat ?? 0],
+          [
+            q.design_id,
+            q.planet_id,
+            q.position,
+            q.production_points_invested,
+            q.is_trade_goods ?? 0,
+            q.is_repeat ?? 0,
+          ]
         );
       }
 
       // Insert player_techs
       for (const t of body.player_techs) {
-        await conn.execute(
-          `INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`,
-          [t.player_id, t.tech_id],
-        );
+        await conn.execute(`INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`, [
+          t.player_id,
+          t.tech_id,
+        ]);
       }
 
       // Insert player_research_allocation
@@ -299,14 +377,25 @@ export async function exportGameRoute(app: FastifyInstance) {
         await conn.execute(
           `INSERT INTO player_research_allocation (player_id, industry_pct, research_pct, defense_pct, planetology_pct, propulsion_pct, research_focus, locked_categories, industry_progress, research_progress, defense_progress, planetology_progress, propulsion_progress, current_industry_tech_level, current_research_tech_level, current_defense_tech_level, current_planetology_tech_level, current_propulsion_tech_level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            r.player_id, r.industry_pct, r.research_pct, r.defense_pct,
-            r.planetology_pct, r.propulsion_pct, r.research_focus,
-            r.locked_categories, r.industry_progress, r.research_progress,
-            r.defense_progress, r.planetology_progress, r.propulsion_progress,
-            r.current_industry_tech_level, r.current_research_tech_level,
-            r.current_defense_tech_level, r.current_planetology_tech_level,
+            r.player_id,
+            r.industry_pct,
+            r.research_pct,
+            r.defense_pct,
+            r.planetology_pct,
+            r.propulsion_pct,
+            r.research_focus,
+            r.locked_categories,
+            r.industry_progress,
+            r.research_progress,
+            r.defense_progress,
+            r.planetology_progress,
+            r.propulsion_progress,
+            r.current_industry_tech_level,
+            r.current_research_tech_level,
+            r.current_defense_tech_level,
+            r.current_planetology_tech_level,
             r.current_propulsion_tech_level,
-          ],
+          ]
         );
       }
 

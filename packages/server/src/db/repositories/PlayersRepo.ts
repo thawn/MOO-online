@@ -9,8 +9,18 @@ import type { Player, PlayerPublic } from '@mooo/shared';
  * Source: https://matplotlib.org/stable/users/explain/colors/colormaps.html
  */
 const PAIRED_COLORS = [
-  '#a6cee3', '#1f78b4', '#b2df8a', '#33a02c', '#fb9a99', '#e31a1c',
-  '#fdbf6f', '#ff7f00', '#cab2d6', '#6a3d9a', '#ffff99', '#b15928'
+  '#a6cee3',
+  '#1f78b4',
+  '#b2df8a',
+  '#33a02c',
+  '#fb9a99',
+  '#e31a1c',
+  '#fdbf6f',
+  '#ff7f00',
+  '#cab2d6',
+  '#6a3d9a',
+  '#ffff99',
+  '#b15928',
 ];
 
 /**
@@ -26,14 +36,17 @@ function userColor(username: string): string {
 export const PlayersRepo = {
   async getAll(): Promise<Player[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-        `SELECT id, name, color, species, homeworld_name, optimal_env,
+      `SELECT id, name, color, species, homeworld_name, optimal_env,
                     gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
                     additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
                     detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, aggression_factor, war_threshold_pp
-              FROM players`,
+              FROM players`
     );
     return rows.map((row) => {
-      const playerRow = row as Omit<Player, 'colonizable_env' | 'terraform_level'> & { colonizable_env: string; terraform_level: string | number };
+      const playerRow = row as Omit<Player, 'colonizable_env' | 'terraform_level'> & {
+        colonizable_env: string;
+        terraform_level: string | number;
+      };
       return {
         ...playerRow,
         colonizable_env: parseColonizableEnv(playerRow.colonizable_env),
@@ -44,15 +57,18 @@ export const PlayersRepo = {
 
   async getById(id: number): Promise<Player | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-        `SELECT id, name, color, species, homeworld_name, optimal_env,
+      `SELECT id, name, color, species, homeworld_name, optimal_env,
                     gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
                     additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
                     detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, aggression_factor, war_threshold_pp
               FROM players WHERE id = ?`,
-      [id],
+      [id]
     );
     if (!rows[0]) return null;
-    const playerRow = rows[0] as Omit<Player, 'colonizable_env' | 'terraform_level'> & { colonizable_env: string; terraform_level: string | number };
+    const playerRow = rows[0] as Omit<Player, 'colonizable_env' | 'terraform_level'> & {
+      colonizable_env: string;
+      terraform_level: string | number;
+    };
     return {
       ...playerRow,
       colonizable_env: parseColonizableEnv(playerRow.colonizable_env),
@@ -63,7 +79,7 @@ export const PlayersRepo = {
   async getOpponents(playerId: number): Promise<PlayerPublic[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT id, name, color, species FROM players WHERE id != ?',
-      [playerId],
+      [playerId]
     );
     return rows as PlayerPublic[];
   },
@@ -77,9 +93,11 @@ export const PlayersRepo = {
     await PlayersRepo.deleteAll();
 
     const [speciesRows] = await pool.execute<RowDataPacket[]>(
-      'SELECT name FROM species ORDER BY id',
+      'SELECT name FROM species ORDER BY id'
     );
-    const availableSpecies = speciesRows.map((row) => String((row as Record<string, unknown>).name));
+    const availableSpecies = speciesRows.map((row) =>
+      String((row as Record<string, unknown>).name)
+    );
     if (availableSpecies.length === 0) {
       throw new Error('createPlayers: no species found');
     }
@@ -88,8 +106,8 @@ export const PlayersRepo = {
       const name = `Player ${i + 1}`;
       const color = userColor(name);
       const selectedSpecies = speciesNames?.[i] ?? availableSpecies[0];
-        const [result] = await pool.execute<ResultSetHeader>(
-          `INSERT INTO players (
+      const [result] = await pool.execute<ResultSetHeader>(
+        `INSERT INTO players (
               name, color, species, homeworld_name, optimal_env,
               gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
               additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
@@ -102,7 +120,7 @@ export const PlayersRepo = {
               detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
               surrender_chance, xeno_friendliness
               FROM species WHERE name LIKE ? LIMIT 1`,
-        [name, color, selectedSpecies],
+        [name, color, selectedSpecies]
       );
       if (result.affectedRows === 0) {
         throw new Error(`createPlayers: species '${selectedSpecies}' not found`);
@@ -112,12 +130,17 @@ export const PlayersRepo = {
     return PlayersRepo.getAll();
   },
 
-  async updateColumnForOwner(id: number, ownerId: number, col: string, value: string | number): Promise<number> {
+  async updateColumnForOwner(
+    id: number,
+    ownerId: number,
+    col: string,
+    value: string | number
+  ): Promise<number> {
     // Players can only update their own row; `id` and `ownerId` must match
     if (id !== ownerId) return 0;
     const [result] = await pool.execute<ResultSetHeader>(
       `UPDATE players SET \`${col}\` = ? WHERE id = ?`,
-      [value, id],
+      [value, id]
     );
     return result.affectedRows;
   },

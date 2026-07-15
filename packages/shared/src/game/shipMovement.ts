@@ -38,7 +38,7 @@ export function starDistance(a: Star, b: Star): number {
 export function shipPosition(
   ship: Ship,
   starsById: Map<number, Star>,
-  planetsById: Map<number, Planet>,
+  planetsById: Map<number, Planet>
 ): { x: number; y: number } | null {
   if (ship.location_type === 'transit') {
     const originStar = starsById.get(ship.location_id);
@@ -69,7 +69,7 @@ export function shipPosition(
  */
 export function transitShipPosition(
   ship: Ship,
-  starsById: Map<number, Star>,
+  starsById: Map<number, Star>
 ): { x: number; y: number } | null {
   if (ship.location_type !== 'transit') return null;
   const originStar = starsById.get(ship.location_id);
@@ -101,7 +101,7 @@ export function estimateEtaTurns(
   ship: Ship,
   originStar: Star,
   destStar: Star,
-  ftlSpeed: number,
+  ftlSpeed: number
 ): number | null {
   if (ship.location_type !== 'transit' || ftlSpeed <= 0) return null;
   const ox = ship.origin_x ?? originStar.x;
@@ -130,7 +130,12 @@ export function estimateEtaTurns(
  * @param ftlSpeed    FTL speed in map units per turn (player/species property).
  * @returns Updated ship. If transit_progress >= 1.0, ship arrives at destStar.
  */
-export function advanceFTLShip(ship: Ship, originStar: Star, destStar: Star, ftlSpeed: number): Ship {
+export function advanceFTLShip(
+  ship: Ship,
+  originStar: Star,
+  destStar: Star,
+  ftlSpeed: number
+): Ship {
   const ox = ship.origin_x ?? originStar.x;
   const oy = ship.origin_y ?? originStar.y;
   const dx = destStar.x - ox;
@@ -232,7 +237,7 @@ export function redirectFTLTransit(
   ship: Ship,
   originStar: Star,
   currentDestStar: Star,
-  newDestStarId: number,
+  newDestStarId: number
 ): Ship {
   if (ship.location_type !== 'transit') {
     throw new Error('Ship must be in transit to redirect');
@@ -268,16 +273,18 @@ export function computeReachableStars(
   allStars: Star[],
   ownedStarIds: number[],
   maxRange: number,
-  excludedStarIds?: Set<number>,
+  excludedStarIds?: Set<number>
 ): Set<number> {
   const exclusionSet = excludedStarIds ?? new Set<number>();
   const effectiveOwned = ownedStarIds.filter((id) => !exclusionSet.has(id));
   if (effectiveOwned.length === 0) return new Set<number>();
 
-  const ownedById = new Map(effectiveOwned.map((id) => {
-    const star = allStars.find((s) => s.id === id);
-    return [id, star];
-  }));
+  const ownedById = new Map(
+    effectiveOwned.map((id) => {
+      const star = allStars.find((s) => s.id === id);
+      return [id, star];
+    })
+  );
 
   const reachable = new Set<number>();
 

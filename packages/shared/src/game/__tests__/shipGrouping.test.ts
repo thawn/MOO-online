@@ -43,10 +43,7 @@ describe('groupShipsByFleet', () => {
       makeShip({ id: 2, fleet_id: 1 }),
       makeShip({ id: 3, fleet_id: 2 }),
     ];
-    const fleets = [
-      makeFleet({ id: 1, name: 'Alpha' }),
-      makeFleet({ id: 2, name: 'Beta' }),
-    ];
+    const fleets = [makeFleet({ id: 1, name: 'Alpha' }), makeFleet({ id: 2, name: 'Beta' })];
     const result = groupShipsByFleet(ships, fleets);
     expect(result.fleets).toHaveLength(2);
     expect(result.fleets[0].ships).toHaveLength(2);
@@ -56,10 +53,7 @@ describe('groupShipsByFleet', () => {
   });
 
   it('puts ships without fleet_id in soloShips', () => {
-    const ships = [
-      makeShip({ id: 1, fleet_id: null }),
-      makeShip({ id: 2, fleet_id: null }),
-    ];
+    const ships = [makeShip({ id: 1, fleet_id: null }), makeShip({ id: 2, fleet_id: null })];
     const fleets = [makeFleet({ id: 1 })];
     const result = groupShipsByFleet(ships, fleets);
     expect(result.fleets).toHaveLength(0);
@@ -81,10 +75,7 @@ describe('groupShipsByFleet', () => {
 
   it('excludes empty fleets', () => {
     const ships = [makeShip({ id: 1, fleet_id: 1 })];
-    const fleets = [
-      makeFleet({ id: 1 }),
-      makeFleet({ id: 2, name: 'Empty' }),
-    ];
+    const fleets = [makeFleet({ id: 1 }), makeFleet({ id: 2, name: 'Empty' })];
     const result = groupShipsByFleet(ships, fleets);
     expect(result.fleets).toHaveLength(1);
     expect(result.fleets[0].fleet.name).toBe('Fleet 1');

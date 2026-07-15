@@ -1,6 +1,26 @@
 <script lang="ts">
-  import type { Ship, ShipDesign, Star, PlanetWithStats, ShipBuildQueueItem, Player, ShipHullSize, ShipComponent, Fleet, SliderKey } from '@mooo/shared';
-  import { designHasFTL, computeShipCost, groupShipsByFleet, canAllShipsMove, isPlayerBlockadedAtStar, computeShipAttack, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import type {
+    Ship,
+    ShipDesign,
+    Star,
+    PlanetWithStats,
+    ShipBuildQueueItem,
+    Player,
+    ShipHullSize,
+    ShipComponent,
+    Fleet,
+    SliderKey,
+  } from '@mooo/shared';
+  import {
+    designHasFTL,
+    computeShipCost,
+    groupShipsByFleet,
+    canAllShipsMove,
+    isPlayerBlockadedAtStar,
+    computeShipAttack,
+    computePpBreakdown,
+    SHIP_UPKEEP_CONFIG,
+  } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
   import FleetSection from './FleetSection.svelte';
@@ -91,70 +111,72 @@
 
   // ── Derived data ──────────────────────────────────────────────────────────
 
-  const designsById = $derived((() => {
-    const map = new Map(designs.map((d) => [d.id, d]));
-    for (const s of ships) {
-      if (s.design && !map.has(s.design_id)) {
-        map.set(s.design_id, s.design);
+  const designsById = $derived(
+    (() => {
+      const map = new Map(designs.map((d) => [d.id, d]));
+      for (const s of ships) {
+        if (s.design && !map.has(s.design_id)) {
+          map.set(s.design_id, s.design);
+        }
       }
-    }
-    return map;
-  })());
+      return map;
+    })()
+  );
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
 
   const deploymentTargetStarId = $derived(
-    stars.find(s => s.id === starId)?.deployment_target_star_id ?? null
+    stars.find((s) => s.id === starId)?.deployment_target_star_id ?? null
   );
 
   const starPlanetIds = $derived(new Set(starPlanets.map((p) => p.id)));
 
-  const shipsAtStarLevel = $derived(ships.filter((s) =>
-    s.location_type === 'star' && s.location_id === starId,
-  ));
+  const shipsAtStarLevel = $derived(
+    ships.filter((s) => s.location_type === 'star' && s.location_id === starId)
+  );
 
-  const shipsOrbitingPlanets = $derived(ships.filter((s) =>
-    s.location_type === 'planet' && starPlanetIds.has(s.location_id),
-  ));
+  const shipsOrbitingPlanets = $derived(
+    ships.filter((s) => s.location_type === 'planet' && starPlanetIds.has(s.location_id))
+  );
 
   const shipsAtStar = $derived(shipsAtStarLevel.concat(shipsOrbitingPlanets));
 
-  const shipsInTransit = $derived(ships.filter((s) =>
-    s.location_type === 'transit' && s.location_id === starId,
-  ));
+  const shipsInTransit = $derived(
+    ships.filter((s) => s.location_type === 'transit' && s.location_id === starId)
+  );
 
   const isBlockadingThisStar = $derived(
     shipComponents.length > 0 &&
-    shipsAtStar.some(
-      (s) =>
-        s.owner_id === currentPlayer &&
-        s.location_type === 'star' &&
-        s.is_blockading &&
-        computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0,
-    ),
+      shipsAtStar.some(
+        (s) =>
+          s.owner_id === currentPlayer &&
+          s.location_type === 'star' &&
+          s.is_blockading &&
+          computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0
+      )
   );
 
   const isBlockadedByOpponent = $derived(
     shipComponents.length > 0 &&
-    isPlayerBlockadedAtStar(
-      shipsAtStar.map((s) => ({ ...s, design: designsById.get(s.design_id) })),
-      starId,
-      currentPlayer,
-      shipComponents,
-    ),
+      isPlayerBlockadedAtStar(
+        shipsAtStar.map((s) => ({ ...s, design: designsById.get(s.design_id) })),
+        starId,
+        currentPlayer,
+        shipComponents
+      )
   );
 
   const hasArmedShipsAtStar = $derived(
     shipComponents.length > 0 &&
-    shipsAtStar.some(
-      (s) =>
-        s.owner_id === currentPlayer &&
-        s.location_type === 'star' &&
-        computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0,
-    ),
+      shipsAtStar.some(
+        (s) =>
+          s.owner_id === currentPlayer &&
+          s.location_type === 'star' &&
+          computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0
+      )
   );
 
   const atOpponentStar = $derived(
-    starPlanets.some((p) => p.owner_id !== null && p.owner_id !== currentPlayer),
+    starPlanets.some((p) => p.owner_id !== null && p.owner_id !== currentPlayer)
   );
 
   const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStarLevel, fleets));
@@ -168,7 +190,12 @@
   function canMoveShip(ship: Ship): boolean {
     const design = designsById.get(ship.design_id);
     if (!design || !designHasFTL(design)) return false;
-    if (reachableStarIds && ship.location_type === 'star' && !reachableStarIds.has(ship.location_id)) return false;
+    if (
+      reachableStarIds &&
+      ship.location_type === 'star' &&
+      !reachableStarIds.has(ship.location_id)
+    )
+      return false;
     return true;
   }
 
@@ -249,9 +276,11 @@
       const ftlShips = shipsAtStarLevel.filter((s) => canMoveShip(s));
       if (ftlShips.length < 2) return false;
       const grouped = groupShipsByFleet(ftlShips, fleets);
-      return grouped.fleets.length > 1 ||
+      return (
+        grouped.fleets.length > 1 ||
         (grouped.fleets.length >= 1 && grouped.soloShips.length > 0) ||
-        grouped.soloShips.length >= 2;
+        grouped.soloShips.length >= 2
+      );
     })()
   );
 
@@ -553,18 +582,18 @@
   const starBuildQueue = $derived(shipBuildQueues[String(starId)] ?? []);
   const playerCredits = $derived(player?.credits ?? 0);
 
-  const hasTradeGoods = $derived(
-    starBuildQueue.some((item) => item.is_trade_goods),
-  );
+  const hasTradeGoods = $derived(starBuildQueue.some((item) => item.is_trade_goods));
 
   const canRepeat = $derived(
-    starBuildQueue.some((item) => !item.is_trade_goods && !item.is_repeat),
+    starBuildQueue.some((item) => !item.is_trade_goods && !item.is_repeat)
   );
 
   function creditsNeededForItem(item: ShipBuildQueueItem): number {
-    const totalPp = item.total_cost ?? (item.design
-      ? computeShipCost(item.design.hull_size, item.design.components, hullSizes, shipComponents)
-      : 0);
+    const totalPp =
+      item.total_cost ??
+      (item.design
+        ? computeShipCost(item.design.hull_size, item.design.components, hullSizes, shipComponents)
+        : 0);
     const creditsAlready = item.credits_allocated ?? 0;
     const ppFromCredits = creditsAlready * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
     const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
@@ -655,8 +684,6 @@
     }
   }
 
-  
-
   function handleDeploymentStart() {
     onDeploymentStart?.(starId);
   }
@@ -678,12 +705,10 @@
       const liveSliders = livePlanetSliders[planet.id];
       const shipResourcesPct = liveSliders?.shipResources ?? planet.shipResources ?? 0;
       return sum + (shipResourcesPct / 100) * (planet.stats?.current_gdp ?? planet.industry ?? 0);
-    }, 0),
+    }, 0)
   );
 
-  const tradeGoodsCount = $derived(
-    starBuildQueue.filter((item) => item.is_trade_goods).length
-  );
+  const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
 
   const ppBreakdown = $derived(
     computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
@@ -692,49 +717,56 @@
   const shipPp = $derived(ppBreakdown.shipPp);
 
   const systemCreditsPerTurn = $derived(
-    Math.round((ppBreakdown.emergencyFundingPp + ppBreakdown.tradeGoodsPp) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO)
+    Math.round(
+      (ppBreakdown.emergencyFundingPp + ppBreakdown.tradeGoodsPp) *
+        SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO
+    )
   );
 
   const starBuildQueueETA = $derived((): number[] => {
-      if (starBuildQueue.length === 0) return [];
-      const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods && !item.is_repeat);
-      if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
-      if (!shipPp || shipPp <= 0) return starBuildQueue.map((item) => item.is_trade_goods ? Infinity : Infinity);
+    if (starBuildQueue.length === 0) return [];
+    const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods && !item.is_repeat);
+    if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
+    if (!shipPp || shipPp <= 0)
+      return starBuildQueue.map((item) => (item.is_trade_goods ? Infinity : Infinity));
 
-      const shipEtas: number[] = [];
-      let turn = 0;
-      let pointsLeft = 0;
-      for (const item of shipQueue) {
-        const design = item.design ?? designsById.get(item.design_id);
-        const totalCost = item.total_cost ?? (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-        const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-        let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-        remaining = Math.max(0, remaining - pointsLeft);
-        if (remaining === 0) {
-          pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
-          shipEtas.push(turn);
-        } else {
-          const additionalTurns = Math.ceil(remaining / shipPp);
-          turn += additionalTurns;
-          const usedInFinalTurn = remaining % shipPp || shipPp;
-          pointsLeft = shipPp - usedInFinalTurn;
-          shipEtas.push(turn);
-        }
+    const shipEtas: number[] = [];
+    let turn = 0;
+    let pointsLeft = 0;
+    for (const item of shipQueue) {
+      const design = item.design ?? designsById.get(item.design_id);
+      const totalCost =
+        item.total_cost ??
+        (design
+          ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents)
+          : 0);
+      const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+      let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
+      remaining = Math.max(0, remaining - pointsLeft);
+      if (remaining === 0) {
+        pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
+        shipEtas.push(turn);
+      } else {
+        const additionalTurns = Math.ceil(remaining / shipPp);
+        turn += additionalTurns;
+        const usedInFinalTurn = remaining % shipPp || shipPp;
+        pointsLeft = shipPp - usedInFinalTurn;
+        shipEtas.push(turn);
       }
+    }
 
-      const result: number[] = [];
-      let shipIdx = 0;
-      for (const item of starBuildQueue) {
-        if (item.is_trade_goods || item.is_repeat) {
-          result.push(Infinity);
-        } else {
-          result.push(shipEtas[shipIdx] ?? Infinity);
-          shipIdx++;
-        }
+    const result: number[] = [];
+    let shipIdx = 0;
+    for (const item of starBuildQueue) {
+      if (item.is_trade_goods || item.is_repeat) {
+        result.push(Infinity);
+      } else {
+        result.push(shipEtas[shipIdx] ?? Infinity);
+        shipIdx++;
       }
-      return result;
-    });
-
+    }
+    return result;
+  });
 </script>
 
 {#if shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection || shipsOrbitingPlanets.length > 0}
@@ -762,8 +794,8 @@
         {selectedShipId}
         {loading}
         canMove={canMoveShip}
-        isShipStranded={isShipStranded}
-        canFleetMove={canFleetMove}
+        {isShipStranded}
+        {canFleetMove}
         {handleToggleBlockade}
         {handleMergeAllAtStar}
         {handleMoveAllAtStar}
@@ -775,34 +807,34 @@
         startShipDrag={handleShipPointerDown}
         dragState={{ fleetDragOverId, fleetDraggedId, shipDragOverId, shipDraggedId }}
         onDragPointerUp={handleDragPointerUp}
-        handleFleetRename={handleFleetRename}
+        {handleFleetRename}
       />
     {/if}
 
     {#if shipsInTransit.length > 0 || shipsOrbitingPlanets.length > 0}
       <TransitSection
-      {shipsInTransit}
-      {shipsOrbitingPlanets}
-      {planetsByIdMap}
-      {designsById}
-      {starsById}
-      {fleets}
-      {currentPlayer}
-      {shipComponents}
-      {canRedirect}
-      {canIntercept}
-      canMove={canMoveShip}
-      canCancelTransit={(s) => canCancelTransitUtil(s, currentPlayer, canRedirect)}
-      {loading}
-      {movingShipId}
-      {selectedShipId}
-      {handleCancelTransitFleet}
-      {handleCancelTransitShip}
-      {handleCancelOrbitFleet}
-      {handleCancelOrbitShip}
-      {onmovestart}
-      {onInterceptStart}
-    />
+        {shipsInTransit}
+        {shipsOrbitingPlanets}
+        {planetsByIdMap}
+        {designsById}
+        {starsById}
+        {fleets}
+        {currentPlayer}
+        {shipComponents}
+        {canRedirect}
+        {canIntercept}
+        canMove={canMoveShip}
+        canCancelTransit={(s) => canCancelTransitUtil(s, currentPlayer, canRedirect)}
+        {loading}
+        {movingShipId}
+        {selectedShipId}
+        {handleCancelTransitFleet}
+        {handleCancelTransitShip}
+        {handleCancelOrbitFleet}
+        {handleCancelOrbitShip}
+        {onmovestart}
+        {onInterceptStart}
+      />
     {/if}
 
     {#if hasProductionSection}
@@ -810,7 +842,7 @@
         <ProductionSection
           {designs}
           {selectedDesignId}
-          setSelectedDesignId={(id: number | null) => selectedDesignId = id}
+          setSelectedDesignId={(id: number | null) => (selectedDesignId = id)}
           {starBuildQueue}
           {hullSizes}
           {shipComponents}
@@ -835,18 +867,17 @@
           {handleAllocateCredits}
           startQueueDrag={handleQueuePointerDown}
           dragState={{ draggedItemId, dragOverItemId }}
-          deploymentSourceStarId={deploymentSourceStarId}
+          {deploymentSourceStarId}
           onDeploymentStart={handleDeploymentStart}
           onDeploymentCancel={handleDeploymentCancel}
-          changeAllForStarId={changeAllForStarId}
-          isChangeAllMode={isChangeAllMode}
+          {changeAllForStarId}
+          {isChangeAllMode}
           onChangeAllStart={handleChangeAllStart}
           onChangeAllCancel={handleChangeAllCancel}
-          starsDeployingHere={starsDeployingHere}
+          {starsDeployingHere}
         />
       </div>
     {/if}
-
   </div>
 {/if}
 

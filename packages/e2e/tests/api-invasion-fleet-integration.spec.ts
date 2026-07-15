@@ -10,12 +10,18 @@
 
 import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, getGameState } from './fixtures/api.js';
-import {
-  P1_HOMEPLANET_ID,
-  STAR_WITHIN_RANGE,
-} from './fixtures/galaxy.fixture.js';
+import { P1_HOMEPLANET_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-type ShipRow = { id: number; name: string; owner_id: number; location_type: string; location_id: number; fleet_id: number | null; design_id: number; dest_star_id?: number | null };
+type ShipRow = {
+  id: number;
+  name: string;
+  owner_id: number;
+  location_type: string;
+  location_id: number;
+  fleet_id: number | null;
+  design_id: number;
+  dest_star_id?: number | null;
+};
 
 test.describe('troop ships unassigned from fleet', () => {
   test.beforeEach(async ({ request }) => {
@@ -121,7 +127,9 @@ test.describe('mixed fleet with ships at planet and star', () => {
     gsAfter = await getGameState(request, 1);
     stateAfter = gsAfter as any;
 
-    const finalPlanetShip = (stateAfter.ships.own as ShipRow[]).find((s) => s.id === troopShipIds[0]);
+    const finalPlanetShip = (stateAfter.ships.own as ShipRow[]).find(
+      (s) => s.id === troopShipIds[0]
+    );
     const finalStarShip = (stateAfter.ships.own as ShipRow[]).find((s) => s.id === troopShipIds[1]);
 
     // Planet ship stays
@@ -133,7 +141,7 @@ test.describe('mixed fleet with ships at planet and star', () => {
     expect(finalStarShip?.dest_star_id).toBe(STAR_WITHIN_RANGE);
   });
 
-  test('all ships moved to planet are unassigned and don\'t follow fleet', async ({ request }) => {
+  test("all ships moved to planet are unassigned and don't follow fleet", async ({ request }) => {
     const gs = await getGameState(request, 1);
     const state = gs as any;
     const ships = state.ships.own as ShipRow[];
@@ -222,7 +230,9 @@ test.describe('invasion cleanup scenario', () => {
     // Check final state: planet ship should still be at planet
     gsAfter = await getGameState(request, 1);
     stateAfter = gsAfter as any;
-    const finalPlanetShip = (stateAfter.ships.own as ShipRow[]).find((s) => s.id === troopShipIds[0]);
+    const finalPlanetShip = (stateAfter.ships.own as ShipRow[]).find(
+      (s) => s.id === troopShipIds[0]
+    );
     const finalStarShip = (stateAfter.ships.own as ShipRow[]).find((s) => s.id === troopShipIds[1]);
 
     // Planet ship stays at planet (does NOT participate in fleet movement)
@@ -247,7 +257,7 @@ test.describe('invasion cleanup scenario', () => {
       })
       .map((s) => s.id);
 
-expect(troopShipIds.length).toBeGreaterThanOrEqual(2);
+    expect(troopShipIds.length).toBeGreaterThanOrEqual(2);
 
     // Create fleet with 2 troop ships (only 2 available in fixture)
     const combineRes = await request.post(`${apiBaseUrl()}/api/combine_ships`, {

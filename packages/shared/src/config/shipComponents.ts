@@ -5,7 +5,13 @@
  * parameters so the DB is the single source of truth. No hardcoded constants.
  */
 
-import type { HullSizeName, ShipDesign, ComponentEffects, ShipHullSize, ShipComponent } from '../types/ship.js';
+import type {
+  HullSizeName,
+  ShipDesign,
+  ComponentEffects,
+  ShipHullSize,
+  ShipComponent,
+} from '../types/ship.js';
 import { HULL_ORDER as HULL_ORDER_GEN } from './generatedConstants.js';
 
 // Re-export types for convenience
@@ -52,7 +58,7 @@ export function validateShipDesign(
   hull_size: string,
   components: string[],
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): DesignValidationResult {
   const errors: string[] = [];
 
@@ -78,7 +84,9 @@ export function validateShipDesign(
   // Check total slot usage
   const usedSlots = components.reduce((sum, c) => sum + (compMap.get(c)?.slot_cost ?? 0), 0);
   if (usedSlots > hull.slots) {
-    errors.push(`Components use ${usedSlots} slots but ${hull_size} hull only has ${hull.slots} slots`);
+    errors.push(
+      `Components use ${usedSlots} slots but ${hull_size} hull only has ${hull.slots} slots`
+    );
   }
 
   return { valid: errors.length === 0, errors };
@@ -93,12 +101,15 @@ export function computeShipCost(
   hull_size: string,
   components: string[],
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): number {
   const hull = hullConfigs.find((h) => h.name === hull_size);
   if (!hull) return 0;
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const componentCost = components.reduce((sum, c) => sum + (compMap.get(c)?.production_cost ?? 0), 0);
+  const componentCost = components.reduce(
+    (sum, c) => sum + (compMap.get(c)?.production_cost ?? 0),
+    0
+  );
   return hull.base_cost + componentCost;
 }
 
@@ -109,12 +120,15 @@ export function computeShipHP(
   hull_size: string,
   components: string[],
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): number {
   const hull = hullConfigs.find((h) => h.name === hull_size);
   if (!hull) return 0;
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const armorBonus = components.reduce((sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.hp_bonus ?? 0), 0);
+  const armorBonus = components.reduce(
+    (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.hp_bonus ?? 0),
+    0
+  );
   return hull.base_hp + armorBonus;
 }
 
@@ -123,7 +137,10 @@ export function computeShipHP(
  */
 export function computeShipAttack(components: string[], componentConfigs: ShipComponent[]): number {
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  return components.reduce((sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.attack ?? 0), 0);
+  return components.reduce(
+    (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.attack ?? 0),
+    0
+  );
 }
 
 /** Returns true if the design has an FTL drive */
@@ -141,18 +158,24 @@ export function designHasTroopPods(design: ShipDesign): boolean {
   return design.components.includes('troop_pod');
 }
 
-
-
 /** Returns total colony pod population capacity (applies player colony_multiplier) */
-export function designColonyPodPop(design: ShipDesign, componentConfigs: ShipComponent[], colonyMultiplier: number = 1): number {
+export function designColonyPodPop(
+  design: ShipDesign,
+  componentConfigs: ShipComponent[],
+  colonyMultiplier: number = 1
+): number {
   const count = design.components.filter((c) => c === 'colony_pod').length;
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const transportPop = (compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0.1;
+  const transportPop =
+    (compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0.1;
   return count * transportPop * colonyMultiplier;
 }
 
 /** Returns colony base pop and factories values from component config (applies player colony_multiplier) */
-export function designColonyBasePop(componentConfigs: ShipComponent[], colonyMultiplier: number = 1): { pop: number; factories: number } {
+export function designColonyBasePop(
+  componentConfigs: ShipComponent[],
+  colonyMultiplier: number = 1
+): { pop: number; factories: number } {
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
   const effects = compMap.get('colony_base')?.effects as ComponentEffects | undefined;
   return {
@@ -166,12 +189,17 @@ export function designColonyBasePop(componentConfigs: ShipComponent[], colonyMul
  * completes. Sums colony_pod transport_pop and colony_base pop, multiplied
  * by the player's colony_multiplier.
  */
-export function designColonyShipPopDeduction(design: ShipDesign, componentConfigs: ShipComponent[], colonyMultiplier: number = 1): number {
+export function designColonyShipPopDeduction(
+  design: ShipDesign,
+  componentConfigs: ShipComponent[],
+  colonyMultiplier: number = 1
+): number {
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
   const podCount = design.components.filter((c) => c === 'colony_pod').length;
   const baseCount = design.components.filter((c) => c === 'colony_base').length;
 
-  const transportPop = (compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0.1;
+  const transportPop =
+    (compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0.1;
   const basePop = (compMap.get('colony_base')?.effects as ComponentEffects)?.pop ?? 0.1;
 
   return (podCount * transportPop + baseCount * basePop) * colonyMultiplier;
@@ -181,7 +209,10 @@ export function designColonyShipPopDeduction(design: ShipDesign, componentConfig
  * Returns total troops to deduct from source planets when a troop ship
  * completes. Sums troop_pod troops values from component config.
  */
-export function designTroopShipTroopDeduction(design: ShipDesign, componentConfigs: ShipComponent[]): number {
+export function designTroopShipTroopDeduction(
+  design: ShipDesign,
+  componentConfigs: ShipComponent[]
+): number {
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
   const podCount = design.components.filter((c) => c === 'troop_pod').length;
   const troopValue = (compMap.get('troop_pod')?.effects as ComponentEffects)?.troops ?? 1;
@@ -199,7 +230,7 @@ export function computeShipRepairCost(
   hull_size: string,
   components: string[],
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): number {
   if (currentHp >= maxHp) return 0;
   const damageHP = maxHp - currentHp;

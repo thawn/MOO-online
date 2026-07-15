@@ -28,10 +28,8 @@ export async function toggleBlockadeRoute(app: FastifyInstance) {
       const allShipsAtStar = await ShipsRepo.getAll().then((ships) =>
         ships.filter(
           (s) =>
-            s.owner_id === currentPlayer &&
-            s.location_type === 'star' &&
-            s.location_id === star_id,
-        ),
+            s.owner_id === currentPlayer && s.location_type === 'star' && s.location_id === star_id
+        )
       );
 
       // Get designs for ships that don't have them populated
@@ -41,7 +39,7 @@ export async function toggleBlockadeRoute(app: FastifyInstance) {
           const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
           const design = await ShipDesignsRepo.getById(s.design_id);
           return { ...s, design: design ?? undefined };
-        }),
+        })
       );
 
       const armedIds = shipsWithDesigns
@@ -61,9 +59,7 @@ export async function toggleBlockadeRoute(app: FastifyInstance) {
         updated += rows;
       }
       // Ensure unarmed ships at star are not blockading
-      const unarmedIds = shipsWithDesigns
-        .filter((s) => !armedIds.includes(s.id))
-        .map((s) => s.id);
+      const unarmedIds = shipsWithDesigns.filter((s) => !armedIds.includes(s.id)).map((s) => s.id);
       for (const shipId of unarmedIds) {
         await ShipsRepo.updateColumn(shipId, 'is_blockading', 0);
       }

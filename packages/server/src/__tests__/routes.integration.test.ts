@@ -15,11 +15,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -89,7 +89,7 @@ describe('POST /api/get_player_game_data', () => {
   });
 
   it('returns game state for player 1', async () => {
-const res = await app.inject({
+    const res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
       payload: { currentPlayer: 1 },
@@ -245,7 +245,7 @@ describe('POST /api/store_user_input', () => {
     expect(updated?.empire_focus).toBe('researchResources');
   });
 
-  it('rejects updating another player\'s empire_focus', async () => {
+  it("rejects updating another player's empire_focus", async () => {
     // Create a second player directly for this test
     await PlayersRepo.deleteAll();
     const players = await PlayersRepo.createPlayers(2);
@@ -331,7 +331,15 @@ describe('POST /api/next_turn', () => {
     // Set up: planet produces research
     const [p] = await PlanetsRepo.getAll();
     await PlanetsRepo.updateMany([
-      { ...p, shipResources: 0, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 100, focus: 'researchResources' },
+      {
+        ...p,
+        shipResources: 0,
+        defenseResources: 0,
+        industryResources: 0,
+        ecoResources: 0,
+        researchResources: 100,
+        focus: 'researchResources',
+      },
     ]);
 
     // Seed level-1 industry techs as researched
@@ -359,8 +367,14 @@ describe('POST /api/next_turn', () => {
     const body = res.json();
     const research = body.research as Record<string, unknown>;
     const progress = (research as Record<string, unknown>).progress as Record<string, number>;
-    const maxLevelsField = (research as Record<string, unknown>).maxLevels as Record<string, number>;
-    const _currentLevelsField = (research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const maxLevelsField = (research as Record<string, unknown>).maxLevels as Record<
+      string,
+      number
+    >;
+    const _currentLevelsField = (research as Record<string, unknown>).currentLevels as Record<
+      string,
+      number
+    >;
 
     // Either level completed (maxLevel advanced, progress reset) or progress accumulated
     const levelCompleted = maxLevelsField.industry >= 2;
@@ -400,10 +414,10 @@ describe('slider values are honoured by next_turn (regression)', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources:     0,
-            defenseResources:  0,
+            shipResources: 0,
+            defenseResources: 0,
             industryResources: 0,
-            ecoResources:      0,
+            ecoResources: 0,
             researchResources: 100,
           },
         },
@@ -451,10 +465,10 @@ describe('slider values are honoured by next_turn (regression)', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources:     0,
-            defenseResources:  0,
+            shipResources: 0,
+            defenseResources: 0,
             industryResources: 70,
-            ecoResources:      30,
+            ecoResources: 30,
             researchResources: 0,
           },
         },
@@ -492,11 +506,37 @@ describe('POST /api/new_galaxy', () => {
       // Reset database to ensure clean slate (mirrors real generator.ts behavior)
       await resetDb(currentPool);
       const players = await PlayersRepo.createPlayers(2);
-      const [s1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
-      const [s2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7, deployment_target_star_id: null }]);
+      const [s1] = await StarsRepo.insertMany([
+        { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
+      ]);
+      const [s2] = await StarsRepo.insertMany([
+        { type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7, deployment_target_star_id: null },
+      ]);
       await PlanetsRepo.insertMany([
-        { star_id: s1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[0].id, population: 2, industry: 20, troops: 0 },
-        { star_id: s2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[1].id, population: 2, industry: 20, troops: 0 },
+        {
+          star_id: s1.id,
+          name: 'Earth',
+          environment: 'terran',
+          size: 'medium',
+          special: 'none',
+          max_pop: 9.6,
+          owner_id: players[0].id,
+          population: 2,
+          industry: 20,
+          troops: 0,
+        },
+        {
+          star_id: s2.id,
+          name: 'New Eden',
+          environment: 'terran',
+          size: 'medium',
+          special: 'none',
+          max_pop: 9.6,
+          owner_id: players[1].id,
+          population: 2,
+          industry: 20,
+          troops: 0,
+        },
       ]);
       return players[0].id;
     });
@@ -537,7 +577,12 @@ describe('POST /api/new_galaxy', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/new_galaxy',
-      payload: { currentPlayer: 1, num_stars: 10, num_players: 2, species_names: ['Human', 'Human'] },
+      payload: {
+        currentPlayer: 1,
+        num_stars: 10,
+        num_players: 2,
+        species_names: ['Human', 'Human'],
+      },
     });
     expect(res.statusCode).toBe(200);
     expect(generateGalaxy).toHaveBeenCalledWith(10, 2, ['Human', 'Human'], undefined, 'average', 5);

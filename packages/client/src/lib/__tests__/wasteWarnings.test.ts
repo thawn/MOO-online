@@ -14,7 +14,7 @@ function makePlanet(
   id: number,
   starId: number,
   ownerId: number | null = 1,
-  extra: Partial<PlanetWithStats> = {},
+  extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
   return {
     id,
@@ -95,13 +95,30 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
   };
 }
 
-function makeResearchState(visibleTechs: any[] = [], researchedTechIds: number[] = []): ApiResearchState {
+function makeResearchState(
+  visibleTechs: any[] = [],
+  researchedTechIds: number[] = []
+): ApiResearchState {
   return {
     points: 0,
     researchPerTurn: 0,
-    allocation: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, focus: 'research', lockedCategories: '' },
+    allocation: {
+      industry: 0,
+      research: 0,
+      defense: 0,
+      planetology: 0,
+      propulsion: 0,
+      focus: 'research',
+      lockedCategories: '',
+    },
     progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-    currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+    currentTechs: {
+      industry: null,
+      research: null,
+      defense: null,
+      planetology: null,
+      propulsion: null,
+    },
     researchedTechIds,
     visibleTechs,
     completedTechs: [],
@@ -109,7 +126,13 @@ function makeResearchState(visibleTechs: any[] = [], researchedTechIds: number[]
 }
 
 function fullSliders(): Record<SliderKey, number> {
-  return { shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0, researchResources: 0 };
+  return {
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 100,
+    ecoResources: 0,
+    researchResources: 0,
+  };
 }
 
 vi.mock('@mooo/shared', async (importOriginal) => {
@@ -118,7 +141,13 @@ vi.mock('@mooo/shared', async (importOriginal) => {
     ...actual,
     detectResourceWaste: (_params: any): WasteWarning[] => [],
     computeTechBonuses: (_studiedTechs: any[]): any => ({}),
-    applySliderChange: (sliders: Record<SliderKey, number>, key: SliderKey, value: number, _focus: SliderKey, _locked: Set<string>): Record<SliderKey, number> => {
+    applySliderChange: (
+      sliders: Record<SliderKey, number>,
+      key: SliderKey,
+      value: number,
+      _focus: SliderKey,
+      _locked: Set<string>
+    ): Record<SliderKey, number> => {
       return { ...sliders, [key]: value };
     },
     ensureSliderSum: (_fixed: Record<SliderKey, number>): void => {},
@@ -232,10 +261,13 @@ describe('computeEcoFix', () => {
       wastedAmount: 5,
       suggestedFixValue: 25,
     };
-    const planet = makePlanet(
-      1, 10, 1,
-      { ecoResources: 0, industryResources: 100, shipResources: 50, defenseResources: 30, researchResources: 20 },
-    );
+    const planet = makePlanet(1, 10, 1, {
+      ecoResources: 0,
+      industryResources: 100,
+      shipResources: 50,
+      defenseResources: 30,
+      researchResources: 20,
+    });
     const currentSliders: Record<SliderKey, number> = {
       shipResources: 50,
       defenseResources: 30,
@@ -321,8 +353,22 @@ describe('computeShipWasteMap', () => {
 
   it('deduplicates same star', () => {
     const warnings: WasteWarning[] = [
-      { type: 'ship-no-queue', planetId: 1, starId: 10, sliderKey: 'shipResources', message: '', wastedAmount: 1 },
-      { type: 'ship-excess', planetId: 2, starId: 10, sliderKey: 'shipResources', message: '', wastedAmount: 1 },
+      {
+        type: 'ship-no-queue',
+        planetId: 1,
+        starId: 10,
+        sliderKey: 'shipResources',
+        message: '',
+        wastedAmount: 1,
+      },
+      {
+        type: 'ship-excess',
+        planetId: 2,
+        starId: 10,
+        sliderKey: 'shipResources',
+        message: '',
+        wastedAmount: 1,
+      },
     ];
     const result = computeShipWasteMap(warnings);
     expect(result.get(10)).toBe(true);

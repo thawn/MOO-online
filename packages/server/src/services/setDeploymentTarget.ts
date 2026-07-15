@@ -6,7 +6,7 @@ import type { ServiceResult } from './types.js';
 export async function setDeploymentTarget(
   playerId: number,
   starId: number,
-  targetStarId?: number | null,
+  targetStarId?: number | null
 ): Promise<ServiceResult> {
   const planetsAtStar = await PlanetsRepo.getByStarId(starId);
   const playerPlanet = planetsAtStar.find((p) => p.owner_id === playerId);
@@ -22,7 +22,7 @@ export async function setDeploymentTarget(
   const affected = await StarsRepo.updateColumn(
     starId,
     'deployment_target_star_id',
-    targetStarId ?? null,
+    targetStarId ?? null
   );
   if (affected === 0) return fail(500, 'Failed to update deployment target');
 
@@ -32,17 +32,16 @@ export async function setDeploymentTarget(
 export async function changeAllDeploymentTargets(
   playerId: number,
   fromStarId: number,
-  targetStarId: number,
+  targetStarId: number
 ): Promise<ServiceResult> {
-  if (targetStarId === fromStarId) return fail(400, 'Target star must be different from origin star');
+  if (targetStarId === fromStarId)
+    return fail(400, 'Target star must be different from origin star');
 
   const stars = await StarsRepo.getAll();
   const targetStar = stars.find((s) => s.id === targetStarId);
   if (!targetStar) return fail(404, `Target star ${targetStarId} not found`);
 
-  const candidates = stars.filter(
-    (s) => s.deployment_target_star_id === fromStarId,
-  );
+  const candidates = stars.filter((s) => s.deployment_target_star_id === fromStarId);
 
   if (candidates.length === 0) return fail(404, 'No stars deploy to this star');
 
@@ -56,7 +55,7 @@ export async function changeAllDeploymentTargets(
     const affected = await StarsRepo.updateColumn(
       star.id,
       'deployment_target_star_id',
-      targetStarId,
+      targetStarId
     );
     if (affected > 0) updated++;
   }
