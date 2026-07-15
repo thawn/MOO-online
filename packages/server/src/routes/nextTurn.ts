@@ -44,6 +44,7 @@ import {
   SHIP_UPKEEP_CONFIG,
 } from '@mooo/shared';
 import type { TechCategory, CompletedTechInfo, Star as StarType } from '@mooo/shared';
+import { combatStandingPenalty, jointAttackBonus, passiveDecay } from '@mooo/shared';
 import { buildGameStateResponse } from './gameStateHelper.js';
 import { resolveSpaceCombat } from '../services/spaceCombat.js';
 import { resolveInvasion, resolveOrphanCleanup } from '../services/invasion.js';
@@ -55,7 +56,7 @@ import { computeWarState } from '@mooo/ai';
  * i.e., their count in `completed` exceeds their count in `completedQueueItems`. */
 function computeInlineCompletedDesigns(
   completed: Array<{ design: import('@mooo/shared').ShipDesign; position: number }>,
-  completedQueueItems: ShipBuildQueueItem[],
+  completedQueueItems: ShipBuildQueueItem[]
 ): import('@mooo/shared').ShipDesign[] {
   const queueDesignCount = new Map<number, number>();
   for (const item of completedQueueItems) {
@@ -86,8 +87,13 @@ async function createCompletedShip(
   hullConfigs: import('@mooo/shared').ShipHullSize[],
   techBonuses: Record<string, number>,
   effectiveColonyMult: number,
-  planetContributions: Array<{ id: number; population: number; troops: number; contribution: number }>,
-  onTroopsDeducted: (amount: number) => void,
+  planetContributions: Array<{
+    id: number;
+    population: number;
+    troops: number;
+    contribution: number;
+  }>,
+  onTroopsDeducted: (amount: number) => void
 ): Promise<void> {
   const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
   await ShipsRepo.insert({
@@ -111,7 +117,10 @@ async function createCompletedShip(
   if (popToDeduct > 0) {
     let remPop = popToDeduct;
     while (remPop > 0 && planetContributions.some((p) => p.population > 0)) {
-      const activeTotal = planetContributions.reduce((s, p) => s + (p.population > 0 ? p.contribution : 0), 0);
+      const activeTotal = planetContributions.reduce(
+        (s, p) => s + (p.population > 0 ? p.contribution : 0),
+        0
+      );
       if (activeTotal <= 0) break;
       let didDeduct = false;
       for (const pc of planetContributions) {
@@ -170,7 +179,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
     const planetEnvironments = await GameConfigRepo.getPlanetEnvironments();
     const popFactorMap: Record<string, number> = Object.fromEntries(
-      planetEnvironments.map((e) => [e.environment, e.population_factor]),
+      planetEnvironments.map((e) => [e.environment, e.population_factor])
     );
     const allTechs = await TechRepo.getAll();
 
@@ -183,7 +192,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         playerTechIds.set(p.id, techIds);
         const researched = allTechs.filter((t) => techIds.includes(t.id));
         playerTechBonuses.set(p.id, computeTechBonuses(researched));
-      }),
+      })
     );
 
     const [hullConfigs, componentConfigs, starTypes] = await Promise.all([
@@ -205,8 +214,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const prevBattlesByOwnerId = new Map<number, BattleReport[]>();
     for (const aiPlayer of aiPlayers) {
       const rows = await BattleResultsRepo.getForPlayer(aiPlayer.id);
-      prevBattlesByOwnerId.set(aiPlayer.id,
-        rows.map(r => JSON.parse(r.json_blob) as BattleReport),
+      prevBattlesByOwnerId.set(
+        aiPlayer.id,
+        rows.map((r) => JSON.parse(r.json_blob) as BattleReport)
       );
     }
 
@@ -251,17 +261,20 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
       const opponents = await PlayersRepo.getOpponents(aiPlayer.id);
 
-      const [aiDesigns, aiResearchIds, aiHullSizes, aiComponents, aiCurrentLevels, aiProgress] = await Promise.all([
-        ShipDesignsRepo.getForPlayer(aiPlayer.id),
-        PlayerTechsRepo.getPlayerTechs(aiPlayer.id),
-        GameConfigRepo.getHullSizes(),
-        GameConfigRepo.getShipComponents(),
-        PlayerResearchAllocationRepo.getCurrentTechLevels(aiPlayer.id),
-        PlayerResearchAllocationRepo.getPlayerProgress(aiPlayer.id),
-      ]);
+      const [aiDesigns, aiResearchIds, aiHullSizes, aiComponents, aiCurrentLevels, aiProgress] =
+        await Promise.all([
+          ShipDesignsRepo.getForPlayer(aiPlayer.id),
+          PlayerTechsRepo.getPlayerTechs(aiPlayer.id),
+          GameConfigRepo.getHullSizes(),
+          GameConfigRepo.getShipComponents(),
+          PlayerResearchAllocationRepo.getCurrentTechLevels(aiPlayer.id),
+          PlayerResearchAllocationRepo.getPlayerProgress(aiPlayer.id),
+        ]);
       const aiAllocation = await PlayerResearchAllocationRepo.getPlayerAllocation(aiPlayer.id);
       const aiPlayerTechs = playerTechIds.get(aiPlayer.id) ?? aiResearchIds;
-      const aiTechBonuses = playerTechBonuses.get(aiPlayer.id) ?? computeTechBonuses(allTechs.filter((t) => aiPlayerTechs.includes(t.id)));
+      const aiTechBonuses =
+        playerTechBonuses.get(aiPlayer.id) ??
+        computeTechBonuses(allTechs.filter((t) => aiPlayerTechs.includes(t.id)));
       let aiResearchPerTurn = 0;
       for (const p of aiPlanets) {
         const _stats = calculatePlanetStats(p, aiPlayer, planetSpecials, aiTechBonuses);
@@ -281,7 +294,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const visibleTechList = allTechs.filter((t) => visibleIds.has(t.id));
 
       // Build category techs grouped by level
-      const aiCategoryTechs: Record<string, Array<{ level: number; cost: number; techs: typeof allTechs }>> = {};
+      const aiCategoryTechs: Record<
+        string,
+        Array<{ level: number; cost: number; techs: typeof allTechs }>
+      > = {};
       for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
         const catTechs = visibleTechList.filter((t) => t.category === cat);
         const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
@@ -315,10 +331,12 @@ export async function nextTurnRoute(app: FastifyInstance) {
       })();
 
       const aiWarState = computeWarState(
-        aiBattleResults.filter((b) => !('battleType' in b) || b.battleType !== 'ground') as BattleResult[],
+        aiBattleResults.filter(
+          (b) => !('battleType' in b) || b.battleType !== 'ground'
+        ) as BattleResult[],
         aiPlayer.war_threshold_pp,
         aiPlayer.aggression_factor,
-        lastTurnPlanetsLost,
+        lastTurnPlanetsLost
       );
 
       const aiGameState: AiGameState = {
@@ -333,14 +351,19 @@ export async function nextTurnRoute(app: FastifyInstance) {
           design: aiDesigns.find((d) => d.id === s.design_id),
         })),
         ...(() => {
-          const designsById = new Map(allShips.map((s) => [s.id, aiDesigns.find((d) => d.id === s.design_id)]));
+          const designsById = new Map(
+            allShips.map((s) => [s.id, aiDesigns.find((d) => d.id === s.design_id)])
+          );
           const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
           const enrichedAll = allShips.map((s) => ({
             ...s,
             design: designsById.get(s.id),
-            star_id: s.location_type === 'planet'
-              ? (allPlanetsById.get(s.location_id)?.star_id ?? null)
-              : (s.location_type === 'star' ? s.location_id : null),
+            star_id:
+              s.location_type === 'planet'
+                ? (allPlanetsById.get(s.location_id)?.star_id ?? null)
+                : s.location_type === 'star'
+                  ? s.location_id
+                  : null,
           }));
           const vis = computeVisibleShips(
             aiPlayer.id,
@@ -349,7 +372,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
             allPlanets,
             stars,
             aiPlayer.detection_range,
-            aiPlayer.ship_detection_range,
+            aiPlayer.ship_detection_range
           );
           return {
             detectedEnemyShips: vis.detected,
@@ -402,90 +425,103 @@ export async function nextTurnRoute(app: FastifyInstance) {
         terraformCount: 0,
       };
       const { planets: updatedPlanets, production } = applyTurnForPlayer(
-        planets, player, planetSpecials, techBonuses, terraformingParams, starsById,
-        { skipTroopCap: true },
+        planets,
+        player,
+        planetSpecials,
+        techBonuses,
+        terraformingParams,
+        starsById,
+        { skipTroopCap: true }
       );
       await PlanetsRepo.updateMany(updatedPlanets);
 
-// Persist research points & process tech level completion (non-deterministic)
-        if (production.research > 0) {
-          const researchBonus = techBonuses['research'] ?? 1;
-          const effectiveResearch = production.research * researchBonus;
+      // Persist research points & process tech level completion (non-deterministic)
+      if (production.research > 0) {
+        const researchBonus = techBonuses['research'] ?? 1;
+        const effectiveResearch = production.research * researchBonus;
 
-          await pool.execute(
-            'UPDATE players SET research_points = research_points + ? WHERE id = ?',
-            [effectiveResearch, player.id],
+        await pool.execute(
+          'UPDATE players SET research_points = research_points + ? WHERE id = ?',
+          [effectiveResearch, player.id]
+        );
+
+        await PlayerResearchAllocationRepo.ensureExists(player.id);
+        const currentLevels = await PlayerResearchAllocationRepo.getCurrentTechLevels(player.id);
+        const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
+        const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
+        const completedTechs: CompletedTechInfo[] = [];
+        const cats = TECH_CATEGORIES as TechCategory[];
+
+        for (const cat of cats) {
+          const targetLevel = currentLevels[cat];
+          if (!targetLevel) continue;
+
+          const levelTechs = await TechRepo.getByCategoryAndLevel(cat, targetLevel);
+          if (levelTechs.length === 0) continue;
+
+          const levelCost = Math.min(...levelTechs.map((t) => t.cost));
+          const catPct = allocation[cat];
+          const sigmaFraction = player.research_chance ?? 0.1;
+          const result = processCategoryLevelCompletion(
+            levelTechs,
+            targetLevel,
+            levelCost,
+            progress[cat],
+            effectiveResearch,
+            catPct,
+            sigmaFraction
           );
 
-          await PlayerResearchAllocationRepo.ensureExists(player.id);
-          const currentLevels = await PlayerResearchAllocationRepo.getCurrentTechLevels(player.id);
-          const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
-          const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
-          const completedTechs: CompletedTechInfo[] = [];
-          const cats = TECH_CATEGORIES as TechCategory[];
+          if (result.completed) {
+            completedTechs.push({
+              names: result.completedTechNames,
+              level: targetLevel,
+              category: cat,
+              lucky: result.completionChance < 0.05,
+            });
 
-          for (const cat of cats) {
-            const targetLevel = currentLevels[cat];
-            if (!targetLevel) continue;
-
-            const levelTechs = await TechRepo.getByCategoryAndLevel(cat, targetLevel);
-            if (levelTechs.length === 0) continue;
-
-            const levelCost = Math.min(...levelTechs.map((t) => t.cost));
-            const catPct = allocation[cat];
-            const sigmaFraction = player.research_chance ?? 0.1;
-            const result = processCategoryLevelCompletion(levelTechs, targetLevel, levelCost, progress[cat], effectiveResearch, catPct, sigmaFraction);
-
-            if (result.completed) {
-              completedTechs.push({
-                names: result.completedTechNames,
-                level: targetLevel,
-                category: cat,
-                lucky: result.completionChance < 0.05,
-              });
-
-              if (result.setUpdates) {
-                for (const [col, val] of Object.entries(result.setUpdates)) {
-                  await pool.execute(
-                    `UPDATE players SET ${col} = ? WHERE id = ?`,
-                    [val as string, player.id],
-                  );
-                }
-              }
-
-              for (const append of result.appendUpdates) {
-                await pool.execute(
-                  `UPDATE players SET ${append.column} = JSON_ARRAY_APPEND(${append.column}, '$', ?) WHERE id = ?`,
-                  [append.value, player.id],
-                );
-              }
-
-              await PlayerTechsRepo.addTechsForLevel(player.id, levelTechs);
-
-              const cfg = CATEGORY_CONFIG[cat];
-              await pool.execute(
-                `UPDATE player_research_allocation SET ${cfg.currentKey} = 0 WHERE player_id = ?`,
-                [player.id],
-              );
-
-              // Auto-select next level if available
-              const maxAvailable = await TechRepo.getMaxLevelsByCategory();
-              const catMax = maxAvailable[cat] ?? 0;
-              if (targetLevel < catMax) {
-                await pool.execute(
-                  `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
-                  [targetLevel + 1, player.id],
-                );
+            if (result.setUpdates) {
+              for (const [col, val] of Object.entries(result.setUpdates)) {
+                await pool.execute(`UPDATE players SET ${col} = ? WHERE id = ?`, [
+                  val as string,
+                  player.id,
+                ]);
               }
             }
 
-            await PlayerResearchAllocationRepo.updateProgress(player.id, cat, result.progress);
+            for (const append of result.appendUpdates) {
+              await pool.execute(
+                `UPDATE players SET ${append.column} = JSON_ARRAY_APPEND(${append.column}, '$', ?) WHERE id = ?`,
+                [append.value, player.id]
+              );
+            }
+
+            await PlayerTechsRepo.addTechsForLevel(player.id, levelTechs);
+
+            const cfg = CATEGORY_CONFIG[cat];
+            await pool.execute(
+              `UPDATE player_research_allocation SET ${cfg.currentKey} = 0 WHERE player_id = ?`,
+              [player.id]
+            );
+
+            // Auto-select next level if available
+            const maxAvailable = await TechRepo.getMaxLevelsByCategory();
+            const catMax = maxAvailable[cat] ?? 0;
+            if (targetLevel < catMax) {
+              await pool.execute(
+                `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
+                [targetLevel + 1, player.id]
+              );
+            }
           }
 
-          if (player.id === currentPlayer) {
-            playerCompletedTechs = completedTechs;
-          }
+          await PlayerResearchAllocationRepo.updateProgress(player.id, cat, result.progress);
         }
+
+        if (player.id === currentPlayer) {
+          playerCompletedTechs = completedTechs;
+        }
+      }
     }
 
     // ── 1b. Credits: generation, upkeep, auto-generators ──────────────────────
@@ -504,7 +540,10 @@ export async function nextTurnRoute(app: FastifyInstance) {
       // Generate credits from GDP
       const planets = await PlanetsRepo.getByOwner(player.id);
       const creditIncome = computeTotalCreditGeneration(
-        planets, player, planetSpecials, techBonusesCr,
+        planets,
+        player,
+        planetSpecials,
+        techBonusesCr
       );
 
       // Compute total upkeep for this player's ships
@@ -512,23 +551,31 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const ownedPlanetIds = new Set(planets.map((p) => p.id));
       const ownedStarIds = new Set(planets.map((p) => p.star_id));
       const opponentStarIds = new Set<number>(
-        allPlanetsForUpkeep.filter((p) => p.owner_id !== null && p.owner_id !== player.id).map((p) => p.star_id),
+        allPlanetsForUpkeep
+          .filter((p) => p.owner_id !== null && p.owner_id !== player.id)
+          .map((p) => p.star_id)
       );
       const shipsWithDesign = playerShips.map((s) => ({
         ...s,
         design: allDesignsById.get(s.design_id),
       }));
       const upkeepCost = computeTotalUpkeep(
-        shipsWithDesign as Array<import('@mooo/shared').Ship & { design?: import('@mooo/shared').ShipDesign }>,
-        ownedPlanetIds, ownedStarIds, opponentStarIds, hullConfigs, componentConfigs,
+        shipsWithDesign as Array<
+          import('@mooo/shared').Ship & { design?: import('@mooo/shared').ShipDesign }
+        >,
+        ownedPlanetIds,
+        ownedStarIds,
+        opponentStarIds,
+        hullConfigs,
+        componentConfigs
       );
 
       // Apply credits: add income, subtract upkeep
       const netCredits = creditIncome - upkeepCost;
-      await pool.execute(
-        'UPDATE players SET credits = credits + ? WHERE id = ?',
-        [netCredits, player.id],
-      );
+      await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
+        netCredits,
+        player.id,
+      ]);
 
       // If balance would go negative after net income, consume PP via emergency funding
       const postNetBalance = player.credits + netCredits;
@@ -541,14 +588,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
         }
 
         const shortfall = -postNetBalance;
-        const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonusesCr, planetSpecials);
-        const { creditsGenerated, starPpConsumed } = computeEmergencyFunding(shortfall, starOutputs);
+        const starOutputs = computeStarShipOutputs(
+          planetsByStar,
+          player,
+          techBonusesCr,
+          planetSpecials
+        );
+        const { creditsGenerated, starPpConsumed } = computeEmergencyFunding(
+          shortfall,
+          starOutputs
+        );
 
         if (creditsGenerated > 0) {
-          await pool.execute(
-            'UPDATE players SET credits = credits + ? WHERE id = ?',
-            [creditsGenerated, player.id],
-          );
+          await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
+            creditsGenerated,
+            player.id,
+          ]);
         }
 
         // Store per-star PP consumption so the ship production loop can deduct it.
@@ -570,246 +625,305 @@ export async function nextTurnRoute(app: FastifyInstance) {
         planetsByStar.set(planet.star_id, group);
       }
 
-         for (const [starId, starPlanets] of planetsByStar) {
-          // Compute per-planet ship resource contribution (GDP * shipResources / 100)
-          const planetContributions: Array<{ id: number; population: number; troops: number; contribution: number }> = [];
-          let totalShipOutput = 0;
-          for (const planet of starPlanets) {
-            const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
-            const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
-            totalShipOutput += contribution;
-            planetContributions.push({
-              id: planet.id,
-              population: planet.population ?? 0,
-              troops: planet.troops ?? 0,
-              contribution,
-            });
+      for (const [starId, starPlanets] of planetsByStar) {
+        // Compute per-planet ship resource contribution (GDP * shipResources / 100)
+        const planetContributions: Array<{
+          id: number;
+          population: number;
+          troops: number;
+          contribution: number;
+        }> = [];
+        let totalShipOutput = 0;
+        for (const planet of starPlanets) {
+          const stats = calculatePlanetStats(planet, player, planetSpecials, techBonusesProd);
+          const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
+          totalShipOutput += contribution;
+          planetContributions.push({
+            id: planet.id,
+            population: planet.population ?? 0,
+            troops: planet.troops ?? 0,
+            contribution,
+          });
+        }
+
+        // ── 2. Convert credits_allocated to PP — ALWAYS run, regardless of ship PP ──
+        const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
+        const shipQueueItems = queue.filter((item) => !item.is_trade_goods && !item.is_repeat);
+        for (const item of shipQueueItems) {
+          if (item.credits_allocated > 0) {
+            const ppFromCredits = item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+            await ShipBuildQueueRepo.updateInvested(
+              item.id,
+              item.production_points_invested + ppFromCredits
+            );
+            await ShipBuildQueueRepo.updateCreditsAllocated(item.id, 0);
           }
+        }
 
-          // ── 2. Convert credits_allocated to PP — ALWAYS run, regardless of ship PP ──
-          const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
-          const shipQueueItems = queue.filter((item) => !item.is_trade_goods && !item.is_repeat);
-          for (const item of shipQueueItems) {
-            if (item.credits_allocated > 0) {
-              const ppFromCredits = item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-              await ShipBuildQueueRepo.updateInvested(item.id, item.production_points_invested + ppFromCredits);
-              await ShipBuildQueueRepo.updateCreditsAllocated(item.id, 0);
-            }
-          }
+        if (totalShipOutput <= 0 && shipQueueItems.length === 0) continue;
 
-          if (totalShipOutput <= 0 && shipQueueItems.length === 0) continue;
-
-          // Deduct PP that was consumed via emergency funding to cover credit shortfall
-          const autoPpConsumed = playerPpConsumedForCredits.get(player.id)?.get(starId) ?? 0;
-          let remainingPoints = Math.max(0, totalShipOutput - autoPpConsumed);
-          if (totalShipOutput > 0) {
-            const ownedPlanetIds = new Set(starPlanets.map((p) => p.id));
-            const playerShips = await ShipsRepo.getByOwner(player.id);
-            const damagedShips = playerShips
-              .filter((s) =>
-                s.hp < s.max_hp && s.design_id &&
+        // Deduct PP that was consumed via emergency funding to cover credit shortfall
+        const autoPpConsumed = playerPpConsumedForCredits.get(player.id)?.get(starId) ?? 0;
+        let remainingPoints = Math.max(0, totalShipOutput - autoPpConsumed);
+        if (totalShipOutput > 0) {
+          const ownedPlanetIds = new Set(starPlanets.map((p) => p.id));
+          const playerShips = await ShipsRepo.getByOwner(player.id);
+          const damagedShips = playerShips
+            .filter(
+              (s) =>
+                s.hp < s.max_hp &&
+                s.design_id &&
                 s.location_type !== 'transit' &&
                 ((s.location_type === 'star' && s.location_id === starId) ||
-                 (s.location_type === 'planet' && ownedPlanetIds.has(s.location_id)))
-              )
-              .map((s) => ({
-                ...s,
-                design: allDesignsById.get(s.design_id) ?? undefined,
-              }))
-              .filter((s) => s.design);
+                  (s.location_type === 'planet' && ownedPlanetIds.has(s.location_id)))
+            )
+            .map((s) => ({
+              ...s,
+              design: allDesignsById.get(s.design_id) ?? undefined,
+            }))
+            .filter((s) => s.design);
 
-            if (damagedShips.length > 0) {
-              const repairResult = applyShipRepairs(damagedShips, remainingPoints, hullConfigs, componentConfigs);
-              for (const repaired of repairResult.repaired) {
-                await ShipsRepo.updateColumn(repaired.id, 'hp', repaired.hp);
-              }
-              remainingPoints = totalShipOutput - repairResult.pointsUsed;
+          if (damagedShips.length > 0) {
+            const repairResult = applyShipRepairs(
+              damagedShips,
+              remainingPoints,
+              hullConfigs,
+              componentConfigs
+            );
+            for (const repaired of repairResult.repaired) {
+              await ShipsRepo.updateColumn(repaired.id, 'hp', repaired.hp);
+            }
+            remainingPoints = totalShipOutput - repairResult.pointsUsed;
+          }
+        }
+
+        // ── 2b. Build queue ─────────────────────────────────────────────
+        // Split queue: trade goods vs ship builds
+        const tradeGoodsItems = queue.filter((item) => item.is_trade_goods);
+
+        // Process trade goods: consume available PP at 2 PP = 1 credit rate
+        const tgResult = computeTradeGoodsPP(tradeGoodsItems.length, remainingPoints);
+        if (tgResult.creditsGenerated > 0) {
+          for (let i = 0; i < tradeGoodsItems.length; i++) {
+            const tg = tradeGoodsItems[i];
+            const ppConsumed = tgResult.ppPerItem[i] ?? 0;
+            if (ppConsumed > 0) {
+              await ShipBuildQueueRepo.updateInvested(
+                tg.id,
+                tg.production_points_invested + ppConsumed
+              );
             }
           }
+          remainingPoints -= tgResult.totalPpConsumed;
+          await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
+            tgResult.creditsGenerated,
+            player.id,
+          ]);
+        }
 
-           // ── 2b. Build queue ─────────────────────────────────────────────
-           // Split queue: trade goods vs ship builds
-           const tradeGoodsItems = queue.filter((item) => item.is_trade_goods);
+        // Skip if there were only trade goods in the queue
+        if (shipQueueItems.length === 0) continue;
 
-           // Process trade goods: consume available PP at 2 PP = 1 credit rate
-           const tgResult = computeTradeGoodsPP(tradeGoodsItems.length, remainingPoints);
-           if (tgResult.creditsGenerated > 0) {
-             for (let i = 0; i < tradeGoodsItems.length; i++) {
-               const tg = tradeGoodsItems[i];
-               const ppConsumed = tgResult.ppPerItem[i] ?? 0;
-               if (ppConsumed > 0) {
-                 await ShipBuildQueueRepo.updateInvested(tg.id, tg.production_points_invested + ppConsumed);
-               }
-             }
-             remainingPoints -= tgResult.totalPpConsumed;
-             await pool.execute(
-               'UPDATE players SET credits = credits + ? WHERE id = ?',
-               [tgResult.creditsGenerated, player.id],
-             );
-           }
+        // Re-fetch queue after credits have been applied. Keep repeat items
+        // — advanceBuildQueue needs them to detect spawning. Trade goods
+        // are handled separately above.
+        const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
+        const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods);
 
-           // Skip if there were only trade goods in the queue
-           if (shipQueueItems.length === 0) continue;
+        // Enrich queue items with design + cost (repeat items pass through)
+        const enriched = shipQueueAfterCredits.map((item) => {
+          const design = item.design ?? allDesignsById.get(item.design_id);
+          if (!design) return item;
+          return {
+            ...item,
+            design,
+            total_cost:
+              item.total_cost ??
+              computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
+          };
+        });
 
-           // Re-fetch queue after credits have been applied. Keep repeat items
-           // — advanceBuildQueue needs them to detect spawning. Trade goods
-           // are handled separately above.
-           const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
-           const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods);
+        // Track remaining troops for canComplete callback
+        let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
 
-           // Enrich queue items with design + cost (repeat items pass through)
-           const enriched = shipQueueAfterCredits.map((item) => {
-             const design = item.design ?? allDesignsById.get(item.design_id);
-             if (!design) return item;
-             return {
-               ...item,
-               design,
-               total_cost: item.total_cost ?? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs),
-             };
-           });
+        const result = advanceBuildQueue(
+          enriched,
+          remainingPoints,
+          hullConfigs,
+          componentConfigs,
+          (item) => {
+            const design = item.design!;
+            const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
+            if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
+              return false;
+            }
+            troopsAvailable -= troopsNeeded;
+            return true;
+          }
+        );
 
-// Track remaining troops for canComplete callback
-            let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+        // Separate real items from synthetic spawn items (negative id)
+        const realUpdated = result.updated.filter((u) => u.id > 0);
+        const syntheticSpawns = result.updated.filter((u) => u.id < 0);
 
-            const result = advanceBuildQueue(enriched, remainingPoints, hullConfigs, componentConfigs, (item) => {
-              const design = item.design!;
-              const troopsNeeded = designTroopShipTroopDeduction(design, componentConfigs);
-              if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
-                return false;
-              }
-              troopsAvailable -= troopsNeeded;
-              return true;
+        // Update production_points_invested for real items
+        for (const updated of realUpdated) {
+          await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
+        }
+
+        // Identify completed items: real queue items missing from updated
+        const updatedRealIds = new Set(realUpdated.map((u) => u.id));
+        const completedQueueItems = shipQueueAfterCredits.filter(
+          (item) => !updatedRealIds.has(item.id)
+        );
+
+        // Identify inline repeat completions: designs in result.completed
+        // whose count exceeds their count in completedQueueItems.
+        const inlineCompletedDesigns = computeInlineCompletedDesigns(
+          result.completed,
+          completedQueueItems
+        );
+
+        const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
+        const effectiveColonyMult =
+          (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+
+        const originStar = starsById.get(starId);
+
+        const dispatchTarget = originStar?.deployment_target_star_id ?? null;
+
+        const shouldDispatch = dispatchTarget != null && dispatchTarget !== starId;
+
+        // Create ships for completed queue items
+        // (troop reservation already happened during advanceBuildQueue's canComplete callback)
+        for (const item of completedQueueItems) {
+          await ShipBuildQueueRepo.deleteById(item.id);
+          const design = item.design ?? allDesignsById.get(item.design_id);
+          if (design) {
+            const isDispatched = shouldDispatch && designHasFTL(design);
+
+            if (isDispatched) {
+              await ShipsRepo.insert({
+                name: design.name,
+                owner_id: player.id,
+                design_id: design.id,
+                location_type: 'transit',
+                location_id: starId,
+                dest_star_id: dispatchTarget,
+                transit_progress: 0,
+                origin_x: null,
+                origin_y: null,
+                hp: computeShipHP(
+                  design.hull_size,
+                  design.components,
+                  hullConfigs,
+                  componentConfigs
+                ),
+                max_hp: computeShipHP(
+                  design.hull_size,
+                  design.components,
+                  hullConfigs,
+                  componentConfigs
+                ),
+                is_retreating: false,
+                is_blockading: false,
+                fleet_id: null,
+              });
+            } else {
+              await createCompletedShip(
+                design,
+                player,
+                starForShip,
+                componentConfigs,
+                hullConfigs,
+                techBonusesProd,
+                effectiveColonyMult,
+                planetContributions,
+                () => {}
+              );
+            }
+          }
+        }
+
+        // Create ships for inline repeat completions
+        for (const design of inlineCompletedDesigns) {
+          if (shouldDispatch && designHasFTL(design)) {
+            await ShipsRepo.insert({
+              name: design.name,
+              owner_id: player.id,
+              design_id: design.id,
+              location_type: 'transit',
+              location_id: starId,
+              dest_star_id: dispatchTarget,
+              transit_progress: 0,
+              origin_x: null,
+              origin_y: null,
+              hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
+              max_hp: computeShipHP(
+                design.hull_size,
+                design.components,
+                hullConfigs,
+                componentConfigs
+              ),
+              is_retreating: false,
+              is_blockading: false,
+              fleet_id: null,
             });
-
-           // Separate real items from synthetic spawn items (negative id)
-           const realUpdated = result.updated.filter((u) => u.id > 0);
-           const syntheticSpawns = result.updated.filter((u) => u.id < 0);
-
-           // Update production_points_invested for real items
-           for (const updated of realUpdated) {
-             await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
-           }
-
-// Identify completed items: real queue items missing from updated
-            const updatedRealIds = new Set(realUpdated.map((u) => u.id));
-              const completedQueueItems = shipQueueAfterCredits.filter((item) => !updatedRealIds.has(item.id));
-
-            // Identify inline repeat completions: designs in result.completed
-            // whose count exceeds their count in completedQueueItems.
-            const inlineCompletedDesigns = computeInlineCompletedDesigns(
-              result.completed, completedQueueItems,
+          } else {
+            await createCompletedShip(
+              design,
+              player,
+              starForShip,
+              componentConfigs,
+              hullConfigs,
+              techBonusesProd,
+              effectiveColonyMult,
+              planetContributions,
+              () => {}
             );
+          }
+        }
 
-            const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
-             const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
-
-             const originStar = starsById.get(starId);
-
-             const dispatchTarget = originStar?.deployment_target_star_id ?? null;
-
-             const shouldDispatch = dispatchTarget != null && dispatchTarget !== starId;
-
-            // Create ships for completed queue items
-             // (troop reservation already happened during advanceBuildQueue's canComplete callback)
-             for (const item of completedQueueItems) {
-               await ShipBuildQueueRepo.deleteById(item.id);
-               const design = item.design ?? allDesignsById.get(item.design_id);
-               if (design) {
-                 const isDispatched = shouldDispatch && designHasFTL(design);
-
-                 if (isDispatched) {
-                  await ShipsRepo.insert({
-                    name: design.name,
-                    owner_id: player.id,
-                    design_id: design.id,
-                    location_type: 'transit',
-                    location_id: starId,
-                    dest_star_id: dispatchTarget,
-                    transit_progress: 0,
-                    origin_x: null,
-                    origin_y: null,
-                    hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
-                    max_hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
-                    is_retreating: false,
-                    is_blockading: false,
-                    fleet_id: null,
-                  });
-                } else {
-                  await createCompletedShip(design, player, starForShip, componentConfigs,
-                    hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
-                }
-              }
+        // Persist synthetic spawns, then update positions to account for new DB rows
+        if (syntheticSpawns.length > 0) {
+          const dbIds: number[] = [];
+          for (const spawn of syntheticSpawns) {
+            const inserted = await ShipBuildQueueRepo.enqueueRepeatSpawn(
+              spawn.planet_id,
+              spawn.design_id,
+              spawn.position,
+              spawn.production_points_invested
+            );
+            dbIds.push(inserted.id);
+          }
+          // Recompute final positions: realUpdated[0..n] + syntheticSpawns
+          // (both are already in contiguous order from advanceBuildQueue).
+          // We need to rebuild the full ordered array.
+          const fullOrderedIds: number[] = [];
+          const allWithPositions = result.updated.map((u) => u);
+          let dbIdx = 0;
+          for (const item of allWithPositions) {
+            if (item.id < 0) {
+              fullOrderedIds.push(dbIds[dbIdx++]);
+            } else {
+              fullOrderedIds.push(item.id);
             }
+          }
+          await ShipBuildQueueRepo.setPositions(fullOrderedIds);
+        }
+      }
 
-            // Create ships for inline repeat completions
-            for (const design of inlineCompletedDesigns) {
-              if (shouldDispatch && designHasFTL(design)) {
-                await ShipsRepo.insert({
-                  name: design.name,
-                  owner_id: player.id,
-                  design_id: design.id,
-                  location_type: 'transit',
-                  location_id: starId,
-                  dest_star_id: dispatchTarget,
-                  transit_progress: 0,
-                  origin_x: null,
-                  origin_y: null,
-                  hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
-                  max_hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
-                  is_retreating: false,
-                  is_blockading: false,
-                  fleet_id: null,
-                });
-              } else {
-                await createCompletedShip(design, player, starForShip, componentConfigs,
-                  hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
-              }
-            }
-
-            
-
-
-
-           // Persist synthetic spawns, then update positions to account for new DB rows
-           if (syntheticSpawns.length > 0) {
-             const dbIds: number[] = [];
-             for (const spawn of syntheticSpawns) {
-               const inserted = await ShipBuildQueueRepo.enqueueRepeatSpawn(
-                 spawn.planet_id, spawn.design_id, spawn.position, spawn.production_points_invested,
-               );
-               dbIds.push(inserted.id);
-             }
-             // Recompute final positions: realUpdated[0..n] + syntheticSpawns
-             // (both are already in contiguous order from advanceBuildQueue).
-             // We need to rebuild the full ordered array.
-             const fullOrderedIds: number[] = [];
-             const allWithPositions = result.updated.map((u) => u);
-             let dbIdx = 0;
-             for (const item of allWithPositions) {
-               if (item.id < 0) {
-                 fullOrderedIds.push(dbIds[dbIdx++]);
-               } else {
-                 fullOrderedIds.push(item.id);
-               }
-             }
-             await ShipBuildQueueRepo.setPositions(fullOrderedIds);
-}
-         }
-
-       // ── 2c. Cap troops after ship production ───────────────────────────────
-       // Troops were left uncapped by applyTurnForPlayer so ship production
-       // could consume excess. Now apply the cap to discard remaining surplus.
-       // Re-read from DB because advanceBuildQueue deduces troops during completion.
-       const postProductionPlanets = await PlanetsRepo.getByOwner(player.id);
-       const cappedPlanets = postProductionPlanets.map((p) => ({
-         ...p,
-         troops: Math.min(
-           calculateTroopCap(p, player),
-           (p.troops ?? 0),
-         ),
-       }));
-       await PlanetsRepo.updateMany(cappedPlanets);
-     }
+      // ── 2c. Cap troops after ship production ───────────────────────────────
+      // Troops were left uncapped by applyTurnForPlayer so ship production
+      // could consume excess. Now apply the cap to discard remaining surplus.
+      // Re-read from DB because advanceBuildQueue deduces troops during completion.
+      const postProductionPlanets = await PlanetsRepo.getByOwner(player.id);
+      const cappedPlanets = postProductionPlanets.map((p) => ({
+        ...p,
+        troops: Math.min(calculateTroopCap(p, player), p.troops ?? 0),
+      }));
+      await PlanetsRepo.updateMany(cappedPlanets);
+    }
 
     // ── 3. Ship movement: advance FTL transit ────────────────────────────────
     const playersById = new Map(players.map((p) => [p.id, p]));
@@ -823,7 +937,11 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const owner = playersById.get(ship.owner_id);
       const ftlSpeed = owner?.ftl_speed ?? 0.01;
       const updated = advanceFTLShip(ship, originStar, destStar, ftlSpeed);
-      if (updated.location_id !== ship.location_id || updated.location_type !== ship.location_type || updated.transit_progress !== ship.transit_progress) {
+      if (
+        updated.location_id !== ship.location_id ||
+        updated.location_type !== ship.location_type ||
+        updated.transit_progress !== ship.transit_progress
+      ) {
         await ShipsRepo.update(updated);
       }
     }
@@ -838,27 +956,53 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
     const spaceBattles = await resolveSpaceCombat(
-      shipsAfterMovement, allPlanets, stars, starsById, players, componentConfigs, hullConfigs, allDesignsById, playerTechIds,
+      shipsAfterMovement,
+      allPlanets,
+      stars,
+      starsById,
+      players,
+      componentConfigs,
+      hullConfigs,
+      allDesignsById,
+      playerTechIds
     );
     allBattles.push(...spaceBattles);
 
     // ── 5. Invasion + orphan cleanup ─────────────────────────────────────────
     const groundBattles = await resolveInvasion(
-      allPlanets, players, playersById, stars, starsById, allDesignsById, componentConfigs, playerTechBonuses,
+      allPlanets,
+      players,
+      playersById,
+      stars,
+      starsById,
+      allDesignsById,
+      componentConfigs,
+      playerTechBonuses
     );
     allBattles.push(...groundBattles);
 
     const orphanBattles = await resolveOrphanCleanup(
-      allPlanets, stars, allDesignsById, componentConfigs, players,
+      allPlanets,
+      stars,
+      allDesignsById,
+      componentConfigs,
+      players
     );
     for (const battle of orphanBattles) {
-      const existing = allBattles.find((b) =>
-        !('battleType' in b) && (b as BattleResult).star_id === battle.star_id);
+      const existing = allBattles.find(
+        (b) => !('battleType' in b) && (b as BattleResult).star_id === battle.star_id
+      );
       if (existing) {
         const ext = existing as BattleResult;
-        const mergedSurrendered = [...(ext.surrenderedShips ?? []), ...(battle.surrenderedShips ?? [])];
+        const mergedSurrendered = [
+          ...(ext.surrenderedShips ?? []),
+          ...(battle.surrenderedShips ?? []),
+        ];
         ext.surrenderedShips = mergedSurrendered.length > 0 ? mergedSurrendered : undefined;
-        const mergedDestroyed = [...(ext.destroyedUnarmedShips ?? []), ...(battle.destroyedUnarmedShips ?? [])];
+        const mergedDestroyed = [
+          ...(ext.destroyedUnarmedShips ?? []),
+          ...(battle.destroyedUnarmedShips ?? []),
+        ];
         ext.destroyedUnarmedShips = mergedDestroyed.length > 0 ? mergedDestroyed : undefined;
       } else {
         allBattles.push(battle);
@@ -873,11 +1017,13 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const filteredBattles = allBattles.filter((b) => {
       if ('battleType' in b && b.battleType === 'ground') return true;
       const sb = b as BattleResult;
-      return sb.rounds.length > 0
-        || (sb.surrenderedShips != null && sb.surrenderedShips.length > 0)
-        || (sb.destroyedUnarmedShips != null && sb.destroyedUnarmedShips.length > 0)
-        || sb.attackerSurvivors.length > 0
-        || sb.defenderSurvivors.length > 0;
+      return (
+        sb.rounds.length > 0 ||
+        (sb.surrenderedShips != null && sb.surrenderedShips.length > 0) ||
+        (sb.destroyedUnarmedShips != null && sb.destroyedUnarmedShips.length > 0) ||
+        sb.attackerSurvivors.length > 0 ||
+        sb.defenderSurvivors.length > 0
+      );
     });
 
     const battlesWithRowId: typeof allBattles = [];
@@ -887,10 +1033,22 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const jsonStr = JSON.stringify;
       for (let i = 0; i < filteredBattles.length; i++) {
         const battle = filteredBattles[i];
-        const atkId = await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
-        const defId = await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
-        const rowId = battle.attackerOwnerId === currentPlayer ? atkId :
-                      battle.defenderOwnerId === currentPlayer ? defId : null;
+        const atkId = await BattleResultsRepo.insert(
+          turnNumber,
+          battle.attackerOwnerId,
+          jsonStr(battle)
+        );
+        const defId = await BattleResultsRepo.insert(
+          turnNumber,
+          battle.defenderOwnerId,
+          jsonStr(battle)
+        );
+        const rowId =
+          battle.attackerOwnerId === currentPlayer
+            ? atkId
+            : battle.defenderOwnerId === currentPlayer
+              ? defId
+              : null;
         if (rowId !== null) {
           const enriched = { ...battle, dbRowId: rowId };
           battlesWithRowId.push(enriched);
@@ -918,7 +1076,9 @@ export async function nextTurnRoute(app: FastifyInstance) {
           if (targetStar) {
             const observerPlayer = players.find((p) => p.id === currentPlayer)!;
             const ownedPlanetsForObserver = allPlanets.filter((p) => p.owner_id === currentPlayer);
-            const ownShipsForObserver = shipsAfterMovement.filter((s) => s.owner_id === currentPlayer);
+            const ownShipsForObserver = shipsAfterMovement.filter(
+              (s) => s.owner_id === currentPlayer
+            );
 
             const visibility = canDetectStar(
               currentPlayer,
@@ -928,7 +1088,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
               stars,
               allPlanets,
               observerPlayer.detection_range,
-              observerPlayer.ship_detection_range,
+              observerPlayer.ship_detection_range
             );
 
             if (visibility !== 'none') {
@@ -939,7 +1099,11 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 partialObservation: partial,
               } as typeof battle & { observed: boolean; partialObservation: boolean };
 
-              const obsId = await BattleResultsRepo.insert(turnNumber, currentPlayer, jsonStr(battle));
+              const obsId = await BattleResultsRepo.insert(
+                turnNumber,
+                currentPlayer,
+                jsonStr(battle)
+              );
               const enrichedObserved = {
                 ...observedBattle,
                 dbRowId: obsId,
@@ -966,6 +1130,39 @@ export async function nextTurnRoute(app: FastifyInstance) {
       combatPairsByPlayer.get(defId)!.add(atkId);
     }
 
+    // ── 6a. Apply standing modifiers ─────────────────────────────────────────
+    // Passive decay for all players
+    for (const player of players) {
+      const diploEntries = await DiplomaticStatesRepo.getAllWithStale(player.id);
+      for (const [oppId, entry] of diploEntries) {
+        const decayed = passiveDecay(entry.standing);
+        if (decayed !== entry.standing) {
+          await DiplomaticStatesRepo.modifyStanding(player.id, oppId, decayed - entry.standing);
+        }
+      }
+    }
+
+    // Combat penalties — reduce standing for combat pairs
+    for (const battle of allBattles) {
+      const atkId = battle.attackerOwnerId;
+      const defId = battle.defenderOwnerId;
+      if (atkId === 0 || defId === 0) continue;
+
+      const penalty =
+        'battleType' in battle && battle.battleType === 'ground' ? 8 : combatStandingPenalty(0, 0);
+      await DiplomaticStatesRepo.modifyStanding(atkId, defId, -penalty);
+      await DiplomaticStatesRepo.modifyStanding(defId, atkId, -penalty);
+
+      // Joint attack bonus — third parties at war with defender gain standing with attacker
+      for (const thirdParty of players) {
+        if (thirdParty.id === atkId || thirdParty.id === defId) continue;
+        const thirdStandingWithDef = await DiplomaticStatesRepo.getStanding(thirdParty.id, defId);
+        if (thirdStandingWithDef < -30) {
+          await DiplomaticStatesRepo.modifyStanding(thirdParty.id, atkId, jointAttackBonus());
+        }
+      }
+    }
+
     // Increment stale_turns for all players, then update combat pairs
     const turnNumberAfter = (currentPlayerObj?.turn ?? 1) + 1;
     for (const player of players) {
@@ -988,9 +1185,12 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const shipsWithDesign = shipsAfterMovement.map((ship) => ({
       ...ship,
       design: designsById.get(ship.design_id),
-      star_id: ship.location_type === 'planet'
-        ? (planetsById.get(ship.location_id)?.star_id ?? null)
-        : (ship.location_type === 'star' ? ship.location_id : null),
+      star_id:
+        ship.location_type === 'planet'
+          ? (planetsById.get(ship.location_id)?.star_id ?? null)
+          : ship.location_type === 'star'
+            ? ship.location_id
+            : null,
     }));
     for (const player of players) {
       const ownedPlanets = allPlanets.filter((p) => p.owner_id === player.id);
@@ -1001,7 +1201,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
         allPlanets,
         stars,
         player.detection_range,
-        player.ship_detection_range,
+        player.ship_detection_range
       );
       const detectedOpponentIds = new Set<number>();
       for (const ship of vis.detected) {
@@ -1023,10 +1223,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     const { checkVictory } = await import('../services/checkVictory.js');
     const victory = await checkVictory();
-    const data = await buildGameStateResponse(currentPlayer, playerCompletedTechs, battlesWithRowId, {
-      gameOver: victory.gameOver,
-      winner: victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
-    });
+    const data = await buildGameStateResponse(
+      currentPlayer,
+      playerCompletedTechs,
+      battlesWithRowId,
+      {
+        gameOver: victory.gameOver,
+        winner:
+          victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
+      }
+    );
     return reply.send(data);
   });
 }

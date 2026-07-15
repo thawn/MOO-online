@@ -25,7 +25,7 @@ export function computeShipDps(ship: Ship, componentConfigs: ShipComponent[]): n
 /** Total fleet combat strength aggregated from a list of ships. */
 export function computeFleetStrength(
   ships: Ship[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): FleetStrength {
   let totalAttack = 0;
   let totalHp = 0;
@@ -51,7 +51,7 @@ export interface FleetStrength {
 /** Compute troop capacity of a fleet of transport ships. */
 export function computeFleetCapacity(
   ships: Ship[],
-  _componentConfigs: ShipComponent[],
+  _componentConfigs: ShipComponent[]
 ): FleetCapacity {
   let troopPods = 0;
   let colonyPods = 0;
@@ -103,7 +103,7 @@ export function deterministicSpaceCombat(
   attackers: Ship[],
   defenders: Ship[],
   componentConfigs: ShipComponent[],
-  maxRounds: number = 20,
+  maxRounds: number = 20
 ): SimulatedOutcome {
   let atk = attackers.map((s) => ({ ...s, hp: s.hp }));
   let defn = defenders.map((s) => ({ ...s, hp: s.hp }));
@@ -178,7 +178,7 @@ export function estimateInvasionFeasibility(
   attackerTroopAttack: number,
   defenderTroops: number,
   defenderTroopAttack: number,
-  planetDefense: number,
+  planetDefense: number
 ): InvasionEstimate {
   const result = resolveGroundCombat(
     attackerTroops,
@@ -186,10 +186,11 @@ export function estimateInvasionFeasibility(
     defenderTroops,
     defenderTroopAttack,
     planetDefense,
-    PLANNING_RNG,
+    PLANNING_RNG
   );
 
-  const requiresReinforcements = !result.attackerWon && attackerTroops / Math.max(defenderTroops, 1) < 0.5;
+  const requiresReinforcements =
+    !result.attackerWon && attackerTroops / Math.max(defenderTroops, 1) < 0.5;
 
   return {
     viable: result.attackerWon,
@@ -219,15 +220,16 @@ export function estimateRequiredTroops(
   attackerPlayer: Player,
   defenderPlayer: Player,
   defenderPlanet: { population: number; defense: number },
-  troopFactorMultiplier: number = 1.0,
+  troopFactorMultiplier: number = 1.0
 ): TroopEstimate {
-  const defenderTroops = defenderPlanet.population * defenderPlayer.troop_factor * troopFactorMultiplier;
+  const defenderTroops =
+    defenderPlanet.population * defenderPlayer.troop_factor * troopFactorMultiplier;
   const estimate = estimateInvasionFeasibility(
     attackerTroops,
     attackerPlayer.troop_attack,
     defenderTroops,
     defenderPlayer.troop_attack,
-    defenderPlanet.defense,
+    defenderPlanet.defense
   );
 
   // Estimate troops needed: attacker needs about 3.5x defender effective strength
@@ -235,8 +237,12 @@ export function estimateRequiredTroops(
   const defenseMultiplier = 3;
   const defenseBoostTroops = Math.min(defenderTroops, defenderPlanet.defense);
   const unboostedTroops = defenderTroops - defenseBoostTroops;
-  const effectiveDefenderStrength = (defenseBoostTroops * defenseMultiplier * defenderPlayer.troop_attack * 1.25) + (unboostedTroops * defenderPlayer.troop_attack * 1.25);
-  const troopsNeeded = Math.ceil(effectiveDefenderStrength * 2.8 / (attackerPlayer.troop_attack * 1.0));
+  const effectiveDefenderStrength =
+    defenseBoostTroops * defenseMultiplier * defenderPlayer.troop_attack * 1.25 +
+    unboostedTroops * defenderPlayer.troop_attack * 1.25;
+  const troopsNeeded = Math.ceil(
+    (effectiveDefenderStrength * 2.8) / (attackerPlayer.troop_attack * 1.0)
+  );
 
   const isRisky = estimate.viable && estimate.attackerSurvivors < defenderTroops * 0.3;
 
@@ -254,7 +260,7 @@ export function estimateRequiredTroops(
  * Diplomatic state computed from battle results.
  * `war` = actively fighting, `alert` = significant losses, `peace` = calm.
  */
-export type DiplomaticState = 'peace' | 'alert' | 'war';
+export type WarState = 'peace' | 'alert' | 'war';
 
 /**
  * Compute diplomatic state based on battle results from the previous turn.
@@ -268,8 +274,8 @@ export function computeDiplomaticState(
   battleResults: BattleResult[],
   playerWarThreshold: number,
   aggressionFactor: number,
-  planetsLostThisTurn: number,
-): DiplomaticState {
+  planetsLostThisTurn: number
+): WarState {
   // Planet lost = instant war (100%)
   if (planetsLostThisTurn > 0) {
     return 'war';
@@ -298,8 +304,8 @@ export function computeDiplomaticState(
 
     // Also count surrendered ships as losses
     if (battle.surrenderedShips) {
-for (const _surrendered of battle.surrenderedShips) {
-          ppLost += 100;
+      for (const _surrendered of battle.surrenderedShips) {
+        ppLost += 100;
       }
     }
   }

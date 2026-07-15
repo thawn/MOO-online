@@ -2,8 +2,25 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet, BattleReport } from './ship.js';
-import type { Tech, PlayerResearchAllocation, PlayerCurrentTechLevels, PlayerMaxTechLevels, PlayerResearchProgress, ResearchState, CategoryLevelTechs } from './tech.js';
+import type {
+  Ship,
+  ShipSpotted,
+  ShipDesign,
+  ShipBuildQueueItem,
+  ShipHullSize,
+  ShipComponent,
+  Fleet,
+  BattleReport,
+} from './ship.js';
+import type {
+  Tech,
+  PlayerResearchAllocation,
+  PlayerCurrentTechLevels,
+  PlayerMaxTechLevels,
+  PlayerResearchProgress,
+  ResearchState,
+  CategoryLevelTechs,
+} from './tech.js';
 
 export interface ApiPlanetEnvironment {
   environment: string;
@@ -406,7 +423,7 @@ export interface GameStateResponse {
     spotted: ShipSpotted[];
   };
   /** Diplomatic state per opponent the player has made contact with (ship detected at a shared star). */
-  diplomaticStates: Record<number, 'peace' | 'alert' | 'war'>;
+  diplomaticStates: DiplomaticState[];
   research: ApiResearchState;
   /** Combat results from this turn (space and ground) — cleared individually. */
   battles: BattleReport[];
@@ -446,3 +463,43 @@ export interface ScrapShipResponse {
   creditRefund: number;
 }
 
+// ---- Diplomacy types ----
+
+/** Full diplomatic state between two players — replaces the flat string status. */
+export interface DiplomaticState {
+  /** Opponent player ID. */
+  opponentId: number;
+  /** Numeric diplomatic standing (-100 to 100). */
+  standing: number;
+  /** Derived state label. */
+  state: 'peace' | 'alert' | 'war';
+  /** Tech IDs already shared between this pair. */
+  techsShared: number[];
+}
+
+export interface SendCreditsRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Credits to send (must be > 0). */
+  amount: number;
+}
+
+export interface SendCreditsResponse {
+  message: string;
+  creditsRemaining: number;
+  standingDelta: number;
+}
+
+export interface ShareTechRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Tech ID to share (must be one the player owns and hasn't shared yet). */
+  techId: number;
+}
+
+export interface ShareTechResponse {
+  message: string;
+  /** Tech name that was shared. */
+  techName: string;
+  standingDelta: number;
+}

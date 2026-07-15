@@ -54,6 +54,10 @@ import type {
   SetDeploymentTargetResponse,
   ChangeAllDeploymentTargetsRequest,
   ChangeAllDeploymentTargetsResponse,
+  SendCreditsRequest,
+  SendCreditsResponse,
+  ShareTechRequest,
+  ShareTechResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -79,7 +83,7 @@ export const api = {
     speciesNames?: string[],
     galaxyAge?: string,
     avgPlanetsPerStar?: number,
-    mode?: string,
+    mode?: string
   ): Promise<GameStateResponse> {
     return post('/new_galaxy', {
       num_stars: numStars,
@@ -108,7 +112,9 @@ export const api = {
     return post('/build_ship', data);
   },
 
-  repeatQueueItem(data: RepeatQueueItemRequest): Promise<{ message: string; queue_item_id: number }> {
+  repeatQueueItem(
+    data: RepeatQueueItemRequest
+  ): Promise<{ message: string; queue_item_id: number }> {
     return post('/repeat_queue_item', data);
   },
 
@@ -204,7 +210,11 @@ export const api = {
     return post('/merge_fleets', data);
   },
 
-  landTroops(data: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number }): Promise<{ message: string; ship_ids: number[] }> {
+  landTroops(data: {
+    currentPlayer: number;
+    ship_ids: number[];
+    dest_planet_id: number;
+  }): Promise<{ message: string; ship_ids: number[] }> {
     return post('/land_troops', data);
   },
 
@@ -220,7 +230,17 @@ export const api = {
     return post('/set_deployment_target', data);
   },
 
-  changeAllDeploymentTargets(data: ChangeAllDeploymentTargetsRequest): Promise<ChangeAllDeploymentTargetsResponse> {
+  changeAllDeploymentTargets(
+    data: ChangeAllDeploymentTargetsRequest
+  ): Promise<ChangeAllDeploymentTargetsResponse> {
     return post('/change_all_deployment_targets', data);
+  },
+
+  sendCredits(data: SendCreditsRequest): Promise<SendCreditsResponse> {
+    return post('/send_credits', data);
+  },
+
+  shareTech(data: ShareTechRequest): Promise<ShareTechResponse> {
+    return post('/share_tech', data);
   },
 };

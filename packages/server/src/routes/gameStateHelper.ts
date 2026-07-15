@@ -10,12 +10,27 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, getCategoryLevelCost, TECH_CATEGORIES } from '@mooo/shared';
-import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo } from '@mooo/shared';
+import {
+  calculatePlanetStats,
+  calculateResearchOutput,
+  computeVisibleShips,
+  computeTechBonuses,
+  computeVisibleTechIds,
+  resolveTechEffects,
+  getCategoryLevelCost,
+  TECH_CATEGORIES,
+  stateFromStanding,
+} from '@mooo/shared';
+import type {
+  GameStateResponse,
+  PlanetWithStats,
+  ApiResearchState,
+  CompletedTechInfo,
+} from '@mooo/shared';
+import type { DiplomaticState as ApiDiplomaticState } from '@mooo/shared';
 import type { TechCategory, PlayerMaxTechLevels, CategoryLevelTechs } from '@mooo/shared';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import type { BattleReport, BattleResult } from '@mooo/shared';
-
 
 /**
  * Build the full game state response for a given player.
@@ -30,27 +45,43 @@ export async function buildGameStateResponse(
   currentPlayerId: number,
   completedTechs: CompletedTechInfo[] = [],
   battles: BattleReport[] = [],
-  victory: VictoryState = { gameOver: false, winner: null },
+  victory: VictoryState = { gameOver: false, winner: null }
 ): Promise<GameStateResponse> {
-  const [stars, playerData, ownedPlanets, allNonOwnedPlanets, planetSpecials, starTypes, species, speciesFtlSpeeds, allShips, allShipDesigns, playerShipDesigns, hullSizes, shipComponents, allShipComponents, planetEnvironments, planetSizes] =
-    await Promise.all([
-      StarsRepo.getAll(),
-      PlayersRepo.getKnownDataFor(currentPlayerId),
-      PlanetsRepo.getByOwner(currentPlayerId),
-      PlanetsRepo.getNotOwnedBy(currentPlayerId),
-      GameConfigRepo.getPlanetSpecialBonuses(),
-      GameConfigRepo.getStarTypeConfigs(),
-      GameConfigRepo.listSpeciesNames(),
-      GameConfigRepo.getSpeciesFtlSpeeds(),
-      ShipsRepo.getAll(),
-      ShipDesignsRepo.getAll(),
-      ShipDesignsRepo.getForPlayer(currentPlayerId),
-      GameConfigRepo.getHullSizes(),
-      GameConfigRepo.getShipComponentsForPlayer(currentPlayerId),
-      GameConfigRepo.getShipComponents(),
-      GameConfigRepo.getPlanetEnvironments(),
-      GameConfigRepo.getPlanetSizes(),
-    ]);
+  const [
+    stars,
+    playerData,
+    ownedPlanets,
+    allNonOwnedPlanets,
+    planetSpecials,
+    starTypes,
+    species,
+    speciesFtlSpeeds,
+    allShips,
+    allShipDesigns,
+    playerShipDesigns,
+    hullSizes,
+    shipComponents,
+    allShipComponents,
+    planetEnvironments,
+    planetSizes,
+  ] = await Promise.all([
+    StarsRepo.getAll(),
+    PlayersRepo.getKnownDataFor(currentPlayerId),
+    PlanetsRepo.getByOwner(currentPlayerId),
+    PlanetsRepo.getNotOwnedBy(currentPlayerId),
+    GameConfigRepo.getPlanetSpecialBonuses(),
+    GameConfigRepo.getStarTypeConfigs(),
+    GameConfigRepo.listSpeciesNames(),
+    GameConfigRepo.getSpeciesFtlSpeeds(),
+    ShipsRepo.getAll(),
+    ShipDesignsRepo.getAll(),
+    ShipDesignsRepo.getForPlayer(currentPlayerId),
+    GameConfigRepo.getHullSizes(),
+    GameConfigRepo.getShipComponentsForPlayer(currentPlayerId),
+    GameConfigRepo.getShipComponents(),
+    GameConfigRepo.getPlanetEnvironments(),
+    GameConfigRepo.getPlanetSizes(),
+  ]);
 
   // We need the current player's data to compute stats
   const currentPlayer = playerData.player[currentPlayerId];
@@ -64,7 +95,9 @@ export async function buildGameStateResponse(
     FleetsRepo.getByOwner(currentPlayerId),
   ]);
   const allTechsResolved = resolveTechEffects(allTechs, galaxyScale, speciesBase);
-  const researchedTechsForBonuses = allTechsResolved.filter((t) => researchedTechIds.includes(t.id));
+  const researchedTechsForBonuses = allTechsResolved.filter((t) =>
+    researchedTechIds.includes(t.id)
+  );
   const techBonuses = computeTechBonuses(researchedTechsForBonuses);
 
   const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
@@ -118,9 +151,12 @@ export async function buildGameStateResponse(
   const shipsWithDesign = allShips.map((ship) => ({
     ...ship,
     design: designsById.get(ship.design_id),
-    star_id: ship.location_type === 'planet'
-      ? (planetsById.get(ship.location_id)?.star_id ?? null)
-      : (ship.location_type === 'star' ? ship.location_id : null),
+    star_id:
+      ship.location_type === 'planet'
+        ? (planetsById.get(ship.location_id)?.star_id ?? null)
+        : ship.location_type === 'star'
+          ? ship.location_id
+          : null,
   }));
 
   // Compute visibility
@@ -131,7 +167,7 @@ export async function buildGameStateResponse(
     allPlanets,
     stars,
     currentPlayer.detection_range,
-    currentPlayer.ship_detection_range,
+    currentPlayer.ship_detection_range
   );
 
   // Build ship build queues keyed by star_id (combined across all owned planets at each star)
@@ -152,7 +188,13 @@ export async function buildGameStateResponse(
   ]);
 
   // Build max levels per category from researched techs
-  const maxLevels: PlayerMaxTechLevels = { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
+  const maxLevels: PlayerMaxTechLevels = {
+    industry: 0,
+    research: 0,
+    defense: 0,
+    planetology: 0,
+    propulsion: 0,
+  };
   for (const techId of researchedTechIds) {
     const t = allTechsResolved.find((x) => x.id === techId);
     if (t) {
@@ -202,7 +244,9 @@ export async function buildGameStateResponse(
   // then compute diplomatic state for each contact.
   // Only space battles (BattleResult) factor into diplomatic state;
   // ground battles (GroundBattleResult) indicate planet losses.
-  const spaceBattles = battles.filter(b => !('battleType' in b) || b.battleType !== 'ground') as BattleResult[];
+  const spaceBattles = battles.filter(
+    (b) => !('battleType' in b) || b.battleType !== 'ground'
+  ) as BattleResult[];
 
   // Count planets lost by current player to each opponent (ground battles)
   const planetsLostByOpponent = new Map<number, number>();
@@ -247,52 +291,59 @@ export async function buildGameStateResponse(
     }
   }
 
-  const diplomaticStates: Record<number, 'peace' | 'alert' | 'war'> = {};
+  const diplomaticStates: ApiDiplomaticState[] = [];
   const oppIds = Object.keys(playerData.opponents).map(Number);
   for (const oppId of oppIds) {
     if (!opponentEncountered.has(oppId)) continue;
 
+    const entry = persistedStatesWithStale.get(oppId);
+    let standing = entry?.standing ?? 0;
+    let derivedState: ApiDiplomaticState['state'] = stateFromStanding(standing);
+
     const planetsLost = planetsLostByOpponent.get(oppId) ?? 0;
 
-    // Instant war if planet lost
+    // Instant war if planet lost — forces state override
     if (planetsLost > 0) {
-      diplomaticStates[oppId] = 'war';
+      derivedState = 'war';
       continue;
     }
 
-    const oppSpaceBattles = spaceBattles.filter(b =>
-      b.attackerOwnerId === oppId || b.defenderOwnerId === oppId,
+    const oppSpaceBattles = spaceBattles.filter(
+      (b) => b.attackerOwnerId === oppId || b.defenderOwnerId === oppId
     );
 
     if (oppSpaceBattles.length > 0) {
       // Combat occurred this turn → war
-      diplomaticStates[oppId] = 'war';
-    } else {
+      derivedState = 'war';
+    } else if (entry) {
       // No combat this turn — use persisted state and stale count
-      const entry = persistedStatesWithStale.get(oppId);
-      if (entry) {
-        const stale = entry.stale;
-if (entry.state === 'war') {
-           if (stale >= 10) {
-             // War + stale >= 10: war → alert (stale=1) → peace (10+ in alert)
-             diplomaticStates[oppId] = 'peace';
-           } else if (stale > 0) {
-             diplomaticStates[oppId] = 'alert';
-           } else {
-             diplomaticStates[oppId] = 'war';
-           }
-         } else if (entry.state === 'alert') {
-          // Alert transitions to peace when stale >= 10
-          diplomaticStates[oppId] = stale >= 10 ? 'peace' : 'alert';
+      const stale = entry.stale;
+      if (entry.state === 'war') {
+        if (stale >= 10) {
+          derivedState = 'peace';
+        } else if (stale > 0) {
+          derivedState = 'alert';
         } else {
-          // Already in peace
-          diplomaticStates[oppId] = 'peace';
+          derivedState = 'war';
         }
+      } else if (entry.state === 'alert') {
+        derivedState = stale >= 10 ? 'peace' : 'alert';
       } else {
-        // No persisted state — default to peace
-        diplomaticStates[oppId] = 'peace';
+        derivedState = 'peace';
       }
+    } else {
+      derivedState = 'peace';
     }
+
+    // Override derived state only to worsen it based on standing
+    if (standing < -30) derivedState = 'war';
+
+    diplomaticStates.push({
+      opponentId: oppId,
+      standing,
+      state: derivedState,
+      techsShared: entry?.techsShared ?? [],
+    });
   }
 
   return {

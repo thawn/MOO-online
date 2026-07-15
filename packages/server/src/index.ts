@@ -39,6 +39,8 @@ import { scrapShipRoute } from './routes/scrapShip.js';
 import { repeatQueueItemRoute } from './routes/repeatQueueItem.js';
 import { setDeploymentTargetRoute } from './routes/setDeploymentTarget.js';
 import { changeAllDeploymentTargetsRoute } from './routes/changeAllDeploymentTargets.js';
+import { sendCreditsRoute } from './routes/sendCredits.js';
+import { shareTechRoute } from './routes/shareTech.js';
 
 import { pool } from './db/connection.js';
 import { ensureSchema } from './db/resetDatabase.js';
@@ -105,6 +107,8 @@ await app.register(scrapShipRoute);
 await app.register(repeatQueueItemRoute);
 await app.register(setDeploymentTargetRoute);
 await app.register(changeAllDeploymentTargetsRoute);
+await app.register(sendCreditsRoute);
+await app.register(shareTechRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

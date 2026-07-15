@@ -23,9 +23,14 @@ export function computeWarState(
   battleResults: BattleResult[],
   playerWarThreshold: number,
   aggressionFactor: number,
-  planetsLostThisTurn: number,
-): import('@mooo/shared').DiplomaticState {
-  return computeDiplomaticState(battleResults, playerWarThreshold, aggressionFactor, planetsLostThisTurn);
+  planetsLostThisTurn: number
+): 'peace' | 'alert' | 'war' {
+  return computeDiplomaticState(
+    battleResults,
+    playerWarThreshold,
+    aggressionFactor,
+    planetsLostThisTurn
+  );
 }
 
 // ─── Fleet Strength Assessment ────────────────────────────────────────────
@@ -43,18 +48,17 @@ export interface FleetAssessment {
  * Assess the combat situation at a star system.
  * Returns viability, threat level, and suicide risk.
  */
-export function assessStarSystemCombat(
-  state: AiGameState,
-  starId: number,
-): FleetAssessment {
+export function assessStarSystemCombat(state: AiGameState, starId: number): FleetAssessment {
   const aiShipsAtStar = state.ships.filter(
-    (s) => (s.location_type === 'star' && s.location_id === starId) ||
-           (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId),
+    (s) =>
+      (s.location_type === 'star' && s.location_id === starId) ||
+      (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId)
   );
 
   const enemyShipsAtStar = state.detectedEnemyShips.filter(
-    (s) => (s.location_type === 'star' && s.location_id === starId) ||
-           (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId),
+    (s) =>
+      (s.location_type === 'star' && s.location_id === starId) ||
+      (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId)
   );
 
   const aiStrength = computeFleetStrength(aiShipsAtStar, state.shipComponents);
@@ -64,12 +68,17 @@ export function assessStarSystemCombat(
   const enemyIsArmed = enemyStrength.armedCount > 0;
 
   // Suicidal: enemy armed with more attack power than AI
-  const isSuicidal = enemyIsArmed && (!aiIsArmed || enemyStrength.totalAttack > aiStrength.totalAttack * 1.5);
+  const isSuicidal =
+    enemyIsArmed && (!aiIsArmed || enemyStrength.totalAttack > aiStrength.totalAttack * 1.5);
 
   let recommendedAction: 'retreat' | 'engage' | 'avoid' = 'engage';
   if (isSuicidal) {
     recommendedAction = 'avoid';
-  } else if (aiIsArmed && enemyIsArmed && (aiStrength.totalAttack < enemyStrength.totalAttack * 0.4)) {
+  } else if (
+    aiIsArmed &&
+    enemyIsArmed &&
+    aiStrength.totalAttack < enemyStrength.totalAttack * 0.4
+  ) {
     recommendedAction = 'retreat';
   }
 
@@ -103,7 +112,7 @@ export interface InvasionAssessment {
  */
 export function assessInvasionFeasibility(
   state: AiGameState,
-  planetId: number,
+  planetId: number
 ): InvasionAssessment {
   const planet = findPlanetById(state, planetId);
   if (!planet) {
@@ -125,8 +134,9 @@ export function assessInvasionFeasibility(
 
   // Count ships at this star
   const aiShipsAtStar = state.ships.filter(
-    (s) => (s.location_type === 'star' && s.location_id === starId) ||
-           (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId),
+    (s) =>
+      (s.location_type === 'star' && s.location_id === starId) ||
+      (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId)
   );
 
   // Count troop transport ships
@@ -181,7 +191,10 @@ export function assessInvasionFeasibility(
   let defenderTroopAttack: number;
 
   if (state.opponents[String(defenderOwnerId)]) {
-    const defender = state.opponents[String(defenderOwnerId)] as PlayerPublic & { troop_factor?: number; troop_attack?: number };
+    const defender = state.opponents[String(defenderOwnerId)] as PlayerPublic & {
+      troop_factor?: number;
+      troop_attack?: number;
+    };
     effectiveTroops = Math.ceil(planet.population * (defender.troop_factor ?? 0.5));
     defenderTroopAttack = defender.troop_attack ?? 1.0;
   } else {
@@ -196,7 +209,7 @@ export function assessInvasionFeasibility(
     state.player.troop_attack,
     effectiveTroops,
     defenderTroopAttack,
-    planetDefense,
+    planetDefense
   );
 
   const requiresArmedEscort = aiArmed || enemyArmed.length > 0;

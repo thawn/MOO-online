@@ -1,12 +1,23 @@
 import type { Star, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from '@mooo/shared';
-import type { ApiResearchState, PlanetSpecialBonus, StarTypeConfig, BattleResult } from '@mooo/shared';
-import type { DiplomaticState } from '@mooo/shared';
+import type {
+  Ship,
+  ShipSpotted,
+  ShipDesign,
+  ShipBuildQueueItem,
+  ShipHullSize,
+  ShipComponent,
+} from '@mooo/shared';
+import type {
+  ApiResearchState,
+  PlanetSpecialBonus,
+  StarTypeConfig,
+  BattleResult,
+} from '@mooo/shared';
 
-export type { BattleResult, DiplomaticState };
+/** War state computed from battle results — not to be confused with the full DiplomaticState API type. */
+export type WarState = 'peace' | 'alert' | 'war';
 
-/** @deprecated Use DiplomaticState from @mooo/shared instead. */
-export type WarState = DiplomaticState;
+export type { BattleResult };
 
 export interface AiGameState {
   turn: number;
