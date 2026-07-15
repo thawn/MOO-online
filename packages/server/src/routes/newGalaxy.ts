@@ -36,8 +36,8 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Request body is required' });
     }
     const {
-      num_stars = 50,
-      num_players = 2,
+      num_stars = 60,
+      num_players = 8,
       currentPlayer,
       species_names,
       galaxy_age = 'average',

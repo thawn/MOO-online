@@ -121,9 +121,9 @@
   let activeTab = $state<'map' | 'sidebar'>('map');
   /** Whether the hamburger menu dropdown is open (narrow screens only). */
   let menuOpen = $state(false);
-  let settingsNumStars = $state(50);
+  let settingsNumStars = $state(60);
 
-  let settingsNumPlayers = $state(2);
+  let settingsNumPlayers = $state(8);
 
   let settingsGalaxyAge = $state('average');
 
