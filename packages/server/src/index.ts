@@ -38,6 +38,7 @@ import { mergeFleetsRoute } from './routes/mergeFleets.js';
 import { scrapShipRoute } from './routes/scrapShip.js';
 import { repeatQueueItemRoute } from './routes/repeatQueueItem.js';
 import { setDeploymentTargetRoute } from './routes/setDeploymentTarget.js';
+import { changeAllDeploymentTargetsRoute } from './routes/changeAllDeploymentTargets.js';
 
 import { pool } from './db/connection.js';
 import { ensureSchema } from './db/resetDatabase.js';
@@ -103,6 +104,7 @@ await app.register(mergeFleetsRoute);
 await app.register(scrapShipRoute);
 await app.register(repeatQueueItemRoute);
 await app.register(setDeploymentTargetRoute);
+await app.register(changeAllDeploymentTargetsRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

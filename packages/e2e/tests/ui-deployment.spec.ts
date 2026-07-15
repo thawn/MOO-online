@@ -423,3 +423,75 @@ test.describe('Deployment: persistence', () => {
     }
   });
 });
+
+test.describe('UI: Change All Deployment Targets', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedFastTestGalaxy(request);
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+  });
+
+  test('Change All button appears when stars deploy to current star', async ({ page, request }) => {
+    // Set up: star 1 (Alpha) deploys to star 2 (Beta, P1 owned)
+    await request.post(`${apiBaseUrl()}/api/set_deployment_target`, {
+      data: { currentPlayer: 1, star_id: 1, target_star_id: 2 },
+    });
+    await reloadGameState(page, 1);
+
+    // Navigate to star 2 (Beta, P1 owned) to see the button
+    await page.evaluate((id: number) => (window as any).__selectStar(id), 2);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // The "Change All Deployment Targets" button should appear
+    const changeAllBtn = page.locator('.change-all-btn');
+    await expect(changeAllBtn).toBeVisible({ timeout: 5_000 });
+    await expect(changeAllBtn).toContainText('Change All Deployment Targets');
+  });
+
+  test('Clicking Change All then selecting a star updates all deployment targets', async ({ page, request }) => {
+    // Set up: star 1 (Alpha) deploys to star 2 (Beta, P1 owned)
+    await request.post(`${apiBaseUrl()}/api/set_deployment_target`, {
+      data: { currentPlayer: 1, star_id: 1, target_star_id: 2 },
+    });
+    await reloadGameState(page, 1);
+
+    // Navigate to star 2 (Beta)
+    await page.evaluate((id: number) => (window as any).__selectStar(id), 2);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Click "Change All Deployment Targets" button
+    await page.locator('.change-all-btn').click();
+    await expect(page.locator('.change-all-btn')).toContainText('Cancel', { timeout: 5_000 });
+
+    // Click star 5 on the map to set as new target
+    await page.locator(`.star-group[data-star-id="5"]`).scrollIntoViewIfNeeded();
+    await page.locator(`.star-group[data-star-id="5"]`).click();
+
+    // Verify: star 1 now deploys to 5 instead of 2
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateAfter = await gsAfter.json();
+    const star1 = (stateAfter.stars as StarRow[]).find((s) => s.id === 1);
+    expect(star1?.deployment_target_star_id).toBe(5);
+  });
+
+  test('Cancel exits change-all mode', async ({ page, request }) => {
+    // Set up: star 1 deploys to star 2
+    await request.post(`${apiBaseUrl()}/api/set_deployment_target`, {
+      data: { currentPlayer: 1, star_id: 1, target_star_id: 2 },
+    });
+    await reloadGameState(page, 1);
+
+    await page.evaluate((id: number) => (window as any).__selectStar(id), 2);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Enter change-all mode
+    await page.locator('.change-all-btn').click();
+    await expect(page.locator('.change-all-btn')).toContainText('Cancel');
+
+    // Cancel
+    await page.locator('.change-all-btn').click();
+
+    // Button should show "Change All Deployment Targets" again
+    await expect(page.locator('.change-all-btn')).toContainText('Change All Deployment Targets');
+  });
+});

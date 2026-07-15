@@ -34,6 +34,11 @@
     deploymentSourceStarId = null,
     onDeploymentStart,
     onDeploymentCancel,
+    changeAllForStarId = null,
+    isChangeAllMode = false,
+    onChangeAllStart,
+    onChangeAllCancel,
+    starsDeployingHere = 0,
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -60,6 +65,11 @@
     deploymentSourceStarId?: number | null;
     onDeploymentStart?: (starId: number) => void;
     onDeploymentCancel?: () => void;
+    changeAllForStarId?: number | null;
+    isChangeAllMode?: boolean;
+    onChangeAllStart?: (starId: number) => void;
+    onChangeAllCancel?: () => void;
+    starsDeployingHere?: number;
   } = $props();
 
   const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
@@ -655,6 +665,14 @@
     onDeploymentCancel?.();
   }
 
+  function handleChangeAllStart() {
+    onChangeAllStart?.(starId);
+  }
+
+  function handleChangeAllCancel() {
+    onChangeAllCancel?.();
+  }
+
   const starShipOutput = $derived(
     ownedStarPlanets.reduce((sum, planet) => {
       const liveSliders = livePlanetSliders[planet.id];
@@ -820,6 +838,11 @@
           deploymentSourceStarId={deploymentSourceStarId}
           onDeploymentStart={handleDeploymentStart}
           onDeploymentCancel={handleDeploymentCancel}
+          changeAllForStarId={changeAllForStarId}
+          isChangeAllMode={isChangeAllMode}
+          onChangeAllStart={handleChangeAllStart}
+          onChangeAllCancel={handleChangeAllCancel}
+          starsDeployingHere={starsDeployingHere}
         />
       </div>
     {/if}

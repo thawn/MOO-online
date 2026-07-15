@@ -52,6 +52,8 @@ import type {
   ScrapShipResponse,
   SetDeploymentTargetRequest,
   SetDeploymentTargetResponse,
+  ChangeAllDeploymentTargetsRequest,
+  ChangeAllDeploymentTargetsResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -216,5 +218,9 @@ export const api = {
 
   setDeploymentTarget(data: SetDeploymentTargetRequest): Promise<SetDeploymentTargetResponse> {
     return post('/set_deployment_target', data);
+  },
+
+  changeAllDeploymentTargets(data: ChangeAllDeploymentTargetsRequest): Promise<ChangeAllDeploymentTargetsResponse> {
+    return post('/change_all_deployment_targets', data);
   },
 };

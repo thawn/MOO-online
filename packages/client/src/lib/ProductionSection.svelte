@@ -33,6 +33,11 @@
     deploymentSourceStarId,
     onDeploymentStart,
     onDeploymentCancel,
+    changeAllForStarId,
+    isChangeAllMode,
+    onChangeAllStart,
+    onChangeAllCancel,
+    starsDeployingHere,
   }: {
     designs: ShipDesign[];
     selectedDesignId: number | null;
@@ -67,6 +72,11 @@
     deploymentSourceStarId: number | null;
     onDeploymentStart: (starId: number) => void;
     onDeploymentCancel: () => void;
+    changeAllForStarId: number | null;
+    isChangeAllMode: boolean;
+    onChangeAllStart: (starId: number) => void;
+    onChangeAllCancel: () => void;
+    starsDeployingHere: number;
   } = $props();
 
   const selectedDesign = $derived(
@@ -123,6 +133,26 @@
       Set Deployment Target
     {/if}
   </button>
+
+  {#if starsDeployingHere > 0}
+    <button
+      class="deployment-target-btn change-all-btn"
+      onclick={() => {
+        if (isChangeAllMode) {
+          onChangeAllCancel();
+        } else {
+          onChangeAllStart(stars[0].id);
+        }
+      }}
+      title={`Change deployment targets for all {starsDeployingHere} star(s) deploying to this system`}
+    >
+      {#if isChangeAllMode}
+        Cancel
+      {:else}
+        Change All Deployment Targets
+      {/if}
+    </button>
+  {/if}
 {/if}
 
 <div class="build-row">
@@ -561,5 +591,16 @@
   .deployment-target-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .change-all-btn {
+    background: #1d2d1d;
+    border-color: #3fb950;
+    color: #3fb950;
+    margin-bottom: 0.4rem;
+  }
+
+  .change-all-btn:hover:not(:disabled) {
+    background: #1d421d;
   }
 </style>

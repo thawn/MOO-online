@@ -154,6 +154,16 @@ export interface SetDeploymentTargetResponse {
   message: string;
 }
 
+export interface ChangeAllDeploymentTargetsRequest {
+  currentPlayer: number;
+  fromStarId: number;
+  targetStarId: number;
+}
+
+export interface ChangeAllDeploymentTargetsResponse {
+  message: string;
+}
+
 export interface LandColonistsRequest {
   currentPlayer: number;
   /** ID of the planet to receive colonists. Must be owned by currentPlayer. */

@@ -64,6 +64,7 @@ import { exportGameRoute } from '../routes/exportGame.js';
 import { repeatQueueItemRoute } from '../routes/repeatQueueItem.js';
 import { deleteShipDesignRoute } from '../routes/deleteShipDesign.js';
 import { setDeploymentTargetRoute } from '../routes/setDeploymentTarget.js';
+import { changeAllDeploymentTargetsRoute } from '../routes/changeAllDeploymentTargets.js';
 import { applyAiAction }             from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -111,6 +112,7 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(repeatQueueItemRoute);
   await app.register(deleteShipDesignRoute);
   await app.register(setDeploymentTargetRoute);
+  await app.register(changeAllDeploymentTargetsRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }
