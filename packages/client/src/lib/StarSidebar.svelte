@@ -26,6 +26,7 @@
     opponents: PlayerPublic[];
     movingShipId: number | null;
     hoverDestStar: number | null;
+    deploymentSourceStarId: number | null;
     nearestOwnedDistStr: string | null;
     systemFocusSaving: boolean;
     loading: boolean;
@@ -56,6 +57,11 @@
     onLandTroops: (planetId: number) => void;
     onMoveStart: (ship: Ship) => void;
     onMoveCancel: () => void;
+    onDeploymentStart: (starId: number) => void;
+    onDeploymentCancel: () => void;
+    changeAllForStarId: number | null;
+    onChangeAllStart: (starId: number) => void;
+    onChangeAllCancel: () => void;
     onInterceptStart: (shipId: number) => void;
     onBuildComplete: () => void;
     onStarRename: (starId: number, name: string) => void;
@@ -85,6 +91,7 @@
     opponents,
     movingShipId,
     hoverDestStar,
+    deploymentSourceStarId,
     nearestOwnedDistStr,
     systemFocusSaving,
     loading,
@@ -115,6 +122,11 @@
     onLandTroops,
     onMoveStart,
     onMoveCancel,
+    onDeploymentStart,
+    onDeploymentCancel,
+    changeAllForStarId,
+    onChangeAllStart,
+    onChangeAllCancel,
     onInterceptStart,
     onBuildComplete,
     onStarRename,
@@ -124,6 +136,24 @@
     getHighlightForPlanet,
     computedSelectedTroopCount,
   }: Props = $props();
+
+  const deploymentTargetStarId = $derived(
+    sidebarStarData?.deployment_target_star_id ?? null
+  );
+
+  const starsDeployingHere = $derived(
+    sidebarStar
+      ? stars.filter(
+          (s) =>
+            s.deployment_target_star_id === sidebarStar &&
+            ownedPlanets.some((p) => p.star_id === s.id),
+        ).length
+      : 0
+  );
+
+  const isChangeAllMode = $derived(
+    changeAllForStarId !== null && changeAllForStarId === sidebarStar
+  );
 </script>
 
 {#if sidebarStarData !== null}
@@ -139,6 +169,8 @@
       <span class="tab-type">{sidebarStarData.type.replace("-", " ")}</span>
       {#if movingShipId != null && hoverDestStar !== null}
         <span class="tab-distance">move target</span>
+      {:else if deploymentTargetStarId !== null}
+        <span class="tab-distance">deployment target: {deploymentTargetStarId}</span>
       {:else if nearestOwnedDistStr}
         <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
       {/if}
@@ -332,30 +364,38 @@
     {/each}
   </div>
 
-   <ShipPanel
-     ships={ownShips}
-     designs={gameConfig.shipDesigns}
-     currentPlayer={currentPlayerId}
-     starId={sidebarStar ?? -1}
-     stars={stars}
-     starPlanets={sidebarStarPlanets}
-     ownedStarPlanets={sidebarStarPlanets.filter((p) => p.owner_id === currentPlayerId)}
-     shipBuildQueues={gameConfig.shipBuildQueues}
-      movingShipId={movingShipId}
-     player={currentPlayerData}
-     selectedShipId={selectedShipId}
-     livePlanetSliders={livePlanetSliders}
-     hullSizes={gameConfig.hullSizes}
-     shipComponents={gameConfig.shipComponents}
-     fleets={fleets}
-      reachableStarIds={reachableStarIds}
-       emergencyFundingPp={emergencyFundingPpByStar.get(sidebarStar ?? -1) ?? 0}
-     onmovestart={onMoveStart}
-     onmovecancel={onMoveCancel}
-     onInterceptStart={onInterceptStart}
-     warnShipWaste={sidebarStar ? shipWaste.get(sidebarStar) ?? false : false}
-     onbuildcomplete={onBuildComplete}
-   />
+<ShipPanel
+      ships={ownShips}
+      designs={gameConfig.shipDesigns}
+      currentPlayer={currentPlayerId}
+      starId={sidebarStar ?? -1}
+      stars={stars}
+      starPlanets={sidebarStarPlanets}
+      ownedStarPlanets={sidebarStarPlanets.filter((p) => p.owner_id === currentPlayerId)}
+      shipBuildQueues={gameConfig.shipBuildQueues}
+       movingShipId={movingShipId}
+      player={currentPlayerData}
+      selectedShipId={selectedShipId}
+      livePlanetSliders={livePlanetSliders}
+      hullSizes={gameConfig.hullSizes}
+      shipComponents={gameConfig.shipComponents}
+      fleets={fleets}
+       reachableStarIds={reachableStarIds}
+        emergencyFundingPp={emergencyFundingPpByStar.get(sidebarStar ?? -1) ?? 0}
+      onmovestart={onMoveStart}
+      onmovecancel={onMoveCancel}
+      onInterceptStart={onInterceptStart}
+      warnShipWaste={sidebarStar ? shipWaste.get(sidebarStar) ?? false : false}
+      onbuildcomplete={onBuildComplete}
+      deploymentSourceStarId={deploymentSourceStarId}
+      onDeploymentStart={onDeploymentStart}
+      onDeploymentCancel={onDeploymentCancel}
+      changeAllForStarId={changeAllForStarId}
+      isChangeAllMode={isChangeAllMode}
+      onChangeAllStart={onChangeAllStart}
+      onChangeAllCancel={onChangeAllCancel}
+      starsDeployingHere={starsDeployingHere}
+    />
 {:else if sidebarStar !== null}
   {#if exploredStarIds.has(sidebarStar)}
     <p class="no-planets">No planets in this system.</p>
@@ -437,7 +477,7 @@
     margin-left: auto;
   }
 
-  .star-focus-label {
+.star-focus-label {
     font-size: 0.6rem;
     color: #3fb950;
     opacity: 0.7;

@@ -24,6 +24,7 @@ import {
   computeShipCost,
   designColonyShipPopDeduction,
   designTroopShipTroopDeduction,
+  designHasFTL,
   calculatePlanetStats,
   calculateResearchOutput,
   calculateTroopCap,
@@ -691,35 +692,85 @@ export async function nextTurnRoute(app: FastifyInstance) {
              await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
            }
 
-           // Identify completed items: real queue items missing from updated
-           const updatedRealIds = new Set(realUpdated.map((u) => u.id));
-           const completedQueueItems = shipQueueAfterCredits.filter((i) => !updatedRealIds.has(i.id));
+// Identify completed items: real queue items missing from updated
+            const updatedRealIds = new Set(realUpdated.map((u) => u.id));
+              const completedQueueItems = shipQueueAfterCredits.filter((item) => !updatedRealIds.has(item.id));
 
-           // Identify inline repeat completions: designs in result.completed
-           // whose count exceeds the corresponding count in completedQueueItems.
-           const inlineCompletedDesigns = computeInlineCompletedDesigns(
-             result.completed, completedQueueItems,
-           );
+            // Identify inline repeat completions: designs in result.completed
+            // whose count exceeds their count in completedQueueItems.
+            const inlineCompletedDesigns = computeInlineCompletedDesigns(
+              result.completed, completedQueueItems,
+            );
 
-           const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
-           const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+            const starForShip = stars.find((s) => s.id === starId) ?? stars[0];
+             const effectiveColonyMult = (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
 
-// Create ships for completed queue items
-            // (troop reservation already happened during advanceBuildQueue's canComplete callback)
-            for (const item of completedQueueItems) {
-              await ShipBuildQueueRepo.deleteById(item.id);
-              const design = item.design ?? allDesignsById.get(item.design_id);
-              if (design) {
-                await createCompletedShip(design, player, starForShip, componentConfigs,
-                  hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+             const originStar = starsById.get(starId);
+
+             const dispatchTarget = originStar?.deployment_target_star_id ?? null;
+
+             const shouldDispatch = dispatchTarget != null && dispatchTarget !== starId;
+
+            // Create ships for completed queue items
+             // (troop reservation already happened during advanceBuildQueue's canComplete callback)
+             for (const item of completedQueueItems) {
+               await ShipBuildQueueRepo.deleteById(item.id);
+               const design = item.design ?? allDesignsById.get(item.design_id);
+               if (design) {
+                 const isDispatched = shouldDispatch && designHasFTL(design);
+
+                 if (isDispatched) {
+                  await ShipsRepo.insert({
+                    name: design.name,
+                    owner_id: player.id,
+                    design_id: design.id,
+                    location_type: 'transit',
+                    location_id: starId,
+                    dest_star_id: dispatchTarget,
+                    transit_progress: 0,
+                    origin_x: null,
+                    origin_y: null,
+                    hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
+                    max_hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
+                    is_retreating: false,
+                    is_blockading: false,
+                    fleet_id: null,
+                  });
+                } else {
+                  await createCompletedShip(design, player, starForShip, componentConfigs,
+                    hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+                }
               }
             }
 
             // Create ships for inline repeat completions
             for (const design of inlineCompletedDesigns) {
-              await createCompletedShip(design, player, starForShip, componentConfigs,
-                hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+              if (shouldDispatch && designHasFTL(design)) {
+                await ShipsRepo.insert({
+                  name: design.name,
+                  owner_id: player.id,
+                  design_id: design.id,
+                  location_type: 'transit',
+                  location_id: starId,
+                  dest_star_id: dispatchTarget,
+                  transit_progress: 0,
+                  origin_x: null,
+                  origin_y: null,
+                  hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
+                  max_hp: computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs),
+                  is_retreating: false,
+                  is_blockading: false,
+                  fleet_id: null,
+                });
+              } else {
+                await createCompletedShip(design, player, starForShip, componentConfigs,
+                  hullConfigs, techBonusesProd, effectiveColonyMult, planetContributions, () => {});
+              }
             }
+
+            
+
+
 
            // Persist synthetic spawns, then update positions to account for new DB rows
            if (syntheticSpawns.length > 0) {

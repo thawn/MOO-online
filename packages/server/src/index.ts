@@ -21,6 +21,7 @@ import { landColonistsRoute } from './routes/landColonists.js';
 import { deleteShipDesignRoute } from './routes/deleteShipDesign.js';
 import { storeResearchRoute } from './routes/storeResearch.js';
 import { seedTestGalaxyRoute } from './routes/seedTestGalaxy.js';
+import { seedFastTestGalaxyRoute } from './routes/seedFastTestGalaxy.js';
 import { buildTradeGoodsRoute } from './routes/buildTradeGoods.js';
 import { allocateCreditsRoute } from './routes/allocateCredits.js';
 import { exportGameRoute } from './routes/exportGame.js';
@@ -36,6 +37,8 @@ import { landTroopsRoute } from './routes/landTroops.js';
 import { mergeFleetsRoute } from './routes/mergeFleets.js';
 import { scrapShipRoute } from './routes/scrapShip.js';
 import { repeatQueueItemRoute } from './routes/repeatQueueItem.js';
+import { setDeploymentTargetRoute } from './routes/setDeploymentTarget.js';
+import { changeAllDeploymentTargetsRoute } from './routes/changeAllDeploymentTargets.js';
 
 import { pool } from './db/connection.js';
 import { ensureSchema } from './db/resetDatabase.js';
@@ -86,6 +89,7 @@ await app.register(storeResearchRoute);
 await app.register(buildTradeGoodsRoute);
 await app.register(allocateCreditsRoute);
 await app.register(seedTestGalaxyRoute);
+await app.register(seedFastTestGalaxyRoute);
 await app.register(exportGameRoute);
 await app.register(combineShipsRoute);
 await app.register(disbandFleetRoute);
@@ -99,6 +103,8 @@ await app.register(landTroopsRoute);
 await app.register(mergeFleetsRoute);
 await app.register(scrapShipRoute);
 await app.register(repeatQueueItemRoute);
+await app.register(setDeploymentTargetRoute);
+await app.register(changeAllDeploymentTargetsRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

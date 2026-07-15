@@ -134,12 +134,16 @@
   let selectedSpecies = $state<string[]>([]);
   // Track selected planet by id only; derive the live object from the store
   let selectedPlanetId = $state<number | null>(null);
-  /** Ship currently being ordered to move; null = no move mode. */
-   let movingShipId = $state<number | null>(null);
-   /** Whether system focus is being saved. */
-   let systemFocusSaving = $state(false);
+/** Ship currently being ordered to move; null = no move mode. */
+    let movingShipId = $state<number | null>(null);
+    /** Whether system focus is being saved. */
+    let systemFocusSaving = $state(false);
   /** Star id being hovered during move mode; null = not hovering. */
   let hoverDestStar = $state<number | null>(null);
+  /** Star currently being configured for automatic deployment; null = no deployment mode. */
+  let deploymentSourceStarId = $state<number | null>(null);
+  /** When non-null, we're in "Change All Deployment Targets" mode for this star. */
+  let changeAllForStarId = $state<number | null>(null);
   /** Ship highlighted from a map click; null = none. */
   let selectedShipId = $state<number | null>(null);
   /** Enemy ship selected for detail modal; null = modal closed. */
@@ -309,8 +313,14 @@
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__selectStar = (id: number) => { flushSync(() => handleSelectStar(id)); };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__reloadGameState = async (currentPlayer: number) => {
+      await gameStore.load(currentPlayer);
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__getDebugState = () => ({
       selectedStar,
+      changeAllForStarId,
+      deploymentSourceStarId,
       starsCount: $stars.length,
       ownedPlanetsCount: $ownedPlanets.length,
       exploredPlanetsCount: $exploredPlanets.length,
@@ -396,6 +406,12 @@
     const planet = allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
     selectedPlanetId = planet?.id ?? null;
     restoreSidebarScroll();
+    if (deploymentSourceStarId !== null && deploymentSourceStarId !== selectedStar) {
+      deploymentSourceStarId = null;
+    }
+    if (changeAllForStarId !== null && changeAllForStarId !== selectedStar) {
+      changeAllForStarId = null;
+    }
   }
 
   /**
@@ -629,33 +645,109 @@
     }
   }
 
+/**
+    * Cancel move mode without issuing an order.
+    */
+    function handleMoveCancel() {
+     movingShipId = null;
+     hoverDestStar = null;
+   }
+
   /**
-   * Cancel move mode without issuing an order.
+   * Cancel deployment mode without issuing an order.
    */
-   function handleMoveCancel() {
-    movingShipId = null;
-    hoverDestStar = null;
+  function handleDeploymentCancel() {
+    deploymentSourceStarId = null;
+    changeAllForStarId = null;
   }
 
   /**
-   * Handle hovering over a destination star in move mode.
+   * Handle hovering over a destination star in deployment mode.
    */
   function handleHoverDestStar(starId: number | null) {
     hoverDestStar = starId;
   }
 
+/**
+    * Issue a move order to the selected destination star and reload state.
+    */
+    async function handleMoveToStar(destStarId: number) {
+     if (movingShipId == null) return;
+     const shipId = movingShipId;
+     movingShipId = null;
+     hoverDestStar = null;
+     loading = true;
+     error = '';
+     try {
+       await api.moveShip({ currentPlayer: $currentPlayerId, ship_id: shipId, dest_star_id: destStarId });
+       await gameStore.load($currentPlayerId);
+     } catch (e) {
+       error = e instanceof Error ? e.message : String(e);
+     } finally {
+       loading = false;
+     }
+   }
+
   /**
-   * Issue a move order to the selected destination star and reload state.
+   * Start deployment mode for a star system.
    */
-   async function handleMoveToStar(destStarId: number) {
-    if (movingShipId == null) return;
-    const shipId = movingShipId;
-    movingShipId = null;
+  function handleDeploymentStart(starId: number) {
+    deploymentSourceStarId = starId;
+    activeTab = 'map';
+  }
+
+  /**
+   * Start "change all deployment targets" mode for a star system.
+   */
+  function handleChangeAllStart(starId: number) {
+    changeAllForStarId = starId;
+    deploymentSourceStarId = starId;
+    activeTab = 'map';
+  }
+
+/**
+    * Set deployment target for the source star and reload state.
+    * If destStarId is null, cancel deployment mode and clear the target.
+    */
+  async function handleDeployToStar(destStarId: number | null) {
+    if (deploymentSourceStarId == null) return;
+    if (changeAllForStarId !== null) {
+      if (destStarId == null) {
+        changeAllForStarId = null;
+        deploymentSourceStarId = null;
+        return;
+      }
+      const fromStarId = changeAllForStarId;
+      changeAllForStarId = null;
+      deploymentSourceStarId = null;
+      hoverDestStar = null;
+      loading = true;
+      error = '';
+      try {
+        await api.changeAllDeploymentTargets({
+          currentPlayer: $currentPlayerId,
+          fromStarId,
+          targetStarId: destStarId,
+        });
+        await gameStore.load($currentPlayerId);
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      } finally {
+        loading = false;
+      }
+      return;
+    }
+    const sourceStarId = deploymentSourceStarId;
+    deploymentSourceStarId = null;
     hoverDestStar = null;
     loading = true;
     error = '';
     try {
-      await api.moveShip({ currentPlayer: $currentPlayerId, ship_id: shipId, dest_star_id: destStarId });
+      await api.setDeploymentTarget({
+        currentPlayer: $currentPlayerId,
+        star_id: sourceStarId,
+        target_star_id: destStarId,
+      });
       await gameStore.load($currentPlayerId);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -1101,6 +1193,7 @@
             shipComponents={$gameConfig.shipComponents}
             spottedShips={$spottedShips}
             movingShipId={movingShipId}
+            deploymentSourceStarId={deploymentSourceStarId}
             reachableStarIds={reachableStarIds}
             onselectstar={handleSelectStar}
             onstarselect={(id) => { handleSelectStar(id); activeTab = 'sidebar'; }}
@@ -1110,6 +1203,9 @@
             onrightclickships={handleRightClickShips}
             onselectenemyship={handleSelectEnemyShip}
             onhoverdeststar={handleHoverDestStar}
+            ondeploytostar={handleDeployToStar}
+            ondeploycancel={handleDeploymentCancel}
+            ondeploymentstart={handleDeploymentStart}
             ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
             maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
             selectedStar={selectedStar}
@@ -1136,6 +1232,8 @@
           opponents={$opponents}
           {movingShipId}
           {hoverDestStar}
+          {deploymentSourceStarId}
+          {changeAllForStarId}
           {nearestOwnedDistStr}
           {systemFocusSaving}
           {loading}
@@ -1168,6 +1266,10 @@
           onLandTroops={handleLandTroops}
           onMoveStart={handleMoveStart}
           onMoveCancel={handleMoveCancel}
+          onDeploymentStart={handleDeploymentStart}
+onDeploymentCancel={handleDeploymentCancel}
+          onChangeAllStart={handleChangeAllStart}
+          onChangeAllCancel={handleDeploymentCancel}
           onInterceptStart={handleInterceptStart}
           onBuildComplete={refreshWasteWarnings}
           onStarRename={(starId, name) => queueStarUpdate(starId, 'name', name)}

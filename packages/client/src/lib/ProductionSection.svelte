@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ShipDesign, ShipBuildQueueItem, PlanetWithStats, ShipHullSize, ShipComponent } from '@mooo/shared';
+  import type { ShipDesign, ShipBuildQueueItem, PlanetWithStats, ShipHullSize, ShipComponent, Star } from '@mooo/shared';
   import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
 
   let {
@@ -11,6 +11,8 @@
     shipComponents,
     ownedStarPlanets,
     livePlanetSliders,
+    stars,
+    deploymentTargetStarId,
     emergencyFundingPp = 0,
     playerCredits = 0,
     warnShipWaste = false,
@@ -28,6 +30,14 @@
     handleAllocateCredits,
     startQueueDrag,
     dragState,
+    deploymentSourceStarId,
+    onDeploymentStart,
+    onDeploymentCancel,
+    changeAllForStarId,
+    isChangeAllMode,
+    onChangeAllStart,
+    onChangeAllCancel,
+    starsDeployingHere,
   }: {
     designs: ShipDesign[];
     selectedDesignId: number | null;
@@ -37,6 +47,8 @@
     shipComponents: ShipComponent[];
     ownedStarPlanets: PlanetWithStats[];
     livePlanetSliders: Record<number, Record<string, number>>;
+    stars: Star[];
+    deploymentTargetStarId: number | null;
     emergencyFundingPp?: number;
     playerCredits?: number;
     warnShipWaste?: boolean;
@@ -57,6 +69,14 @@
       draggedItemId: number | null;
       dragOverItemId: number | 'end' | null;
     };
+    deploymentSourceStarId: number | null;
+    onDeploymentStart: (starId: number) => void;
+    onDeploymentCancel: () => void;
+    changeAllForStarId: number | null;
+    isChangeAllMode: boolean;
+    onChangeAllStart: (starId: number) => void;
+    onChangeAllCancel: () => void;
+    starsDeployingHere: number;
   } = $props();
 
   const selectedDesign = $derived(
@@ -69,6 +89,12 @@
 
   const ppBreakdown = $derived(
     computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
+  );
+
+  const deploymentTargetStarName = $derived(
+    deploymentTargetStarId !== null
+      ? (stars.find(s => s.id === deploymentTargetStarId)?.name ?? deploymentTargetStarId)
+      : null
   );
 </script>
 
@@ -85,6 +111,48 @@
     <label class="build-field-label" for="building-at-placeholder">Building at</label>
     <span class="build-star-planets">{ownedStarPlanets.map(p => p.name).join(', ')}</span>
   </div>
+{/if}
+
+{#if stars && stars.length > 0}
+  <button
+    class="deployment-target-btn"
+    onclick={() => {
+      if (deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id) {
+        onDeploymentCancel();
+      } else {
+        onDeploymentStart(stars[0].id);
+      }
+    }}
+    title="Set automatic deployment target for ships built at this star"
+  >
+    {#if deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
+      Cancel
+    {:else if deploymentTargetStarId !== null}
+      Change Deployment Target: {deploymentTargetStarName}
+    {:else}
+      Set Deployment Target
+    {/if}
+  </button>
+
+  {#if starsDeployingHere > 0}
+    <button
+      class="deployment-target-btn change-all-btn"
+      onclick={() => {
+        if (isChangeAllMode) {
+          onChangeAllCancel();
+        } else {
+          onChangeAllStart(stars[0].id);
+        }
+      }}
+      title={`Change deployment targets for all {starsDeployingHere} star(s) deploying to this system`}
+    >
+      {#if isChangeAllMode}
+        Cancel
+      {:else}
+        Change All Deployment Targets
+      {/if}
+    </button>
+  {/if}
 {/if}
 
 <div class="build-row">
@@ -501,5 +569,38 @@
   .queue-delete-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .deployment-target-btn {
+    background: #1d1d42;
+    border: 1px solid #58a6ff;
+    border-radius: 3px;
+    color: #79c0ff;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.8rem;
+  }
+
+  .deployment-target-btn:hover:not(:disabled) {
+    background: #2b2b70;
+  }
+
+  .deployment-target-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .change-all-btn {
+    background: #1d2d1d;
+    border-color: #3fb950;
+    color: #3fb950;
+    margin-bottom: 0.4rem;
+  }
+
+  .change-all-btn:hover:not(:disabled) {
+    background: #1d421d;
   }
 </style>

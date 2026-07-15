@@ -183,6 +183,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "xeno_friendliness"
     ],
     "stars": [
+      "deployment_target_star_id",
       "id",
       "name",
       "system_focus",
@@ -392,6 +393,7 @@ export interface SpeciesRow {
 
 
 export interface StarsRow {
+  'deployment_target_star_id': number | null;
   'id': number;
   'name': string | null;
   'system_focus': string | null;

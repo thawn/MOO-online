@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS schema_versions (
 );
 
 -- stats column removed: planet stats are computed on the fly in packages/shared/src/game/planetStats.ts
+-- Default values for Resource sliders are set to optimize growth when a planet is first colonized, and can be adjusted by the player later.
 CREATE TABLE IF NOT EXISTS planets (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   star_id INT NOT NULL,
@@ -203,7 +204,8 @@ CREATE TABLE IF NOT EXISTS stars (
   name TEXT,
   x DOUBLE NOT NULL,
   y DOUBLE NOT NULL,
-  system_focus TEXT DEFAULT NULL
+  system_focus TEXT DEFAULT NULL,
+  deployment_target_star_id INT DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS star_names (

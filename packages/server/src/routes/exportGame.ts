@@ -52,6 +52,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         x: Number(r.x),
         y: Number(r.y),
         system_focus: (r.system_focus as string | null) ?? null,
+        deployment_target_star_id: r.deployment_target_star_id !== null && r.deployment_target_star_id !== undefined ? Number(r.deployment_target_star_id) : null,
       })),
       planets: rowsToArray(planetRows as Row[]).map((r: Row) => ({
         id: Number(r.id),

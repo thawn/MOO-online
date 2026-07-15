@@ -51,7 +51,7 @@ describe('next_turn planetary defense combat', () => {
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
 
     const [defenderStar] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Defended', x: 0.5, y: 0.5 },
+      { type: 'yellow', name: 'Defended', x: 0.5, y: 0.5, deployment_target_star_id: null },
     ]);
     defenderStarId = defenderStar.id;
 
@@ -349,7 +349,7 @@ describe('next_turn planetary defense combat', () => {
     // With defenseResources at default 0, defense should not increase across turns
     // Since AI may modify player 2's sliders, we test on player 1's planet.
     // First, give player 1 a planet.
-    const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+    const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
     const [p1Planet] = await PlanetsRepo.insertMany([{
       star_id: star1.id,
       name: 'Earth',

@@ -91,9 +91,9 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     player: BASE_PLAYER,
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
-      { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null },
-      { id: 3, type: 'red', name: 'Gamma', x: 0.9, y: 0.9, system_focus: null },
+      { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
+      { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null, deployment_target_star_id: null },
+      { id: 3, type: 'red', name: 'Gamma', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
@@ -133,8 +133,8 @@ describe('getMovementActions — warship escort & engage', () => {
   it('warships engage detected enemy ships at other stars', () => {
     const state = buildState({
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null, deployment_target_star_id: null },
       ],
       ships: [
         {
@@ -258,7 +258,7 @@ describe('getMovementActions — scouts', () => {
   it('scouts do nothing when no unexplored or unowned stars reachable', () => {
     const state = buildState({
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
       ],
       planets: { '1': makePlanet({ id: 1, star_id: 1, owner_id: 1 }) },
       ships: [

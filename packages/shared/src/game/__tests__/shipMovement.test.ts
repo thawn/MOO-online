@@ -16,7 +16,7 @@ import type { Ship } from '../../types/ship.js';
 import type { Star } from '../../types/star.js';
 
 function makeStar(id: number, x: number, y: number): Star {
-  return { id, name: `Star${id}`, type: 'yellow', x, y, system_focus: null };
+  return { id, name: `Star${id}`, type: 'yellow', x, y, system_focus: null, deployment_target_star_id: null };
 }
 
 function makeShip(overrides: Partial<Ship> = {}): Ship {

@@ -46,8 +46,8 @@ describe('StarsRepo', () => {
 
   it('insertMany inserts stars and returns them with IDs', async () => {
     const inserted = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 },
-      { type: 'red', name: 'Proxima', x: 0.1, y: 0.9 },
+      { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
+      { type: 'red', name: 'Proxima', x: 0.1, y: 0.9, deployment_target_star_id: null },
     ]);
     expect(inserted).toHaveLength(2);
     expect(inserted[0].id).toBeGreaterThan(0);
@@ -57,7 +57,7 @@ describe('StarsRepo', () => {
 
   it('getAll returns all inserted stars', async () => {
     await StarsRepo.insertMany([
-      { type: 'blue', name: 'Sirius', x: 0.3, y: 0.7 },
+      { type: 'blue', name: 'Sirius', x: 0.3, y: 0.7, deployment_target_star_id: null },
     ]);
     const stars = await StarsRepo.getAll();
     expect(stars).toHaveLength(1);
@@ -65,7 +65,7 @@ describe('StarsRepo', () => {
   });
 
   it('deleteAll removes every star', async () => {
-    await StarsRepo.insertMany([{ type: 'orange', name: 'Tau Ceti', x: 0.2, y: 0.4 }]);
+    await StarsRepo.insertMany([{ type: 'orange', name: 'Tau Ceti', x: 0.2, y: 0.4, deployment_target_star_id: null }]);
     await StarsRepo.deleteAll();
     expect(await StarsRepo.getAll()).toHaveLength(0);
   });
@@ -76,7 +76,7 @@ describe('StarsRepo', () => {
   });
 
   it('updateColumn changes the requested field', async () => {
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'OldName', x: 0.1, y: 0.2 }]);
+    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'OldName', x: 0.1, y: 0.2, deployment_target_star_id: null }]);
     const affected = await StarsRepo.updateColumn(star.id, 'name', 'NewName');
     expect(affected).toBe(1);
     const all = await StarsRepo.getAll();
@@ -94,7 +94,7 @@ describe('PlanetsRepo', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     // Insert a star to satisfy FK-like expectations
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
+    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
     starId = star.id;
   });
 
@@ -138,7 +138,7 @@ describe('PlanetsRepo', () => {
   });
 
   it('getByStarId returns only planets for that star', async () => {
-    const [star2] = await StarsRepo.insertMany([{ type: 'red', name: 'Proxima', x: 0.1, y: 0.9 }]);
+    const [star2] = await StarsRepo.insertMany([{ type: 'red', name: 'Proxima', x: 0.1, y: 0.9, deployment_target_star_id: null }]);
     await PlanetsRepo.insertMany([
        { star_id: starId,   name: 'Sol b',     environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
        { star_id: star2.id, name: 'Proxima b', environment: 'barren', size: 'small',  special: 'none', max_pop: 4,   owner_id: null, population: 0, industry: 0, troops: 0 },

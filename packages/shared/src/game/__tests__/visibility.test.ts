@@ -9,7 +9,7 @@ import type { Star } from '../../types/star.js';
 import type { Planet } from '../../types/planet.js';
 
 function makeStar(id: number, x: number, y: number): Star {
-  return { id, name: `Star${id}`, type: 'yellow', x, y, system_focus: null };
+  return { id, name: `Star${id}`, type: 'yellow', x, y, system_focus: null, deployment_target_star_id: null };
 }
 
 function makeShip(id: number, owner: number, starId: number): Ship {

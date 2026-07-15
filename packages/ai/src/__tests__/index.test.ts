@@ -102,7 +102,7 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
     turn: 0,
     player: basePlayer,
     opponents: {},
-    stars: [{ id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null }],
+    stars: [{ id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null }],
     planets: { '1': p },
     exploredPlanets: {},
     ships: [],
@@ -302,8 +302,8 @@ describe('research fuel range fallback', () => {
       turn: 10,
       player: { ...BASE_PLAYER, max_ship_range: 0.1 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
-        { id: 2, type: 'blue', name: 'Far', x: 0.9, y: 0.9, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Far', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
       ],
       exploredPlanets: {
         '10': {
@@ -346,8 +346,8 @@ describe('research fuel range fallback', () => {
       turn: 10,
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
-        { id: 2, type: 'blue', name: 'Near', x: 0.15, y: 0.15, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Near', x: 0.15, y: 0.15, system_focus: null, deployment_target_star_id: null },
       ],
       exploredPlanets: {
         '10': {
@@ -495,8 +495,8 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '2': withStats(makePlanet({ star_id: 2, industry: 96 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.6, y: 0.6, system_focus: null, deployment_target_star_id: null },
       ],
       shipDesigns: [
         { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 },
@@ -560,7 +560,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
         '1': withStats(makePlanet({ star_id: 1, owner_id: 1 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
       ],
       research: {
         points: 0,
@@ -605,9 +605,9 @@ describe('offensive AI strategy', () => {
         '3': withStats(makePlanet({ star_id: 3, owner_id: 1, industry: 96 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
       ],
       detectedEnemyShips: [
         { id: 99, owner_id: 2, name: 'Enemy Fighter', design_id: 99, location_type: 'star' as const, location_id: 5, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },
@@ -632,9 +632,9 @@ describe('offensive AI strategy', () => {
         '3': withStats(makePlanet({ star_id: 3, owner_id: 1, industry: 96 })),
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
       ],
       detectedEnemyShips: [
         { id: 99, owner_id: 2, name: 'Enemy Troop Ship', design_id: 99, location_type: 'star' as const, location_id: 5, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 99, name: 'Enemy Troop Ship', hull_size: 'small', components: ['ftl_drive', 'troop_pod'], owner_id: 2 } },
@@ -671,10 +671,10 @@ describe('offensive AI strategy', () => {
         } as PlanetWithStats,
       },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null },
-        { id: 4, type: 'blue', name: 'Delta', x: 0.35, y: 0.35, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
+        { id: 4, type: 'blue', name: 'Delta', x: 0.35, y: 0.35, system_focus: null, deployment_target_star_id: null },
       ],
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
     });
@@ -713,10 +713,10 @@ describe('offensive AI strategy', () => {
         { id: 10, owner_id: 1, name: 'My Fighter', design_id: 1, location_type: 'star' as const, location_id: 1, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 20, max_hp: 20, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 1, name: 'AI Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 } },
       ],
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null },
-        { id: 5, type: 'blue', name: 'Epsilon', x: 0.35, y: 0.35, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
+        { id: 5, type: 'blue', name: 'Epsilon', x: 0.35, y: 0.35, system_focus: null, deployment_target_star_id: null },
       ],
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
     });
@@ -793,9 +793,9 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
       turn: 15,
       planets: { '1': { ...planet, stats: { ...stats, max_industry: maxIndustryVal } } as PlanetWithStats },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null },
-        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.2, y: 0.2, system_focus: null, deployment_target_star_id: null },
+        { id: 3, type: 'red', name: 'Gamma', x: 0.3, y: 0.3, system_focus: null, deployment_target_star_id: null },
       ],
       detectedEnemyShips: [
         { id: 99, owner_id: 2, name: 'Enemy Fighter', design_id: 99, location_type: 'star' as const, location_id: 2, dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null, hp: 100, max_hp: 100, is_retreating: false, is_blockading: false, dispatched_this_turn: 0, fleet_id: null, design: { id: 99, name: 'Enemy Fighter', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 2 } },

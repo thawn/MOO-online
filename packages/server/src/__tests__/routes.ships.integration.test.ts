@@ -271,7 +271,7 @@ describe('POST /api/reorder_build_queue', () => {
     star1Id = star1.id;
     star2Id = star2.id;
     // Close star within range of star1 (0.1, 0.1), distance ~0.058 < 0.1
-    const [closeStar] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Close', x: 0.14, y: 0.14 }]);
+    const [closeStar] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Close', x: 0.14, y: 0.14, deployment_target_star_id: null }]);
     closeStarId = closeStar.id;
 
     // Get a predefined FTL-capable design
@@ -344,7 +344,7 @@ describe('POST /api/reorder_build_queue', () => {
     });
     expect(firstMove.statusCode).toBe(200);
 
-    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.12, y: 0.12 }]);
+    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.12, y: 0.12, deployment_target_star_id: null }]);
     const redirect = await app.inject({
       method: 'POST',
       url: '/api/move_ship',
@@ -363,7 +363,7 @@ describe('POST /api/reorder_build_queue', () => {
     });
     expect(firstMove.statusCode).toBe(200);
 
-    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.12, y: 0.12 }]);
+    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Barnard', x: 0.12, y: 0.12, deployment_target_star_id: null }]);
     const redirect = await app.inject({
       method: 'POST',
       url: '/api/move_ship',
@@ -506,7 +506,7 @@ describe('GET /api/get_player_game_data includes ships', () => {
   });
 
   it('treats own ship parked at a planet as visibility for that planet star', async () => {
-    const [remoteStar] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Rigel', x: 0.3, y: 0.3 }]);
+    const [remoteStar] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Rigel', x: 0.3, y: 0.3, deployment_target_star_id: null }]);
     const [remotePlanet] = await PlanetsRepo.insertMany([
       { star_id: remoteStar.id, name: 'Rigel II', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: null, population: 0, industry: 0, troops: 0 },
     ]);
@@ -661,8 +661,8 @@ describe('next_turn combined build queue (multi-planet star)', () => {
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
     const [star1, star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
-      { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 },
+      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+      { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9, deployment_target_star_id: null },
     ]);
     star1Id = star1.id;
     // Insert star2's planet first so that planet IDs differ from star IDs
@@ -831,7 +831,7 @@ describe('POST /api/colonize', () => {
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
     starId = star.id;
     // Planet owned by player 1 (homeworld) and an uncolonized planet
     await PlanetsRepo.insertMany([
@@ -1198,7 +1198,7 @@ describe('POST /api/land_colonists', () => {
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
     starId = star.id;
     await PlanetsRepo.insertMany([
       { star_id: star.id, name: 'Earth', environment: 'terran', size: 'large', special: 'none', max_pop: 12, owner_id: 1, population: 2, industry: 50, troops: 0 },
@@ -1267,7 +1267,7 @@ describe('POST /api/land_colonists', () => {
   });
 
   it('rejects when ship is in FTL transit', async () => {
-    const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Beta', x: 0.5, y: 0.5 }]);
+    const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Beta', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
     const transitShip = await ShipsRepo.insert({
       name: 'Transit Pod',
       owner_id: 1,
@@ -1352,7 +1352,7 @@ describe('next_turn colony pod population deduction', () => {
     app = await buildApp();
     await PlayersRepo.createPlayers(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
     starId = star.id;
     // Two planets: p1 has larger population
     const [p1, p2] = await PlanetsRepo.insertMany([
@@ -1567,9 +1567,9 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
     currentPool = createTestDb();
     app = await buildApp();
     // Stars at known distances from P1's homeworld (star1 at 0.5, 0.5)
-    const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Home', x: 0.5, y: 0.5 }]);
-    const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Spotted', x: 0.58, y: 0.5 }]);
-    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Detected', x: 0.52, y: 0.5 }]);
+    const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Home', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
+    const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Spotted', x: 0.58, y: 0.5, deployment_target_star_id: null }]);
+    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Detected', x: 0.52, y: 0.5, deployment_target_star_id: null }]);
     // star2 is 0.08 from star1 → spotted (>0.05, <0.10)
     // star3 is 0.02 from star1 → detected (<0.05)
     await PlayersRepo.createPlayers(2);
@@ -1967,4 +1967,66 @@ describe('next_turn automatic ship repair', () => {
         }
       }
     });
+    describe('deployment target persistence', () => {
+    it('deployment target persists across ship completions', async () => {
+      currentPool = createTestDb();
+      const app = await buildApp();
+
+      const { star1, star2 } = await seedMinimalGame();
+      const planetsAtStar1 = await PlanetsRepo.getByStarId(star1.id);
+      const planet = planetsAtStar1[0];
+
+      const [star3] = await StarsRepo.insertMany([
+        { type: 'yellow', name: 'Beta', x: 0.5, y: 0.5, deployment_target_star_id: null },
+      ]);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/set_deployment_target',
+        payload: {
+          currentPlayer: 1,
+          star_id: star1.id,
+          target_star_id: star3.id,
+        },
+      });
+      expect(res.statusCode).toBe(200);
+
+      const design = await ShipDesignsRepo.create('Test Deploy Ship', 'small', ['ftl_drive'], 1);
+
+      const queueRes = await app.inject({
+        method: 'POST',
+        url: '/api/build_ship',
+        payload: {
+          currentPlayer: 1,
+          star_id: star1.id,
+          design_id: design.id,
+        },
+      });
+      expect(queueRes.statusCode).toBe(200);
+
+      for (let i = 0; i < 30; i++) {
+        const ntRes = await app.inject({
+          method: 'POST',
+          url: '/api/next_turn',
+          payload: { currentPlayer: 1 },
+        });
+        expect(ntRes.statusCode).toBe(200);
+
+        const stars = await StarsRepo.getAll();
+        const originStar = stars.find((s: any) => s.id === star1.id);
+        expect(originStar?.deployment_target_star_id).toBe(star3.id);
+
+        const ships = await ShipsRepo.getByOwner(1);
+        if (ships.some((s: any) => s.location_type === 'transit' && s.dest_star_id === star3.id)) {
+          break;
+        }
+      }
+
+      const finalStars = await StarsRepo.getAll();
+      const finalOriginStar = finalStars.find((s: any) => s.id === star1.id);
+      expect(finalOriginStar?.deployment_target_star_id).toBe(star3.id);
+
+      await app.close();
+    });
   });
+});
