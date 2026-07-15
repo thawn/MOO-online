@@ -1567,6 +1567,13 @@ onDeploymentCancel={handleDeploymentCancel}
     }
   }
 
+  /* Wider sidebar for large screens. */
+  @media (min-width: 1600px) {
+    .layout {
+      grid-template-columns: 1fr 500px;
+    }
+  }
+
   /* On mobile (<=900px), hidden class hides the inactive panel. */
   @media (max-width: 900px) {
     .map-section.layout-hidden {
