@@ -542,20 +542,24 @@
   }
 
   .deployment-target-btn {
-    background: #1f6feb;
+    background: #1d1d42;
     border: 1px solid #58a6ff;
-    color: #ffffff;
-    font-size: 0.85rem;
-    padding: 0.25rem 0.5rem;
-    border-radius: 4px;
+    border-radius: 3px;
+    color: #79c0ff;
     cursor: pointer;
-    white-space: nowrap;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
     width: 100%;
-    box-sizing: border-box;
+    margin-bottom: 0.8rem;
   }
 
-  .deployment-target-btn:hover {
-    background: #3485ff;
-    border-color: #79c0ff;
+  .deployment-target-btn:hover:not(:disabled) {
+    background: #2b2b70;
+  }
+
+  .deployment-target-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 </style>
