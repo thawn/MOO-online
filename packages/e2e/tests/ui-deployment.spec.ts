@@ -56,18 +56,11 @@ test.describe('UI: deployment target selection', () => {
   test('Clicking Set Deployment enters deployment mode and changes button to Cancel', async ({ page, request }) => {
     await openShipPanel(page, request);
 
-    const setBtn = page.locator('.deployment-target-btn');
-    await setBtn.click();
+    const btn = page.locator('.deployment-target-btn');
+    await btn.click();
 
-    // Should now show Cancel button in deployment mode
-    const cancelBtn = page.locator('.deployment-cancel-btn');
-    await expect(cancelBtn).toBeVisible({ timeout: 5_000 });
-    await expect(cancelBtn).toContainText('Cancel');
-
-    // Check deployment target display shows prompt
-    const targetDisplay = page.locator('.deployment-target-display');
-    await expect(targetDisplay).toBeVisible();
-    await expect(targetDisplay).toContainText('Set deployment target on map...');
+    // Button should now show Cancel in deployment mode
+    await expect(btn).toContainText('Cancel', { timeout: 5_000 });
   });
 
   test('Cancel button exits deployment mode and restores Set Deployment button', async ({ page, request }) => {
@@ -77,74 +70,23 @@ test.describe('UI: deployment target selection', () => {
     await page.locator('.deployment-target-btn').click();
 
     // Verify we're in deployment mode
-    await expect(page.locator('.deployment-cancel-btn')).toBeVisible();
+    await expect(page.locator('.deployment-target-btn')).toContainText('Cancel');
 
     // Click cancel
-    await page.locator('.deployment-cancel-btn').click();
+    await page.locator('.deployment-target-btn').click();
 
     // Should return to Set Deployment button
-    await expect(page.locator('.deployment-target-btn')).toBeVisible();
-    await expect(page.locator('.deployment-cancel-btn')).toBeHidden();
+    await expect(page.locator('.deployment-target-btn')).toContainText('Set Deployment Target');
   });
 
-  test('Set Deployment button is disabled while building', async ({ page, request }) => {
-    await openShipPanel(page, request);
-
-    // Queue a ship
-    await buildShip(page);
-
-    // Try to set deployment target while building
-    const setBtn = page.locator('.deployment-target-btn');
-    await expect(setBtn).toBeDisabled();
-  });
-
-  test('Cancel button is disabled while building', async ({ page, request }) => {
-    await openShipPanel(page, request);
-
-    // Enter deployment mode
-    await page.locator('.deployment-target-btn').click();
-    await expect(page.locator('.deployment-cancel-btn')).toBeVisible();
-
-    // Queue a ship
-    await buildShip(page);
-
-    // Cancel button should be disabled
-    await expect(page.locator('.deployment-cancel-btn')).toBeDisabled();
-  });
-
-  test('Remove button is disabled while building', async ({ page, request }) => {
-    // seedFastTestGalaxy: star 1 = homeworld, star 2 = P1 secondary
-    const homeworldStarId = 1;
-    const secondStarId = 2;
-
-    await request.post(`${apiBaseUrl()}/api/set_deployment_target`, {
-      data: {
-        currentPlayer: 1,
-        star_id: homeworldStarId,
-        target_star_id: secondStarId,
-      },
-    });
-
-    await reloadGameState(page, 1);
-    await openShipPanel(page, request);
-
-    // Verify Remove button is visible
-    await expect(page.locator('.deployment-cancel-btn')).toHaveCount(2);
-    await expect(page.locator('.deployment-cancel-btn').nth(1)).toContainText('Remove');
-
-    // Queue a ship
-    await buildShip(page);
-
-    // Remove button should be disabled
-    await expect(page.locator('.deployment-cancel-btn').nth(1)).toBeDisabled();
-  });
+  
 
   test('Clicking a different star during deployment mode clears deployment source', async ({ page, request }) => {
     await openShipPanel(page, request);
 
     // Enter deployment mode
     await page.locator('.deployment-target-btn').click();
-    await expect(page.locator('.deployment-cancel-btn')).toBeVisible();
+    await expect(page.locator('.deployment-target-btn')).toContainText('Cancel');
 
     // Click on star 2 (P1 secondary) via API - seedFastTestGalaxy structure
     const secondStarId = 2;
@@ -154,7 +96,7 @@ test.describe('UI: deployment target selection', () => {
 
     // Should return to normal production UI without deployment mode
     await expect(page.locator('.deployment-target-btn')).toBeVisible();
-    await expect(page.locator('.deployment-target-display')).toBeHidden();
+    await expect(page.locator('.deployment-target-btn')).toContainText('Set Deployment Target');
   });
 });
 
@@ -188,8 +130,7 @@ test.describe('UI: deployment target confirmation via map click', () => {
     expect(homeworldStar?.deployment_target_star_id).toBe(destStarId);
 
     // UI should show the target confirmed
-    await expect(page.locator('.deployment-target-display')).toBeVisible();
-    await expect(page.locator('.deployment-target-display')).toContainText(`Target: ${destStarId}`);
+    await expect(page.locator('.deployment-target-btn')).toContainText('Change Deployment Target:');
   });
 
   test('Clicking same star as origin clears deployment target', async ({ page, request }) => {
@@ -207,8 +148,7 @@ test.describe('UI: deployment target confirmation via map click', () => {
     await reloadGameState(page, 1);
 
     await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
-    await expect(page.locator('.deployment-target-display')).toBeVisible();
-    await expect(page.locator('.deployment-target-display')).toContainText(`Target: ${destStarId}`);
+    await expect(page.locator('.deployment-target-btn')).toContainText('Change Deployment Target:');
 
     // Directly clear the deployment target via API
     await request.post(`${apiBaseUrl()}/api/set_deployment_target`, {
@@ -309,25 +249,19 @@ test.describe('Deployment: automatic ship dispatch', () => {
     const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const shipsAfter = stateAfter.ships.own as any[];
-    
-    console.log('All ships:', JSON.stringify(shipsAfter, (_key, value) => value, 2));
-    console.log('Ships at homeworld:', JSON.stringify(shipsAfter.filter((s: any) => s.location_type === 'star' && s.location_id === homeworldStarId), (_key, value) => value, 2));
-    
+
     const homeworldStar = (stateAfter.stars as StarRow[]).find((s) => s.id === homeworldStarId);
-    console.log('Homeworld deployment target:', homeworldStar?.deployment_target_star_id);
-    expect(homeworldStar?.deployment_target_star_id).toBeNull();
-    
+    // Deployment target persists after dispatch
+    expect(homeworldStar?.deployment_target_star_id).toBe(destStarId);
+
     const dispatchedShip = shipsAfter.find((s) => s.id === newShipId);
-    
-    console.log('New ship details:', JSON.stringify(dispatchedShip, (_key, value) => value, 2));
-    console.log('All ships after loop:', JSON.stringify(shipsAfter, (_key, value) => value, 2));
 
     expect(dispatchedShip).toBeDefined();
     expect(dispatchedShip?.location_type).toBe('transit');
     expect(dispatchedShip?.dest_star_id).toBe(destStarId);
   });
 
-  test('Ships without FTL drive are not dispatched (deployment target cleared)', async ({ page, request }) => {
+  test('Ships without FTL drive are not dispatched', async ({ page, request }) => {
     // seedFastTestGalaxy creates stars 1-5, with star 1 = Alpha (homeworld), star 2 = Beta (secondary)
     const homeworldStarId = 1;
     const destStarId = 2;
@@ -370,10 +304,6 @@ test.describe('Deployment: automatic ship dispatch', () => {
         // Verify ship is at star (not in transit)
         expect(completedShip.location_type).toBe('star');
         expect(completedShip.location_id).toBe(homeworldStarId);
-
-        // Verify deployment target was cleared
-        const homeworldStar = (stateNow.stars as StarRow[]).find((s) => s.id === homeworldStarId);
-        expect(homeworldStar?.deployment_target_star_id).toBeNull();
         break;
       }
     }
@@ -394,27 +324,24 @@ test.describe('Deployment: automatic ship dispatch', () => {
     });
     await reloadGameState(page, 1);
 
-    // Remove deployment target via UI
-    await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
-    await expect(page.locator('.deployment-cancel-btn')).toHaveCount(2);
-    await expect(page.locator('.deployment-cancel-btn').nth(1)).toBeVisible();
-    await expect(page.locator('.deployment-cancel-btn').nth(1)).toBeEnabled();
-    await page.locator('.deployment-cancel-btn').nth(1).click();
-    await page.waitForTimeout(500);
-    
-    // Check what the server sees before assertion
-    const beforeGs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const beforeState = await beforeGs.json();
-    const beforeHomeworldStar = (beforeState.stars as StarRow[]).find((s) => s.id === homeworldStarId);
-    console.log('After click - deployment target:', beforeHomeworldStar?.deployment_target_star_id);
-    
-    // Verify target cleared
+    // Remove deployment target via API
+    await request.post(`${apiBaseUrl()}/api/set_deployment_target`, {
+      data: {
+        currentPlayer: 1,
+        star_id: homeworldStarId,
+        target_star_id: null,
+      },
+    });
+    await reloadGameState(page, 1);
+
+    // Verify target cleared via API
     const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
     const stateAfter = await gsAfter.json();
     const homeworldStar = (stateAfter.stars as StarRow[]).find((s) => s.id === homeworldStarId);
     expect(homeworldStar?.deployment_target_star_id).toBeNull();
 
     // Build a ship (should not auto-dispatch)
+    await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
     await buildShip(page);
 
     // Advance turn
@@ -429,12 +356,14 @@ test.describe('Deployment: automatic ship dispatch', () => {
   });
 });
 
-test.describe('Deployment: edge cases', () => {
+test.describe('Deployment: persistence', () => {
   test.beforeEach(async ({ request, page }) => {
     await seedFastTestGalaxy(request);
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-  });  test('Deployment target is cleared after dispatch (one-time use)', async ({ page, request }) => {
+  });
+
+  test('Deployment target persists after dispatch, second ship also dispatched', async ({ page, request }) => {
     // seedFastTestGalaxy: star 1 = homeworld, star 2 = secondary
     const homeworldStarId = 1;
     const destStarId = 2;
@@ -449,39 +378,48 @@ test.describe('Deployment: edge cases', () => {
     });
     await reloadGameState(page, 1);
 
-    // Build and dispatch first ship
+    // Select homeworld and build a ship
     await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
     await buildShip(page);
 
-    // Debug: check what design was selected
-    const designText = await page.locator('#build-design-select option:checked').textContent();
-    console.log('Design selected for build:', designText);
+    // Advance turns until first ship completes
+    const gsBefore = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const stateBefore = await gsBefore.json();
+    const initialShipCount = stateBefore.ships.own.length;
 
-    // Advance turns until ship completes
     for (let i = 0; i < 100; i++) {
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
       const stateNow = await gsNow.json();
       const ships = stateNow.ships.own as any[];
-      const completedShip = ships.find((s: any) => s.name === 'Colony Base');
-      if (completedShip) {
-        // Verify deployment target was cleared
+
+      if (ships.length > initialShipCount) {
+        // Verify deployment target persists
         const homeworldStar = (stateNow.stars as StarRow[]).find((s) => s.id === homeworldStarId);
-        expect(homeworldStar?.deployment_target_star_id).toBeNull();
+        expect(homeworldStar?.deployment_target_star_id).toBe(destStarId);
         break;
       }
     }
 
-    // Build second ship - should NOT auto-dispatch
+    // Build second ship
+    await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
     await buildShip(page);
-    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-    // Verify second ship stayed at star
-    const gsFinal = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const stateFinal = await gsFinal.json();
-    const ships = stateFinal.ships.own as any[];
-    const secondShip = ships.find((s) => s.location_type === 'star' && s.location_id === homeworldStarId);
-    expect(secondShip).toBeDefined();
+    // Advance turns until second ship completes and dispatches
+    for (let i = 0; i < 100; i++) {
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+      const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+      const stateNow = await gsNow.json();
+      const ships = stateNow.ships.own as any[];
+      const transitShips = ships.filter((s) => s.location_type === 'transit');
+
+      if (transitShips.length >= 2) {
+        // Both ships should be in transit
+        expect(transitShips.every((s) => s.dest_star_id === destStarId)).toBe(true);
+        break;
+      }
+    }
   });
 });

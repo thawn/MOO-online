@@ -768,7 +768,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
               }
             }
 
-            // Deployment is now persistent — stays active until player cancels it
+            
 
 
 
