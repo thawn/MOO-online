@@ -1573,10 +1573,6 @@
     white-space: nowrap;
   }
 
-  .deploy-target-ring {
-    animation: deploy-target-pulse 2s infinite;
-  }
-
   @keyframes deploy-target-pulse {
     0%,
     100% {

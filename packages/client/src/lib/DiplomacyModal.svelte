@@ -18,11 +18,11 @@
     onClose: () => void;
   } = $props();
 
-  let sending = false;
-  let sharingMap = new Map<number, boolean>();
-  let creditAmount = 50;
-  let statusMessage = '';
-  let statusType: 'success' | 'error' = 'success';
+  let sending = $state(false);
+  let sharingMap = $state(new Map<number, boolean>());
+  let creditAmount = $state(50);
+  let statusMessage = $state('');
+  let statusType = $state<'success' | 'error'>('success');
 
   const maxSend = $derived(Math.max(10, Math.floor((player?.credits ?? 0) * 0.1)));
   const stand = $derived(diplomaticState.standing);
@@ -115,7 +115,10 @@
         <span class="standing-number">{stand}</span>
       </div>
       <div class="standing-bar">
-        <div class="standing-fill" style="width: {barWidth}; background: {getStateColor(stand)};" />
+        <div
+          class="standing-fill"
+          style="width: {barWidth}; background: {getStateColor(stand)};"
+        ></div>
       </div>
       <div class="standing-range">
         <span>-100</span>

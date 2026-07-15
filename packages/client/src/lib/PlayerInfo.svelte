@@ -53,7 +53,8 @@
   {/if}
 
   {#each opponentsWithDiplo as item (item.opp.id)}
-    <div
+    <button
+      type="button"
       class="card opponent"
       style="border-top: 2px solid {item.opp.color}"
       onclick={() => onOpenDiplomacy?.(item.opp)}
@@ -70,7 +71,7 @@
         {item.diplo.state === 'war' ? 'At War' : item.diplo.state === 'alert' ? 'Alert' : 'Peace'} ({item
           .diplo.standing})
       </span>
-    </div>
+    </button>
   {/each}
 </div>
 
