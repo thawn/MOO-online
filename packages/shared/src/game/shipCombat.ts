@@ -35,33 +35,79 @@ interface DefenseShip extends Ship {
 }
 
 /**
- * Battleship design components used as the reference for planetary defense
- * synthetic ship stats.  Matches the default 'Battleship' design from schema.
+ * Battleship hull used as the reference for planetary defense synthetic ship
+ * stats.  Matches the default 'Battleship' design from schema.
  */
 const BATTLESHIP_HULL = 'huge';
-const BATTLESHIP_COMPONENTS = [
-  'ftl_drive',
-  'weapon_laser', 'weapon_laser', 'weapon_laser',
-  'armor_plating', 'armor_plating', 'armor_plating',
-];
+
+/** Number of weapon slots in the battleship reference design (8 × weapon). */
+const BATTLESHIP_WEAPON_SLOTS = 8;
+
+/** Number of armor slots in the battleship reference design (4 × armor). */
+const BATTLESHIP_ARMOR_SLOTS = 4;
+
+/** Default fallback weapon when no weapons are unlocked. */
+const FALLBACK_WEAPON = 'weapon_laser';
+
+/** Default fallback armor. */
+const FALLBACK_ARMOR = 'armor_plating';
 
 /**
- * Compute per-unit stats of a battleship (the reference ship for planetary
- * defense).  Returns `{ hp, attack }` for one unit of defense.
+ * Find the best weapon component available to a player given their researched
+ * tech IDs.  Scans all components whose name starts with "weapon_" and whose
+ * tech_id (if any) is among the researched tech IDs.  Returns the one with
+ * the highest `effects.attack`. Defaults to `weapon_laser` if none qualify.
  */
-function computeBattleshipStats(
+export function getBestWeaponComponent(
+  componentConfigs: ShipComponent[],
+  researchedTechIds: number[],
+): ShipComponent {
+  const compMap = buildComponentMap(componentConfigs);
+  let best: ShipComponent | undefined;
+  let bestAttack = 0;
+
+  for (const comp of componentConfigs) {
+    if (!comp.name.startsWith('weapon_')) continue;
+
+    // Check if the weapon's tech requirement is met
+    if (comp.tech_id != null && !researchedTechIds.includes(comp.tech_id)) {
+      continue;
+    }
+
+    const atk = (comp.effects as ComponentEffects)?.attack ?? 0;
+    if (atk > bestAttack) {
+      best = comp;
+      bestAttack = atk;
+    }
+  }
+
+  // Fall back to weapon_laser if nothing found (shouldn't happen in normal play)
+  if (!best) {
+    best = compMap.get(FALLBACK_WEAPON);
+  }
+
+  return best!;
+}
+
+/**
+ * Compute per-unit stats for planetary defense.  Uses the battleship hull as
+ * reference but picks the best weapon the player has unlocked via their
+ * defense tech.  Returns `{ hp, attack }` for one unit of defense.
+ */
+export function computeDefenseStats(
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[],
+  researchedTechIds: number[],
 ): { hp: number; attack: number } {
   const hull = hullConfigs.find((h) => h.name === BATTLESHIP_HULL);
-  if (!hull) return { hp: 220, attack: 6 };
+  if (!hull) return { hp: 220, attack: 16 };
 
   const compMap = buildComponentMap(componentConfigs);
-  const hp = BATTLESHIP_COMPONENTS.reduce(
-    (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects | undefined)?.hp_bonus ?? 0),
-    hull.base_hp,
-  );
-  const attack = computeShipAttack(BATTLESHIP_COMPONENTS, componentConfigs);
+  const bestWeapon = getBestWeaponComponent(componentConfigs, researchedTechIds);
+  const armorComp = compMap.get(FALLBACK_ARMOR);
+
+  const attack = BATTLESHIP_WEAPON_SLOTS * ((bestWeapon?.effects as ComponentEffects | undefined)?.attack ?? 0);
+  const hp = hull.base_hp + BATTLESHIP_ARMOR_SLOTS * ((armorComp?.effects as ComponentEffects | undefined)?.hp_bonus ?? 0);
   return { hp, attack };
 }
 
@@ -686,6 +732,10 @@ export type DefenseRemaining = Record<number, number>;
 
 /**
  * Resolve location combat including planetary defense ships.
+ *
+ * @param playerTechIds  Mapping from player ID to researched tech IDs.
+ *                       Used to determine each player's best weapon for PD
+ *                       stats.  Players not present get the fallback laser.
  */
 export function resolveLocationCombatWithDefense(
   ships: Ship[],
@@ -697,13 +747,25 @@ export function resolveLocationCombatWithDefense(
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
+  playerTechIds: Map<number, number[]> = new Map(),
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
-  const bsStats = computeBattleshipStats(hullConfigs, componentConfigs);
+  // Pre-compute defense stats per owner so planets sharing an owner reuse the same stats
+  const statsCache = new Map<number, { hp: number; attack: number }>();
+  const getStatsForOwner = (ownerId: number) => {
+    let stats = statsCache.get(ownerId);
+    if (!stats) {
+      const techIds = playerTechIds.get(ownerId) ?? [];
+      stats = computeDefenseStats(hullConfigs, componentConfigs, techIds);
+      statsCache.set(ownerId, stats);
+    }
+    return stats;
+  };
 
   const defenseShips: DefenseShip[] = [];
   for (const pd of planetDefenses) {
     if (pd.defense <= 0) continue;
-    const ds = createDefenseShip(pd.planetId, pd.planetName, pd.ownerId, pd.defense, starId, bsStats);
+    const stats = getStatsForOwner(pd.ownerId);
+    const ds = createDefenseShip(pd.planetId, pd.planetName, pd.ownerId, pd.defense, starId, stats);
     defenseShips.push(ds);
   }
 
