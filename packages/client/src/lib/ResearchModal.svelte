@@ -261,7 +261,7 @@
                   ).toFixed(1)}%;"
                 ></div>
               </div>
-              <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Change</button>
+              <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Info</button>
             {:else}
               <span class="no-tech">No project selected</span>
               <button class="select available" onclick={() => onOpenTechTree(cat)}>Select</button>
