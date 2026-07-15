@@ -1,5 +1,7 @@
+import { computeReachableStars } from '@mooo/shared';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ok, fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -13,10 +15,22 @@ export async function setDeploymentTarget(
   if (!playerPlanet) return fail(403, `Player ${playerId} does not own a planet at star ${starId}`);
 
   if (targetStarId !== undefined && targetStarId !== null) {
-    const stars = await StarsRepo.getAll();
-    const targetStar = stars.find((s) => s.id === targetStarId);
+    const allStars = await StarsRepo.getAll();
+    const targetStar = allStars.find((s) => s.id === targetStarId);
     if (!targetStar) return fail(404, `Target star ${targetStarId} not found`);
     if (targetStarId === starId) return fail(400, 'Target star must be different from origin star');
+
+    const player = await PlayersRepo.getById(playerId);
+    if (!player) return fail(404, `Player ${playerId} not found`);
+
+    const ownedPlanets = await PlanetsRepo.getByOwner(playerId);
+    const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
+
+    const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range);
+
+    if (!reachableStarIds.has(targetStarId)) {
+      return fail(400, 'Target star is beyond maximum ship range');
+    }
   }
 
   const affected = await StarsRepo.updateColumn(
@@ -37,11 +51,23 @@ export async function changeAllDeploymentTargets(
   if (targetStarId === fromStarId)
     return fail(400, 'Target star must be different from origin star');
 
-  const stars = await StarsRepo.getAll();
-  const targetStar = stars.find((s) => s.id === targetStarId);
+  const allStars = await StarsRepo.getAll();
+  const targetStar = allStars.find((s) => s.id === targetStarId);
   if (!targetStar) return fail(404, `Target star ${targetStarId} not found`);
 
-  const candidates = stars.filter((s) => s.deployment_target_star_id === fromStarId);
+  const player = await PlayersRepo.getById(playerId);
+  if (!player) return fail(404, `Player ${playerId} not found`);
+
+  const ownedPlanets = await PlanetsRepo.getByOwner(playerId);
+  const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
+
+  const reachableStarIds = computeReachableStars(allStars, ownedStarIds, player.max_ship_range);
+
+  if (!reachableStarIds.has(targetStarId)) {
+    return fail(400, 'Target star is beyond maximum ship range');
+  }
+
+  const candidates = allStars.filter((s) => s.deployment_target_star_id === fromStarId);
 
   if (candidates.length === 0) return fail(404, 'No stars deploy to this star');
 

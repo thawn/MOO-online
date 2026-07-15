@@ -2258,7 +2258,7 @@ describe('next_turn automatic ship repair', () => {
       const _planet = planetsAtStar1[0];
 
       const [star3] = await StarsRepo.insertMany([
-        { type: 'yellow', name: 'Beta', x: 0.5, y: 0.5, deployment_target_star_id: null },
+        { type: 'yellow', name: 'Beta', x: 0.14, y: 0.1, deployment_target_star_id: null },
       ]);
 
       const res = await app.inject({
