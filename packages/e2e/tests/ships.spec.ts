@@ -486,7 +486,7 @@ test.describe('UI: colonization', () => {
     await seedTestGalaxy(request);
   });
 
-  test('Colonize button appears on unowned planet at homeworld star', async ({ page, request }) => {
+  test('Colonize button appears on unowned planet at homeworld star', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -531,7 +531,7 @@ test.describe('UI: colonization', () => {
     expect(ownedIds).toContain(P1_UNCOLONIZED_PLANET_ID);
   });
 
-  test('Colonize button hidden on toxic uncolonized planet', async ({ page, request }) => {
+  test('Colonize button hidden on toxic uncolonized planet', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
@@ -569,7 +569,7 @@ test.describe('API: land_colonists', () => {
       data: { currentPlayer: 1, name: 'Test Pod', hull_size: 'tiny', components: ['colony_pod'] },
     });
     expect(designRes.ok()).toBe(true);
-    const designId = (await designRes.json()).design.id as number;
+    const _designId = (await designRes.json()).design.id as number;
 
     // Manually insert a colony pod ship via the move_ship endpoint isn't possible,
     // so we use the ships.own list from state to check after we use the API directly

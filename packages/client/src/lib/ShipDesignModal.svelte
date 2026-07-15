@@ -125,7 +125,7 @@
     let maxNum = 1;
     for (const d of shipDesigns) {
       if (d.name === baseName) continue;
-      const m = d.name.match(new RegExp(`^${baseName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\s+(\d+)$`));
+      const m = d.name.match(new RegExp(`^${baseName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(\\d+)$`));
       if (m) {
         const n = parseInt(m[1], 10);
         if (n >= maxNum) maxNum = n + 1;

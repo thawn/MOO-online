@@ -14,12 +14,11 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
-import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { buildGameStateResponse } from './gameStateHelper.js';
-import { computeShipHP, TECH_CATEGORIES, CATEGORY_CONFIG } from '@mooo/shared';
+import { computeShipHP, CATEGORY_CONFIG } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
@@ -121,7 +120,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       { type: 'red',    name: 'Iota',     x: 0.90, y: 0.80, deployment_target_star_id: null },  // 9 → far star
       { type: 'yellow', name: 'Kappa',    x: 0.90, y: 0.90, deployment_target_star_id: null },  // 10 → far star, NO PLANETS
     ];
-    const stars = await StarsRepo.insertMany(starDefs);
+    const _stars = await StarsRepo.insertMany(starDefs);
 
     // ── Planets ─────────────────────────────────────────────────────
     const planetDefs = [
@@ -355,7 +354,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       const currentLevels: (number | null)[] = cats.map((c) =>
         grantedCategories.has(c) ? null : 1
       );
-      const setClauses = cats.filter((_, i) => currentLevels[i] !== null).map((c, i) =>
+      const setClauses = cats.filter((_, i) => currentLevels[i] !== null).map((c) =>
         `${CATEGORY_CONFIG[c].currentKey} = ?`
       );
       const values: (number | null)[] = cats.filter((_, i) => currentLevels[i] !== null).map((_, i) =>

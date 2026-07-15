@@ -56,7 +56,7 @@ export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
       { type: 'yellow', name: 'Delta',    x: 0.13, y: 0.18, deployment_target_star_id: null },
       { type: 'orange', name: 'Epsilon',  x: 0.50, y: 0.50, deployment_target_star_id: null },
     ];
-    const stars = await StarsRepo.insertMany(starDefs);
+    const _stars = await StarsRepo.insertMany(starDefs);
 
     const planetDefs = [
       { star_id: 1, name: 'Earth',      environment: 'terran',  size: 'medium', special: 'fertile', max_pop: 9.6, owner_id: 1, population: 10,   industry: 100, troops: 0 },

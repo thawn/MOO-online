@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
-import { PlanetsRepo, PlayersRepo, ShipsRepo, ShipDesignsRepo, ShipBuildQueueRepo } from './integrationFixtures.js';
+import { PlanetsRepo, ShipsRepo, ShipDesignsRepo, ShipBuildQueueRepo } from './integrationFixtures.js';
 
 // ----------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
@@ -174,7 +174,7 @@ describe('next_turn troop ship production', () => {
   });
 
   it('troop ship production is held when not enough troops available', async () => {
-    const planet = (await PlanetsRepo.getByOwner(1))[0];
+    const _planet = (await PlanetsRepo.getByOwner(1))[0];
     // Disable troop regeneration so tests are deterministic
     await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     // Set troops to 0
@@ -205,7 +205,7 @@ describe('next_turn troop ship production', () => {
   });
 
   it('troop ship completes when enough troops accumulate and deducts troops', async () => {
-    const planet = (await PlanetsRepo.getByOwner(1))[0];
+    const _planet = (await PlanetsRepo.getByOwner(1))[0];
     // Disable troop regeneration so tests are deterministic
     await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     // Start with 1 troop (exactly enough for 1 troop_pod)

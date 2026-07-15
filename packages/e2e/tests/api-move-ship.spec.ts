@@ -16,7 +16,6 @@ import {
 } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number };
-type StarRow = { id: number; name: string; x: number; y: number; type: string };
 
 test.describe('move_ship happy paths', () => {
   test.beforeEach(async ({ request }) => {

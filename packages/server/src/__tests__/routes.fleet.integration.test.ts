@@ -29,7 +29,6 @@ vi.mock('../galaxy/generator.js', () => ({
 import {
   buildApp,
   seedFleetGame,
-  StarsRepo,
   ShipsRepo,
   FleetsRepo,
   ShipDesignsRepo,

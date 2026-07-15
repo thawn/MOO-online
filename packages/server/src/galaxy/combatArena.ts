@@ -4,8 +4,6 @@ import { resetDb } from '../db/resetDatabase.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { randInt } from './galaxyHelpers.js';
 
 /**
  * Generate a single-star combat arena with `numPlayers` players.

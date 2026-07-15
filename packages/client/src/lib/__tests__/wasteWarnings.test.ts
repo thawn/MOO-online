@@ -6,7 +6,7 @@ import {
   getHighlightForPlanet,
 } from '../wasteWarnings.js';
 import type { WasteWarning, SliderKey } from '@mooo/shared';
-import type { PlanetWithStats, Player, PlanetSpecialBonus, ApiResearchState, ShipHullSize, ShipComponent } from '@mooo/shared';
+import type { PlanetWithStats, Player, ApiResearchState } from '@mooo/shared';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 

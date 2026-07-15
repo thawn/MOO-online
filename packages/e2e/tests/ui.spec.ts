@@ -11,26 +11,25 @@
  * via `request` before navigating.
  */
 
-import { test, expect, viteBaseUrl } from './fixtures/api.js';
-import { seedTestGalaxy, apiBaseUrl, waitForReady } from './fixtures/api.js';
-import { P1_HOMESTAR_ID, P1_HOMEPLANET_ID, STAR_WITHIN_RANGE, P1_UNCOLONIZED_PLANET_ID, P1_UNCOLONIZED_SPECIAL_ID } from './fixtures/galaxy.fixture.js';
+import { test, expect, viteBaseUrl, seedTestGalaxy, apiBaseUrl, waitForReady } from './fixtures/api.js';
+import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 /**
  * Click the first planet entry in the sidebar to open its panel.
  * After the new FreeOrion-style sidebar this replaces the old .planet-entry.
  */
-async function clickFirstPlanetEntry(page: import('@playwright/test').Page) {
-  const entries = page.locator('.planet-entry');
+async function _clickFirstPlanetEntry(_page: import('@playwright/test').Page) {
+  const entries = _page.locator('.planet-entry');
   await entries.first().waitFor({ state: 'visible', timeout: 5000 });
   await entries.first().click();
-  await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
+  await _page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 }
 
 /**
  * Click the planet entry matching the given name.
  */
-async function clickPlanetEntryByName(page: import('@playwright/test').Page, name: string) {
-  const entry = page.locator('.planet-entry').filter({ hasText: name });
+async function _clickPlanetEntryByName(_page: import('@playwright/test').Page, _name: string) {
+  const entry = _page.locator('.planet-entry').filter({ hasText: _name });
   await entry.first().waitFor({ state: 'visible', timeout: 5000 });
   await entry.first().click();
 }
@@ -134,7 +133,6 @@ test.describe('Star selection', () => {
     // may fall outside the viewport — use dispatchEvent to avoid coordinate checks.
     const starGroups = page.locator('g.star-group');
     const count = await starGroups.count();
-    let foundTab = false;
 
     for (let i = 0; i < count; i++) {
       await starGroups.nth(i).dispatchEvent('click', { bubbles: true, cancelable: true });
@@ -510,7 +508,6 @@ test.describe('Slider value persistence', () => {
     await tabs1.first().waitFor({ state: 'visible', timeout: 5000 });
     const firstTab = page.locator('.planet-entry-name', { hasText: homeworldName });
     await expect(firstTab).toBeVisible({ timeout: 5000 });
-    const firstPlanetName = await page.locator('.planet-entry-name .rename-display').textContent();
     await changeSliderAndVerify(page, firstTab, 0, 30);
 
     // Switch to second star
@@ -673,7 +670,7 @@ test.describe('Planet image & special display', () => {
     expect(src).toMatch(/^\/images\/planets\/[^/]+\.jpg$/);
   });
 
-  test('planet panel shows special tag with description tooltip', async ({ page, request }) => {
+  test('planet panel shows special tag with description tooltip', async ({ page }) => {
     // P1 homeworld (P1_HOMEPLANET_ID) has special='fertile'
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -694,7 +691,7 @@ test.describe('Planet image & special display', () => {
     expect(title?.length).toBeGreaterThan(0);
   });
 
-  test('uncolonized planet shows image and special info', async ({ page, request }) => {
+  test('uncolonized planet shows image and special info', async ({ page }) => {
     // P1_UNCOLONIZED_PLANET_ID is at star 1, uncolonized with special='none'
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -756,15 +753,7 @@ test.describe('Planet image & special display', () => {
     expect(width).toBe(`${expectedWidth}px`);
   });
 
-  test('uncolonized planet image has size-appropriate dimensions', async ({ page, request }) => {
-    // All planet images are now always visible in planet entries
-    const sizeWidthPx: Record<string, number> = {
-      tiny: 48,
-      small: 56,
-      medium: 64,
-      large: 72,
-      huge: 88,
-    };
+  test('uncolonized planet image has size-appropriate dimensions', async ({ page }) => {
 
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id: number) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -784,7 +773,7 @@ test.describe('Planet image & special display', () => {
     }
   });
 
-  test('uncolonized planet shows special tags with descriptions', async ({ page, request }) => {
+  test('uncolonized planet shows special tags with descriptions', async ({ page }) => {
     // P1_UNCOLONIZED_SPECIAL_ID (Richland, special='rich') at star 1
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);

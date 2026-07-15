@@ -8,7 +8,6 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import type { Star } from '@mooo/shared';
 import {
   randInt,

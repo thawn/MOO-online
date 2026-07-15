@@ -242,7 +242,7 @@ test.describe('Invasion via Troop Pods', () => {
 
     // Record initial P2 planet ownership
     const p2PlanetId = Number(p2PlanetEntry);
-    const p2InitialDefense = galaxyData.planets.explored[p2PlanetEntry].defense;
+    const _p2InitialDefense = galaxyData.planets.explored[p2PlanetEntry].defense;
 
     // Find and move ALL troop ships to orbit the enemy planet for maximum pressure
     const troopShips = galaxyData.ships.own.filter((s) => {
@@ -349,13 +349,11 @@ test.describe('Invasion via Troop Pods', () => {
 
     // Get P2 state and move all armed ships to a neutral planet (to remove from star)
     const p2State = (await getGameState(request, 2)) as GameStateData;
-    const p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
     // Neutral planets are in explored but have owner_id null
-    const neutralPlanetId = Number(
-      Object.keys(galaxyData.planets.explored).find(
-        (id) => galaxyData.planets.explored[id].owner_id === null
-      )
-    ) ?? Number(Object.keys(p2State.planets.owned)[0]);
+    const neutralPlanetKey = Object.keys(galaxyData.planets.explored).find(
+      (id) => galaxyData.planets.explored[id].owner_id === null
+    );
+    const neutralPlanetId = neutralPlanetKey ? Number(neutralPlanetKey) : Number(Object.keys(p2State.planets.owned)[0]);
     const p2ArmedShips = p2State.ships.own.filter((s) =>
       s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
     );
@@ -435,12 +433,11 @@ test.describe('Invasion via Troop Pods', () => {
 
     // Move P2's armed ships to a neutral planet (to remove from star)
     const p2State = (await getGameState(request, 2)) as GameStateData;
-    const p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
-    const neutralPlanetId = Number(
-      Object.keys(galaxyData.planets.explored).find(
-        (id) => galaxyData.planets.explored[id].owner_id === null
-      )
+    const _p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const neutralPlanetKey2 = Object.keys(galaxyData.planets.explored).find(
+      (id) => galaxyData.planets.explored[id].owner_id === null
     );
+    const neutralPlanetId = neutralPlanetKey2 ? Number(neutralPlanetKey2) : Number(Object.keys(p2State.planets.owned)[0]);
     const p2ArmedShips = p2State.ships.own.filter((s) =>
       s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
     );
@@ -531,7 +528,7 @@ test.describe('Invasion via Troop Pods', () => {
 
     // Find P2's armed ship from P2's game state
     const p2State = (await getGameState(request, 2)) as GameStateData;
-    const p2DesignMap = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const _p2DesignMap = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
     const p2ArmedShip = p2State.ships.own.find((s) =>
       s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
     );
@@ -590,7 +587,7 @@ test.describe('Invasion via Troop Pods', () => {
 
     // Find and move P2's armed ship to orbit P2's planet
     const p2State = (await getGameState(request, 2)) as GameStateData;
-    const p2DesignMap = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const _p2DesignMap = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
     const p2ArmedShip = p2State.ships.own.find((s) =>
       s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
     );
@@ -653,7 +650,7 @@ test.describe('Invasion via Troop Pods', () => {
     // In combat_arena, ships are at star location. No need to move P2's ship.
     // Verify P2 has an armed ship at the star:
     const p2State = (await getGameState(request, 2)) as GameStateData;
-    const p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const _p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
     const p2ArmedAtStar = p2State.ships.own.find((s) =>
       s.location_type === 'star' && s.design &&
       s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))

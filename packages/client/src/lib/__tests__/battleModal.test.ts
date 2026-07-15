@@ -44,7 +44,7 @@ describe('gameStore.markBattleRead', () => {
     bonus: { gdp: 0, industry: 0, research: 0, pop_growth: 0 },
   };
 
-  function makePlanet(id: number, population: number): GameStateResponse['planets']['owned'][string] {
+  function _makePlanet(id: number, population: number): GameStateResponse['planets']['owned'][string] {
     return {
       id,
       star_id: 1,

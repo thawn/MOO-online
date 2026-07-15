@@ -10,7 +10,7 @@
 import type { Ship, ShipComponent, BattleResult } from '../types/ship.js';
 import type { Player } from '../types/player.js';
 import { computeShipAttack } from '../config/shipComponents.js';
-import { computePlanetTroops, resolveGroundCombat, computeFleetTroops } from './groundCombat.js';
+import { resolveGroundCombat } from './groundCombat.js';
 
 /** Fixed RNG seed for deterministic planning. */
 const PLANNING_RNG = () => 0.75;
@@ -51,7 +51,7 @@ export interface FleetStrength {
 /** Compute troop capacity of a fleet of transport ships. */
 export function computeFleetCapacity(
   ships: Ship[],
-  componentConfigs: ShipComponent[],
+  _componentConfigs: ShipComponent[],
 ): FleetCapacity {
   let troopPods = 0;
   let colonyPods = 0;
@@ -111,8 +111,8 @@ export function deterministicSpaceCombat(
   const rounds: CombatRoundSim[] = [];
 
   for (let round = 0; round < maxRounds; round++) {
-    const retreatingAtk = atk.filter((s) => s.is_retreating);
-    const retreatingDef = defn.filter((s) => s.is_retreating);
+    const _retreatingAtk = atk.filter((s) => s.is_retreating);
+    const _retreatingDef = defn.filter((s) => s.is_retreating);
     atk = atk.filter((s) => !s.is_retreating);
     defn = defn.filter((s) => !s.is_retreating);
 
@@ -132,8 +132,8 @@ export function deterministicSpaceCombat(
     atk = atk.map((s) => ({ ...s, hp: Math.max(0, s.hp - Math.floor(dmgPerDef)) }));
     defn = defn.map((s) => ({ ...s, hp: Math.max(0, s.hp - Math.floor(dmgPerAtk)) }));
 
-    const atkDestroyed = atk.filter((s) => s.hp <= 0);
-    const defDestroyed = defn.filter((s) => s.hp <= 0);
+    const _atkDestroyed = atk.filter((s) => s.hp <= 0);
+    const _defDestroyed = defn.filter((s) => s.hp <= 0);
     atk = atk.filter((s) => s.hp > 0);
     defn = defn.filter((s) => s.hp > 0);
 
@@ -283,14 +283,14 @@ export function computeDiplomaticState(
     // This player was on either side — sum destroyed ship HP
     for (const round of (battle as any).rounds || []) {
       if (round.attackerShipsDestroyed) {
-        for (const destroyed of round.attackerShipsDestroyed) {
+        for (const _destroyed of round.attackerShipsDestroyed) {
           // We don't have HP info in battle results, so use a simplified estimate
           // Each destroyed ship costs ~100 PP average
           ppLost += 100;
         }
       }
       if (round.defenderShipsDestroyed) {
-        for (const destroyed of round.defenderShipsDestroyed) {
+        for (const _destroyed of round.defenderShipsDestroyed) {
           ppLost += 100;
         }
       }
@@ -298,8 +298,8 @@ export function computeDiplomaticState(
 
     // Also count surrendered ships as losses
     if (battle.surrenderedShips) {
-      for (const surrendered of battle.surrenderedShips) {
-        ppLost += 100;
+for (const _surrendered of battle.surrenderedShips) {
+          ppLost += 100;
       }
     }
   }

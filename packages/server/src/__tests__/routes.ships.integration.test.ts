@@ -1568,8 +1568,8 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
     app = await buildApp();
     // Stars at known distances from P1's homeworld (star1 at 0.5, 0.5)
     const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Home', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
-    const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Spotted', x: 0.58, y: 0.5, deployment_target_star_id: null }]);
-    const [star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Detected', x: 0.52, y: 0.5, deployment_target_star_id: null }]);
+    const [_star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Spotted', x: 0.58, y: 0.5, deployment_target_star_id: null }]);
+    const [_star3] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Detected', x: 0.52, y: 0.5, deployment_target_star_id: null }]);
     // star2 is 0.08 from star1 → spotted (>0.05, <0.10)
     // star3 is 0.02 from star1 → detected (<0.05)
     await PlayersRepo.createPlayers(2);
@@ -1972,9 +1972,9 @@ describe('next_turn automatic ship repair', () => {
       currentPool = createTestDb();
       const app = await buildApp();
 
-      const { star1, star2 } = await seedMinimalGame();
+      const { star1, star2: _star2 } = await seedMinimalGame();
       const planetsAtStar1 = await PlanetsRepo.getByStarId(star1.id);
-      const planet = planetsAtStar1[0];
+      const _planet = planetsAtStar1[0];
 
       const [star3] = await StarsRepo.insertMany([
         { type: 'yellow', name: 'Beta', x: 0.5, y: 0.5, deployment_target_star_id: null },

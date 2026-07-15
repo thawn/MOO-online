@@ -3,8 +3,7 @@
  * in move mode updates the sidebar to show that star's information.
  */
 
-import { test, expect, viteBaseUrl } from './fixtures/api.js';
-import { apiBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
 import { STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
 
 test.describe('UI: ship target select mode sidebar', () => {
@@ -15,7 +14,7 @@ test.describe('UI: ship target select mode sidebar', () => {
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
   });
 
-  test('hovering destination star in move mode shows that star in sidebar', async ({ page, request }) => {
+  test('hovering destination star in move mode shows that star in sidebar', async ({ page }) => {
     // Select P1 homeworld star — ships spawn there
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
@@ -45,7 +44,7 @@ test.describe('UI: ship target select mode sidebar', () => {
     await expect(page.locator('.no-planets.unexplored')).toBeVisible({ timeout: 5_000 });
   });
 
-  test('moving away from destination star reverts sidebar to selected star', async ({ page, request }) => {
+  test('moving away from destination star reverts sidebar to selected star', async ({ page }) => {
     // Select P1 homeworld star
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
@@ -70,7 +69,7 @@ test.describe('UI: ship target select mode sidebar', () => {
     await expect(page.locator('.star-tab.hovered-target')).toBeHidden({ timeout: 5_000 });
   });
 
-  test('hovering another destination star updates sidebar accordingly', async ({ page, request }) => {
+  test('hovering another destination star updates sidebar accordingly', async ({ page }) => {
     // Select P1 homeworld star
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
@@ -97,7 +96,7 @@ test.describe('UI: ship target select mode sidebar', () => {
     await expect(page.locator('.star-tab .tab-name')).toContainText('Beta', { timeout: 5_000 });
   });
 
-  test('canceling move mode clears hover-target state', async ({ page, request }) => {
+  test('canceling move mode clears hover-target state', async ({ page }) => {
     // Select P1 homeworld star
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });

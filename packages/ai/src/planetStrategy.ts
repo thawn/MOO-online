@@ -1,6 +1,5 @@
 import type { SliderKey } from '@mooo/shared';
-import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-import type { Ship, ShipComponent } from '@mooo/shared';
+import type { PlanetWithStats, Player } from '@mooo/shared';
 import { computeMinEcoPct, effectiveMaxPop } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
 import {
@@ -117,7 +116,7 @@ function scoreAllocation(
   // (battleship-equivalent orbital defense). Always valuable once expansion
   // phase ends.
   if (noDefense) {
-    score += defensePct * 0;
+    // Skip defense scoring during expansion phase
   } else if (invasionThreat) {
     // When troop ships are detected, defense is especially valuable.
     const effectiveThreat = Math.max(threatLevel, 0.3);

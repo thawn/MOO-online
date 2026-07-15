@@ -1,4 +1,4 @@
-import { onMount, onDestroy } from 'svelte';
+
 
 /**
  * Svelte action that closes a modal on Escape key press and backdrop click.
@@ -32,9 +32,8 @@ export function modalClose(
   node.addEventListener('click', handleBackdropClick);
 
   return {
-    update({ onClose }: { onClose: () => void }) {
-      // If onClose reference changed, re-bind.
-      // In practice this is rarely needed — kept for correctness.
+    update() {
+      // No-op — onClose re-binding is rarely needed.
     },
     destroy() {
       document.removeEventListener('keydown', handleKeydown);

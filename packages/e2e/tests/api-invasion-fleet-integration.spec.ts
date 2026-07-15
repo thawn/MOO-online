@@ -12,7 +12,6 @@ import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, getGameState } from './fixtures/api.js';
 import {
   P1_HOMEPLANET_ID,
-  P2_HOMEPLANET_ID,
   STAR_WITHIN_RANGE,
 } from './fixtures/galaxy.fixture.js';
 
@@ -103,7 +102,7 @@ test.describe('mixed fleet with ships at planet and star', () => {
     const movePlanetRes = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: troopShipIds[0], dest_planet_id: P1_HOMEPLANET_ID },
     });
-    expect(movePlanetRes.status()).toBe(200), `move_ship to planet failed: ${await movePlanetRes.text()}`;
+    expect(movePlanetRes.status()).toBe(200);
 
     // Verify ship 1 is unassigned and at planet
     let gsAfter = await getGameState(request, 1);
@@ -154,7 +153,7 @@ test.describe('mixed fleet with ships at planet and star', () => {
       data: { currentPlayer: 1, ship_ids: [troopShipIds[0], troopShipIds[1]] },
     });
     expect(combineRes.status()).toBe(200);
-    const { fleet_id } = await combineRes.json();
+    const { fleet_id: _fleet_id2 } = await combineRes.json();
 
     // Move both ships to planet
     for (const shipId of troopShipIds) {
@@ -218,7 +217,7 @@ test.describe('invasion cleanup scenario', () => {
     const moveFleetRes = await request.post(`${apiBaseUrl()}/api/move_ship`, {
       data: { currentPlayer: 1, ship_id: troopShipIds[1], dest_star_id: STAR_WITHIN_RANGE },
     });
-    expect(moveFleetRes.status()).toBe(200), `move_ship fleet move failed: ${await moveFleetRes.text()}`;
+    expect(moveFleetRes.status()).toBe(200);
 
     // Check final state: planet ship should still be at planet
     gsAfter = await getGameState(request, 1);
@@ -254,8 +253,8 @@ expect(troopShipIds.length).toBeGreaterThanOrEqual(2);
     const combineRes = await request.post(`${apiBaseUrl()}/api/combine_ships`, {
       data: { currentPlayer: 1, ship_ids: [troopShipIds[0], troopShipIds[1]] },
     });
-    expect(combineRes.status()).toBe(200), `combine_ships failed: ${await combineRes.text()}`;
-    const { fleet_id } = await combineRes.json();
+    expect(combineRes.status()).toBe(200);
+    const { fleet_id: _fleet_id } = await combineRes.json();
 
     // Move both ships to planet
     for (const shipId of troopShipIds) {

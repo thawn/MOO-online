@@ -32,7 +32,6 @@ import {
   computeVisibleShips,
   canDetectStar,
   computeVisibleTechIds,
-  getCategoryLevelCost,
   TECH_CATEGORIES,
   CATEGORY_CONFIG,
   processCategoryLevelCompletion,
@@ -51,7 +50,6 @@ import { resolveInvasion, resolveOrphanCleanup } from '../services/invasion.js';
 import type { BattleResult, GroundBattleResult, BattleReport } from '@mooo/shared';
 import { pool } from '../db/connection.js';
 import { computeWarState } from '@mooo/ai';
-import { computeDiplomaticState } from '@mooo/shared';
 
 /** Returns designs from `completed` that are inline repeat completions —
  * i.e., their count in `completed` exceeds their count in `completedQueueItems`. */
@@ -266,7 +264,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       const aiTechBonuses = playerTechBonuses.get(aiPlayer.id) ?? computeTechBonuses(allTechs.filter((t) => aiPlayerTechs.includes(t.id)));
       let aiResearchPerTurn = 0;
       for (const p of aiPlanets) {
-        const stats = calculatePlanetStats(p, aiPlayer, planetSpecials, aiTechBonuses);
+        const _stats = calculatePlanetStats(p, aiPlayer, planetSpecials, aiTechBonuses);
         aiResearchPerTurn += calculateResearchOutput(p, aiPlayer, planetSpecials, aiTechBonuses);
       }
 

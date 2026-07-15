@@ -102,7 +102,7 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
   };
 }
 
-function makeShip(
+function _makeShip(
   id: number,
   locationType: Ship['location_type'],
   locationId: number,

@@ -5,7 +5,7 @@
  * assess invasion viability, fleet strength at stars, and suicide risk.
  */
 
-import type { Ship, ShipComponent, BattleResult, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
+import type { BattleResult, PlayerPublic } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 import {
   computeFleetStrength,

@@ -8,7 +8,7 @@ import {
   isAtWar,
 } from '../combatEstimate.js';
 import type { AiGameState } from '../types.js';
-import type { BattleResult, Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
+import type { Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
@@ -539,7 +539,7 @@ describe('computeThreatLevel', () => {
   it('caps threat at 1.0 with many ships', () => {
     const state = buildState({
       warState: 'peace',
-      detectedEnemyShips: Array(10).fill(null).map((_, i) => armedEnemyShip('star', 1)),
+      detectedEnemyShips: Array(10).fill(null).map((_) => armedEnemyShip('star', 1)),
     });
     const threat = computeThreatLevel(state);
     expect(threat).toBe(1.0);

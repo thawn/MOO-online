@@ -104,7 +104,7 @@ export function resolveGroundCombat(
       // Effective HP: boosted troops count 3x, unboosted count 1x
       const boostedEffectiveHP = boostedTroops * defenseMultiplier;
       const unboostedEffectiveHP = unboostedTroops;
-      const totalEffectiveHP = boostedEffectiveHP + unboostedEffectiveHP;
+      const _totalEffectiveHP = boostedEffectiveHP + unboostedEffectiveHP;
       const lossFraction = Math.min(1, defLossRaw / def);
 
       // Apply loss proportionally to effective HP, then scale back

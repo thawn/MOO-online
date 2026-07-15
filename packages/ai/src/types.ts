@@ -1,4 +1,4 @@
-import type { Star, PlanetWithStats, PlanetStats, Player, PlayerPublic } from '@mooo/shared';
+import type { Star, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
 import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from '@mooo/shared';
 import type { ApiResearchState, PlanetSpecialBonus, StarTypeConfig, BattleResult } from '@mooo/shared';
 import type { DiplomaticState } from '@mooo/shared';

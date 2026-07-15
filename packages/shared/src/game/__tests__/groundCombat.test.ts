@@ -167,7 +167,7 @@ describe('resolveGroundCombat', () => {
 
   it('defender has home field advantage', () => {
     const r1 = resolveGroundCombat(10, 1.0, 10, 1.0, 0, () => 0.5);
-    const r2 = resolveGroundCombat(10, 1.0, 10, 1.0, 0, () => 0.8);
+    const _r2 = resolveGroundCombat(10, 1.0, 10, 1.0, 0, () => 0.8);
     
     // Defender should perform better due to 1.25x home advantage
     expect(r1.defenderSurvivors).toBeGreaterThanOrEqual(r1.attackerSurvivors);

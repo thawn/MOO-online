@@ -4,12 +4,11 @@
  */
 
 import { test } from './fixtures/api.js';
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
-import { STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
+import { STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number };
-type StarRow = { id: number; name: string; x: number; y: number; type: string };
 
 // ── Ship production completion ──────────────────────────────────────────────
 

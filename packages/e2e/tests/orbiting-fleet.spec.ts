@@ -62,7 +62,7 @@ test.describe('Orbiting Fleet & Cancel Orbit', () => {
         (id: string) => exploredPlanets[id].owner_id === null
       )
     );
-    const p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
+    const _p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
     const p2ArmedShips = p2State.ships.own.filter((s) =>
       s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
     );

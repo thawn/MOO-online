@@ -1,5 +1,5 @@
 import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
-import { starDistance as sharedStarDistance, computeReachableStars, getBlockadingPlayerIds, computeShipUpkeep, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+import { starDistance as sharedStarDistance, computeReachableStars, getBlockadingPlayerIds, computeShipUpkeep } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
 /** Euclidean distance between two stars — re-exported from shared */
@@ -227,7 +227,6 @@ export function getDetectedEnemyShipCount(state: AiGameState): number {
  */
 export function getEnemyStarIds(state: AiGameState): Set<number> {
   const ids = new Set<number>();
-  const starsById = getStarsById(state);
 
   for (const ship of state.detectedEnemyShips) {
     if (ship.location_type === 'star') {
@@ -255,7 +254,6 @@ export function getEnemyStarIds(state: AiGameState): Set<number> {
  */
 export function getEnemyArmedStarIds(state: AiGameState): Set<number> {
   const ids = new Set<number>();
-  const starsById = getStarsById(state);
   const { player } = state;
 
   for (const ship of state.detectedEnemyShips) {

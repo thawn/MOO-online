@@ -5,7 +5,6 @@
 import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, seedCombatTestGalaxy } from './fixtures/api.js';
 
-type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number; hp: number; max_hp: number; dest_star_id: number | null };
 type BattleResult = {
   star_id: number | null;
   starName: string;

@@ -18,7 +18,7 @@ let _parallelIndex = 0;
 
 export const test = base.extend<{ _workerSetup: void }>({
   _workerSetup: [
-    async ({}, use, testInfo) => {
+    async ({}, use, testInfo) => { // eslint-disable-line no-empty-pattern
       _parallelIndex = testInfo.parallelIndex;
       await use(undefined);
     },

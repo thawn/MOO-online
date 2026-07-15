@@ -10,7 +10,7 @@ import {
   estimateTerraformingTurns,
   TERRAFORM_POP_THRESHOLD,
 } from '../terraforming.js';
-import { planet, player, DEFAULT_PLANET_SPECIALS, BASE_PLAYER } from './fixtures.js';
+import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
 describe('ENVIRONMENTS', () => {
   it('has 13 environments in order from worst to best', () => {

@@ -168,7 +168,7 @@ describe('change_all_deployment_targets', () => {
   });
 
   it('returns 404 if no stars deploy to the from star', async () => {
-    const { star: star1 } = await seedSinglePlayer();
+    const { star: _star1 } = await seedSinglePlayer();
 
     const [star2] = await StarsRepo.insertMany([
       { type: 'yellow', name: 'Beta', x: 0.3, y: 0.3, deployment_target_star_id: null },

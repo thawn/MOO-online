@@ -6,7 +6,7 @@
  */
 
 import { test } from './fixtures/api.js';
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
 import { P1_HOMEPLANET_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 

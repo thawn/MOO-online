@@ -28,7 +28,6 @@ import {
   StarsRepo,
   ShipsRepo,
   ShipDesignsRepo,
-  PlanetsRepo,
   PlayersRepo,
   FleetsRepo,
 } from './integrationFixtures.js';
@@ -268,7 +267,7 @@ describe('POST /api/remove_from_fleet — error paths', () => {
   });
 
   it('returns 400 when ship is not in a fleet', async () => {
-    const fleet = await FleetsRepo.insert(1, 'Test');
+    const _fleet = await FleetsRepo.insert(1, 'Test');
     const ship = await ShipsRepo.insert({
       name: 'Solo',
       owner_id: 1,

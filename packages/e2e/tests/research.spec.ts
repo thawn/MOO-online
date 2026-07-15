@@ -791,7 +791,7 @@ test.describe('Research completion toasts & auto-open', () => {
     const dataRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: playerId } });
     const dataGs = await dataRes.json();
     const research = (dataGs as Record<string, unknown>).research as Record<string, unknown>;
-    const progress = (research as Record<string, unknown>).progress as Record<string, number>;
+    const _progress = (research as Record<string, unknown>).progress as Record<string, number>;
     const maxLevels = (research as Record<string, unknown>).maxLevels as Record<string, number>;
     expect(maxLevels.industry).toBeGreaterThanOrEqual(1); // Level 1 should be at least active
 

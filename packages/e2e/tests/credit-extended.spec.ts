@@ -419,7 +419,7 @@ test.describe('credits — UI display gaps', () => {
     expect(await tgInfo.isVisible()).toBe(true);
   });
 
-  test('FinancesModal shows planet income and ship upkeep tables', async ({ request, page }) => {
+  test('FinancesModal shows planet income and ship upkeep tables', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
@@ -444,7 +444,7 @@ test.describe('credits — UI display gaps', () => {
     expect(await shipRows.count()).toBeGreaterThan(0);
   });
 
-  test('FinancesModal shows trade goods section', async ({ request, page }) => {
+  test('FinancesModal shows trade goods section', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
@@ -501,7 +501,7 @@ test.describe('credits — UI display gaps', () => {
     expect(consoleErrors.some((e) => e.includes('derived_references_self'))).toBe(false);
   });
 
-  test('FinancesModal shows GDP breakdown tags', async ({ request, page }) => {
+  test('FinancesModal shows GDP breakdown tags', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
@@ -523,7 +523,7 @@ test.describe('credits — UI display gaps', () => {
     expect(highText).toMatch(/\d+/);
   });
 
-  test('credits header shows income/turn display', async ({ request, page }) => {
+  test('credits header shows income/turn display', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
@@ -773,7 +773,7 @@ test.describe('repeat item spawning', () => {
     });
 
     // Advance until the original ship completes, then check spawned item PP
-    let spawnInvested: number | null = null;
+    let _spawnInvested: number | null = null;
     let totalShipsBuilt = 0;
     const gsBefore = await getGameState(request, 1);
     const shipsBefore = ((gsBefore as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
@@ -791,7 +791,7 @@ test.describe('repeat item spawning', () => {
       if (!hasOriginal) {
         const shipItems = queueTurn.filter((q: any) => !q.is_repeat && !q.is_trade_goods);
         if (shipItems.length > 0) {
-          spawnInvested = shipItems[0].production_points_invested;
+          _spawnInvested = shipItems[0].production_points_invested;
         }
         const shipsAfter = ((gsTurn as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
         totalShipsBuilt = shipsAfter - shipsBefore;

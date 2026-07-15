@@ -293,7 +293,7 @@ test.describe('UI: Drag highlight', () => {
     await page.mouse.down();
 
     // Verify listeners are registered
-    const listenerCount = await page.evaluate(() => {
+    const _listenerCount = await page.evaluate(() => {
       const el = document.querySelector('.ship-row');
       return {
         hasPointerCapture: (el as any)?.hasPointerCapture?.(0) ? 'captured' : 'normal',
@@ -576,7 +576,7 @@ test.describe('UI: All entry in ship picker', () => {
 
     // Delete the colony ship (which has FTL) and create a non-FTL ship via API
     const gs = await getGameState(request, 1);
-    const ships = (gs as any).ships.own as ShipRow[];
+    const _ships = (gs as any).ships.own as ShipRow[];
 
     // The colony ship and interstellar troop transports have FTL. 
     // 6 ships have FTL in the default galaxy (2 scouts, 2 destroyers, 2 interstellar troop transports),

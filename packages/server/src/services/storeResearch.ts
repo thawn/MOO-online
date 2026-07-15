@@ -1,4 +1,3 @@
-import { isLevelUnlocked } from '@mooo/shared';
 import type { TechCategory, Tech } from '@mooo/shared';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';

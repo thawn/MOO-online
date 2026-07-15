@@ -7,7 +7,7 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, newGalaxy, nextTurn, getGameState } from './fixtures/api.js';
+import { apiBaseUrl, nextTurn, getGameState } from './fixtures/api.js';
 
 test.describe('AI builds industry before ships', () => {
   test('AI allocates industry slider higher than ship slider when industry not maxed', async ({ request }) => {

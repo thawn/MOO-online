@@ -1,4 +1,3 @@
-import type { Ship, ShipComponent } from '@mooo/shared';
 import { isEnvironmentColonizable, effectiveMaxPop } from '@mooo/shared';
 import type { AiGameState, BuildShipAction, MoveShipAction, ColonizeAction, LandColonistsAction, CreateShipDesignAction } from './types.js';
 import {
@@ -10,8 +9,6 @@ import {
   getHomeworldStarId,
   getReachableStarIds,
   isExpansionPhase,
-  getEnemyArmedShipsAtStar,
-  getEnemyStarIds,
   getEnemyArmedStarIds,
 } from './scoring.js';
 import {
@@ -38,7 +35,7 @@ const AI_DESIGNS: AiShipDesign[] = [
 ];
 
 /** GDP target for homeworld before expanding */
-const HOMELAND_GDP_TARGET = 76;
+const _HOMELAND_GDP_TARGET = 76;
 
 /** Check if a component requires a tech that the player hasn't researched */
 function canBuildDesign(
@@ -216,7 +213,7 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   const actions: MoveShipAction[] = [];
   const starsById = getStarsById(state);
   const ownedStarIds = getOwnedStarIds(state);
-  const maxRange = state.player.max_ship_range;
+  const _maxRange = state.player.max_ship_range;
   const reachableStarIds = getReachableStarIds(state);
 
   // Track which ships have been assigned a task
@@ -648,7 +645,7 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   const colonizableAtOwnedStars = [...ownedStarIds].reduce((sum: number, sid: number) => {
     return sum + getColonizablePlanetsAtStar(state, sid).length;
   }, 0);
-  const hasColonizationNeeds = reachableTargets.length > 0 || colonizableAtOwnedStars > 0;
+  const _hasColonizationNeeds = reachableTargets.length > 0 || colonizableAtOwnedStars > 0;
 
   // ── Colony bases (stationary, per owned star) — highest priority ──
   // Hard limit: exactly as many colony bases as uncolonized planets with

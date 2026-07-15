@@ -1,15 +1,7 @@
-import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import type { RowDataPacket } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
 
 export type DiplomaticState = 'peace' | 'alert' | 'war';
-
-interface DiplomaticStateRow {
-  player_id: number;
-  opponent_id: number;
-  state: string;
-  last_combat_turn: number;
-  stale_turns: number;
-}
 
 export const DiplomaticStatesRepo = {
   /**
