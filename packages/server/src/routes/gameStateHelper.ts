@@ -10,9 +10,9 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, getCategoryLevelCost, TECH_CATEGORIES, getMaxLevelForCategory } from '@mooo/shared';
+import { calculatePlanetStats, calculateResearchOutput, computeVisibleShips, computeTechBonuses, computeVisibleTechIds, resolveTechEffects, getCategoryLevelCost, TECH_CATEGORIES } from '@mooo/shared';
 import type { GameStateResponse, PlanetWithStats, ApiResearchState, CompletedTechInfo } from '@mooo/shared';
-import type { TechCategory, PlayerCurrentTechLevels, PlayerMaxTechLevels, Tech, CategoryLevelTechs } from '@mooo/shared';
+import type { TechCategory, PlayerMaxTechLevels, CategoryLevelTechs } from '@mooo/shared';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import type { BattleReport, BattleResult } from '@mooo/shared';
 
@@ -145,11 +145,10 @@ export async function buildGameStateResponse(
   }
 
   // ── Build research state ──────────────────────────────────────────────────
-  const [currentLevels, researchAllocation, researchProgress, maxAvailableLevels] = await Promise.all([
+  const [currentLevels, researchAllocation, researchProgress] = await Promise.all([
     PlayerResearchAllocationRepo.getCurrentTechLevels(currentPlayerId),
     PlayerResearchAllocationRepo.getPlayerAllocation(currentPlayerId),
     PlayerResearchAllocationRepo.getPlayerProgress(currentPlayerId),
-    TechRepo.getMaxLevelsByCategory(),
   ]);
 
   // Build max levels per category from researched techs

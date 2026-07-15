@@ -10,8 +10,7 @@
  * 6. Verify planet ownership changed
  */
 
-import { test, expect, viteBaseUrl } from './fixtures/api.js';
-import { apiBaseUrl, nextTurn, getGameState, waitForReady } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, apiBaseUrl, getGameState, waitForReady } from './fixtures/api.js';
 
 test.describe('UI: Invasion via Troop Pods', () => {
   test('invade enemy planet through UI and verify ownership change after End Turn', async ({ page, request }) => {
@@ -36,7 +35,7 @@ test.describe('UI: Invasion via Troop Pods', () => {
 
     // Move P2's armed ships to a neutral planet so they don't block invasion
     const p2State = await getGameState(request, 2);
-    const p2Designs = new Map((p2State as any).config.shipDesigns.map((d: any) => [d.id, d]));
+    const _p2Designs = new Map((p2State as any).config.shipDesigns.map((d: any) => [d.id, d]));
     const neutralPlanetId = Number(
       Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null)
     );

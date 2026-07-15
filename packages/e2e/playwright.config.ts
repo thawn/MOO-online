@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const NUM_SERVERS = 4;
-const API_BASE = 4000;
+const _API_BASE = 4000;
 const VITE_BASE = 4074;
 
 export default defineConfig({

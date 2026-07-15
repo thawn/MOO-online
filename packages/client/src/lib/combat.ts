@@ -1,7 +1,5 @@
-import type { Ship, Star, PlayerPublic, Fleet, ShipDesign, ShipComponent } from '@mooo/shared';
+import type { Ship, Star, PlayerPublic, Fleet, ShipComponent } from '@mooo/shared';
 import {
-  designHasFTL,
-  designHasTroopPods,
   computeFleetTroops,
   isWithinInterceptRange,
   estimateEtaTurns,

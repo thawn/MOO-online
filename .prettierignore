@@ -1,0 +1,8 @@
+node_modules/
+packages/*/dist/
+packages/shared/src/types/generated.ts
+packages/shared/src/config/generatedConstants.ts
+docs/_api/
+docs/_build/
+packages/ai-rl/**/*.py
+*.db

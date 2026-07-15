@@ -244,7 +244,7 @@
   let victoryDismissed = $state(false);
 
   /** Reference to hidden file input for loading replay JSON files. */
-  let replayFileInput: HTMLInputElement | undefined;
+  let replayFileInput: HTMLInputElement | undefined; // oxlint-disable-line no-unassigned-vars — assigned via Svelte bind:this
 
   function triggerReplayLoad() {
     replayFileInput?.click();

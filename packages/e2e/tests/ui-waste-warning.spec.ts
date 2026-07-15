@@ -8,15 +8,14 @@
  * navigation, and "end turn anyway".
  */
 
-import { test, expect, viteBaseUrl, apiBaseUrl, waitForReady } from './fixtures/api.js';
-import { seedTestGalaxy, newGalaxy } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, apiBaseUrl, waitForReady, seedTestGalaxy } from './fixtures/api.js';
 import type { APIRequestContext } from '@playwright/test';
 
 /** Click the first planet entry in the sidebar. */
-async function clickFirstPlanetEntry(page: import('@playwright/test').Page) {
-  await page.locator('.planet-entry').first().waitFor({ state: 'visible', timeout: 5000 });
-  await page.locator('.planet-entry').first().click();
-  await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
+async function _clickFirstPlanetEntry(_page: import('@playwright/test').Page) {
+  await _page.locator('.planet-entry').first().waitFor({ state: 'visible', timeout: 5000 });
+  await _page.locator('.planet-entry').first().click();
+  await _page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 1000 });
 }
 
 /** Wait for the waste warning modal to appear, or timeout. */
@@ -488,7 +487,6 @@ test.describe('Waste warning — excess ecology drain', () => {
     await page.locator('.planet-panel').waitFor({ state: 'visible', timeout: 5000 });
 
     // Find the eco slider and drag it down to a reasonable level (minEco + 2%)
-    const ecoSlider = page.locator('input[type="range"]').filter({ has: page.locator('.. >> .focus-label >> has-text="Ecology"') });
     // More reliable: find the slider in the Ecology row
     const ecoRow = page.locator('.slider-row').filter({ hasText: 'Ecology' });
     const ecoInput = ecoRow.locator('input[type="range"]');

@@ -65,7 +65,7 @@ function makeFleet(
   };
 }
 
-function makeComponent(name: string, effects: any = {}): ShipComponent {
+function _makeComponent(name: string, effects: any = {}): ShipComponent {
   return {
     id: 1,
     name,

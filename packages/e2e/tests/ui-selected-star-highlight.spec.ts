@@ -1,5 +1,4 @@
-import { test, expect, viteBaseUrl } from './fixtures/api.js';
-import { seedTestGalaxy, apiBaseUrl, waitForReady } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 /**

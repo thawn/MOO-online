@@ -6,7 +6,7 @@ import {
   processTechCompletion,
   processCategoryLevelCompletion,
 } from '../techCompletion.js';
-import type { Tech, TechOperation } from '../../types/tech.js';
+import type { Tech } from '../../types/tech.js';
 
 describe('computeCompletionChance', () => {
   it('returns 0.5 when progress equals cost', () => {

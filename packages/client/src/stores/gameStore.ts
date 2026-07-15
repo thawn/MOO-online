@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, PlayerResearchProgress, GameSnapshot, BattleReport, Fleet } from '@mooo/shared';
+import type { GameStateResponse, StoreUserInputRequest, ApiResearchState, GameSnapshot, BattleReport } from '@mooo/shared';
 import { groupShipsByFleet } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
@@ -10,12 +10,6 @@ const SELECTED_PLANETS_KEY = 'mooo_selected_planets';
 type PendingPlanetUpdates = Record<string, Record<string, string | number>>;
 type PendingStarUpdates = Record<string, Record<string, string>>;
 type PendingShipUpdates = Record<string, Record<string, string | number | boolean>>;
-
-interface PendingUserInputRaw {
-  planets?: PendingPlanetUpdates;
-  stars?: PendingStarUpdates;
-  ships?: PendingShipUpdates;
-}
 
 type PendingUserInput = Omit<StoreUserInputRequest, 'currentPlayer'>;
 
@@ -333,14 +327,14 @@ export const toasts = derived(gameStore, ($g): Toast[] => {
  * The store automatically reads from localStorage on init and writes
  * on every change.
  */
-function persisted<T>(key: string, defaultValue: T) {
+function _persisted<T>(key: string, defaultValue: T) {
   let value: T = defaultValue;
   try {
     const raw = localStorage.getItem(key);
     if (raw) value = JSON.parse(raw);
   } catch { /* ignore */ }
 
-  const { subscribe, set, update } = writable(value);
+  const { subscribe, set } = writable(value);
 
   return {
     subscribe,

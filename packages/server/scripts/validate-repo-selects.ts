@@ -72,9 +72,9 @@ function extractColumnConstants(source: string): Record<string, string[]> {
  * Resolve ${CONST_NAME} references in SQL columns part using column constants.
  * Returns resolved column string or null if contains unresolvable constants.
  */
-function resolveColumns(
+function _resolveColumns(
   colsPart: string,
-  columnConstants: Record<string, string[]>,
+  _columnConstants: Record<string, string[]>,
 ): string | null {
   // Find ${CONST_NAME} patterns (these were ${SELECT_COLS} before being replaced by findSelectStatements)
   // Since findSelectStatements replaces ${...} with ?, we need to check the original source

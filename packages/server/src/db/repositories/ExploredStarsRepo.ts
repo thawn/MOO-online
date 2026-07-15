@@ -1,4 +1,4 @@
-import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import type { RowDataPacket } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
 
 export const ExploredStarsRepo = {

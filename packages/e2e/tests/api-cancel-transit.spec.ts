@@ -7,7 +7,7 @@
 
 import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, seedWithTechs } from './fixtures/api.js';
-import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE, P2_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
+import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = { id: number; name: string; location_type: string; location_id: number };
 

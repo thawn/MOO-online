@@ -9,8 +9,7 @@
  * (not sum). All techs at a level complete together when this threshold is met.
  */
 
-import type { Tech, TechCategory } from '../types/tech.js';
-import type { PlayerResearchAllocation, PlayerResearchProgress } from '../types/tech.js';
+import type { Tech } from '../types/tech.js';
 import type { PlayersRow } from '../types/generated.js';
 
 /**

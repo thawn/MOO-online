@@ -135,7 +135,7 @@ describe('credits ship upkeep via next_turn', () => {
 
     // Check player has credits accumulated, then verify upkeep is applied
     // Get credits before
-    const beforeCredits = await getPlayerCredits(app, 1);
+    const _beforeCredits = await getPlayerCredits(app, 1);
 
     // Advance one more turn — upkeep should be deducted
     await app.inject({
@@ -582,7 +582,7 @@ describe('allocate_credits endpoint', () => {
       GameConfigRepo.getHullSizes(),
       GameConfigRepo.getShipComponents(),
     ]);
-    const totalCost = computeShipCost(tinyDesign.hull_size, tinyDesign.components, hulls, comps);
+    const _totalCost = computeShipCost(tinyDesign.hull_size, tinyDesign.components, hulls, comps);
     // Setting credits_allocated to more than enough
     await ShipBuildQueueRepo.updateCreditsAllocated(queueItem.id, 1000);
 

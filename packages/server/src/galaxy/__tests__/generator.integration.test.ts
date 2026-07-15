@@ -89,8 +89,8 @@ describe('generateGalaxy', () => {
     // Generate first galaxy
     await generateGalaxy(5, 2);
     const firstGenerationPlayers = await PlayersRepo.getAll();
-    const firstGenerationShips = await ShipsRepo.getAll();
-    const firstGenerationDesigns = await ShipDesignsRepo.getAll();
+    const _firstGenerationShips = await ShipsRepo.getAll();
+    const _firstGenerationDesigns = await ShipDesignsRepo.getAll();
     expect(firstGenerationPlayers.length).toBe(2);
 
     // Manually add some ship designs and ships to simulate game state

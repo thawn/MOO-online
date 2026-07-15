@@ -409,7 +409,7 @@ describe('resolveLocationCombatDetailed', () => {
       makeShip(2, 2, 10, []),
       makeShip(3, 2, 10, []),
     ];
-    const { battles, survivors } = resolveLocationCombatDetailed(
+    const { battles } = resolveLocationCombatDetailed(
       ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 2: 0.5 }, {}, partialRng,
     );
     expect(battles[0].surrenderedShips).toHaveLength(1);
@@ -523,7 +523,7 @@ describe('resolveLocationCombatDetailed', () => {
     ];
     // Ensure P1 wins: P2 has low HP, P1 high HP. P3 surrenders reliably.
     const alwaysSurrender = () => 0;
-    const { battles, survivors } = resolveLocationCombatDetailed(
+    const { battles } = resolveLocationCombatDetailed(
       ships, TEST_COMPONENT_CONFIGS, 'Sol', 1, { 3: 1.0 }, {}, alwaysSurrender,
     );
     expect(battles.length).toBe(1);
@@ -540,7 +540,7 @@ describe('resolveOrphanSurvivors merges with existing battles', () => {
     const armedEnemies = [makeShip(1, 1, 100, ['weapon_laser'])]; // armed winner at star
     const alwaysSurrender = () => 0;
 
-    const { battles, survivors } = resolveOrphanSurvivors(
+    const { battles } = resolveOrphanSurvivors(
       orphanShips, armedEnemies, componentConfigs,
       { 2: 1.0 }, {}, 'Sol', 1, alwaysSurrender,
     );
@@ -622,7 +622,7 @@ describe('resolveLocationCombatWithDefense', () => {
       { planetId: 3, planetName: 'Mars', ownerId: 2, defense: 0.5 },
     ];
 
-    const { battles, defenseRemaining } = resolveLocationCombatWithDefense(
+    const { battles } = resolveLocationCombatWithDefense(
       ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
       'Sol', 1, planetDefenses, {}, {}, deterministicRng,
     );
@@ -641,7 +641,7 @@ describe('resolveLocationCombatWithDefense', () => {
       { planetId: 5, planetName: 'Terra', ownerId: 3, defense: 0.05 },
     ];
 
-    const { battles, survivors } = resolveLocationCombatWithDefense(
+    const { battles } = resolveLocationCombatWithDefense(
       ships, TEST_COMPONENT_CONFIGS, TEST_HULL_CONFIGS,
       'Sol', 1, planetDefenses, {}, {}, deterministicRng,
     );

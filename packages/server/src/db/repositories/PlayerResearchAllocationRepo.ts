@@ -1,7 +1,7 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../connection.js';
 import type { PlayerResearchAllocation as ResearchAlloc, PlayerResearchProgress, PlayerCurrentTechLevels, TechCategory } from '@mooo/shared';
-import { TECH_CATEGORIES, CATEGORY_CONFIG } from '@mooo/shared';
+import { CATEGORY_CONFIG } from '@mooo/shared';
 
 interface ResearchAllocRow {
   player_id: number;

@@ -1,4 +1,4 @@
-import type { Ship, GameStateResponse, PlanetWithStats, Star, ShipDesign, Fleet, Player, PlayerPublic, ShipComponent } from '@mooo/shared';
+import type { Ship, PlanetWithStats, ShipDesign, Player, PlayerPublic, ShipComponent } from '@mooo/shared';
 import {
   designHasColonyBase,
   designColonyPodPop,

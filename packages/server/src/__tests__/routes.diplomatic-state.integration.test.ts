@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, seedCloseStars } from './integrationFixtures.js';
-import { ShipsRepo, ShipDesignsRepo, StarsRepo } from './integrationFixtures.js';
+import { ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
 
 // ----------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
@@ -31,7 +31,7 @@ vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
 
-function setupCombat(app: Awaited<ReturnType<typeof buildApp>>) {
+function setupCombat(_app: Awaited<ReturnType<typeof buildApp>>) {
   return async () => {
     await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
 

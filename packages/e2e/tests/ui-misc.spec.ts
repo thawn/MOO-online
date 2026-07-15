@@ -29,7 +29,6 @@ test.describe('UI: error banner', () => {
     await page.waitForTimeout(500);
 
     // Check if error banner exists with content - if the app displays it
-    const errorBanner = page.locator('.error-banner');
     // The banner might show the error from the bad API call
     // We verify that the app remains functional regardless
     await expect(page.locator('g.star-group').first()).toBeVisible();

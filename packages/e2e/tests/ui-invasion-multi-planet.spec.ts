@@ -64,7 +64,7 @@ test.describe('UI: Multi-planet Invasion', () => {
 
     // Move P2's armed ships away so invasion isn't blocked
     const p2State = await getGameState(request, 2) as GameStateData;
-    const p2Designs = new Map((p2State as any).config.shipDesigns.map((d: any) => [d.id, d]));
+    const _p2Designs = new Map((p2State as any).config.shipDesigns.map((d: any) => [d.id, d]));
     const neutralPlanetId = Number(
       Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null) || '0'
     );

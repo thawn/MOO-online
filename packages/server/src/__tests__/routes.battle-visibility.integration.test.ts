@@ -31,7 +31,6 @@ import {
   buildApp,
   seedCombatScenario,
   seedAiVsAiBattle,
-  ShipsRepo,
 } from './integrationFixtures.js';
 
 describe('Battle visibility: only involved players see battle reports', () => {

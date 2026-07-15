@@ -136,7 +136,7 @@ describe('applyShipRepairs', () => {
     // tiny hull, hp=5/10, full repair cost = 12.5, budget = 6.25 (half)
     // healRatio = 6.25 / 12.5 = 0.5, healPoints = floor(0.5 * 5) = 2
     const ship = makeShip(5, 10, makeDesign('tiny', []));
-    const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
+    const { repaired, pointsUsed } = applyShipRepairs(
       [ship], 6.25, hullConfigs, componentConfigs,
     );
     expect(repaired).toHaveLength(1);
@@ -154,7 +154,7 @@ describe('applyShipRepairs', () => {
     // Full repair cost for A: 0.5 * (18/20) * 200 = 0.5 * 0.9 * 200 = 90
     // Full repair cost for B: 0.5 * (5/20) * 200 = 0.5 * 0.25 * 200 = 25
     // Budget = 95 → repairs A fully (90), then B with remaining 5 → partial
-    const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
+    const { repaired } = applyShipRepairs(
       [shipA, shipB], 95, hullConfigs, componentConfigs,
     );
     expect(repaired).toHaveLength(2);
@@ -179,7 +179,7 @@ describe('applyShipRepairs', () => {
   it('handles fully destroyed ship', () => {
     const ship = makeShip(0, 20, makeDesign('small', ['ftl_drive']));
     // repair cost = 0.5 * (20/20) * 200 = 100
-    const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
+    const { repaired, pointsUsed } = applyShipRepairs(
       [ship], 200, hullConfigs, componentConfigs,
     );
     expect(repaired).toHaveLength(1);
@@ -203,7 +203,7 @@ describe('applyShipRepairs', () => {
     // ship2: hp=0/10, cost=0.5 * (10/10) * 50 = 25
     const ship1 = makeShip(5, 10, design1, { id: 1 });
     const ship2 = makeShip(0, 10, design2, { id: 2 });
-    const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
+    const { repaired, pointsUsed } = applyShipRepairs(
       [ship1, ship2], 37.5, hullConfigs, componentConfigs,
     );
     expect(repaired).toHaveLength(2);
@@ -214,7 +214,7 @@ describe('applyShipRepairs', () => {
     const ship = makeShip(5, 10, makeDesign('tiny', []));
     // full repair cost = 12.5, damageHP = 5
     // budget = 0.01, healRatio = 0.01/12.5 = 0.0008, healPoints = floor(0.004) = 0
-    const { repaired, unrepaired, pointsUsed } = applyShipRepairs(
+    const { repaired, unrepaired } = applyShipRepairs(
       [ship], 0.01, hullConfigs, componentConfigs,
     );
     expect(repaired).toHaveLength(0);

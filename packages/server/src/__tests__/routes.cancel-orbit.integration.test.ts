@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestDb } from './testDb.js';
-import { buildApp, seedMinimalGame, PlanetsRepo, ShipsRepo, PlayersRepo, ShipDesignsRepo } from './integrationFixtures.js';
+import { buildApp, seedMinimalGame, PlanetsRepo, ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
 
 // -------------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach

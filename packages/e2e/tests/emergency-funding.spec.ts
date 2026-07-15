@@ -164,7 +164,7 @@ test.describe('emergency funding — API behavior', () => {
       await nextTurn(request, 1);
     }
 
-    const creditsAfterDrain = await getPlayerCredits(request);
+    await getPlayerCredits(request);
 
     // Queue a tiny ship for production
     const gs = await getGameState(request, 1);
@@ -249,7 +249,7 @@ test.describe('emergency funding — UI display', () => {
     expect(classes).toMatch(/emergency-active/);
   });
 
-  test('credits header NOT red when balance sufficient', async ({ request, page }) => {
+  test('credits header NOT red when balance sufficient', async ({ page }) => {
     // Fresh game with 500 credits — credits should be the default gold color.
     await page.goto(viteBaseUrl());
     await waitForReady(page);
@@ -299,7 +299,7 @@ test.describe('emergency funding — UI display', () => {
     await expect(emergencyValues).toHaveCount(6);
   });
 
-  test('FinancesModal shows emergency funding columns even when not active', async ({ request, page }) => {
+  test('FinancesModal shows emergency funding columns even when not active', async ({ page }) => {
     // Fresh game with high balance — emergency funding columns should still be
     // present in the summary but show as inactive (no active class)
     await page.goto(viteBaseUrl());

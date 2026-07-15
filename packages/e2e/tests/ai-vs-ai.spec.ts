@@ -1,8 +1,7 @@
 import { test, expect, viteBaseUrl } from './fixtures/api.js';
-import type { APIRequestContext } from '@playwright/test';
 import { extractMetrics, generateChart } from './fixtures/chartHelpers.js';
 import type { MetricsRecord, SeriesPoint } from './fixtures/chartHelpers.js';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiBaseUrl } from './fixtures/api.js';
 const NUM_TURNS = 200;

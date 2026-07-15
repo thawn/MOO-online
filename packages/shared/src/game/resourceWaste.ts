@@ -8,7 +8,7 @@ import type { SliderKey } from './sliders.js';
 import { calculatePlanetStats, computeMinEcoPct, effectiveMaxPop } from './planetStats.js';
 import { canTerraform } from './terraforming.js';
 import { computeShipCost } from '../config/shipComponents.js';
-import { TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
+
 
 /**
  * A warning about resources that will be wasted this turn.

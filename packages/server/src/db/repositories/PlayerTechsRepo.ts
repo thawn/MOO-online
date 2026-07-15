@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../connection.js';
-import type { Tech, TechCategory } from '@mooo/shared';
+import type { Tech } from '@mooo/shared';
 import { TechRepo } from './TechRepo.js';
 
 export const PlayerTechsRepo = {

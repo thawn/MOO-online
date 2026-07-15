@@ -26,7 +26,7 @@ test.describe('GameMap detected ship rendering', () => {
       },
     });
     expect(galaxyResp.status()).toBe(200);
-    const galaxyData = await galaxyResp.json();
+    const _galaxyData = await galaxyResp.json();
 
     // Get P2 and P3 ships, find one from each player
     const p2Resp = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
@@ -48,7 +48,7 @@ test.describe('GameMap detected ship rendering', () => {
     expect(p3Ship).toBeTruthy();
 
     // Find P1's homestar — move both enemy ships there so they share a star
-    const p1HomeStarId = p2Ship!.location_id;
+    const _p1HomeStarId = p2Ship!.location_id;
 
     // If P2 and P3 are at different stars, move one to the other's star.
     if (p2Ship!.location_id !== p3Ship!.location_id) {

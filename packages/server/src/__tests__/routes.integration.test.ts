@@ -360,7 +360,7 @@ describe('POST /api/next_turn', () => {
     const research = body.research as Record<string, unknown>;
     const progress = (research as Record<string, unknown>).progress as Record<string, number>;
     const maxLevelsField = (research as Record<string, unknown>).maxLevels as Record<string, number>;
-    const currentLevelsField = (research as Record<string, unknown>).currentLevels as Record<string, number>;
+    const _currentLevelsField = (research as Record<string, unknown>).currentLevels as Record<string, number>;
 
     // Either level completed (maxLevel advanced, progress reset) or progress accumulated
     const levelCompleted = maxLevelsField.industry >= 2;

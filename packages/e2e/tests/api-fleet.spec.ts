@@ -466,7 +466,6 @@ test.describe('combine_ships: all ships at star (UI "Combine All")', () => {
 
     const gsAfter = await getGameState(request, 1);
     const stateAfter = gsAfter as any;
-    const fleets = stateAfter.config.fleets as FleetRow[];
     const allShipsAfter = stateAfter.ships.own as ShipRow[];
 
     // All ships at star 1 should now be in the same fleet

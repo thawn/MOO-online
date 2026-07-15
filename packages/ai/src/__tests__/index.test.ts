@@ -3,7 +3,7 @@ import { runAITurn, getPlanetSliderActions, getResearchActions, getShipActions }
 import { scoreColonizePlanet, getBuildActions, getMovementActions } from '../shipStrategy.js';
 import { isExpansionPhase, hasDetectedTroopShips } from '../scoring.js';
 import type { AiGameState, AiAction } from '../types.js';
-import type { PlanetWithStats, Player, PlanetStats } from '@mooo/shared';
+import type { PlanetWithStats, Player } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
 import type { Planet } from '@mooo/shared';
 import type { Tech } from '@mooo/shared';
@@ -760,7 +760,7 @@ describe('offensive AI strategy', () => {
       stats: calculatePlanetStats({ id: 10, star_id: 5, name: 'Enemy World', environment: 'terran', size: 'medium', special: 'none', max_pop: 10, owner_id: 2, population: 5, defense: 0, troops: 0, pollution: 0, focus: 'industryResources', lockedSliders: '', shipResources: 0, defenseResources: 0, industryResources: 100, ecoResources: 0, researchResources: 0, terraform_progress: 0, terraform_count: 0, industry: 0 }, BASE_PLAYER, DEFAULT_SPECIALS),
     } as PlanetWithStats;
 
-    const state = postExpansionWarOnly({
+    const _state = postExpansionWarOnly({
       exploredPlanets: { '10': enemyPlanet },
     });
     // The AI has no armed ships at star 5, but the enemy does (from detectedEnemyShips).

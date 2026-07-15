@@ -438,7 +438,11 @@ import {
       const existing = groups.get(key);
       const cat = getShipCategory(s);
       if (!existing || categoryPriority[cat] > categoryPriority[existing.category]) {
-        existing ? existing.category = cat : groups.set(key, { ships: [], category: cat });
+        if (existing) {
+          existing.category = cat;
+        } else {
+          groups.set(key, { ships: [], category: cat });
+        }
       }
       const group = groups.get(key)!;
       group.ships.push(s);
@@ -455,7 +459,11 @@ import {
       const existing = groups.get(key);
       const cat = getShipCategory(s);
       if (!existing || categoryPriority[cat] > categoryPriority[existing.category]) {
-        existing ? existing.category = cat : groups.set(key, { ships: [], category: cat });
+        if (existing) {
+          existing.category = cat;
+        } else {
+          groups.set(key, { ships: [], category: cat });
+        }
       }
       const group = groups.get(key)!;
       group.ships.push(s);
@@ -584,7 +592,7 @@ import {
   let pinchStartVw = MAX_VW;
   let pinchCenterSvg = { x: 0, y: 0 };
 
-  let svgEl: SVGSVGElement;
+  let svgEl: SVGSVGElement; // oxlint-disable-line no-unassigned-vars — assigned via Svelte bind:this
 
   onMount(() => {
     const ro = new ResizeObserver(([entry]) => {

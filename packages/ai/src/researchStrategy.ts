@@ -30,7 +30,7 @@ function hasHarshEnvironmentPlanets(state: AiGameState): boolean {
 
 function needsExtendedRange(state: AiGameState): boolean {
   const reachableStarIds = getReachableStarIds(state);
-  const exploredStarIds = getExploredStarIds(state);
+  const _exploredStarIds = getExploredStarIds(state);
 
   for (const [, planet] of Object.entries(state.exploredPlanets)) {
     if (planet.owner_id === null && !reachableStarIds.has(planet.star_id)) {
@@ -141,7 +141,7 @@ function buildAllocation(state: AiGameState): Record<string, number> {
 
 function determineResearchFocus(state: AiGameState): TechCategory {
   const ownedStarCount = getOwnedStarIds(state).size;
-  const noDefense = isExpansionPhase(state) || ownedStarCount < 3;
+  const _noDefense = isExpansionPhase(state) || ownedStarCount < 3;
 
   const threatLevel = state.detectedEnemyShips.length > 0;
 

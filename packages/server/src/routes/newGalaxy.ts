@@ -9,10 +9,8 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { TechRepo } from '../db/repositories/TechRepo.js';
-import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { pool } from '../db/connection.js';
-import { computeShipHP, TECH_CATEGORIES, CATEGORY_CONFIG } from '@mooo/shared';
+import { computeShipHP, CATEGORY_CONFIG } from '@mooo/shared';
 import { MAX_STARS, MIN_PLAYERS, MAX_PLAYERS, MIN_AVG_PLANETS, MAX_AVG_PLANETS, MIN_STARS_PER_PLAYER } from '@mooo/shared';
 
 export async function newGalaxyRoute(app: FastifyInstance) {

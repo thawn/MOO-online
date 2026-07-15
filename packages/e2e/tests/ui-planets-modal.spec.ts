@@ -5,7 +5,7 @@
  */
 
 import { test, expect, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 /** Open the Planets modal and return the dialog locator. */
 async function openPlanetsModal(page: Page) {

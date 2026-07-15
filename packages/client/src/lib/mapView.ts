@@ -352,8 +352,7 @@ export function buildPieSegments(pieInputs: PieInput[], r: number): PieSegment[]
 export function computeNameCharColors(name: string, fractions: number[]): Array<{ ch: string; colorIdx: number }> {
   const chars = name.split('');
   const n = chars.length;
-  const result: Array<{ ch: string; colorIdx: number }> = new Array(n);
-  result.fill({ ch: '', colorIdx: 0 });
+const result: Array<{ ch: string; colorIdx: number }> = Array.from({ length: n }, () => ({ ch: '', colorIdx: 0 }));
 
   let idx = 0;
   for (let fi = 0; fi < fractions.length; fi++) {

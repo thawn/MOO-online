@@ -330,7 +330,7 @@ describe('computeNearestOwnedDistStr', () => {
     const selectedStar = makeStar(1, 0, 0);
     const closeStar = makeStar(2, 1, 0);
     const farStar = makeStar(3, 10, 0);
-    const stars = [selectedStar, closeStar, farStar];
+    const _stars = [selectedStar, closeStar, farStar];
     const starsWithDistances = [
       { ...selectedStar, x: 0, y: 0 },
       { ...closeStar, x: 1, y: 0 },

@@ -19,7 +19,7 @@
  * Pure function — no side effects, seeded random for testability.
  */
 
-import type { Ship, CombatResult, CombatRound, BattleResult, BattleRoundLog, ShipDesign, ComponentEffects } from '../types/ship.js';
+import type { Ship, CombatResult, CombatRound, BattleResult, BattleRoundLog, ComponentEffects } from '../types/ship.js';
 import type { ShipComponent, ShipHullSize } from '../types/ship.js';
 import { computeShipAttack, buildComponentMap } from '../config/shipComponents.js';
 

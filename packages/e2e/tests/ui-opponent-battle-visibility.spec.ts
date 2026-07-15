@@ -8,12 +8,7 @@
  * - Beyond spotting range: battle not visible
  */
 
-import type { APIRequestContext } from '@playwright/test';
-import { test, expect, viteBaseUrl } from './fixtures/api.js';
-import { apiBaseUrl, seedCombatTestGalaxy, waitForReady, getGameState, nextTurn } from './fixtures/api.js';
-import { P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
-
-type ShipRow = { id: number; name: string; fleet_id: number | null; location_type: string; location_id: number; owner_id: number };
+import { test, expect, viteBaseUrl, seedCombatTestGalaxy, waitForReady, nextTurn } from './fixtures/api.js';
 
 test.beforeEach(async ({ request }) => {
   await seedCombatTestGalaxy(request);

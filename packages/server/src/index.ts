@@ -63,7 +63,7 @@ await app.register(staticPlugin, {
     if (/\.(?:css|js|png|jpg|jpeg|gif|ico|svg|woff2?|webp|webm|mp4|ttf|otf|eot)$/.test(pathname)) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
-    if (/\.html$/.test(pathname)) {
+    if (pathname.endsWith('.html')) {
       res.setHeader('Cache-Control', 'no-cache');
     }
   },

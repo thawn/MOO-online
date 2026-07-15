@@ -468,7 +468,7 @@
       return;
     }
     const queueItems = (shipBuildQueues as Record<string, any>)[`${starId}`] ?? [];
-    const reordered = [...queueItems.map((item: any) => item.id)];
+    const reordered = queueItems.map((item: any) => item.id);
     const qi = reordered.indexOf(draggedItemId);
     if (qi !== -1) reordered.splice(qi, 1);
     if (dragOverItemId === 'end') {

@@ -50,7 +50,7 @@ test.describe('Live research output in ResearchModal', () => {
     await waitForReady(page);
   });
 
-  test('research modal shows research output that updates when planet sliders change', async ({ page, request }) => {
+  test('research modal shows research output that updates when planet sliders change', async ({ page }) => {
     // 1. Navigate to P1 homeworld star
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -86,7 +86,7 @@ test.describe('Live research output in ResearchModal', () => {
     expect(updatedOutput).toBeGreaterThanOrEqual(initialOutput);
   });
 
-  test('research output reflects slider zeroing', async ({ page, request }) => {
+  test('research output reflects slider zeroing', async ({ page }) => {
     // 1. Navigate to P1 homeworld star
     await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
@@ -121,7 +121,7 @@ test.describe('Live research output in ResearchModal', () => {
     }
   });
 
-  test('research output uses server value when modal is open without local slider changes', async ({ page, request }) => {
+  test('research output uses server value when modal is open without local slider changes', async ({ page }) => {
     // Simply open the modal without tweaking sliders.
     // The modal should display a valid number (falls back to research.researchPerTurn).
     await openResearchModal(page);

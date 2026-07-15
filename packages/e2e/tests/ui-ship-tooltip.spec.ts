@@ -7,15 +7,8 @@
  *  - Enemy detected ships at a star show a tooltip with ship names on hover
  */
 
-import { test } from './fixtures/api.js';
+import { test, apiBaseUrl, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
 import { expect } from '@playwright/test';
-import {
-  apiBaseUrl,
-  viteBaseUrl,
-  seedTestGalaxy,
-  nextTurn,
-  waitForReady,
-} from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 test.describe('Ship hover tooltips', () => {

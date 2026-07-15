@@ -36,7 +36,7 @@ test.describe('system_focus overrides empire_focus on auto-switch', () => {
     // Set planet to industry focus with max industry already reached
     // Force planet to be at max industry so auto-switch triggers
     const stats = planet.stats;
-    const maxIndustry = stats?.max_industry;
+    const _maxIndustry = stats?.max_industry;
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 1,

@@ -20,7 +20,6 @@ vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn(), }));
 
 import {
   buildApp,
-  ShipsRepo,
   ShipDesignsRepo,
   PlayersRepo,
 } from './integrationFixtures.js';

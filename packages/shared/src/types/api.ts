@@ -2,7 +2,7 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet, BattleResult, GroundBattleResult, BattleReport, InterceptResponse } from './ship.js';
+import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet, BattleReport } from './ship.js';
 import type { Tech, PlayerResearchAllocation, PlayerCurrentTechLevels, PlayerMaxTechLevels, PlayerResearchProgress, ResearchState, CategoryLevelTechs } from './tech.js';
 
 export interface ApiPlanetEnvironment {

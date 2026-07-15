@@ -19,7 +19,7 @@ test.describe('Mobile: ship list top visible above header', () => {
     await waitForReady(page);
   });
 
-  test('ship designs section and action buttons are fully visible at top of sidebar', async ({ page, request }) => {
+  test('ship designs section and action buttons are fully visible at top of sidebar', async ({ page }) => {
     // Verify mobile layout is active
     await expect(page.locator('.bottom-tabs')).toBeVisible({ timeout: 5_000 });
 

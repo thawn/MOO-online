@@ -1,4 +1,4 @@
-import type { PlanetWithStats, Ship, Star, PlayerPublic } from '@mooo/shared';
+import type { PlanetWithStats, Ship, Star } from '@mooo/shared';
 import {
   starDistance,
   formatKpc,

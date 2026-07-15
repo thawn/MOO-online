@@ -79,14 +79,13 @@ test.describe('Combat Arena AI vs AI', () => {
     }
 
     // Assertions: verify that combat actually happened
-    expect(battlesOccurred).toBe(true), 'Expected at least one battle to have occurred';
-    expect(totalShipsDestroyed).toBeGreaterThan(0), 'Expected some ships to have been destroyed';
+    expect(battlesOccurred).toBe(true);
+    expect(totalShipsDestroyed).toBeGreaterThan(0);
 
     // Verify ship counts decreased from initial
     const lastP1Ships = p1ShipCounts[p1ShipCounts.length - 1];
     const lastP2Ships = p2ShipCounts[p2ShipCounts.length - 1];
-    expect(lastP1Ships + lastP2Ships).toBeLessThan(initialShipCount * 2),
-      'Expected total ship count to decrease due to combat';
+    expect(lastP1Ships + lastP2Ships).toBeLessThan(initialShipCount * 2);
 
     // Verify the star is still single
     const finalState = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
