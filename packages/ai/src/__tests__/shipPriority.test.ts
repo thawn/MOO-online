@@ -87,8 +87,8 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     player: BASE_PLAYER,
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
-      { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null },
+      { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
+      { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null, deployment_target_star_id: null },
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
@@ -341,8 +341,8 @@ describe('getMovementActions — non-FTL priority', () => {
     const state = buildState({
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null, deployment_target_star_id: null },
       ],
       exploredPlanets: {
         '10': enemyPlanet,
@@ -382,8 +382,8 @@ describe('getMovementActions — non-FTL priority', () => {
     const state = buildState({
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null },
-        { id: 2, type: 'blue', name: 'Far', x: 0.7, y: 0.7, system_focus: null },
+        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
+        { id: 2, type: 'blue', name: 'Far', x: 0.7, y: 0.7, system_focus: null, deployment_target_star_id: null },
       ],
       exploredPlanets: {
         '10': makePlanet({

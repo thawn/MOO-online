@@ -31,6 +31,9 @@
     onbuildcomplete,
     onInterceptStart,
     emergencyFundingPp = 0,
+    deploymentSourceStarId = null,
+    onDeploymentStart,
+    onDeploymentCancel,
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -54,6 +57,9 @@
     onInterceptStart?: (shipId: number) => void;
     onbuildcomplete?: () => void;
     emergencyFundingPp?: number;
+    deploymentSourceStarId?: number | null;
+    onDeploymentStart?: (starId: number) => void;
+    onDeploymentCancel?: () => void;
   } = $props();
 
   const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
@@ -85,6 +91,11 @@
     return map;
   })());
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
+
+  const deploymentTargetStarId = $derived(
+    stars.find(s => s.id === starId)?.deployment_target_star_id ?? null
+  );
+
   const starPlanetIds = $derived(new Set(starPlanets.map((p) => p.id)));
 
   const shipsAtStarLevel = $derived(ships.filter((s) =>
@@ -634,6 +645,16 @@
     }
   }
 
+  
+
+  function handleDeploymentStart() {
+    onDeploymentStart?.(starId);
+  }
+
+  function handleDeploymentCancel() {
+    onDeploymentCancel?.();
+  }
+
   const starShipOutput = $derived(
     ownedStarPlanets.reduce((sum, planet) => {
       const liveSliders = livePlanetSliders[planet.id];
@@ -777,6 +798,8 @@
           {shipComponents}
           {ownedStarPlanets}
           {livePlanetSliders}
+          {stars}
+          {deploymentTargetStarId}
           {emergencyFundingPp}
           {playerCredits}
           {warnShipWaste}
@@ -794,6 +817,9 @@
           {handleAllocateCredits}
           startQueueDrag={handleQueuePointerDown}
           dragState={{ draggedItemId, dragOverItemId }}
+          deploymentSourceStarId={deploymentSourceStarId}
+          onDeploymentStart={handleDeploymentStart}
+          onDeploymentCancel={handleDeploymentCancel}
         />
       </div>
     {/if}

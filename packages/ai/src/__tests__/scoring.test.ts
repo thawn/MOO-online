@@ -83,9 +83,9 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
     },
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null },
-      { id: 2, type: 'blue', name: 'B', x: 0.15, y: 0.1, system_focus: null },
-      { id: 3, type: 'red', name: 'C', x: 0.9, y: 0.9, system_focus: null },
+      { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+      { id: 2, type: 'blue', name: 'B', x: 0.15, y: 0.1, system_focus: null, deployment_target_star_id: null },
+      { id: 3, type: 'red', name: 'C', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
     ],
     planets: {
       '1': {
@@ -157,26 +157,26 @@ describe('getStarsById', () => {
 
 describe('getAdjacentStars', () => {
   it('returns stars within range', () => {
-    const star = { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null };
+    const star = { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null };
     const all = [
       star,
-      { id: 2, type: 'blue', name: 'B', x: 0.12, y: 0.1, system_focus: null },
-      { id: 3, type: 'red', name: 'C', x: 0.9, y: 0.9, system_focus: null },
+      { id: 2, type: 'blue', name: 'B', x: 0.12, y: 0.1, system_focus: null, deployment_target_star_id: null },
+      { id: 3, type: 'red', name: 'C', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
     ];
     const adjacent = getAdjacentStars(star, all, 0.1);
     expect(adjacent.map((s) => s.id)).toEqual([2]);
   });
 
   it('excludes the source star itself', () => {
-    const star = { id: 1, type: 'yellow', name: 'A', x: 0, y: 0, system_focus: null };
-    const all = [star, { id: 2, type: 'blue', name: 'B', x: 0.001, y: 0, system_focus: null }];
+    const star = { id: 1, type: 'yellow', name: 'A', x: 0, y: 0, system_focus: null, deployment_target_star_id: null };
+    const all = [star, { id: 2, type: 'blue', name: 'B', x: 0.001, y: 0, system_focus: null, deployment_target_star_id: null }];
     const adjacent = getAdjacentStars(star, all, 1);
     expect(adjacent.every((s) => s.id !== 1)).toBe(true);
   });
 
   it('returns empty when no stars in range', () => {
-    const star = { id: 1, type: 'yellow', name: 'A', x: 0, y: 0, system_focus: null };
-    const all = [star, { id: 2, type: 'blue', name: 'B', x: 1, y: 1, system_focus: null }];
+    const star = { id: 1, type: 'yellow', name: 'A', x: 0, y: 0, system_focus: null, deployment_target_star_id: null };
+    const all = [star, { id: 2, type: 'blue', name: 'B', x: 1, y: 1, system_focus: null, deployment_target_star_id: null }];
     expect(getAdjacentStars(star, all, 0.001)).toEqual([]);
   });
 });

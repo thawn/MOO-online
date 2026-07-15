@@ -138,6 +138,7 @@ export async function generateGalaxy(
         y: y / (ymax + starMargin),
         name,
         type,
+        deployment_target_star_id: null,
       });
       blackOut(x, y);
       starCount++;
@@ -164,8 +165,8 @@ export async function generateGalaxy(
         special: assignRandomSpecials(star.type, starTypes, planetSpecials),
         max_pop: props.max_pop,
         owner_id: null,
-        population: 0,
-        industry: 0,
+        population: Math.round(props.max_pop * 0.5),
+        industry: Math.round(props.max_pop * 100),
         troops: 0,
       });
     }

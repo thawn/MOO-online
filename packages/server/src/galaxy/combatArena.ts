@@ -27,7 +27,7 @@ export async function generateCombatArena(
 
   // Create single star at center
   const [star] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5 },
+    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5, deployment_target_star_id: null },
   ]);
 
   // Create planets: one per player (homeworlds) + 2 neutral contested

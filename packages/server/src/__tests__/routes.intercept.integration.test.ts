@@ -40,8 +40,8 @@ describe('POST /api/intercept', () => {
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
     const [star1, star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
-      { type: 'yellow', name: 'Alpha', x: 0.15, y: 0.15 },
+      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+      { type: 'yellow', name: 'Alpha', x: 0.15, y: 0.15, deployment_target_star_id: null },
     ]);
     starId = star1.id;
     destStarId = star2.id;

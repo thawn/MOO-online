@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ShipDesign, ShipBuildQueueItem, PlanetWithStats, ShipHullSize, ShipComponent } from '@mooo/shared';
+  import type { ShipDesign, ShipBuildQueueItem, PlanetWithStats, ShipHullSize, ShipComponent, Star } from '@mooo/shared';
   import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
 
   let {
@@ -11,6 +11,8 @@
     shipComponents,
     ownedStarPlanets,
     livePlanetSliders,
+    stars,
+    deploymentTargetStarId,
     emergencyFundingPp = 0,
     playerCredits = 0,
     warnShipWaste = false,
@@ -28,6 +30,9 @@
     handleAllocateCredits,
     startQueueDrag,
     dragState,
+    deploymentSourceStarId,
+    onDeploymentStart,
+    onDeploymentCancel,
   }: {
     designs: ShipDesign[];
     selectedDesignId: number | null;
@@ -37,6 +42,8 @@
     shipComponents: ShipComponent[];
     ownedStarPlanets: PlanetWithStats[];
     livePlanetSliders: Record<number, Record<string, number>>;
+    stars: Star[];
+    deploymentTargetStarId: number | null;
     emergencyFundingPp?: number;
     playerCredits?: number;
     warnShipWaste?: boolean;
@@ -57,6 +64,9 @@
       draggedItemId: number | null;
       dragOverItemId: number | 'end' | null;
     };
+    deploymentSourceStarId: number | null;
+    onDeploymentStart: (starId: number) => void;
+    onDeploymentCancel: () => void;
   } = $props();
 
   const selectedDesign = $derived(
@@ -69,6 +79,12 @@
 
   const ppBreakdown = $derived(
     computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
+  );
+
+  const deploymentTargetStarName = $derived(
+    deploymentTargetStarId !== null
+      ? (stars.find(s => s.id === deploymentTargetStarId)?.name ?? deploymentTargetStarId)
+      : null
   );
 </script>
 
@@ -85,6 +101,28 @@
     <label class="build-field-label" for="building-at-placeholder">Building at</label>
     <span class="build-star-planets">{ownedStarPlanets.map(p => p.name).join(', ')}</span>
   </div>
+{/if}
+
+{#if stars && stars.length > 0}
+  <button
+    class="deployment-target-btn"
+    onclick={() => {
+      if (deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id) {
+        onDeploymentCancel();
+      } else {
+        onDeploymentStart(stars[0].id);
+      }
+    }}
+    title="Set automatic deployment target for ships built at this star"
+  >
+    {#if deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
+      Cancel
+    {:else if deploymentTargetStarId !== null}
+      Change Deployment Target: {deploymentTargetStarName}
+    {:else}
+      Set Deployment Target
+    {/if}
+  </button>
 {/if}
 
 <div class="build-row">
@@ -501,5 +539,23 @@
   .queue-delete-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .deployment-target-btn {
+    background: #1f6feb;
+    border: 1px solid #58a6ff;
+    color: #ffffff;
+    font-size: 0.85rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .deployment-target-btn:hover {
+    background: #3485ff;
+    border-color: #79c0ff;
   }
 </style>

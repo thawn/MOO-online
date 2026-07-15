@@ -152,8 +152,8 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     },
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null },
-      { id: 2, type: 'blue', name: 'B', x: 0.15, y: 0.1, system_focus: null },
+      { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
+      { id: 2, type: 'blue', name: 'B', x: 0.15, y: 0.1, system_focus: null, deployment_target_star_id: null },
     ],
     planets: { '1': planetWithProps() },
     exploredPlanets: {},

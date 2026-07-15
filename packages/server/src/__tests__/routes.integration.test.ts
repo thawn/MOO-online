@@ -89,9 +89,9 @@ describe('POST /api/get_player_game_data', () => {
   });
 
   it('returns game state for player 1', async () => {
-    const res = await app.inject({
+const res = await app.inject({
       method: 'POST',
-      url: '/api/get_player_game_data',
+      url: '/api/next_turn',
       payload: { currentPlayer: 1 },
     });
     expect(res.statusCode).toBe(200);
@@ -492,8 +492,8 @@ describe('POST /api/new_galaxy', () => {
       // Reset database to ensure clean slate (mirrors real generator.ts behavior)
       await resetDb(currentPool);
       const players = await PlayersRepo.createPlayers(2);
-      const [s1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
-      const [s2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7 }]);
+      const [s1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
+      const [s2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7, deployment_target_star_id: null }]);
       await PlanetsRepo.insertMany([
         { star_id: s1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[0].id, population: 2, industry: 20, troops: 0 },
         { star_id: s2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: players[1].id, population: 2, industry: 20, troops: 0 },

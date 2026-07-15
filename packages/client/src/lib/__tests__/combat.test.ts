@@ -47,7 +47,7 @@ function makeStar(
     y,
     name: `Star ${id}`,
     type: 'giant',
-    system_focus: null,
+    system_focus: null, deployment_target_star_id: null,
     ...extra,
   };
 }

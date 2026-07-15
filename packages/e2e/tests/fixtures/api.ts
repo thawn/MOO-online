@@ -53,6 +53,14 @@ export async function seedTestGalaxy(request: APIRequestContext): Promise<{ firs
   return res.json();
 }
 
+export async function seedFastTestGalaxy(request: APIRequestContext): Promise<{ firstPlayerId: number }> {
+  const res = await request.post(`${apiBaseUrl()}/api/seed_fast_test_galaxy`, { data: {} });
+  if (res.status() !== 200) {
+    throw new Error(`seed_fast_test_galaxy failed: ${await res.text()}`);
+  }
+  return res.json();
+}
+
 export async function seedCombatTestGalaxy(request: APIRequestContext): Promise<{ firstPlayerId: number }> {
   const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, { data: { scenario: 'combat_test' } });
   if (res.status() !== 200) {

@@ -109,17 +109,17 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
 
     // ── Stars ───────────────────────────────────────────────────────
     // Cluster near (0.1-x, 0.1-y) for range testing, far stars for general testing
-    const starDefs = [
-      { type: 'yellow', name: 'Alpha',    x: 0.10, y: 0.10 },  // 1 → P1 homeworld
-      { type: 'yellow', name: 'Beta',     x: 0.13, y: 0.13 },  // 2 → within range of star 1 (d=0.042)
-      { type: 'white',  name: 'Gamma',    x: 0.15, y: 0.08 },  // 3 → within range of star 1 (d=0.054)
-      { type: 'yellow', name: 'Delta',    x: 0.13, y: 0.18 },  // 4 → P2 homeworld, within range of star 1 (d=0.082)
-      { type: 'orange', name: 'Epsilon',  x: 0.50, y: 0.50 },  // 5 → far star
-      { type: 'red',    name: 'Zeta',     x: 0.60, y: 0.40 },  // 6 → far star
-      { type: 'blue',   name: 'Eta',      x: 0.70, y: 0.60 },  // 7 → far star
-      { type: 'white',  name: 'Theta',    x: 0.80, y: 0.50 },  // 8 → far star
-      { type: 'red',    name: 'Iota',     x: 0.90, y: 0.80 },  // 9 → far star
-      { type: 'yellow', name: 'Kappa',    x: 0.90, y: 0.90 },  // 10 → far star, NO PLANETS
+    const starDefs: Array<{ type: string; name: string; x: number; y: number; deployment_target_star_id: number | null }> = [
+      { type: 'yellow', name: 'Alpha',    x: 0.10, y: 0.10, deployment_target_star_id: null },  // 1 → P1 homeworld
+      { type: 'yellow', name: 'Beta',     x: 0.13, y: 0.13, deployment_target_star_id: null },  // 2 → within range of star 1 (d=0.042)
+      { type: 'white',  name: 'Gamma',    x: 0.15, y: 0.08, deployment_target_star_id: null },  // 3 → within range of star 1 (d=0.054)
+      { type: 'yellow', name: 'Delta',    x: 0.13, y: 0.18, deployment_target_star_id: null },  // 4 → P2 homeworld, within range of star 1 (d=0.082)
+      { type: 'orange', name: 'Epsilon',  x: 0.50, y: 0.50, deployment_target_star_id: null },  // 5 → far star
+      { type: 'red',    name: 'Zeta',     x: 0.60, y: 0.40, deployment_target_star_id: null },  // 6 → far star
+      { type: 'blue',   name: 'Eta',      x: 0.70, y: 0.60, deployment_target_star_id: null },  // 7 → far star
+      { type: 'white',  name: 'Theta',    x: 0.80, y: 0.50, deployment_target_star_id: null },  // 8 → far star
+      { type: 'red',    name: 'Iota',     x: 0.90, y: 0.80, deployment_target_star_id: null },  // 9 → far star
+      { type: 'yellow', name: 'Kappa',    x: 0.90, y: 0.90, deployment_target_star_id: null },  // 10 → far star, NO PLANETS
     ];
     const stars = await StarsRepo.insertMany(starDefs);
 

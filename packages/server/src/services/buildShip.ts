@@ -30,5 +30,7 @@ export async function buildShip(
     return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
 
   const item = await ShipBuildQueueRepo.enqueue(ownedPlanet.id, designId);
+
+  // Clear deployment target - consumed when ship is queued, not when it completes
   return ok({ queue_item_id: item.id });
 }

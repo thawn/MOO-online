@@ -32,37 +32,38 @@ export { StarsRepo, PlanetsRepo, PlayersRepo, ShipsRepo, ShipDesignsRepo,
 // ----------------------------------------------------------------
 // Route imports — all routes used by any integration test
 // ----------------------------------------------------------------
-import { newGalaxyRoute }           from '../routes/newGalaxy.js';
-import { gameDataRoute }            from '../routes/gameData.js';
-import { userInputRoute }           from '../routes/userInput.js';
-import { nextTurnRoute }            from '../routes/nextTurn.js';
-import { buildShipRoute }           from '../routes/buildShip.js';
-import { moveShipRoute }            from '../routes/moveShip.js';
-import { createShipDesignRoute }    from '../routes/createShipDesign.js';
-import { colonizeRoute }            from '../routes/colonize.js';
+import { newGalaxyRoute } from '../routes/newGalaxy.js';
+import { gameDataRoute } from '../routes/gameData.js';
+import { userInputRoute } from '../routes/userInput.js';
+import { nextTurnRoute } from '../routes/nextTurn.js';
+import { buildShipRoute } from '../routes/buildShip.js';
+import { moveShipRoute } from '../routes/moveShip.js';
+import { createShipDesignRoute } from '../routes/createShipDesign.js';
+import { colonizeRoute } from '../routes/colonize.js';
 import { removeBuildQueueItemRoute } from '../routes/removeBuildQueueItem.js';
-import { reorderBuildQueueRoute }    from '../routes/reorderBuildQueue.js';
-import { cancelShipTransitRoute }      from '../routes/cancelShipTransit.js';
-import { cancelDispatchedShipRoute }   from '../routes/cancelDispatchedShip.js';
-import { cancelOrbitRoute }            from '../routes/cancelOrbit.js';
-import { landColonistsRoute }        from '../routes/landColonists.js';
-import { toggleBlockadeRoute }       from '../routes/toggleBlockade.js';
-import { combineShipsRoute }         from '../routes/combineShips.js';
-import { assignToFleetRoute }        from '../routes/assignToFleet.js';
-import { disbandFleetRoute }         from '../routes/disbandFleet.js';
-import { removeFromFleetRoute }      from '../routes/removeFromFleet.js';
-import { fleetRenameRoute }          from '../routes/fleetRename.js';
-import { mergeFleetsRoute }          from '../routes/mergeFleets.js';
-import { clearBattlesRoute }         from '../routes/clearBattles.js';
-import { storeResearchRoute }        from '../routes/storeResearch.js';
-import { landTroopsRoute }           from '../routes/landTroops.js';
+import { reorderBuildQueueRoute } from '../routes/reorderBuildQueue.js';
+import { cancelShipTransitRoute } from '../routes/cancelShipTransit.js';
+import { cancelDispatchedShipRoute } from '../routes/cancelDispatchedShip.js';
+import { cancelOrbitRoute } from '../routes/cancelOrbit.js';
+import { landColonistsRoute } from '../routes/landColonists.js';
+import { toggleBlockadeRoute } from '../routes/toggleBlockade.js';
+import { combineShipsRoute } from '../routes/combineShips.js';
+import { assignToFleetRoute } from '../routes/assignToFleet.js';
+import { disbandFleetRoute } from '../routes/disbandFleet.js';
+import { removeFromFleetRoute } from '../routes/removeFromFleet.js';
+import { fleetRenameRoute } from '../routes/fleetRename.js';
+import { mergeFleetsRoute } from '../routes/mergeFleets.js';
+import { clearBattlesRoute } from '../routes/clearBattles.js';
+import { storeResearchRoute } from '../routes/storeResearch.js';
+import { landTroopsRoute } from '../routes/landTroops.js';
 import { buildTradeGoodsRoute } from '../routes/buildTradeGoods.js';
-import { allocateCreditsRoute }      from '../routes/allocateCredits.js';
-import { scrapShipRoute }             from '../routes/scrapShip.js';
-import { interceptRoute }             from '../routes/intercept.js';
-import { exportGameRoute }            from '../routes/exportGame.js';
-import { repeatQueueItemRoute }       from '../routes/repeatQueueItem.js';
-import { deleteShipDesignRoute }      from '../routes/deleteShipDesign.js';
+import { allocateCreditsRoute } from '../routes/allocateCredits.js';
+import { scrapShipRoute } from '../routes/scrapShip.js';
+import { interceptRoute } from '../routes/intercept.js';
+import { exportGameRoute } from '../routes/exportGame.js';
+import { repeatQueueItemRoute } from '../routes/repeatQueueItem.js';
+import { deleteShipDesignRoute } from '../routes/deleteShipDesign.js';
+import { setDeploymentTargetRoute } from '../routes/setDeploymentTarget.js';
 import { applyAiAction }             from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -109,6 +110,7 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(exportGameRoute);
   await app.register(repeatQueueItemRoute);
   await app.register(deleteShipDesignRoute);
+  await app.register(setDeploymentTargetRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }
@@ -136,8 +138,8 @@ export async function seedMinimalGame() {
   await PlayersRepo.createPlayers(2);
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
-  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 }]);
+  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
+  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9, deployment_target_star_id: null }]);
   await PlanetsRepo.insertMany([
     { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
     { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
@@ -148,7 +150,7 @@ export async function seedMinimalGame() {
 /** 1 player, no ship designs, 1 star at (0.5, 0.5), 1 owned planet. */
 export async function seedSinglePlayer() {
   await PlayersRepo.createPlayers(1);
-  const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5 }]);
+  const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
   await PlanetsRepo.insertMany([{
     star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none',
     max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0,
@@ -161,8 +163,8 @@ export async function seedCloseStars() {
   await PlayersRepo.createPlayers(2);
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
-  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha', x: 0.15, y: 0.1 }]);
+  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
+  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha', x: 0.15, y: 0.1, deployment_target_star_id: null }]);
   await PlanetsRepo.insertMany([
     { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
     { star_id: star2.id, name: 'Mars', environment: 'desert', size: 'small', special: 'none', max_pop: 5.6, owner_id: null, population: 0, industry: 0, troops: 0 },
@@ -175,7 +177,7 @@ export async function seedFleetGame() {
   await PlayersRepo.createPlayers(2);
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 }]);
+  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
   await PlanetsRepo.insertMany([
     { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
   ]);
@@ -186,7 +188,7 @@ export async function seedFleetGame() {
 export async function seedCombatArenaDb(numPlayers: number) {
   await PlayersRepo.createPlayers(numPlayers);
   const [star] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5 },
+    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5, deployment_target_star_id: null },
   ]);
   const totalPlanets = numPlayers + 2;
   const planetsToInsert: Array<{
@@ -235,9 +237,9 @@ export async function seedCombatScenario() {
   await ShipDesignsRepo.copyDefaultsForPlayer(3);
 
   const [star1, star2, star3] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9 },
-    { type: 'yellow', name: 'Vega', x: 0.5, y: 0.9 },
+    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+    { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9, deployment_target_star_id: null },
+    { type: 'yellow', name: 'Vega', x: 0.5, y: 0.9, deployment_target_star_id: null },
   ]);
 
   await PlanetsRepo.insertMany([
@@ -266,9 +268,9 @@ export async function seedAiVsAiBattle() {
   // star1: P1's homeworld (P1's detection range covers star2)
   // star2: P2 and P3 ships meet here — within 0.05 detection range of star1
   const [star1, star2, star3] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1 },
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.13, y: 0.1 },  // d=0.03 from star1, within detection
-    { type: 'yellow', name: 'Vega', x: 0.9, y: 0.9 },
+    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+    { type: 'yellow', name: 'Alpha Centauri', x: 0.13, y: 0.1, deployment_target_star_id: null },  // d=0.03 from star1, within detection
+    { type: 'yellow', name: 'Vega', x: 0.9, y: 0.9, deployment_target_star_id: null },
   ]);
 
   await PlanetsRepo.insertMany([

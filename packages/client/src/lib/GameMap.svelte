@@ -32,7 +32,10 @@ import {
     onrightclickships,
     onselectenemyship,
     onhoverdeststar,
+    ondeploytostar,
+    ondeploycancel,
     onstarselect,
+    deploymentSourceStarId = null,
     ftlSpeed = 0.01,
     maxShipRange = 0.1,
     selectedStar = null,
@@ -66,6 +69,12 @@ import {
     onselectenemyship?: (ship: Ship) => void;
     /** Called when the player hovers/unhovers a destination star in move mode. */
     onhoverdeststar?: (starId: number | null) => void;
+    /** Called when the player picks a destination star during deployment mode. Pass null to cancel. */
+    ondeploytostar?: (starId: number | null) => void;
+    /** Called to cancel deployment mode (ESC key or clicking empty space). */
+    ondeploycancel?: () => void;
+    /** Called to start deployment mode for a star system. */
+    ondeploymentstart?: (starId: number) => void;
     /** Called when the user right-clicks or long-presses a star (switch-to-sidebar action). */
     onstarselect?: (starId: number) => void;
     /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
@@ -76,6 +85,8 @@ import {
     selectedStar?: number | null;
     /** Pre-computed reachable star IDs from App.svelte (avoids duplicate computeReachableStars call). */
     reachableStarIds?: Set<number> | null;
+    /** When non-null, the map enters deployment-target-selection mode for the star with this id. */
+    deploymentSourceStarId?: number | null;
   } = $props();
 
    // Derive the ship object from ownShips using the non-reactive id
@@ -258,6 +269,12 @@ import {
         }
       } else {
         onmovetostar?.(starId);
+      }
+    } else if (deploymentSourceStarId != null) {
+      if (starId !== deploymentSourceStarId) {
+        ondeploytostar?.(starId);
+      } else {
+        ondeploytostar?.(null);
       }
     } else {
       onselectstar?.(starId);
@@ -459,6 +476,11 @@ import {
 
   /** Id of star being hovered in move mode (for ETA display). */
   let hoveredDestStarId = $state<number | null>(null);
+
+  const deploymentMode = $derived(deploymentSourceStarId != null);
+  const deploymentSourceStar = $derived(
+    deploymentSourceStarId !== null ? (starsById[deploymentSourceStarId] ?? null) : null,
+  );
 
   /** Owned star system IDs (stars where the player owns at least one planet). */
   const moveOwnedStarIds = $derived(
@@ -719,12 +741,16 @@ import {
     * @param e - Keyboard event from SVG map.
     * @returns {void}.
     */
-    function handleMapKeydown(e: KeyboardEvent) {
+function handleMapKeydown(e: KeyboardEvent) {
       if (e.key === 'Escape' && movingShipId != null) {
-       e.preventDefault();
-       onmovecancel?.();
-     }
-   }
+        e.preventDefault();
+        onmovecancel?.();
+      }
+      if (e.key === 'Escape' && deploymentSourceStarId != null) {
+        e.preventDefault();
+        ondeploycancel?.();
+      }
+    }
 
    /**
      * Cancel move mode when the player clicks empty space on the map.
@@ -735,6 +761,9 @@ import {
     function handleBackgroundClick(_e: MouseEvent | KeyboardEvent) {
       if (movingShipId != null && !dragging) {
         onmovecancel?.();
+      }
+      if (deploymentSourceStarId != null && !dragging) {
+        ondeploycancel?.();
       }
     }
 
@@ -833,9 +862,9 @@ import {
     xmlns="http://www.w3.org/2000/svg"
     class="galaxy-map"
     class:grabbing={dragging}
-    class:move-mode={moveMode}
+    class:move-mode={moveMode || deploymentMode}
     role="img"
-    aria-label={moveMode ? 'Galaxy map — click a destination star' : 'Galaxy map'}
+    aria-label={moveMode ? 'Galaxy map — click a destination star' : deploymentMode ? 'Galaxy map — click a deployment target' : 'Galaxy map'}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
@@ -864,11 +893,12 @@ import {
       x="0" y="0"
       width="1000" height="1000"
       preserveAspectRatio="xMidYMid slice"
+      pointer-events="none"
     />
     <!-- Dark overlay so stars remain legible -->
-    <rect width="1000" height="1000" fill="#05050f" opacity="0.55" />
-    <!-- Extra dim overlay in move mode so destination stars pop -->
-    {#if moveMode}
+    <rect width="1000" height="1000" fill="#05050f" opacity="0.55" pointer-events="none" />
+    <!-- Extra dim overlay in move/deployment mode so destination stars pop -->
+    {#if moveMode || deploymentMode}
       <rect width="1000" height="1000" fill="#000011" opacity="0.35" onclick={handleBackgroundClick} onkeydown={(e) => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); handleBackgroundClick(e as any); } }} role="button" tabindex="0" />
     {/if}
 
@@ -917,6 +947,16 @@ import {
       {/if}
     {/each}
 
+    <!-- Deployment route lines: one per star with active deployment target -->
+    {#each stars.filter(s => s.deployment_target_star_id != null && starsById[s.deployment_target_star_id!]) as src (src.id)}
+      {@const tgt = starsById[src.deployment_target_star_id!]}
+      <line
+        x1={src.x * 1000} y1={src.y * 1000}
+        x2={tgt.x * 1000}   y2={tgt.y * 1000}
+        stroke="#0033aa" stroke-width="1.2" stroke-dasharray="6 4" opacity="0.6"
+      />
+    {/each}
+
     {#each stars as star (star.id)}
       {@const cx = star.x * 1000}
       {@const cy = star.y * 1000}
@@ -940,8 +980,16 @@ import {
 
       {@const isOrigin = moveMode && star.id === moveOriginStarId}
       {@const isDestination = moveMode && star.id !== moveOriginStarId}
+      {@const deploymentIsDestination = deploymentMode && star.id !== deploymentSourceStarId}
+       {@const deploymentIsOrigin = deploymentMode && star.id === deploymentSourceStarId}
       {@const inRange = reachableStarIds != null ? reachableStarIds.has(star.id) : true}
       {@const isSelected = !moveMode && selectedStar === star.id}
+      {@const isAnyDestination = isDestination || deploymentIsDestination}
+      {@const destEta = hoveredDestStarId === star.id
+        ? (isDestination
+          ? (inRange ? etaToStar(star.id) : null)
+          : (deploymentSourceStar ? Math.ceil(starDistance(deploymentSourceStar, star) / (ftlSpeed ?? 0.01)) : null))
+        : null}
 
       <g
         class="star-group"
@@ -953,6 +1001,8 @@ import {
         tabindex="0"
         aria-label={isDestination
           ? `Move ship to ${star.name}`
+          : deploymentIsDestination
+          ? `Set deployment target to ${star.name}`
           : isOrigin
           ? `${star.name} (ship origin — cannot select)`
           : `Select star ${star.name}`}
@@ -963,53 +1013,45 @@ import {
         onpointerdown={(e) => { if (e.button === 0) { if (e.pointerType === 'touch' && window.innerWidth <= 900) { e.preventDefault(); handleTouchTap(e, star.id); } else startLongPress(star.id); } }}
         onpointerup={(e) => { if (e.button === 0) { if (e.pointerType === 'touch') e.preventDefault(); else cancelLongPress(); } }}
         onmouseleave={() => { if (hoveredDestStarId === star.id) { hoveredDestStarId = null; onhoverdeststar?.(null); } cancelLongPress(); cancelSingleTap(); }}
-        onmouseenter={() => { if (isDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
+        onmouseenter={() => { if (isDestination || deploymentIsDestination) { hoveredDestStarId = star.id; onhoverdeststar?.(star.id); } }}
       >
-        {#if isDestination}
-          <!-- Invisible filled circle to make the entire dashed-ring area clickable -->
+        {#if isAnyDestination}
           <circle
             cx={cx} cy={cy} r="12"
             fill="rgba(0,0,0,0.01)"
           />
-          <!-- Destination ring: reachable (blue) or unreachable (red, muted) -->
           <circle
             cx={cx} cy={cy} r="12"
             fill="none"
-            stroke={inRange ? '#1f6feb' : '#f85149'}
+            stroke={isDestination && !inRange ? '#f85149' : '#1f6feb'}
             stroke-width="1.5"
             stroke-dasharray="4 2"
-            opacity={inRange ? 0.8 : 0.4}
+            opacity={(isDestination && !inRange) ? 0.4 : 0.8}
             class="dest-ring"
-            class:dest-ring-unreachable={!inRange}
+            class:dest-ring-unreachable={isDestination && !inRange}
             pointer-events="none"
           />
-          {#if hoveredDestStarId === star.id}
-            {#if inRange}
-              {@const eta = etaToStar(star.id)}
-              {#if eta !== null}
-                <!-- ETA badge -->
-                <rect
-                  x={cx - 14} y={cy - 26}
-                  width="28" height="12"
-                  rx="3"
-                  fill="#0d1f38"
-                  stroke="#1f6feb"
-                  stroke-width="0.8"
-                  opacity="0.95"
-                />
-                <text
-                  x={cx} y={cy - 20}
-                  text-anchor="middle"
-                  dominant-baseline="middle"
-                  font-size="7"
-                  font-family="monospace"
-                  fill="#79c0ff"
-                >{eta} turn{eta === 1 ? '' : 's'}</text>
-              {/if}
-            {/if}
+          {#if destEta !== null}
+            <rect
+              x={cx - 14} y={cy - 26}
+              width="28" height="12"
+              rx="3"
+              fill="#0d1f38"
+              stroke="#1f6feb"
+              stroke-width="0.8"
+              opacity="0.95"
+            />
+            <text
+              x={cx} y={cy - 20}
+              text-anchor="middle"
+              dominant-baseline="middle"
+              font-size="7"
+              font-family="monospace"
+              fill="#79c0ff"
+            >{destEta} turn{destEta === 1 ? '' : 's'}</text>
           {/if}
         {/if}
-        {#if isOrigin}
+        {#if isOrigin || deploymentIsOrigin}
           <!-- Origin ring: solid yellow circle showing where the ship departs -->
           <circle
             cx={cx} cy={cy} r="12"
@@ -1238,5 +1280,20 @@ import {
     border: 1px solid #30363d;
     pointer-events: none;
     white-space: nowrap;
+  }
+
+  .deploy-target-ring {
+    animation: deploy-target-pulse 2s infinite;
+  }
+
+  @keyframes deploy-target-pulse {
+    0%, 100% {
+      opacity: 0.8;
+      stroke: #d2a8ff;
+    }
+    50% {
+      opacity: 1;
+      stroke: #e0b0ff;
+    }
   }
 </style>
