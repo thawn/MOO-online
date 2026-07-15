@@ -475,6 +475,8 @@ export interface DiplomaticState {
   state: 'peace' | 'alert' | 'war';
   /** Tech IDs already shared between this pair. */
   techsShared: number[];
+  /** Tech IDs the opponent currently owns. */
+  opponentTechIds: number[];
 }
 
 export interface SendCreditsRequest {

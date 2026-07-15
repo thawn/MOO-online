@@ -292,10 +292,20 @@ export async function buildGameStateResponse(
   }
 
   const diplomaticStates: ApiDiplomaticState[] = [];
-  const oppIds = Object.keys(playerData.opponents).map(Number);
-  for (const oppId of oppIds) {
-    if (!opponentEncountered.has(oppId)) continue;
+  const oppIds = Object.keys(playerData.opponents)
+    .map(Number)
+    .filter((id) => opponentEncountered.has(id));
 
+  // Fetch all encountered opponents' tech IDs in parallel
+  const opponentTechMap = new Map<number, number[]>();
+  await Promise.all(
+    oppIds.map(async (oppId) => {
+      const techs = await PlayerTechsRepo.getPlayerTechs(oppId);
+      opponentTechMap.set(oppId, techs);
+    })
+  );
+
+  for (const oppId of oppIds) {
     const entry = persistedStatesWithStale.get(oppId);
     let standing = entry?.standing ?? 0;
     let derivedState: ApiDiplomaticState['state'] = stateFromStanding(standing);
@@ -305,34 +315,31 @@ export async function buildGameStateResponse(
     // Instant war if planet lost — forces state override
     if (planetsLost > 0) {
       derivedState = 'war';
-      continue;
-    }
-
-    const oppSpaceBattles = spaceBattles.filter(
-      (b) => b.attackerOwnerId === oppId || b.defenderOwnerId === oppId
-    );
-
-    if (oppSpaceBattles.length > 0) {
-      // Combat occurred this turn → war
-      derivedState = 'war';
-    } else if (entry) {
-      // No combat this turn — use persisted state and stale count
-      const stale = entry.stale;
-      if (entry.state === 'war') {
-        if (stale >= 10) {
-          derivedState = 'peace';
-        } else if (stale > 0) {
-          derivedState = 'alert';
-        } else {
-          derivedState = 'war';
-        }
-      } else if (entry.state === 'alert') {
-        derivedState = stale >= 10 ? 'peace' : 'alert';
-      } else {
-        derivedState = 'peace';
-      }
     } else {
-      derivedState = 'peace';
+      const oppSpaceBattles = spaceBattles.filter(
+        (b) => b.attackerOwnerId === oppId || b.defenderOwnerId === oppId
+      );
+
+      if (oppSpaceBattles.length > 0) {
+        // Combat occurred this turn → war
+        derivedState = 'war';
+      } else if (entry) {
+        // No combat this turn — use persisted state and stale count
+        const stale = entry.stale;
+        if (entry.state === 'war') {
+          if (stale >= 10) {
+            derivedState = 'peace';
+          } else if (stale > 0) {
+            derivedState = 'alert';
+          } else {
+            derivedState = 'war';
+          }
+        } else if (entry.state === 'alert') {
+          derivedState = stale >= 10 ? 'peace' : 'alert';
+        } else {
+          derivedState = 'peace';
+        }
+      }
     }
 
     // Override derived state only to worsen it based on standing
@@ -343,6 +350,7 @@ export async function buildGameStateResponse(
       standing,
       state: derivedState,
       techsShared: entry?.techsShared ?? [],
+      opponentTechIds: opponentTechMap.get(oppId) ?? [],
     });
   }
 

@@ -29,7 +29,11 @@
   const barWidth = $derived(`${Math.max(5, Math.min(95, (stand + 100) * 0.45))}%`);
   const stateClass = $derived(diplomaticState.state);
   const unsharedTechs = $derived(
-    researchedTechs.filter((t) => !diplomaticState.techsShared.includes(t.id))
+    researchedTechs.filter(
+      (t) =>
+        !diplomaticState.techsShared.includes(t.id) &&
+        !diplomaticState.opponentTechIds.includes(t.id)
+    )
   );
 
   async function handleSendCredits() {
