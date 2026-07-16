@@ -1,8 +1,33 @@
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-import { standingDeltaFromCredits } from '@mooo/shared';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import {
+  standingDeltaFromCredits,
+  computeTechBonuses,
+  computeTotalCreditGeneration,
+} from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
+
+/** Compute opponent's total credit income per turn from their planets. */
+async function computeOpponentIncome(
+  opponentId: number,
+  opponent: import('@mooo/shared').Player
+): Promise<number> {
+  const [planets, planetSpecials, opponentTechIds, allTechs] = await Promise.all([
+    PlanetsRepo.getByOwner(opponentId),
+    GameConfigRepo.getPlanetSpecialBonuses(),
+    PlayerTechsRepo.getPlayerTechs(opponentId),
+    TechRepo.getAll(),
+  ]);
+  if (planets.length === 0) return 0;
+  const opponentTechs = allTechs.filter((t) => opponentTechIds.includes(t.id));
+  const techBonuses = computeTechBonuses(opponentTechs);
+  return computeTotalCreditGeneration(planets, opponent, planetSpecials, techBonuses);
+}
 
 export async function sendCredits(
   currentPlayer: number,
@@ -55,8 +80,9 @@ export async function sendCredits(
     (opponent.credits ?? 0) + amount
   );
 
-  // Update standing
-  const delta = standingDeltaFromCredits(amount);
+  // Update standing based on opponent's income per turn
+  const opponentIncome = await computeOpponentIncome(opponentId, opponent);
+  const delta = standingDeltaFromCredits(amount, opponentIncome);
   await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, delta);
 
   const creditsRemaining = (player.credits ?? 0) - amount;

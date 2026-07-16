@@ -19,12 +19,17 @@ export function stateFromStanding(standing: number): 'peace' | 'alert' | 'war' {
   return 'war';
 }
 
-/** Standing delta from sending credits. +0.1 per credit, capped at +10. */
-export function standingDeltaFromCredits(amount: number): number {
-  return Math.min(10, Math.round(amount * 0.1));
+/**
+ * Standing delta from sending credits.
+ * The gift is measured against the opponent's income per turn. One full income/turn = +2 standing.
+ * Minimum 0 (negligible gifts or zero income have no effect), maximum 10.
+ */
+export function standingDeltaFromCredits(amount: number, opponentIncomePerTurn: number): number {
+  if (!opponentIncomePerTurn) return 0;
+  return Math.min(10, Math.round((amount / opponentIncomePerTurn) * 2));
 }
 
-/** Standing delta from sharing a tech. Based on tech cost. */
+/** Standing delta from sharing a tech. Based on tech cost, capped between 2 and 10. */
 export function standingDeltaFromTech(techCost: number): number {
   return Math.min(10, Math.max(2, Math.round(techCost / 20)));
 }

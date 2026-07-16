@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Player, PlayerPublic, DiplomaticState, Tech } from '@mooo/shared';
   import { api } from '../api/client.js';
+  import { gameStore } from '../stores/gameStore.js';
 
   let {
     player,
@@ -41,13 +42,14 @@
     sending = true;
     statusMessage = '';
     try {
-      await api.sendCredits({
+      const res = await api.sendCredits({
         currentPlayer: player.id,
         opponentId: opponent.id,
         amount: creditAmount,
       });
+      gameStore.updateStanding(opponent.id, res.standingDelta);
       statusType = 'success';
-      statusMessage = 'Credits sent! Standing improved.';
+      statusMessage = `Credits sent! Standing +${res.standingDelta}.`;
     } catch (err) {
       statusType = 'error';
       statusMessage = err instanceof Error ? err.message : 'Failed to send credits';
@@ -64,13 +66,15 @@
     sharingMap = new Map([...sharingMap, [techId, true]]);
     statusMessage = '';
     try {
-      await api.shareTech({
+      const res = await api.shareTech({
         currentPlayer: player.id,
         opponentId: opponent.id,
         techId,
       });
+      gameStore.updateStanding(opponent.id, res.standingDelta);
+      gameStore.addSharedTech(opponent.id, techId);
       statusType = 'success';
-      statusMessage = 'Technology shared! Standing improved.';
+      statusMessage = `Technology shared! Standing +${res.standingDelta}.`;
     } catch (err) {
       statusType = 'error';
       statusMessage = err instanceof Error ? err.message : 'Failed to share tech';
@@ -150,7 +154,9 @@
           {sending ? 'Sending...' : 'Send'}
         </button>
       </div>
-      <span class="hint">Max: {maxSend} credits (10% of balance). +0.1 standing per credit.</span>
+      <span class="hint"
+        >Max: {maxSend} credits (10% of balance). Standing gain depends on opponent's income.</span
+      >
     </div>
 
     {#if unsharedTechs.length > 0 && !gameOver}

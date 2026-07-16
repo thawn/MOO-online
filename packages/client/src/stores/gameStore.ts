@@ -1,12 +1,13 @@
 import { writable, derived } from 'svelte/store';
 import type {
+  BattleReport,
+  ApiResearchState,
+  DiplomaticState,
+  GameSnapshot,
   GameStateResponse,
   StoreUserInputRequest,
-  ApiResearchState,
-  GameSnapshot,
-  BattleReport,
 } from '@mooo/shared';
-import { groupShipsByFleet } from '@mooo/shared';
+import { clampStanding, groupShipsByFleet, stateFromStanding } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -253,6 +254,44 @@ function createGameStore() {
             completedTechs,
           },
         };
+      });
+    },
+
+    /**
+     * Update the standing for a specific opponent in the diplomatic states.
+     * Recomputes the derived state (peace/alert/war) from the new standing.
+     */
+    updateStanding(opponentId: number, delta: number) {
+      update((s) => {
+        if (!s) return null;
+        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          const newStanding = clampStanding(d.standing + delta);
+          return {
+            ...d,
+            standing: newStanding,
+            state: stateFromStanding(newStanding),
+          };
+        });
+        return { ...s, diplomaticStates };
+      });
+    },
+
+    /**
+     * Add a tech ID to the shared techs for a specific opponent.
+     */
+    addSharedTech(opponentId: number, techId: number) {
+      update((s) => {
+        if (!s) return null;
+        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          if (d.techsShared.includes(techId)) return d;
+          return {
+            ...d,
+            techsShared: [...d.techsShared, techId],
+          };
+        });
+        return { ...s, diplomaticStates };
       });
     },
   };

@@ -46,20 +46,32 @@ describe('stateFromStanding', () => {
 
 describe('standingDeltaFromCredits', () => {
   it('returns 0 for 0 amount', () => {
-    expect(standingDeltaFromCredits(0)).toBe(0);
+    expect(standingDeltaFromCredits(0, 50)).toBe(0);
   });
 
-  it('returns +1 for 10 credits', () => {
-    expect(standingDeltaFromCredits(10)).toBe(1);
+  it('returns +1 for small gift relative to income', () => {
+    expect(standingDeltaFromCredits(10, 50)).toBe(0);
+    expect(standingDeltaFromCredits(30, 50)).toBe(1);
   });
 
-  it('returns +5 for 50 credits', () => {
-    expect(standingDeltaFromCredits(50)).toBe(5);
+  it('returns +2 for one full income per turn', () => {
+    expect(standingDeltaFromCredits(50, 50)).toBe(2);
+    expect(standingDeltaFromCredits(100, 100)).toBe(2);
   });
 
-  it('caps at +10 for 100+ credits', () => {
-    expect(standingDeltaFromCredits(100)).toBe(10);
-    expect(standingDeltaFromCredits(500)).toBe(10);
+  it('returns +5 for 2.5x income', () => {
+    expect(standingDeltaFromCredits(125, 50)).toBe(5);
+  });
+
+  it('caps at +10', () => {
+    expect(standingDeltaFromCredits(500, 50)).toBe(10);
+    expect(standingDeltaFromCredits(10000, 50)).toBe(10);
+  });
+
+  it('returns 0 when opponent has no income', () => {
+    expect(standingDeltaFromCredits(1, 0)).toBe(0);
+    expect(standingDeltaFromCredits(50, 0)).toBe(0);
+    expect(standingDeltaFromCredits(1000, 0)).toBe(0);
   });
 });
 
