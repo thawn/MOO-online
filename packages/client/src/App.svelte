@@ -45,6 +45,7 @@
   import DiplomacyModal from './lib/DiplomacyModal.svelte';
   import ShipPickerMenu from './lib/ShipPickerMenu.svelte';
   import InterceptModal from './lib/InterceptModal.svelte';
+  import ConfirmModal from './lib/ConfirmModal.svelte';
   import StarSidebar from './lib/StarSidebar.svelte';
   import {
     computeExploredStarIds,
@@ -273,6 +274,33 @@
   let interceptTargetShipId = $state<number | null>(null);
   /** Whether the victory overlay has been dismissed. */
   let victoryDismissed = $state(false);
+  /** Pending confirmation dialog awaiting user response. */
+  let confirmPending = $state<{
+    message: string;
+    resolve: (confirmed: boolean) => void;
+  } | null>(null);
+
+  function checkWarState(opponentId: number): boolean {
+    const ds = $diplomaticStatesStore.find((d) => d.opponentId === opponentId);
+    return ds?.state === 'war';
+  }
+
+  function opponentName(opponentId: number): string {
+    const opp = $opponents.find((o) => o.id === opponentId);
+    return opp ? opp.name : `Player ${opponentId}`;
+  }
+
+  function getEnemyOwnersAtStar(starId: number): number[] {
+    return [
+      ...new Set(
+        $exploredPlanets
+          .filter(
+            (p) => p.star_id === starId && p.owner_id !== null && p.owner_id !== $currentPlayerId
+          )
+          .map((p) => p.owner_id as number)
+      ),
+    ];
+  }
 
   /** Reference to hidden file input for loading replay JSON files. */
   let replayFileInput: HTMLInputElement | undefined; // oxlint-disable-line no-unassigned-vars — assigned via Svelte bind:this
@@ -630,14 +658,30 @@
 
   /** Execute the interception against the selected target. */
   async function executeIntercept() {
-    if (interceptingShipId == null || interceptTargetShipId == null) return;
+    const interceptorId = interceptingShipId;
+    const targetId = interceptTargetShipId;
+    if (interceptorId == null || targetId == null) return;
+
+    const targetShip = $detectedShips.find((s) => s.id === targetId);
+    if (targetShip && !checkWarState(targetShip.owner_id)) {
+      interceptingShipId = null;
+      interceptTargetShipId = null;
+      const confirmed = await new Promise<boolean>((resolve) => {
+        confirmPending = {
+          message: `You are not at war with ${opponentName(targetShip.owner_id)}. Intercepting their ship will likely trigger hostilities and damage diplomatic relations. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+    }
+
     if (loading) return;
     loading = true;
     try {
       const res = await api.intercept({
         currentPlayer: $currentPlayerId,
-        ship_id: interceptingShipId,
-        target_ship_id: interceptTargetShipId,
+        ship_id: interceptorId,
+        target_ship_id: targetId,
       });
       await gameStore.load($currentPlayerId);
       if (res.battle) {
@@ -724,6 +768,18 @@
    */
   async function handleMoveToStar(destStarId: number) {
     if (movingShipId == null) return;
+    const enemyOwners = getEnemyOwnersAtStar(destStarId);
+    const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
+    if (atPeaceOwners.length > 0) {
+      const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
+      const confirmed = await new Promise<boolean>((resolve) => {
+        confirmPending = {
+          message: `You are not at war with ${oppNames}. Moving ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+    }
     const shipId = movingShipId;
     movingShipId = null;
     hoverDestStar = null;
@@ -772,6 +828,18 @@
         deploymentSourceStarId = null;
         return;
       }
+      const enemyOwners = getEnemyOwnersAtStar(destStarId);
+      const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
+      if (atPeaceOwners.length > 0) {
+        const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
+        const confirmed = await new Promise<boolean>((resolve) => {
+          confirmPending = {
+            message: `You are not at war with ${oppNames}. Setting deployment targets in this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+            resolve,
+          };
+        });
+        if (!confirmed) return;
+      }
       const fromStarId = changeAllForStarId;
       changeAllForStarId = null;
       deploymentSourceStarId = null;
@@ -791,6 +859,24 @@
         loading = false;
       }
       return;
+    }
+    if (destStarId == null) {
+      const sourceStarId = deploymentSourceStarId;
+      deploymentSourceStarId = null;
+      hoverDestStar = null;
+      return;
+    }
+    const enemyOwners = getEnemyOwnersAtStar(destStarId);
+    const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
+    if (atPeaceOwners.length > 0) {
+      const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
+      const confirmed = await new Promise<boolean>((resolve) => {
+        confirmPending = {
+          message: `You are not at war with ${oppNames}. Deploying ships to this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
     }
     const sourceStarId = deploymentSourceStarId;
     deploymentSourceStarId = null;
@@ -1122,6 +1208,17 @@
 
   /** Send selected troop pod ships to orbit the target enemy planet. */
   async function handleLandTroops(targetPlanetId: number) {
+    const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
+    const targetPlanet = allPlanets.find((p) => p.id === targetPlanetId);
+    if (targetPlanet?.owner_id != null && !checkWarState(targetPlanet.owner_id)) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        confirmPending = {
+          message: `You are not at war with ${opponentName(targetPlanet.owner_id!)}. Invading their planet will likely trigger hostilities and severely damage diplomatic relations. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+    }
     const count = invadeCounts[targetPlanetId] ?? 1;
     loading = true;
     error = '';
@@ -1664,6 +1761,21 @@
       onSelectTarget={(id) => (interceptTargetShipId = id)}
       onExecute={executeIntercept}
       onClose={() => (interceptingShipId = null)}
+    />
+  {/if}
+
+  <!-- War-state confirmation dialog -->
+  {#if confirmPending}
+    <ConfirmModal
+      message={confirmPending.message}
+      onConfirm={() => {
+        confirmPending?.resolve(true);
+        confirmPending = null;
+      }}
+      onCancel={() => {
+        confirmPending?.resolve(false);
+        confirmPending = null;
+      }}
     />
   {/if}
 

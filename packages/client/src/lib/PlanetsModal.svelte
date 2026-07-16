@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
+  import type { PlanetWithStats, Player, PlanetSpecialBonus, DiplomaticState } from '@mooo/shared';
   import {
     ENVIRONMENTS,
     SLIDER_KEYS,
@@ -18,6 +18,7 @@
   import ImageWithFallback from './ImageWithFallback.svelte';
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
+  import ConfirmModal from './ConfirmModal.svelte';
   import { queuePlanetUpdate, gameStore } from '../stores/gameStore.js';
   import { api } from '../api/client.js';
 
@@ -35,6 +36,7 @@
     ownShips,
     detectedShips,
     opponents,
+    diplomaticStates = [],
     onClose = (() => {}) as () => void,
     onSelectPlanet = (() => {}) as (planet: PlanetWithStats) => void,
     onSliderChange = (() => {}) as (planetId: number, sliders: Record<string, number>) => void,
@@ -52,10 +54,27 @@
     ownShips: import('@mooo/shared').Ship[];
     detectedShips: import('@mooo/shared').Ship[];
     opponents: import('@mooo/shared').PlayerPublic[];
+    diplomaticStates: DiplomaticState[];
     onClose: () => void;
     onSelectPlanet: (planet: PlanetWithStats) => void;
     onSliderChange: (planetId: number, sliders: Record<string, number>) => void;
   } = $props();
+
+  // War-state confirmation
+  let confirmPending = $state<{
+    message: string;
+    resolve: (confirmed: boolean) => void;
+  } | null>(null);
+
+  function checkWarState(opponentId: number): boolean {
+    const ds = diplomaticStates.find((d) => d.opponentId === opponentId);
+    return ds?.state === 'war';
+  }
+
+  function opponentName(opponentId: number): string {
+    const opp = opponents.find((o) => o.id === opponentId);
+    return opp ? opp.name : `Player ${opponentId}`;
+  }
 
   // Filter state
   let searchQuery = $state('');
@@ -314,6 +333,16 @@
   };
 
   async function handleLandTroops(planetId: number) {
+    const targetPlanet = planets.find((p) => p.id === planetId);
+    if (targetPlanet?.owner_id != null && !checkWarState(targetPlanet.owner_id)) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        confirmPending = {
+          message: `You are not at war with ${opponentName(targetPlanet.owner_id!)}. Invading their planet will likely trigger hostilities and severely damage diplomatic relations. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+    }
     const count = invadeCounts[planetId] ?? 1;
     if (count <= 0) return;
     try {
@@ -631,6 +660,20 @@
     </div>
   </div>
 </div>
+
+{#if confirmPending}
+  <ConfirmModal
+    message={confirmPending.message}
+    onConfirm={() => {
+      confirmPending?.resolve(true);
+      confirmPending = null;
+    }}
+    onCancel={() => {
+      confirmPending?.resolve(false);
+      confirmPending = null;
+    }}
+  />
+{/if}
 
 <style>
   .modal-backdrop {

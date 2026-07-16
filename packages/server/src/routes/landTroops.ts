@@ -3,6 +3,7 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { designHasTroopPods, computeShipAttack } from '@mooo/shared';
 import type { ShipComponent } from '@mooo/shared';
 
@@ -35,6 +36,20 @@ export async function landTroopsRoute(app: FastifyInstance) {
       }
       if (planet.owner_id === currentPlayer) {
         return reply.status(400).send({ message: 'Cannot invade own planet' });
+      }
+
+      // Log warning if attacker is not at war with defender
+      const dipState = await DiplomaticStatesRepo.get(currentPlayer, planet.owner_id);
+      if (dipState !== 'war') {
+        request.log.warn(
+          {
+            attacker: currentPlayer,
+            defender: planet.owner_id,
+            planetId: dest_planet_id,
+            dipState,
+          },
+          'Player invading planet without being at war'
+        );
       }
 
       // Check if defender has armed combat ships in the star system (planet orbit or star)

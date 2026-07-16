@@ -12,6 +12,7 @@ import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -84,6 +85,28 @@ export async function moveShip(
       return fail(400, 'Ship must be at a star or in transit to initiate FTL move');
     }
     await ShipsRepo.update(updated);
+
+    // Log warning if moving ships into a star system owned by someone not at war
+    if (destStarId != null) {
+      const allPlanets = await PlanetsRepo.getAll();
+      const enemyOwners = [
+        ...new Set(
+          allPlanets
+            .filter(
+              (p) => p.star_id === destStarId && p.owner_id !== null && p.owner_id !== playerId
+            )
+            .map((p) => p.owner_id as number)
+        ),
+      ];
+      for (const enemyOwner of enemyOwners) {
+        const dipState = await DiplomaticStatesRepo.get(playerId, enemyOwner);
+        if (dipState !== 'war') {
+          console.warn(
+            `[moveShip] Player ${playerId} moving ship ${shipId} to star ${destStarId} (owned by ${enemyOwner}, state: ${dipState})`
+          );
+        }
+      }
+    }
 
     // Move fleet followers
     for (const followId of fleetShipIds) {
