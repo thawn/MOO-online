@@ -25,10 +25,10 @@ test.describe('Homeworld defense does not regenerate', () => {
     const p2Planet: Record<string, unknown> = stateP2.planets.owned[P2_HOMEPLANET_ID];
     expect(p2Planet.defense).toBe(1);
 
-    // 3. Advance turn — combat triggers (P1 fleet at star 4 vs P2 homeworld defense)
-    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
-
-    // 4. Force P2 defenseResources back to 0 (AI may have set it > 0 during turn)
+    // 3. Force P2 defenseResources=0 BEFORE the turn, so no defense regeneration
+    //    happens during applyTurnForPlayer (which runs before combat).
+    //    Without this, the AI sets defenseResources > 0 during its turn,
+    //    and defense grows before combat, leaving a non-zero fraction after.
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 2,
@@ -45,7 +45,10 @@ test.describe('Homeworld defense does not regenerate', () => {
       },
     });
 
-    // 5. Defense should be destroyed (near 0) after combat
+    // 4. Advance turn — combat triggers (P1 fleet at star 4 vs P2 homeworld defense)
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+    // 5. Defense should be destroyed (0) after combat
     const gsP2After = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 2 },
     });
@@ -53,11 +56,9 @@ test.describe('Homeworld defense does not regenerate', () => {
     const p2PlanetAfter: Record<string, unknown> = stateP2After.planets.owned[P2_HOMEPLANET_ID];
     expect(p2PlanetAfter.defense, 'Defense should be 0 after combat').toBe(0);
 
-    // 6. Advance several more turns, keep resetting P2 defenseResources=0,
+    // 6. Advance several more turns, reset P2 defenseResources=0 before each turn,
     //    and verify defense stays at 0
     for (let turn = 1; turn <= 5; turn++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
-
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 2,
@@ -73,6 +74,8 @@ test.describe('Homeworld defense does not regenerate', () => {
           },
         },
       });
+
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
       const st = await request
         .post(`${apiBaseUrl()}/api/get_player_game_data`, {
