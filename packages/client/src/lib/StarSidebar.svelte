@@ -778,7 +778,6 @@
     line-height: 1.4;
     margin: 0 0 0.25rem 0;
     font-style: italic;
-    text-align: center;
   }
 
   .no-planets.unexplored {
