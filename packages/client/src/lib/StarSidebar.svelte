@@ -161,6 +161,12 @@
   const isChangeAllMode = $derived(
     changeAllForStarId !== null && changeAllForStarId === sidebarStar
   );
+
+  const unexploredStarConfig = $derived(
+    sidebarStar !== null && !exploredStarIds.has(sidebarStar)
+      ? (gameConfig.starTypes.find((st) => st.type === sidebarStarData?.type) ?? null)
+      : null
+  );
 </script>
 
 {#if sidebarStarData !== null}
@@ -488,6 +494,9 @@
   {#if exploredStarIds.has(sidebarStar)}
     <p class="no-planets">No planets in this system.</p>
   {:else}
+    {#if unexploredStarConfig && unexploredStarConfig.description}
+      <p class="star-description">{unexploredStarConfig.description}</p>
+    {/if}
     <p class="no-planets unexplored">Unexplored</p>
   {/if}
 {:else}
@@ -761,6 +770,15 @@
     font-size: 0.85rem;
     text-align: center;
     margin-top: 2rem;
+  }
+
+  .star-description {
+    font-size: 0.78rem;
+    color: #6e7681;
+    line-height: 1.4;
+    margin: 0 0 0.25rem 0;
+    font-style: italic;
+    text-align: center;
   }
 
   .no-planets.unexplored {
