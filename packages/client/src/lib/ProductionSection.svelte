@@ -121,6 +121,7 @@
 {#if stars && stars.length > 0}
   <button
     class="deployment-target-btn"
+    class:active={deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
     onclick={() => {
       if (deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id) {
         onDeploymentCancel();
@@ -131,7 +132,7 @@
     title="Set automatic deployment target for ships built at this star"
   >
     {#if deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
-      Cancel
+      Selecting target…
     {:else if deploymentTargetStarId !== null}
       Change Deployment Target: {deploymentTargetStarName}
     {:else}
@@ -142,6 +143,7 @@
   {#if starsDeployingHere > 0}
     <button
       class="deployment-target-btn change-all-btn"
+      class:active={isChangeAllMode}
       onclick={() => {
         if (isChangeAllMode) {
           onChangeAllCancel();
@@ -152,7 +154,7 @@
       title={`Change deployment targets for all {starsDeployingHere} star(s) deploying to this system`}
     >
       {#if isChangeAllMode}
-        Cancel
+        Selecting target…
       {:else}
         Change All Deployment Targets
       {/if}
@@ -638,6 +640,11 @@
   .deployment-target-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .deployment-target-btn.active {
+    background: #1f6feb;
+    color: #ffffff;
   }
 
   .change-all-btn {

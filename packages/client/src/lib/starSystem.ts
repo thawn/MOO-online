@@ -21,13 +21,17 @@ export function computeStarPlanets(
     .sort((a, b) => a.id - b.id);
 }
 
-/** Compute the effective star for sidebar display: hovered dest in move mode, otherwise selected star. */
+/** Compute the effective star for sidebar display: hovered dest in move/deployment mode, otherwise selected star. */
 export function computeSidebarStar(
   movingShipId: number | null,
+  deploymentSourceStarId: number | null,
   hoverDestStar: number | null,
   selectedStar: number | null
 ): number | null {
-  return movingShipId != null ? (hoverDestStar ?? selectedStar) : selectedStar;
+  if (movingShipId != null || deploymentSourceStarId != null) {
+    return hoverDestStar ?? selectedStar;
+  }
+  return selectedStar;
 }
 
 /** Compute set of star IDs owned by the current player. */

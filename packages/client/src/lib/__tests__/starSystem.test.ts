@@ -181,33 +181,48 @@ describe('computeStarPlanets', () => {
 // ── computeSidebarStar ─────────────────────────────────────────────────────
 
 describe('computeSidebarStar', () => {
-  it('returns selected star when not moving', () => {
-    const result = computeSidebarStar(null, null, 42);
+  it('returns selected star when not in target selection mode', () => {
+    const result = computeSidebarStar(null, null, null, 42);
     expect(result).toBe(42);
   });
 
-  it('returns selected star when not moving and no hover', () => {
-    const result = computeSidebarStar(null, null, 10);
+  it('returns selected star when not in target selection mode and no hover', () => {
+    const result = computeSidebarStar(null, null, null, 10);
     expect(result).toBe(10);
   });
 
   it('returns hover dest star when moving and hover exists', () => {
-    const result = computeSidebarStar(1, 55, 10);
+    const result = computeSidebarStar(1, null, 55, 10);
     expect(result).toBe(55);
   });
 
   it('returns selected star when moving but no hover dest', () => {
-    const result = computeSidebarStar(1, null, 10);
+    const result = computeSidebarStar(1, null, null, 10);
     expect(result).toBe(10);
   });
 
-  it('returns null when selected is null and not moving', () => {
-    const result = computeSidebarStar(null, null, null);
+  it('returns hover dest star when deploying and hover exists', () => {
+    const result = computeSidebarStar(null, 1, 55, 10);
+    expect(result).toBe(55);
+  });
+
+  it('returns selected star when deploying but no hover dest', () => {
+    const result = computeSidebarStar(null, 1, null, 10);
+    expect(result).toBe(10);
+  });
+
+  it('returns null when selected is null and not in target selection mode', () => {
+    const result = computeSidebarStar(null, null, null, null);
     expect(result).toBe(null);
   });
 
   it('returns hover dest when selected is null but moving and hovering', () => {
-    const result = computeSidebarStar(1, 77, null);
+    const result = computeSidebarStar(1, null, 77, null);
+    expect(result).toBe(77);
+  });
+
+  it('returns hover dest when selected is null but deploying and hovering', () => {
+    const result = computeSidebarStar(null, 1, 77, null);
     expect(result).toBe(77);
   });
 });

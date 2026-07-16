@@ -306,21 +306,19 @@
    * @returns {void}.
    */
   function handleStarClick(starId: number) {
-    if (movingShipId != null) {
-      const ship = movingShipObj;
-      if (ship) {
-        const originStarId = shipStarId(ship);
-        if (originStarId !== null && starId !== originStarId) {
+    if (targetSelectionMode) {
+      if (starId !== originStarId) {
+        if (movingShipId != null) {
           onmovetostar?.(starId);
+        } else {
+          ondeploytostar?.(starId);
         }
       } else {
-        onmovetostar?.(starId);
-      }
-    } else if (deploymentSourceStarId != null) {
-      if (starId !== deploymentSourceStarId) {
-        ondeploytostar?.(starId);
-      } else {
-        ondeploytostar?.(null);
+        if (movingShipId != null) {
+          // Clicking origin in move mode is a no-op
+        } else {
+          ondeploytostar?.(null);
+        }
       }
     } else {
       onselectstar?.(starId);
@@ -537,22 +535,25 @@
 
   const spottedTransit = $derived(spottedShips.filter((s) => s.location_type === 'transit'));
 
-  /** True when a ship has been selected for movement. */
+  /** True when in target-selection mode (moving a ship or setting deployment target). */
   const moveMode = $derived(movingShipId != null);
-  /** Star id where the moving ship currently sits — clicking it does nothing in move mode. */
-  const moveOriginStarId = $derived(movingShipObj ? shipStarId(movingShipObj) : null);
-  /** Star where the moving ship currently is (for distance calc). */
-  const moveOriginStar = $derived(
-    moveOriginStarId !== null ? (starsById[moveOriginStarId] ?? null) : null
-  );
-
-  /** Id of star being hovered in move mode (for ETA display). */
-  let hoveredDestStarId = $state<number | null>(null);
-
   const deploymentMode = $derived(deploymentSourceStarId != null);
-  const deploymentSourceStar = $derived(
-    deploymentSourceStarId !== null ? (starsById[deploymentSourceStarId] ?? null) : null
+  const targetSelectionMode = $derived(moveMode || deploymentMode);
+  /** Star id of the origin (where the ship departs or star being configured for deployment). */
+  const originStarId = $derived(
+    moveMode
+      ? movingShipObj
+        ? shipStarId(movingShipObj)
+        : null
+      : deploymentMode
+        ? deploymentSourceStarId
+        : null
   );
+  /** Star object at the origin (for distance calc). */
+  const originStar = $derived(originStarId !== null ? (starsById[originStarId] ?? null) : null);
+
+  /** Id of star being hovered in target selection mode (for ETA display). */
+  let hoveredDestStarId = $state<number | null>(null);
 
   /** Owned star system IDs (stars where the player owns at least one planet). */
   const moveOwnedStarIds = $derived([...new Set(ownedPlanets.map((p) => p.star_id))]);
@@ -577,14 +578,14 @@
   );
 
   /**
-   * Compute ETA in turns from the moving ship to a destination star.
-   * Returns null if not in move mode or origin/dest unknown.
+   * Compute ETA in turns from the origin (ship location or deployment source star) to a destination star.
+   * Returns null if not in target selection mode or origin/dest unknown.
    */
   function etaToStar(destStarId: number): number | null {
-    if (!moveOriginStar) return null;
+    if (!originStar) return null;
     const destStar = starsById[destStarId];
     if (!destStar) return null;
-    const dist = starDistance(moveOriginStar, destStar);
+    const dist = starDistance(originStar, destStar);
     if (dist === 0) return 0;
     return Math.ceil(dist / (ftlSpeed ?? 0.01));
   }
@@ -817,13 +818,10 @@
    * @returns {void}.
    */
   function handleMapKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && movingShipId != null) {
+    if (e.key === 'Escape' && targetSelectionMode) {
       e.preventDefault();
-      onmovecancel?.();
-    }
-    if (e.key === 'Escape' && deploymentSourceStarId != null) {
-      e.preventDefault();
-      ondeploycancel?.();
+      if (movingShipId != null) onmovecancel?.();
+      if (deploymentSourceStarId != null) ondeploycancel?.();
     }
   }
 
@@ -834,11 +832,9 @@
    * @returns {void}.
    */
   function handleBackgroundClick(_e: MouseEvent | KeyboardEvent) {
-    if (movingShipId != null && !dragging) {
-      onmovecancel?.();
-    }
-    if (deploymentSourceStarId != null && !dragging) {
-      ondeploycancel?.();
+    if (!dragging && targetSelectionMode) {
+      if (movingShipId != null) onmovecancel?.();
+      if (deploymentSourceStarId != null) ondeploycancel?.();
     }
   }
 
@@ -943,12 +939,12 @@
     xmlns="http://www.w3.org/2000/svg"
     class="galaxy-map"
     class:grabbing={dragging}
-    class:move-mode={moveMode || deploymentMode}
+    class:move-mode={targetSelectionMode}
     role="img"
-    aria-label={moveMode
-      ? 'Galaxy map — click a destination star'
-      : deploymentMode
-        ? 'Galaxy map — click a deployment target'
+    aria-label={deploymentMode
+      ? 'Galaxy map — click a deployment target'
+      : moveMode
+        ? 'Galaxy map — click a destination star'
         : 'Galaxy map'}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
@@ -1003,7 +999,7 @@
     <!-- Dark overlay so stars remain legible -->
     <rect width="1000" height="1000" fill="#05050f" opacity="0.55" pointer-events="none" />
     <!-- Extra dim overlay in move/deployment mode so destination stars pop -->
-    {#if moveMode || deploymentMode}
+    {#if targetSelectionMode}
       <rect
         width="1000"
         height="1000"
@@ -1023,7 +1019,7 @@
 
     <!-- Range circles: rendered below star groups so they appear behind stars -->
     <!-- Skipped when range >= 1.42 (galaxy diagonal) to avoid rendering huge circles that freeze the browser -->
-    {#if (moveMode || deploymentMode) && reachableStarIds && moveOwnedStarIds.length > 0 && maxShipRange < 1.42}
+    {#if targetSelectionMode && reachableStarIds && moveOwnedStarIds.length > 0 && maxShipRange < 1.42}
       {#each moveOwnedStarIds as ownedStarId}
         {@const rangeStar = starsById[ownedStarId]}
         {#if rangeStar}
@@ -1125,23 +1121,12 @@
         groupKey.startsWith(`${star.id}_`)
       )}
 
-      {@const isOrigin = moveMode && star.id === moveOriginStarId}
-      {@const isDestination = moveMode && star.id !== moveOriginStarId}
-      {@const deploymentIsDestination = deploymentMode && star.id !== deploymentSourceStarId}
-      {@const deploymentIsOrigin = deploymentMode && star.id === deploymentSourceStarId}
+      {@const isOrigin = targetSelectionMode && star.id === originStarId}
+      {@const isDestination = targetSelectionMode && star.id !== originStarId}
       {@const inRange = reachableStarIds != null ? reachableStarIds.has(star.id) : true}
-      {@const isSelected = !moveMode && selectedStar === star.id}
-      {@const isAnyDestination = isDestination || deploymentIsDestination}
+      {@const isSelected = !targetSelectionMode && selectedStar === star.id}
       {@const destEta =
-        hoveredDestStarId === star.id
-          ? inRange
-            ? isDestination
-              ? etaToStar(star.id)
-              : deploymentSourceStar
-                ? Math.ceil(starDistance(deploymentSourceStar, star) / (ftlSpeed ?? 0.01))
-                : null
-            : null
-          : null}
+        hoveredDestStarId === star.id && isDestination && inRange ? etaToStar(star.id) : null}
 
       <g
         class="star-group"
@@ -1152,12 +1137,12 @@
         role="button"
         tabindex="0"
         aria-label={isDestination
-          ? `Move ship to ${star.name}`
-          : deploymentIsDestination
+          ? deploymentMode
             ? `Set deployment target to ${star.name}`
-            : isOrigin
-              ? `${star.name} (ship origin — cannot select)`
-              : `Select star ${star.name}`}
+            : `Move ship to ${star.name}`
+          : isOrigin
+            ? `${star.name} (origin — cannot select)`
+            : `Select star ${star.name}`}
         onclick={(e) => {
           e.stopPropagation();
           if (!touchHandled) handleStarClick(star.id);
@@ -1195,13 +1180,13 @@
           cancelSingleTap();
         }}
         onmouseenter={() => {
-          if (isDestination || deploymentIsDestination) {
+          if (isDestination) {
             hoveredDestStarId = star.id;
             onhoverdeststar?.(star.id);
           }
         }}
       >
-        {#if isAnyDestination}
+        {#if isDestination}
           <circle {cx} {cy} r="12" fill="rgba(0,0,0,0.01)" />
           <circle
             {cx}
@@ -1239,8 +1224,8 @@
             >
           {/if}
         {/if}
-        {#if isOrigin || deploymentIsOrigin}
-          <!-- Origin ring: solid yellow circle showing where the ship departs -->
+        {#if isOrigin}
+          <!-- Origin ring: solid yellow circle showing origin location -->
           <circle {cx} {cy} r="12" fill="none" stroke="#d29922" stroke-width="1.5" opacity="0.9" />
         {/if}
 
@@ -1265,7 +1250,11 @@
           fill={color}
           stroke={hasOwned ? '#ffffff' : 'none'}
           stroke-width="1"
-          opacity={moveMode && isOrigin ? 0.5 : moveMode && !inRange ? 0.25 : 1}
+          opacity={targetSelectionMode && isOrigin
+            ? 0.5
+            : targetSelectionMode && !inRange
+              ? 0.25
+              : 1}
         />
 
         {#if isSelected}

@@ -166,16 +166,18 @@
 {#if sidebarStarData !== null}
   <div
     class="star-tab"
-    class:hovered-target={movingShipId != null && hoverDestStar !== null}
+    class:hovered-target={(movingShipId != null || deploymentSourceStarId != null) &&
+      hoverDestStar !== null}
     onclick={() => {
-      if (movingShipId == null) onSelectStar(sidebarStarData.id);
+      if (movingShipId == null && deploymentSourceStarId == null) onSelectStar(sidebarStarData.id);
     }}
     role="button"
     tabindex="0"
     onkeydown={(e) => {
       if (e.key === 'Enter' || e.code === 'Space') {
         e.preventDefault();
-        if (movingShipId == null) onSelectStar(sidebarStarData.id);
+        if (movingShipId == null && deploymentSourceStarId == null)
+          onSelectStar(sidebarStarData.id);
       }
     }}
   >
@@ -190,20 +192,23 @@
         ><InlineRename
           value={sidebarStarData.name ?? ''}
           onSave={(n) => {
-            if (movingShipId == null) onStarRename(sidebarStarData.id, n);
+            if (movingShipId == null && deploymentSourceStarId == null)
+              onStarRename(sidebarStarData.id, n);
           }}
         /></span
       >
       <span class="tab-type">{sidebarStarData.type.replace('-', ' ')}</span>
       {#if movingShipId != null && hoverDestStar !== null}
         <span class="tab-distance">move target</span>
+      {:else if deploymentSourceStarId != null && hoverDestStar !== null}
+        <span class="tab-distance">deployment target</span>
       {:else if deploymentTargetStarId !== null}
         <span class="tab-distance">deployment target: {deploymentTargetStarId}</span>
       {:else if nearestOwnedDistStr}
         <span class="tab-distance">{nearestOwnedDistStr} from nearest owned system</span>
       {/if}
     </div>
-    {#if sidebarStarIsOwned && movingShipId == null}
+    {#if sidebarStarIsOwned && movingShipId == null && deploymentSourceStarId == null}
       <div class="star-focus-wrapper">
         <label class="star-focus-label" for="star-focus-{sidebarStarData.id}">System focus:</label>
         <select

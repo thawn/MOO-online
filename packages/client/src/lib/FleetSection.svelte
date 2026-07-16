@@ -15,6 +15,7 @@
     isOwnStar = false,
     hasArmedShipsAtStar = false,
     movingShipId = null,
+    deploymentSourceStarId = null,
     selectedShipId = null,
     loading = false,
     canMove,
@@ -25,6 +26,7 @@
     handleMoveAllAtStar,
     onmovestart = () => {},
     onmovecancel = () => {},
+    ondeploycancel = () => {},
     handleCancelDispatched,
     handleLeaveFleet,
     startFleetDrag,
@@ -42,6 +44,7 @@
     isOwnStar?: boolean;
     hasArmedShipsAtStar?: boolean;
     movingShipId?: number | null;
+    deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
     loading?: boolean;
     canMove: (ship: Ship) => boolean;
@@ -52,6 +55,7 @@
     handleMoveAllAtStar: () => void;
     onmovestart?: (ship: Ship) => void;
     onmovecancel?: () => void;
+    ondeploycancel?: () => void;
     handleCancelDispatched: (ship: Ship) => void;
     handleLeaveFleet: (ship: Ship) => void;
     startFleetDrag: (e: PointerEvent, fleetId: number) => void;
@@ -116,7 +120,7 @@
         Combine All
       </button>
     {/if}
-    {#if canMoveAllAtStar && movingShipId === null}
+    {#if canMoveAllAtStar && movingShipId === null && deploymentSourceStarId === null}
       <button
         class="blockade-btn"
         onclick={handleMoveAllAtStar}
@@ -132,6 +136,12 @@
   <div class="move-prompt">
     <span class="move-prompt-text">Click a star on the map to move the ship there.</span>
     <button class="cancel-btn" onclick={() => onmovecancel()}>Cancel</button>
+  </div>
+{/if}
+{#if deploymentSourceStarId !== null}
+  <div class="move-prompt">
+    <span class="move-prompt-text">Click a star on the map to set the deployment target.</span>
+    <button class="cancel-btn" onclick={() => ondeploycancel()}>Cancel</button>
   </div>
 {/if}
 
@@ -185,6 +195,7 @@
               onmovestart?.(group.ships[0]);
             }}
             disabled={loading ||
+              deploymentSourceStarId !== null ||
               (movingShipId !== null && !group.ships.some((s) => s.id === movingShipId))}
             title="Move entire fleet to a star"
           >
@@ -203,6 +214,7 @@
             {canMove}
             isStranded={isShipStranded(ship)}
             {movingShipId}
+            {deploymentSourceStarId}
             {selectedShipId}
             isFleetMember={true}
             shipDraggedId={dragState.shipDraggedId}
@@ -225,6 +237,7 @@
       isStranded={isShipStranded(ship)}
       {loading}
       {movingShipId}
+      {deploymentSourceStarId}
       {selectedShipId}
       shipDraggedId={dragState.shipDraggedId}
       shipDragOverId={dragState.shipDragOverId}

@@ -709,10 +709,11 @@
   function handleDeploymentCancel() {
     deploymentSourceStarId = null;
     changeAllForStarId = null;
+    hoverDestStar = null;
   }
 
   /**
-   * Handle hovering over a destination star in deployment mode.
+   * Handle hovering over a destination star in target selection mode (move or deployment).
    */
   function handleHoverDestStar(starId: number | null) {
     hoverDestStar = starId;
@@ -955,7 +956,9 @@
   const starPlanets = $derived(computeStarPlanets(selectedStar, $ownedPlanets, $exploredPlanets));
 
   // Effective star for sidebar: hovered dest in move mode, otherwise selected star
-  const sidebarStar = $derived(computeSidebarStar(movingShipId, hoverDestStar, selectedStar));
+  const sidebarStar = $derived(
+    computeSidebarStar(movingShipId, deploymentSourceStarId, hoverDestStar, selectedStar)
+  );
 
   const sidebarStarData = $derived(
     sidebarStar !== null ? ($stars.find((s) => s.id === sidebarStar) ?? null) : null

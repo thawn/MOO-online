@@ -12,6 +12,7 @@
     atOpponentStar = false,
     loading = false,
     movingShipId = null,
+    deploymentSourceStarId = null,
     selectedShipId = null,
     isFleetMember = false,
     shipDraggedId = null,
@@ -30,6 +31,7 @@
     atOpponentStar?: boolean;
     loading?: boolean;
     movingShipId?: number | null;
+    deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
     isFleetMember?: boolean;
     shipDraggedId?: number | null;
@@ -88,7 +90,9 @@
           class="move-btn"
           class:active={isMoving}
           onclick={() => (isMoving ? handleMoveCancel() : handleMoveStart(ship))}
-          disabled={loading || (movingShipId !== null && !isMoving)}
+          disabled={loading ||
+            deploymentSourceStarId !== null ||
+            (movingShipId !== null && !isMoving)}
           title={isMoving ? 'Cancel move order' : 'Order ship to move to a star'}
         >
           {isMoving ? 'Moving…' : 'Move'}

@@ -19,6 +19,7 @@
     canCancelTransit,
     loading = false,
     movingShipId = null,
+    deploymentSourceStarId = null,
     selectedShipId = null,
     handleCancelTransitFleet,
     handleCancelTransitShip,
@@ -41,6 +42,7 @@
     canCancelTransit: (ship: Ship) => boolean;
     loading?: boolean;
     movingShipId?: number | null;
+    deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
     handleCancelTransitFleet: (ships: Ship[]) => void;
     handleCancelTransitShip: (ship: Ship) => void;
@@ -190,7 +192,7 @@
                 e.stopPropagation();
                 onmovestart?.(group.ships[0]);
               }}
-              disabled={loading || movingShipId !== null}
+              disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
               title="Redirect fleet to a different star">Redirect</button
             >
           {/if}
@@ -247,7 +249,7 @@
                     <button
                       class="redirect-btn"
                       onclick={() => onmovestart?.(ship)}
-                      disabled={loading || movingShipId !== null}
+                      disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
                       title="Redirect ship to a different star">Redirect</button
                     >
                   {/if}
@@ -321,7 +323,7 @@
               <button
                 class="redirect-btn"
                 onclick={() => onmovestart?.(ship)}
-                disabled={loading || movingShipId !== null}
+                disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
                 title="Redirect ship to a different star">Redirect</button
               >
             {/if}

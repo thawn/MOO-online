@@ -791,6 +791,7 @@
         {isOwnStar}
         {hasArmedShipsAtStar}
         {movingShipId}
+        {deploymentSourceStarId}
         {selectedShipId}
         {loading}
         canMove={canMoveShip}
@@ -801,6 +802,7 @@
         {handleMoveAllAtStar}
         {onmovestart}
         {onmovecancel}
+        ondeploycancel={handleDeploymentCancel}
         {handleCancelDispatched}
         {handleLeaveFleet}
         startFleetDrag={handleFleetPointerDown}
@@ -827,6 +829,7 @@
         canCancelTransit={(s) => canCancelTransitUtil(s, currentPlayer, canRedirect)}
         {loading}
         {movingShipId}
+        {deploymentSourceStarId}
         {selectedShipId}
         {handleCancelTransitFleet}
         {handleCancelTransitShip}
