@@ -82,7 +82,7 @@ test.describe('UI: deployment target selection', () => {
     await expect(setBtn).toContainText('Set Deployment');
   });
 
-  test('Clicking Set Deployment enters deployment mode and changes button to Cancel', async ({
+  test('Clicking Set Deployment enters deployment mode and changes button to Selecting target', async ({
     page,
     request,
   }) => {
@@ -91,8 +91,8 @@ test.describe('UI: deployment target selection', () => {
     const btn = page.locator('.deployment-target-btn');
     await btn.click();
 
-    // Button should now show Cancel in deployment mode
-    await expect(btn).toContainText('Cancel', { timeout: 5_000 });
+    // Button should now show "Selecting target…" in deployment mode
+    await expect(btn).toContainText('Selecting target', { timeout: 5_000 });
   });
 
   test('Cancel button exits deployment mode and restores Set Deployment button', async ({
@@ -105,9 +105,9 @@ test.describe('UI: deployment target selection', () => {
     await page.locator('.deployment-target-btn').click();
 
     // Verify we're in deployment mode
-    await expect(page.locator('.deployment-target-btn')).toContainText('Cancel');
+    await expect(page.locator('.deployment-target-btn')).toContainText('Selecting target');
 
-    // Click cancel
+    // Click cancel (the active button acts as cancel)
     await page.locator('.deployment-target-btn').click();
 
     // Should return to Set Deployment button
@@ -122,7 +122,7 @@ test.describe('UI: deployment target selection', () => {
 
     // Enter deployment mode
     await page.locator('.deployment-target-btn').click();
-    await expect(page.locator('.deployment-target-btn')).toContainText('Cancel');
+    await expect(page.locator('.deployment-target-btn')).toContainText('Selecting target');
 
     // Click on star 2 (P1 secondary) via API - seedFastTestGalaxy structure
     const secondStarId = 2;
@@ -557,7 +557,9 @@ test.describe('UI: Change All Deployment Targets', () => {
 
     // Click "Change All Deployment Targets" button
     await page.locator('.change-all-btn').click();
-    await expect(page.locator('.change-all-btn')).toContainText('Cancel', { timeout: 5_000 });
+    await expect(page.locator('.change-all-btn')).toContainText('Selecting target', {
+      timeout: 5_000,
+    });
 
     // Click star 3 (Gamma) on the map to set as new target
     // Star 3 is within max_ship_range of P1's homeworld (star 1)
@@ -586,7 +588,7 @@ test.describe('UI: Change All Deployment Targets', () => {
 
     // Enter change-all mode
     await page.locator('.change-all-btn').click();
-    await expect(page.locator('.change-all-btn')).toContainText('Cancel');
+    await expect(page.locator('.change-all-btn')).toContainText('Selecting target');
 
     // Cancel
     await page.locator('.change-all-btn').click();
