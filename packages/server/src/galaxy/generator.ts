@@ -170,7 +170,7 @@ export async function generateGalaxy(
         special: assignRandomSpecials(star.type, starTypes, planetSpecials),
         max_pop: props.max_pop,
         owner_id: null,
-        population: Math.round(props.max_pop * 0.5),
+        population: 0,
         industry: Math.round(props.max_pop * 100),
         troops: 0,
       });
