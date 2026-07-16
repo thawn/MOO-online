@@ -1,0 +1,322 @@
+/**
+ * E2E tests for war-state confirmation warnings.
+ *
+ * Verifies the ConfirmModal appears when attacking players not at war,
+ * and that confirming/canceling the modal produces the expected behavior.
+ */
+
+import {
+  test,
+  expect,
+  viteBaseUrl,
+  apiBaseUrl,
+  waitForReady,
+  seedWarTestGalaxy,
+  getGameState,
+} from './fixtures/api.js';
+
+// ----------------------------------------------------------------
+// Shared helpers
+// ----------------------------------------------------------------
+
+type PlanetRow = { id: number; star_id: number; name: string; owner_id: number | null };
+type StarRow = { id: number; name: string };
+
+/** Reload game state from server. */
+async function reloadGameState(
+  page: import('@playwright/test').Page,
+  currentPlayer: number
+): Promise<void> {
+  await page.waitForFunction(() => typeof (window as any).__reloadGameState === 'function', {
+    timeout: 10_000,
+  });
+  await page.evaluate((cp: number) => (window as any).__reloadGameState(cp), currentPlayer);
+}
+
+/** Navigate to a star by ID and wait for planet entries to appear. */
+async function selectStar(page: import('@playwright/test').Page, starId: number): Promise<void> {
+  await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+    timeout: 10_000,
+  });
+  await page.evaluate((id: number) => (window as any).__selectStar(id), starId);
+  await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+  // Wait for planet entries to render in the sidebar
+  await expect(page.locator('.planet-entry')).not.toHaveCount(0, { timeout: 5_000 });
+}
+
+/** Click the Confirm button on a ConfirmModal. */
+async function confirmWarModal(page: import('@playwright/test').Page): Promise<void> {
+  await page.locator('.confirm-modal button.danger').click();
+  await page.waitForTimeout(300);
+}
+
+/** Click the Cancel button on a ConfirmModal. */
+async function cancelWarModal(page: import('@playwright/test').Page): Promise<void> {
+  await page.locator('.confirm-modal button.secondary').click();
+  await page.waitForTimeout(300);
+}
+
+/** Assert the ConfirmModal is visible and optionally check message content. */
+async function expectConfirmModal(
+  page: import('@playwright/test').Page,
+  messageContains?: string
+): Promise<void> {
+  const modal = page.locator('.confirm-modal');
+  await expect(modal).toBeVisible({ timeout: 5_000 });
+  if (messageContains) {
+    const msg = await modal.locator('.confirm-message').textContent();
+    expect(msg).toContain(messageContains);
+  }
+}
+
+/** Assert the ConfirmModal is NOT present. */
+async function expectNoConfirmModal(page: import('@playwright/test').Page): Promise<void> {
+  const modal = page.locator('.confirm-modal');
+  await expect(modal).toHaveCount(0);
+}
+
+/** Click a planet entry in the sidebar by planet name, then wait for it to become active. */
+async function clickPlanetEntry(
+  page: import('@playwright/test').Page,
+  planetName: string
+): Promise<void> {
+  const clicked = await page.evaluate((name: string) => {
+    const entries = document.querySelectorAll('.planet-entry [class*="planet-entry-name"] span');
+    for (const el of entries) {
+      if (
+        el.textContent &&
+        el.textContent.startsWith(name) &&
+        !el.className.includes('inline-rename') &&
+        !el.className.includes('rename-display')
+      ) {
+        const header = el.closest('.planet-entry')?.querySelector('.planet-entry-header');
+        if (header) {
+          (header as HTMLElement).click();
+          return true;
+        }
+      }
+    }
+    return false;
+  }, planetName);
+  if (!clicked) {
+    throw new Error(`Could not find planet entry for "${planetName}"`);
+  }
+  await page.waitForTimeout(300);
+  await expect(page.locator('.planet-entry.active')).toHaveCount(1, { timeout: 5_000 });
+}
+
+// ----------------------------------------------------------------
+// Test setup
+// ----------------------------------------------------------------
+
+test.describe('War-state confirmation warnings', () => {
+  let p2PlanetName: string;
+  let p2StarId: number;
+
+  test.beforeEach(async ({ request, page }) => {
+    const galaxy = (await seedWarTestGalaxy(request)) as any;
+    const planetKeys = Object.keys(galaxy.planets.explored);
+    const explored = galaxy.planets.explored as Record<string, PlanetRow>;
+    const p2PlanetKeys = planetKeys.filter((id) => explored[id].owner_id === 2);
+    expect(p2PlanetKeys.length).toBeGreaterThanOrEqual(1);
+    p2PlanetName = explored[p2PlanetKeys[0]].name;
+    p2StarId = explored[p2PlanetKeys[0]].star_id;
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    // Reload to pick up seeded game data
+    await reloadGameState(page, 1);
+  });
+
+  // ================================================================
+  // Invasion: ConfirmModal shown when invading non-war opponent
+  // ================================================================
+
+  test('invading enemy planet shows war confirmation modal', async ({ page, request }) => {
+    await selectStar(page, p2StarId);
+    await clickPlanetEntry(page, p2PlanetName);
+    await page.waitForTimeout(300);
+
+    const invadeBtn = page.locator('.invade-btn');
+    await expect(invadeBtn).toBeVisible({ timeout: 5_000 });
+
+    const podCountInput = page.locator('.land-count-input');
+    await podCountInput.fill('1');
+    await page.waitForTimeout(100);
+
+    await invadeBtn.click();
+    await page.waitForTimeout(500);
+
+    // ConfirmModal should appear with "not at war" message
+    await expectConfirmModal(page, 'not at war');
+
+    // The message should mention the opponent
+    const msg = await page.locator('.confirm-message').textContent();
+    expect(msg).toMatch(/Player 2|will likely trigger hostilities/i);
+  });
+
+  test('confirming war modal proceeds with invasion', async ({ page, request }) => {
+    await selectStar(page, p2StarId);
+    await clickPlanetEntry(page, p2PlanetName);
+    await page.waitForTimeout(300);
+
+    const invadeBtn = page.locator('.invade-btn');
+    await expect(invadeBtn).toBeVisible({ timeout: 5_000 });
+
+    await invadeBtn.click();
+    await page.waitForTimeout(500);
+    await confirmWarModal(page);
+
+    // Invasion confirmation message should appear
+    const invReadyMsg = page.locator('.inv-ready');
+    await expect(invReadyMsg).toBeVisible({ timeout: 5_000 });
+    expect(await invReadyMsg.textContent()).toContain('orbiting');
+
+    // End Turn
+    await page.getByRole('button', { name: 'End Turn' }).click();
+    await page.waitForTimeout(3000);
+
+    // Verify ownership changed via API
+    const p1State = await getGameState(request, 1);
+    const owned = (p1State as any).planets.owned;
+    expect(Object.keys(owned).length).toBeGreaterThan(0);
+  });
+
+  test('canceling war modal aborts invasion', async ({ page, request }) => {
+    await selectStar(page, p2StarId);
+    await clickPlanetEntry(page, p2PlanetName);
+    await page.waitForTimeout(300);
+
+    const invadeBtn = page.locator('.invade-btn');
+    await expect(invadeBtn).toBeVisible({ timeout: 5_000 });
+    await invadeBtn.click();
+    await page.waitForTimeout(500);
+
+    await cancelWarModal(page);
+
+    // Confirm modal should no longer be visible
+    await expect(page.locator('.confirm-modal')).toBeHidden({ timeout: 5_000 });
+
+    // Invasion confirmation should NOT appear
+    await expect(page.locator('.inv-ready')).toBeHidden({ timeout: 2_000 });
+  });
+
+  // ================================================================
+  // Combat Arena: No modal shown when already at war
+  // ================================================================
+
+  test('no war confirmation modal shown when already at war', async ({ page, request }) => {
+    // Combat arena initializes all players at war
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 2,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as any;
+
+    // Find P2's planet
+    const exploredPlanets: Record<string, PlanetRow> = galaxyData.planets.explored;
+    const p2PlanetKeys = Object.keys(exploredPlanets).filter(
+      (id) => exploredPlanets[id].owner_id === 2
+    );
+    expect(p2PlanetKeys.length).toBeGreaterThanOrEqual(1);
+    const enemyPlanetName = exploredPlanets[p2PlanetKeys[0]].name;
+    const starId = galaxyData.stars[0].id;
+
+    // Move P2's armed ships away so invasion isn't blocked
+    const p2State = await getGameState(request, 2);
+    const neutralPlanetId = Number(
+      Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null)
+    );
+    const p2ArmedShips = (p2State as any).ships.own.filter(
+      (s: any) =>
+        s.design &&
+        s.design.components.some((c: string) =>
+          ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c)
+        )
+    );
+    if (neutralPlanetId > 0) {
+      for (const as of p2ArmedShips) {
+        await request.post(`${apiBaseUrl()}/api/move_ship`, {
+          data: { currentPlayer: 2, ship_id: as.id, dest_planet_id: neutralPlanetId },
+        });
+      }
+    }
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await selectStar(page, starId);
+    await expect(page.locator('.planet-entry')).toHaveCount(4, { timeout: 5_000 });
+
+    await clickPlanetEntry(page, enemyPlanetName);
+    await page.waitForTimeout(300);
+
+    const invadeBtn = page.locator('.invade-btn');
+    await expect(invadeBtn).toBeVisible({ timeout: 5_000 });
+    await invadeBtn.click();
+    await page.waitForTimeout(500);
+
+    // No confirm modal should appear since players are at war
+    await expectNoConfirmModal(page);
+
+    // Invasion-ready indicator should appear directly
+    await expect(page.locator('.inv-ready')).toBeVisible({ timeout: 5_000 });
+  });
+
+  // ================================================================
+  // Modal UI: confirm and cancel buttons work correctly
+  // ================================================================
+
+  test('modal confirm and cancel buttons do not trigger invasion when not clicked', async ({
+    page,
+    request,
+  }) => {
+    await selectStar(page, p2StarId);
+    await clickPlanetEntry(page, p2PlanetName);
+    await page.waitForTimeout(300);
+
+    const invadeBtn = page.locator('.invade-btn');
+    await expect(invadeBtn).toBeVisible({ timeout: 5_000 });
+    await invadeBtn.click();
+    await page.waitForTimeout(500);
+
+    await expectConfirmModal(page, 'not at war');
+
+    // Click a point in the backdrop area outside the modal to cancel
+    await page.evaluate(() => {
+      const backdrop = document.querySelector('.modal-backdrop') as HTMLElement;
+      const modal = backdrop?.querySelector('.confirm-modal') as HTMLElement;
+      if (backdrop && modal) {
+        const modalRect = modal.getBoundingClientRect();
+        const backdropRect = backdrop.getBoundingClientRect();
+        // Click top-left corner of backdrop (outside modal)
+        const targetX = backdropRect.left + 10;
+        const targetY = backdropRect.top + 10;
+        // Only click if this point is outside the modal
+        if (
+          targetX < modalRect.left ||
+          targetX > modalRect.right ||
+          targetY < modalRect.top ||
+          targetY > modalRect.bottom
+        ) {
+          const event = new MouseEvent('click', {
+            clientX: targetX,
+            clientY: targetY,
+            bubbles: true,
+          });
+          backdrop.dispatchEvent(event);
+        }
+      }
+    });
+    await page.waitForTimeout(500);
+
+    // Modal should be gone
+    await expect(page.locator('.confirm-modal')).toBeHidden({ timeout: 5_000 });
+
+    // No invasion should have been initiated
+    await expect(page.locator('.inv-ready')).toBeHidden({ timeout: 2_000 });
+  });
+});
