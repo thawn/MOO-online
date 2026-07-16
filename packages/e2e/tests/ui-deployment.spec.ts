@@ -559,17 +559,19 @@ test.describe('UI: Change All Deployment Targets', () => {
     await page.locator('.change-all-btn').click();
     await expect(page.locator('.change-all-btn')).toContainText('Cancel', { timeout: 5_000 });
 
-    // Click star 5 on the map to set as new target
-    await page.locator(`.star-group[data-star-id="5"]`).scrollIntoViewIfNeeded();
-    await page.locator(`.star-group[data-star-id="5"]`).click();
+    // Click star 3 (Gamma) on the map to set as new target
+    // Star 3 is within max_ship_range of P1's homeworld (star 1)
+    const newTargetStarId = 3;
+    await page.locator(`.star-group[data-star-id="${newTargetStarId}"]`).scrollIntoViewIfNeeded();
+    await page.locator(`.star-group[data-star-id="${newTargetStarId}"]`).click();
 
-    // Verify: star 1 now deploys to 5 instead of 2
+    // Verify: star 1 now deploys to star 3 instead of star 2
     const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
     const stateAfter = await gsAfter.json();
     const star1 = (stateAfter.stars as StarRow[]).find((s) => s.id === 1);
-    expect(star1?.deployment_target_star_id).toBe(5);
+    expect(star1?.deployment_target_star_id).toBe(newTargetStarId);
   });
 
   test('Cancel exits change-all mode', async ({ page, request }) => {
