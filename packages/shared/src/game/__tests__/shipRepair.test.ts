@@ -76,6 +76,7 @@ function makeShip(hp: number, maxHp: number, design: ShipDesign, overrides?: Par
     hp,
     max_hp: maxHp,
     is_retreating: false,
+    is_stand_down: false,
     dispatched_this_turn: 0,
     is_blockading: false,
     fleet_id: null,

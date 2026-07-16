@@ -147,6 +147,7 @@ function createDefenseShip(
     location_type: 'star',
     location_id: starId,
     is_retreating: false,
+    is_stand_down: false,
     is_blockading: false,
     fleet_id: null,
     dispatched_this_turn: 0,
@@ -173,6 +174,24 @@ function isFleetArmed(fleet: (Ship | DefenseShip)[], componentConfigs: ShipCompo
   return fleet.some((s) => {
     if (isDefenseShip(s)) return s._defenseScaledAttack > 0;
     return computeShipAttack(s.design?.components ?? [], componentConfigs) > 0;
+  });
+}
+
+/**
+ * Returns true if the fleet has at least one armed ship that is NOT on stand-down.
+ * Stand-down ships do not initiate combat. Synthetic defense ships are not
+ * subject to stand-down.
+ */
+function isFleetAggressive(
+  fleet: (Ship | DefenseShip)[],
+  componentConfigs: ShipComponent[]
+): boolean {
+  return fleet.some((s) => {
+    if (isDefenseShip(s)) return s._defenseScaledAttack > 0;
+    return (
+      !(s as Ship).is_stand_down &&
+      computeShipAttack(s.design?.components ?? [], componentConfigs) > 0
+    );
   });
 }
 
@@ -625,40 +644,119 @@ function resolveLocationCombatCore(ships: Ship[], opts: LocationCombatOpts): Shi
 
       const atkArmed = isFleetArmed(atkFleet, componentConfigs);
       const defArmed = isFleetArmed(defFleet, componentConfigs);
+      const atkAggressive = isFleetAggressive(atkFleet, componentConfigs);
+      const defAggressive = isFleetAggressive(defFleet, componentConfigs);
 
+      // Neither side can initiate combat
       if (!atkArmed && !defArmed) {
         continue;
-      } else if (atkArmed && !defArmed) {
+      }
+      // Both sides armed but neither has aggressive ships (all on stand-down)
+      if (!atkAggressive && !defAggressive) {
+        continue;
+      } else if (atkAggressive && !defAggressive) {
+        // i has aggressive armed ships, j has only stand-down or unarmed
+        // If j has stand-down armed ships they defend in regular combat
         combatHappened = true;
-        const { battle, capturedShips } = resolveSurrenderEncounter(
-          atkFleet,
-          defFleet,
-          true,
-          surrenderChances,
-          xenoFriendliness,
-          starName,
-          starId,
-          rng
-        );
-        if (detailed) mergeOrPushBattle(battles, battle);
-        survivors.set(ownerIds[i], [...atkFleet, ...capturedShips]);
-        survivors.set(ownerIds[j], []);
-      } else if (!atkArmed && defArmed) {
+        if (defArmed) {
+          // j has stand-down armed ships that will fight back defensively
+          if (detailed) {
+            const battle = resolveCombatDetailed(
+              atkFleet,
+              defFleet,
+              componentConfigs,
+              starName,
+              starId,
+              null,
+              rng
+            );
+            battles.push(battle);
+            const atkSurvivorMap = new Map(battle.attackerSurvivors.map((s) => [s.shipId, s]));
+            const defSurvivorMap = new Map(battle.defenderSurvivors.map((s) => [s.shipId, s]));
+            survivors.set(
+              ownerIds[i],
+              atkFleet
+                .filter((s) => atkSurvivorMap.has(s.id))
+                .map((s) => ({ ...s, hp: atkSurvivorMap.get(s.id)!.hp }))
+            );
+            survivors.set(
+              ownerIds[j],
+              defFleet
+                .filter((s) => defSurvivorMap.has(s.id))
+                .map((s) => ({ ...s, hp: defSurvivorMap.get(s.id)!.hp }))
+            );
+          } else {
+            const result = resolveCombat(atkFleet, defFleet, componentConfigs, rng);
+            survivors.set(ownerIds[i], result.attackerSurvivors);
+            survivors.set(ownerIds[j], result.defenderSurvivors);
+          }
+        } else {
+          const { battle, capturedShips } = resolveSurrenderEncounter(
+            atkFleet,
+            defFleet,
+            true,
+            surrenderChances,
+            xenoFriendliness,
+            starName,
+            starId,
+            rng
+          );
+          if (detailed) mergeOrPushBattle(battles, battle);
+          survivors.set(ownerIds[i], [...atkFleet, ...capturedShips]);
+          survivors.set(ownerIds[j], []);
+        }
+      } else if (!atkAggressive && defAggressive) {
+        // j has aggressive armed ships, i has only stand-down or unarmed
         combatHappened = true;
-        const { battle, capturedShips } = resolveSurrenderEncounter(
-          defFleet,
-          atkFleet,
-          false,
-          surrenderChances,
-          xenoFriendliness,
-          starName,
-          starId,
-          rng
-        );
-        if (detailed) mergeOrPushBattle(battles, battle);
-        survivors.set(ownerIds[j], [...defFleet, ...capturedShips]);
-        survivors.set(ownerIds[i], []);
+        if (atkArmed) {
+          // i has stand-down armed ships that will fight back defensively
+          if (detailed) {
+            const battle = resolveCombatDetailed(
+              defFleet,
+              atkFleet,
+              componentConfigs,
+              starName,
+              starId,
+              null,
+              rng
+            );
+            battles.push(battle);
+            const atkSurvivorMap = new Map(battle.attackerSurvivors.map((s) => [s.shipId, s]));
+            const defSurvivorMap = new Map(battle.defenderSurvivors.map((s) => [s.shipId, s]));
+            survivors.set(
+              ownerIds[j],
+              defFleet
+                .filter((s) => atkSurvivorMap.has(s.id))
+                .map((s) => ({ ...s, hp: atkSurvivorMap.get(s.id)!.hp }))
+            );
+            survivors.set(
+              ownerIds[i],
+              atkFleet
+                .filter((s) => defSurvivorMap.has(s.id))
+                .map((s) => ({ ...s, hp: defSurvivorMap.get(s.id)!.hp }))
+            );
+          } else {
+            const result = resolveCombat(defFleet, atkFleet, componentConfigs, rng);
+            survivors.set(ownerIds[j], result.attackerSurvivors);
+            survivors.set(ownerIds[i], result.defenderSurvivors);
+          }
+        } else {
+          const { battle, capturedShips } = resolveSurrenderEncounter(
+            defFleet,
+            atkFleet,
+            false,
+            surrenderChances,
+            xenoFriendliness,
+            starName,
+            starId,
+            rng
+          );
+          if (detailed) mergeOrPushBattle(battles, battle);
+          survivors.set(ownerIds[j], [...defFleet, ...capturedShips]);
+          survivors.set(ownerIds[i], []);
+        }
       } else {
+        // both sides have aggressive ships
         combatHappened = true;
         if (detailed) {
           const battle = resolveCombatDetailed(

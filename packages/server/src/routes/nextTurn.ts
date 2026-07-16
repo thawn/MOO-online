@@ -948,6 +948,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // Clear is_blockading for any ship that ended up in transit (safety cleanup)
     await ShipsRepo.clearBlockadingForTransit();
+    await ShipsRepo.clearStandDownForTransit();
 
     // ── 4. Space combat ──────────────────────────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();

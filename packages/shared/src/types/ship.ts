@@ -61,9 +61,14 @@ export interface ShipBuildQueueItem extends ShipBuildQueueRow {
 export type LocationType = 'star' | 'planet' | 'transit';
 
 /** A ship in the game world */
-export interface Ship extends Omit<ShipsRow, 'location_type' | 'is_retreating' | 'is_blockading'> {
+export interface Ship extends Omit<
+  ShipsRow,
+  'location_type' | 'is_retreating' | 'is_stand_down' | 'is_blockading'
+> {
   location_type: LocationType;
   is_retreating: boolean;
+  /** True when the ship should not initiate combat (defensive only). */
+  is_stand_down: boolean;
   /** True when the ship's owner has ordered it to blockade this star system. */
   is_blockading: boolean;
   /** Denormalized design for display/logic */

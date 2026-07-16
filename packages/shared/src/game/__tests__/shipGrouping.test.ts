@@ -18,6 +18,7 @@ function makeShip(overrides: Partial<Ship> = {}): Ship {
     hp: 20,
     max_hp: 20,
     is_retreating: false,
+    is_stand_down: false,
     is_blockading: false,
     dispatched_this_turn: 0,
     fleet_id: null,

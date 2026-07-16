@@ -14,7 +14,7 @@ export const USER_WRITABLE_COLUMNS = {
     'researchResources',
   ],
   stars: ['name', 'system_focus'],
-  ships: ['name', 'is_retreating'],
+  ships: ['name', 'is_retreating', 'is_stand_down'],
   players: ['empire_focus'],
 } as const;
 

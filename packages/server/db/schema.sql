@@ -288,6 +288,7 @@ CREATE TABLE IF NOT EXISTS ships (
   hp INT NOT NULL,
   max_hp INT NOT NULL,
   is_retreating INT NOT NULL DEFAULT 0,
+  is_stand_down INT NOT NULL DEFAULT 0,
   dispatched_this_turn INT NOT NULL DEFAULT 0,
   fleet_id INT NULL DEFAULT NULL,
   is_blockading INT NOT NULL DEFAULT 0

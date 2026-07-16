@@ -139,6 +139,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "id",
       "is_blockading",
       "is_retreating",
+      "is_stand_down",
       "location_id",
       "location_type",
       "max_hp",
@@ -347,6 +348,7 @@ export interface ShipsRow {
   'id': number;
   'is_blockading': number;
   'is_retreating': number;
+  'is_stand_down': number;
   'location_id': number;
   'location_type': string;
   'max_hp': number;

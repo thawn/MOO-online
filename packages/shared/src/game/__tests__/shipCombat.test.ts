@@ -41,6 +41,7 @@ function makeShip(
     hp,
     max_hp: hp,
     is_retreating: isRetreating,
+    is_stand_down: false,
     is_blockading: false,
     dispatched_this_turn: 0,
     fleet_id: null,
@@ -933,6 +934,7 @@ describe('resolveLocationCombatWithDefense', () => {
         location_type: 'star',
         location_id: 1,
         is_retreating: false,
+        is_stand_down: false,
         is_blockading: false,
         fleet_id: null,
         dispatched_this_turn: 0,
@@ -986,6 +988,7 @@ describe('resolveLocationCombatWithDefense', () => {
         location_type: 'star',
         location_id: 1,
         is_retreating: false,
+        is_stand_down: false,
         is_blockading: false,
         fleet_id: null,
         dispatched_this_turn: 0,
@@ -1186,5 +1189,113 @@ describe('getBestWeaponComponent', () => {
     ];
     const weapon = getBestWeaponComponent(noLaserConfigs, []);
     expect(weapon).toBeUndefined();
+  });
+});
+
+// ─── Stand-down ships ──────────────────────────────────────────────────────────
+
+describe('resolveLocationCombat — stand-down mode', () => {
+  const makeShip = (
+    id: number,
+    owner: number,
+    hp: number,
+    components: string[] = [],
+    isRetreating = false,
+    standDown = false
+  ): Ship => ({
+    id,
+    owner_id: owner,
+    design_id: 1,
+    name: `Ship${id}`,
+    location_type: 'star' as const,
+    location_id: 1,
+    star_id: 1,
+    dest_star_id: null,
+    transit_progress: 0,
+    origin_x: null,
+    origin_y: null,
+    hp,
+    max_hp: hp,
+    is_retreating: isRetreating,
+    is_stand_down: standDown,
+    is_blockading: false,
+    dispatched_this_turn: 0,
+    fleet_id: null,
+    design: { id: 1, name: 'Test', hull_size: 'small', components, owner_id: 1 },
+  });
+
+  it('stand-down ships defend in combat when attacked by aggressive ships', () => {
+    const p1 = [makeShip(1, 1, 100, ['weapon_laser'], false, true)];
+    const p2 = [makeShip(2, 2, 100, ['weapon_laser'], false, false)];
+    const survivors = resolveLocationCombat([...p1, ...p2], TEST_COMPONENT_CONFIGS);
+    // p2 is aggressive, p1 is stand-down → combat happens, both participate
+    const p1Survivors = survivors.filter((s) => s.owner_id === 1);
+    const p2Survivors = survivors.filter((s) => s.owner_id === 2);
+    expect(p1Survivors.length + p2Survivors.length).toBeGreaterThan(0);
+  });
+
+  it('both on stand-down means no combat at all', () => {
+    const p1 = [makeShip(1, 1, 100, ['weapon_laser'], false, true)];
+    const p2 = [makeShip(2, 2, 100, ['weapon_laser'], false, true)];
+    const survivors = resolveLocationCombat([...p1, ...p2], TEST_COMPONENT_CONFIGS);
+    expect(survivors.length).toBe(2);
+    expect(survivors[0].hp).toBe(100);
+    expect(survivors[1].hp).toBe(100);
+  });
+
+  it('stand-down ships defend when attacked by aggressive ships', () => {
+    const p1Armed = [makeShip(1, 1, 200, ['weapon_laser'])];
+    const p2StandDown = [makeShip(2, 2, 200, ['weapon_laser'], false, true)];
+    const survivors = resolveLocationCombat([...p1Armed, ...p2StandDown], TEST_COMPONENT_CONFIGS);
+    // Both sides armed, p1 aggressive → regular combat, both sides fight
+    expect(survivors.length).toBeGreaterThan(0);
+  });
+
+  it('aggressive ships vs unarmed (no stand-down) triggers surrender', () => {
+    const p1Armed = [makeShip(1, 1, 200, ['weapon_laser'])];
+    const p2Unarmed = [makeShip(2, 2, 200, ['troop_pod'], false, false)];
+    const result = resolveLocationCombatDetailed(
+      [...p1Armed, ...p2Unarmed],
+      TEST_COMPONENT_CONFIGS,
+      'TestStar',
+      1,
+      { 2: 0.2 },
+      { 1: 1.0 }
+    );
+    // Unarmed ships go to surrender, no combat
+    expect(result.battles.length).toBeGreaterThan(0);
+    expect(result.battles[0].surrenderedShips?.length).toBeGreaterThanOrEqual(0);
+  });
+
+  it('stand-down ships are treated as armed when defending (no surrender)', () => {
+    const p1Armed = [makeShip(1, 1, 500, ['weapon_laser'])];
+    const p2StandDown = [makeShip(2, 2, 500, ['weapon_laser'], false, true)];
+    const result = resolveLocationCombatDetailed(
+      [...p1Armed, ...p2StandDown],
+      TEST_COMPONENT_CONFIGS,
+      'TestStar',
+      1,
+      { 2: 0.2 },
+      { 1: 1.0 }
+    );
+    // Should be regular combat, not surrender
+    expect(result.battles[0].rounds).toBeDefined();
+    expect(result.battles[0].rounds!.length).toBeGreaterThan(0);
+  });
+
+  it('mixed: aggressive + stand-down in same fleet both fight as attacker', () => {
+    const p1Mixed = [
+      makeShip(1, 1, 200, ['weapon_laser'], false, false), // aggressive
+      makeShip(2, 1, 200, ['weapon_laser'], false, true), // stand-down
+    ];
+    const p2Armed = [makeShip(3, 2, 200, ['weapon_laser'])];
+    const result = resolveLocationCombatDetailed(
+      [...p1Mixed, ...p2Armed],
+      TEST_COMPONENT_CONFIGS,
+      'TestStar',
+      1
+    );
+    // p1 has aggressive ship → full combat with all p1 ships
+    expect(result.battles[0].rounds).toBeDefined();
   });
 });

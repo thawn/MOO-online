@@ -182,6 +182,7 @@ describe('credits ship upkeep via next_turn', () => {
         hp: ship.hp,
         max_hp: ship.max_hp,
         is_retreating: false,
+        is_stand_down: false,
         is_blockading: false,
         dispatched_this_turn: 0,
         fleet_id: null,

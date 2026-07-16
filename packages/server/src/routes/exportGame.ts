@@ -116,6 +116,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         hp: Number(r.hp),
         max_hp: Number(r.max_hp),
         is_retreating: Number(r.is_retreating),
+        is_stand_down: Number(r.is_stand_down ?? 0),
         dispatched_this_turn: Number(r.dispatched_this_turn),
         fleet_id: r.fleet_id !== null && r.fleet_id !== undefined ? Number(r.fleet_id) : null,
         is_blockading: Number(r.is_blockading ?? 0),
@@ -317,7 +318,7 @@ export async function exportGameRoute(app: FastifyInstance) {
       // Insert ships
       for (const s of body.ships) {
         await conn.execute(
-          `INSERT INTO ships (id, name, owner_id, design_id, location_type, location_id, dest_star_id, transit_progress, hp, max_hp, is_retreating, dispatched_this_turn) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+          `INSERT INTO ships (id, name, owner_id, design_id, location_type, location_id, dest_star_id, transit_progress, hp, max_hp, is_retreating, is_stand_down, dispatched_this_turn) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
           [
             s.name,
             s.owner_id,
@@ -329,6 +330,7 @@ export async function exportGameRoute(app: FastifyInstance) {
             s.hp,
             s.max_hp,
             s.is_retreating,
+            s.is_stand_down ?? 0,
           ]
         );
       }

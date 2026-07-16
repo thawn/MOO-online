@@ -80,6 +80,7 @@ function makeShip(
     hp: 15,
     max_hp: 15,
     is_retreating: false,
+    is_stand_down: false,
     is_blockading: false,
     dispatched_this_turn: 0,
     fleet_id: null,
