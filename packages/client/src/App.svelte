@@ -78,7 +78,7 @@
   import { computeInterceptTargets, computeSelectedTroopCountFn } from './lib/combat.js';
   import { computeShipMenuEntries } from './lib/shipMenu.js';
   import { ensureSpeciesSelectionsLogic } from './lib/settings.js';
-  import { computeFleetTroops } from '@mooo/shared';
+  import { computeFleetTroops, computeShipAttack } from '@mooo/shared';
   import type {
     PlanetWithStats,
     Ship,
@@ -300,6 +300,36 @@
           .map((p) => p.owner_id as number)
       ),
     ];
+  }
+
+  /** Check if any of the ships being moved (ship + fleet mates) have weapons. */
+  function hasArmedShipsInMove(leadShipId: number): boolean {
+    const componentConfigs = $gameConfig.shipComponents;
+    const ship = $ownShips.find((s) => s.id === leadShipId);
+    if (!ship) return false;
+    // Collect all ships being moved: the lead + any fleet mates
+    const shipsInMove =
+      ship.fleet_id != null ? $ownShips.filter((s) => s.fleet_id === ship.fleet_id) : [ship];
+    for (const s of shipsInMove) {
+      if (s.design && computeShipAttack(s.design.components, componentConfigs) > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Check if any armed ships are currently at a star (for deployment target checks). */
+  function hasArmedShipsAtStar(starId: number): boolean {
+    const componentConfigs = $gameConfig.shipComponents;
+    const shipsAtStar = $ownShips.filter(
+      (s) => s.location_type === 'star' && s.location_id === starId
+    );
+    for (const s of shipsAtStar) {
+      if (s.design && computeShipAttack(s.design.components, componentConfigs) > 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Reference to hidden file input for loading replay JSON files. */
@@ -770,11 +800,11 @@
     if (movingShipId == null) return;
     const enemyOwners = getEnemyOwnersAtStar(destStarId);
     const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
-    if (atPeaceOwners.length > 0) {
+    if (atPeaceOwners.length > 0 && hasArmedShipsInMove(movingShipId)) {
       const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
       const confirmed = await new Promise<boolean>((resolve) => {
         confirmPending = {
-          message: `You are not at war with ${oppNames}. Moving ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+          message: `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
           resolve,
         };
       });
@@ -828,9 +858,10 @@
         deploymentSourceStarId = null;
         return;
       }
+      const fromStarId2 = changeAllForStarId;
       const enemyOwners = getEnemyOwnersAtStar(destStarId);
       const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
-      if (atPeaceOwners.length > 0) {
+      if (atPeaceOwners.length > 0 && hasArmedShipsAtStar(fromStarId2)) {
         const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
         const confirmed = await new Promise<boolean>((resolve) => {
           confirmPending = {
@@ -866,13 +897,14 @@
       hoverDestStar = null;
       return;
     }
+    const sourceStarId2 = deploymentSourceStarId;
     const enemyOwners = getEnemyOwnersAtStar(destStarId);
     const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
-    if (atPeaceOwners.length > 0) {
+    if (atPeaceOwners.length > 0 && hasArmedShipsAtStar(sourceStarId2)) {
       const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
       const confirmed = await new Promise<boolean>((resolve) => {
         confirmPending = {
-          message: `You are not at war with ${oppNames}. Deploying ships to this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+          message: `You are not at war with ${oppNames}. Deploying armed ships to this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
           resolve,
         };
       });

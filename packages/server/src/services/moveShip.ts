@@ -4,6 +4,7 @@ import {
   redirectFTLTransit,
   moveShipToPlanet,
   isPlayerBlockadedAtStar,
+  computeShipAttack,
 } from '@mooo/shared';
 import { computePlayerReachableStars } from './shipRange.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -86,24 +87,42 @@ export async function moveShip(
     }
     await ShipsRepo.update(updated);
 
-    // Log warning if moving ships into a star system owned by someone not at war
+    // Log warning if moving armed ships into a star system owned by someone not at war
     if (destStarId != null) {
-      const allPlanets = await PlanetsRepo.getAll();
-      const enemyOwners = [
-        ...new Set(
-          allPlanets
-            .filter(
-              (p) => p.star_id === destStarId && p.owner_id !== null && p.owner_id !== playerId
+      const moveComponentConfigs = await GameConfigRepo.getShipComponents();
+      // Check if any of the moving ships (lead + fleet mates) are armed
+      const shipsToCheck =
+        fleetShipIds.length > 0
+          ? await Promise.all(
+              fleetShipIds.map(async (fid) => {
+                const fs = await ShipsRepo.getById(fid);
+                if (!fs) return null;
+                const fd = await ShipDesignsRepo.getById(fs.design_id);
+                return { ship: fs, design: fd };
+              })
             )
-            .map((p) => p.owner_id as number)
-        ),
-      ];
-      for (const enemyOwner of enemyOwners) {
-        const dipState = await DiplomaticStatesRepo.get(playerId, enemyOwner);
-        if (dipState !== 'war') {
-          console.warn(
-            `[moveShip] Player ${playerId} moving ship ${shipId} to star ${destStarId} (owned by ${enemyOwner}, state: ${dipState})`
-          );
+          : [{ ship, design }];
+      const hasArmed = shipsToCheck.some(
+        (s) => s?.design && computeShipAttack(s.design.components, moveComponentConfigs) > 0
+      );
+      if (hasArmed) {
+        const allPlanets = await PlanetsRepo.getAll();
+        const enemyOwners = [
+          ...new Set(
+            allPlanets
+              .filter(
+                (p) => p.star_id === destStarId && p.owner_id !== null && p.owner_id !== playerId
+              )
+              .map((p) => p.owner_id as number)
+          ),
+        ];
+        for (const enemyOwner of enemyOwners) {
+          const dipState = await DiplomaticStatesRepo.get(playerId, enemyOwner);
+          if (dipState !== 'war') {
+            console.warn(
+              `[moveShip] Player ${playerId} moving armed ship ${shipId} to star ${destStarId} (owned by ${enemyOwner}, state: ${dipState})`
+            );
+          }
         }
       }
     }
