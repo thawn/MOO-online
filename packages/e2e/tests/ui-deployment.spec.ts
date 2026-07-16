@@ -143,6 +143,56 @@ test.describe('UI: deployment target confirmation via map click', () => {
     await waitForReady(page);
   });
 
+  test('Clicking origin star on map clears deployment target (regression)', async ({
+    page,
+    request,
+  }) => {
+    // seedFastTestGalaxy: star 1 = Alpha (homeworld), star 2 = Beta (secondary)
+    const homeworldStarId = 1;
+    const destStarId = 2;
+
+    // Set deployment target from homeworld to star 2
+    await request.post(`${apiBaseUrl()}/api/set_deployment_target`, {
+      data: {
+        currentPlayer: 1,
+        star_id: homeworldStarId,
+        target_star_id: destStarId,
+      },
+    });
+    await reloadGameState(page, 1);
+
+    // Navigate to homeworld and verify deployment target is shown
+    await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
+    await expect(page.locator('.deployment-target-btn')).toContainText(
+      'Change Deployment Target:',
+      {
+        timeout: 5_000,
+      }
+    );
+
+    // Enter deployment mode (this lets us click on the map)
+    await page.locator('.deployment-target-btn').click();
+    await expect(page.locator('.deployment-target-btn')).toContainText('Selecting target');
+
+    // Click the origin star (homeworld) on the map to cancel deployment
+    // Use dispatchEvent to bypass the overlay rect that intercepts pointer events in deployment mode
+    await page.evaluate((id: number) => {
+      const el = document.querySelector(`.star-group[data-star-id="${id}"]`);
+      el?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }, homeworldStarId);
+
+    // Verify deployment target was cleared in the database (not just UI reset)
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const stateAfter = await gsAfter.json();
+    const homeworldStar = (stateAfter.stars as StarRow[]).find((s) => s.id === homeworldStarId);
+    expect(homeworldStar?.deployment_target_star_id).toBeNull();
+
+    // UI should show "Set Deployment Target" again
+    await expect(page.locator('.deployment-target-btn')).toContainText('Set Deployment Target');
+  });
+
   test('Clicking destination star sets deployment target', async ({ page, request }) => {
     // seedFastTestGalaxy: star 1 = Alpha (homeworld), star 2 = Beta (secondary)
     const homeworldStarId = 1;

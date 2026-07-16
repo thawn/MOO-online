@@ -895,6 +895,20 @@
       const sourceStarId = deploymentSourceStarId;
       deploymentSourceStarId = null;
       hoverDestStar = null;
+      loading = true;
+      error = '';
+      try {
+        await api.setDeploymentTarget({
+          currentPlayer: $currentPlayerId,
+          star_id: sourceStarId,
+          target_star_id: null,
+        });
+        await gameStore.load($currentPlayerId);
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      } finally {
+        loading = false;
+      }
       return;
     }
     const sourceStarId2 = deploymentSourceStarId;
