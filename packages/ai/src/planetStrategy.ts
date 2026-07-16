@@ -53,11 +53,11 @@ function hasInvasionThreat(state: AiGameState): boolean {
 }
 
 /**
- * Check if a planet has the artifacts special.
+ * Check if a planet has the inspiring special.
  */
-function hasArtifactsSpecial(planet: PlanetWithStats): boolean {
+function hasInspiringSpecial(planet: PlanetWithStats): boolean {
   const specials = planet.special.split(',').map((s) => s.trim().toLowerCase());
-  return specials.includes('artifacts');
+  return specials.includes('inspiring');
 }
 
 /**
@@ -95,9 +95,9 @@ function scoreAllocation(
     score += Math.min(ecoPct - minEco, 20) * 0.5;
   }
 
-  // Artifact planets skip industry building - they get research bonus instead
-  const isArtifactPlanet = hasArtifactsSpecial(planet);
-  if (!isArtifactPlanet) {
+  // Inspiring planets skip industry building - they get research bonus instead
+  const isInspiringPlanet = hasInspiringSpecial(planet);
+  if (!isInspiringPlanet) {
     // Industry building: must reach 100% before ships build.  Aggressive scoring
     // ensures the slider grid search allocates heavily to industry while it's below max.
     const industryRatio =
@@ -125,9 +125,9 @@ function scoreAllocation(
     score += defensePct * (1.5 + threatLevel * 4);
   }
 
-  // Artifact planets: prioritize research from the start, skip industry focus
-  if (isArtifactPlanet) {
-    // Artifact planets get 2x research bonus, so we value research more
+  // Inspiring planets: prioritize research from the start, skip industry focus
+  if (isInspiringPlanet) {
+    // Inspiring planets get 2x research bonus, so we value research more
     // Score research heavily to encourage early research allocation
     score += researchPct * (1 + turn * 0.1);
 
@@ -182,7 +182,7 @@ export function optimizePlanetSliders(
     | 'researchResources'
   >
 > & { focus?: string } {
-  const isArtifactPlanet = hasArtifactsSpecial(planet);
+  const isInspiringPlanet = hasInspiringSpecial(planet);
   const minEco = computeMinEco(planet);
   const threatLevel = computeThreatLevel(state);
   const invasionThreat = hasInvasionThreat(state);
@@ -191,9 +191,9 @@ export function optimizePlanetSliders(
   const noDefense = isExpansionPhase(state) || getOwnedStarIds(state).size < 3;
   const colonizeUrgent = hasReachableColonizablePlanets(state);
 
-  // Artifact planets skip industry building and focus on research
-  if (isArtifactPlanet) {
-    return optimizeArtifactPlanetSliders(
+  // Inspiring planets skip industry building and focus on research
+  if (isInspiringPlanet) {
+    return optimizeInspiringPlanetSliders(
       planet,
       player,
       state,
@@ -326,10 +326,10 @@ export function optimizePlanetSliders(
 }
 
 /**
- * Generate optimal slider allocation for artifact planets.
- * Artifact planets skip industry and focus on research (2x bonus).
+ * Generate optimal slider allocation for inspiring planets.
+ * Inspiring planets skip industry and focus on research (2x bonus).
  */
-function optimizeArtifactPlanetSliders(
+function optimizeInspiringPlanetSliders(
   planet: PlanetWithStats,
   player: Player,
   state: AiGameState,
@@ -359,7 +359,7 @@ function optimizeArtifactPlanetSliders(
     focus: 'researchResources' as SliderKey,
   };
 
-  // Step through a grid of allocations (artifact planets don't use industry)
+  // Step through a grid of allocations (inspiring planets don't use industry)
   const ecoBase = Math.max(planetMinEco, 20);
   for (let eco = ecoBase; eco <= Math.min(ecoBase + 20, 50); eco += 5) {
     const remaining = 100 - eco;
@@ -400,7 +400,7 @@ function optimizeArtifactPlanetSliders(
     }
   }
 
-  // For artifact planets, always prioritize research focus
+  // For inspiring planets, always prioritize research focus
   bestSliders.focus = 'researchResources' as SliderKey;
 
   // Ensure sum is exactly 100
@@ -415,7 +415,7 @@ function optimizeArtifactPlanetSliders(
     bestSliders.researchResources += diff;
   }
 
-  // Artifact planets need less minimum research (15% is okay since they're research-focused)
+  // Inspiring planets need less minimum research (15% is okay since they're research-focused)
   if (bestSliders.researchResources < 15) {
     let borrow = 15 - bestSliders.researchResources;
     const shipSurplus = Math.min(borrow, bestSliders.shipResources - 5);

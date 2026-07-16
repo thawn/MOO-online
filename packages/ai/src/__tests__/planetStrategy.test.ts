@@ -51,7 +51,7 @@ const DEFAULT_SPECIALS = [
   { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp' as const, description: '' },
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp' as const, description: '' },
   { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp' as const, description: '' },
-  { special: 'artifacts', bonus_factor: 2, applied_to: 'research' as const, description: '' },
+  { special: 'inspiring', bonus_factor: 2, applied_to: 'research' as const, description: '' },
   { special: 'orion', bonus_factor: 4, applied_to: 'research' as const, description: '' },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth' as const, description: '' },
   { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth' as const, description: '' },
@@ -176,10 +176,10 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
   };
 }
 
-describe('optimizePlanetSliders — artifact planets', () => {
-  it('artifact planet skips industry boost', () => {
+describe('optimizePlanetSliders — inspiring planets', () => {
+  it('inspiring planet skips industry boost', () => {
     const planet = makePlanet({
-      special: 'artifacts',
+      special: 'inspiring',
       population: 3,
       industry: 20,
     });
@@ -194,9 +194,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     expect(sliders.focus).toBe('researchResources');
   });
 
-  it('artifact planet prioritizes research', () => {
+  it('inspiring planet prioritizes research', () => {
     const planet = makePlanet({
-      special: 'artifacts',
+      special: 'inspiring',
       population: 3,
       industry: 20,
     });
@@ -211,9 +211,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     expect(sliders.focus).toBe('researchResources');
   });
 
-  it('artifact planet prioritizes eco when below max pop', () => {
+  it('inspiring planet prioritizes eco when below max pop', () => {
     const planet = makePlanet({
-      special: 'artifacts',
+      special: 'inspiring',
       population: 3,
       max_pop: 12,
       industry: 20,
@@ -228,9 +228,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     expect(sliders.ecoResources).toBeGreaterThanOrEqual(20);
   });
 
-  it('artifact planet continues research focus near max pop', () => {
+  it('inspiring planet continues research focus near max pop', () => {
     const planet = makePlanet({
-      special: 'artifacts',
+      special: 'inspiring',
       population: 9,
       max_pop: 10,
       industry: 20,
@@ -246,9 +246,9 @@ describe('optimizePlanetSliders — artifact planets', () => {
     expect(sliders.ecoResources).toBeGreaterThanOrEqual(20);
   });
 
-  it('artifact planet works with multiple specials', () => {
+  it('inspiring planet works with multiple specials', () => {
     const planet = makePlanet({
-      special: 'rich,artifacts',
+      special: 'rich,inspiring',
       population: 3,
       industry: 20,
     });
@@ -258,7 +258,7 @@ describe('optimizePlanetSliders — artifact planets', () => {
 
     const sliders = optimizePlanetSliders(planet, state.player, state);
 
-    // Still an artifact planet - should skip industry and focus on research
+    // Still an inspiring planet - should skip industry and focus on research
     expect(sliders.industryResources).toBeLessThan(20);
     expect(sliders.focus).toBe('researchResources');
   });
@@ -280,11 +280,11 @@ describe('optimizePlanetSliders — artifact planets', () => {
   });
 });
 
-describe('getPlanetSliderActions — artifact planets', () => {
-  it('generates correct actions for artifact planet', () => {
-    const artifactPlanet = makePlanet({
+describe('getPlanetSliderActions — inspiring planets', () => {
+  it('generates correct actions for inspiring planet', () => {
+    const inspiringPlanet = makePlanet({
       id: 1,
-      special: 'artifacts',
+      special: 'inspiring',
       population: 3,
       industry: 20,
       ecoResources: 20,
@@ -302,7 +302,7 @@ describe('getPlanetSliderActions — artifact planets', () => {
 
     const state = buildState({
       planets: {
-        '1': artifactPlanet,
+        '1': inspiringPlanet,
         '2': regularPlanet,
       },
     });
@@ -311,19 +311,19 @@ describe('getPlanetSliderActions — artifact planets', () => {
 
     expect(actions.length).toBeGreaterThan(0);
 
-    const artifactAction = actions.find((a) => a.planetId === 1);
-    expect(artifactAction).toBeDefined();
-    if (artifactAction) {
-      expect(artifactAction.focus).toBe('researchResources');
-      expect(artifactAction.industryResources).toBeLessThan(20);
-      expect(artifactAction.researchResources).toBeGreaterThanOrEqual(35);
+    const inspiringAction = actions.find((a) => a.planetId === 1);
+    expect(inspiringAction).toBeDefined();
+    if (inspiringAction) {
+      expect(inspiringAction.focus).toBe('researchResources');
+      expect(inspiringAction.industryResources).toBeLessThan(20);
+      expect(inspiringAction.researchResources).toBeGreaterThanOrEqual(35);
     }
   });
 
-  it('handles mixed fleet of artifact and regular planets', () => {
-    const artifactPlanet = makePlanet({
+  it('handles mixed fleet of inspiring and regular planets', () => {
+    const inspiringPlanet = makePlanet({
       id: 1,
-      special: 'artifacts',
+      special: 'inspiring',
       population: 3,
       industry: 20,
     });
@@ -337,22 +337,22 @@ describe('getPlanetSliderActions — artifact planets', () => {
 
     const state = buildState({
       planets: {
-        '1': artifactPlanet,
+        '1': inspiringPlanet,
         '2': regularPlanet,
       },
     });
 
     const actions = getPlanetSliderActions(state);
 
-    const artifactAction = actions.find((a) => a.planetId === 1);
+    const inspiringAction = actions.find((a) => a.planetId === 1);
     const regularAction = actions.find((a) => a.planetId === 2);
 
-    expect(artifactAction).toBeDefined();
+    expect(inspiringAction).toBeDefined();
     expect(regularAction).toBeDefined();
 
-    // Artifact planet should have research focus
-    if (artifactAction) {
-      expect(artifactAction.focus).toBe('researchResources');
+    // Inspiring planet should have research focus
+    if (inspiringAction) {
+      expect(inspiringAction.focus).toBe('researchResources');
     }
 
     // Regular planet should have industry focus

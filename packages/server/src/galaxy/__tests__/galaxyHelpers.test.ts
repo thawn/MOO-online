@@ -127,7 +127,7 @@ const TEST_PLANET_SPECIALS: PlanetSpecialData[] = [
   { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp', prob_cutoff: 6 },
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp', prob_cutoff: 93 },
   { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp', prob_cutoff: 96 },
-  { special: 'artifacts', bonus_factor: 2, applied_to: 'research', prob_cutoff: 97 },
+  { special: 'inspiring', bonus_factor: 2, applied_to: 'research', prob_cutoff: 97 },
   { special: 'orion', bonus_factor: 4, applied_to: 'research', prob_cutoff: 100 },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth', prob_cutoff: 6 },
   { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth', prob_cutoff: 97 },

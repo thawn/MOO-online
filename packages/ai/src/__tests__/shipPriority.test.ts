@@ -56,7 +56,7 @@ const DEFAULT_SPECIALS = [
   { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp' as const, description: '' },
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp' as const, description: '' },
   { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp' as const, description: '' },
-  { special: 'artifacts', bonus_factor: 2, applied_to: 'research' as const, description: '' },
+  { special: 'inspiring', bonus_factor: 2, applied_to: 'research' as const, description: '' },
   { special: 'orion', bonus_factor: 4, applied_to: 'research' as const, description: '' },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth' as const, description: '' },
   { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth' as const, description: '' },

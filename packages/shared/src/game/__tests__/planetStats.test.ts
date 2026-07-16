@@ -120,8 +120,8 @@ describe('calculatePlanetStats', () => {
       expect(stats.bonus.gdp).toBeCloseTo(0.33);
     });
 
-    it('artifacts doubles research bonus', () => {
-      const p = planet({ special: 'artifacts' });
+    it('inspiring doubles research bonus', () => {
+      const p = planet({ special: 'inspiring' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.bonus.research).toBeCloseTo(2);
       expect(stats.bonus.gdp).toBe(1);
@@ -141,8 +141,8 @@ describe('calculatePlanetStats', () => {
   });
 
   describe('bonus — multiple specials', () => {
-    it('stacks rich and artifacts independently on different attributes', () => {
-      const p = planet({ special: 'rich,artifacts' });
+    it('stacks rich and inspiring independently on different attributes', () => {
+      const p = planet({ special: 'rich,inspiring' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.bonus.gdp).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
@@ -166,7 +166,7 @@ describe('calculatePlanetStats', () => {
     });
 
     it('trims whitespace from comma-separated specials', () => {
-      const p = planet({ special: 'rich, artifacts' });
+      const p = planet({ special: 'rich, inspiring' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.bonus.gdp).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
@@ -236,8 +236,8 @@ describe('calculateResearchOutput', () => {
     expect(rLow).toBeCloseTo(rHIGH);
   });
 
-  it('applies planet special research bonus (artifacts)', () => {
-    const p = planet({ special: 'artifacts', researchResources: 100, industryResources: 0 });
+  it('applies planet special research bonus (inspiring)', () => {
+    const p = planet({ special: 'inspiring', researchResources: 100, industryResources: 0 });
     const r = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     const rBase = calculateResearchOutput(
       planet({ researchResources: 100, industryResources: 0 }),
@@ -249,7 +249,7 @@ describe('calculateResearchOutput', () => {
 
   it('applies combined bonus: research_per_capita * research * special', () => {
     const p = planet({
-      special: 'artifacts',
+      special: 'inspiring',
       researchResources: 100,
       population: 5,
       industryResources: 0,
@@ -258,7 +258,7 @@ describe('calculateResearchOutput', () => {
     const techBonuses = { research: 1.25 };
     const r = calculateResearchOutput(p, pl, DEFAULT_PLANET_SPECIALS, techBonuses);
     // research_resources(1.0) * pop(5) * research_per_capita(2) * tech_research_per_capita(1)
-    // * player.research(1.5) * tech_research(1.25) * artifacts(2) = 1 * 5 * 2 * 1 * 1.5 * 1.25 * 2 = 37.5
+    // * player.research(1.5) * tech_research(1.25) * inspiring(2) = 1 * 5 * 2 * 1 * 1.5 * 1.25 * 2 = 37.5
     expect(r).toBeCloseTo(37.5);
   });
 });

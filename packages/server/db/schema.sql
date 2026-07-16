@@ -383,7 +383,7 @@ INSERT IGNORE INTO planet_specials (special, bonus_factor, applied_to, prob_cuto
    ('poor',          0.66, 'gdp',   6, 'Poor: GDP reduced to 66%.'),
    ('rich',          2,    'gdp',   93, 'Rich: GDP doubled (+100%).'),
    ('ultra-rich',    3,    'gdp',   96, 'Ultra-rich: GDP tripled (+200%).'),
-  ('artifacts',     2,    'research',   97, 'Artifacts: Research output doubled (+100%).'),
+  ('inspiring',     2,    'research',   97, 'Inspiring: Research output doubled (+100%).'),
   ('orion',         4,    'research',   100, 'Orion: Research output quadrupled (+300%).'),
   ('hostile',       0.5,  'pop_growth', 6, 'Hostile: Population growth halved (-50%).'),
   ('fertile',       1.5,  'pop_growth', 97, 'Fertile: Population growth increased by 50%.'),
