@@ -27,7 +27,7 @@ test.describe('buy button visibility conditions', () => {
     const ownedPlanets = Object.values(state.planets.owned as Record<string, any>);
     const starId = ownedPlanets[0].star_id;
 
-    // Find a large design (expensive enough that 500 starting credits won't cover it)
+    // Find a large design (expensive enough that 1000 starting credits won't cover it)
     const largeDesign = state.config.shipDesigns.find(
       (d: any) => d.hull_size === 'crucible' || d.hull_size === 'large'
     )!;

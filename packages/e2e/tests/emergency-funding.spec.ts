@@ -8,7 +8,7 @@
  * Note: if available PP < shortfall * 2, emergency funding partial-covers and
  * credits may still dip slightly negative.
  *
- * Test galaxy starts with: 500 credits, 4 ships (2 Scouts + 1 Colony Ship + 1
+ * Test galaxy starts with: 1000 credits, 4 ships (2 Scouts + 1 Colony Ship + 1
  * Destroyer), ~41 credits/turn upkeep. Strategy: drain credits by setting 0%
  * eco (no credit income) and running turns.
  *
@@ -76,7 +76,7 @@ test.describe('emergency funding — API behavior', () => {
   });
 
   test('NOT active when balance absorbs negative income', async ({ request }) => {
-    // With starting 500 credits and ~41/turn upkeep, after 5 turns the balance
+    // With starting 1000 credits and ~41/turn upkeep, after 5 turns the balance
     // is still well above 0. Emergency funding should NOT activate.
 
     const { planetId } = await getHomeworld(request);
