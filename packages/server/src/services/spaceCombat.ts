@@ -83,6 +83,11 @@ export async function resolveSpaceCombat(
       design: allDesignsById.get(s.design_id),
     }));
 
+    // Determine which owners have stand-down active at this star
+    const standDownOwners = new Set<number>(
+      locationShips.filter((s) => s.is_stand_down).map((s) => s.owner_id)
+    );
+
     let survivorList: typeof enrichedForCombat;
     let battles: BattleResult[];
     let defenseRemaining: Record<number, number> | undefined;
@@ -98,7 +103,8 @@ export async function resolveSpaceCombat(
         surrenderChances,
         xenoFriendliness,
         undefined,
-        playerTechIds
+        playerTechIds,
+        standDownOwners
       );
       survivorList = result.survivors as typeof enrichedForCombat;
       battles = result.battles;

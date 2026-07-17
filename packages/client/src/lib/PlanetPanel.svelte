@@ -40,6 +40,7 @@
     techBonuses,
     onsliderchange,
     highlightSlider,
+    isStandDown = false,
   }: {
     planet: PlanetWithStats;
     player: Player;
@@ -51,6 +52,8 @@
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
     /** Slider key to highlight (flash) to draw attention to wasted resources. */
     highlightSlider?: SliderKey | null;
+    /** True when the player has issued a stand-down order at this star system. */
+    isStandDown?: boolean;
   } = $props();
 
   const SLIDER_LABELS: Record<SliderKey, string> = {
@@ -327,6 +330,9 @@
       <span class="value">{planet.defense.toFixed(1)}</span>
       <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
+    {#if planet.defense > 0 && isStandDown}
+      <div class="pd-standdown-warning">⚠ Stand down active — PD will not initiate combat</div>
+    {/if}
     <div class="stat">
       <span class="label">Troops</span>
       <span class="value">{currentTroops.toFixed(1)} / {troopCap.toFixed(1)}</span>
@@ -438,6 +444,17 @@
   }
 
   .stat.warn .value {
+    color: #f85149;
+  }
+
+  .pd-standdown-warning {
+    grid-column: 1 / -1;
+    margin-bottom: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    background: rgba(248, 81, 73, 0.1);
+    border: 1px solid #f85149;
+    border-radius: 3px;
+    font-size: 0.72rem;
     color: #f85149;
   }
 

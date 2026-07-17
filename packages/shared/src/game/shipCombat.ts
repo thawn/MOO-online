@@ -133,7 +133,8 @@ function createDefenseShip(
   planetOwnerId: number,
   defense: number,
   starId: number,
-  battleshipStats: { hp: number; attack: number }
+  battleshipStats: { hp: number; attack: number },
+  isStandDown: boolean
 ): DefenseShip {
   const hp = Math.round(defense * battleshipStats.hp * 100) / 100;
   const scaledAttack = Math.round(defense * battleshipStats.attack * 100) / 100;
@@ -147,7 +148,7 @@ function createDefenseShip(
     location_type: 'star',
     location_id: starId,
     is_retreating: false,
-    is_stand_down: false,
+    is_stand_down: isStandDown,
     is_blockading: false,
     fleet_id: null,
     dispatched_this_turn: 0,
@@ -187,7 +188,7 @@ function isFleetAggressive(
   componentConfigs: ShipComponent[]
 ): boolean {
   return fleet.some((s) => {
-    if (isDefenseShip(s)) return s._defenseScaledAttack > 0;
+    if (isDefenseShip(s)) return s._defenseScaledAttack > 0 && !s.is_stand_down;
     return (
       !(s as Ship).is_stand_down &&
       computeShipAttack(s.design?.components ?? [], componentConfigs) > 0
@@ -902,7 +903,8 @@ export function resolveLocationCombatWithDefense(
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
-  playerTechIds: Map<number, number[]> = new Map()
+  playerTechIds: Map<number, number[]> = new Map(),
+  standDownOwners: Set<number> = new Set()
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
   // Pre-compute defense stats per owner so planets sharing an owner reuse the same stats
   const statsCache = new Map<number, { hp: number; attack: number }>();
@@ -920,7 +922,15 @@ export function resolveLocationCombatWithDefense(
   for (const pd of planetDefenses) {
     if (pd.defense <= 0) continue;
     const stats = getStatsForOwner(pd.ownerId);
-    const ds = createDefenseShip(pd.planetId, pd.planetName, pd.ownerId, pd.defense, starId, stats);
+    const ds = createDefenseShip(
+      pd.planetId,
+      pd.planetName,
+      pd.ownerId,
+      pd.defense,
+      starId,
+      stats,
+      standDownOwners.has(pd.ownerId)
+    );
     defenseShips.push(ds);
   }
 

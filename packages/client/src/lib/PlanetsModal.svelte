@@ -182,6 +182,17 @@
 
   let landPodCounts = $state<Record<number, number>>({});
 
+  const isStandDownForSelectedStar = $derived(
+    selectedPlanetData !== null &&
+      ownShips.some(
+        (s) =>
+          s.owner_id === currentPlayerId &&
+          s.location_type === 'star' &&
+          s.location_id === selectedPlanetData.star_id &&
+          s.is_stand_down
+      )
+  );
+
   $effect(() => {
     const max = colonyPodShipsAtSelectedStar.length;
     const current = selectedPlanetId;
@@ -528,6 +539,7 @@
                   onsliderchange={(planetId, sliders) => {
                     onSliderChange(planetId, sliders);
                   }}
+                  isStandDown={isStandDownForSelectedStar}
                 />
               </div>
             {:else}

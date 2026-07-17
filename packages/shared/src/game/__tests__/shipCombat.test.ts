@@ -1128,6 +1128,79 @@ describe('resolveLocationCombatWithDefense', () => {
     expect(allNames).toContain('[PD] Terra');
     expect(allNames).toContain('[PD] Venus');
   });
+
+  it('PD does not initiate when owner has stand-down at star', () => {
+    // Attacker ship (player 1) is unarmed, PD (owner 2) has stand-down
+    // Since PD can't initiate and attacker has no weapons, no combat
+    const { battles, survivors } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 100, []) as Ship],
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
+      {},
+      {},
+      undefined,
+      new Map([[2, []]]),
+      new Set([2]) // player 2 has stand-down at this star
+    );
+
+    // No combat should occur — PD can't initiate, attacker can't either
+    expect(battles).toHaveLength(0);
+    expect(survivors).toHaveLength(1);
+  });
+
+  it('PD fights back despite stand-down when attacked by aggressive ships', () => {
+    // Attacker (player 1) has armed ship, PD (owner 2) has stand-down
+    // Attacker initiates, PD fights back defensively
+    const { battles, survivors } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 100, ['weapon_laser'])],
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 2 }],
+      {},
+      {},
+      () => 0,
+      new Map([[2, []]]),
+      new Set([2]) // player 2 has stand-down at this star
+    );
+
+    // Combat occurs because attacker is aggressive
+    expect(battles).toHaveLength(1);
+    const allNames = battles[0].rounds.flatMap((r) => [
+      ...(r.attackerShipsDestroyed ?? []),
+      ...(r.defenderShipsDestroyed ?? []),
+    ]);
+    // Both sides fought — PD appears in battle
+    const battleNames = battles.flatMap((b) => [
+      ...b.attackerSurvivors.map((s) => s.shipName),
+      ...b.defenderSurvivors.map((s) => s.shipName),
+    ]);
+    expect(battleNames).toContain('[PD] Terra');
+  });
+
+  it('No combat when only PD on stand-down faces unarmed attacker', () => {
+    // Player 1 unarmed ship, Player 2 has PD on stand-down
+    // Both sides lack aggressive ships → no combat
+    const { battles } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 100, []) as Ship],
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 5 }],
+      { 1: 0.2 },
+      {},
+      () => 0.1,
+      new Map([[2, [17]]]),
+      new Set([2])
+    );
+
+    expect(battles).toHaveLength(0);
+  });
 });
 
 describe('computeDefenseStats', () => {

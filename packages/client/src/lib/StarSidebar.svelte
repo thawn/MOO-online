@@ -167,6 +167,17 @@
       ? (gameConfig.starTypes.find((st) => st.type === sidebarStarData?.type) ?? null)
       : null
   );
+
+  const isStandDownAtStar = $derived(
+    sidebarStar !== null &&
+      ownShips.some(
+        (s) =>
+          s.owner_id === currentPlayerId &&
+          s.location_type === 'star' &&
+          s.location_id === sidebarStar &&
+          s.is_stand_down
+      )
+  );
 </script>
 
 {#if sidebarStarData !== null}
@@ -363,6 +374,7 @@
                   onSliderChange(planetId, sliders);
                 }}
                 highlightSlider={getHighlightForPlanet(p.id)}
+                isStandDown={isStandDownAtStar}
               />
             </div>
           {:else}
