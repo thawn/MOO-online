@@ -278,7 +278,7 @@ describe('getRandomPlanetProps', () => {
     }
   });
 
-  it('max_pop is always a positive integer', () => {
+  it('max_pop is always positive and rounded to 1 decimal', () => {
     for (let i = 0; i < 50; i++) {
       const { max_pop } = getRandomPlanetProps(
         'yellow',
@@ -288,7 +288,7 @@ describe('getRandomPlanetProps', () => {
         TEST_PLANET_SIZES
       );
       expect(max_pop).toBeGreaterThan(0);
-      expect(Number.isInteger(max_pop)).toBe(true);
+      expect(max_pop).toBeCloseTo(Math.round(max_pop * 10) / 10);
     }
   });
 
@@ -303,7 +303,9 @@ describe('getRandomPlanetProps', () => {
     );
     const envEntry = TEST_PLANET_ENVIRONMENTS.find((e) => e.environment === environment)!;
     const sizeEntry = TEST_PLANET_SIZES.find((s) => s.size === size)!;
-    expect(max_pop).toBe(Math.round(sizeEntry.population * envEntry.population_factor));
+    expect(max_pop).toBe(
+      Math.max(0.1, Math.round(sizeEntry.population * envEntry.population_factor * 10) / 10)
+    );
     spy.mockRestore();
   });
 
@@ -390,7 +392,7 @@ describe('getRandomPlanetProps', () => {
     );
     expect(props.environment).toBe('radiated');
     expect(props.size).toBe('tiny');
-    expect(props.max_pop).toBe(1);
+    expect(props.max_pop).toBeCloseTo(0.6);
     spy.mockRestore();
   });
 });

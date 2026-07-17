@@ -152,7 +152,7 @@ export function getRandomPlanetProps(
   return {
     environment: env.environment,
     size: size.size,
-    max_pop: Math.round(size.population * env.population_factor),
+    max_pop: Math.max(0.1, Math.round(size.population * env.population_factor * 10) / 10),
   };
 }
 

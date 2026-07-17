@@ -55,7 +55,7 @@ function recalculateMaxPop(
   populationFactors: PopulationFactorMap
 ): number {
   const factor = populationFactors[environment] ?? 1;
-  return Math.round(sizePopulation * factor);
+  return Math.max(0.1, Math.round(sizePopulation * factor * 10) / 10);
 }
 
 /**
