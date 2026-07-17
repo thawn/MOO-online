@@ -139,7 +139,6 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "id",
       "is_blockading",
       "is_retreating",
-      "is_stand_down",
       "location_id",
       "location_type",
       "max_hp",
@@ -184,6 +183,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "xeno_friendliness"
     ],
     "stars": [
+      "defend_only_owners",
       "deployment_target_star_id",
       "id",
       "name",
@@ -348,7 +348,6 @@ export interface ShipsRow {
   'id': number;
   'is_blockading': number;
   'is_retreating': number;
-  'is_stand_down': number;
   'location_id': number;
   'location_type': string;
   'max_hp': number;
@@ -395,6 +394,7 @@ export interface SpeciesRow {
 
 
 export interface StarsRow {
+  'defend_only_owners': string;
   'deployment_target_star_id': number | null;
   'id': number;
   'name': string | null;

@@ -65,7 +65,14 @@ describe('POST /api/repeat_queue_item', () => {
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     const [star] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     await PlanetsRepo.insertMany([
       {
@@ -94,7 +101,14 @@ describe('POST /api/repeat_queue_item', () => {
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     const [star] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     await PlanetsRepo.insertMany([
       {
@@ -124,7 +138,14 @@ describe('POST /api/repeat_queue_item', () => {
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
     const [star] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     const [planet] = await PlanetsRepo.insertMany([
       {

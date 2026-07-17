@@ -155,10 +155,11 @@
       )
   );
 
-  const isStandDownThisStar = $derived(
-    shipsAtStar.some(
-      (s) => s.owner_id === currentPlayer && s.location_type === 'star' && s.is_stand_down
-    )
+  const isDefendOnlyThisStar = $derived(
+    (() => {
+      const doOwners = stars.find((s) => s.id === starId)?.defend_only_owners ?? '';
+      return doOwners.split(',').filter(Boolean).map(Number).includes(currentPlayer);
+    })()
   );
 
   const isBlockadedByOpponent = $derived(
@@ -233,14 +234,14 @@
     }
   }
 
-  async function handleToggleStandDown() {
+  async function handleToggleDefendOnly() {
     loading = true;
     error = '';
     try {
-      await api.toggleStandDown({
+      await api.toggleDefendOnly({
         currentPlayer,
         star_id: starId,
-        active: !isStandDownThisStar,
+        active: !isDefendOnlyThisStar,
       });
       await gameStore.load(currentPlayer);
     } catch (e) {
@@ -795,21 +796,21 @@
 {#if isOwnStar || shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection || shipsOrbitingPlanets.length > 0}
   <div class="ship-panel">
     <h3 class="section-title">Ship Designs</h3>
-    {#if isOwnStar}
+    {#if ships.length > 0}
       <div class="blockade-controls">
         <button
           class="blockade-btn"
-          class:active={isStandDownThisStar}
-          onclick={handleToggleStandDown}
+          class:active={isDefendOnlyThisStar}
+          onclick={handleToggleDefendOnly}
           disabled={loading}
-          title={isStandDownThisStar
-            ? 'Deactivate stand down — armed ships will engage in combat'
-            : 'Activate stand down — armed ships will defend but not initiate combat'}
+          title={isDefendOnlyThisStar
+            ? 'Deactivate defend only — ships will engage in combat'
+            : 'Activate defend only — ships will defend but not initiate combat'}
         >
-          {isStandDownThisStar ? '⊘ End Stand Down' : '⊗ Stand Down'}
+          {isDefendOnlyThisStar ? '⊘ End Defend Only' : '⊗ Defend Only'}
         </button>
-        {#if isStandDownThisStar}
-          <span class="blockade-active-label">Stand down active</span>
+        {#if isDefendOnlyThisStar}
+          <span class="blockade-active-label">Defend only active</span>
         {/if}
       </div>
     {/if}

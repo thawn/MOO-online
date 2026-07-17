@@ -111,6 +111,7 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
         y: 0.5,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
     ],
     planets: { '1': p },
@@ -384,6 +385,7 @@ describe('research fuel range fallback', () => {
           y: 0.1,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -393,6 +395,7 @@ describe('research fuel range fallback', () => {
           y: 0.9,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       exploredPlanets: {
@@ -508,6 +511,7 @@ describe('research fuel range fallback', () => {
           y: 0.1,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -517,6 +521,7 @@ describe('research fuel range fallback', () => {
           y: 0.15,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       exploredPlanets: {
@@ -813,6 +818,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
           y: 0.5,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -822,6 +828,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
           y: 0.6,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       shipDesigns: [
@@ -914,6 +921,7 @@ describe('expansion phase — zero defense before opponent detection', () => {
           y: 0.5,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       research: {
@@ -975,6 +983,7 @@ describe('offensive AI strategy', () => {
           y: 0.1,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -984,6 +993,7 @@ describe('offensive AI strategy', () => {
           y: 0.2,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 3,
@@ -993,6 +1003,7 @@ describe('offensive AI strategy', () => {
           y: 0.3,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       detectedEnemyShips: [
@@ -1063,6 +1074,7 @@ describe('offensive AI strategy', () => {
           y: 0.1,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -1072,6 +1084,7 @@ describe('offensive AI strategy', () => {
           y: 0.2,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 3,
@@ -1081,6 +1094,7 @@ describe('offensive AI strategy', () => {
           y: 0.3,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       detectedEnemyShips: [
@@ -1205,6 +1219,7 @@ describe('offensive AI strategy', () => {
           y: 0.1,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -1214,6 +1229,7 @@ describe('offensive AI strategy', () => {
           y: 0.2,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 3,
@@ -1223,6 +1239,7 @@ describe('offensive AI strategy', () => {
           y: 0.3,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 4,
@@ -1232,6 +1249,7 @@ describe('offensive AI strategy', () => {
           y: 0.35,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
@@ -1302,6 +1320,7 @@ describe('offensive AI strategy', () => {
           y: 0.1,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -1311,6 +1330,7 @@ describe('offensive AI strategy', () => {
           y: 0.2,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 3,
@@ -1320,6 +1340,7 @@ describe('offensive AI strategy', () => {
           y: 0.3,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 5,
@@ -1329,6 +1350,7 @@ describe('offensive AI strategy', () => {
           y: 0.35,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
@@ -1462,6 +1484,7 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
           y: 0.1,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -1471,6 +1494,7 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
           y: 0.2,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 3,
@@ -1480,6 +1504,7 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
           y: 0.3,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       detectedEnemyShips: [

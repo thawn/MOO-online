@@ -52,7 +52,7 @@
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
     /** Slider key to highlight (flash) to draw attention to wasted resources. */
     highlightSlider?: SliderKey | null;
-    /** True when the player has issued a stand-down order at this star system. */
+    /** True when the player has issued a defend-only order at this star system. */
     isStandDown?: boolean;
   } = $props();
 
@@ -331,7 +331,7 @@
       <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
     {#if planet.defense > 0 && isStandDown}
-      <div class="pd-standdown-warning">⚠ Stand down active — PD will not initiate combat</div>
+      <div class="pd-standdown-warning">⚠ Defend only active — PD will not initiate combat</div>
     {/if}
     <div class="stat">
       <span class="label">Troops</span>

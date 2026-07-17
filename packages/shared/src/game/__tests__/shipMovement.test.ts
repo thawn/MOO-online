@@ -25,6 +25,7 @@ function makeStar(id: number, x: number, y: number): Star {
     y,
     system_focus: null,
     deployment_target_star_id: null,
+    defend_only_owners: '',
   };
 }
 

@@ -132,6 +132,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         y: 0.5,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
       {
         id: 2,
@@ -141,6 +142,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         y: 0.55,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
     ],
     planets: { '1': makePlanet() },
@@ -597,6 +599,7 @@ describe('getMovementActions — non-FTL priority', () => {
           y: 0.5,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -606,6 +609,7 @@ describe('getMovementActions — non-FTL priority', () => {
           y: 0.55,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       exploredPlanets: {
@@ -678,6 +682,7 @@ describe('getMovementActions — non-FTL priority', () => {
           y: 0.5,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -687,6 +692,7 @@ describe('getMovementActions — non-FTL priority', () => {
           y: 0.7,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       exploredPlanets: {

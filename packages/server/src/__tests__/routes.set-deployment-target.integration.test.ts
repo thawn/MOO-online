@@ -36,7 +36,14 @@ describe('set_deployment_target', () => {
 
     // Add a second star
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Alpha', x: 0.54, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Alpha',
+        x: 0.54,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     // Set deployment target from star to star2
@@ -166,7 +173,14 @@ describe('set_deployment_target', () => {
     const { star1 } = await seedMinimalGame();
     // star1 at (0.1, 0.1) — insert a close star at (0.14, 0.14), distance ~0.057, within 0.1 range
     const [closeStar] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Close', x: 0.14, y: 0.14, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Close',
+        x: 0.14,
+        y: 0.14,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     const res = await app.inject({

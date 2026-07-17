@@ -67,7 +67,7 @@ export interface Ship extends Omit<
 > {
   location_type: LocationType;
   is_retreating: boolean;
-  /** True when the ship should not initiate combat (defensive only). */
+  /** True when the ship should not initiate combat (defensive only). Derived at runtime from the star-level defend_only_owners setting. */
   is_stand_down: boolean;
   /** True when the ship's owner has ordered it to blockade this star system. */
   is_blockading: boolean;

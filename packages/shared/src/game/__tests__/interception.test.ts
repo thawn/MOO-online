@@ -16,6 +16,7 @@ const STARS: Star[] = [
     type: 'G',
     system_focus: null,
     deployment_target_star_id: null,
+    defend_only_owners: '',
   },
   {
     id: 2,
@@ -25,6 +26,7 @@ const STARS: Star[] = [
     type: 'G',
     system_focus: null,
     deployment_target_star_id: null,
+    defend_only_owners: '',
   },
   {
     id: 3,
@@ -34,6 +36,7 @@ const STARS: Star[] = [
     type: 'M',
     system_focus: null,
     deployment_target_star_id: null,
+    defend_only_owners: '',
   },
 ];
 const STARS_BY_ID = new Map(STARS.map((s) => [s.id, s]));

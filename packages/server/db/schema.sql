@@ -209,7 +209,8 @@ CREATE TABLE IF NOT EXISTS stars (
   x DOUBLE NOT NULL,
   y DOUBLE NOT NULL,
   system_focus TEXT DEFAULT NULL,
-  deployment_target_star_id INT DEFAULT NULL
+  deployment_target_star_id INT DEFAULT NULL,
+  defend_only_owners TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS star_names (
@@ -292,7 +293,6 @@ CREATE TABLE IF NOT EXISTS ships (
   hp INT NOT NULL,
   max_hp INT NOT NULL,
   is_retreating INT NOT NULL DEFAULT 0,
-  is_stand_down INT NOT NULL DEFAULT 0,
   dispatched_this_turn INT NOT NULL DEFAULT 0,
   fleet_id INT NULL DEFAULT NULL,
   is_blockading INT NOT NULL DEFAULT 0

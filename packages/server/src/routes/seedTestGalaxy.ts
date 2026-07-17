@@ -132,17 +132,88 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
       x: number;
       y: number;
       deployment_target_star_id: number | null;
+      defend_only_owners: string;
     }> = [
-      { type: 'yellow', name: 'Alpha', x: 0.1, y: 0.1, deployment_target_star_id: null }, // 1 → P1 homeworld
-      { type: 'yellow', name: 'Beta', x: 0.13, y: 0.13, deployment_target_star_id: null }, // 2 → within range of star 1 (d=0.042)
-      { type: 'white', name: 'Gamma', x: 0.15, y: 0.08, deployment_target_star_id: null }, // 3 → within range of star 1 (d=0.054)
-      { type: 'yellow', name: 'Delta', x: 0.13, y: 0.18, deployment_target_star_id: null }, // 4 → P2 homeworld, within range of star 1 (d=0.082)
-      { type: 'orange', name: 'Epsilon', x: 0.5, y: 0.5, deployment_target_star_id: null }, // 5 → far star
-      { type: 'red', name: 'Zeta', x: 0.6, y: 0.4, deployment_target_star_id: null }, // 6 → far star
-      { type: 'blue', name: 'Eta', x: 0.7, y: 0.6, deployment_target_star_id: null }, // 7 → far star
-      { type: 'white', name: 'Theta', x: 0.8, y: 0.5, deployment_target_star_id: null }, // 8 → far star
-      { type: 'red', name: 'Iota', x: 0.9, y: 0.8, deployment_target_star_id: null }, // 9 → far star
-      { type: 'yellow', name: 'Kappa', x: 0.9, y: 0.9, deployment_target_star_id: null }, // 10 → far star, NO PLANETS
+      {
+        type: 'yellow',
+        name: 'Alpha',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 1 → P1 homeworld
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.13,
+        y: 0.13,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 2 → within range of star 1 (d=0.042)
+      {
+        type: 'white',
+        name: 'Gamma',
+        x: 0.15,
+        y: 0.08,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 3 → within range of star 1 (d=0.054)
+      {
+        type: 'yellow',
+        name: 'Delta',
+        x: 0.13,
+        y: 0.18,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 4 → P2 homeworld, within range of star 1 (d=0.082)
+      {
+        type: 'orange',
+        name: 'Epsilon',
+        x: 0.5,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 5 → far star
+      {
+        type: 'red',
+        name: 'Zeta',
+        x: 0.6,
+        y: 0.4,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 6 → far star
+      {
+        type: 'blue',
+        name: 'Eta',
+        x: 0.7,
+        y: 0.6,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 7 → far star
+      {
+        type: 'white',
+        name: 'Theta',
+        x: 0.8,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 8 → far star
+      {
+        type: 'red',
+        name: 'Iota',
+        x: 0.9,
+        y: 0.8,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 9 → far star
+      {
+        type: 'yellow',
+        name: 'Kappa',
+        x: 0.9,
+        y: 0.9,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      }, // 10 → far star, NO PLANETS
     ];
     const _stars = await StarsRepo.insertMany(starDefs);
 

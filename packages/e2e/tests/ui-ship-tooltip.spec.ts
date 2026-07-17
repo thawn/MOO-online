@@ -98,6 +98,6 @@ test.describe('Ship hover tooltips', () => {
     const tooltip = page.locator('.ship-tooltip');
     await expect(tooltip).toBeVisible({ timeout: 2_000 });
     const text = await tooltip.textContent();
-    expect(text!.trim()).toBe(scout!.name);
+    expect(text!.trim()).toContain(scout!.name);
   });
 });

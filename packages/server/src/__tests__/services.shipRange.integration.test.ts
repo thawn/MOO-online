@@ -62,7 +62,14 @@ describe('shipRange — regression: reachable star computation', () => {
     it('returns empty set when player owns no planets', async () => {
       await PlayersRepo.createPlayers(1);
       await StarsRepo.insertMany([
-        { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
+        {
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ]);
 
       const result = await computePlayerReachableStars(1);
@@ -123,7 +130,14 @@ describe('shipRange — regression: reachable star computation', () => {
     it('returns ok for a star within range', async () => {
       const { star1: _star1 } = await seedMinimalGame();
       const [closeStar] = await StarsRepo.insertMany([
-        { type: 'yellow', name: 'Close', x: 0.14, y: 0.14, deployment_target_star_id: null },
+        {
+          type: 'yellow',
+          name: 'Close',
+          x: 0.14,
+          y: 0.14,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ]);
 
       const result = await validateStarInPlayerRange(1, closeStar.id);
@@ -165,7 +179,14 @@ describe('shipRange — regression: reachable star computation', () => {
       const { star2: farStar } = await seedMinimalGame();
 
       const [nearStar] = await StarsRepo.insertMany([
-        { type: 'yellow', name: 'Close', x: 0.14, y: 0.14, deployment_target_star_id: null },
+        {
+          type: 'yellow',
+          name: 'Close',
+          x: 0.14,
+          y: 0.14,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ]);
 
       await PlanetsRepo.insertMany([

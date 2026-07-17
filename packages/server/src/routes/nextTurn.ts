@@ -109,6 +109,7 @@ async function createCompletedShip(
     hp,
     max_hp: hp,
     is_retreating: false,
+    dispatched_this_turn: 0,
     is_blockading: false,
     fleet_id: null,
   });
@@ -826,6 +827,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
                   componentConfigs
                 ),
                 is_retreating: false,
+                dispatched_this_turn: 1,
                 is_blockading: false,
                 fleet_id: null,
               });
@@ -866,6 +868,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
                 componentConfigs
               ),
               is_retreating: false,
+              dispatched_this_turn: 1,
               is_blockading: false,
               fleet_id: null,
             });
@@ -948,7 +951,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
 
     // Clear is_blockading for any ship that ended up in transit (safety cleanup)
     await ShipsRepo.clearBlockadingForTransit();
-    await ShipsRepo.clearStandDownForTransit();
+    await StarsRepo.clearAllDefendOnly();
 
     // ── 4. Space combat ──────────────────────────────────────────────────────
     const shipsAfterMovement = await ShipsRepo.getAll();

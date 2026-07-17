@@ -144,20 +144,29 @@ export async function buildGameStateResponse(
     };
   }
 
+  const starsById = new Map(stars.map((s) => [s.id, s]));
+
   // Denormalize ship designs onto ships (all designs so opponent ships get their design too)
   // Also resolve star_id for planet-located ships so the client can render them
   // without needing full planet visibility.
   const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
-  const shipsWithDesign = allShips.map((ship) => ({
-    ...ship,
-    design: designsById.get(ship.design_id),
-    star_id:
+  const shipsWithDesign = allShips.map((ship) => {
+    const shipStarId =
       ship.location_type === 'planet'
         ? (planetsById.get(ship.location_id)?.star_id ?? null)
         : ship.location_type === 'star'
           ? ship.location_id
-          : null,
-  }));
+          : null;
+    const starDefendOnly =
+      shipStarId && starsById.has(shipStarId) ? starsById.get(shipStarId)!.defend_only_owners : '';
+    const defendOnlySet = new Set(starDefendOnly.split(',').filter(Boolean).map(Number));
+    return {
+      ...ship,
+      design: designsById.get(ship.design_id),
+      star_id: shipStarId,
+      is_stand_down: defendOnlySet.has(currentPlayerId),
+    };
+  });
 
   // Compute visibility
   const visibility = computeVisibleShips(

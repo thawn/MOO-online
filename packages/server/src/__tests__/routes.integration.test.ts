@@ -507,10 +507,24 @@ describe('POST /api/new_galaxy', () => {
       await resetDb(currentPool);
       const players = await PlayersRepo.createPlayers(2);
       const [s1] = await StarsRepo.insertMany([
-        { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
+        {
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ]);
       const [s2] = await StarsRepo.insertMany([
-        { type: 'yellow', name: 'Alpha Centauri', x: 0.3, y: 0.7, deployment_target_star_id: null },
+        {
+          type: 'yellow',
+          name: 'Alpha Centauri',
+          x: 0.3,
+          y: 0.7,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ]);
       await PlanetsRepo.insertMany([
         {

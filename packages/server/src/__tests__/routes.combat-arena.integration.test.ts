@@ -189,7 +189,14 @@ describe('POST /api/new_galaxy with mode=combat_arena', () => {
     vi.mocked(mockGenerateGalaxy).mockImplementation(async () => {
       await PlayersRepo.createPlayers(2);
       const [star] = await StarsRepo.insertMany([
-        { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
+        {
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ]);
       await PlanetsRepo.insertMany([
         {

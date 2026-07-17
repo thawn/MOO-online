@@ -78,15 +78,14 @@ export async function resolveSpaceCombat(
     const ownerIds = new Set([...shipOwnerIds, ...planetDefenses.map((pd) => pd.ownerId)]);
     if (ownerIds.size <= 1) continue;
 
+    const defendOnlyOwners = new Set(
+      (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
+    );
     const enrichedForCombat = locationShips.map((s) => ({
       ...s,
       design: allDesignsById.get(s.design_id),
-    }));
-
-    // Determine which owners have stand-down active at this star
-    const standDownOwners = new Set<number>(
-      locationShips.filter((s) => s.is_stand_down).map((s) => s.owner_id)
-    );
+      is_stand_down: defendOnlyOwners.has(s.owner_id),
+    })) as (Ship & { design: ShipDesign | undefined })[];
 
     let survivorList: typeof enrichedForCombat;
     let battles: BattleResult[];
@@ -104,7 +103,7 @@ export async function resolveSpaceCombat(
         xenoFriendliness,
         undefined,
         playerTechIds,
-        standDownOwners
+        defendOnlyOwners
       );
       survivorList = result.survivors as typeof enrichedForCombat;
       battles = result.battles;

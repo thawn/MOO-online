@@ -1422,6 +1422,7 @@ describe('applyTurnToPlanet — system_focus auto-switch', () => {
     y: 0.5,
     system_focus,
     deployment_target_star_id: null,
+    defend_only_owners: '',
   });
 
   it('uses system_focus instead of empire_focus when system_focus is set', () => {

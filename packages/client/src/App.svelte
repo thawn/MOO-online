@@ -1715,6 +1715,7 @@
       ownShips={$ownShips}
       detectedShips={$detectedShips}
       opponents={$opponents}
+      stars={$stars}
       onClose={() => (planetsOpen = false)}
       onSelectPlanet={(p: PlanetWithStats) => {
         handleSelectStar(p.star_id);

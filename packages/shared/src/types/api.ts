@@ -356,20 +356,20 @@ export interface ToggleBlockadeResponse {
   ships_updated: number;
 }
 
-// ---- Stand Down types ----
+// ---- Defend Only types ----
 
-export interface ToggleStandDownRequest {
+export interface ToggleDefendOnlyRequest {
   currentPlayer: number;
-  /** The star system to set stand down or clear. */
+  /** The star system to set defend only or clear. */
   star_id: number;
-  /** True to activate stand down, false to deactivate. */
+  /** True to activate defend only, false to deactivate. */
   active: boolean;
 }
 
-export interface ToggleStandDownResponse {
+export interface ToggleDefendOnlyResponse {
   message: string;
-  /** Number of ships whose is_stand_down flag was updated. */
-  ships_updated: number;
+  /** Number of rows updated in the star record. */
+  star_updated: number;
 }
 
 // ---- Land troops (invasion) types ----

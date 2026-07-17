@@ -45,7 +45,14 @@ describe('POST /api/land_troops', () => {
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
     const [star] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     starId = star.id;
     await PlanetsRepo.insertMany([
@@ -263,7 +270,14 @@ describe('POST /api/land_troops', () => {
   it('skips ships in transit', async () => {
     const troopDesign = await ShipDesignsRepo.create('Troop Transport', 'tiny', ['troop_pod'], 1);
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Beta', x: 0.5, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.5,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     const transitShip = await ShipsRepo.insert({

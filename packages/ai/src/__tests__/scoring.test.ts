@@ -96,6 +96,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
         y: 0.1,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
       {
         id: 2,
@@ -105,6 +106,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
         y: 0.1,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
       {
         id: 3,
@@ -114,6 +116,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
         y: 0.9,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
     ],
     planets: {
@@ -202,6 +205,7 @@ describe('getAdjacentStars', () => {
       y: 0.1,
       system_focus: null,
       deployment_target_star_id: null,
+      defend_only_owners: '',
     };
     const all = [
       star,
@@ -213,6 +217,7 @@ describe('getAdjacentStars', () => {
         y: 0.1,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
       {
         id: 3,
@@ -222,6 +227,7 @@ describe('getAdjacentStars', () => {
         y: 0.9,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
     ];
     const adjacent = getAdjacentStars(star, all, 0.1);
@@ -237,6 +243,7 @@ describe('getAdjacentStars', () => {
       y: 0,
       system_focus: null,
       deployment_target_star_id: null,
+      defend_only_owners: '',
     };
     const all = [
       star,
@@ -248,6 +255,7 @@ describe('getAdjacentStars', () => {
         y: 0,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
     ];
     const adjacent = getAdjacentStars(star, all, 1);
@@ -263,6 +271,7 @@ describe('getAdjacentStars', () => {
       y: 0,
       system_focus: null,
       deployment_target_star_id: null,
+      defend_only_owners: '',
     };
     const all = [
       star,
@@ -274,6 +283,7 @@ describe('getAdjacentStars', () => {
         y: 1,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
     ];
     expect(getAdjacentStars(star, all, 0.001)).toEqual([]);

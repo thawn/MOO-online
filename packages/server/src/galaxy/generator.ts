@@ -144,6 +144,7 @@ export async function generateGalaxy(
         name,
         type,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       });
       blackOut(x, y);
       starCount++;

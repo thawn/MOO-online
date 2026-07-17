@@ -7,7 +7,7 @@ function parseShip(row: RowDataPacket): Ship {
   return {
     ...r,
     is_retreating: Boolean(r.is_retreating),
-    is_stand_down: Boolean((r as any).is_stand_down ?? 0),
+    is_stand_down: false,
     is_blockading: Boolean((r as any).is_blockading ?? 0),
     dispatched_this_turn: Number((r as any).dispatched_this_turn ?? 0),
     location_type: r.location_type as Ship['location_type'],
@@ -19,7 +19,7 @@ function parseShip(row: RowDataPacket): Ship {
 const SELECT_COLS = `id, name, owner_id, design_id,
                 location_type, location_id, dest_star_id, transit_progress,
                 origin_x, origin_y,
-                hp, max_hp, is_retreating, is_stand_down, dispatched_this_turn, fleet_id, is_blockading`;
+                hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading`;
 
 export const ShipsRepo = {
   async getAll(): Promise<Ship[]> {
@@ -52,18 +52,17 @@ export const ShipsRepo = {
   },
 
   async insert(
-    ship: Omit<Ship, 'id' | 'dispatched_this_turn' | 'is_blockading' | 'is_stand_down'> & {
+    ship: Omit<Ship, 'id' | 'is_stand_down' | 'is_blockading' | 'dispatched_this_turn'> & {
       dispatched_this_turn?: number;
       is_blockading?: boolean;
-      is_stand_down?: boolean;
     }
   ): Promise<Ship> {
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO ships (name, owner_id, design_id,
                           location_type, location_id, dest_star_id, transit_progress,
                           origin_x, origin_y,
-                          hp, max_hp, is_retreating, is_stand_down, dispatched_this_turn, fleet_id, is_blockading)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ship.name,
         ship.owner_id,
@@ -77,7 +76,6 @@ export const ShipsRepo = {
         ship.hp,
         ship.max_hp,
         ship.is_retreating ? 1 : 0,
-        ship.is_stand_down ? 1 : 0,
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,
         ship.is_blockading ? 1 : 0,
@@ -93,7 +91,7 @@ export const ShipsRepo = {
       `UPDATE ships SET
         owner_id = ?, name = ?, design_id = ?, location_type = ?, location_id = ?, dest_star_id = ?,
         transit_progress = ?, origin_x = ?, origin_y = ?,
-        hp = ?, max_hp = ?, is_retreating = ?, is_stand_down = ?, dispatched_this_turn = ?, fleet_id = ?,
+        hp = ?, max_hp = ?, is_retreating = ?, dispatched_this_turn = ?, fleet_id = ?,
         is_blockading = ?
        WHERE id = ?`,
       [
@@ -109,7 +107,6 @@ export const ShipsRepo = {
         ship.hp,
         ship.max_hp,
         ship.is_retreating ? 1 : 0,
-        ship.is_stand_down ? 1 : 0,
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,
         ship.is_blockading ? 1 : 0,
@@ -178,7 +175,7 @@ export const ShipsRepo = {
       `UPDATE ships
          SET location_type = 'star', dest_star_id = NULL,
              transit_progress = 0, dispatched_this_turn = 0
-       WHERE id = ? AND owner_id = ? AND dispatched_this_turn = 1`,
+        WHERE id = ? AND owner_id = ? AND dispatched_this_turn = 1`,
       [shipId, ownerId]
     );
     return result.affectedRows > 0;
@@ -230,24 +227,5 @@ export const ShipsRepo = {
   /** Clear is_blockading for all ships currently in transit (safety cleanup each turn). */
   async clearBlockadingForTransit(): Promise<void> {
     await pool.execute(`UPDATE ships SET is_blockading = 0 WHERE location_type = 'transit'`);
-  },
-
-  /**
-   * Set is_stand_down for all armed ships owned by ownerId at the given star.
-   * Only ships at the star (location_type='star', location_id=starId) are affected.
-   * Returns the number of rows updated.
-   */
-  async setStandDownAtStar(starId: number, ownerId: number, active: boolean): Promise<number> {
-    const [result] = await pool.execute<ResultSetHeader>(
-      `UPDATE ships SET is_stand_down = ?
-       WHERE owner_id = ? AND location_type = 'star' AND location_id = ?`,
-      [active ? 1 : 0, ownerId, starId]
-    );
-    return result.affectedRows;
-  },
-
-  /** Clear is_stand_down for all ships currently in transit (safety cleanup each turn). */
-  async clearStandDownForTransit(): Promise<void> {
-    await pool.execute(`UPDATE ships SET is_stand_down = 0 WHERE location_type = 'transit'`);
   },
 };

@@ -1,6 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { PlanetWithStats, Player, PlanetSpecialBonus, DiplomaticState } from '@mooo/shared';
+  import type {
+    PlanetWithStats,
+    Player,
+    PlanetSpecialBonus,
+    DiplomaticState,
+    Star,
+  } from '@mooo/shared';
   import {
     ENVIRONMENTS,
     SLIDER_KEYS,
@@ -36,6 +42,7 @@
     shipComponents,
     ownShips,
     detectedShips,
+    stars = [] as Star[],
     opponents,
     diplomaticStates = [],
     onClose = (() => {}) as () => void,
@@ -54,6 +61,7 @@
     shipComponents: import('@mooo/shared').ShipComponent[];
     ownShips: import('@mooo/shared').Ship[];
     detectedShips: import('@mooo/shared').Ship[];
+    stars: Star[];
     opponents: import('@mooo/shared').PlayerPublic[];
     diplomaticStates: DiplomaticState[];
     onClose: () => void;
@@ -183,14 +191,13 @@
   let landPodCounts = $state<Record<number, number>>({});
 
   const isStandDownForSelectedStar = $derived(
-    selectedPlanetData !== null &&
-      ownShips.some(
-        (s) =>
-          s.owner_id === currentPlayerId &&
-          s.location_type === 'star' &&
-          s.location_id === selectedPlanetData.star_id &&
-          s.is_stand_down
-      )
+    (() => {
+      if (!selectedPlanetData) return false;
+      const starsByIdMap = new Map(stars.map((s) => [s.id, s]));
+      const star = starsByIdMap.get(selectedPlanetData.star_id);
+      const doOwners = star?.defend_only_owners ?? '';
+      return doOwners.split(',').filter(Boolean).map(Number).includes(currentPlayerId);
+    })()
   );
 
   $effect(() => {

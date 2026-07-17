@@ -44,8 +44,8 @@ import type {
   AssignToFleetResponse,
   ToggleBlockadeRequest,
   ToggleBlockadeResponse,
-  ToggleStandDownRequest,
-  ToggleStandDownResponse,
+  ToggleDefendOnlyRequest,
+  ToggleDefendOnlyResponse,
   BuildTradeGoodsRequest,
   BuildTradeGoodsResponse,
   AllocateCreditsRequest,
@@ -208,8 +208,8 @@ export const api = {
     return post('/toggle_blockade', data);
   },
 
-  toggleStandDown(data: ToggleStandDownRequest): Promise<ToggleStandDownResponse> {
-    return post('/toggle_stand_down', data);
+  toggleDefendOnly(data: ToggleDefendOnlyRequest): Promise<ToggleDefendOnlyResponse> {
+    return post('/toggle_defend_only', data);
   },
 
   mergeFleets(data: MergeFleetsRequest): Promise<MergeFleetsResponse> {

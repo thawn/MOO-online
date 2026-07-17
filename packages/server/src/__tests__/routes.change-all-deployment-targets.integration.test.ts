@@ -39,13 +39,34 @@ describe('change_all_deployment_targets', () => {
     const { star: star1 } = await seedSinglePlayer();
 
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Beta', x: 0.51, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.51,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     const [star3] = await StarsRepo.insertMany([
-      { type: 'white', name: 'Gamma', x: 0.52, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'white',
+        name: 'Gamma',
+        x: 0.52,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     const [star4] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Delta', x: 0.53, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Delta',
+        x: 0.53,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     // Add planets at star2 and star3 owned by P1
@@ -120,13 +141,34 @@ describe('change_all_deployment_targets', () => {
     ]);
     // We need star2 (P2 owned) and star3 (target), star5 (new target — close to star1)
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Beta', x: 0.51, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.51,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     const [star3] = await StarsRepo.insertMany([
-      { type: 'white', name: 'Gamma', x: 0.52, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'white',
+        name: 'Gamma',
+        x: 0.52,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     const [star5] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Delta', x: 0.53, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Delta',
+        x: 0.53,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     // star1 (P1 owned) deploys to star3
@@ -175,7 +217,14 @@ describe('change_all_deployment_targets', () => {
     const { star: star1 } = await seedSinglePlayer();
 
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Beta', x: 0.3, y: 0.3, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.3,
+        y: 0.3,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     await StarsRepo.updateColumn(star1.id, 'deployment_target_star_id', star2.id);
@@ -199,7 +248,14 @@ describe('change_all_deployment_targets', () => {
     const { star: star1 } = await seedSinglePlayer();
 
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Beta', x: 0.3, y: 0.3, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.3,
+        y: 0.3,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     await StarsRepo.updateColumn(star1.id, 'deployment_target_star_id', star2.id);
@@ -221,10 +277,24 @@ describe('change_all_deployment_targets', () => {
     const { star: _star1 } = await seedSinglePlayer();
 
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Beta', x: 0.51, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.51,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     const [star3] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Delta', x: 0.52, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Delta',
+        x: 0.52,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     const res = await app.inject({
@@ -247,7 +317,14 @@ describe('change_all_deployment_targets', () => {
     // star1 at (0.1, 0.1) owned by P1, star2 at (0.9, 0.9) — far beyond 0.1 range
 
     const [star3] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Close', x: 0.14, y: 0.14, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Close',
+        x: 0.14,
+        y: 0.14,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     await PlanetsRepo.insertMany([

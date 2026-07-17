@@ -170,13 +170,10 @@
 
   const isStandDownAtStar = $derived(
     sidebarStar !== null &&
-      ownShips.some(
-        (s) =>
-          s.owner_id === currentPlayerId &&
-          s.location_type === 'star' &&
-          s.location_id === sidebarStar &&
-          s.is_stand_down
-      )
+      (() => {
+        const doOwners = sidebarStarData?.defend_only_owners ?? '';
+        return doOwners.split(',').filter(Boolean).map(Number).includes(currentPlayerId);
+      })()
   );
 </script>
 

@@ -131,6 +131,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         y: 0.5,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
       {
         id: 2,
@@ -140,6 +141,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         y: 0.55,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
       {
         id: 3,
@@ -149,6 +151,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         y: 0.9,
         system_focus: null,
         deployment_target_star_id: null,
+        defend_only_owners: '',
       },
     ],
     planets: { '1': makePlanet() },
@@ -217,6 +220,7 @@ describe('getMovementActions — warship escort & engage', () => {
           y: 0.5,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
         {
           id: 2,
@@ -226,6 +230,7 @@ describe('getMovementActions — warship escort & engage', () => {
           y: 0.55,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       ships: [
@@ -428,6 +433,7 @@ describe('getMovementActions — scouts', () => {
           y: 0.5,
           system_focus: null,
           deployment_target_star_id: null,
+          defend_only_owners: '',
         },
       ],
       planets: { '1': makePlanet({ id: 1, star_id: 1, owner_id: 1 }) },

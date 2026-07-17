@@ -56,7 +56,7 @@ import { cancelDispatchedShipRoute } from '../routes/cancelDispatchedShip.js';
 import { cancelOrbitRoute } from '../routes/cancelOrbit.js';
 import { landColonistsRoute } from '../routes/landColonists.js';
 import { toggleBlockadeRoute } from '../routes/toggleBlockade.js';
-import { toggleStandDownRoute } from '../routes/toggleStandDown.js';
+import { toggleDefendOnlyRoute } from '../routes/toggleStandDown.js';
 import { combineShipsRoute } from '../routes/combineShips.js';
 import { assignToFleetRoute } from '../routes/assignToFleet.js';
 import { disbandFleetRoute } from '../routes/disbandFleet.js';
@@ -107,7 +107,7 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(cancelOrbitRoute);
   await app.register(landColonistsRoute);
   await app.register(toggleBlockadeRoute);
-  await app.register(toggleStandDownRoute);
+  await app.register(toggleDefendOnlyRoute);
   await app.register(combineShipsRoute);
   await app.register(assignToFleetRoute);
   await app.register(disbandFleetRoute);
@@ -156,10 +156,24 @@ export async function seedMinimalGame() {
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
   const [star1] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   const [star2] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Alpha Centauri',
+      x: 0.9,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   await PlanetsRepo.insertMany([
     {
@@ -194,7 +208,14 @@ export async function seedMinimalGame() {
 export async function seedSinglePlayer() {
   await PlayersRepo.createPlayers(1);
   const [star] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.5,
+      y: 0.5,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   await PlanetsRepo.insertMany([
     {
@@ -219,10 +240,24 @@ export async function seedCloseStars() {
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
   const [star1] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   const [star2] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Alpha', x: 0.15, y: 0.1, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Alpha',
+      x: 0.15,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   await PlanetsRepo.insertMany([
     {
@@ -259,7 +294,14 @@ export async function seedFleetGame() {
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
   const [star1] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   await PlanetsRepo.insertMany([
     {
@@ -282,7 +324,14 @@ export async function seedFleetGame() {
 export async function seedCombatArenaDb(numPlayers: number) {
   await PlayersRepo.createPlayers(numPlayers);
   const [star] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Combat Arena',
+      x: 0.5,
+      y: 0.5,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   const totalPlanets = numPlayers + 2;
   const planetsToInsert: Array<{
@@ -339,9 +388,30 @@ export async function seedCombatScenario() {
   await ShipDesignsRepo.copyDefaultsForPlayer(3);
 
   const [star1, star2, star3] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9, deployment_target_star_id: null },
-    { type: 'yellow', name: 'Vega', x: 0.5, y: 0.9, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+    {
+      type: 'yellow',
+      name: 'Alpha Centauri',
+      x: 0.9,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+    {
+      type: 'yellow',
+      name: 'Vega',
+      x: 0.5,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
 
   await PlanetsRepo.insertMany([
@@ -431,9 +501,30 @@ export async function seedAiVsAiBattle() {
   // star1: P1's homeworld (P1's detection range covers star2)
   // star2: P2 and P3 ships meet here — within 0.05 detection range of star1
   const [star1, star2, star3] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.13, y: 0.1, deployment_target_star_id: null }, // d=0.03 from star1, within detection
-    { type: 'yellow', name: 'Vega', x: 0.9, y: 0.9, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+    {
+      type: 'yellow',
+      name: 'Alpha Centauri',
+      x: 0.13,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    }, // d=0.03 from star1, within detection
+    {
+      type: 'yellow',
+      name: 'Vega',
+      x: 0.9,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
 
   await PlanetsRepo.insertMany([

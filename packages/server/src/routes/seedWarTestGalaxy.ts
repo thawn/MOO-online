@@ -68,8 +68,22 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
 
     // ── Stars — two stars close together so P1 can reach P2's star ─────
     const [star1, star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
-      { type: 'yellow', name: 'Andara', x: 0.15, y: 0.12, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        type: 'yellow',
+        name: 'Andara',
+        x: 0.15,
+        y: 0.12,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     // ── Planets ────────────────────────────────────────────────────────

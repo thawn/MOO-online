@@ -64,12 +64,48 @@ export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
       x: number;
       y: number;
       deployment_target_star_id: number | null;
+      defend_only_owners: string;
     }> = [
-      { type: 'yellow', name: 'Alpha', x: 0.1, y: 0.1, deployment_target_star_id: null },
-      { type: 'yellow', name: 'Beta', x: 0.3, y: 0.3, deployment_target_star_id: null },
-      { type: 'white', name: 'Gamma', x: 0.15, y: 0.08, deployment_target_star_id: null },
-      { type: 'yellow', name: 'Delta', x: 0.13, y: 0.18, deployment_target_star_id: null },
-      { type: 'orange', name: 'Epsilon', x: 0.5, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Alpha',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.3,
+        y: 0.3,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        type: 'white',
+        name: 'Gamma',
+        x: 0.15,
+        y: 0.08,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        type: 'yellow',
+        name: 'Delta',
+        x: 0.13,
+        y: 0.18,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        type: 'orange',
+        name: 'Epsilon',
+        x: 0.5,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ];
     const _stars = await StarsRepo.insertMany(starDefs);
 

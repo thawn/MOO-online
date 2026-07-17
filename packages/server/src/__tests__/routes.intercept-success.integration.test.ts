@@ -42,8 +42,22 @@ describe('POST /api/intercept — success paths', () => {
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
 
     const [star1, star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
-      { type: 'yellow', name: 'Alpha', x: 0.13, y: 0.13, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        type: 'yellow',
+        name: 'Alpha',
+        x: 0.13,
+        y: 0.13,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     star1Id = star1.id;
     star2Id = star2.id;
@@ -170,7 +184,14 @@ describe('POST /api/intercept — success paths', () => {
 
   it('returns 400 when target is out of interception range', async () => {
     const farStar = await StarsRepo.insertMany([
-      { type: 'red', name: 'Far', x: 0.9, y: 0.9, deployment_target_star_id: null },
+      {
+        type: 'red',
+        name: 'Far',
+        x: 0.9,
+        y: 0.9,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     await seedInterceptTech(1);
 
