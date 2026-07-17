@@ -503,7 +503,7 @@ INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
   ('Frigate',         'medium',   '["ftl_drive","weapon_laser","weapon_laser","armor_plating"]'),
   ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating"]'),
   ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]'),
-  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating"]'),
+  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating"]'),
   ('Crusader',        'large',    '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]');
 
 -- ── Technology definitions ─────────────────────────────────────────────────────

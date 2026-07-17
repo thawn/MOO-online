@@ -1,6 +1,8 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { pool } from '../connection.js';
 import type { ShipDesign } from '@mooo/shared';
+import { validateShipDesign } from '@mooo/shared';
+import { GameConfigRepo } from './GameConfigRepo.js';
 
 function parseDesign(row: RowDataPacket): ShipDesign {
   const r = row as unknown as Record<string, unknown>;
@@ -40,6 +42,25 @@ export const ShipDesignsRepo = {
   /** Copy all default designs to a specific player */
   async copyDefaultsForPlayer(owner_id: number): Promise<void> {
     const defaults = await ShipDesignsRepo.getDefaultDesigns();
+    const [hullConfigs, componentConfigs] = await Promise.all([
+      GameConfigRepo.getHullSizes(),
+      GameConfigRepo.getShipComponents(),
+    ]);
+    const errors: string[] = [];
+    for (const d of defaults) {
+      const validation = validateShipDesign(
+        d.hull_size,
+        d.components,
+        hullConfigs,
+        componentConfigs
+      );
+      if (!validation.valid) {
+        errors.push(`${d.name}: ${validation.errors.join(', ')}`);
+      }
+    }
+    if (errors.length > 0) {
+      throw new Error(`Invalid default ship designs:\n  ${errors.join('\n  ')}`);
+    }
     for (const d of defaults) {
       await ShipDesignsRepo.create(d.name, d.hull_size, d.components, owner_id);
     }
