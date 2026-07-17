@@ -8,7 +8,13 @@
     ShipSpotted,
     ShipComponent,
   } from '@mooo/shared';
-  import { starDistance, computeShipAttack, designHasColonyBase } from '@mooo/shared';
+  import {
+    starDistance,
+    computeShipAttack,
+    designHasColonyBase,
+    estimateEtaTurns,
+  } from '@mooo/shared';
+  import { computeEnemyShipEta } from './combat.js';
   import { onMount } from 'svelte';
   import {
     deriveVh,
@@ -52,6 +58,8 @@
     onstarselect,
     deploymentSourceStarId = null,
     ftlSpeed = 0.01,
+    opponents = [],
+    speciesFtlSpeeds = {},
     maxShipRange = 0.1,
     selectedStar = null,
     reachableStarIds = null,
@@ -92,6 +100,10 @@
     ondeploymentstart?: (starId: number) => void;
     /** Called when the user right-clicks or long-presses a star (switch-to-sidebar action). */
     onstarselect?: (starId: number) => void;
+    /** Opponent players for enemy ship ETA calculation. */
+    opponents?: PlayerPublic[];
+    /** Species FTL speeds map for enemy ship ETA calculation. */
+    speciesFtlSpeeds?: Record<string, number>;
     /** Player's FTL speed (turns per distance unit) used for ETA calculation. */
     ftlSpeed?: number;
     /** Maximum ship travel range (map units). Stars beyond this range from owned systems are unreachable. */
@@ -232,10 +244,11 @@
   let tooltipTarget = $state<{ x: number; y: number; content: string } | null>(null);
   let tooltipTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  function showShipTooltip(e: MouseEvent, names: string[]) {
+  function showShipTooltip(e: MouseEvent, names: string[], etaTurns: number | null = null) {
     clearTimeout(tooltipTimeout ?? undefined);
     tooltipTimeout = setTimeout(() => {
-      tooltipTarget = { x: e.clientX, y: e.clientY, content: names.join(', ') };
+      const eta = etaTurns != null ? `${etaTurns} turn${etaTurns !== 1 ? 's' : ''} · ` : '';
+      tooltipTarget = { x: e.clientX, y: e.clientY, content: `${eta}${names.join(', ')}` };
     }, 300);
   }
 
@@ -1448,11 +1461,20 @@
               onselectship?.(firstShip.id);
             }
           }}
-          onmouseenter={(e) =>
+          onmouseenter={(e) => {
+            const originStar = starsById[firstShip.location_id];
+            const destStar =
+              firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null;
+            const eta =
+              originStar && destStar
+                ? estimateEtaTurns(firstShip, originStar, destStar, ftlSpeed)
+                : null;
             showShipTooltip(
               e as MouseEvent,
-              group.ships.map((s) => s.name)
-            )}
+              group.ships.map((s) => s.name),
+              eta ?? null
+            );
+          }}
           onmouseleave={hideShipTooltip}
         >
           {@render shipShape(pos.x, pos.y, group.category, '#00ffcc', 0.9)}
@@ -1489,11 +1511,14 @@
               onselectenemyship?.(firstShip);
             }
           }}
-          onmouseenter={(e) =>
+          onmouseenter={(e) => {
+            const eta = computeEnemyShipEta(firstShip, stars, opponents, speciesFtlSpeeds) ?? null;
             showShipTooltip(
               e as MouseEvent,
-              group.ships.map((s) => s.name)
-            )}
+              group.ships.map((s) => s.name),
+              eta
+            );
+          }}
           onmouseleave={hideShipTooltip}
         >
           {@render shipShape(pos.x, pos.y, group.category, dColor, 0.7)}
