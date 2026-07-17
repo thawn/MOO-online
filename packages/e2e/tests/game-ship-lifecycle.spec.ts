@@ -37,7 +37,8 @@ test.describe('Ship production completion', () => {
     );
     const homeworldPlanet = ownedPlanets[0];
     const starId = homeworldPlanet.star_id;
-    const designId = state.config.shipDesigns[0].id;
+    const scoutDesign = state.config.shipDesigns.find((d: { name: string }) => d.name === 'Scout');
+    const designId = scoutDesign!.id;
     const initialOwnCount = state.ships.own.length;
 
     // Calculate minimum eco % needed to keep planet clean, with 1% headroom.
@@ -129,7 +130,8 @@ test.describe('Ship production completion', () => {
     );
     const homeworldPlanet2 = ownedPlanets2[0];
     const starId2 = homeworldPlanet2.star_id;
-    const designId2 = state.config.shipDesigns[0].id;
+    const scoutDesign2 = state.config.shipDesigns.find((d: { name: string }) => d.name === 'Scout');
+    const designId2 = scoutDesign2!.id;
     const initialShipCount = state.ships.own.length;
 
     const stats2 = homeworldPlanet2.stats;

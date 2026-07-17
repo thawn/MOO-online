@@ -793,26 +793,9 @@
   }
 
   .planet-image {
-    width: 36px;
-    height: 36px;
     border-radius: 4px;
     object-fit: cover;
     flex-shrink: 0;
-  }
-
-  .planet-image.tiny {
-    width: 20px;
-    height: 20px;
-  }
-
-  .planet-image.small {
-    width: 28px;
-    height: 28px;
-  }
-
-  .planet-image.giant {
-    width: 44px;
-    height: 44px;
   }
 
   .planet-entry-info {
