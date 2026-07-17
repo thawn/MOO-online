@@ -772,7 +772,7 @@ describe('next_turn combined build queue (multi-planet star)', () => {
   it('ship PP from both planets is combined when advancing build queue', async () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
-    // Queue a ship on planet1 (Scout: small hull=100 + ftl_drive=50 = 150 PP cost;
+    // Queue a ship on planet1 (Scout: small hull=100 + ftl_drive=100 = 200 PP cost;
     // Earth gdp = pop*10 + min(industry, ipc*pop) = 50+50 = 100; Mars gdp = 50+50 = 100; combined 200 PP/turn → 1 turn)
     await ShipBuildQueueRepo.enqueue(planet1Id, tinyDesign.id);
 

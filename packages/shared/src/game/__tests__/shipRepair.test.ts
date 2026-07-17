@@ -134,8 +134,8 @@ describe('computeShipRepairCost', () => {
   });
 
   it('computes correct cost for full replacement — medium + ftl_drive + laser', () => {
-    // cost = 200 + 100 + 40 = 340, hp = 40, damage = 40 (fully destroyed)
-    // repair = 0.5 * (40/40) * 340 = 170
+    // cost = 200 + 400 + 40 = 640, hp = 40, damage = 40 (fully destroyed)
+    // repair = 0.5 * (40/40) * 640 = 320
     const cost = computeShipRepairCost(
       0,
       40,
@@ -144,7 +144,7 @@ describe('computeShipRepairCost', () => {
       hullConfigs,
       componentConfigs
     );
-    expect(cost).toBe(170);
+    expect(cost).toBe(320);
   });
 });
 

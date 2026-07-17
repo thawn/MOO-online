@@ -81,8 +81,11 @@ export function validateShipDesign(
     }
   }
 
-  // Check total slot usage
-  const usedSlots = components.reduce((sum, c) => sum + (compMap.get(c)?.slot_cost ?? 0), 0);
+  // Check total slot usage (FTL drive scales with hull size)
+  const usedSlots = components.reduce((sum, c) => {
+    if (c === 'ftl_drive') return sum + computeFTLDriveSlots(hull_size, hullConfigs);
+    return sum + (compMap.get(c)?.slot_cost ?? 0);
+  }, 0);
   if (usedSlots > hull.slots) {
     errors.push(
       `Components use ${usedSlots} slots but ${hull_size} hull only has ${hull.slots} slots`
@@ -106,10 +109,11 @@ export function computeShipCost(
   const hull = hullConfigs.find((h) => h.name === hull_size);
   if (!hull) return 0;
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const componentCost = components.reduce(
-    (sum, c) => sum + (compMap.get(c)?.production_cost ?? 0),
-    0
-  );
+  const componentCost = components.reduce((sum, c) => {
+    if (c === 'ftl_drive')
+      return sum + computeFTLDriveCost(hull_size, hullConfigs, componentConfigs);
+    return sum + (compMap.get(c)?.production_cost ?? 0);
+  }, 0);
   return hull.base_cost + componentCost;
 }
 
@@ -146,6 +150,35 @@ export function computeShipAttack(components: string[], componentConfigs: ShipCo
 /** Returns true if the design has an FTL drive */
 export function designHasFTL(design: ShipDesign): boolean {
   return design.components.includes('ftl_drive');
+}
+
+/**
+ * Compute the number of slots an FTL drive occupies for a given hull.
+ * Scales proportionally: ceil(hull.slots / 4).
+ * small(4) → 1, medium(8) → 2, large(16) → 4, huge(32) → 8, gigantic(64) → 16
+ */
+export function computeFTLDriveSlots(hull_size: string, hullConfigs: ShipHullSize[]): number {
+  const hull = hullConfigs.find((h) => h.name === hull_size);
+  if (!hull) return 0;
+  return Math.ceil(hull.slots / 4);
+}
+
+/**
+ * Compute the production cost of an FTL drive for a given hull.
+ * Scales quadratically: base_production_cost * (hullRank)^2.
+ * small(rank 1) → 100, medium(rank 2) → 400, large(rank 3) → 900,
+ * huge(rank 4) → 1600, gigantic(rank 5) → 2500
+ */
+export function computeFTLDriveCost(
+  hull_size: string,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[]
+): number {
+  const comp = componentConfigs.find((c) => c.name === 'ftl_drive');
+  if (!comp) return 0;
+  const rank = hullRank(hull_size);
+  if (rank <= 0) return comp.production_cost;
+  return comp.production_cost * rank * rank;
 }
 
 /** Returns true if the design has a colony base */

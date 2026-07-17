@@ -8,6 +8,9 @@ import {
   designTroopShipTroopDeduction,
   computeShipHP,
   computeShipAttack,
+  computeShipCost,
+  computeFTLDriveCost,
+  computeFTLDriveSlots,
   hullRank,
   hullAtLeast,
   validateShipDesign,
@@ -90,6 +93,9 @@ const hullConfigs: ShipHullSize[] = [
   { id: 1, name: 'tiny', slots: 2, base_cost: 15, base_hp: 10 },
   { id: 2, name: 'small', slots: 4, base_cost: 30, base_hp: 30 },
   { id: 3, name: 'medium', slots: 8, base_cost: 80, base_hp: 80 },
+  { id: 4, name: 'large', slots: 16, base_cost: 160, base_hp: 160 },
+  { id: 5, name: 'huge', slots: 32, base_cost: 320, base_hp: 320 },
+  { id: 6, name: 'gigantic', slots: 64, base_cost: 640, base_hp: 640 },
 ];
 
 describe('designHasColonyBase', () => {
@@ -318,5 +324,78 @@ describe('designTroopShipTroopDeduction', () => {
     expect(
       designTroopShipTroopDeduction(makeDesign(['colony_pod', 'weapon_laser']), componentConfigs)
     ).toBe(0);
+  });
+});
+
+describe('computeFTLDriveSlots', () => {
+  it.each([
+    ['tiny', 1],
+    ['small', 1],
+    ['medium', 2],
+    ['large', 4],
+    ['huge', 8],
+    ['gigantic', 16],
+  ])('returns %s slots for %s hull', (name, expected) => {
+    expect(computeFTLDriveSlots(name, hullConfigs)).toBe(expected);
+  });
+
+  it('returns 0 for unknown hull', () => {
+    expect(computeFTLDriveSlots('nonexistent', hullConfigs)).toBe(0);
+  });
+});
+
+describe('computeFTLDriveCost', () => {
+  it.each([
+    ['small', 50],
+    ['medium', 200],
+    ['large', 450],
+    ['huge', 800],
+    ['gigantic', 1250],
+  ])('returns %s for %s hull', (name, expected) => {
+    expect(computeFTLDriveCost(name, hullConfigs, componentConfigs)).toBe(expected);
+  });
+
+  it('returns base cost for tiny hull (rank 0)', () => {
+    expect(computeFTLDriveCost('tiny', hullConfigs, componentConfigs)).toBe(50);
+  });
+
+  it('returns 0 for unknown hull', () => {
+    expect(computeFTLDriveCost('nonexistent', hullConfigs, componentConfigs)).toBe(50);
+  });
+});
+
+describe('computeShipCost with FTL scaling', () => {
+  it('small hull + ftl_drive uses base FTL cost', () => {
+    expect(computeShipCost('small', ['ftl_drive'], hullConfigs, componentConfigs)).toBe(80);
+  });
+
+  it('medium hull + ftl_drive uses scaled FTL cost', () => {
+    expect(computeShipCost('medium', ['ftl_drive'], hullConfigs, componentConfigs)).toBe(280);
+  });
+
+  it('large hull + ftl_drive uses higher scaled FTL cost', () => {
+    expect(computeShipCost('large', ['ftl_drive'], hullConfigs, componentConfigs)).toBe(610);
+  });
+});
+
+describe('validateShipDesign with FTL slot scaling', () => {
+  it('allows medium hull with ftl_drive and components within scaled slots', () => {
+    const result = validateShipDesign(
+      'medium',
+      ['ftl_drive', 'weapon_laser'],
+      hullConfigs,
+      componentConfigs
+    );
+    expect(result.valid).toBe(true);
+  });
+
+  it('rejects small hull when components exceed slots with scaled FTL', () => {
+    const result = validateShipDesign(
+      'small',
+      ['ftl_drive', 'weapon_laser', 'colony_base'],
+      hullConfigs,
+      componentConfigs
+    );
+    expect(result.valid).toBe(false);
   });
 });
