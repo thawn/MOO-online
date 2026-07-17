@@ -155,6 +155,12 @@
       )
   );
 
+  const isStandDownThisStar = $derived(
+    shipsAtStar.some(
+      (s) => s.owner_id === currentPlayer && s.location_type === 'star' && s.is_stand_down
+    )
+  );
+
   const isBlockadedByOpponent = $derived(
     shipComponents.length > 0 &&
       isPlayerBlockadedAtStar(
@@ -218,6 +224,23 @@
         currentPlayer,
         star_id: starId,
         active: !isBlockadingThisStar,
+      });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleToggleStandDown() {
+    loading = true;
+    error = '';
+    try {
+      await api.toggleStandDown({
+        currentPlayer,
+        star_id: starId,
+        active: !isStandDownThisStar,
       });
       await gameStore.load(currentPlayer);
     } catch (e) {
@@ -788,6 +811,7 @@
         {canMergeAllAtStar}
         {canMoveAllAtStar}
         {isBlockadingThisStar}
+        isStandDownAtStar={isStandDownThisStar}
         {isOwnStar}
         {hasArmedShipsAtStar}
         {movingShipId}
@@ -798,6 +822,7 @@
         {isShipStranded}
         {canFleetMove}
         {handleToggleBlockade}
+        {handleToggleStandDown}
         {handleMergeAllAtStar}
         {handleMoveAllAtStar}
         {onmovestart}

@@ -85,16 +85,6 @@
   </div>
   {#if isOwner}
     <div class="ship-actions">
-      <button
-        class="standdown-btn"
-        class:active={ship.is_stand_down}
-        onclick={() => queueShipUpdate(ship.id, 'is_stand_down', !ship.is_stand_down)}
-        title={ship.is_stand_down
-          ? 'Stand down: ON — ship will not initiate combat'
-          : 'Stand down: OFF — ship will engage in combat'}
-      >
-        {ship.is_stand_down ? 'Stand Down' : 'Engage'}
-      </button>
       {#if canMove(ship)}
         <button
           class="move-btn"
@@ -293,29 +283,5 @@
   .leave-fleet-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  .standdown-btn {
-    background: transparent;
-    border: 1px solid #3b464e;
-    border-radius: 3px;
-    color: #8b949e;
-    cursor: pointer;
-    font-family: monospace;
-    font-size: 0.72rem;
-    padding: 0.15rem 0.4rem;
-    white-space: nowrap;
-  }
-
-  .standdown-btn:hover:not(:disabled) {
-    background: #1a2e1a;
-    border-color: #3fb950;
-    color: #3fb950;
-  }
-
-  .standdown-btn.active {
-    background: #1a2e1a;
-    border-color: #3fb950;
-    color: #3fb950;
   }
 </style>

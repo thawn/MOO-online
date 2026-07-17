@@ -12,6 +12,7 @@
     canMoveAllAtStar = false,
     atOpponentStar = false,
     isBlockadingThisStar = false,
+    isStandDownAtStar = false,
     isOwnStar = false,
     hasArmedShipsAtStar = false,
     movingShipId = null,
@@ -41,6 +42,7 @@
     canMoveAllAtStar?: boolean;
     atOpponentStar?: boolean;
     isBlockadingThisStar?: boolean;
+    isStandDownAtStar?: boolean;
     isOwnStar?: boolean;
     hasArmedShipsAtStar?: boolean;
     movingShipId?: number | null;
@@ -51,8 +53,8 @@
     isShipStranded: (ship: Ship) => boolean;
     canFleetMove: (ships: Ship[]) => boolean;
     handleToggleBlockade: () => void;
+    handleToggleStandDown: () => void;
     handleMergeAllAtStar: () => void;
-    handleMoveAllAtStar: () => void;
     onmovestart?: (ship: Ship) => void;
     onmovecancel?: () => void;
     ondeploycancel?: () => void;
@@ -105,6 +107,22 @@
     </button>
     {#if isBlockadingThisStar}
       <span class="blockade-active-label">{isOwnStar ? 'Defend active' : 'Blockade active'}</span>
+    {/if}
+  </div>
+  <div class="blockade-controls">
+    <button
+      class="blockade-btn"
+      class:active={isStandDownAtStar}
+      onclick={handleToggleStandDown}
+      disabled={loading}
+      title={isStandDownAtStar
+        ? 'Deactivate stand down — armed ships will engage in combat'
+        : 'Activate stand down — armed ships will defend but not initiate combat'}
+    >
+      {isStandDownAtStar ? '⊘ End Stand Down' : '⊗ Stand Down'}
+    </button>
+    {#if isStandDownAtStar}
+      <span class="blockade-active-label">Stand down active</span>
     {/if}
   </div>
 {/if}

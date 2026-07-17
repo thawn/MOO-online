@@ -232,6 +232,20 @@ export const ShipsRepo = {
     await pool.execute(`UPDATE ships SET is_blockading = 0 WHERE location_type = 'transit'`);
   },
 
+  /**
+   * Set is_stand_down for all armed ships owned by ownerId at the given star.
+   * Only ships at the star (location_type='star', location_id=starId) are affected.
+   * Returns the number of rows updated.
+   */
+  async setStandDownAtStar(starId: number, ownerId: number, active: boolean): Promise<number> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE ships SET is_stand_down = ?
+       WHERE owner_id = ? AND location_type = 'star' AND location_id = ?`,
+      [active ? 1 : 0, ownerId, starId]
+    );
+    return result.affectedRows;
+  },
+
   /** Clear is_stand_down for all ships currently in transit (safety cleanup each turn). */
   async clearStandDownForTransit(): Promise<void> {
     await pool.execute(`UPDATE ships SET is_stand_down = 0 WHERE location_type = 'transit'`);

@@ -356,6 +356,22 @@ export interface ToggleBlockadeResponse {
   ships_updated: number;
 }
 
+// ---- Stand Down types ----
+
+export interface ToggleStandDownRequest {
+  currentPlayer: number;
+  /** The star system to set stand down or clear. */
+  star_id: number;
+  /** True to activate stand down, false to deactivate. */
+  active: boolean;
+}
+
+export interface ToggleStandDownResponse {
+  message: string;
+  /** Number of ships whose is_stand_down flag was updated. */
+  ships_updated: number;
+}
+
 // ---- Land troops (invasion) types ----
 
 export interface LandTroopsRequest {
