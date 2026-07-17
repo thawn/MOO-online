@@ -175,7 +175,7 @@
       (planet.terraform_progress > 0 || planet.population >= 0.8 * planet.max_pop)
   );
   const nextEnv = $derived(getNextEnvironment(planet.environment));
-  const tfCost = $derived(getTerraformCost(planet.terraform_count));
+  const tfCost = $derived(getTerraformCost(planet.terraform_count, sizePop));
   const tfRemainingTurns = $derived(
     isTerraforming
       ? estimateTerraformingTurns(

@@ -94,6 +94,18 @@ describe('getTerraformCost', () => {
     expect(getTerraformCost(0, 7)).toBe(175);
     expect(getTerraformCost(1, 7)).toBe(350);
   });
+
+  it('returns NaN when sizePopulation is undefined (regression guard)', () => {
+    const result = getTerraformCost(0, undefined as any);
+    expect(Number.isNaN(result)).toBe(true);
+  });
+
+  it('never returns NaN for valid sizePopulation values', () => {
+    for (const sizePop of [6, 7, 8, 9, 10]) {
+      expect(Number.isNaN(getTerraformCost(0, sizePop))).toBe(false);
+      expect(getTerraformCost(0, sizePop)).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('getWorstTerraformableEnv', () => {
