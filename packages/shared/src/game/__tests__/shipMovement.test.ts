@@ -7,6 +7,7 @@ import {
   starDistance,
   advanceFTLShip,
   startFTLTransit,
+  estimateEtaTurns,
   redirectFTLTransit,
   moveShipToPlanet,
   moveShipToStar,
@@ -151,6 +152,149 @@ describe('moveShipToStar', () => {
     const updated = moveShipToStar(ship, 1);
     expect(updated.location_type).toBe('star');
     expect(updated.location_id).toBe(1);
+  });
+});
+
+describe('estimateEtaTurns', () => {
+  it('returns null for non-transit ship', () => {
+    const ship = makeShip({ location_type: 'star', location_id: 1 });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 0.1, 0);
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBeNull();
+  });
+
+  it('returns null when ftlSpeed is zero', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 0.1, 0);
+    expect(estimateEtaTurns(ship, origin, dest, 0)).toBeNull();
+  });
+
+  it('returns null when distance is zero', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+    const origin = makeStar(1, 0.5, 0.5);
+    const dest = makeStar(2, 0.5, 0.5);
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBeNull();
+  });
+
+  it('computes correct eta for full distance of 1.0', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0); // distance = 1.0
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBe(100);
+  });
+
+  it('computes correct eta for half remaining progress', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.5,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0); // distance = 1.0
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBe(50);
+  });
+
+  it('computes correct eta for near-complete progress', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.99,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0); // distance = 1.0
+    // remaining = 0.01, progressPerTurn = 0.01/1 = 0.01, turns = ~1 (floating point may round up)
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBeGreaterThanOrEqual(1);
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBeLessThanOrEqual(2);
+  });
+
+  it('returns at least 1 turn remaining', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.999,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0);
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBe(1);
+  });
+
+  it('uses origin_x/y when set (redirected ship)', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+      origin_x: 0.5,
+      origin_y: 0.5,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 0.5, 1.0);
+    // Distance from origin_x/y (0.5,0.5) to dest (0.5,1.0) = 0.5
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBe(50);
+  });
+
+  it('handles non-trivial distance', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 0.6, 0.8); // distance = 1.0
+    expect(estimateEtaTurns(ship, origin, dest, 0.01)).toBe(100);
+  });
+
+  it('ceils fractional turns', () => {
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0);
+    // 1.0 / 0.03 = 33.33 → ceil to 34
+    expect(estimateEtaTurns(ship, origin, dest, 0.03)).toBe(34);
+  });
+
+  it('computes eta consistent with advanceFTLShip turns to arrival', () => {
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 0.5, 0);
+    let ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.2,
+    });
+    const ftlSpeed = 0.01;
+    const eta = estimateEtaTurns(ship, origin, dest, ftlSpeed);
+    expect(eta).not.toBeNull();
+    // Advance eta turns and verify arrival
+    for (let i = 0; i < eta!; i++) {
+      ship = advanceFTLShip(ship, origin, dest, ftlSpeed);
+    }
+    expect(ship.location_type).toBe('star');
+    expect(ship.location_id).toBe(2);
   });
 });
 

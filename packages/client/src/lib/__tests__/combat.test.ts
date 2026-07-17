@@ -283,6 +283,14 @@ describe('computeEnemyShipEta', () => {
     expect(result).toBeGreaterThan(0);
   });
 
+  it('computes correct eta with mocked estimateEtaTurns', () => {
+    const ship: Ship = { ...makeShip(1, 'transit', 1), dest_star_id: 2, owner_id: 2 };
+    const stars = [makeStar(1, 0, 0), makeStar(2, 1, 0)];
+    const opponents: PlayerPublic[] = [{ id: 2, name: 'Alien', color: '#f00', species: 'Xeno' }];
+    // Mock estimateEtaTurns returns 3
+    expect(computeEnemyShipEta(ship, stars, opponents, { Xeno: 0.1 })).toBe(3);
+  });
+
   it('uses opponent species when opponent not found', () => {
     const ship: Ship = {
       ...makeShip(1, 'transit', 1),
