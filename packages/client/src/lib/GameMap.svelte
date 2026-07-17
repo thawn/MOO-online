@@ -458,11 +458,14 @@
   function transitPos(ship: Ship): { x: number; y: number } | null {
     const originStar = starsById[ship.location_id];
     const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null;
-    if (!originStar || !destStar) return null;
+    if (!destStar) return null;
+    const ox = ship.origin_x ?? originStar?.x;
+    const oy = ship.origin_y ?? originStar?.y;
+    if (ox == null || oy == null) return null;
     const t = ship.transit_progress ?? 0;
     return {
-      x: (originStar.x + (destStar.x - originStar.x) * t) * 1000,
-      y: (originStar.y + (destStar.y - originStar.y) * t) * 1000,
+      x: (ox + (destStar.x - ox) * t) * 1000,
+      y: (oy + (destStar.y - oy) * t) * 1000,
     };
   }
 
@@ -1042,10 +1045,12 @@
       {@const firstShip = group.ships[0]}
       {@const originStar = starsById[firstShip.location_id]}
       {@const destStar = firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
-      {#if originStar && destStar}
+      {@const lineOx = firstShip.origin_x ?? originStar?.x ?? 0}
+      {@const lineOy = firstShip.origin_y ?? originStar?.y ?? 0}
+      {#if destStar}
         <line
-          x1={originStar.x * 1000}
-          y1={originStar.y * 1000}
+          x1={lineOx * 1000}
+          y1={lineOy * 1000}
           x2={destStar.x * 1000}
           y2={destStar.y * 1000}
           stroke="#00ffcc"
@@ -1059,10 +1064,12 @@
       {@const firstShip = group.ships[0]}
       {@const originStar = starsById[firstShip.location_id]}
       {@const destStar = firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
-      {#if originStar && destStar}
+      {@const lineOx = firstShip.origin_x ?? originStar?.x ?? 0}
+      {@const lineOy = firstShip.origin_y ?? originStar?.y ?? 0}
+      {#if destStar}
         <line
-          x1={originStar.x * 1000}
-          y1={originStar.y * 1000}
+          x1={lineOx * 1000}
+          y1={lineOy * 1000}
           x2={destStar.x * 1000}
           y2={destStar.y * 1000}
           stroke={playerColors[firstShip.owner_id] ?? '#ff8800'}

@@ -304,3 +304,94 @@ test.describe('move_ship validation errors', () => {
     expect(body.message).toMatch(/beyond maximum ship range/i);
   });
 });
+
+test.describe('ship redirect position', () => {
+  test('redirect preserves ship origin_x/origin_y to current interpolated position', async ({
+    request,
+  }) => {
+    // Seed with redirect tech
+    await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
+      data: { grant_techs: { '1': ['Remote Redirect'] } },
+    });
+
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = await gs.json();
+
+    const ships = state.ships.own as ShipRow[];
+    const scout = ships.find((s) => s.name === 'Scout');
+    expect(scout).toBeDefined();
+
+    // Move to STAR_WITHIN_RANGE
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE },
+    });
+
+    // Advance one turn so ship is mid-flight with progress > 0
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state2 = await gs2.json();
+    const shipAfterTurn = state2.ships.own.find(
+      (s: Record<string, unknown>) => Number(s.id) === scout!.id
+    ) as Record<string, unknown> | undefined;
+    expect(shipAfterTurn).toBeDefined();
+
+    // Verify ship is still in transit (hasn't arrived yet)
+    if (shipAfterTurn!.location_type !== 'transit') {
+      // Ship arrived in one turn due to speed/distance — skip assertion
+      test.skip();
+      return;
+    }
+
+    const progressBefore = Number(shipAfterTurn!.transit_progress);
+    expect(progressBefore).toBeGreaterThan(0);
+
+    // Capture origin_x/origin_y before redirect
+    const originXBefore = Number(shipAfterTurn!.origin_x);
+    const originYBefore = Number(shipAfterTurn!.origin_y);
+
+    // Origin should equal current interpolated position (same as original star at progress > 0)
+    // The key check: after redirect, origin_x/origin_y should be set to current position
+    // and transit_progress reset to 0.
+
+    // Redirect to STAR_WITHIN_RANGE_2
+    const redirectRes = await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: scout!.id, dest_star_id: STAR_WITHIN_RANGE_2 },
+    });
+    expect(redirectRes.status()).toBe(200);
+
+    const gs3 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state3 = await gs3.json();
+    const shipAfterRedirect = state3.ships.own.find(
+      (s: Record<string, unknown>) => Number(s.id) === scout!.id
+    ) as Record<string, unknown> | undefined;
+    expect(shipAfterRedirect).toBeDefined();
+
+    // After redirect: transit_progress resets to 0
+    expect(Number(shipAfterRedirect!.transit_progress)).toBe(0);
+
+    // After redirect: origin_x/origin_y should be the interpolated position before redirect
+    const originXAfter = Number(shipAfterRedirect!.origin_x);
+    const originYAfter = Number(shipAfterRedirect!.origin_y);
+
+    // The new origin should NOT be the same as the original star position (star 1 at 0.1, 0.1)
+    // because the ship had advanced. At progress > 0, the interpolated position differs from
+    // the original star.
+    const expectedInterpX = originXBefore + progressBefore * (0.13 - originXBefore);
+    const expectedInterpY = originYBefore + progressBefore * (0.13 - originYBefore);
+    expect(originXAfter).toBeCloseTo(expectedInterpX, 5);
+    expect(originYAfter).toBeCloseTo(expectedInterpY, 5);
+
+    // location_id (origin star for mechanics) should remain unchanged
+    expect(Number(shipAfterRedirect!.location_id)).toBe(Number(shipAfterTurn!.location_id));
+
+    // dest_star_id should be the new target
+    expect(Number(shipAfterRedirect!.dest_star_id)).toBe(STAR_WITHIN_RANGE_2);
+  });
+});

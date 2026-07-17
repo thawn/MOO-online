@@ -69,7 +69,10 @@ export async function moveShip(
         return fail(403, 'Player cannot redirect ships in transit');
       const originStar = allStars.find((s) => s.id === ship.location_id);
       if (!originStar) return fail(400, 'Ship origin star not found');
-      updated = redirectFTLTransit(ship, originStar, destStar, destStarId);
+      const currentDestStar =
+        ship.dest_star_id != null ? allStars.find((s) => s.id === ship.dest_star_id) : null;
+      if (!currentDestStar) return fail(400, 'Ship current destination star not found');
+      updated = redirectFTLTransit(ship, originStar, currentDestStar, destStarId);
     } else if (ship.location_type === 'star') {
       const componentConfigs = await GameConfigRepo.getShipComponents();
       const allShips = await ShipsRepo.getAll();
@@ -137,7 +140,17 @@ export async function moveShip(
       if (followShip.location_type === 'transit') {
         const followOriginStar = allStars.find((s) => s.id === followShip.location_id);
         if (!followOriginStar) continue;
-        followUpdated = redirectFTLTransit(followShip, followOriginStar, destStar, destStarId);
+        const followCurrentDestStar =
+          followShip.dest_star_id != null
+            ? allStars.find((s) => s.id === followShip.dest_star_id)
+            : null;
+        if (!followCurrentDestStar) continue;
+        followUpdated = redirectFTLTransit(
+          followShip,
+          followOriginStar,
+          followCurrentDestStar,
+          destStarId
+        );
       } else if (followShip.location_type === 'star') {
         const followOriginStar = allStars.find((s) => s.id === followShip.location_id);
         if (!followOriginStar) continue;
