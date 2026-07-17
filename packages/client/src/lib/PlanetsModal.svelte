@@ -7,7 +7,6 @@
     getEnvironmentTier,
     getPlanetSizeClass,
     calculatePlanetStats,
-    calculateResearchOutput,
     isEnvironmentColonizable,
     designHasColonyBase,
     designColonyPodPop,
@@ -22,6 +21,7 @@
   import ConfirmModal from './ConfirmModal.svelte';
   import { queuePlanetUpdate, gameStore } from '../stores/gameStore.js';
   import { api } from '../api/client.js';
+  import { filterAndSortPlanets } from './planetList.js';
 
   let {
     planets,
@@ -129,92 +129,19 @@
     sortAsc = !sortAsc;
   }
 
-  const filteredPlanets = $derived(() => {
-    let result = planets;
-
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter((p) => (p.name ?? '').toLowerCase().includes(q));
-    }
-
-    if (ownershipFilter === 'mine') {
-      const pid = currentPlayerId;
-      result = result.filter((p) => p.owner_id === pid);
-    } else if (ownershipFilter === 'unowned') {
-      result = result.filter((p) => p.owner_id === null);
-    } else if (ownershipFilter === 'others') {
-      result = result.filter((p) => p.owner_id !== null && p.owner_id !== currentPlayerData.id);
-    }
-
-    if (envFilter !== 'all') {
-      result = result.filter((p) => p.environment === envFilter);
-    }
-
-    if (sizeFilter !== 'all') {
-      result = result.filter((p) => p.size === sizeFilter);
-    }
-
-    if (focusFilter !== 'all') {
-      result = result.filter((p) => p.focus === focusFilter);
-    }
-
-    result = [...result].sort((a, b) => {
-      let cmp = 0;
-      switch (sortKey) {
-        case 'name':
-          cmp = (a.name ?? '').localeCompare(b.name ?? '');
-          break;
-        case 'environment':
-          cmp = a.environment.localeCompare(b.environment);
-          break;
-        case 'population':
-          cmp = a.population - b.population;
-          break;
-        case 'gdp': {
-          const aGdp = a.stats?.current_gdp ?? 0;
-          const bGdp = b.stats?.current_gdp ?? 0;
-          cmp = aGdp - bGdp;
-          break;
-        }
-        case 'industry':
-          cmp = a.industry - b.industry;
-          break;
-        case 'defense':
-          cmp = a.defense - b.defense;
-          break;
-        case 'pollution':
-          cmp = a.pollution - b.pollution;
-          break;
-        case 'research': {
-          const aRes = calculateResearchOutput(a, currentPlayerData, planetSpecials, techBonuses);
-          const bRes = calculateResearchOutput(b, currentPlayerData, planetSpecials, techBonuses);
-          cmp = aRes - bRes;
-          break;
-        }
-        case 'ship': {
-          const aShip = (a.shipResources / 100) * (a.stats?.current_gdp ?? 0);
-          const bShip = (b.shipResources / 100) * (b.stats?.current_gdp ?? 0);
-          cmp = aShip - bShip;
-          break;
-        }
-        case 'eco': {
-          const aEco = (a.ecoResources / 100) * (a.stats?.current_gdp ?? 0);
-          const bEco = (b.ecoResources / 100) * (b.stats?.current_gdp ?? 0);
-          cmp = aEco - bEco;
-          break;
-        }
-        case 'defenseOutput': {
-          const aDef = (a.defenseResources / 100) * (a.stats?.current_gdp ?? 0);
-          const bDef = (b.defenseResources / 100) * (b.stats?.current_gdp ?? 0);
-          cmp = aDef - bDef;
-          break;
-        }
-      }
-      return sortAsc ? cmp : -cmp;
-    });
-
-    return result;
-  });
+  const filteredPlanets = $derived(() =>
+    filterAndSortPlanets(
+      planets,
+      { currentPlayerId, currentPlayerData, planetSpecials, techBonuses },
+      searchQuery,
+      ownershipFilter,
+      envFilter,
+      sizeFilter,
+      focusFilter,
+      sortKey,
+      sortAsc
+    )
+  );
 
   function handlePlanetClick(p: PlanetWithStats) {
     selectedPlanetId = selectedPlanetId === p.id ? null : p.id;
