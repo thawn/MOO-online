@@ -398,10 +398,16 @@ describe('getRandomPlanetProps', () => {
 // ---- assignRandomSpecials ----
 
 describe('assignRandomSpecials', () => {
+  const env = 'terran';
+  const sizes = TEST_PLANET_SIZES;
+  const envs = TEST_PLANET_ENVIRONMENTS;
+  const specials = TEST_PLANET_SPECIALS;
+  const starTypes = TEST_STAR_TYPES;
+
   it('returns "none" or a comma-separated string of valid specials', () => {
-    const validSpecials = TEST_PLANET_SPECIALS.map((s) => s.special);
+    const validSpecials = specials.map((s) => s.special);
     for (let i = 0; i < 100; i++) {
-      const result = assignRandomSpecials('yellow', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      const result = assignRandomSpecials('yellow', env, sizes, envs, specials, starTypes);
       if (result === 'none') continue;
       for (const part of result.split(',')) {
         expect(validSpecials).toContain(part);
@@ -412,19 +418,19 @@ describe('assignRandomSpecials', () => {
   it('never returns an empty string', () => {
     for (let i = 0; i < 100; i++) {
       expect(
-        assignRandomSpecials('yellow', TEST_STAR_TYPES, TEST_PLANET_SPECIALS).length
+        assignRandomSpecials('yellow', env, sizes, envs, specials, starTypes).length
       ).toBeGreaterThan(0);
     }
   });
 
   it('specials are unique per bonus_target (at most one per category)', () => {
     for (let i = 0; i < 100; i++) {
-      const result = assignRandomSpecials('orange', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      const result = assignRandomSpecials('orange', env, sizes, envs, specials, starTypes);
       if (result === 'none') continue;
       const parts = result.split(',');
       const seenTargets = new Set<string>();
       for (const part of parts) {
-        const def = TEST_PLANET_SPECIALS.find((s) => s.special === part);
+        const def = specials.find((s) => s.special === part);
         if (def) {
           expect(seenTargets.has(def.applied_to)).toBe(false);
           seenTargets.add(def.applied_to);
@@ -435,23 +441,23 @@ describe('assignRandomSpecials', () => {
 
   it('works for unknown star type without throwing', () => {
     expect(() =>
-      assignRandomSpecials('unknown', TEST_STAR_TYPES, TEST_PLANET_SPECIALS)
+      assignRandomSpecials('unknown', env, sizes, envs, specials, starTypes)
     ).not.toThrow();
   });
 
   it('high gdp bonus skews toward rich/ultra-rich specials', () => {
     // neutron: gdp_bonus=30; red-dwarf: gdp_bonus=-10
     // Run many trials and count gdp specials
-    const gdpSpecials = TEST_PLANET_SPECIALS.filter(
-      (s) => s.applied_to === 'gdp' && s.bonus_factor > 1
-    ).map((s) => s.special);
+    const gdpSpecials = specials
+      .filter((s) => s.applied_to === 'gdp' && s.bonus_factor > 1)
+      .map((s) => s.special);
 
     let richNeutron = 0,
       richRedDwarf = 0;
     const N = 500;
     for (let i = 0; i < N; i++) {
-      const r1 = assignRandomSpecials('neutron', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
-      const r2 = assignRandomSpecials('red-dwarf', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      const r1 = assignRandomSpecials('neutron', env, sizes, envs, specials, starTypes);
+      const r2 = assignRandomSpecials('red-dwarf', env, sizes, envs, specials, starTypes);
       if (r1.split(',').some((s) => gdpSpecials.includes(s))) richNeutron++;
       if (r2.split(',').some((s) => gdpSpecials.includes(s))) richRedDwarf++;
     }
@@ -472,10 +478,37 @@ describe('assignRandomSpecials', () => {
       },
     };
     const spy = vi.spyOn(Math, 'random').mockReturnValue(1);
-    const result = assignRandomSpecials('custom', customStarTypes, TEST_PLANET_SPECIALS);
+    const result = assignRandomSpecials('custom', env, sizes, envs, specials, customStarTypes);
     expect(result.split(',')).toContain('ultra-rich');
     expect(result.split(',')).toContain('hostile');
     spy.mockRestore();
+  });
+
+  it('never assigns fertile to environments worse than minimal', () => {
+    const harshEnvs = ['radiated', 'toxic', 'inferno', 'dead', 'tundra', 'barren'];
+    const N = 200;
+    for (const harshEnv of harshEnvs) {
+      for (let i = 0; i < N; i++) {
+        const result = assignRandomSpecials('yellow', harshEnv, sizes, envs, specials, starTypes);
+        expect(result.split(',')).not.toContain('fertile');
+      }
+    }
+  });
+
+  it('can assign fertile to minimal and better environments', () => {
+    const goodEnvs = ['minimal', 'desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'];
+    const N = 300;
+    for (const goodEnv of goodEnvs) {
+      let gotFertile = false;
+      for (let i = 0; i < N; i++) {
+        const result = assignRandomSpecials('yellow', goodEnv, sizes, envs, specials, starTypes);
+        if (result.split(',').includes('fertile')) {
+          gotFertile = true;
+          break;
+        }
+      }
+      expect(gotFertile).toBe(true);
+    }
   });
 });
 

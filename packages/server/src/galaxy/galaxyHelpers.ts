@@ -156,19 +156,33 @@ export function getRandomPlanetProps(
   };
 }
 
+/** Environments worse than this threshold are not eligible for the 'fertile' special. */
+const FERTILE_MAX_ENV = 'minimal';
+
 export function assignRandomSpecials(
   starType: string,
-  starTypes: StarTypesMap,
-  planetSpecials: PlanetSpecialData[]
+  environment: string,
+  planetSizes: PlanetSizeData[],
+  planetEnvironments: PlanetEnvironmentData[],
+  planetSpecials: PlanetSpecialData[],
+  starTypes: StarTypesMap
 ): string {
   const st = starTypes[starType];
-  const bonusTargets = [...new Set(planetSpecials.map((s) => s.applied_to))];
+  const envIdx = planetEnvironments.findIndex((e) => e.environment === environment);
+  const fertileIdx = planetEnvironments.findIndex((e) => e.environment === FERTILE_MAX_ENV);
+  const tooHarshForFertile = envIdx >= 0 && envIdx < fertileIdx;
+
+  const filteredSpecials = tooHarshForFertile
+    ? planetSpecials.filter((s) => s.special !== 'fertile')
+    : planetSpecials;
+
+  const bonusTargets = [...new Set(filteredSpecials.map((s) => s.applied_to))];
   const result: string[] = [];
 
   for (const bonusTarget of bonusTargets) {
     const bonus = st ? ((st as unknown as Record<string, number>)[`${bonusTarget}_bonus`] ?? 0) : 0;
     const diceRoll = randRangeBonus(0, 100, bonus);
-    const candidates = planetSpecials.filter((s) => s.applied_to === bonusTarget);
+    const candidates = filteredSpecials.filter((s) => s.applied_to === bonusTarget);
 
     let chosen = '';
     for (const c of candidates) {

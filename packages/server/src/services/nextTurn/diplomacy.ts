@@ -1,0 +1,133 @@
+import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
+import { ShipDesignsRepo } from '../../db/repositories/ShipDesignsRepo.js';
+import {
+  combatStandingPenalty,
+  jointAttackBonus,
+  passiveDecay,
+  computeVisibleShips,
+} from '@mooo/shared';
+import type {
+  Player,
+  Planet,
+  Ship,
+  BattleResult,
+  GroundBattleResult,
+  Star as StarType,
+} from '@mooo/shared';
+import type { SharedConfig } from './types.js';
+
+/**
+ * Update diplomatic states after the turn's combat:
+ * - Passive decay for all player pairs
+ * - Combat penalties for combat pairs
+ * - Joint attack bonuses for third parties at war with defender
+ * - Detection-based diplomatic contact for non-combat pairs
+ */
+export async function processDiplomacy(
+  allBattles: (BattleResult | GroundBattleResult)[],
+  players: Player[],
+  allPlanets: Planet[],
+  shipsAfterMovement: Ship[],
+  sharedConfig: SharedConfig,
+  currentPlayer: number
+): Promise<void> {
+  // Find all player pairs that had combat this turn
+  const combatPairsByPlayer = new Map<number, Set<number>>();
+  for (const battle of allBattles) {
+    const atkId = battle.attackerOwnerId;
+    const defId = battle.defenderOwnerId;
+    if (atkId === 0 || defId === 0) continue;
+
+    if (!combatPairsByPlayer.has(atkId)) combatPairsByPlayer.set(atkId, new Set());
+    if (!combatPairsByPlayer.has(defId)) combatPairsByPlayer.set(defId, new Set());
+    combatPairsByPlayer.get(atkId)!.add(defId);
+    combatPairsByPlayer.get(defId)!.add(atkId);
+  }
+
+  // Passive decay for all players
+  for (const player of players) {
+    const diploEntries = await DiplomaticStatesRepo.getAllWithStale(player.id);
+    for (const [oppId, entry] of diploEntries) {
+      const decayed = passiveDecay(entry.standing);
+      if (decayed !== entry.standing) {
+        await DiplomaticStatesRepo.modifyStanding(player.id, oppId, decayed - entry.standing);
+      }
+    }
+  }
+
+  // Combat penalties
+  for (const battle of allBattles) {
+    const atkId = battle.attackerOwnerId;
+    const defId = battle.defenderOwnerId;
+    if (atkId === 0 || defId === 0) continue;
+
+    const penalty =
+      'battleType' in battle && battle.battleType === 'ground' ? 8 : combatStandingPenalty(0, 0);
+    await DiplomaticStatesRepo.modifyStanding(atkId, defId, -penalty);
+    await DiplomaticStatesRepo.modifyStanding(defId, atkId, -penalty);
+
+    // Joint attack bonus
+    for (const thirdParty of players) {
+      if (thirdParty.id === atkId || thirdParty.id === defId) continue;
+      const thirdStandingWithDef = await DiplomaticStatesRepo.getStanding(thirdParty.id, defId);
+      if (thirdStandingWithDef < -30) {
+        await DiplomaticStatesRepo.modifyStanding(thirdParty.id, atkId, jointAttackBonus());
+      }
+    }
+  }
+
+  // Increment stale_turns for all players, reset combat pairs
+  const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+  const turnNumber = (currentPlayerObj?.turn ?? 1) + 1;
+  for (const player of players) {
+    await DiplomaticStatesRepo.incrementStale(player.id);
+
+    const combatPairs = combatPairsByPlayer.get(player.id);
+    if (combatPairs) {
+      for (const opponentId of combatPairs) {
+        await DiplomaticStatesRepo.set(player.id, opponentId, 'war', turnNumber, 0);
+      }
+    }
+  }
+
+  // Detection-based diplomatic contact
+  const allShipDesigns = await ShipDesignsRepo.getAll();
+  const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+  const shipsWithDesign = shipsAfterMovement.map((ship) => ({
+    ...ship,
+    design: designsById.get(ship.design_id),
+    star_id:
+      ship.location_type === 'planet'
+        ? (planetsById.get(ship.location_id)?.star_id ?? null)
+        : ship.location_type === 'star'
+          ? ship.location_id
+          : null,
+  }));
+
+  for (const player of players) {
+    const ownedPlanets = allPlanets.filter((p) => p.owner_id === player.id);
+    const vis = computeVisibleShips(
+      player.id,
+      shipsWithDesign,
+      ownedPlanets,
+      allPlanets,
+      sharedConfig.stars,
+      player.detection_range,
+      player.ship_detection_range
+    );
+    const detectedOpponentIds = new Set<number>();
+    for (const ship of vis.detected) {
+      if (ship.owner_id !== player.id) detectedOpponentIds.add(ship.owner_id);
+    }
+    for (const ship of vis.spotted) {
+      if (ship.owner_id !== player.id) detectedOpponentIds.add(ship.owner_id);
+    }
+
+    const combatPairs = combatPairsByPlayer.get(player.id);
+    for (const opponentId of detectedOpponentIds) {
+      if (combatPairs?.has(opponentId)) continue;
+      await DiplomaticStatesRepo.createIfNotExists(player.id, opponentId, turnNumber);
+    }
+  }
+}

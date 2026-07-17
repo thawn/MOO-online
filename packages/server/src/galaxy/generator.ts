@@ -168,7 +168,14 @@ export async function generateGalaxy(
         name: `${star.name} ${letters[i]}`,
         environment: props.environment,
         size: props.size,
-        special: assignRandomSpecials(star.type, starTypes, planetSpecials),
+        special: assignRandomSpecials(
+          star.type,
+          props.environment,
+          planetSizes,
+          planetEnvironments,
+          planetSpecials,
+          starTypes
+        ),
         max_pop: props.max_pop,
         owner_id: null,
         population: 0,
