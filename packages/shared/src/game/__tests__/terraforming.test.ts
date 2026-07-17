@@ -63,20 +63,36 @@ describe('getNextEnvironment', () => {
 });
 
 describe('getTerraformCost', () => {
-  it('returns 400 for first terraform', () => {
-    expect(getTerraformCost(0)).toBe(200);
+  it('returns base cost for first terraform on medium planet', () => {
+    expect(getTerraformCost(0, 8)).toBe(200);
   });
 
-  it('returns 600 for second terraform', () => {
-    expect(getTerraformCost(1)).toBe(400);
+  it('returns 400 for second terraform on medium planet', () => {
+    expect(getTerraformCost(1, 8)).toBe(400);
   });
 
-  it('returns 800 for third terraform', () => {
-    expect(getTerraformCost(2)).toBe(600);
+  it('returns 600 for third terraform on medium planet', () => {
+    expect(getTerraformCost(2, 8)).toBe(600);
   });
 
-  it('scales linearly by 200', () => {
-    expect(getTerraformCost(9)).toBe(2000);
+  it('scales linearly by 200 for medium planet', () => {
+    expect(getTerraformCost(9, 8)).toBe(2000);
+  });
+
+  it('costs less on tiny planet (sizePopulation=6)', () => {
+    expect(getTerraformCost(0, 6)).toBe(150);
+    expect(getTerraformCost(1, 6)).toBe(300);
+  });
+
+  it('costs more on huge planet (sizePopulation=10)', () => {
+    expect(getTerraformCost(0, 10)).toBe(250);
+    expect(getTerraformCost(1, 10)).toBe(500);
+  });
+
+  it('uses floor for non-integer scaling', () => {
+    // small planet (7): 200 * 7/8 = 175, 400 * 7/8 = 350
+    expect(getTerraformCost(0, 7)).toBe(175);
+    expect(getTerraformCost(1, 7)).toBe(350);
   });
 });
 
@@ -138,7 +154,7 @@ describe('canTerraform', () => {
 
 describe('applyTerraforming', () => {
   it('accumulates progress without advancing when below threshold', () => {
-    const result = applyTerraforming('barren', 0, 0, 150);
+    const result = applyTerraforming('barren', 0, 0, 150, 0, 8);
     expect(result.environment).toBe('barren');
     expect(result.terraformProgress).toBe(150);
     expect(result.terraformCount).toBe(0);
@@ -146,7 +162,7 @@ describe('applyTerraforming', () => {
   });
 
   it('advances environment when progress meets threshold', () => {
-    const result = applyTerraforming('barren', 0, 0, 200);
+    const result = applyTerraforming('barren', 0, 0, 200, 0, 8);
     expect(result.environment).toBe('minimal');
     expect(result.terraformProgress).toBe(0);
     expect(result.terraformCount).toBe(1);
@@ -154,7 +170,7 @@ describe('applyTerraforming', () => {
   });
 
   it('keeps overflow when advancing', () => {
-    const result = applyTerraforming('barren', 0, 0, 550);
+    const result = applyTerraforming('barren', 0, 0, 550, 0, 8);
     expect(result.environment).toBe('minimal');
     expect(result.terraformProgress).toBe(350);
     expect(result.terraformCount).toBe(1);
@@ -163,7 +179,7 @@ describe('applyTerraforming', () => {
 
   it('respects escalating cost per planet', () => {
     // First step: cost 200
-    let result = applyTerraforming('barren', 0, 0, 200);
+    let result = applyTerraforming('barren', 0, 0, 200, 0, 8);
     expect(result.environment).toBe('minimal');
     expect(result.terraformCount).toBe(1);
     expect(result.terraformProgress).toBe(0);
@@ -173,7 +189,9 @@ describe('applyTerraforming', () => {
       result.environment,
       result.terraformProgress,
       result.terraformCount,
-      300
+      300,
+      0,
+      8
     );
     expect(result.environment).toBe('minimal');
     expect(result.terraformProgress).toBe(300);
@@ -185,7 +203,9 @@ describe('applyTerraforming', () => {
       result.environment,
       result.terraformProgress,
       result.terraformCount,
-      100
+      100,
+      0,
+      8
     );
     expect(result.environment).toBe('desert');
     expect(result.terraformProgress).toBe(0);
@@ -193,21 +213,39 @@ describe('applyTerraforming', () => {
     expect(result.advanced).toBe(true);
   });
 
+  it('costs less on tiny planet', () => {
+    // Tiny planet (sizePop=6): cost = floor(200 * 6/8) = 150
+    const result = applyTerraforming('barren', 0, 0, 150, 0, 6);
+    expect(result.environment).toBe('minimal');
+    expect(result.terraformProgress).toBe(0);
+    expect(result.terraformCount).toBe(1);
+    expect(result.advanced).toBe(true);
+  });
+
+  it('costs more on huge planet', () => {
+    // Huge planet (sizePop=10): cost = floor(200 * 10/8) = 250
+    const result = applyTerraforming('barren', 0, 0, 200, 0, 10);
+    expect(result.environment).toBe('barren');
+    expect(result.terraformProgress).toBe(200);
+    expect(result.terraformCount).toBe(0);
+    expect(result.advanced).toBe(false);
+  });
+
   it('stops at gaia', () => {
-    const result = applyTerraforming('gaia', 0, 0, 1000);
+    const result = applyTerraforming('gaia', 0, 0, 1000, 0, 8);
     expect(result.environment).toBe('gaia');
     expect(result.advanced).toBe(false);
   });
 
   it('advances terran to gaia with gaia tech (level 8)', () => {
-    const result = applyTerraforming('terran', 0, 0, 1000, 8);
+    const result = applyTerraforming('terran', 0, 0, 1000, 8, 8);
     expect(result.environment).toBe('gaia');
     expect(result.advanced).toBe(true);
     expect(result.terraformProgress).toBe(800);
   });
 
   it('stops at terran without gaia tech (level < 8)', () => {
-    const result = applyTerraforming('terran', 0, 0, 1000, 7);
+    const result = applyTerraforming('terran', 0, 0, 1000, 7, 8);
     expect(result.environment).toBe('terran');
     expect(result.advanced).toBe(false);
     expect(result.terraformProgress).toBe(1000);
@@ -215,7 +253,7 @@ describe('applyTerraforming', () => {
 
   it('can advance multiple steps if surplus is large enough', () => {
     // cost 200 + cost 400 = 600 total
-    const result = applyTerraforming('barren', 0, 0, 1000);
+    const result = applyTerraforming('barren', 0, 0, 1000, 0, 8);
     expect(result.environment).toBe('desert');
     expect(result.terraformProgress).toBe(400);
     expect(result.terraformCount).toBe(2);
@@ -223,7 +261,7 @@ describe('applyTerraforming', () => {
   });
 
   it('preserves existing progress', () => {
-    const result = applyTerraforming('barren', 200, 0, 300);
+    const result = applyTerraforming('barren', 200, 0, 300, 0, 8);
     expect(result.environment).toBe('minimal');
     expect(result.terraformProgress).toBe(300);
     expect(result.terraformCount).toBe(1);

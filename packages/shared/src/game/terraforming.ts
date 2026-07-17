@@ -28,6 +28,7 @@ import {
   TERRAFORM_BASE_COST,
   TERRAFORM_STEP_COST,
   TERRAFORM_POP_THRESHOLD,
+  TERRAFORM_BASE_POP,
   type Environment,
 } from '../config/generatedConstants.js';
 /** Ordered worst -> best. Derived from planet_environments.terraform_order */
@@ -47,11 +48,13 @@ export function getNextEnvironment(env: string): string | null {
 }
 
 /**
- * Returns the terraform cost for a planet based on how many times it has
- * been terraformed before. First time = 400, second = 600, etc.
+ * Returns the terraform cost for a planet scaled by its size.
+ * Base cost increases with each previous terraform, then multiplied
+ * by (sizePopulation / TERRAFORM_BASE_POP) so larger planets cost more.
  */
-export function getTerraformCost(terraformCount: number): number {
-  return TERRAFORM_BASE_COST + terraformCount * TERRAFORM_STEP_COST;
+export function getTerraformCost(terraformCount: number, sizePopulation: number): number {
+  const baseCost = TERRAFORM_BASE_COST + terraformCount * TERRAFORM_STEP_COST;
+  return Math.floor(baseCost * (sizePopulation / TERRAFORM_BASE_POP));
 }
 
 /**
@@ -144,7 +147,8 @@ export function applyTerraforming(
   currentProgress: number,
   currentCount: number,
   surplusEco: number,
-  terraformLevel = 0
+  terraformLevel = 0,
+  sizePopulation = TERRAFORM_BASE_POP
 ): {
   environment: string;
   terraformProgress: number;
@@ -160,7 +164,7 @@ export function applyTerraforming(
     // Gaia step requires level 8
     if (env === 'terran' && terraformLevel < 8) break;
 
-    const cost = getTerraformCost(count);
+    const cost = getTerraformCost(count, sizePopulation);
     if (progress < cost) break;
 
     const next = getNextEnvironment(env);

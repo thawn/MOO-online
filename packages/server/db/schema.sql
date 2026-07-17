@@ -141,7 +141,8 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('min_stars_per_player', 5),
   ('terraform_base_cost', 200),
   ('terraform_step_cost', 200),
-  ('terraform_pop_threshold', 0.8);
+  ('terraform_pop_threshold', 0.8),
+  ('terraform_base_pop', 8);
 
 -- ── Schema versioning ──────────────────────────────────────────────────────────
 -- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect
@@ -360,11 +361,11 @@ CREATE TABLE IF NOT EXISTS battle_results (
     ('Human', 'Good diplomats.', 'Earth', 'terran');
 
 INSERT IGNORE INTO planet_sizes (size, population) VALUES
-  ('tiny', 6),
-  ('small', 7),
+  ('tiny', 4),
+  ('small', 6),
   ('medium', 8),
-  ('large', 9),
-  ('huge', 10);
+  ('large', 10),
+  ('huge', 12);
 
 INSERT IGNORE INTO planet_environments (environment, population_factor, tier, terraform_order) VALUES
   ('radiated', 0.1, 'harsh', 1),

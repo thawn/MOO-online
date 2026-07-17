@@ -98,3 +98,4 @@ export const MIN_STARS_PER_PLAYER = 5;
 export const TERRAFORM_BASE_COST = 200;
 export const TERRAFORM_STEP_COST = 200;
 export const TERRAFORM_POP_THRESHOLD = 0.8;
+export const TERRAFORM_BASE_POP = 8;
