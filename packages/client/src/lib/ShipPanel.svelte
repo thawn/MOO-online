@@ -314,10 +314,14 @@
 
   // ── Transit cancellation ──────────────────────────────────────────────────
 
-  async function handleCancelTransitFleet(ships: Ship[]) {
+  async function handleCancelTransitFleet(fleetId: number) {
     loading = true;
-    for (const s of ships) {
-      await handleCancelTransitShip(s);
+    error = '';
+    try {
+      await api.cancelSends({ currentPlayer, type: 'transit', fleet_id: fleetId });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
     }
     loading = false;
   }
@@ -331,10 +335,14 @@
     await gameStore.load(currentPlayer);
   }
 
-  async function handleCancelOrbitFleet(ships: Ship[]) {
+  async function handleCancelOrbitFleet(shipIds: number[]) {
     loading = true;
-    for (const s of ships) {
-      await handleCancelOrbitShip(s);
+    error = '';
+    try {
+      await api.cancelSends({ currentPlayer, type: 'orbit', ship_ids: shipIds });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
     }
     loading = false;
   }

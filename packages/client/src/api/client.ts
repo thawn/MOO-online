@@ -22,6 +22,8 @@ import type {
   CancelShipTransitResponse,
   CancelOrbitRequest,
   CancelOrbitResponse,
+  CancelSendsRequest,
+  CancelSendsResponse,
   CancelDispatchedShipRequest,
   CancelDispatchedShipResponse,
   LandColonistsRequest,
@@ -230,6 +232,10 @@ export const api = {
 
   cancelOrbit(data: CancelOrbitRequest): Promise<CancelOrbitResponse> {
     return post('/cancel_orbit', data);
+  },
+
+  cancelSends(data: CancelSendsRequest): Promise<CancelSendsResponse> {
+    return post('/cancel_sends', data);
   },
 
   setDeploymentTarget(data: SetDeploymentTargetRequest): Promise<SetDeploymentTargetResponse> {

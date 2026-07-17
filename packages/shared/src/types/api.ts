@@ -304,6 +304,20 @@ export interface CancelDispatchedShipResponse {
   message: string;
 }
 
+export interface CancelSendsRequest {
+  currentPlayer: number;
+  type: 'transit' | 'orbit';
+  /** Required when type is 'transit'. */
+  fleet_id?: number;
+  /** Required when type is 'orbit'. */
+  ship_ids?: number[];
+}
+
+export interface CancelSendsResponse {
+  message: string;
+  cancelled_count: number;
+}
+
 export interface SetDeploymentTargetResponse {
   message: string;
 }

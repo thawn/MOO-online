@@ -54,6 +54,7 @@ import { reorderBuildQueueRoute } from '../routes/reorderBuildQueue.js';
 import { cancelShipTransitRoute } from '../routes/cancelShipTransit.js';
 import { cancelDispatchedShipRoute } from '../routes/cancelDispatchedShip.js';
 import { cancelOrbitRoute } from '../routes/cancelOrbit.js';
+import { cancelSendsRoute } from '../routes/cancelSends.js';
 import { landColonistsRoute } from '../routes/landColonists.js';
 import { toggleBlockadeRoute } from '../routes/toggleBlockade.js';
 import { toggleDefendOnlyRoute } from '../routes/toggleStandDown.js';
@@ -105,6 +106,7 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(cancelShipTransitRoute);
   await app.register(cancelDispatchedShipRoute);
   await app.register(cancelOrbitRoute);
+  await app.register(cancelSendsRoute);
   await app.register(landColonistsRoute);
   await app.register(toggleBlockadeRoute);
   await app.register(toggleDefendOnlyRoute);

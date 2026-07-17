@@ -44,9 +44,9 @@
     movingShipId?: number | null;
     deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
-    handleCancelTransitFleet: (ships: Ship[]) => void;
+    handleCancelTransitFleet: (fleetId: number) => void;
     handleCancelTransitShip: (ship: Ship) => void;
-    handleCancelOrbitFleet: (ships: Ship[]) => void;
+    handleCancelOrbitFleet: (shipIds: number[]) => void;
     handleCancelOrbitShip: (ship: Ship) => void;
     onmovestart?: (ship: Ship) => void;
     onInterceptStart?: (shipId: number) => void;
@@ -113,7 +113,7 @@
               class="cancel-dispatch-btn orbit-cancel-all"
               onclick={(e) => {
                 e.stopPropagation();
-                handleCancelOrbitFleet(group.ships);
+                handleCancelOrbitFleet(group.ships.map((s) => s.id));
               }}
               disabled={loading}
               title="Cancel all — move ships back to star">Cancel All</button
@@ -201,7 +201,7 @@
               class="cancel-dispatch-btn"
               onclick={(e) => {
                 e.stopPropagation();
-                handleCancelTransitFleet(group.ships);
+                handleCancelTransitFleet(group.fleet.id);
               }}
               disabled={loading}
               title="Cancel entire fleet transit">Cancel All</button

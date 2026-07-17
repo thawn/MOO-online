@@ -228,4 +228,51 @@ export const ShipsRepo = {
   async clearBlockadingForTransit(): Promise<void> {
     await pool.execute(`UPDATE ships SET is_blockading = 0 WHERE location_type = 'transit'`);
   },
+
+  /**
+   * Cancel all dispatched ships in a fleet (no tech required).
+   * Returns number of ships canceled.
+   */
+  async cancelDispatchedByFleet(fleetId: number, ownerId: number): Promise<number> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE ships
+       SET location_type = 'star', dest_star_id = NULL,
+           transit_progress = 0, dispatched_this_turn = 0
+       WHERE fleet_id = ? AND owner_id = ?
+         AND location_type = 'transit' AND dispatched_this_turn = 1`,
+      [fleetId, ownerId]
+    );
+    return result.affectedRows;
+  },
+
+  /**
+   * Cancel all regular transit ships in a fleet (requires redirect tech).
+   * Returns number of ships canceled.
+   */
+  async cancelRegularTransitByFleet(fleetId: number, ownerId: number): Promise<number> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE ships
+       SET location_type = 'star', dest_star_id = NULL, transit_progress = 0
+       WHERE fleet_id = ? AND owner_id = ?
+         AND location_type = 'transit' AND (dispatched_this_turn IS NULL OR dispatched_this_turn = 0)`,
+      [fleetId, ownerId]
+    );
+    return result.affectedRows;
+  },
+
+  /**
+   * Cancel orbiting ships by IDs (returns them to their planet's star).
+   * Returns number of ships canceled.
+   */
+  async cancelOrbitsByIds(shipIds: number[], ownerId: number): Promise<number> {
+    if (shipIds.length === 0) return 0;
+    const placeholders = shipIds.map(() => '?').join(',');
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE ships SET location_type = 'star',
+                        location_id = (SELECT star_id FROM planets WHERE id = ships.location_id)
+       WHERE owner_id = ? AND location_type = 'planet' AND id IN (${placeholders})`,
+      [ownerId, ...shipIds]
+    );
+    return result.affectedRows;
+  },
 };
