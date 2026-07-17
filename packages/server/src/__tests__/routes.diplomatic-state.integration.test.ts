@@ -454,3 +454,151 @@ describe('Detection-based diplomatic contact', () => {
     expect(getState(res)).toBe('war');
   });
 });
+
+// ================================================================
+// Per-side standing penalties — unarmed visitor destroyed
+// ================================================================
+
+describe('Armed vs unarmed standing penalty', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  async function getPlayerStanding(playerId: number, opponentId: number) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: playerId },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    return findDiplo(body, opponentId)?.standing ?? null;
+  }
+
+  it('unarmed ship destroyed by armed fleet: only loser penalized', async () => {
+    await currentPool.execute('UPDATE players SET surrender_chance = 0.0 WHERE id = 2');
+
+    const designs1 = await ShipDesignsRepo.getForPlayer(1);
+    const p1Destroyer = designs1.find((d) => d.name === 'Destroyer')!;
+    await ShipsRepo.insert({
+      name: 'P1Destroyer',
+      owner_id: 1,
+      design_id: p1Destroyer.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 60,
+      max_hp: 60,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P2 has an unarmed ship (Scout) at star 1
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const p2Scout = designs2.find((d) => d.name === 'Scout')!;
+    await ShipsRepo.insert({
+      name: 'P2Scout',
+      owner_id: 2,
+      design_id: p2Scout.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 30,
+      max_hp: 30,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    // P1 next_turn: combat resolved, diplomacy processed
+    let res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    // Check both players' standing
+    const p1StandingTowardP2 = await getPlayerStanding(1, 2);
+    const p2StandingTowardP1 = await getPlayerStanding(2, 1);
+
+    // P1 lost nothing → standing should be 0 (no penalty)
+    expect(p1StandingTowardP2).toBe(0);
+
+    // P2 lost a ship → standing should be negative (penalty applied)
+    expect(p2StandingTowardP1).toBeLessThan(0);
+  });
+
+  it('unarmed ship surrenders to armed fleet: only loser penalized', async () => {
+    await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
+
+    const designs1 = await ShipDesignsRepo.getForPlayer(1);
+    const p1Destroyer = designs1.find((d) => d.name === 'Destroyer')!;
+    await ShipsRepo.insert({
+      name: 'P1Destroyer',
+      owner_id: 1,
+      design_id: p1Destroyer.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 60,
+      max_hp: 60,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const designs2 = await ShipDesignsRepo.getForPlayer(2);
+    const p2Scout = designs2.find((d) => d.name === 'Scout')!;
+    await ShipsRepo.insert({
+      name: 'P2Scout',
+      owner_id: 2,
+      design_id: p2Scout.id,
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 30,
+      max_hp: 30,
+      is_retreating: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    let res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const p1StandingTowardP2 = await getPlayerStanding(1, 2);
+    const p2StandingTowardP1 = await getPlayerStanding(2, 1);
+
+    // P1 lost nothing → standing should be 0
+    expect(p1StandingTowardP2).toBe(0);
+
+    // P2 lost a ship (via surrender/capture) → standing should be negative
+    expect(p2StandingTowardP1).toBeLessThan(0);
+  });
+});

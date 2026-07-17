@@ -2,6 +2,7 @@ import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo
 import { ShipDesignsRepo } from '../../db/repositories/ShipDesignsRepo.js';
 import {
   combatStandingPenalty,
+  computePlayerPpLost,
   jointAttackBonus,
   passiveDecay,
   computeVisibleShips,
@@ -19,7 +20,7 @@ import type { SharedConfig } from './types.js';
 /**
  * Update diplomatic states after the turn's combat:
  * - Passive decay for all player pairs
- * - Combat penalties for combat pairs
+ * - Combat penalties for combat pairs (per-side, based on own losses)
  * - Joint attack bonuses for third parties at war with defender
  * - Detection-based diplomatic contact for non-combat pairs
  */
@@ -55,16 +56,24 @@ export async function processDiplomacy(
     }
   }
 
-  // Combat penalties
+  // Combat penalties — per-side, based on own losses
   for (const battle of allBattles) {
     const atkId = battle.attackerOwnerId;
     const defId = battle.defenderOwnerId;
     if (atkId === 0 || defId === 0) continue;
 
-    const penalty =
-      'battleType' in battle && battle.battleType === 'ground' ? 8 : combatStandingPenalty(0, 0);
-    await DiplomaticStatesRepo.modifyStanding(atkId, defId, -penalty);
-    await DiplomaticStatesRepo.modifyStanding(defId, atkId, -penalty);
+    const atkPpLost = computePlayerPpLost(battle, atkId);
+    const defPpLost = computePlayerPpLost(battle, defId);
+
+    const atkPenalty = combatStandingPenalty(atkPpLost);
+    const defPenalty = combatStandingPenalty(defPpLost) + battlePlanetLossExtra(battle, defId);
+
+    if (atkPenalty > 0) {
+      await DiplomaticStatesRepo.modifyStanding(atkId, defId, -atkPenalty);
+    }
+    if (defPenalty > 0) {
+      await DiplomaticStatesRepo.modifyStanding(defId, atkId, -defPenalty);
+    }
 
     // Joint attack bonus
     for (const thirdParty of players) {
@@ -130,4 +139,18 @@ export async function processDiplomacy(
       await DiplomaticStatesRepo.createIfNotExists(player.id, opponentId, turnNumber);
     }
   }
+}
+
+/**
+ * Extra standing penalty when the defender loses a planet in a ground battle.
+ * Scales with planet population: 5 standing per population point.
+ */
+function battlePlanetLossExtra(
+  battle: BattleResult | GroundBattleResult,
+  playerId: number
+): number {
+  if (!('battleType' in battle && battle.battleType === 'ground')) return 0;
+  if (battle.attackerOwnerId === playerId) return 0;
+  if (!battle.attackerWon) return 0;
+  return 5 * (battle.planetPopulation ?? 0);
 }

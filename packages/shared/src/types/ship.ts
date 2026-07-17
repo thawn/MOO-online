@@ -209,6 +209,7 @@ export interface GroundBattleResult extends DbRowIdExtension {
   defenderSurvivors: number;
   attackerWon: boolean;
   rounds: GroundBattleRoundLog[];
+  planetPopulation: number;
 }
 
 /** Union of space and ground battle results. */
