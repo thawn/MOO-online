@@ -95,6 +95,6 @@ export const MAX_PLAYERS = 8;
 export const MIN_AVG_PLANETS = 1;
 export const MAX_AVG_PLANETS = 10;
 export const MIN_STARS_PER_PLAYER = 5;
-
-/** Population threshold (fraction of max_pop) at which terraforming activates */
+export const TERRAFORM_BASE_COST = 200;
+export const TERRAFORM_STEP_COST = 200;
 export const TERRAFORM_POP_THRESHOLD = 0.8;

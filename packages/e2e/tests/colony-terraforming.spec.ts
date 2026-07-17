@@ -223,7 +223,7 @@ test.describe('Terraforming', () => {
     expect(beforePlanet.terraform_progress).toBe(0);
     expect(beforePlanet.terraform_count).toBe(0);
 
-    // terraform cost is 400; surplus ~135/turn; ~4 turns to advance
+    // terraform cost is 200; surplus ~135/turn; ~2 turns to advance
     for (let i = 0; i < 10; i++) {
       await nextTurn(request, 1);
     }

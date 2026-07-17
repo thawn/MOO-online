@@ -430,12 +430,7 @@ export function generateConstants(schema: ParsedSchema): string {
   }
   lines.push('');
 
-  // ── TERRAFORM_POP_THRESHOLD ──
-  lines.push(
-    '/** Population threshold (fraction of max_pop) at which terraforming activates */',
-    'export const TERRAFORM_POP_THRESHOLD = 0.8;',
-    ''
-  );
+  // ── TERRAFORM_POP_THRESHOLD — emitted from game_config above ──
 
   return lines.join('\n');
 }

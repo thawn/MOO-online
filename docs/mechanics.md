@@ -110,7 +110,8 @@ table, ordered by `terraform_order`).
 
 ### Cost
 
-Each advancement costs `400 + (terraform_count × 200)` in ECO surplus GDP, where
+Each advancement costs `terraform_base_cost + (terraform_count × terraform_step_cost)`
+in ECO surplus GDP (configured in `game_config` table, defaults: 200 + 200N), where
 `terraform_count` tracks how many times THIS planet has been terraformed. Cost
 increases for repeated terraforming of the same planet.
 

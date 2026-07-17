@@ -138,7 +138,10 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('max_players', 8),
   ('min_avg_planets', 1),
   ('max_avg_planets', 10),
-  ('min_stars_per_player', 5);
+  ('min_stars_per_player', 5),
+  ('terraform_base_cost', 200),
+  ('terraform_step_cost', 200),
+  ('terraform_pop_threshold', 0.8);
 
 -- ── Schema versioning ──────────────────────────────────────────────────────────
 -- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect

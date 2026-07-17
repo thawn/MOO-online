@@ -2,8 +2,9 @@
  * Terraforming helpers.
  *
  * Terraforming improves a planet's environment one step at a time.
- * Cost per step: 400 + (terraform_count * 200), where terraform_count
- * tracks how many times THIS planet has been terraformed.
+ * Cost per step: TERRAFORM_BASE_COST + (terraform_count * TERRAFORM_STEP_COST),
+ * values from game_config table (single source of truth in schema.sql).
+ * terraform_count tracks how many times THIS planet has been terraformed.
  *
  * terraform_level on the player determines the worst environment that
  * can be terraformed:
@@ -24,6 +25,8 @@
 import {
   ENVIRONMENTS,
   TERRAFORM_LEVEL_WORST_ENV,
+  TERRAFORM_BASE_COST,
+  TERRAFORM_STEP_COST,
   TERRAFORM_POP_THRESHOLD,
   type Environment,
 } from '../config/generatedConstants.js';
@@ -48,7 +51,7 @@ export function getNextEnvironment(env: string): string | null {
  * been terraformed before. First time = 400, second = 600, etc.
  */
 export function getTerraformCost(terraformCount: number): number {
-  return 400 + terraformCount * 200;
+  return TERRAFORM_BASE_COST + terraformCount * TERRAFORM_STEP_COST;
 }
 
 /**

@@ -64,19 +64,19 @@ describe('getNextEnvironment', () => {
 
 describe('getTerraformCost', () => {
   it('returns 400 for first terraform', () => {
-    expect(getTerraformCost(0)).toBe(400);
+    expect(getTerraformCost(0)).toBe(200);
   });
 
   it('returns 600 for second terraform', () => {
-    expect(getTerraformCost(1)).toBe(600);
+    expect(getTerraformCost(1)).toBe(400);
   });
 
   it('returns 800 for third terraform', () => {
-    expect(getTerraformCost(2)).toBe(800);
+    expect(getTerraformCost(2)).toBe(600);
   });
 
   it('scales linearly by 200', () => {
-    expect(getTerraformCost(9)).toBe(2200);
+    expect(getTerraformCost(9)).toBe(2000);
   });
 });
 
@@ -138,15 +138,15 @@ describe('canTerraform', () => {
 
 describe('applyTerraforming', () => {
   it('accumulates progress without advancing when below threshold', () => {
-    const result = applyTerraforming('barren', 0, 0, 300);
+    const result = applyTerraforming('barren', 0, 0, 150);
     expect(result.environment).toBe('barren');
-    expect(result.terraformProgress).toBe(300);
+    expect(result.terraformProgress).toBe(150);
     expect(result.terraformCount).toBe(0);
     expect(result.advanced).toBe(false);
   });
 
   it('advances environment when progress meets threshold', () => {
-    const result = applyTerraforming('barren', 0, 0, 400);
+    const result = applyTerraforming('barren', 0, 0, 200);
     expect(result.environment).toBe('minimal');
     expect(result.terraformProgress).toBe(0);
     expect(result.terraformCount).toBe(1);
@@ -156,31 +156,31 @@ describe('applyTerraforming', () => {
   it('keeps overflow when advancing', () => {
     const result = applyTerraforming('barren', 0, 0, 550);
     expect(result.environment).toBe('minimal');
-    expect(result.terraformProgress).toBe(150);
+    expect(result.terraformProgress).toBe(350);
     expect(result.terraformCount).toBe(1);
     expect(result.advanced).toBe(true);
   });
 
   it('respects escalating cost per planet', () => {
-    // First step: cost 400
-    let result = applyTerraforming('barren', 0, 0, 400);
+    // First step: cost 200
+    let result = applyTerraforming('barren', 0, 0, 200);
     expect(result.environment).toBe('minimal');
     expect(result.terraformCount).toBe(1);
     expect(result.terraformProgress).toBe(0);
 
-    // Second step: cost 600 — progress 0 + surplus 500 should not advance
+    // Second step: cost 400 — progress 0 + surplus 300 should not advance
     result = applyTerraforming(
       result.environment,
       result.terraformProgress,
       result.terraformCount,
-      500
+      300
     );
     expect(result.environment).toBe('minimal');
-    expect(result.terraformProgress).toBe(500);
+    expect(result.terraformProgress).toBe(300);
     expect(result.terraformCount).toBe(1);
     expect(result.advanced).toBe(false);
 
-    // Add more: 100 more to meet 600
+    // Add more: 100 more to meet 400
     result = applyTerraforming(
       result.environment,
       result.terraformProgress,
@@ -203,7 +203,7 @@ describe('applyTerraforming', () => {
     const result = applyTerraforming('terran', 0, 0, 1000, 8);
     expect(result.environment).toBe('gaia');
     expect(result.advanced).toBe(true);
-    expect(result.terraformProgress).toBe(600);
+    expect(result.terraformProgress).toBe(800);
   });
 
   it('stops at terran without gaia tech (level < 8)', () => {
@@ -214,10 +214,10 @@ describe('applyTerraforming', () => {
   });
 
   it('can advance multiple steps if surplus is large enough', () => {
-    // cost 400 + cost 600 = 1000 total
+    // cost 200 + cost 400 = 600 total
     const result = applyTerraforming('barren', 0, 0, 1000);
     expect(result.environment).toBe('desert');
-    expect(result.terraformProgress).toBe(0);
+    expect(result.terraformProgress).toBe(400);
     expect(result.terraformCount).toBe(2);
     expect(result.advanced).toBe(true);
   });
@@ -225,7 +225,7 @@ describe('applyTerraforming', () => {
   it('preserves existing progress', () => {
     const result = applyTerraforming('barren', 200, 0, 300);
     expect(result.environment).toBe('minimal');
-    expect(result.terraformProgress).toBe(100);
+    expect(result.terraformProgress).toBe(300);
     expect(result.terraformCount).toBe(1);
     expect(result.advanced).toBe(true);
   });
