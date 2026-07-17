@@ -7,6 +7,7 @@
     getEnvironmentTier,
     getPlanetSizeClass,
     calculatePlanetStats,
+    calculateResearchOutput,
     isEnvironmentColonizable,
     designHasColonyBase,
     designColonyPodPop,
@@ -83,7 +84,17 @@
   let sizeFilter = $state<string>('all');
   let focusFilter = $state<string>('all');
   let sortKey = $state<
-    'name' | 'environment' | 'population' | 'gdp' | 'industry' | 'defense' | 'pollution'
+    | 'name'
+    | 'environment'
+    | 'population'
+    | 'gdp'
+    | 'industry'
+    | 'defense'
+    | 'pollution'
+    | 'research'
+    | 'ship'
+    | 'eco'
+    | 'defenseOutput'
   >('name');
   let sortAsc = $state(true);
 
@@ -108,6 +119,10 @@
     industry: 'Industry',
     defense: 'Defense',
     pollution: 'Pollution',
+    research: 'Research',
+    ship: 'Ship PP',
+    eco: 'ECO',
+    defenseOutput: 'Defence Prod',
   };
 
   function toggleSort() {
@@ -170,6 +185,30 @@
         case 'pollution':
           cmp = a.pollution - b.pollution;
           break;
+        case 'research': {
+          const aRes = calculateResearchOutput(a, currentPlayerData, planetSpecials, techBonuses);
+          const bRes = calculateResearchOutput(b, currentPlayerData, planetSpecials, techBonuses);
+          cmp = aRes - bRes;
+          break;
+        }
+        case 'ship': {
+          const aShip = (a.shipResources / 100) * (a.stats?.current_gdp ?? 0);
+          const bShip = (b.shipResources / 100) * (b.stats?.current_gdp ?? 0);
+          cmp = aShip - bShip;
+          break;
+        }
+        case 'eco': {
+          const aEco = (a.ecoResources / 100) * (a.stats?.current_gdp ?? 0);
+          const bEco = (b.ecoResources / 100) * (b.stats?.current_gdp ?? 0);
+          cmp = aEco - bEco;
+          break;
+        }
+        case 'defenseOutput': {
+          const aDef = (a.defenseResources / 100) * (a.stats?.current_gdp ?? 0);
+          const bDef = (b.defenseResources / 100) * (b.stats?.current_gdp ?? 0);
+          cmp = aDef - bDef;
+          break;
+        }
       }
       return sortAsc ? cmp : -cmp;
     });
