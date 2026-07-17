@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack, tick, onDestroy } from 'svelte';
+  import { onMount, untrack, tick } from 'svelte';
   import { flushSync } from 'svelte';
   import {
     gameStore,
@@ -60,7 +60,6 @@
     computeColonyPodShipsAtStar,
     computeTroopPodShipsAtStar,
     computeEnemyCombatPlanetIds,
-    buildPlayerNameMap,
     computePlayerColors,
   } from './lib/lookups.js';
   import {
@@ -69,16 +68,14 @@
     computeLiveResearchPerTurn,
     computeIsColonizable,
   } from './lib/economy.js';
-  import {
-    detectWasteWarnings,
-    computeEcoFix,
-    computeShipWasteMap,
-    getHighlightForPlanet,
-  } from './lib/wasteWarnings.js';
   import { computeInterceptTargets, computeSelectedTroopCountFn } from './lib/combat.js';
-  import { computeShipMenuEntries } from './lib/shipMenu.js';
+  import * as movementActions from './lib/app/movementActions.js';
+  import * as wasteActions from './lib/app/wasteActions.js';
+  import * as navActions from './lib/app/navActions.js';
+  import * as colonizationActions from './lib/app/colonizationActions.js';
+
   import { ensureSpeciesSelectionsLogic } from './lib/settings.js';
-  import { computeFleetTroops, computeShipAttack } from '@mooo/shared';
+  import { computeFleetTroops } from '@mooo/shared';
   import type {
     PlanetWithStats,
     Ship,
@@ -178,6 +175,67 @@
   let sidebarEl: HTMLElement | null = $state(null);
   const sidebarScrollKeyPrefix = 'mooo_sidebar_scroll:';
 
+  const _navCtx: import('./lib/app/navActions.js').NavCtx = {
+    get selectedStar() {
+      return selectedStar;
+    },
+    set selectedStar(v) {
+      selectedStar = v;
+    },
+    get selectedPlanetId() {
+      return selectedPlanetId;
+    },
+    set selectedPlanetId(v) {
+      selectedPlanetId = v;
+    },
+    get sidebarEl() {
+      return sidebarEl;
+    },
+    set sidebarEl(v) {
+      sidebarEl = v;
+    },
+    get systemFocusSaving() {
+      return systemFocusSaving;
+    },
+    set systemFocusSaving(v) {
+      systemFocusSaving = v;
+    },
+    get empireFocusSaving() {
+      return empireFocusSaving;
+    },
+    set empireFocusSaving(v) {
+      empireFocusSaving = v;
+    },
+    get deploymentSourceStarId() {
+      return deploymentSourceStarId;
+    },
+    set deploymentSourceStarId(v) {
+      deploymentSourceStarId = v;
+    },
+    get changeAllForStarId() {
+      return changeAllForStarId;
+    },
+    set changeAllForStarId(v) {
+      changeAllForStarId = v;
+    },
+    get currentPlayerId() {
+      return $currentPlayerId;
+    },
+    get currentPlayerData() {
+      return $currentPlayerData;
+    },
+    get ownedPlanets() {
+      return $ownedPlanets;
+    },
+    get exploredPlanets() {
+      return $exploredPlanets;
+    },
+    gameStoreLoad: gameStore.load,
+    selectPlanet,
+    getSelectedPlanetForStar,
+    sidebarScrollKeyPrefix,
+  };
+
   /** Save the current sidebar scrollTop for the active star system to localStorage. */
   function saveSidebarScroll() {
     if (sidebarEl && selectedStar !== null) {
@@ -202,7 +260,6 @@
     }
   }
 
-  /** Handle manual scroll events in the sidebar. */
   function onSidebarScroll() {
     saveSidebarScroll();
   }
@@ -280,57 +337,236 @@
     resolve: (confirmed: boolean) => void;
   } | null>(null);
 
-  function checkWarState(opponentId: number): boolean {
-    const ds = $diplomaticStatesStore.find((d) => d.opponentId === opponentId);
-    return ds?.state === 'war';
-  }
+  const _moveCtx: import('./lib/app/movementActions.js').MovementCtx = {
+    get movingShipId() {
+      return movingShipId;
+    },
+    set movingShipId(v) {
+      movingShipId = v;
+    },
+    get hoverDestStar() {
+      return hoverDestStar;
+    },
+    set hoverDestStar(v) {
+      hoverDestStar = v;
+    },
+    get deploymentSourceStarId() {
+      return deploymentSourceStarId;
+    },
+    set deploymentSourceStarId(v) {
+      deploymentSourceStarId = v;
+    },
+    get changeAllForStarId() {
+      return changeAllForStarId;
+    },
+    set changeAllForStarId(v) {
+      changeAllForStarId = v;
+    },
+    get activeTab() {
+      return activeTab;
+    },
+    set activeTab(v) {
+      activeTab = v;
+    },
+    get shipPickerMenu() {
+      return shipPickerMenu;
+    },
+    set shipPickerMenu(v) {
+      shipPickerMenu = v;
+    },
+    get interceptingShipId() {
+      return interceptingShipId;
+    },
+    set interceptingShipId(v) {
+      interceptingShipId = v;
+    },
+    get interceptTargetShipId() {
+      return interceptTargetShipId;
+    },
+    set interceptTargetShipId(v) {
+      interceptTargetShipId = v;
+    },
+    get loading() {
+      return loading;
+    },
+    set loading(v) {
+      loading = v;
+    },
+    get error() {
+      return error;
+    },
+    set error(v) {
+      error = v;
+    },
+    get confirmPending() {
+      return confirmPending;
+    },
+    set confirmPending(v) {
+      confirmPending = v;
+    },
+    get currentPlayerId() {
+      return $currentPlayerId;
+    },
+    get ownShips() {
+      return $ownShips;
+    },
+    get exploredPlanets() {
+      return $exploredPlanets;
+    },
+    get diplomaticStatesStore() {
+      return $diplomaticStatesStore;
+    },
+    get opponents() {
+      return $opponents;
+    },
+    get gameConfig() {
+      return $gameConfig as import('./lib/app/movementActions.js').MovementCtx['gameConfig'];
+    },
+    get fleets() {
+      return $fleets ?? [];
+    },
+    get detectedShips() {
+      return $detectedShips;
+    },
+    get currentPlayerData() {
+      return $currentPlayerData;
+    },
+    gameStoreLoad: gameStore.load,
+    onOpenBattle: openBattle,
+  };
 
-  function opponentName(opponentId: number): string {
-    const opp = $opponents.find((o) => o.id === opponentId);
-    return opp ? opp.name : `Player ${opponentId}`;
-  }
+  const _wasteCtx: import('./lib/app/wasteActions.js').WasteCx = {
+    get wasteWarnings() {
+      return wasteWarnings;
+    },
+    set wasteWarnings(v) {
+      wasteWarnings = v;
+    },
+    get wasteModalOpen() {
+      return wasteModalOpen;
+    },
+    set wasteModalOpen(v) {
+      wasteModalOpen = v;
+    },
+    get wasteHighlightCat() {
+      return wasteHighlightCat;
+    },
+    set wasteHighlightCat(v) {
+      wasteHighlightCat = v;
+    },
+    get livePlanetSliders() {
+      return livePlanetSliders;
+    },
+    set livePlanetSliders(v) {
+      livePlanetSliders = v;
+    },
+    get activeTab() {
+      return activeTab;
+    },
+    set activeTab(v) {
+      activeTab = v;
+    },
+    get researchOpen() {
+      return researchOpen;
+    },
+    set researchOpen(v) {
+      researchOpen = v;
+    },
+    get settingsAutoFixEcology() {
+      return settingsAutoFixEcology;
+    },
+    get loading() {
+      return loading;
+    },
+    set loading(v) {
+      loading = v;
+    },
+    get error() {
+      return error;
+    },
+    set error(v) {
+      error = v;
+    },
+    get currentPlayerId() {
+      return $currentPlayerId;
+    },
+    get currentPlayerData() {
+      return $currentPlayerData;
+    },
+    get ownedPlanets() {
+      return $ownedPlanets;
+    },
+    get exploredPlanets() {
+      return $exploredPlanets;
+    },
+    get gameConfig() {
+      return $gameConfig as import('./lib/app/wasteActions.js').WasteCx['gameConfig'];
+    },
+    get researchState() {
+      return $researchState;
+    },
+    gameStoreLoad: gameStore.load,
+    gameStoreEndTurn: gameStore.endTurn,
+    queuePlanetUpdate: queuePlanetUpdate,
+    handleSelectStar: (starId: number) => navActions.handleSelectStar(_navCtx, starId),
+    handleSelectPlanet: (planet: import('@mooo/shared').PlanetWithStats) =>
+      navActions.handleSelectPlanet(_navCtx, planet),
+  };
 
-  function getEnemyOwnersAtStar(starId: number): number[] {
-    return [
-      ...new Set(
-        $exploredPlanets
-          .filter(
-            (p) => p.star_id === starId && p.owner_id !== null && p.owner_id !== $currentPlayerId
-          )
-          .map((p) => p.owner_id as number)
-      ),
-    ];
-  }
-
-  /** Check if any of the ships being moved (ship + fleet mates) have weapons. */
-  function hasArmedShipsInMove(leadShipId: number): boolean {
-    const componentConfigs = $gameConfig.shipComponents;
-    const ship = $ownShips.find((s) => s.id === leadShipId);
-    if (!ship) return false;
-    // Collect all ships being moved: the lead + any fleet mates
-    const shipsInMove =
-      ship.fleet_id != null ? $ownShips.filter((s) => s.fleet_id === ship.fleet_id) : [ship];
-    for (const s of shipsInMove) {
-      if (s.design && computeShipAttack(s.design.components, componentConfigs) > 0) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /** Check if any armed ships are currently at a star (for deployment target checks). */
-  function hasArmedShipsAtStar(starId: number): boolean {
-    const componentConfigs = $gameConfig.shipComponents;
-    const shipsAtStar = $ownShips.filter(
-      (s) => s.location_type === 'star' && s.location_id === starId
-    );
-    for (const s of shipsAtStar) {
-      if (s.design && computeShipAttack(s.design.components, componentConfigs) > 0) {
-        return true;
-      }
-    }
-    return false;
-  }
+  const _colCtx: import('./lib/app/colonizationActions.js').ColonizationCtx = {
+    get landPodCounts() {
+      return landPodCounts;
+    },
+    set landPodCounts(v) {
+      landPodCounts = v;
+    },
+    get invadeCounts() {
+      return invadeCounts;
+    },
+    set invadeCounts(v) {
+      invadeCounts = v;
+    },
+    get loading() {
+      return loading;
+    },
+    set loading(v) {
+      loading = v;
+    },
+    get error() {
+      return error;
+    },
+    set error(v) {
+      error = v;
+    },
+    get confirmPending() {
+      return confirmPending;
+    },
+    set confirmPending(v) {
+      confirmPending = v;
+    },
+    get currentPlayerId() {
+      return $currentPlayerId;
+    },
+    get ownedPlanets() {
+      return $ownedPlanets;
+    },
+    get exploredPlanets() {
+      return $exploredPlanets;
+    },
+    get colonyPodShipsAtStar() {
+      return colonyPodShipsAtStar;
+    },
+    get troopPodShipsNotOnSelectedPlanet() {
+      return troopPodShipsNotOnSelectedPlanet;
+    },
+    get diplomaticStatesStore() {
+      return $diplomaticStatesStore;
+    },
+    get opponents() {
+      return $opponents;
+    },
+    gameStoreLoad: gameStore.load,
+  };
 
   /** Reference to hidden file input for loading replay JSON files. */
   let replayFileInput: HTMLInputElement | undefined; // oxlint-disable-line no-unassigned-vars — assigned via Svelte bind:this
@@ -476,17 +712,7 @@
    * Pass null to clear (revert to empire focus).
    */
   async function setSystemFocus(starId: number, focus: string | null) {
-    if (systemFocusSaving) return;
-    systemFocusSaving = true;
-    try {
-      await api.storeUserInput({
-        currentPlayer: $currentPlayerId,
-        stars: { [starId]: { system_focus: focus } },
-      });
-      await gameStore.load($currentPlayerId);
-    } finally {
-      systemFocusSaving = false;
-    }
+    navActions.setSystemFocus(_navCtx, starId, focus);
   }
 
   /**
@@ -495,59 +721,22 @@
    * @param starId - Selected star id.
    */
   async function handleSelectStar(starId: number) {
-    selectedStar = starId;
-    const remembered = getSelectedPlanetForStar(selectedStar);
-    const allForStar = [...$ownedPlanets, ...$exploredPlanets].filter(
-      (p) => p.star_id === selectedStar
-    );
-    const planet = allForStar.find((p) => p.id === remembered) ?? allForStar[0] ?? null;
-    selectedPlanetId = planet?.id ?? null;
-    restoreSidebarScroll();
-    if (deploymentSourceStarId !== null && deploymentSourceStarId !== selectedStar) {
-      deploymentSourceStarId = null;
-    }
-    if (changeAllForStarId !== null && changeAllForStarId !== selectedStar) {
-      changeAllForStarId = null;
-    }
+    navActions.handleSelectStar(_navCtx, starId);
   }
 
-  /**
-   * Select one planet tab in the currently selected system.
-   *
-   * @param planet - Planet chosen in the sidebar tab list.
-   * @returns {void}.
-   */
+  /** Select one planet tab in the currently selected system. */
   async function handleSelectPlanet(planet: PlanetWithStats) {
-    selectedPlanetId = planet.id;
-    if (selectedStar !== null) {
-      selectPlanet(selectedStar, planet.id);
-    }
-    restoreSidebarScroll();
+    navActions.handleSelectPlanet(_navCtx, planet);
   }
 
   /** Auto-select the current player's homeworld star system. */
   function selectHomeworld() {
-    const hw = $ownedPlanets.find((p) => p.name === $currentPlayerData?.homeworld_name);
-    if (hw && selectedStar !== hw.star_id) {
-      handleSelectStar(hw.star_id);
-    }
+    navActions.selectHomeworld(_navCtx);
   }
 
   /** Set the empire focus for the current player. */
   async function setEmpireFocus(focus: string) {
-    if (!$currentPlayerData || empireFocusSaving) return;
-    empireFocusSaving = true;
-    try {
-      await api.storeUserInput({
-        currentPlayer: $currentPlayerId,
-        players: { [$currentPlayerData.id]: { empire_focus: focus } },
-      });
-      await gameStore.load($currentPlayerId);
-    } catch (_e) {
-      // Silently fail for dropdown UX
-    } finally {
-      empireFocusSaving = false;
-    }
+    navActions.setEmpireFocus(_navCtx, focus);
   }
 
   /**
@@ -661,15 +850,12 @@
    * Enter move mode for a ship.
    */
   function handleMoveStart(ship: Ship) {
-    movingShipId = ship.id;
-    activeTab = 'map'; // Switch to galaxy map so the user can pick a destination (mobile)
-    shipPickerMenu = null; // Close the picker
+    movementActions.handleMoveStart(_moveCtx, ship);
   }
 
   /** Start interception: select the ship to use, then pick a target. */
   function handleInterceptStart(shipId: number) {
-    interceptingShipId = shipId;
-    interceptTargetShipId = null;
+    movementActions.handleInterceptStart(_moveCtx, shipId);
   }
 
   /** Enemy ships in transit that are detected AND within the interceptor's detection range. */
@@ -688,42 +874,7 @@
 
   /** Execute the interception against the selected target. */
   async function executeIntercept() {
-    const interceptorId = interceptingShipId;
-    const targetId = interceptTargetShipId;
-    if (interceptorId == null || targetId == null) return;
-
-    const targetShip = $detectedShips.find((s) => s.id === targetId);
-    if (targetShip && !checkWarState(targetShip.owner_id)) {
-      interceptingShipId = null;
-      interceptTargetShipId = null;
-      const confirmed = await new Promise<boolean>((resolve) => {
-        confirmPending = {
-          message: `You are not at war with ${opponentName(targetShip.owner_id)}. Intercepting their ship will likely trigger hostilities and damage diplomatic relations. Proceed?`,
-          resolve,
-        };
-      });
-      if (!confirmed) return;
-    }
-
-    if (loading) return;
-    loading = true;
-    try {
-      const res = await api.intercept({
-        currentPlayer: $currentPlayerId,
-        ship_id: interceptorId,
-        target_ship_id: targetId,
-      });
-      await gameStore.load($currentPlayerId);
-      if (res.battle) {
-        openBattle(res.battle);
-      }
-    } catch (e) {
-      error = (e as Error).message;
-    } finally {
-      interceptingShipId = null;
-      interceptTargetShipId = null;
-      loading = false;
-    }
+    movementActions.executeIntercept(_moveCtx);
   }
 
   /**
@@ -734,116 +885,56 @@
    * Otherwise: show picker menu.
    */
   function handleRightClickShips(ships: Ship[], clientX: number, clientY: number) {
-    if (ships.length === 1) {
-      handleMoveStart(ships[0]);
-    } else if (ships.length > 1) {
-      const menuEntries = computeShipMenuEntries(ships, $fleets ?? [], $gameConfig.shipDesigns);
-
-      if (menuEntries.length === 1) {
-        const entry = menuEntries[0];
-        if (entry.isFleet && entry.fleetShips) {
-          handleMoveStart(entry.fleetShips[0]);
-        } else {
-          const ship = ships.find((s) => s.id === entry.id);
-          if (ship) handleMoveStart(ship);
-        }
-      } else if (menuEntries.length > 1) {
-        shipPickerMenu = { ships: menuEntries, x: clientX, y: clientY };
-      }
-    }
+    movementActions.handleRightClickShips(_moveCtx, ships, clientX, clientY);
   }
 
   /**
    * Colonize an unowned planet using the colony ship at this star.
    */
   async function handleColonize(planetId: number, shipId: number) {
-    loading = true;
-    error = '';
-    try {
-      await api.colonize({ currentPlayer: $currentPlayerId, ship_id: shipId, planet_id: planetId });
-      await gameStore.load($currentPlayerId);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    movementActions.handleColonize(_moveCtx, planetId, shipId);
   }
 
   /**
    * Cancel move mode without issuing an order.
    */
   function handleMoveCancel() {
-    movingShipId = null;
-    hoverDestStar = null;
+    movementActions.handleMoveCancel(_moveCtx);
   }
 
   /**
    * Cancel deployment mode without issuing an order.
    */
   function handleDeploymentCancel() {
-    deploymentSourceStarId = null;
-    changeAllForStarId = null;
-    hoverDestStar = null;
+    movementActions.handleDeploymentCancel(_moveCtx);
   }
 
   /**
    * Handle hovering over a destination star in target selection mode (move or deployment).
    */
   function handleHoverDestStar(starId: number | null) {
-    hoverDestStar = starId;
+    movementActions.handleHoverDestStar(_moveCtx, starId);
   }
 
   /**
    * Issue a move order to the selected destination star and reload state.
    */
   async function handleMoveToStar(destStarId: number) {
-    if (movingShipId == null) return;
-    const enemyOwners = getEnemyOwnersAtStar(destStarId);
-    const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
-    if (atPeaceOwners.length > 0 && hasArmedShipsInMove(movingShipId)) {
-      const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
-      const confirmed = await new Promise<boolean>((resolve) => {
-        confirmPending = {
-          message: `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-          resolve,
-        };
-      });
-      if (!confirmed) return;
-    }
-    const shipId = movingShipId;
-    movingShipId = null;
-    hoverDestStar = null;
-    loading = true;
-    error = '';
-    try {
-      await api.moveShip({
-        currentPlayer: $currentPlayerId,
-        ship_id: shipId,
-        dest_star_id: destStarId,
-      });
-      await gameStore.load($currentPlayerId);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    movementActions.handleMoveToStar(_moveCtx, destStarId);
   }
 
   /**
    * Start deployment mode for a star system.
    */
   function handleDeploymentStart(starId: number) {
-    deploymentSourceStarId = starId;
-    activeTab = 'map';
+    movementActions.handleDeploymentStart(_moveCtx, starId);
   }
 
   /**
    * Start "change all deployment targets" mode for a star system.
    */
   function handleChangeAllStart(starId: number) {
-    changeAllForStarId = starId;
-    deploymentSourceStarId = starId;
-    activeTab = 'map';
+    movementActions.handleChangeAllStart(_moveCtx, starId);
   }
 
   /**
@@ -851,96 +942,7 @@
    * If destStarId is null, cancel deployment mode and clear the target.
    */
   async function handleDeployToStar(destStarId: number | null) {
-    if (deploymentSourceStarId == null) return;
-    if (changeAllForStarId !== null) {
-      if (destStarId == null) {
-        changeAllForStarId = null;
-        deploymentSourceStarId = null;
-        return;
-      }
-      const fromStarId2 = changeAllForStarId;
-      const enemyOwners = getEnemyOwnersAtStar(destStarId);
-      const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
-      if (atPeaceOwners.length > 0 && hasArmedShipsAtStar(fromStarId2)) {
-        const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
-        const confirmed = await new Promise<boolean>((resolve) => {
-          confirmPending = {
-            message: `You are not at war with ${oppNames}. Setting deployment targets in this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-            resolve,
-          };
-        });
-        if (!confirmed) return;
-      }
-      const fromStarId = changeAllForStarId;
-      changeAllForStarId = null;
-      deploymentSourceStarId = null;
-      hoverDestStar = null;
-      loading = true;
-      error = '';
-      try {
-        await api.changeAllDeploymentTargets({
-          currentPlayer: $currentPlayerId,
-          fromStarId,
-          targetStarId: destStarId,
-        });
-        await gameStore.load($currentPlayerId);
-      } catch (e) {
-        error = e instanceof Error ? e.message : String(e);
-      } finally {
-        loading = false;
-      }
-      return;
-    }
-    if (destStarId == null) {
-      const sourceStarId = deploymentSourceStarId;
-      deploymentSourceStarId = null;
-      hoverDestStar = null;
-      loading = true;
-      error = '';
-      try {
-        await api.setDeploymentTarget({
-          currentPlayer: $currentPlayerId,
-          star_id: sourceStarId,
-          target_star_id: null,
-        });
-        await gameStore.load($currentPlayerId);
-      } catch (e) {
-        error = e instanceof Error ? e.message : String(e);
-      } finally {
-        loading = false;
-      }
-      return;
-    }
-    const sourceStarId2 = deploymentSourceStarId;
-    const enemyOwners = getEnemyOwnersAtStar(destStarId);
-    const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(oid));
-    if (atPeaceOwners.length > 0 && hasArmedShipsAtStar(sourceStarId2)) {
-      const oppNames = atPeaceOwners.map((oid) => opponentName(oid)).join(', ');
-      const confirmed = await new Promise<boolean>((resolve) => {
-        confirmPending = {
-          message: `You are not at war with ${oppNames}. Deploying armed ships to this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-          resolve,
-        };
-      });
-      if (!confirmed) return;
-    }
-    const sourceStarId = deploymentSourceStarId;
-    deploymentSourceStarId = null;
-    hoverDestStar = null;
-    loading = true;
-    error = '';
-    try {
-      await api.setDeploymentTarget({
-        currentPlayer: $currentPlayerId,
-        star_id: sourceStarId,
-        target_star_id: destStarId,
-      });
-      await gameStore.load($currentPlayerId);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    movementActions.handleDeployToStar(_moveCtx, destStarId);
   }
 
   /**
@@ -949,82 +951,20 @@
    * @returns Promise resolved after state refresh.
    */
   async function handleEndTurn() {
-    if (!$currentPlayerData) return;
-    const warnings = detectWasteWarnings({
-      ownedPlanets: $ownedPlanets,
-      currentPlayerData: $currentPlayerData,
-      planetSpecials: $gameConfig.planetSpecials,
-      buildQueues: $gameConfig.shipBuildQueues,
-      researchState: $researchState,
-      hullSizes: $gameConfig.hullSizes,
-      shipComponents: $gameConfig.shipComponents,
-      livePlanetSliders,
-    });
-    if (warnings.length > 0) {
-      // Auto-fix eco warnings if enabled
-      if (settingsAutoFixEcology) {
-        let remaining: WasteWarning[] = [];
-        for (const warning of warnings) {
-          if (warning.sliderKey === 'ecoResources' && warning.suggestedFixValue !== undefined) {
-            if (!applyEcoFix(warning)) {
-              remaining.push(warning);
-            }
-          } else {
-            remaining.push(warning);
-          }
-        }
-        if (remaining.length === 0) {
-          // All warnings were eco and auto-fixed — end turn directly
-          doEndTurn();
-          return;
-        }
-        wasteWarnings = remaining;
-      } else {
-        wasteWarnings = warnings;
-      }
-      wasteModalOpen = true;
-      return;
-    }
-    doEndTurn();
+    wasteActions.handleEndTurn(_wasteCtx);
   }
 
   async function doEndTurn() {
-    loading = true;
-    error = '';
-    try {
-      await gameStore.endTurn($currentPlayerId);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    wasteActions.doEndTurn(_wasteCtx);
   }
 
   function dismissWasteModal(navigate: boolean) {
-    wasteModalOpen = false;
-    if (!navigate) {
-      wasteHighlightCat = null;
-      return;
-    }
-    if (!wasteWarnings[0]) return;
-    navigateToWarning(wasteWarnings[0]);
+    wasteActions.dismissWasteModal(_wasteCtx, navigate);
   }
 
   /** Navigate to the warning's planet panel or research modal (for clicking on a warning item or "Review & Fix"). */
   function navigateToWarning(warning: WasteWarning) {
-    if (warning.researchCategory) {
-      wasteHighlightCat = warning.researchCategory;
-      researchOpen = true;
-      return;
-    }
-    if (warning.starId !== undefined) {
-      activeTab = 'sidebar';
-      handleSelectStar(warning.starId);
-      if (warning.planetId !== undefined) {
-        const p = [...$ownedPlanets, ...$exploredPlanets].find((pl) => pl.id === warning.planetId);
-        if (p) handleSelectPlanet(p);
-      }
-    }
+    wasteActions.navigateToWarning(_wasteCtx, warning);
   }
 
   /**
@@ -1032,53 +972,21 @@
    * and queueing the update. Mirrors the Fix button in PlanetPanel.
    */
   function applyEcoFix(warning: WasteWarning): boolean {
-    if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources')
-      return false;
-    const planet = $ownedPlanets.find((p) => p.id === warning.planetId);
-    if (!planet) return false;
-    const result = computeEcoFix(warning, planet, livePlanetSliders[planet.id]);
-    if (!result.success || !result.newSliders) return false;
-    livePlanetSliders = { ...livePlanetSliders, [planet.id]: result.newSliders };
-    for (const k of Object.keys(result.newSliders) as SliderKey[]) {
-      queuePlanetUpdate(planet.id, k, result.newSliders[k]);
-    }
-    return true;
+    return wasteActions.applyEcoFix(_wasteCtx, warning);
   }
 
   /**
    * Apply a fix to an eco-related waste warning.
    */
   function fixEcoWarning(warning: WasteWarning) {
-    if (!applyEcoFix(warning)) return;
-    const idx = wasteWarnings.indexOf(warning);
-    if (idx !== -1) {
-      const updated = [...wasteWarnings];
-      updated.splice(idx, 1);
-      wasteWarnings = updated;
-      if (updated.length === 0) {
-        wasteModalOpen = false;
-      }
-    }
+    wasteActions.fixEcoWarning(_wasteCtx, warning);
   }
 
   /**
    * Apply fixes to all eco-related warnings currently shown in the modal.
    */
   function fixAllWarnings() {
-    let remaining: WasteWarning[] = [];
-    for (const warning of wasteWarnings) {
-      if (warning.sliderKey === 'ecoResources' && warning.suggestedFixValue !== undefined) {
-        if (!applyEcoFix(warning)) {
-          remaining.push(warning);
-        }
-      } else {
-        remaining.push(warning);
-      }
-    }
-    wasteWarnings = remaining;
-    if (remaining.length === 0) {
-      wasteModalOpen = false;
-    }
+    wasteActions.fixAllWarnings(_wasteCtx);
   }
 
   // Set of star ids that have at least one explored or owned planet
@@ -1178,23 +1086,7 @@
 
   /** Handle landing colonists from pod ships onto an owned planet. */
   async function handleLandColonists(planetId: number) {
-    const count = landPodCounts[planetId] ?? 1;
-    const shipIds = colonyPodShipsAtStar.slice(0, count).map((s) => s.id);
-    if (shipIds.length === 0) return;
-    loading = true;
-    error = '';
-    try {
-      await api.landColonists({
-        currentPlayer: $currentPlayerId,
-        planet_id: planetId,
-        ship_ids: shipIds,
-      });
-      await gameStore.load($currentPlayerId);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    colonizationActions.handleLandColonists(_colCtx, planetId);
   }
 
   /** Troop pod ships at the selected star owned by the current player. */
@@ -1254,33 +1146,7 @@
 
   /** Send selected troop pod ships to orbit the target enemy planet. */
   async function handleLandTroops(targetPlanetId: number) {
-    const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
-    const targetPlanet = allPlanets.find((p) => p.id === targetPlanetId);
-    if (targetPlanet?.owner_id != null && !checkWarState(targetPlanet.owner_id)) {
-      const confirmed = await new Promise<boolean>((resolve) => {
-        confirmPending = {
-          message: `You are not at war with ${opponentName(targetPlanet.owner_id!)}. Invading their planet will likely trigger hostilities and severely damage diplomatic relations. Proceed?`,
-          resolve,
-        };
-      });
-      if (!confirmed) return;
-    }
-    const count = invadeCounts[targetPlanetId] ?? 1;
-    loading = true;
-    error = '';
-    try {
-      const shipIds = troopPodShipsNotOnSelectedPlanet.slice(0, count).map((s) => s.id);
-      await api.landTroops({
-        currentPlayer: $currentPlayerId,
-        ship_ids: shipIds,
-        dest_planet_id: targetPlanetId,
-      });
-      await gameStore.load($currentPlayerId);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    colonizationActions.handleLandTroops(_colCtx, targetPlanetId);
   }
 
   /** Net credits per turn (income from GDP - ship upkeep) */
@@ -1376,29 +1242,15 @@
   });
 
   function getHighlightForPlanetFn(planetId: number): SliderKey | null {
-    return getHighlightForPlanet(wasteWarnings, planetId);
+    return wasteActions.getHighlightForPlanetFn(_wasteCtx, planetId);
   }
 
   /** Whether the currently selected star has ship production waste warnings. */
-  const shipWaste = $derived(computeShipWasteMap(wasteWarnings));
+  const shipWaste = $derived(wasteActions.shipWaste(_wasteCtx));
 
   /** Re-run waste detection after a build-queue mutation (build, remove, reorder). */
   function refreshWasteWarnings() {
-    if (!$currentPlayerData) return;
-    const newWarnings = detectWasteWarnings({
-      ownedPlanets: $ownedPlanets,
-      currentPlayerData: $currentPlayerData,
-      planetSpecials: $gameConfig.planetSpecials,
-      buildQueues: $gameConfig.shipBuildQueues,
-      researchState: $researchState,
-      hullSizes: $gameConfig.hullSizes,
-      shipComponents: $gameConfig.shipComponents,
-      livePlanetSliders,
-    });
-    wasteWarnings = newWarnings;
-    if (newWarnings.length === 0) {
-      wasteModalOpen = false;
-    }
+    wasteActions.refreshWasteWarnings(_wasteCtx);
   }
 </script>
 
