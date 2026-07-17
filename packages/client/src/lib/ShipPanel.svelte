@@ -792,9 +792,27 @@
   });
 </script>
 
-{#if shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection || shipsOrbitingPlanets.length > 0}
+{#if isOwnStar || shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection || shipsOrbitingPlanets.length > 0}
   <div class="ship-panel">
     <h3 class="section-title">Ship Designs</h3>
+    {#if isOwnStar}
+      <div class="blockade-controls">
+        <button
+          class="blockade-btn"
+          class:active={isStandDownThisStar}
+          onclick={handleToggleStandDown}
+          disabled={loading}
+          title={isStandDownThisStar
+            ? 'Deactivate stand down — armed ships will engage in combat'
+            : 'Activate stand down — armed ships will defend but not initiate combat'}
+        >
+          {isStandDownThisStar ? '⊘ End Stand Down' : '⊗ Stand Down'}
+        </button>
+        {#if isStandDownThisStar}
+          <span class="blockade-active-label">Stand down active</span>
+        {/if}
+      </div>
+    {/if}
     {#if error}
       <p class="ship-error">{error}</p>
     {/if}
@@ -811,7 +829,6 @@
         {canMergeAllAtStar}
         {canMoveAllAtStar}
         {isBlockadingThisStar}
-        isStandDownAtStar={isStandDownThisStar}
         {isOwnStar}
         {hasArmedShipsAtStar}
         {movingShipId}
@@ -822,7 +839,6 @@
         {isShipStranded}
         {canFleetMove}
         {handleToggleBlockade}
-        {handleToggleStandDown}
         {handleMergeAllAtStar}
         {handleMoveAllAtStar}
         {onmovestart}
