@@ -400,6 +400,53 @@ function createGameStore() {
         return { ...s, diplomaticStates };
       });
     },
+
+    /**
+     * Apply an offer treaty result to the local game state.
+     */
+    applyOfferTreaty(
+      opponentId: number,
+      accepted: boolean,
+      treatyType: import('@mooo/shared').TreatyType,
+      delta: number,
+      lastProposalTurn: number
+    ) {
+      update((s) => {
+        if (!s) return null;
+        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          const newStanding = accepted ? clampStanding(d.standing + delta) : d.standing;
+          return {
+            ...d,
+            standing: newStanding,
+            state: stateFromStanding(newStanding),
+            treaty: accepted ? treatyType : undefined,
+            lastProposalTurn,
+          };
+        });
+        return { ...s, diplomaticStates };
+      });
+    },
+
+    /**
+     * Apply a break treaty result to the local game state.
+     */
+    applyBreakTreaty(opponentId: number, penalty: number) {
+      update((s) => {
+        if (!s) return null;
+        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          const newStanding = clampStanding(d.standing + penalty);
+          return {
+            ...d,
+            standing: newStanding,
+            state: stateFromStanding(newStanding),
+            treaty: undefined,
+          };
+        });
+        return { ...s, diplomaticStates };
+      });
+    },
   };
 }
 

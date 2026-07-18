@@ -68,6 +68,10 @@ import type {
   OfferTributeResponse,
   BreakTributeRequest,
   BreakTributeResponse,
+  OfferTreatyRequest,
+  OfferTreatyResponse,
+  BreakTreatyRequest,
+  BreakTreatyResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -275,5 +279,13 @@ export const api = {
 
   breakTribute(data: BreakTributeRequest): Promise<BreakTributeResponse> {
     return post('/break_tribute', data);
+  },
+
+  offerTreaty(data: OfferTreatyRequest): Promise<OfferTreatyResponse> {
+    return post('/offer_treaty', data);
+  },
+
+  breakTreaty(data: BreakTreatyRequest): Promise<BreakTreatyResponse> {
+    return post('/break_treaty', data);
   },
 };

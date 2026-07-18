@@ -243,6 +243,111 @@
     }
   }
 
+  // Treaty state
+  let offeringTreaty = $state(false);
+  let breakingTreaty = $state(false);
+  let selectedTreaty = $state('');
+  const hasActiveTreaty = $derived(!!diplomaticState.treaty);
+  const currentTurn = $derived(player?.turn ?? 0);
+  const cooldownRemaining = $derived(
+    diplomaticState.lastProposalTurn
+      ? Math.max(0, 3 - (currentTurn - diplomaticState.lastProposalTurn))
+      : 0
+  );
+  const canOfferTreaty = $derived(
+    selectedTreaty && !offeringTreaty && !gameOver && cooldownRemaining === 0
+  );
+  const canBreakCurrentTreaty = $derived(
+    hasActiveTreaty && diplomaticState.treaty !== 'war' && !breakingTreaty && !gameOver
+  );
+
+  const treatyOptions: Array<{ value: string; label: string; requiresState: string[] }> = [
+    { value: 'war', label: 'Declare War', requiresState: [] },
+    { value: 'ceasefire', label: 'Ceasefire', requiresState: ['war'] },
+    { value: 'peace', label: 'Peace', requiresState: ['war', 'ceasefire'] },
+    { value: 'non_aggression', label: 'Non-Aggression Pact', requiresState: [] },
+    { value: 'mutual_defense', label: 'Mutual Defense Pact', requiresState: [] },
+    { value: 'alliance', label: 'Alliance', requiresState: [] },
+  ];
+
+  const availableTreaties = $derived(
+    treatyOptions.filter((t) => {
+      if (t.requiresState.length === 0) return true;
+      return t.requiresState.includes(diplomaticState.treaty ?? 'none');
+    })
+  );
+
+  const breakingPenalties: Record<string, number> = {
+    ceasefire: 10,
+    peace: 15,
+    non_aggression: 15,
+    mutual_defense: 20,
+    alliance: 25,
+  };
+
+  async function handleOfferTreaty() {
+    if (!player || !selectedTreaty || offeringTreaty) return;
+    offeringTreaty = true;
+    statusMessage = '';
+    try {
+      const res = await api.offerTreaty({
+        currentPlayer: player.id,
+        opponentId: opponent.id,
+        treatyType: selectedTreaty as import('@mooo/shared').TreatyType,
+      });
+      gameStore.applyOfferTreaty(
+        opponent.id,
+        res.accepted,
+        res.treatyType,
+        res.standingDelta,
+        currentTurn + 1
+      );
+      if (res.accepted) {
+        statusType = 'success';
+        const label =
+          treatyOptions.find((t) => t.value === res.treatyType)?.label ?? res.treatyType;
+        statusMessage = `${label} established! Standing ${res.standingDelta >= 0 ? '+' : ''}${res.standingDelta}.`;
+      } else {
+        statusType = 'error';
+        const label =
+          treatyOptions.find((t) => t.value === selectedTreaty)?.label ?? selectedTreaty;
+        statusMessage = `${label} offer declined.`;
+      }
+    } catch (err) {
+      statusType = 'error';
+      statusMessage = err instanceof Error ? err.message : 'Treaty offer failed';
+    } finally {
+      offeringTreaty = false;
+      selectedTreaty = '';
+      setTimeout(() => {
+        statusMessage = '';
+      }, 4000);
+    }
+  }
+
+  async function handleBreakTreatyAction() {
+    if (!player || breakingTreaty || !hasActiveTreaty || diplomaticState.treaty === 'war') return;
+    breakingTreaty = true;
+    statusMessage = '';
+    try {
+      const res = await api.breakTreaty({
+        currentPlayer: player.id,
+        opponentId: opponent.id,
+      });
+      gameStore.applyBreakTreaty(opponent.id, res.penalty);
+      statusType = 'error';
+      statusMessage = `Treaty broken. Standing ${res.penalty}.`;
+    } catch (err) {
+      statusType = 'error';
+      statusMessage = err instanceof Error ? err.message : 'Failed to break treaty';
+    } finally {
+      breakingTreaty = false;
+      setTimeout(() => {
+        statusMessage = '';
+      }, 4000);
+    }
+  }
+
   function getStateLabel(s: string) {
     if (s === 'war') return 'At War';
     if (s === 'alert') return 'Tension';
@@ -399,6 +504,60 @@
             {tributing ? 'Offering...' : 'Offer Tribute'}
           </button>
         {/if}
+      </div>
+    {/if}
+
+    {#if !gameOver}
+      <div class="action-section">
+        <h3>Treaties</h3>
+        {#if hasActiveTreaty}
+          <div class="treaty-active">
+            <span class="treaty-label"
+              >Active: {treatyOptions.find((t) => t.value === diplomaticState.treaty)?.label ??
+                diplomaticState.treaty}</span
+            >
+            {#if diplomaticState.treaty === 'war'}
+              <span class="treaty-hint"
+                >War cannot be broken directly — offer a ceasefire or peace instead.</span
+              >
+            {:else}
+              <button
+                class="action-btn break-btn"
+                onclick={handleBreakTreatyAction}
+                disabled={breakingTreaty}
+              >
+                {breakingTreaty
+                  ? 'Breaking...'
+                  : `Break Treaty (-${breakingPenalties[diplomaticState.treaty!]} standing)`}
+              </button>
+            {/if}
+          </div>
+        {/if}
+        <span class="hint">
+          {#if cooldownRemaining > 0}
+            Cooldown active. Next proposal available in {cooldownRemaining} turn{cooldownRemaining ===
+            1
+              ? ''
+              : 's'}.
+          {:else}
+            Propose a treaty. Acceptance probability depends on your standing with {opponent.name}.
+          {/if}
+        </span>
+        <div class="treaty-row">
+          <select bind:value={selectedTreaty} disabled={offeringTreaty || cooldownRemaining > 0}>
+            <option value="">Select treaty type...</option>
+            {#each availableTreaties as treaty (treaty.value)}
+              <option value={treaty.value}>{treaty.label}</option>
+            {/each}
+          </select>
+          <button
+            class="action-btn {!canOfferTreaty ? 'disabled' : ''}"
+            onclick={handleOfferTreaty}
+            disabled={!canOfferTreaty}
+          >
+            {offeringTreaty ? 'Offering...' : 'Propose Treaty'}
+          </button>
+        </div>
       </div>
     {/if}
 
@@ -777,5 +936,42 @@
 
   .break-btn:hover:not(:disabled) {
     background: #f85149;
+  }
+
+  .treaty-active {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .treaty-label {
+    font-weight: bold;
+    color: #3fb950;
+  }
+
+  .treaty-hint {
+    font-size: 0.65rem;
+    color: #8b949e;
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+
+  .treaty-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .treaty-row select {
+    flex: 1;
+    padding: 0.3rem 0.5rem;
+    background: #161b22;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    font-size: 0.7rem;
+    font-family: monospace;
   }
 </style>
