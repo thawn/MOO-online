@@ -1154,7 +1154,7 @@ describe('resolveLocationCombatWithDefense', () => {
   it('PD fights back despite stand-down when attacked by aggressive ships', () => {
     // Attacker (player 1) has armed ship, PD (owner 2) has stand-down
     // Attacker initiates, PD fights back defensively
-    const { battles, survivors } = resolveLocationCombatWithDefense(
+    const { battles } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 100, ['weapon_laser'])],
       EXTENDED_COMPONENT_CONFIGS,
       TEST_HULL_CONFIGS,
@@ -1170,10 +1170,6 @@ describe('resolveLocationCombatWithDefense', () => {
 
     // Combat occurs because attacker is aggressive
     expect(battles).toHaveLength(1);
-    const allNames = battles[0].rounds.flatMap((r) => [
-      ...(r.attackerShipsDestroyed ?? []),
-      ...(r.defenderShipsDestroyed ?? []),
-    ]);
     // Both sides fought — PD appears in battle
     const battleNames = battles.flatMap((b) => [
       ...b.attackerSurvivors.map((s) => s.shipName),

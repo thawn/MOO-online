@@ -13,7 +13,6 @@ import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   PlanetsRepo,
-  PlayersRepo,
   ShipsRepo,
   ShipDesignsRepo,
   ShipBuildQueueRepo,

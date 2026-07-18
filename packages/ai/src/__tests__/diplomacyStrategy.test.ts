@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { getDiplomacyActions } from '../diplomacyStrategy.js';
-import type { AiGameState, AiAction } from '../types.js';
+import type { AiGameState } from '../types.js';
 import type { Player } from '@mooo/shared';
 
 const BASE_PLAYER: Player = {

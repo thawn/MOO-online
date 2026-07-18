@@ -11,15 +11,7 @@ import {
   computeVisibleShips,
   attackerLossStandingBonus,
 } from '@mooo/shared';
-import type {
-  Player,
-  Planet,
-  Ship,
-  BattleResult,
-  GroundBattleResult,
-  Star as StarType,
-  TreatyType,
-} from '@mooo/shared';
+import type { Player, Planet, Ship, BattleResult, GroundBattleResult } from '@mooo/shared';
 import type { SharedConfig } from './types.js';
 
 /**

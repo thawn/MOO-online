@@ -9,7 +9,7 @@ import type { TreatyType } from '@mooo/shared';
  */
 export function getDiplomacyActions(state: AiGameState): AiAction[] {
   const actions: AiAction[] = [];
-  const { turn, diplomaticStates, player } = state;
+  const { turn, diplomaticStates } = state;
 
   if (!diplomaticStates) return actions;
 

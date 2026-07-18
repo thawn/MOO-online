@@ -17,7 +17,6 @@ import {
   TREATY_THRESHOLDS,
   TREATY_BREAKING_PENALTY,
   TREATY_FORMATION_BONUS,
-  TREATY_COOLDOWN_TURNS,
   TREATY_SIGMOID_STEEPNESS,
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
@@ -271,7 +270,7 @@ export { TREATY_BREAKING_PENALTY } from '../config/generatedConstants.js';
 export function treatyAcceptanceProbability(
   standing: number,
   treatyType: TreatyType,
-  rng: () => number = Math.random
+  _rng: () => number = Math.random
 ): number {
   const threshold = TREATY_THRESHOLDS[treatyType];
   const z = TREATY_SIGMOID_STEEPNESS * (standing - threshold);

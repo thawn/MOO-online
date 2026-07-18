@@ -6,17 +6,7 @@
  * state through a context object.
  */
 
-import {
-  deriveVh,
-  maxVy,
-  maxVx,
-  applyDrag,
-  applyZoom,
-  pixelToSvg,
-  MAX_VW,
-  MIN_VW,
-  GALAXY_SIZE,
-} from '../mapView.js';
+import { applyDrag, applyZoom, pixelToSvg, MAX_VW, MIN_VW, GALAXY_SIZE } from '../mapView.js';
 
 export const mapViewKey = 'mooo_map_view';
 export const DRAG_THRESHOLD = 4;

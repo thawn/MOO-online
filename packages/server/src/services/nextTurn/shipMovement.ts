@@ -1,6 +1,6 @@
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
 import { advanceFTLShip } from '@mooo/shared';
-import type { Player, Star as StarType } from '@mooo/shared';
+import type { Player } from '@mooo/shared';
 import type { SharedConfig } from './types.js';
 
 /**

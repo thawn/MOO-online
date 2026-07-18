@@ -21,7 +21,6 @@ import type {
   ShipDesign,
   ShipComponent,
   ShipHullSize,
-  Star as StarType,
 } from '@mooo/shared';
 import type { SharedConfig, PlayerTechData } from './types.js';
 

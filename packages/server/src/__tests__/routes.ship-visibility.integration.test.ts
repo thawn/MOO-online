@@ -6,7 +6,6 @@ import {
   PlayersRepo,
   ShipsRepo,
   ShipDesignsRepo,
-  ShipBuildQueueRepo,
   StarsRepo,
 } from './integrationFixtures.js';
 

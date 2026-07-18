@@ -742,7 +742,7 @@ test.describe('Research completion toasts & auto-open', () => {
   }) => {
     test.setTimeout(15_000);
     // Use seedFastTestGalaxy for a quick galaxy setup.
-    const { firstPlayerId: tpId } = await seedFastTestGalaxy(request);
+    await seedFastTestGalaxy(request);
 
     // Navigate to the page
     await page.goto(viteBaseUrl());

@@ -6,12 +6,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { calculatePopulationGrowth } from '@mooo/shared';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   PlanetsRepo,
-  PlayersRepo,
   ShipsRepo,
   ShipDesignsRepo,
   ShipBuildQueueRepo,

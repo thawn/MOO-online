@@ -20,7 +20,6 @@ import {
 // ----------------------------------------------------------------
 
 type PlanetRow = { id: number; star_id: number; name: string; owner_id: number | null };
-type StarRow = { id: number; name: string };
 
 /** Reload game state from server. */
 async function reloadGameState(
@@ -132,7 +131,7 @@ test.describe('War-state confirmation warnings', () => {
   // Invasion: ConfirmModal shown when invading non-war opponent
   // ================================================================
 
-  test('invading enemy planet shows war confirmation modal', async ({ page, request }) => {
+  test('invading enemy planet shows war confirmation modal', async ({ page }) => {
     await selectStar(page, p2StarId);
     await clickPlanetEntry(page, p2PlanetName);
     await page.waitForTimeout(300);
@@ -182,7 +181,7 @@ test.describe('War-state confirmation warnings', () => {
     expect(Object.keys(owned).length).toBeGreaterThan(0);
   });
 
-  test('canceling war modal aborts invasion', async ({ page, request }) => {
+  test('canceling war modal aborts invasion', async ({ page }) => {
     await selectStar(page, p2StarId);
     await clickPlanetEntry(page, p2PlanetName);
     await page.waitForTimeout(300);
@@ -272,7 +271,6 @@ test.describe('War-state confirmation warnings', () => {
 
   test('modal confirm and cancel buttons do not trigger invasion when not clicked', async ({
     page,
-    request,
   }) => {
     await selectStar(page, p2StarId);
     await clickPlanetEntry(page, p2PlanetName);

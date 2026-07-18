@@ -20,17 +20,7 @@ import {
   computeVisibleTechIds,
   stateFromStanding,
 } from '@mooo/shared';
-import type {
-  Player,
-  Planet,
-  Ship,
-  BattleReport,
-  BattleResult,
-  ShipDesign,
-  ShipComponent,
-  ShipHullSize,
-  Tech,
-} from '@mooo/shared';
+import type { Player, Planet, BattleReport, ShipDesign, Tech } from '@mooo/shared';
 import type { AiGameState } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 
