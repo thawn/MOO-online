@@ -112,7 +112,7 @@ export async function processDiplomacy(
 
   // Passive decay for all players
   for (const player of players) {
-    const diploEntries = await DiplomaticStatesRepo.getAllWithStale(player.id);
+    const diploEntries = await DiplomaticStatesRepo.getAllEntries(player.id);
     for (const [oppId, entry] of diploEntries) {
       const decayed = passiveDecay(entry.standing);
       if (decayed !== entry.standing) {
@@ -203,7 +203,7 @@ export async function processDiplomacy(
     const combatPairs = combatPairsByPlayer.get(player.id);
     for (const opponentId of detectedOpponentIds) {
       if (combatPairs?.has(opponentId)) continue;
-      await DiplomaticStatesRepo.createIfNotExists(player.id, opponentId, turnNumber);
+      await DiplomaticStatesRepo.ensureExists(player.id, opponentId);
     }
   }
 }

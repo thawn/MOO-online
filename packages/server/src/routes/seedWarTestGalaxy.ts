@@ -59,7 +59,7 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
       await resetAutoIncrement(t);
     }
 
-    // Clear diplomatic states so no previous war entries linger
+    // Clear standing entries so no previous contacts linger
     await pool.execute('DELETE FROM player_diplomatic_states');
     await resetAutoIncrement('player_diplomatic_states');
 

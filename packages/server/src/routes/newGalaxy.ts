@@ -9,7 +9,8 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { pool } from '../db/connection.js';
 import { computeShipHP, CATEGORY_CONFIG } from '@mooo/shared';
 import {
@@ -128,7 +129,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       for (const p of allPlayers) {
         for (const o of allPlayers) {
           if (p.id !== o.id) {
-            await DiplomaticStatesRepo.set(p.id, o.id, 'war', 0, 0);
+            await TreatiesRepo.createOrReplace(p.id, o.id, 'war', 1, 1);
           }
         }
       }

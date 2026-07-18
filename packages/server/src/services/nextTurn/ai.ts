@@ -156,7 +156,7 @@ async function buildAiGameState(
   })();
 
   // Determine worst-case diplomatic state across all opponents (standing-based)
-  const aiDiploEntries = await DiplomaticStatesRepo.getAllWithStale(aiPlayer.id);
+  const aiDiploEntries = await DiplomaticStatesRepo.getAllEntries(aiPlayer.id);
   const aiWarState = (async () => {
     let worst = 'peace' as 'peace' | 'alert' | 'war';
     for (const [oppId] of aiDiploEntries) {
@@ -235,7 +235,7 @@ async function buildAiGameState(
  * Build diplomatic states from DB for the AI.
  */
 async function buildDiplomaticStates(playerId: number): Promise<AiGameState['diplomaticStates']> {
-  const diploEntries = await DiplomaticStatesRepo.getAllWithStale(playerId);
+  const diploEntries = await DiplomaticStatesRepo.getAllEntries(playerId);
   const treaties = await TreatiesRepo.getPlayerTreaties(playerId);
   const diplomaticStates: AiGameState['diplomaticStates'] = [];
   for (const [opponentId, _entry] of diploEntries) {

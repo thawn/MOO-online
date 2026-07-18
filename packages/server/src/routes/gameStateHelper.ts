@@ -320,8 +320,8 @@ export async function buildGameStateResponse(
     (b) => !('battleType' in b) || b.battleType !== 'ground'
   ) as BattleResult[];
 
-  // Load current player's persisted diplomatic states
-  const persistedStatesWithStale = await DiplomaticStatesRepo.getAllWithStale(currentPlayerId);
+  // Load current player's persisted diplomatic entries (standing + techs shared)
+  const persistedEntries = await DiplomaticStatesRepo.getAllEntries(currentPlayerId);
 
   // Load active tribute agreements involving the current player (as payer or recipient)
   const tributeMap = await TributesRepo.getForPlayer(currentPlayerId);
@@ -351,7 +351,7 @@ export async function buildGameStateResponse(
   // so diplomatic states survive across turns with no combat.
   const opponentEncountered = new Set<number>();
   // Start with historically encountered opponents (persisted states exist = previous contact)
-  for (const oppId of persistedStatesWithStale.keys()) {
+  for (const oppId of persistedEntries.keys()) {
     opponentEncountered.add(oppId);
   }
   for (const battle of spaceBattles) {
@@ -394,9 +394,12 @@ export async function buildGameStateResponse(
   );
 
   for (const oppId of oppIds) {
-    const entry = persistedStatesWithStale.get(oppId);
+    const entry = persistedEntries.get(oppId);
     const standing = opponentStandingMap.get(oppId) ?? 0;
-    const derivedState: ApiDiplomaticState['state'] = stateFromStanding(standing);
+    const treatyType = treatiesByOpponent.get(oppId)?.treatyType;
+    // State is derived from standing, but overridden by active treaty (e.g., war treaty forces 'war')
+    const derivedState: ApiDiplomaticState['state'] =
+      treatyType === 'war' ? 'war' : stateFromStanding(standing);
 
     diplomaticStates.push({
       opponentId: oppId,
@@ -405,7 +408,7 @@ export async function buildGameStateResponse(
       techsShared: entry?.techsShared ?? [],
       opponentTechIds: opponentTechMap.get(oppId) ?? [],
       activeTribute: activeTributesByOpponent.get(oppId),
-      treaty: treatiesByOpponent.get(oppId)?.treatyType,
+      treaty: treatyType,
       lastProposalTurn: treatiesByOpponent.get(oppId)?.lastProposalTurn,
     });
   }

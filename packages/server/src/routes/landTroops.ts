@@ -3,8 +3,9 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-import { designHasTroopPods, computeShipAttack } from '@mooo/shared';
+import { designHasTroopPods, computeShipAttack, stateFromStanding } from '@mooo/shared';
 import type { ShipComponent } from '@mooo/shared';
 
 export async function landTroopsRoute(app: FastifyInstance) {
@@ -39,14 +40,16 @@ export async function landTroopsRoute(app: FastifyInstance) {
       }
 
       // Log warning if attacker is not at war with defender
-      const dipState = await DiplomaticStatesRepo.get(currentPlayer, planet.owner_id);
-      if (dipState !== 'war') {
+      const treaty = await TreatiesRepo.getPlayerTreaty(currentPlayer, planet.owner_id);
+      const standing = await DiplomaticStatesRepo.getStanding(planet.owner_id, currentPlayer);
+      const isAtWar = treaty?.treatyType === 'war' || stateFromStanding(standing) === 'war';
+      if (!isAtWar) {
         request.log.warn(
           {
             attacker: currentPlayer,
             defender: planet.owner_id,
             planetId: dest_planet_id,
-            dipState,
+            isAtWar,
           },
           'Player invading planet without being at war'
         );

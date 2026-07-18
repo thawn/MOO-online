@@ -134,10 +134,10 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
   it('state transitions to alert when standing drops below 0', async () => {
     // Create diplomatic contact: (1,2) so P2 appears in P1's state, (2,1) with opponent's view
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 0, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (2, 1, 'alert', -15, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, -15, '[]')"
     );
 
     const res = await app.inject({
@@ -153,10 +153,10 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
 
   it('state is war when standing drops below -30', async () => {
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 0, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (2, 1, 'war', -35, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, -35, '[]')"
     );
 
     const res = await app.inject({
@@ -171,7 +171,7 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
 
   it('state is peace when standing is >= 0', async () => {
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 10, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 10, '[]')"
     );
 
     const res = await app.inject({
@@ -187,10 +187,10 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
   it('passive decay moves standing toward 0, improving state over time', async () => {
     // Create diplomatic contact + opponent's standing toward player at -15 (alert range)
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 0, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (2, 1, 'alert', -15, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, -15, '[]')"
     );
 
     // Verify initial alert state

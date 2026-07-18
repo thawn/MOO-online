@@ -356,19 +356,14 @@ CREATE TABLE IF NOT EXISTS battle_results (
   json_blob TEXT NOT NULL
 );
 
-  -- ── Diplomatic states (runtime) ────────────────────────────────────────────
-  -- Tracks persistent diplomatic state between player pairs.
-  -- state: 'peace' | 'alert' | 'war'
-  -- last_combat_turn: turn number of last combat involving this player pair (0 if never)
-  -- stale_turns: how many turns since last combat (auto-updated by persistence layer)
-  -- standing_score: numeric diplomatic standing (-100 to 100). Derived from positive/negative actions.
-  -- techs_shared: JSON array of tech IDs already shared between this pair (shared knowledge mechanic).
+  -- ── Diplomatic standing & tech sharing (runtime) ─────────────────────────────
+  -- Per-direction standing between player pairs. State is derived from standing
+  -- (or active treaty), never stored.
+  -- standing_score: numeric diplomatic standing (-100 to 100).
+  -- techs_shared: JSON array of tech IDs already shared between this pair.
   CREATE TABLE IF NOT EXISTS player_diplomatic_states (
     player_id INT NOT NULL,
     opponent_id INT NOT NULL,
-    state TEXT NOT NULL DEFAULT 'peace',
-    last_combat_turn INT NOT NULL DEFAULT 0,
-    stale_turns INT NOT NULL DEFAULT 0,
     standing_score INT NOT NULL DEFAULT 0,
     techs_shared TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (player_id, opponent_id)

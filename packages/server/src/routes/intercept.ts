@@ -6,7 +6,9 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { stateFromStanding } from '@mooo/shared';
 import { canIntercept, isWithinInterceptRange, resolveInterception } from '@mooo/shared';
 import type { InterceptRequest, InterceptResponse } from '@mooo/shared';
 
@@ -95,15 +97,17 @@ export async function interceptRoute(app: FastifyInstance) {
     const targetPlayer = await PlayersRepo.getById(target.owner_id);
 
     // Log warning if interceptor is not at war with target
-    const dipState = await DiplomaticStatesRepo.get(currentPlayer, target.owner_id);
-    if (dipState !== 'war') {
+    const treaty = await TreatiesRepo.getPlayerTreaty(currentPlayer, target.owner_id);
+    const standing = await DiplomaticStatesRepo.getStanding(target.owner_id, currentPlayer);
+    const isAtWar = treaty?.treatyType === 'war' || stateFromStanding(standing) === 'war';
+    if (!isAtWar) {
       request.log.warn(
         {
           interceptor: currentPlayer,
           targetOwner: target.owner_id,
           interceptorShip: interceptor.id,
           targetShip: target.id,
-          dipState,
+          isAtWar,
         },
         'Player intercepting ship without being at war'
       );

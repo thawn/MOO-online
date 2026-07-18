@@ -13,7 +13,9 @@ import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { stateFromStanding } from '@mooo/shared';
 import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -120,10 +122,12 @@ export async function moveShip(
           ),
         ];
         for (const enemyOwner of enemyOwners) {
-          const dipState = await DiplomaticStatesRepo.get(playerId, enemyOwner);
-          if (dipState !== 'war') {
+          const treaty = await TreatiesRepo.getPlayerTreaty(playerId, enemyOwner);
+          const standing = await DiplomaticStatesRepo.getStanding(enemyOwner, playerId);
+          const isAtWar = treaty?.treatyType === 'war' || stateFromStanding(standing) === 'war';
+          if (!isAtWar) {
             console.warn(
-              `[moveShip] Player ${playerId} moving armed ship ${shipId} to star ${destStarId} (owned by ${enemyOwner}, state: ${dipState})`
+              `[moveShip] Player ${playerId} moving armed ship ${shipId} to star ${destStarId} (owned by ${enemyOwner}, isAtWar: ${isAtWar})`
             );
           }
         }
