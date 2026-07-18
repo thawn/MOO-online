@@ -495,6 +495,18 @@ export interface ScrapShipResponse {
 
 // ---- Diplomacy types ----
 
+/** Active tribute agreement between two players. */
+export interface ActiveTribute {
+  /** Player ID of the payer. */
+  payerId: number;
+  /** Player ID of the recipient. */
+  recipientId: number;
+  /** Credits transferred each turn. */
+  amountPerTurn: number;
+  /** Remaining turns in the agreement. */
+  turnsRemaining: number;
+}
+
 /** Full diplomatic state between two players — replaces the flat string status. */
 export interface DiplomaticState {
   /** Opponent player ID. */
@@ -507,6 +519,40 @@ export interface DiplomaticState {
   techsShared: number[];
   /** Tech IDs the opponent currently owns. */
   opponentTechIds: number[];
+  /** Active tribute involving this pair, from current player's perspective. */
+  activeTribute?: ActiveTribute;
+}
+
+export interface OfferTributeRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Credits per turn to pay. */
+  amountPerTurn: number;
+  /** Number of turns the tribute lasts (1-10). */
+  duration: number;
+}
+
+export interface OfferTributeResponse {
+  message: string;
+  /** Standing delta applied immediately (30% of total). */
+  immediateStandingDelta: number;
+  /** Standing delta applied per turn (70% of total spread over duration). */
+  perTurnStandingDelta: number;
+  /** Credits transferred each turn. */
+  perTurnCredits: number;
+  /** Duration in turns. */
+  duration: number;
+}
+
+export interface BreakTributeRequest {
+  currentPlayer: number;
+  opponentId: number;
+}
+
+export interface BreakTributeResponse {
+  message: string;
+  /** Standing penalty applied (negative). */
+  penalty: number;
 }
 
 export interface SendCreditsRequest {

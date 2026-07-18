@@ -30,6 +30,7 @@ import type {
 import type { DiplomaticState as ApiDiplomaticState } from '@mooo/shared';
 import type { TechCategory, PlayerMaxTechLevels, CategoryLevelTechs } from '@mooo/shared';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { TributesRepo } from '../db/repositories/TributesRepo.js';
 import type { BattleReport, BattleResult } from '@mooo/shared';
 
 /**
@@ -271,6 +272,28 @@ export async function buildGameStateResponse(
   // Load current player's persisted diplomatic states with stale counts
   const persistedStatesWithStale = await DiplomaticStatesRepo.getAllWithStale(currentPlayerId);
 
+  // Load active tribute agreements involving the current player (as payer or recipient)
+  const tributeMap = await TributesRepo.getForPlayer(currentPlayerId);
+  // Build map keyed by opponent ID for easy lookup during diplomatic state assembly
+  const activeTributesByOpponent = new Map<
+    number,
+    {
+      payerId: number;
+      recipientId: number;
+      amountPerTurn: number;
+      turnsRemaining: number;
+    }
+  >();
+  for (const tribute of tributeMap.values()) {
+    const opponentId = tribute.payerId === currentPlayerId ? tribute.recipientId : tribute.payerId;
+    activeTributesByOpponent.set(opponentId, {
+      payerId: tribute.payerId,
+      recipientId: tribute.recipientId,
+      amountPerTurn: tribute.amountPerTurn,
+      turnsRemaining: tribute.turnsRemaining,
+    });
+  }
+
   // Track which opponents the player has encountered in space battles
   // (i.e., ships seen/detected at a shared star system = diplomatic contact)
   // Also include historically encountered opponents from persisted states,
@@ -360,6 +383,7 @@ export async function buildGameStateResponse(
       state: derivedState,
       techsShared: entry?.techsShared ?? [],
       opponentTechIds: opponentTechMap.get(oppId) ?? [],
+      activeTribute: activeTributesByOpponent.get(oppId),
     });
   }
 

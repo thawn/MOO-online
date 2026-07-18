@@ -356,6 +356,28 @@ CREATE TABLE IF NOT EXISTS battle_results (
     PRIMARY KEY (player_id, opponent_id)
   );
 
+  -- ── Tribute agreements (runtime) ─────────────────────────────────────────
+  -- Active tribute: one per (payer, recipient) pair.
+  -- amount_per_turn: credits transferred each turn (including the turn it is created).
+  -- duration: total number of turns the agreement lasts.
+  -- turns_remaining: countdown; when it reaches 0, the agreement expires.
+  -- total_standing_delta: total standing delta computed from standingDeltaFromCredits(amount_per_turn, opponent_income).
+  -- standing_turn_share: per-turn standing portion = floor(remaining_70pct / duration).
+  -- standing_applied_so_far: cumulative standing applied (immediate + per-turn).
+  -- created_turn: turn number when the agreement was created.
+  CREATE TABLE IF NOT EXISTS player_tributes (
+    payer_id             INT NOT NULL,
+    recipient_id         INT NOT NULL,
+    amount_per_turn      INT NOT NULL,
+    duration             INT NOT NULL,
+    turns_remaining      INT NOT NULL,
+    total_standing_delta INT NOT NULL,
+    standing_turn_share  INT NOT NULL,
+    standing_applied_so_far INT NOT NULL DEFAULT 0,
+    created_turn         INT NOT NULL,
+    PRIMARY KEY (payer_id, recipient_id)
+  );
+
   -- ── Add Human species ──────────────────────────────
   INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env) VALUES
     ('Human', 'Good diplomats.', 'Earth', 'terran');

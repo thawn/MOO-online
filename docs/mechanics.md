@@ -519,3 +519,63 @@ The game detects wasted resources to warn the player:
 - **Wasted research**: Research output generating but no current tech selected
 
 Warnings are surfaced in the client UI to help the player optimize allocations.
+
+## Diplomacy
+
+Diplomatic relations between players are tracked by a **standing score** in the
+range [-100, 100]. The derived diplomatic state follows these thresholds:
+
+| Standing range | State |
+| -------------- | ----- |
+| >= 0           | Peace |
+| -30 to -1      | Alert |
+| < -30          | War   |
+
+### Actions that affect standing
+
+| Action                     | Effect                                                   |
+| -------------------------- | -------------------------------------------------------- |
+| Send credits               | Positive: `min(10, round(amount / opponent_income * 2))` |
+| Share technology           | Positive: based on tech cost and opponent research level |
+| Trade technology           | Positive or zero: based on offer vs required cost        |
+| Combat (own losses)        | Negative: `max(5, min(25, round(pp_lost / 20)))`         |
+| Planet loss                | Additional negative for defender: `5 * population`       |
+| Joint attack (third party) | Positive: +3 per battle against common enemy             |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                  |
+
+### Tribute
+
+A tribute agreement is a multi-turn diplomatic pact where one player pays
+credits each turn to another.
+
+**Offering tribute:**
+
+- From the diplomacy modal, set a per-turn credit amount and duration (1-10 turns).
+- Amount per turn is capped at 10% of your credit balance.
+- You must have enough credits for the full tribute (`amount × duration`).
+- Cannot offer tribute while at war (standing < -30 with the opponent).
+- Only one tribute may exist per player pair at a time (neither direction).
+
+**Credit transfer:**
+
+- The full `amount × duration` is deducted from the payer's balance immediately.
+- The first `amount` is transferred to the recipient immediately.
+- Subsequent payments of `amount` per turn are processed during `nextTurn`.
+
+**Standing gain:**
+
+- The standing delta is computed as if the total tribute amount (`amount × duration`)
+  were a single credit gift: `standingDeltaFromCredits(amount_per_turn * duration, opponent_income)`.
+- 30% of the standing delta is applied immediately on agreement creation.
+- 70% is spread evenly over the duration turns, with any rounding remainder
+  applied on the last turn.
+
+**Breaking a tribute:**
+
+- The payer can break the agreement early via the diplomacy modal.
+- Penalty: standing drops by `2 ×` the total standing gained so far from the tribute.
+- No remaining credits are refunded.
+
+**Expiry:**
+
+- When all turns have elapsed, the agreement expires automatically.

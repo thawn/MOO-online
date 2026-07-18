@@ -1,11 +1,14 @@
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { ShipDesignsRepo } from '../../db/repositories/ShipDesignsRepo.js';
+import { TributesRepo } from '../../db/repositories/TributesRepo.js';
+import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import {
   combatStandingPenalty,
   computePlayerPpLost,
   jointAttackBonus,
   passiveDecay,
   computeVisibleShips,
+  computeTributeBreakPenalty,
 } from '@mooo/shared';
 import type {
   Player,
@@ -44,6 +47,57 @@ export async function processDiplomacy(
     combatPairsByPlayer.get(atkId)!.add(defId);
     combatPairsByPlayer.get(defId)!.add(atkId);
   }
+
+  // Process tribute agreements: transfer credits, apply standing, advance turns
+  for (const player of players) {
+    const tributes = await TributesRepo.getForPlayer(player.id);
+    for (const [_oppId, tribute] of tributes) {
+      // Only process from payer's side (skip if this player is the recipient)
+      if (tribute.payerId !== player.id) continue;
+
+      // Transfer credits from payer to recipient
+      await PlayersRepo.updateColumnForOwner(
+        tribute.payerId,
+        tribute.payerId,
+        'credits',
+        (player.credits ?? 0) - tribute.amountPerTurn
+      );
+      const recipient = players.find((p) => p.id === tribute.recipientId);
+      if (recipient) {
+        await PlayersRepo.updateColumnForOwner(
+          tribute.recipientId,
+          tribute.recipientId,
+          'credits',
+          (recipient.credits ?? 0) + tribute.amountPerTurn
+        );
+      }
+
+      // Apply per-turn standing delta (standingTurnShare from the record)
+      const isLastTurn = tribute.turnsRemaining === 1;
+      const remainder =
+        tribute.totalStandingDelta -
+        Math.round(tribute.totalStandingDelta * 0.3) -
+        tribute.standingTurnShare * tribute.duration;
+      const thisTurnDelta = isLastTurn
+        ? tribute.standingTurnShare + remainder
+        : tribute.standingTurnShare;
+
+      if (thisTurnDelta !== 0) {
+        await DiplomaticStatesRepo.modifyStanding(
+          tribute.payerId,
+          tribute.recipientId,
+          thisTurnDelta
+        );
+        await TributesRepo.addAppliedStanding(tribute.payerId, tribute.recipientId, thisTurnDelta);
+      }
+
+      // Decrement turns
+      await TributesRepo.decrementTurns(tribute.payerId, tribute.recipientId);
+    }
+  }
+
+  // Delete expired tribute agreements
+  await TributesRepo.deleteExpired();
 
   // Passive decay for all players
   for (const player of players) {

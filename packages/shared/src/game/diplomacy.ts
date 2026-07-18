@@ -129,6 +129,59 @@ export function applyCombatStanding(standing: number, penalty: number): number {
 }
 
 /**
+ * Compute tribute standing split.
+ * `totalDelta = standingDeltaFromCredits(amountPerTurn * duration, opponentIncome)` — treats
+ * the full tribute as one lump sum to get the same standing as a direct credit gift.
+ * 30% of `totalDelta` is applied immediately on agreement creation.
+ * 70% is spread evenly over the `duration` turns, remainder goes to the last turn.
+ * Returns `{ immediateDelta, perTurnDelta, totalDelta }` where:
+ *   `immediateDelta + perTurnDelta * (duration - 1) + perTurnDelta + remainder = totalDelta`
+ * The caller should apply `immediateDelta` upfront, then `perTurnDelta` each turn,
+ * plus `(totalDelta - immediateDelta - perTurnDelta * duration)` on the final turn.
+ */
+export function computeTributeStandingSplit(
+  amountPerTurn: number,
+  duration: number,
+  opponentIncome: number
+): { immediateDelta: number; perTurnDelta: number; totalDelta: number; perTurnCredits: number } {
+  const totalAmount = amountPerTurn * duration;
+  const totalDelta = standingDeltaFromCredits(totalAmount, opponentIncome);
+  const immediateDelta = Math.round(totalDelta * 0.3);
+  const remaining70 = totalDelta - immediateDelta;
+  const perTurnDelta = Math.floor(remaining70 / duration);
+  // Remainder goes to last turn (remaining70 - perTurnDelta * duration), computed at application time.
+  return {
+    immediateDelta,
+    perTurnDelta,
+    totalDelta,
+    perTurnCredits: amountPerTurn,
+  };
+}
+
+/**
+ * Compute the standing delta for the final turn of a tribute to account for rounding remainder.
+ * Returns the extra delta to add on the last (turns_remaining == 1) turn.
+ */
+export function computeTributeLastTurnRemainder(
+  totalDelta: number,
+  immediateDelta: number,
+  perTurnDelta: number,
+  duration: number
+): number {
+  const remaining70 = totalDelta - immediateDelta;
+  return remaining70 - perTurnDelta * duration;
+}
+
+/**
+ * Compute the break penalty for a tribute.
+ * Penalty = -2 * standing_applied_so_far (twice the cumulative gain, negative).
+ */
+export function computeTributeBreakPenalty(standingAppliedSoFar: number): number {
+  if (standingAppliedSoFar === 0) return 0;
+  return -2 * standingAppliedSoFar;
+}
+
+/**
  * Compute the PP loss for a specific player in a battle.
  * Only counts that player's own losses — damage taken or ships lost.
  */

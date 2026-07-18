@@ -356,6 +356,50 @@ function createGameStore() {
         };
       });
     },
+
+    /**
+     * Apply an offer tribute result to the local game state.
+     */
+    applyTributeResult(
+      opponentId: number,
+      delta: number,
+      tribute: import('@mooo/shared').ActiveTribute
+    ) {
+      update((s) => {
+        if (!s) return null;
+        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          const newStanding = clampStanding(d.standing + delta);
+          return {
+            ...d,
+            standing: newStanding,
+            state: stateFromStanding(newStanding),
+            activeTribute: tribute,
+          };
+        });
+        return { ...s, diplomaticStates };
+      });
+    },
+
+    /**
+     * Apply a break tribute result to the local game state.
+     */
+    applyBreakTribute(opponentId: number, penalty: number) {
+      update((s) => {
+        if (!s) return null;
+        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          const newStanding = clampStanding(d.standing + penalty);
+          return {
+            ...d,
+            standing: newStanding,
+            state: stateFromStanding(newStanding),
+            activeTribute: undefined,
+          };
+        });
+        return { ...s, diplomaticStates };
+      });
+    },
   };
 }
 

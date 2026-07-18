@@ -264,6 +264,7 @@ export interface PlayerTechsRow {
   'player_id': number;
   'tech_id': number;
 }
+
 export interface PlayersRow {
   'additional_pop_cost': number;
   'aggression_factor': number;

@@ -11,6 +11,9 @@ import {
   jointAttackBonus,
   passiveDecay,
   applyCombatStanding,
+  computeTributeStandingSplit,
+  computeTributeLastTurnRemainder,
+  computeTributeBreakPenalty,
 } from '../diplomacy';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { BattleResult, GroundBattleResult } from '../../types/ship.js';
@@ -413,5 +416,70 @@ describe('applyCombatStanding', () => {
 
   it('clamps to -100', () => {
     expect(applyCombatStanding(-90, 25)).toBe(-100);
+  });
+});
+
+describe('computeTributeStandingSplit', () => {
+  it('splits total delta 30/70', () => {
+    // 100 credits/turn for 5 turns = 500 total, income=50 -> delta = min(10, round(500/50*2)) = 10
+    const result = computeTributeStandingSplit(100, 5, 50);
+    expect(result.totalDelta).toBe(10);
+    expect(result.immediateDelta).toBe(3); // round(10 * 0.3)
+    expect(result.perTurnDelta).toBe(1); // floor(7 / 5) = 1, remainder = 2
+    expect(result.perTurnCredits).toBe(100);
+  });
+
+  it('handles zero income (no standing)', () => {
+    const result = computeTributeStandingSplit(100, 5, 0);
+    expect(result.totalDelta).toBe(0);
+    expect(result.immediateDelta).toBe(0);
+    expect(result.perTurnDelta).toBe(0);
+  });
+
+  it('remainder goes to last turn', () => {
+    // 100cr/turn for 5 turns = 500, income=50 -> total=10, immediate=3, remaining=7
+    // perTurn=floor(7/5)=1, remainder = 7-5=2
+    const result = computeTributeStandingSplit(100, 5, 50);
+    const remainder = computeTributeLastTurnRemainder(
+      result.totalDelta,
+      result.immediateDelta,
+      result.perTurnDelta,
+      5
+    );
+    expect(remainder).toBe(2);
+    // Verify: 3 + 1*4 + (1+2) = 3 + 4 + 3 = 10
+    const total = result.immediateDelta + result.perTurnDelta * 4 + result.perTurnDelta + remainder;
+    expect(total).toBe(result.totalDelta);
+  });
+
+  it('large total delta', () => {
+    // 500cr/turn for 10 turns = 5000, income=50 -> delta = min(10, round(5000/50*2)) = 10
+    const result = computeTributeStandingSplit(500, 10, 50);
+    expect(result.totalDelta).toBe(10);
+    expect(result.immediateDelta).toBe(3);
+    expect(result.perTurnDelta).toBe(0); // floor(7/10) = 0
+    const remainder = computeTributeLastTurnRemainder(10, 3, 0, 10);
+    expect(remainder).toBe(7);
+  });
+
+  it('small delta', () => {
+    // 20cr/turn for 3 turns = 60, income=50 -> delta = min(10, round(60/50*2)) = min(10, round(2.4)) = 2
+    const result = computeTributeStandingSplit(20, 3, 50);
+    expect(result.totalDelta).toBe(2);
+    expect(result.immediateDelta).toBe(1); // round(2 * 0.3) = round(0.6) = 1
+    expect(result.perTurnDelta).toBe(0); // floor(1 / 3) = 0
+    const remainder = computeTributeLastTurnRemainder(2, 1, 0, 3);
+    expect(remainder).toBe(1);
+  });
+});
+
+describe('computeTributeBreakPenalty', () => {
+  it('returns zero when nothing applied', () => {
+    expect(computeTributeBreakPenalty(0)).toBe(0);
+  });
+
+  it('returns negative twice the applied amount', () => {
+    expect(computeTributeBreakPenalty(5)).toBe(-10);
+    expect(computeTributeBreakPenalty(3)).toBe(-6);
   });
 });

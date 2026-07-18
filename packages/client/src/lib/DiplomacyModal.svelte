@@ -88,6 +88,24 @@
   const atWar = $derived(stand < -30);
   const canTrade = $derived(tradeWanted && tradeOffered && !atWar && !trading && !gameOver);
 
+  // Tribute state
+  let tributing = $state(false);
+  let breakingTribute = $state(false);
+  let tributeAmount = $state(50);
+  let tributeDuration = $state(3);
+  const tributeTotalCost = $derived(tributeAmount * tributeDuration);
+  const hasActiveTribute = $derived(!!diplomaticState.activeTribute);
+  const canTribute = $derived(
+    tributeAmount >= 1 &&
+      tributeDuration >= 1 &&
+      tributeDuration <= 10 &&
+      !tributing &&
+      !atWar &&
+      !hasActiveTribute &&
+      !gameOver &&
+      (player?.credits ?? 0) >= tributeTotalCost
+  );
+
   async function handleSendCredits() {
     if (!player || sending || !Number.isInteger(creditAmount) || creditAmount <= 0) return;
     sending = true;
@@ -165,6 +183,60 @@
       setTimeout(() => {
         statusMessage = '';
       }, 4000);
+    }
+  }
+
+  async function handleOfferTribute() {
+    if (!player || tributing || !canTribute) return;
+    tributing = true;
+    statusMessage = '';
+    try {
+      const res = await api.offerTribute({
+        currentPlayer: player.id,
+        opponentId: opponent.id,
+        amountPerTurn: tributeAmount,
+        duration: tributeDuration,
+      });
+      const tribute: import('@mooo/shared').ActiveTribute = {
+        payerId: player.id,
+        recipientId: opponent.id,
+        amountPerTurn: res.perTurnCredits,
+        turnsRemaining: res.duration,
+      };
+      gameStore.applyTributeResult(opponent.id, res.immediateStandingDelta, tribute);
+      statusType = 'success';
+      statusMessage = `Tribute established! Standing +${res.immediateStandingDelta} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
+    } catch (err) {
+      statusType = 'error';
+      statusMessage = err instanceof Error ? err.message : 'Failed to offer tribute';
+    } finally {
+      tributing = false;
+      setTimeout(() => {
+        statusMessage = '';
+      }, 4000);
+    }
+  }
+
+  async function handleBreakTribute() {
+    if (!player || breakingTribute || !hasActiveTribute) return;
+    breakingTribute = true;
+    statusMessage = '';
+    try {
+      const res = await api.breakTribute({
+        currentPlayer: player.id,
+        opponentId: opponent.id,
+      });
+      gameStore.applyBreakTribute(opponent.id, res.penalty);
+      statusType = res.penalty < 0 ? 'error' : 'success';
+      statusMessage = `Tribute broken. Standing ${res.penalty}.`;
+    } catch (err) {
+      statusType = 'error';
+      statusMessage = err instanceof Error ? err.message : 'Failed to break tribute';
+    } finally {
+      breakingTribute = false;
+      setTimeout(() => {
+        statusMessage = '';
+      }, 3000);
     }
   }
 
@@ -265,6 +337,65 @@
             </div>
           {/each}
         </div>
+      </div>
+    {/if}
+
+    {#if !gameOver}
+      <div class="action-section">
+        <h3>Tribute</h3>
+        {#if hasActiveTribute}
+          <div class="tribute-active">
+            <span>Active tribute: {diplomaticState.activeTribute!.amountPerTurn} credits/turn</span>
+            <span class="tribute-detail"
+              >{diplomaticState.activeTribute!.turnsRemaining} turns remaining</span
+            >
+            <button
+              class="action-btn break-btn"
+              onclick={handleBreakTribute}
+              disabled={breakingTribute}
+            >
+              {breakingTribute ? 'Breaking...' : 'Break Tribute'}
+            </button>
+          </div>
+          <span class="hint"
+            >Breaking will penalize standing by twice the gain received so far.</span
+          >
+        {:else if atWar}
+          <div class="status error">Cannot offer tribute while at war</div>
+        {:else}
+          <span class="hint"
+            >Pledge credits/turn for a set duration. Standing gain is split: 30% immediate, 70% per
+            turn.</span
+          >
+          <div class="tribute-row">
+            <input
+              type="range"
+              min={1}
+              max={maxSend}
+              bind:value={tributeAmount}
+              disabled={tributing}
+            />
+            <span class="credit-display">{tributeAmount}</span>
+          </div>
+          <div class="tribute-row">
+            <span class="tribute-label">Duration:</span>
+            <select bind:value={tributeDuration} disabled={tributing}>
+              {#each Array.from({ length: 10 }, (_, i) => i + 1) as d}
+                <option value={d}>{d} {d === 1 ? 'turn' : 'turns'}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="tribute-preview">
+            <span>Total cost: {tributeTotalCost} credits</span>
+          </div>
+          <button
+            class="action-btn {!canTribute ? 'disabled' : ''}"
+            onclick={handleOfferTribute}
+            disabled={!canTribute}
+          >
+            {tributing ? 'Offering...' : 'Offer Tribute'}
+          </button>
+        {/if}
       </div>
     {/if}
 
@@ -589,5 +720,59 @@
 
   .trade-credits-row input[type='range'] {
     flex: 1;
+  }
+
+  .tribute-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .tribute-row input[type='range'] {
+    flex: 1;
+  }
+
+  .tribute-row select {
+    padding: 0.3rem 0.5rem;
+    background: #161b22;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    font-size: 0.7rem;
+    font-family: monospace;
+    width: 8rem;
+  }
+
+  .tribute-label {
+    font-size: 0.75rem;
+    min-width: 4rem;
+  }
+
+  .tribute-active {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .tribute-detail {
+    font-size: 0.7rem;
+    color: #8b949e;
+  }
+
+  .tribute-preview {
+    font-size: 0.65rem;
+    color: #8b949e;
+    margin-bottom: 0.5rem;
+  }
+
+  .break-btn {
+    background: #da3633;
+  }
+
+  .break-btn:hover:not(:disabled) {
+    background: #f85149;
   }
 </style>

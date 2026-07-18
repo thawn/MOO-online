@@ -64,6 +64,10 @@ import type {
   ShareTechResponse,
   TradeTechRequest,
   TradeTechResponse,
+  OfferTributeRequest,
+  OfferTributeResponse,
+  BreakTributeRequest,
+  BreakTributeResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -260,5 +264,13 @@ export const api = {
 
   tradeTech(data: TradeTechRequest): Promise<TradeTechResponse> {
     return post('/trade_tech', data);
+  },
+
+  offerTribute(data: OfferTributeRequest): Promise<OfferTributeResponse> {
+    return post('/offer_tribute', data);
+  },
+
+  breakTribute(data: BreakTributeRequest): Promise<BreakTributeResponse> {
+    return post('/break_tribute', data);
   },
 };
