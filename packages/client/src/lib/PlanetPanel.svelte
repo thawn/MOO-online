@@ -184,7 +184,8 @@
           planetSpecials,
           popFactors,
           sizePop,
-          tfParams.terraformLevel
+          tfParams.terraformLevel,
+          techBonuses
         )
       : 0
   );

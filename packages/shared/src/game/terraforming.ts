@@ -109,6 +109,7 @@ export function estimateTerraformingTurns(
   populationFactors: Record<string, number>,
   sizePopulation: number,
   terraformLevel: number,
+  techBonuses?: Record<string, number>,
   maxTurns = 100
 ): number {
   if (terraformLevel <= 0 || planet.environment === 'gaia') return 0;
@@ -124,7 +125,7 @@ export function estimateTerraformingTurns(
 
   let p: Planet = { ...planet };
   for (let i = 1; i <= maxTurns; i++) {
-    const result = applyTurnToPlanet(p, player, planetSpecials, undefined, tf);
+    const result = applyTurnToPlanet(p, player, planetSpecials, techBonuses, tf);
     if (result.planet.environment !== p.environment) return i;
     p = result.planet;
     // Update terraforming params with latest progress/count for next iteration
