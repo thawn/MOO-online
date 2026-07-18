@@ -6,10 +6,13 @@ import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import {
   standingDeltaFromCredits,
   computeTechBonuses,
   computeTotalCreditGeneration,
+  computeTotalUpkeep,
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
@@ -78,10 +81,65 @@ export async function offerTribute(
     return fail(400, 'This player already has an active tribute agreement with you');
   }
 
-  // Cap: amount per turn <= 10% of balance
-  const maxAllowable = Math.max(10, Math.floor((player.credits ?? 0) * 0.1));
+  // Cap: amount per turn <= 100% of net credits income (credit generation - ship upkeep)
+  const [
+    playerPlanets,
+    allPlanets,
+    playerShips,
+    allDesigns,
+    hullConfigs,
+    componentConfigs,
+    playerTechIds,
+    allTechs,
+    planetSpecials,
+  ] = await Promise.all([
+    PlanetsRepo.getByOwner(currentPlayer),
+    PlanetsRepo.getAll(),
+    ShipsRepo.getByOwner(currentPlayer),
+    ShipDesignsRepo.getAll(),
+    GameConfigRepo.getHullSizes(),
+    GameConfigRepo.getShipComponents(),
+    PlayerTechsRepo.getPlayerTechs(currentPlayer),
+    TechRepo.getAll(),
+    GameConfigRepo.getPlanetSpecialBonuses(),
+  ]);
+  const playerTechs = allTechs.filter((t) => playerTechIds.includes(t.id));
+  const techBonuses = computeTechBonuses(playerTechs);
+  const creditIncome = computeTotalCreditGeneration(
+    playerPlanets,
+    player,
+    planetSpecials,
+    techBonuses
+  );
+  const ownedPlanetIds = new Set(playerPlanets.map((p) => p.id));
+  const ownedStarIds = new Set(playerPlanets.map((p) => p.star_id));
+  const opponentStarIds = new Set(
+    allPlanets
+      .filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer)
+      .map((p) => p.star_id)
+  );
+  const allDesignsMap = new Map(allDesigns.map((d) => [d.id, d]));
+  const shipsWithDesign = playerShips.map((s) => ({
+    ...s,
+    design: allDesignsMap.get(s.design_id),
+  }));
+  const upkeepCost = computeTotalUpkeep(
+    shipsWithDesign as Array<
+      import('@mooo/shared').Ship & { design?: import('@mooo/shared').ShipDesign }
+    >,
+    ownedPlanetIds,
+    ownedStarIds,
+    opponentStarIds,
+    hullConfigs,
+    componentConfigs
+  );
+  const netIncome = creditIncome - upkeepCost;
+  const maxAllowable = Math.max(1, Math.floor(netIncome));
   if (amountPerTurn > maxAllowable) {
-    return fail(400, `Maximum per-turn amount is ${maxAllowable} credits (10% of your balance)`);
+    return fail(
+      400,
+      `Maximum per-turn amount is ${maxAllowable} credits (100% of your net income)`
+    );
   }
 
   // Payer must have enough credits for the first payment + any additional turns

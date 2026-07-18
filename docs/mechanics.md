@@ -551,7 +551,7 @@ credits each turn to another.
 **Offering tribute:**
 
 - From the diplomacy modal, set a per-turn credit amount and duration (1-10 turns).
-- Amount per turn is capped at 10% of your credit balance.
+- Amount per turn is capped at 100% of your net credits income (planet credit generation minus ship upkeep).
 - You must have enough credits for the full tribute (`amount × duration`).
 - Cannot offer tribute while at war (standing < -30 with the opponent).
 - Only one tribute may exist per player pair at a time (neither direction).

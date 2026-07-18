@@ -399,6 +399,28 @@ function createGameStore() {
     },
 
     /**
+     * Update the current player's credits balance in the local game state.
+     */
+    updateCredits(credits: number) {
+      update((s) => {
+        if (!s) return null;
+        const playerKeys = Object.keys(s.players.player);
+        const currentPlayerId = playerKeys[0];
+        const playerObj = s.players.player[currentPlayerId] as import('@mooo/shared').Player;
+        return {
+          ...s,
+          players: {
+            ...s.players,
+            player: {
+              ...s.players.player,
+              [currentPlayerId]: { ...playerObj, credits },
+            },
+          },
+        };
+      });
+    },
+
+    /**
      * Apply an offer treaty result to the local game state.
      */
     applyOfferTreaty(

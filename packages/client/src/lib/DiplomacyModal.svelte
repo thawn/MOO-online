@@ -22,6 +22,7 @@
     diplomaticState,
     researchedTechs,
     researchedTechIds,
+    creditsIncomePerTurn = 0,
     gameOver,
     onClose,
   }: {
@@ -30,6 +31,7 @@
     diplomaticState: DiplomaticState;
     researchedTechs: Tech[];
     researchedTechIds: number[];
+    creditsIncomePerTurn?: number;
     gameOver?: boolean;
     onClose: () => void;
   } = $props();
@@ -41,7 +43,8 @@
   let statusMessage = $state('');
   let statusType = $state<'success' | 'error'>('success');
 
-  const maxSend = $derived(Math.max(10, Math.floor((player?.credits ?? 0) * 0.1)));
+  const maxSend = $derived(Math.max(1, Math.floor(player?.credits ?? 0)));
+  const maxTribute = $derived(Math.max(1, Math.floor(creditsIncomePerTurn)));
   const stand = $derived(diplomaticState.standing);
   const barWidth = $derived(`${Math.max(5, Math.min(95, (stand + 100) * 0.5))}%`);
   const stateClass = $derived(diplomaticState.state);
@@ -106,6 +109,7 @@
   const hasActiveTribute = $derived(!!diplomaticState.activeTribute);
   const canTribute = $derived(
     tributeAmount >= 1 &&
+      tributeAmount <= maxTribute &&
       tributeDuration >= 1 &&
       tributeDuration <= 10 &&
       !tributing &&
@@ -125,6 +129,7 @@
         opponentId: opponent.id,
         amount: creditAmount,
       });
+      gameStore.updateCredits(res.creditsRemaining);
       gameStore.updateStanding(opponent.id, res.standingDelta);
       statusType = 'success';
       statusMessage = `Credits sent! Standing +${res.standingDelta}.`;
@@ -212,6 +217,7 @@
         amountPerTurn: res.perTurnCredits,
         turnsRemaining: res.duration,
       };
+      gameStore.updateCredits((player.credits ?? 0) - tributeTotalCost);
       gameStore.applyTributeResult(opponent.id, res.immediateStandingDelta, tribute);
       statusType = 'success';
       statusMessage = `Tribute established! Standing +${res.immediateStandingDelta} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
@@ -419,7 +425,7 @@
         </button>
       </div>
       <span class="hint"
-        >Max: {maxSend} credits (10% of balance). Standing gain depends on opponent's income.</span
+        >Max: {maxSend} credits (your full balance). Standing gain depends on opponent's income.</span
       >
     </div>
 
@@ -481,7 +487,7 @@
             <input
               type="range"
               min={1}
-              max={maxSend}
+              max={maxTribute}
               bind:value={tributeAmount}
               disabled={tributing}
             />

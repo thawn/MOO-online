@@ -53,9 +53,9 @@ export async function sendCredits(
     return fail(400, 'Cannot send credits to a defeated player');
   }
 
-  const maxAllowable = Math.max(10, Math.floor((player.credits ?? 0) * 0.1));
+  const maxAllowable = Math.floor(player.credits ?? 0);
   if (amount > maxAllowable) {
-    return fail(400, `Maximum transfer is ${maxAllowable} credits (10% of your balance)`);
+    return fail(400, `Maximum transfer is ${maxAllowable} credits (your full balance)`);
   }
 
   if ((player.credits ?? 0) < amount) {

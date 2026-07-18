@@ -341,6 +341,21 @@
     )
   );
 
+  /** Net income accounting for active tribute payments where we are the payer. */
+  const effectiveCreditsIncome = $derived.by(() => {
+    const tributeOutgoing = $diplomaticStatesStore
+      .filter(
+        (d: import('@mooo/shared').DiplomaticState) =>
+          d.activeTribute?.payerId === $currentPlayerData?.id
+      )
+      .reduce(
+        (sum: number, d: import('@mooo/shared').DiplomaticState) =>
+          sum + (d.activeTribute?.amountPerTurn ?? 0),
+        0
+      );
+    return creditsIncomePerTurn - tributeOutgoing;
+  });
+
   /** Per-star PP consumed by emergency funding (from shared, matches server logic). */
   const emergencyFundingPpByStar = $derived(
     computeEmergencyFundingPpByStarMap(
@@ -1047,7 +1062,7 @@
     {loading}
     turn={$turn}
     currentPlayerData={$currentPlayerData}
-    {creditsIncomePerTurn}
+    creditsIncomePerTurn={effectiveCreditsIncome}
     {empireFocusSaving}
     battles={$battles}
     {menuOpen}
@@ -1269,6 +1284,7 @@
       diplomaticState={diplomacyModalState}
       researchedTechs={$researchState?.visibleTechs ?? []}
       researchedTechIds={$researchState?.researchedTechIds ?? []}
+      {creditsIncomePerTurn}
       gameOver={$gameOver}
       onClose={() => (diplomacyModalOpponent = null)}
     />

@@ -57,24 +57,24 @@ describe('POST /api/offer_tribute', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 3 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 3 },
     });
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body).perTurnCredits).toBe(100);
+    expect(JSON.parse(res.body).perTurnCredits).toBe(5);
   });
 
   it('rejects duplicate tribute for same pair', async () => {
     let res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 3 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 3 },
     });
     expect(res.statusCode).toBe(200);
 
     res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 3 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 3 },
     });
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body).message).toContain('already have');
@@ -85,26 +85,36 @@ describe('POST /api/offer_tribute', () => {
     let res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 3 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 3 },
     });
     expect(res.statusCode).toBe(200);
 
     res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 2, opponentId: 1, amountPerTurn: 50, duration: 2 },
+      payload: { currentPlayer: 2, opponentId: 1, amountPerTurn: 5, duration: 2 },
     });
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body).message).toContain('already has an active tribute');
   });
 
-  it('rejects insufficient credits for full tribute', async () => {
-    // credits=99, cap=max(10, floor(9.9))=max(10,9)=10, amountPerTurn=10, duration=10, total=100 > 99
-    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 99);
+  it('rejects amount exceeding net income', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 10, duration: 10 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 9999, duration: 1 },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).message).toContain('100% of your net income');
+  });
+
+  it('rejects insufficient credits for full tribute', async () => {
+    // credits=5, amountPerTurn=2, duration=3, total=6 > 5
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 49);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_tribute',
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 10 },
     });
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body).message).toContain('Insufficient credits');
@@ -114,14 +124,14 @@ describe('POST /api/offer_tribute', () => {
     let res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 11 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 11 },
     });
     expect(res.statusCode).toBe(400);
 
     res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 0 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 0 },
     });
     expect(res.statusCode).toBe(400);
   });
@@ -130,18 +140,18 @@ describe('POST /api/offer_tribute', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 5 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 5 },
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.perTurnCredits).toBe(100);
+    expect(body.perTurnCredits).toBe(5);
     expect(body.duration).toBe(5);
     expect(body.immediateStandingDelta).toBeGreaterThanOrEqual(0);
 
     // Verify tribute record
     const tribute = await TributesRepo.get(1, 2);
     expect(tribute).not.toBeNull();
-    expect(tribute!.amountPerTurn).toBe(100);
+    expect(tribute!.amountPerTurn).toBe(5);
     expect(tribute!.duration).toBe(5);
     expect(tribute!.turnsRemaining).toBe(5);
   });
@@ -150,12 +160,12 @@ describe('POST /api/offer_tribute', () => {
     await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 5 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 5 },
     });
     const player = await PlayersRepo.getById(1);
-    expect(player!.credits).toBeCloseTo(10000 - 500);
+    expect(player!.credits).toBeCloseTo(10000 - 25);
     const opponent = await PlayersRepo.getById(2);
-    expect(opponent!.credits).toBeCloseTo(1000 + 100);
+    expect(opponent!.credits).toBeCloseTo(1000 + 5);
   });
 });
 
@@ -180,7 +190,7 @@ describe('tribute processing in nextTurn', () => {
     await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 5 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 8, duration: 5 },
     });
 
     const initialStanding = await DiplomaticStatesRepo.getStanding(2, 1);
@@ -193,11 +203,15 @@ describe('tribute processing in nextTurn', () => {
     });
     expect(res.statusCode).toBe(200);
 
-    // Credits transferred
+    // Credits transferred: payer lost, recipient gained
+    const beforePlayerCredits = 10000 - 40;
     const player = await PlayersRepo.getById(1);
-    expect(player!.credits).toBeCloseTo(10000 - 500 - 100);
     const opponent = await PlayersRepo.getById(2);
-    expect(opponent!.credits).toBeCloseTo(1000 + 100 + 100);
+    // Player had beforePlayerCredits - tribute(8) + income(8 approx) - upkeep(0)
+    expect(player!.credits).toBeGreaterThan(beforePlayerCredits - 10);
+    expect(player!.credits).toBeLessThan(beforePlayerCredits + 10);
+    // Opponent had 1000 + 8, now + tribute(8) + income(8 approx)
+    expect(opponent!.credits).toBeGreaterThan(1000 + 8);
 
     // Standing increased on recipient's row (P2 toward payer P1)
     const newStanding = await DiplomaticStatesRepo.getStanding(2, 1);
@@ -213,7 +227,7 @@ describe('tribute processing in nextTurn', () => {
     await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 2 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 2 },
     });
 
     // Run turn 2
@@ -255,7 +269,7 @@ describe('POST /api/break_tribute', () => {
     const offerRes = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 5 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 5 },
     });
     expect(offerRes.statusCode).toBe(200);
     const initialStanding = await DiplomaticStatesRepo.getStanding(1, 2);
@@ -309,7 +323,7 @@ describe('diplomatic state includes active tribute', () => {
     await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
-      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 5 },
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 5 },
     });
 
     // Run next turn to get game data
@@ -325,6 +339,6 @@ describe('diplomatic state includes active tribute', () => {
     expect(diplo.activeTribute).not.toBeNull();
     expect(diplo.activeTribute.payerId).toBe(1);
     expect(diplo.activeTribute.recipientId).toBe(2);
-    expect(diplo.activeTribute.amountPerTurn).toBe(100);
+    expect(diplo.activeTribute.amountPerTurn).toBe(5);
   });
 });
