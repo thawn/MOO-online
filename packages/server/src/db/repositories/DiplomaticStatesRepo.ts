@@ -1,8 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
-import { clampStanding, stateFromStanding } from '@mooo/shared';
-
-export type DiplomaticState = 'peace' | 'alert' | 'war';
+import { clampStanding } from '@mooo/shared';
 
 export interface StandingEntry {
   opponentId: number;
@@ -11,15 +9,6 @@ export interface StandingEntry {
 }
 
 export const DiplomaticStatesRepo = {
-  /**
-   * Derive diplomatic state from standing.
-   * Deprecated: callers should use TreatiesRepo + stateFromStanding instead.
-   */
-  async getState(playerId: number, opponentId: number): Promise<DiplomaticState> {
-    const standing = await this.getStanding(playerId, opponentId);
-    return stateFromStanding(standing);
-  },
-
   /**
    * Get all opponents the player has standing/tech records for.
    */

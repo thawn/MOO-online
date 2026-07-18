@@ -41,6 +41,8 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
       'planets',
       'stars',
       'players',
+      'player_treaties',
+      'player_tributes',
     ];
     for (const t of tables) {
       await pool.execute(`DELETE FROM ${t}`);
@@ -55,6 +57,7 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
       'ship_build_queue',
       'fleets',
       'player_research_allocation',
+      'player_treaties',
     ]) {
       await resetAutoIncrement(t);
     }
