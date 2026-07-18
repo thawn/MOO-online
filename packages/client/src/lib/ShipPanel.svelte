@@ -809,9 +809,9 @@
   <div class="ship-panel">
     <h3 class="section-title">Ships</h3>
     {#if ships.length > 0}
-      <div class="blockade-controls">
+      <div class="defend-only-controls">
         <button
-          class="blockade-btn"
+          class="defend-only-btn"
           class:active={isDefendOnlyThisStar}
           onclick={handleToggleDefendOnly}
           disabled={loading}
@@ -819,11 +819,8 @@
             ? 'Deactivate defend only — ships will engage in combat'
             : 'Activate defend only — ships will defend but not initiate combat'}
         >
-          {isDefendOnlyThisStar ? '⊘ End Defend Only' : '⊗ Defend Only'}
+          {isDefendOnlyThisStar ? '🛡 End Defend Only' : '⚔ Activate Defend Only'}
         </button>
-        {#if isDefendOnlyThisStar}
-          <span class="blockade-active-label">Defend only active</span>
-        {/if}
       </div>
     {/if}
     {#if error}
@@ -962,6 +959,46 @@
     color: #f85149;
     font-size: 0.75rem;
     margin: 0 0 0.5rem;
+  }
+
+  .defend-only-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .defend-only-btn {
+    background: #0d2a2a;
+    border: 1px solid #39d2c0;
+    border-radius: 3px;
+    color: #39d2c0;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    white-space: nowrap;
+  }
+
+  .defend-only-btn:hover:not(:disabled) {
+    background: #0d3d3d;
+    border-color: #92f0e7;
+    color: #92f0e7;
+  }
+
+  .defend-only-btn.active {
+    background: rgba(57, 210, 192, 0.15);
+    border-color: #39d2c0;
+    color: #39d2c0;
+  }
+
+  .defend-only-btn.active:hover:not(:disabled) {
+    background: rgba(57, 210, 192, 0.25);
+  }
+
+  .defend-only-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .blockade-warning {
