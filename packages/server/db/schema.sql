@@ -532,21 +532,38 @@ INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
 -- ── Technology definitions ─────────────────────────────────────────────────────
 -- ── Industry: improves industry output or reduces industry cost ────────────────
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('GDP Efficiency',       'Optimize economic output per capita.',  'industry',    1, 40, 'multiply', 'players', 'gdp',              '1.1',  '+10% GDP per capita'),
-  ('Mass Production',      'Industrial scale manufacturing.',       'industry',    2, 80, 'multiply', 'players', 'industry_cost',     '0.8',  '-20% industry cost'),
-  ('Industrial Automation', 'Automated production lines.',           'industry',    3, 150,'multiply', 'players', 'industry_cost',     '0.75', '-25% industry cost');
+  ('GDP Efficiency',        'Optimize economic output per capita.',        'industry',    2, 60, 'set', 'players', 'gdp',              '1.2',  '1.2 GDP per capita'),
+  ('GDP Optimization',      'Advanced economic optimization techniques.',  'industry',    4, 120,'set', 'players', 'gdp',              '1.4',  '1.4 GDP per capita'),
+  ('Industrial Revolution', 'Revolutionary industrial methods.',           'industry',    6, 200,'set', 'players', 'gdp',              '1.6',  '1.6 GDP per capita'),
+  ('Economic Singularity',  'Maximum economic efficiency.',                'industry',    8, 300,'set', 'players', 'gdp',              '1.8',  '1.8 GDP per capita'),
+  ('Economic Singularity II','Ultra-efficient economic methods.',          'industry',   10, 400,'set', 'players', 'gdp',              '2.0',  '2.0 GDP per capita');
+
+-- Factory costs (industry category)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Mass Production',       'Industrial scale manufacturing.',         'industry',    1, 30, 'set', 'players', 'industry_cost',     '8',  '8 Production Points per Factory'),
+  ('Factory Optimization',  'Advanced factory management techniques.', 'industry',    3, 60, 'set', 'players', 'industry_cost',     '7',  '7 Production Points per Factory'),
+  ('Factory Efficiency',    'Highly efficient factory designs.',       'industry',    5, 120,'set', 'players', 'industry_cost',     '6',  '6 Production Points per Factory'),
+  ('Industrial Automation', 'Automated production lines.',             'industry',    7, 150,'set', 'players', 'industry_cost',     '5',  '5 Production Points per Factory'),
+  ('Factory Singularity',   'Maximum factory efficiency.',             'industry',    9, 250,'set', 'players', 'industry_cost',     '4',  '4 Production Points per Factory'),
+  ('Factory Singularity II','Ultra-efficient factory designs.',        'industry',   11, 400,'set', 'players', 'industry_cost',     '3',  '3 Production Points per Factory');
+
 
 -- Factory techs (industry category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Atomation',       'Increased number of factories per capita.',             'industry',    1, 30, 'set', 'players', 'industry_per_capita', '20', '20 Factories per billion population'),
-  ('Factory Expansion', 'Advanced factory construction techniques.',             'industry',    2, 80, 'set', 'players', 'industry_per_capita', '30', '30 Factories per billion population'),
-  ('Mega Factories',    'Massive industrial complexes.',                         'industry',    3, 150,'set', 'players', 'industry_per_capita', '50', '50 Factories per billion population'); 
+  ('Atomation',             'Increased number of factories per capita.',             'industry',    1, 45, 'set', 'players', 'industry_per_capita', '15', '15 Factories per billion population'),
+  ('Factory Expansion',     'Advanced factory construction techniques.',             'industry',    3, 80, 'set', 'players', 'industry_per_capita', '20', '20 Factories per billion population'),
+  ('Mega Factories',        'Massive industrial complexes.',                         'industry',    5, 150,'set', 'players', 'industry_per_capita', '25', '25 Factories per billion population'),
+  ('Industrial Megacities', 'Highly efficient industrial megacities.',               'industry',    7, 200,'set', 'players', 'industry_per_capita', '30', '30 Factories per billion population'),
+  ('Factory Singularity',   'Maximum factory density.',                              'industry',    9, 300,'set', 'players', 'industry_per_capita', '35', '35 Factories per billion population'),
+  ('Factory Singularity II','Ultra-efficient factory density.',                      'industry',   11, 400,'set', 'players', 'industry_per_capita', '40', '40 Factories per billion population');
 
 -- Credit economy techs (industry category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Credit Economy I',   'Generate credits from GDP for ship upkeep.',  'industry', 1,  40, 'set', 'players', 'credits_per_gdp', '0.3',  '0.3 credits per GDP'),
-  ('Credit Economy II',  'Advanced credit generation.',                  'industry', 2,  80, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP'),
-  ('Credit Economy III', 'Maximum credit generation efficiency.',        'industry', 3, 150, 'set', 'players', 'credits_per_gdp', '0.75', '0.75 credits per GDP');
+  ('Credit Economy I',   'Improved credit generation.',          'industry', 2,  40,  'set', 'players', 'credits_per_gdp', '0.25', '0.25 credits per GDP'),
+  ('Credit Economy II',  'Advanced credit generation.',          'industry', 4,  80,  'set', 'players', 'credits_per_gdp', '0.3',  '0.3 credits per GDP'),
+  ('Credit Economy III', 'Creative credit generation.',          'industry', 6, 150,  'set', 'players', 'credits_per_gdp', '0.35', '0.35 credits per GDP'),
+  ('Credit Economy IV',  'Efficient credit generation.',         'industry', 8, 250,  'set', 'players', 'credits_per_gdp', '0.4',  '0.4 credits per GDP'),
+  ('Credit Economy V',   'Ultra-efficient credit generation.',   'industry', 10, 400, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP');
 
 -- ── Research: improves research output or unlocks new techs ──────────────────────
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
