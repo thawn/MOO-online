@@ -100,36 +100,33 @@
           ? '⊘ End Defend'
           : '⊘ End Blockade'
         : isOwnStar
-          ? '⊗ Defend'
-          : '⊗ Blockade'}
+          ? '⊗ Activate Defend'
+          : '⊗ Activate Blockade'}
     </button>
-    {#if isBlockadingThisStar}
-      <span class="blockade-active-label">{isOwnStar ? 'Defend active' : 'Blockade active'}</span>
-    {/if}
   </div>
 {/if}
-{#if canMergeAllAtStar || canMoveAllAtStar}
+{#if canMergeAllAtStar}
   <div class="blockade-controls">
-    {#if canMergeAllAtStar}
-      <button
-        class="blockade-btn"
-        onclick={handleMergeAllAtStar}
-        disabled={loading}
-        title="Merge all FTL ships at this star into one fleet"
-      >
-        Combine All
-      </button>
-    {/if}
-    {#if canMoveAllAtStar && movingShipId === null && deploymentSourceStarId === null}
-      <button
-        class="blockade-btn"
-        onclick={handleMoveAllAtStar}
-        disabled={loading}
-        title="Combine all FTL ships at this star into one fleet and move it"
-      >
-        Move All
-      </button>
-    {/if}
+    <button
+      class="blockade-btn"
+      onclick={handleMergeAllAtStar}
+      disabled={loading}
+      title="Merge all FTL ships at this star into one fleet"
+    >
+      Combine All
+    </button>
+  </div>
+{/if}
+{#if canMoveAllAtStar && movingShipId === null && deploymentSourceStarId === null}
+  <div class="blockade-controls">
+    <button
+      class="blockade-btn"
+      onclick={handleMoveAllAtStar}
+      disabled={loading}
+      title="Combine all FTL ships at this star into one fleet and move it"
+    >
+      Move All
+    </button>
   </div>
 {/if}
 {#if movingShipId !== null}
@@ -363,10 +360,7 @@
   }
 
   .blockade-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.4rem;
+    width: 100%;
   }
 
   .blockade-btn {
@@ -378,7 +372,16 @@
     font-family: monospace;
     font-size: 0.72rem;
     padding: 0.2rem 0.5rem;
+    width: 100%;
     white-space: nowrap;
+  }
+
+  .blockade-controls:has(+ .blockade-controls) {
+    margin-bottom: 0;
+  }
+
+  .blockade-controls + .blockade-controls {
+    margin-top: 0.4rem;
   }
 
   .blockade-btn:hover:not(:disabled) {
@@ -400,22 +403,6 @@
   .blockade-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-
-  .blockade-active-label {
-    font-size: 0.68rem;
-    color: #f85149;
-    animation: blockade-pulse 2s ease-in-out infinite;
-  }
-
-  @keyframes blockade-pulse {
-    0%,
-    100% {
-      opacity: 0.7;
-    }
-    50% {
-      opacity: 1;
-    }
   }
 
   .ships-section {

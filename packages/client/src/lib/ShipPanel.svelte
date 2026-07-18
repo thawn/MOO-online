@@ -962,9 +962,7 @@
   }
 
   .defend-only-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    width: 100%;
     margin-bottom: 0.4rem;
   }
 
@@ -977,6 +975,8 @@
     font-family: monospace;
     font-size: 0.72rem;
     padding: 0.2rem 0.5rem;
+    width: 100%;
+    margin-bottom: 0.4rem;
     white-space: nowrap;
   }
 
