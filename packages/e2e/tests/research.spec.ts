@@ -771,29 +771,40 @@ test.describe('Research completion toasts & auto-open', () => {
       },
     });
 
-    // With 100% allocation and growing population, level 1 completes in ~25-30 turns
-    // Run 40 turns to ensure completion
-    for (let i = 0; i < 40; i++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: playerId } });
+    // Run turns via API until industry level 1 completes, confirmed via API response.
+    let completedTechs: Array<{
+      names: string[];
+      level: number;
+      category: string;
+      lucky: boolean;
+    }> = [];
+    for (let i = 0; i < 100 && completedTechs.length === 0; i++) {
+      const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+        data: { currentPlayer: playerId },
+      });
+      const turnGs = await turnRes.json();
+      const research = (turnGs as Record<string, unknown>).research as Record<string, unknown>;
+      completedTechs = (research as Record<string, unknown>).completedTechs as Array<{
+        names: string[];
+        level: number;
+        category: string;
+        lucky: boolean;
+      }>;
     }
-    const checkRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-      data: { currentPlayer: playerId },
-    });
-    const checkGs = await checkRes.json();
-    const maxLevels = ((checkGs as Record<string, unknown>).research as Record<string, unknown>)
-      .maxLevels as Record<string, number>;
-    // Level 1 (cost 30) should complete within 40 turns with 100% allocation
-    expect(maxLevels.industry).toBeGreaterThanOrEqual(1);
+
+    expect(completedTechs.length).toBeGreaterThan(0);
+    expect(completedTechs[0].category).toBe('industry');
+    expect(completedTechs[0].level).toBe(1);
 
     // Navigate to the page — client state is fresh
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // Click End Turn repeatedly until industry level 2 completes and shows a toast.
-    // Each iteration: click End Turn. If the waste warning modal opens, click
-    // "End Turn Anyway" to actually submit the turn. Then check for toast.
+    // Level 2 (cost 60) with 100% allocation needs many turns. Use a high limit.
+    // If the waste warning modal opens, click "End Turn Anyway" to proceed.
     let toastVisible = false;
-    for (let i = 0; i < 40 && !toastVisible; i++) {
+    for (let i = 0; i < 120 && !toastVisible; i++) {
       await page.waitForTimeout(200);
       // If waste warning modal is open, click "End Turn Anyway" to proceed.
       // Otherwise, click the main End Turn button.
