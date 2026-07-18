@@ -124,6 +124,14 @@ export function jointAttackBonus(): number {
   return 3;
 }
 
+/**
+ * Standing bonus for the defender when the attacker loses a clear-attack battle.
+ * Scales with the attacker's PP loss using the same formula as combatStandingPenalty.
+ */
+export function attackerLossStandingBonus(attackerPpLost: number): number {
+  return combatStandingPenalty(attackerPpLost);
+}
+
 /** Passive decay toward 0 — 1% per turn. */
 export function passiveDecay(standing: number): number {
   return Math.round(standing * 0.99);

@@ -34,6 +34,7 @@ type BattleResult = {
   defenderRetreated: boolean;
   winnerOwnerId: number | null;
   interceptingPlayerId: number | null;
+  isClearAttack: boolean;
 };
 
 test.describe('FTL Interception', () => {

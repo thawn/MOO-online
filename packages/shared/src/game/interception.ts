@@ -115,7 +115,9 @@ export function resolveInterception(
     componentConfigs,
     interceptStarName,
     resolvedStarId,
-    interceptorPlayerId
+    interceptorPlayerId,
+    Math.random,
+    true
   );
 
   const destroyInterceptorIds = battleResult.attackerSurvivors

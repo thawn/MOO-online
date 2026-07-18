@@ -23,6 +23,7 @@ type BattleResult = {
   defenderRetreated: boolean;
   winnerOwnerId: number | null;
   interceptingPlayerId: number | null;
+  isClearAttack: boolean;
 };
 
 test.describe('Battle results in next_turn response', () => {

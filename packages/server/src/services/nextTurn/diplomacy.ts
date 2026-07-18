@@ -9,6 +9,7 @@ import {
   jointAttackBonus,
   passiveDecay,
   computeVisibleShips,
+  attackerLossStandingBonus,
 } from '@mooo/shared';
 import type {
   Player,
@@ -150,6 +151,27 @@ export async function processDiplomacy(
         atkId,
         -Math.round(defPenalty * warPenaltyMultiplier)
       );
+    }
+
+    // Attacker loss bonus: when attacker loses a clear-attack battle,
+    // the defender's standing toward the attacker increases.
+    const isGround = 'battleType' in battle && battle.battleType === 'ground';
+    const isClearAttack =
+      isGround ||
+      ('isClearAttack' in battle && battle.isClearAttack) ||
+      ('interceptingPlayerId' in battle && battle.interceptingPlayerId != null);
+    const attackerLost = isGround
+      ? !battle.attackerWon
+      : ((battle as BattleResult).winnerOwnerId ?? atkId) !== atkId;
+    if (isClearAttack && attackerLost) {
+      const bonus = attackerLossStandingBonus(atkPpLost);
+      if (bonus > 0) {
+        await DiplomaticStatesRepo.modifyStanding(
+          defId,
+          atkId,
+          Math.round(bonus * warPenaltyMultiplier)
+        );
+      }
     }
 
     // Joint attack bonus

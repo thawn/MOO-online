@@ -14,6 +14,7 @@ import {
   computeTributeStandingSplit,
   computeTributeLastTurnRemainder,
   computeTributeBreakPenalty,
+  attackerLossStandingBonus,
 } from '../diplomacy';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { BattleResult, GroundBattleResult } from '../../types/ship.js';
@@ -289,6 +290,7 @@ describe('computePlayerPpLost', () => {
       defenderRetreated: false,
       winnerOwnerId,
       interceptingPlayerId: null,
+      isClearAttack: false,
       surrenderedShips: surrenderedShips.length > 0 ? surrenderedShips : undefined,
       destroyedUnarmedShips: destroyedUnarmedShips.length > 0 ? destroyedUnarmedShips : undefined,
     };
@@ -396,6 +398,27 @@ describe('computePlayerPpLost', () => {
 describe('jointAttackBonus', () => {
   it('always returns +3', () => {
     expect(jointAttackBonus()).toBe(3);
+  });
+});
+
+describe('attackerLossStandingBonus', () => {
+  it('returns 0 for 0 PP lost', () => {
+    expect(attackerLossStandingBonus(0)).toBe(0);
+  });
+
+  it('returns 5 for small PP losses', () => {
+    expect(attackerLossStandingBonus(1)).toBe(5);
+    expect(attackerLossStandingBonus(100)).toBe(5);
+  });
+
+  it('scales with attacker PP loss', () => {
+    expect(attackerLossStandingBonus(200)).toBe(10);
+    expect(attackerLossStandingBonus(400)).toBe(20);
+  });
+
+  it('caps at 25', () => {
+    expect(attackerLossStandingBonus(500)).toBe(25);
+    expect(attackerLossStandingBonus(5000)).toBe(25);
   });
 });
 

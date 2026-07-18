@@ -448,6 +448,7 @@ describe('battle read state preservation', () => {
       defenderRetreated: false,
       winnerOwnerId: 1,
       interceptingPlayerId: null,
+      isClearAttack: false,
     };
   }
 

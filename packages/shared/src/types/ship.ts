@@ -144,6 +144,8 @@ export interface BattleResult extends DbRowIdExtension {
   winnerOwnerId: number | null;
   /** Which player initiated the interception (null if regular end-of-turn combat). */
   interceptingPlayerId: number | null;
+  /** True when one side is clearly the aggressor (stand-down defense, interception, invasion). False for mutual combat where both sides are aggressive. */
+  isClearAttack: boolean;
   /**
    * Ships that surrendered to the winning armed fleet.
    * These ships switch ownership (newOwnerId) rather than being destroyed.

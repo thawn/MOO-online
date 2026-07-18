@@ -297,6 +297,7 @@ function resolveSurrenderEncounter(
     defenderRetreated: false,
     winnerOwnerId: armedOwnerId,
     interceptingPlayerId: null,
+    isClearAttack: true,
     surrenderedShips: surrenderLog,
     destroyedUnarmedShips: destroyedUnarmed.length > 0 ? destroyedUnarmed : undefined,
   };
@@ -464,7 +465,8 @@ export function resolveCombatDetailed(
   starName: string,
   starId: number | null,
   interceptingPlayerId: number | null,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  isClearAttack: boolean = false
 ): BattleResult {
   const loop = runCombatLoop(attackers, defenders, componentConfigs, rng);
 
@@ -484,6 +486,7 @@ export function resolveCombatDetailed(
     defenderRetreated: loop.defenderRetreated,
     winnerOwnerId,
     interceptingPlayerId,
+    isClearAttack,
   };
 }
 
@@ -669,7 +672,8 @@ function resolveLocationCombatCore(ships: Ship[], opts: LocationCombatOpts): Shi
               starName,
               starId,
               null,
-              rng
+              rng,
+              true
             );
             battles.push(battle);
             const atkSurvivorMap = new Map(battle.attackerSurvivors.map((s) => [s.shipId, s]));
@@ -719,7 +723,8 @@ function resolveLocationCombatCore(ships: Ship[], opts: LocationCombatOpts): Shi
               starName,
               starId,
               null,
-              rng
+              rng,
+              true
             );
             battles.push(battle);
             const atkSurvivorMap = new Map(battle.attackerSurvivors.map((s) => [s.shipId, s]));
@@ -767,7 +772,8 @@ function resolveLocationCombatCore(ships: Ship[], opts: LocationCombatOpts): Shi
             starName,
             starId,
             null,
-            rng
+            rng,
+            false
           );
           battles.push(battle);
 

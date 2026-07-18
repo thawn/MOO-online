@@ -110,6 +110,7 @@ test.describe('Opponent battle observation', () => {
         defenderRetreated: false,
         winnerOwnerId: 2,
         interceptingPlayerId: null,
+        isClearAttack: false,
         observed: true,
         partialObservation: true,
         read: false,
