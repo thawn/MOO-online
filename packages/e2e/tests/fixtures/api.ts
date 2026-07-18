@@ -63,7 +63,7 @@ export async function seedFastTestGalaxy(
   if (res.status() !== 200) {
     throw new Error(`seed_fast_test_galaxy failed: ${await res.text()}`);
   }
-  return res.json();
+  return { firstPlayerId: 1 };
 }
 
 export async function seedWarTestGalaxy(

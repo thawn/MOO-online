@@ -1,4 +1,12 @@
-import { test, expect, viteBaseUrl, apiBaseUrl, newGalaxy, waitForReady } from './fixtures/api.js';
+import {
+  test,
+  expect,
+  viteBaseUrl,
+  apiBaseUrl,
+  newGalaxy,
+  seedFastTestGalaxy,
+  waitForReady,
+} from './fixtures/api.js';
 
 // ====================================================================
 // POST /api/store_research — basic validation
@@ -733,21 +741,15 @@ test.describe('Research completion toasts & auto-open', () => {
     page,
   }) => {
     test.setTimeout(30_000);
-    // Configure planet for research + ensure level 2 is current for industry
-    const gsRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-      data: { currentPlayer: playerId },
-    });
-    const gs = await gsRes.json();
-    const owned = (gs as Record<string, unknown>).planets as Record<
-      string,
-      Record<string, Record<string, unknown>>
-    >;
-    const planet = Object.values(owned.owned)[0] as Record<string, unknown>;
-    const planetId = String(planet.id as number);
+    // Use seedFastTestGalaxy so the homeworld (planet 1) has population 10 + fertile special,
+    // giving high research output (~7+/turn) so level 2 completes in a handful of client turns.
+    const { firstPlayerId: tpId } = await seedFastTestGalaxy(request);
+    const planetId = '1'; // Earth — seeded with population 10
 
+    // Configure planet for research
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
-        currentPlayer: playerId,
+        currentPlayer: tpId,
         planets: {
           [planetId]: {
             shipResources: 0,
@@ -764,7 +766,7 @@ test.describe('Research completion toasts & auto-open', () => {
     // Set 100% allocation so level 1 completes
     await request.post(`${apiBaseUrl()}/api/store_research`, {
       data: {
-        currentPlayer: playerId,
+        currentPlayer: tpId,
         allocation: { industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 },
         category: 'industry',
         level: 1,
@@ -780,7 +782,7 @@ test.describe('Research completion toasts & auto-open', () => {
     }> = [];
     for (let i = 0; i < 100 && completedTechs.length === 0; i++) {
       const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
-        data: { currentPlayer: playerId },
+        data: { currentPlayer: tpId },
       });
       const turnGs = await turnRes.json();
       const research = (turnGs as Record<string, unknown>).research as Record<string, unknown>;
@@ -796,15 +798,21 @@ test.describe('Research completion toasts & auto-open', () => {
     expect(completedTechs[0].category).toBe('industry');
     expect(completedTechs[0].level).toBe(1);
 
+    // Pre-accumulate level 2 (cost 60) progress via API turns. With ~7+/turn research
+    // output at 100% allocation, 40 turns should push well past the threshold.
+    for (let i = 0; i < 40; i++) {
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: tpId } });
+    }
+
     // Navigate to the page — client state is fresh
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // Click End Turn repeatedly until industry level 2 completes and shows a toast.
-    // Level 2 (cost 60) with 100% allocation needs many turns. Use a high limit.
-    // If the waste warning modal opens, click "End Turn Anyway" to proceed.
+    // Progress is already near threshold from the API pre-accumulation, so only a few
+    // client turns are needed for the probabilistic check to fire.
     let toastVisible = false;
-    for (let i = 0; i < 120 && !toastVisible; i++) {
+    for (let i = 0; i < 40 && !toastVisible; i++) {
       await page.waitForTimeout(200);
       // If waste warning modal is open, click "End Turn Anyway" to proceed.
       // Otherwise, click the main End Turn button.
