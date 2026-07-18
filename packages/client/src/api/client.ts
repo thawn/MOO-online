@@ -88,22 +88,25 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 export const api = {
   newGalaxy(
     numStars: number,
-    numPlayers: number,
+    numPlayers: number | undefined,
     currentPlayer: number,
     speciesNames?: string[],
     galaxyAge?: string,
     avgPlanetsPerStar?: number,
     mode?: string
   ): Promise<GameStateResponse> {
-    return post('/new_galaxy', {
+    const body: Record<string, unknown> = {
       num_stars: numStars,
-      num_players: numPlayers,
       currentPlayer,
-      species_names: speciesNames,
-      galaxy_age: galaxyAge,
-      avg_planets_per_star: avgPlanetsPerStar,
-      mode,
-    });
+    };
+    if (numPlayers !== undefined) {
+      body.num_players = numPlayers;
+    }
+    body.species_names = speciesNames;
+    body.galaxy_age = galaxyAge;
+    body.avg_planets_per_star = avgPlanetsPerStar;
+    body.mode = mode;
+    return post('/new_galaxy', body);
   },
 
   getPlayerGameData(currentPlayer: number): Promise<GameStateResponse> {

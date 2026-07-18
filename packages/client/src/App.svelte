@@ -1020,7 +1020,7 @@
       // Only auto-initialize for a clear not-found response, not for generic server errors.
       if (msg.includes('not found') || msg.includes('404')) {
         try {
-          await gameStore.newGalaxy(50, 2, 1, undefined);
+          await gameStore.newGalaxy(50, undefined, 1, undefined);
           navActions.selectHomeworld(_navCtx);
         } catch (e2) {
           error = e2 instanceof Error ? e2.message : String(e2);

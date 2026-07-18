@@ -138,7 +138,7 @@ function createGameStore() {
      */
     async newGalaxy(
       numStars: number,
-      numPlayers: number,
+      numPlayers: number | undefined,
       currentPlayer: number,
       speciesNames?: string[],
       galaxyAge?: string,
