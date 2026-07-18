@@ -5,7 +5,7 @@
  * assess invasion viability, fleet strength at stars, and suicide risk.
  */
 
-import type { BattleResult, PlayerPublic } from '@mooo/shared';
+import type { PlayerPublic } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 import {
   computeFleetStrength,
@@ -18,19 +18,9 @@ import { findPlanetById, getEnemyArmedShipsAtStar } from './scoring.js';
 // Re-export from shared for backwards compatibility
 export { computeDiplomaticState };
 
-/** @deprecated Use computeDiplomaticState instead. */
-export function computeWarState(
-  battleResults: BattleResult[],
-  playerWarThreshold: number,
-  aggressionFactor: number,
-  planetsLostThisTurn: number
-): 'peace' | 'alert' | 'war' {
-  return computeDiplomaticState(
-    battleResults,
-    playerWarThreshold,
-    aggressionFactor,
-    planetsLostThisTurn
-  );
+/** @deprecated Use computeDiplomaticState(standing) instead. */
+export function computeWarState(standing: number): 'peace' | 'alert' | 'war' {
+  return computeDiplomaticState(standing);
 }
 
 // ─── Fleet Strength Assessment ────────────────────────────────────────────

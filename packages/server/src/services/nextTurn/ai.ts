@@ -12,13 +12,13 @@ import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { resolveStrategy } from '../../ai/strategies.js';
 import { applyAiActions } from '../../ai/applier.js';
-import { computeWarState } from '@mooo/ai';
 import {
   calculatePlanetStats,
   calculateResearchOutput,
   computeTechBonuses,
   computeVisibleShips,
   computeVisibleTechIds,
+  stateFromStanding,
 } from '@mooo/shared';
 import type {
   Player,
@@ -155,14 +155,17 @@ async function buildAiGameState(
     return lostPlanetIds.size;
   })();
 
-  const aiWarState = computeWarState(
-    aiBattleResults.filter(
-      (b) => !('battleType' in b) || b.battleType !== 'ground'
-    ) as BattleResult[],
-    aiPlayer.war_threshold_pp,
-    aiPlayer.aggression_factor,
-    lastTurnPlanetsLost
-  );
+  // Determine worst-case diplomatic state across all opponents (standing-based)
+  const aiDiploEntries = await DiplomaticStatesRepo.getAllWithStale(aiPlayer.id);
+  const aiWarState = (() => {
+    let worst = 'peace' as 'peace' | 'alert' | 'war';
+    for (const [, entry] of aiDiploEntries) {
+      const s = stateFromStanding(entry.standing);
+      if (s === 'war') return 'war';
+      if (s === 'alert' && worst !== 'war') worst = 'alert';
+    }
+    return worst;
+  })();
 
   const designsById = new Map<number, ShipDesign | undefined>(
     allShips.map((s) => [s.id, aiDesigns.find((d: ShipDesign) => d.id === s.design_id)])

@@ -9,11 +9,6 @@ import {
   jointAttackBonus,
   passiveDecay,
   computeVisibleShips,
-  computeTributeBreakPenalty,
-  treatyAcceptanceProbability,
-  getTreatyThreshold,
-  treatySharesShips,
-  treatySharesAllVisibility,
 } from '@mooo/shared';
 import type {
   Player,
@@ -31,7 +26,6 @@ import type { SharedConfig } from './types.js';
  * - Passive decay for all player pairs
  * - Combat penalties for combat pairs (per-side, based on own losses)
  * - Reduced penalties during active war treaty
- * - Auto-war probability check after combat (no treaty → war probability)
  * - Joint attack bonuses for third parties at war with defender
  * - Detection-based diplomatic contact for non-combat pairs
  */
@@ -158,34 +152,12 @@ export async function processDiplomacy(
       );
     }
 
-    // Auto-war probability check: if no treaty exists, check if combat creates a war treaty
-    if (!treaty) {
-      const atkStanding = await DiplomaticStatesRepo.getStanding(atkId, defId);
-      const warThreshold = getTreatyThreshold('war');
-      const warProb = treatyAcceptanceProbability(atkStanding, 'war');
-      if (Math.random() < warProb) {
-        await TreatiesRepo.createOrReplace(atkId, defId, 'war', turnNumber, turnNumber);
-      }
-    }
-
     // Joint attack bonus
     for (const thirdParty of players) {
       if (thirdParty.id === atkId || thirdParty.id === defId) continue;
       const thirdStandingWithDef = await DiplomaticStatesRepo.getStanding(thirdParty.id, defId);
       if (thirdStandingWithDef < -30) {
         await DiplomaticStatesRepo.modifyStanding(thirdParty.id, atkId, jointAttackBonus());
-      }
-    }
-  }
-
-  // Increment stale_turns for all players, reset combat pairs
-  for (const player of players) {
-    await DiplomaticStatesRepo.incrementStale(player.id);
-
-    const combatPairs = combatPairsByPlayer.get(player.id);
-    if (combatPairs) {
-      for (const opponentId of combatPairs) {
-        await DiplomaticStatesRepo.set(player.id, opponentId, 'war', turnNumber, 0);
       }
     }
   }

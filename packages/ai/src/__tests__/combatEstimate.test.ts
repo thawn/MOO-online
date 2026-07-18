@@ -219,18 +219,6 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
   } as AiGameState;
 }
 
-function makeBattleResult(opts: Record<string, any> = {}): any {
-  return {
-    attackerOwnerId: 2,
-    defenderOwnerId: 99,
-    star_id: 1,
-    planet_id: 1,
-    rounds: undefined,
-    surrenderedShips: undefined,
-    ...opts,
-  };
-}
-
 // ─── assessStarSystemCombat ──────────────────────────────────────────────
 
 describe('assessStarSystemCombat', () => {
@@ -422,102 +410,44 @@ describe('assessInvasionFeasibility', () => {
 // ─── computeWarState ─────────────────────────────────────────────────────
 
 describe('computeWarState', () => {
-  it('returns war when planets lost > 0', () => {
-    const result = computeWarState([], 1000, 1.0, 1);
+  it('returns war when standing < -30', () => {
+    const result = computeWarState(-35);
     expect(result).toBe('war');
   });
 
-  it('returns war when no battles and no losses', () => {
-    const result = computeWarState([], 1000, 1.0, 0);
+  it('returns alert when standing is between -29 and -1', () => {
+    const result = computeWarState(-15);
+    expect(result).toBe('alert');
+  });
+
+  it('returns peace when standing >= 0', () => {
+    const result = computeWarState(0);
     expect(result).toBe('peace');
   });
 
-  it('returns war when PP loss exceeds aggressive threshold', () => {
-    const battleWithDestroyed = makeBattleResult({
-      attackerOwnerId: 2,
-      defenderOwnerId: 99,
-      rounds: [
-        {
-          attackerShipsDestroyed: [
-            { shipId: 1, shipName: 's' },
-            { shipId: 2, shipName: 's' },
-          ],
-        },
-      ],
-    });
-    const result = computeWarState([battleWithDestroyed], 100, 2, 0);
+  it('returns peace at standing 50', () => {
+    const result = computeWarState(50);
+    expect(result).toBe('peace');
+  });
+
+  it('returns alert at standing -1', () => {
+    const result = computeWarState(-1);
+    expect(result).toBe('alert');
+  });
+
+  it('returns alert at standing -29', () => {
+    const result = computeWarState(-29);
+    expect(result).toBe('alert');
+  });
+
+  it('returns alert at standing -30 (boundary)', () => {
+    const result = computeWarState(-30);
+    expect(result).toBe('alert');
+  });
+
+  it('returns war at standing -31', () => {
+    const result = computeWarState(-31);
     expect(result).toBe('war');
-  });
-
-  it('returns alert when PP loss is moderate', () => {
-    // With aggression 1.0 and threshold 1000, moderate losses should give alert
-    const battleWithSomeLoss = makeBattleResult({
-      attackerOwnerId: 0, // skipped (0)
-      defenderOwnerId: 99,
-      rounds: [{ attackerShipsDestroyed: [{ id: 1 }] }],
-    });
-    const result = computeWarState([battleWithSomeLoss], 1000, 1.0, 0);
-    // 0-owner battles should be skipped, so this won't count
-    expect(result).toBe('peace');
-  });
-
-  it('skips battles with owner 0', () => {
-    const battleWithZeroOwner = makeBattleResult({
-      attackerOwnerId: 0,
-      defenderOwnerId: 99,
-      rounds: [{ attackerShipsDestroyed: [{ id: 1 }] }],
-    });
-    const result = computeWarState([battleWithZeroOwner], 1000, 1.0, 0);
-    expect(result).toBe('peace');
-  });
-
-  it('counts surrendered ships as losses', () => {
-    const battleWithSurrender = makeBattleResult({
-      attackerOwnerId: 2,
-      defenderOwnerId: 99,
-      surrenderedShips: [{ id: 100 }],
-    });
-    const result = computeWarState([battleWithSurrender], 1000, 1.0, 0);
-    // 1 ship surrendered = 100 PP lost
-    expect(typeof result).toBe('string');
-  });
-
-  it('counts defender ships destroyed on both sides', () => {
-    const battleWithDefenderDestroyed = makeBattleResult({
-      attackerOwnerId: 2,
-      defenderOwnerId: 99,
-      rounds: [{ defenderShipsDestroyed: [{ id: 1 }, { id: 2 }] }],
-    });
-    const result = computeWarState([battleWithDefenderDestroyed], 1000, 1.0, 0);
-    // 2 ships destroyed = 200 PP lost
-    expect(typeof result).toBe('string');
-  });
-
-  it('returns peace when ppLost is 0 via no rounds', () => {
-    const battleWithNoRounds = makeBattleResult({
-      attackerOwnerId: 2,
-      defenderOwnerId: 99,
-      rounds: [],
-    });
-    const result = computeWarState([battleWithNoRounds], 1000, 1.0, 0);
-    expect(result).toBe('peace');
-  });
-
-  it('aggression factor adjusts threshold', () => {
-    const battleWithDestroyed = makeBattleResult({
-      attackerOwnerId: 2,
-      defenderOwnerId: 99,
-      rounds: [{ attackerShipsDestroyed: [{ id: 1 }, { id: 2 }] }],
-    });
-    // Aggression 0.1 means effective threshold = 1000/0.1 = 10000
-    const peaceful = computeWarState([battleWithDestroyed], 1000, 0.1, 0);
-    // 200 PP at threshold 10000 → peace
-    expect(peaceful).toBe('peace');
-
-    // Aggression 2.0 means effective threshold = 500
-    const warlike = computeWarState([battleWithDestroyed], 1000, 2.0, 0);
-    // 200 PP at threshold 500 → peace (too far below)
-    expect(warlike).toBe('peace');
   });
 });
 

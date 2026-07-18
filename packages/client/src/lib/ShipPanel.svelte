@@ -803,7 +803,7 @@
 
 {#if isOwnStar || shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection || shipsOrbitingPlanets.length > 0}
   <div class="ship-panel">
-    <h3 class="section-title">Ship Designs</h3>
+    <h3 class="section-title">Ships</h3>
     {#if ships.length > 0}
       <div class="blockade-controls">
         <button

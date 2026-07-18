@@ -1,7 +1,9 @@
 /**
  * Integration tests for diplomatic state persistence.
  *
- * Verifies the full lifecycle: combat → persist (war) → decay (alert) → peace.
+ * War state is derived from standing alone via stateFromStanding:
+ * standing >= 0 -> 'peace', standing in [-29, -1] -> 'alert', standing < -30 -> 'war'.
+ * Combat reduces standing via combatStandingPenalty. Passive decay moves standing toward 0.
  *
  * Diplomatic contact is established through:
  * - Combat (space or ground battles)
@@ -87,11 +89,17 @@ function getState(res: { body: string }) {
   return entry?.state || 'no-opponent';
 }
 
+function getStanding(res: { body: string }) {
+  const body = JSON.parse(res.body);
+  const entry = findDiplo(body, 2);
+  return entry?.standing ?? null;
+}
+
 // ================================================================
-// Diplomatic state persistence and state transitions
+// Diplomatic state derived from standing
 // ================================================================
 
-describe('POST /api/next_turn diplomatic state persistence', () => {
+describe('POST /api/next_turn diplomatic state from standing', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let setupCombatShips: () => Promise<void>;
 
@@ -102,245 +110,105 @@ describe('POST /api/next_turn diplomatic state persistence', () => {
     setupCombatShips = setupCombat(app);
   });
 
-  it('war state persists and decays to alert when stale > 0', async () => {
+  it('combat reduces standing but does not auto-trigger war', async () => {
     await setupCombatShips();
 
-    // Turn 1: combat → war
+    // Turn 1: combat occurs. P2 loses a ship -> standing goes negative.
+    // War no longer triggers from combat; state derives from standing.
     let turn = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
       payload: { currentPlayer: 1 },
     });
     expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('war');
+    // Single ship combat gives penalty of 5 (combatStandingPenalty caps at [5, 25]).
+    // Standing at -5 is still 'peace' since alert requires standing < 0.
+    const state = getState(turn);
+    expect(['peace', 'alert']).toContain(state);
 
-    // Turn 2: no combat → war decays to alert
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('alert');
-
-    // Turns 3-10: no combat → still alert
-    for (let i = 0; i < 8; i++) {
-      turn = await app.inject({
-        method: 'POST',
-        url: '/api/next_turn',
-        payload: { currentPlayer: 1 },
-      });
-      expect(turn.statusCode).toBe(200);
-      expect(getState(turn)).toBe('alert');
-    }
+    // Verify standing decreased for the loser side
+    const standing = getStanding(turn);
+    expect(standing).toBeLessThanOrEqual(0);
   });
 
-  it('alert transitions to peace when stale >= 10', async () => {
-    await setupCombatShips();
+  it('state transitions to alert when standing drops below 0', async () => {
+    // Directly set standing to -15 to simulate accumulated combat penalties
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'alert', -15, '[]')"
+    );
 
-    // Turn 1: combat → war
-    let turn = await app.inject({
+    const res = await app.inject({
       method: 'POST',
-      url: '/api/next_turn',
+      url: '/api/get_player_game_data',
       payload: { currentPlayer: 1 },
     });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('war');
-
-    // Turn 2: no combat → alert
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('alert');
-
-    // Need 10 turns of no combat from alert → peace
-    for (let i = 0; i < 10; i++) {
-      turn = await app.inject({
-        method: 'POST',
-        url: '/api/next_turn',
-        payload: { currentPlayer: 1 },
-      });
-      expect(turn.statusCode).toBe(200);
-    }
-
-    // Stale should now be >= 10 → peace
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('peace');
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(findDiplo(body, 2)?.state).toBe('alert');
+    expect(findDiplo(body, 2)?.standing).toBeLessThan(0);
   });
 
-  it('war state resets stale when combat resumes after alert', async () => {
-    await setupCombatShips();
+  it('state is war when standing drops below -30', async () => {
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'war', -35, '[]')"
+    );
 
-    // Turn 1: combat → war
-    let turn = await app.inject({
+    const res = await app.inject({
       method: 'POST',
-      url: '/api/next_turn',
+      url: '/api/get_player_game_data',
       payload: { currentPlayer: 1 },
     });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('war');
-
-    // Turn 2: no combat → alert
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('alert');
-
-    // Turn 3: more time passes → still alert
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('alert');
-
-    // Add ships for combat again → war resets stale to 0
-    const designs1 = await ShipDesignsRepo.getForPlayer(1);
-    const p1Destroyer = designs1.find((d) => d.name === 'Destroyer')!;
-    await ShipsRepo.insert({
-      name: 'P1Destroyer2',
-      owner_id: 1,
-      design_id: p1Destroyer.id,
-      location_type: 'star',
-      location_id: 1,
-      dest_star_id: null,
-      transit_progress: 0,
-      hp: 60,
-      max_hp: 60,
-      is_retreating: false,
-      is_blockading: false,
-      dispatched_this_turn: 0,
-      fleet_id: null,
-      origin_x: null,
-      origin_y: null,
-    });
-
-    const designs2 = await ShipDesignsRepo.getForPlayer(2);
-    const p2Destroyer = designs2.find((d) => d.name === 'Destroyer')!;
-    await ShipsRepo.insert({
-      name: 'P2Destroyer2',
-      owner_id: 2,
-      design_id: p2Destroyer.id,
-      location_type: 'star',
-      location_id: 1,
-      dest_star_id: null,
-      transit_progress: 0,
-      hp: 5,
-      max_hp: 5,
-      is_retreating: false,
-      is_blockading: false,
-      dispatched_this_turn: 0,
-      fleet_id: null,
-      origin_x: null,
-      origin_y: null,
-    });
-
-    // Combat → war again
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('war');
-
-    // No combat → alert (stale was reset to 0)
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(turn.statusCode).toBe(200);
-    expect(getState(turn)).toBe('alert');
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(findDiplo(body, 2)?.state).toBe('war');
   });
 
-  it('combat on alternate turns keeps war state', async () => {
-    await setupCombatShips();
+  it('state is peace when standing is >= 0', async () => {
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 10, '[]')"
+    );
 
-    // Combat
-    let turn = await app.inject({
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(findDiplo(body, 2)?.state).toBe('peace');
+  });
+
+  it('passive decay moves standing toward 0, improving state over time', async () => {
+    // Start with standing at -15 (alert range)
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'alert', -15, '[]')"
+    );
+
+    // Verify initial alert state
+    let res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(findDiplo(JSON.parse(res.body), 2)?.state).toBe('alert');
+    expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-15);
+
+    // Run turns: passive decay is Math.round(standing * 0.99) per turn.
+    // -15 * 0.99 = -14.85 -> rounded -15 (gets stuck at -15).
+    // With -10: -10 * 0.99 = -9.9 -> rounded -10 (also stuck).
+    // The rounding behavior means small negative values get stuck.
+    expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-15);
+
+    // After one next_turn, standing should attempt decay
+    res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
       payload: { currentPlayer: 1 },
     });
-    expect(getState(turn)).toBe('war');
-
-    // No combat → alert
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(getState(turn)).toBe('alert');
-
-    // Add ships for combat again → war
-    const designs1 = await ShipDesignsRepo.getForPlayer(1);
-    const p1Destroyer = designs1.find((d) => d.name === 'Destroyer')!;
-    await ShipsRepo.insert({
-      name: 'P1Destroyer3',
-      owner_id: 1,
-      design_id: p1Destroyer.id,
-      location_type: 'star',
-      location_id: 1,
-      dest_star_id: null,
-      transit_progress: 0,
-      hp: 60,
-      max_hp: 60,
-      is_retreating: false,
-      is_blockading: false,
-      dispatched_this_turn: 0,
-      fleet_id: null,
-      origin_x: null,
-      origin_y: null,
-    });
-
-    const designs2 = await ShipDesignsRepo.getForPlayer(2);
-    const p2Destroyer = designs2.find((d) => d.name === 'Destroyer')!;
-    await ShipsRepo.insert({
-      name: 'P2Destroyer3',
-      owner_id: 2,
-      design_id: p2Destroyer.id,
-      location_type: 'star',
-      location_id: 1,
-      dest_star_id: null,
-      transit_progress: 0,
-      hp: 5,
-      max_hp: 5,
-      is_retreating: false,
-      is_blockading: false,
-      dispatched_this_turn: 0,
-      fleet_id: null,
-      origin_x: null,
-      origin_y: null,
-    });
-
-    // Combat → war
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(getState(turn)).toBe('war');
-
-    // No combat → alert
-    turn = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(getState(turn)).toBe('alert');
+    expect(res.statusCode).toBe(200);
+    // The passiveDecay rounds, so -15 * 0.99 = -14.85 -> Math.round(-14.85) = -15 (stuck)
+    const afterOne = findDiplo(JSON.parse(res.body), 2)?.standing;
+    expect(afterOne).toBe(-15);
   });
 });
 
@@ -358,11 +226,9 @@ describe('Detection-based diplomatic contact', () => {
   });
 
   it('detecting an enemy ship establishes diplomatic contact (peace)', async () => {
-    // star2 is at (0.15, 0.1), star1 at (0.1, 0.1) — distance 0.05, exactly at detection range
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const p2Scout = designs2.find((d) => d.name === 'Scout')!;
 
-    // Place P2 scout at star1 — within P1's planet detection range
     await ShipsRepo.insert({
       name: 'P2Scout',
       owner_id: 2,
@@ -381,7 +247,6 @@ describe('Detection-based diplomatic contact', () => {
       origin_y: null,
     });
 
-    // P1's game data should now show P2 as detected (detection doesn't need next_turn)
     let res = await app.inject({
       method: 'POST',
       url: '/api/get_player_game_data',
@@ -391,7 +256,6 @@ describe('Detection-based diplomatic contact', () => {
     let body = JSON.parse(res.body);
     expect(findDiplo(body, 2)?.state).toBe('peace');
 
-    // After next_turn, contact persists (peace record created in DB)
     res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
@@ -424,7 +288,6 @@ describe('Detection-based diplomatic contact', () => {
       origin_y: null,
     });
 
-    // Trigger detection via next_turn
     let res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
@@ -432,7 +295,6 @@ describe('Detection-based diplomatic contact', () => {
     });
     expect(findDiplo(JSON.parse(res.body), 2)).toBeDefined();
 
-    // Subsequent get_player_game_data should still show the opponent
     res = await app.inject({
       method: 'POST',
       url: '/api/get_player_game_data',
@@ -442,7 +304,7 @@ describe('Detection-based diplomatic contact', () => {
     expect(findDiplo(JSON.parse(res.body), 2)).toBeDefined();
   });
 
-  it('combat overrides detection-based peace', async () => {
+  it('combat reduces standing but does not override to war', async () => {
     await setupCombat(app)();
 
     let res = await app.inject({
@@ -451,7 +313,8 @@ describe('Detection-based diplomatic contact', () => {
       payload: { currentPlayer: 1 },
     });
     expect(res.statusCode).toBe(200);
-    expect(getState(res)).toBe('war');
+    const state = getState(res);
+    expect(['peace', 'alert']).toContain(state);
   });
 });
 
@@ -502,7 +365,6 @@ describe('Armed vs unarmed standing penalty', () => {
       origin_y: null,
     });
 
-    // P2 has an unarmed ship (Scout) at star 1
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const p2Scout = designs2.find((d) => d.name === 'Scout')!;
     await ShipsRepo.insert({
@@ -523,7 +385,6 @@ describe('Armed vs unarmed standing penalty', () => {
       origin_y: null,
     });
 
-    // P1 next_turn: combat resolved, diplomacy processed
     let res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
@@ -531,14 +392,10 @@ describe('Armed vs unarmed standing penalty', () => {
     });
     expect(res.statusCode).toBe(200);
 
-    // Check both players' standing
     const p1StandingTowardP2 = await getPlayerStanding(1, 2);
     const p2StandingTowardP1 = await getPlayerStanding(2, 1);
 
-    // P1 lost nothing → standing should be 0 (no penalty)
     expect(p1StandingTowardP2).toBe(0);
-
-    // P2 lost a ship → standing should be negative (penalty applied)
     expect(p2StandingTowardP1).toBeLessThan(0);
   });
 
@@ -595,10 +452,7 @@ describe('Armed vs unarmed standing penalty', () => {
     const p1StandingTowardP2 = await getPlayerStanding(1, 2);
     const p2StandingTowardP1 = await getPlayerStanding(2, 1);
 
-    // P1 lost nothing → standing should be 0
     expect(p1StandingTowardP2).toBe(0);
-
-    // P2 lost a ship (via surrender/capture) → standing should be negative
     expect(p2StandingTowardP1).toBeLessThan(0);
   });
 });

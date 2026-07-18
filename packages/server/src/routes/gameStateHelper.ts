@@ -320,18 +320,7 @@ export async function buildGameStateResponse(
     (b) => !('battleType' in b) || b.battleType !== 'ground'
   ) as BattleResult[];
 
-  // Count planets lost by current player to each opponent (ground battles)
-  const planetsLostByOpponent = new Map<number, number>();
-  for (const battle of battles) {
-    if ('battleType' in battle && battle.battleType === 'ground') {
-      if (battle.defenderOwnerId === currentPlayerId && battle.attackerWon) {
-        const current = planetsLostByOpponent.get(battle.attackerOwnerId) ?? 0;
-        planetsLostByOpponent.set(battle.attackerOwnerId, current + 1);
-      }
-    }
-  }
-
-  // Load current player's persisted diplomatic states with stale counts
+  // Load current player's persisted diplomatic states
   const persistedStatesWithStale = await DiplomaticStatesRepo.getAllWithStale(currentPlayerId);
 
   // Load active tribute agreements involving the current player (as payer or recipient)
@@ -401,43 +390,8 @@ export async function buildGameStateResponse(
 
   for (const oppId of oppIds) {
     const entry = persistedStatesWithStale.get(oppId);
-    let standing = entry?.standing ?? 0;
-    let derivedState: ApiDiplomaticState['state'] = stateFromStanding(standing);
-
-    const planetsLost = planetsLostByOpponent.get(oppId) ?? 0;
-
-    // Instant war if planet lost — forces state override
-    if (planetsLost > 0) {
-      derivedState = 'war';
-    } else {
-      const oppSpaceBattles = spaceBattles.filter(
-        (b) => b.attackerOwnerId === oppId || b.defenderOwnerId === oppId
-      );
-
-      if (oppSpaceBattles.length > 0) {
-        // Combat occurred this turn → war
-        derivedState = 'war';
-      } else if (entry) {
-        // No combat this turn — use persisted state and stale count
-        const stale = entry.stale;
-        if (entry.state === 'war') {
-          if (stale >= 10) {
-            derivedState = 'peace';
-          } else if (stale > 0) {
-            derivedState = 'alert';
-          } else {
-            derivedState = 'war';
-          }
-        } else if (entry.state === 'alert') {
-          derivedState = stale >= 10 ? 'peace' : 'alert';
-        } else {
-          derivedState = 'peace';
-        }
-      }
-    }
-
-    // Override derived state only to worsen it based on standing
-    if (standing < -30) derivedState = 'war';
+    const standing = entry?.standing ?? 0;
+    const derivedState: ApiDiplomaticState['state'] = stateFromStanding(standing);
 
     diplomaticStates.push({
       opponentId: oppId,
