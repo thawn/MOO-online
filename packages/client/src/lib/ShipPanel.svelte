@@ -789,8 +789,12 @@
 
     const result: number[] = [];
     let shipIdx = 0;
+    let blocked = false;
     for (const item of starBuildQueue) {
       if (item.is_trade_goods || item.is_repeat) {
+        blocked = true;
+        result.push(Infinity);
+      } else if (blocked) {
         result.push(Infinity);
       } else {
         result.push(shipEtas[shipIdx] ?? Infinity);

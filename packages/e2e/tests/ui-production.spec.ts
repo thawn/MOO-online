@@ -275,3 +275,72 @@ test.describe('UI: ship production section', () => {
     expect(queueAfter.map((i) => i.id)).toEqual([idB, idC, idA]);
   });
 });
+
+test.describe('UI: queue item ETA with repeat/trade goods', () => {
+  test.beforeEach(async ({ request, page }) => {
+    const state = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: { currentPlayer: 1, num_stars: 5, num_players: 2 },
+    });
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+
+    // Set ship resources to 50 on the homeworld planet so shipPp > 0 for ETA testing
+    const gameData = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const gdState = await gameData.json();
+    const ownedPlanets = Object.values(
+      (gdState as Record<string, any>).planets.owned as Record<string, PlanetRow>
+    );
+    const homeworldPlanetId = ownedPlanets[0].id;
+
+    // Set ship resources slider to give production output (>0 shipPp)
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [String(homeworldPlanetId)]: {
+            shipResources: 80,
+            industryResources: 20,
+            ecoResources: 0,
+          },
+        },
+      },
+    });
+  });
+
+  test('ships after repeat item show infinite ETA', async ({ page, request }) => {
+    await openShipPanel(page, request);
+
+    // Queue first ship
+    await page.selectOption('#build-design-select', { index: 0 });
+    await page.locator('.build-btn').click();
+    await expect(page.locator('.queue-item')).toHaveCount(1, { timeout: 10_000 });
+
+    // Queue repeat
+    await page.locator('.repeat-btn').click();
+    await expect(page.locator('.queue-item')).toHaveCount(2, { timeout: 10_000 });
+
+    // Queue another ship
+    await page.selectOption('#build-design-select', { index: 1 });
+    await page.locator('.build-btn').click();
+    await expect(page.locator('.queue-item')).toHaveCount(3, { timeout: 10_000 });
+
+    const queueItems = page.locator('.queue-item');
+
+    // First ship (before repeat) should have a finite ETA (not infinity)
+    const firstProgress = queueItems.nth(0).locator('.queue-progress');
+    await expect(firstProgress).toBeVisible({ timeout: 10_000 });
+    expect(await firstProgress.textContent()).not.toMatch(/∞/);
+
+    // Repeat item should show the repeat label
+    const repeatItem = queueItems.nth(1);
+    await expect(repeatItem.locator('.queue-gen-info')).toBeVisible();
+    expect(await repeatItem.locator('.queue-gen-info').textContent()).toBe('Repeat');
+
+    // Third item (after repeat) should show infinite
+    const thirdProgress = queueItems.nth(2).locator('.queue-progress');
+    await expect(thirdProgress).toBeVisible();
+    expect(await thirdProgress.textContent()).toMatch(/∞/);
+  });
+});
