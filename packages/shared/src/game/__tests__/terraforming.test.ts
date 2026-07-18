@@ -10,6 +10,7 @@ import {
   estimateTerraformingTurns,
   TERRAFORM_POP_THRESHOLD,
 } from '../terraforming.js';
+import { applyTurnToPlanet } from '../turnSimulation.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
 describe('ENVIRONMENTS', () => {
@@ -404,5 +405,81 @@ describe('estimateTerraformingTurns', () => {
       2
     );
     expect(result).toBeGreaterThan(0);
+  });
+
+  it('uses techBonuses so estimate matches nextTurnResult GDP', () => {
+    const { populationFactors, sizePopulation } = params();
+    const testPlayer = player({
+      terraform_level: 2,
+      industry_per_capita: 10,
+      waste: 1,
+      waste_cost: 0.5,
+    });
+
+    const testPlanet = planet({
+      environment: 'desert',
+      max_pop: 6.4,
+      population: 5.5,
+      terraform_progress: 0,
+      terraform_count: 0,
+      ecoResources: 100,
+      industryResources: 0,
+      industry: 50,
+      pollution: 0,
+      defenseResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+
+    const techBonuses = { waste: 0.5, waste_cost: 0.5 };
+
+    const estimate = estimateTerraformingTurns(
+      testPlanet,
+      testPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      populationFactors,
+      sizePopulation,
+      2,
+      techBonuses
+    );
+
+    const noBonusEstimate = estimateTerraformingTurns(
+      testPlanet,
+      testPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      populationFactors,
+      sizePopulation,
+      2,
+      undefined
+    );
+
+    const nextTurn = applyTurnToPlanet(
+      testPlanet,
+      testPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses,
+      {
+        terraformLevel: 2,
+        populationFactors,
+        sizePopulation,
+        terraformProgress: 0,
+        terraformCount: 0,
+      }
+    );
+
+    expect(estimate).toBeGreaterThan(0);
+
+    // When techBonuses reduce waste_cost, more GDP goes to terraforming,
+    // so the estimate should be fewer turns than without the bonus.
+    if (noBonusEstimate > 0 && estimate > 0) {
+      expect(estimate).toBeLessThanOrEqual(noBonusEstimate);
+    }
+
+    // The estimate should account for the same terraformingGDP that
+    // applyTurnToPlanet reports when using the same techBonuses.
+    // With cost 200 and the tech bonus doubling effective surplus,
+    // the estimate should be at most ceil(200 / terraformingGdp).
+    const maxExpectedTurns = Math.ceil(200 / nextTurn.terraformingGdp);
+    expect(estimate).toBeLessThanOrEqual(maxExpectedTurns);
   });
 });
