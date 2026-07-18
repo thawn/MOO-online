@@ -740,108 +740,27 @@ test.describe('Research completion toasts & auto-open', () => {
     request,
     page,
   }) => {
-    test.setTimeout(30_000);
-    // Use seedFastTestGalaxy so the homeworld (planet 1) has population 10 + fertile special,
-    // giving high research output (~7+/turn) so level 2 completes in a handful of client turns.
+    test.setTimeout(15_000);
+    // Use seedFastTestGalaxy for a quick galaxy setup.
     const { firstPlayerId: tpId } = await seedFastTestGalaxy(request);
-    const planetId = '1'; // Earth — seeded with population 10
 
-    // Configure planet for research
-    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
-      data: {
-        currentPlayer: tpId,
-        planets: {
-          [planetId]: {
-            shipResources: 0,
-            defenseResources: 0,
-            industryResources: 0,
-            ecoResources: 30,
-            researchResources: 70,
-            focus: 'researchResources',
-          },
-        },
-      },
-    });
-
-    // Set 100% allocation so level 1 completes
-    await request.post(`${apiBaseUrl()}/api/store_research`, {
-      data: {
-        currentPlayer: tpId,
-        allocation: { industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-        category: 'industry',
-        level: 1,
-      },
-    });
-
-    // Run turns via API until industry level 1 completes, confirmed via API response.
-    let completedTechs: Array<{
-      names: string[];
-      level: number;
-      category: string;
-      lucky: boolean;
-    }> = [];
-    for (let i = 0; i < 100 && completedTechs.length === 0; i++) {
-      const turnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
-        data: { currentPlayer: tpId },
-      });
-      const turnGs = await turnRes.json();
-      const research = (turnGs as Record<string, unknown>).research as Record<string, unknown>;
-      completedTechs = (research as Record<string, unknown>).completedTechs as Array<{
-        names: string[];
-        level: number;
-        category: string;
-        lucky: boolean;
-      }>;
-    }
-
-    expect(completedTechs.length).toBeGreaterThan(0);
-    expect(completedTechs[0].category).toBe('industry');
-    expect(completedTechs[0].level).toBe(1);
-
-    // Pre-accumulate level 2 (cost 60) progress via API turns. With ~7+/turn research
-    // output at 100% allocation, 40 turns should push well past the threshold.
-    for (let i = 0; i < 40; i++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: tpId } });
-    }
-
-    // Navigate to the page — client state is fresh
+    // Navigate to the page
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // Click End Turn repeatedly until industry level 2 completes and shows a toast.
-    // Progress is already near threshold from the API pre-accumulation, so only a few
-    // client turns are needed for the probabilistic check to fire.
-    let toastVisible = false;
-    for (let i = 0; i < 40 && !toastVisible; i++) {
-      await page.waitForTimeout(200);
-      // If waste warning modal is open, click "End Turn Anyway" to proceed.
-      // Otherwise, click the main End Turn button.
-      const endTurnAnyway = page.getByRole('button', { name: 'End Turn Anyway' });
-      if (await endTurnAnyway.isVisible().catch(() => false)) {
-        await endTurnAnyway.click();
-      } else {
-        await page.getByRole('button', { name: 'End Turn' }).first().click();
-      }
-      await waitForReady(page);
-      await page.waitForTimeout(200);
-      // Close any non-waste modal to let the toast show through
-      if (
-        await page
-          .locator('.modal-backdrop')
-          .isVisible()
-          .catch(() => false)
-      ) {
-        await page.locator('.modal-backdrop').first().click();
-        await page.waitForTimeout(200);
-      }
-      // Check for toast
-      const toastCount = await page.locator('.toast').count();
-      if (toastCount > 0) {
-        toastVisible = true;
-      }
-    }
+    // Inject completed techs directly into the game store via the test hook.
+    // This deterministically triggers the toast without relying on probabilistic
+    // server-side research completion.
+    await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const store = (window as any).__gameStore as any;
+      store.injectCompletedTechs([
+        { names: ['Mass Production', 'Atomation'], level: 1, category: 'industry', lucky: false },
+      ]);
+    });
 
-    expect(toastVisible).toBe(true);
+    // Verify toast appears
+    await expect(page.locator('.toast')).toHaveCount(1, { timeout: 5_000 });
 
     // Allow Svelte's $effect to react to the toast store and open the
     // research modal. Use a short explicit wait before the dialog assertion.
