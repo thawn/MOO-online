@@ -8,6 +8,8 @@ import { ExploredStarsRepo } from '../../db/repositories/ExploredStarsRepo.js';
 import { PlayerTechsRepo } from '../../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResearchAllocationRepo.js';
 import { GameConfigRepo } from '../../db/repositories/GameConfigRepo.js';
+import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
+import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { resolveStrategy } from '../../ai/strategies.js';
 import { applyAiActions } from '../../ai/applier.js';
 import { computeWarState } from '@mooo/ai';
@@ -220,8 +222,27 @@ async function buildAiGameState(
     warState: aiWarState,
     battleResults: aiBattleResults as any,
     lastTurnPlanetsLost,
-    diplomaticStates: [],
+    diplomaticStates: await buildDiplomaticStates(aiPlayer.id),
   };
+}
+
+/**
+ * Build diplomatic states from DB for the AI.
+ */
+async function buildDiplomaticStates(playerId: number): Promise<AiGameState['diplomaticStates']> {
+  const diploEntries = await DiplomaticStatesRepo.getAllWithStale(playerId);
+  const treaties = await TreatiesRepo.getPlayerTreaties(playerId);
+  const diplomaticStates: AiGameState['diplomaticStates'] = [];
+  for (const [opponentId, entry] of diploEntries) {
+    const treaty = treaties.get(opponentId);
+    diplomaticStates.push({
+      opponentId,
+      standing: entry.standing,
+      treaty: treaty?.treatyType,
+      lastProposalTurn: treaty?.lastProposalTurn,
+    });
+  }
+  return diplomaticStates;
 }
 
 /**

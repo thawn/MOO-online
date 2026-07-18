@@ -38,10 +38,10 @@ export async function offerTreaty(
     return fail(400, 'Cannot form a treaty with a defeated player');
   }
 
-  // Check cooldown
+  // Check cooldown (bypass for war declarations)
   const lastProposalTurn = await TreatiesRepo.getLastProposalTurn(currentPlayerId, opponentId);
   const currentTurn = player.turn ?? 0;
-  if (currentTurn - lastProposalTurn < COOLDOWN) {
+  if (treatyType !== 'war' && currentTurn - lastProposalTurn < COOLDOWN) {
     const remaining = COOLDOWN - (currentTurn - lastProposalTurn);
     return fail(400, `Treaty proposal on cooldown. Try again in ${remaining} turn(s).`);
   }

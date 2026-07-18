@@ -107,7 +107,7 @@ export const TREATY_THRESHOLDS: Record<string, number> =   {
     "war": -50,
     "ceasefire": -30,
     "peace": -20,
-    "non_aggression": 20,
+    "non_aggression": 10,
     "mutual_defense": 30,
     "alliance": 50
   };
