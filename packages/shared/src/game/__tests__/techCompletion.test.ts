@@ -222,6 +222,18 @@ describe('processTechCompletion (single tech, backward compat)', () => {
     expect(result.appendUpdates).toEqual([]);
   });
 
+  it('completes unmask operation as no-op', () => {
+    const tech = makeTech({
+      operation: 'unmask',
+      target_column: 'tech_name',
+      target_value: 'weapon_missile',
+    });
+    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.setUpdates).toBeNull();
+    expect(result.appendUpdates).toEqual([]);
+  });
+
   it('returns completionChance in result on completion', () => {
     const result = processTechCompletion(makeTech(), 100, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);

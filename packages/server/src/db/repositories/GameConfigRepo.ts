@@ -99,7 +99,7 @@ export const GameConfigRepo = {
   async getShipComponents(): Promise<ShipComponent[]> {
     type RawRow = Omit<ShipComponent, 'effects'> & { effects: string } & RowDataPacket;
     const [rows] = await pool.execute<RawRow[]>(
-      'SELECT id, name, slot_cost, production_cost, min_hull_size, effects, tech_id FROM ship_components ORDER BY id'
+      'SELECT id, name, slot_cost, production_cost, min_hull_size, effects, tech_name FROM ship_components ORDER BY id'
     );
     return rows.map((r) => ({
       ...r,
@@ -132,11 +132,16 @@ export const GameConfigRepo = {
   /** Return ship components available to a player (excludes tech-gated ones they haven't researched) */
   async getShipComponentsForPlayer(playerId: number): Promise<ShipComponent[]> {
     const all = await GameConfigRepo.getShipComponents();
+    const { TechRepo } = await import('./TechRepo.js');
     const { PlayerTechsRepo } = await import('./PlayerTechsRepo.js');
-    const researchedTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
+    const researchedTechIds = await PlayerTechsRepo.getPlayerTechs(playerId);
+    const allTechs = await TechRepo.getAll();
+    const researchedTechNames = allTechs
+      .filter((t) => researchedTechIds.includes(t.id))
+      .map((t) => t.name);
     return all.filter((c) => {
-      if (c.tech_id === null || c.tech_id === undefined) return true;
-      return researchedTechs.includes(c.tech_id);
+      if (c.tech_name === null || c.tech_name === undefined) return true;
+      return researchedTechNames.includes(c.tech_name);
     });
   },
 };

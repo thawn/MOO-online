@@ -24,6 +24,7 @@
     shipComponents = [],
     shipDesigns = [],
     researchedTechIds = [],
+    researchedTechNames = [],
     currentPlayer,
     onClose = (() => {}) as () => void,
     onScrap = (() => {}) as () => void,
@@ -38,6 +39,7 @@
     shipComponents?: ShipComponent[];
     shipDesigns: ShipDesign[];
     researchedTechIds: number[];
+    researchedTechNames: string[];
     currentPlayer: number;
     onClose: () => void;
     onScrap: () => void;
@@ -160,6 +162,7 @@
     {hullSizes}
     allShipComponents={shipComponents}
     {researchedTechIds}
+    {researchedTechNames}
     {onClose}
     {onDesignSaved}
     onBack={() => (showingDesigns = false)}

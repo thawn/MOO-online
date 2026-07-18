@@ -171,6 +171,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
       researchedTechIds: [],
+      researchedTechNames: [],
       visibleTechs: [],
       categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],

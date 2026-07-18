@@ -62,8 +62,10 @@ async function loadPlayerTechData(
     players.map(async (p) => {
       const techIds = await PlayerTechsRepo.getPlayerTechs(p.id);
       const researched = allTechs.filter((t) => techIds.includes(t.id));
+      const techNames = researched.map((t) => t.name);
       playerTechData.set(p.id, {
         techIds,
+        techNames,
         techBonuses: computeTechBonuses(researched),
       });
     })

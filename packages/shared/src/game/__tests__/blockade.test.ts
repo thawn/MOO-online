@@ -49,7 +49,7 @@ const COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: null,
     effects: { attack: 2 },
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 2,
@@ -58,7 +58,7 @@ const COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 100,
     min_hull_size: 'small',
     effects: { ftl: true },
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 3,
@@ -67,7 +67,7 @@ const COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 500,
     min_hull_size: 'medium',
     effects: { colonize: true, pop: 0.1, factories: 2 },
-    tech_id: null,
+    tech_name: null,
   },
 ];
 

@@ -422,6 +422,8 @@ export interface ApiResearchState {
   /** Max level already researched per category. */
   maxLevels: PlayerMaxTechLevels;
   researchedTechIds: number[];
+  /** Names of researched techs, used for ship component unlock checks. */
+  researchedTechNames: string[];
   /** All techs visible to the player (given their current levels). */
   visibleTechs: Tech[];
   /** Techs grouped by category and level for tree display. */

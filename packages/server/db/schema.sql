@@ -267,7 +267,7 @@ CREATE TABLE IF NOT EXISTS ship_components (
   production_cost INT NOT NULL,
   min_hull_size TEXT,
   effects TEXT NOT NULL DEFAULT '{}',
-  tech_id INT
+  tech_name TEXT
 );
 
 -- ── Default ship designs (static config) ──────────────────────────────────────
@@ -537,9 +537,9 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
    ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
 -- New ship components gated behind tech
-INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
-  ('weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   14),
-  ('weapon_plasma',          2, 70,  'medium', '{"attack":8}',                   17);
+INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects, tech_name) VALUES
+  ('weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   'Missile Systems'),
+  ('weapon_plasma',          2, 70,  'medium', '{"attack":8}',                   'Plasma Weapons');
 
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
@@ -606,8 +606,8 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Orbital Defense',      'Basic satellite shield networks.',      'defense',     1, 25, 'multiply', 'players', 'defense_cost',       '0.8',  '-20% defense cost'),
   ('Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost'),
-  ('Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_id',  '14',   'Unlock missile weapon component'),
-  ('Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_id',  '17',   'Unlock plasma weapon component');
+  ('Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_name',  'weapon_missile',   'Unlock missile weapon component'),
+  ('Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_name',  'weapon_plasma',   'Unlock plasma weapon component');
 
 -- Ground weapons tech (in defense category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES

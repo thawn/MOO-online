@@ -103,6 +103,9 @@ export async function buildGameStateResponse(
   const researchedTechsForBonuses = allTechsResolved.filter((t) =>
     researchedTechIds.includes(t.id)
   );
+  const researchedTechNames = allTechsResolved
+    .filter((t) => researchedTechIds.includes(t.id))
+    .map((t) => t.name);
   const techBonuses = computeTechBonuses(researchedTechsForBonuses);
 
   const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
@@ -306,6 +309,7 @@ export async function buildGameStateResponse(
     currentLevels,
     maxLevels,
     researchedTechIds,
+    researchedTechNames,
     visibleTechs,
     categoryTechs: categoryTechs as unknown as Record<string, CategoryLevelTechs[]>,
     completedTechs,

@@ -23,7 +23,10 @@ export async function resolveAndPersistBattles(
   players: Player[],
   allPlanets: Planet[],
   sharedConfig: SharedConfig,
-  playerTechData: Map<number, { techIds: number[]; techBonuses: Record<string, number> }>,
+  playerTechData: Map<
+    number,
+    { techIds: number[]; techNames: string[]; techBonuses: Record<string, number> }
+  >,
   shipsAfterMovement: Ship[]
 ): Promise<{
   battlesWithRowId: (BattleResult | GroundBattleResult)[];
@@ -50,7 +53,7 @@ export async function resolveAndPersistBattles(
     sharedConfig.componentConfigs,
     sharedConfig.hullConfigs,
     sharedConfig.allDesignsById,
-    new Map([...playerTechData].map(([k, v]) => [k, v.techIds])),
+    new Map([...playerTechData].map(([k, v]) => [k, v.techNames])),
     treatyMap
   );
   allBattles.push(...spaceBattles);

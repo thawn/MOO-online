@@ -51,7 +51,7 @@ describe('computeFleetTroops', () => {
       slot_cost: 2,
       production_cost: 40,
       min_hull_size: null,
-      tech_id: null,
+      tech_name: null,
     },
   ];
 

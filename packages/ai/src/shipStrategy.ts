@@ -45,7 +45,10 @@ function canBuildDesign(state: AiGameState, design: AiShipDesign): boolean {
   for (const comp of design.components) {
     const compConfig = compMap.get(comp);
     if (!compConfig) continue;
-    if (compConfig.tech_id && !state.research.researchedTechIds.includes(compConfig.tech_id)) {
+    if (
+      compConfig.tech_name &&
+      !state.research.researchedTechNames.includes(compConfig.tech_name)
+    ) {
       return false;
     }
   }

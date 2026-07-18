@@ -122,7 +122,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "name",
       "production_cost",
       "slot_cost",
-      "tech_id"
+      "tech_name"
     ],
     "ship_designs": [
       "components",
@@ -340,7 +340,7 @@ export interface ShipComponentsRow {
   'name': string;
   'production_cost': number;
   'slot_cost': number;
-  'tech_id': number | null;
+  'tech_name': string | null;
 }
 export interface ShipDesignsRow {
   'components': string;

@@ -536,6 +536,7 @@ const emptyResearch: ApiResearchState = {
   currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
   maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
   researchedTechIds: [],
+  researchedTechNames: [],
   visibleTechs: [],
   categoryTechs: {},
   completedTechs: [],

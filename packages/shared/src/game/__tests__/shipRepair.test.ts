@@ -24,7 +24,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 100,
     min_hull_size: 'small',
     effects: { ftl: true },
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 2,
@@ -33,7 +33,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: null,
     effects: { attack: 2 },
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 3,
@@ -42,7 +42,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: null,
     effects: { hp_bonus: 20 },
-    tech_id: null,
+    tech_name: null,
   },
 ];
 

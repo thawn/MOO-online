@@ -33,7 +33,7 @@ const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: null,
     effects: { attack: 2 },
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 2,
@@ -42,7 +42,7 @@ const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: null,
     effects: { hp_bonus: 20 },
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 3,
@@ -51,7 +51,7 @@ const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 30,
     min_hull_size: null,
     effects: {},
-    tech_id: null,
+    tech_name: null,
   },
 ];
 

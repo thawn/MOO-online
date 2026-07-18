@@ -14,8 +14,8 @@ import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
 import { treatyAllowsCombat } from '@mooo/shared';
 import type { BattleResult, GroundBattleResult, TreatyType } from '@mooo/shared';
 
-/** Mapping from player ID to their researched tech IDs. */
-export type PlayerTechIds = Map<number, number[]>;
+/** Mapping from player ID to their researched tech names (for component unlock). */
+export type PlayerTechNames = Map<number, string[]>;
 
 /**
  * Resolve space combat at all star/planet locations.
@@ -48,7 +48,7 @@ export async function resolveSpaceCombat(
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
   allDesignsById: Map<number, ShipDesign>,
-  playerTechIds: PlayerTechIds = new Map(),
+  playerTechNames: PlayerTechNames = new Map(),
   treatyMap: TreatyMap = new Map()
 ): Promise<(BattleResult | GroundBattleResult)[]> {
   const planetByStar = new Map<number, Planet[]>();
@@ -167,7 +167,7 @@ export async function resolveSpaceCombat(
           surrenderChances,
           xenoFriendliness,
           undefined,
-          playerTechIds,
+          playerTechNames,
           defendOnlyOwners
         );
         survivorList = result.survivors as typeof enrichedForCombat;

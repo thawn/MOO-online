@@ -40,7 +40,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 30,
     min_hull_size: 'tiny',
     effects: { transport_pop: 0.1 } as ComponentEffects,
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 2,
@@ -49,7 +49,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 150,
     min_hull_size: 'small',
     effects: { colonize: true, pop: 0.1, factories: 0.2 } as ComponentEffects,
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 3,
@@ -58,7 +58,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: 'tiny',
     effects: { troops: 1 } as ComponentEffects,
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 4,
@@ -67,7 +67,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 50,
     min_hull_size: 'small',
     effects: { ftl: true } as ComponentEffects,
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 5,
@@ -76,7 +76,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 20,
     min_hull_size: 'small',
     effects: { hp_bonus: 10 } as ComponentEffects,
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 6,
@@ -85,7 +85,7 @@ const componentConfigs: ShipComponent[] = [
     production_cost: 25,
     min_hull_size: 'tiny',
     effects: { attack: 5 } as ComponentEffects,
-    tech_id: null,
+    tech_name: null,
   },
 ];
 

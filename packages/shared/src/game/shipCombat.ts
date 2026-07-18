@@ -61,13 +61,13 @@ const FALLBACK_ARMOR = 'armor_plating';
 
 /**
  * Find the best weapon component available to a player given their researched
- * tech IDs.  Scans all components whose name starts with "weapon_" and whose
- * tech_id (if any) is among the researched tech IDs.  Returns the one with
+ * tech names.  Scans all components whose name starts with "weapon_" and whose
+ * tech_name (if any) is among the researched tech names.  Returns the one with
  * the highest `effects.attack`. Defaults to `weapon_laser` if none qualify.
  */
 export function getBestWeaponComponent(
   componentConfigs: ShipComponent[],
-  researchedTechIds: number[]
+  researchedTechNames: string[]
 ): ShipComponent {
   const compMap = buildComponentMap(componentConfigs);
   let best: ShipComponent | undefined;
@@ -77,7 +77,7 @@ export function getBestWeaponComponent(
     if (!comp.name.startsWith('weapon_')) continue;
 
     // Check if the weapon's tech requirement is met
-    if (comp.tech_id != null && !researchedTechIds.includes(comp.tech_id)) {
+    if (comp.tech_name != null && !researchedTechNames.includes(comp.tech_name)) {
       continue;
     }
 
@@ -104,13 +104,13 @@ export function getBestWeaponComponent(
 export function computeDefenseStats(
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[],
-  researchedTechIds: number[]
+  researchedTechNames: string[]
 ): { hp: number; attack: number } {
   const hull = hullConfigs.find((h) => h.name === BATTLESHIP_HULL);
   if (!hull) return { hp: 220, attack: 16 };
 
   const compMap = buildComponentMap(componentConfigs);
-  const bestWeapon = getBestWeaponComponent(componentConfigs, researchedTechIds);
+  const bestWeapon = getBestWeaponComponent(componentConfigs, researchedTechNames);
   const armorComp = compMap.get(FALLBACK_ARMOR);
 
   const attack =
@@ -895,7 +895,7 @@ export type DefenseRemaining = Record<number, number>;
 /**
  * Resolve location combat including planetary defense ships.
  *
- * @param playerTechIds  Mapping from player ID to researched tech IDs.
+ * @param playerTechNames  Mapping from player ID to researched tech names.
  *                       Used to determine each player's best weapon for PD
  *                       stats.  Players not present get the fallback laser.
  */
@@ -909,7 +909,7 @@ export function resolveLocationCombatWithDefense(
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
-  playerTechIds: Map<number, number[]> = new Map(),
+  playerTechNames: Map<number, string[]> = new Map(),
   standDownOwners: Set<number> = new Set()
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
   // Pre-compute defense stats per owner so planets sharing an owner reuse the same stats
@@ -917,8 +917,8 @@ export function resolveLocationCombatWithDefense(
   const getStatsForOwner = (ownerId: number) => {
     let stats = statsCache.get(ownerId);
     if (!stats) {
-      const techIds = playerTechIds.get(ownerId) ?? [];
-      stats = computeDefenseStats(hullConfigs, componentConfigs, techIds);
+      const techNames = playerTechNames.get(ownerId) ?? [];
+      stats = computeDefenseStats(hullConfigs, componentConfigs, techNames);
       statsCache.set(ownerId, stats);
     }
     return stats;

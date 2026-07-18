@@ -96,6 +96,8 @@ export function processCategoryLevelCompletion(
         setUpdates[tech.target_column] = tech.target_value;
       } else if (tech.operation === 'append' && tech.target_column && tech.target_value) {
         appendUpdates.push({ column: tech.target_column, value: tech.target_value });
+      } else if (tech.operation === 'unmask') {
+        // unmask is handled by the component filter (tech_name match), not the operation handler
       }
     }
 

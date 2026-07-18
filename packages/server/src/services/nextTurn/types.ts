@@ -32,6 +32,7 @@ export interface SharedConfig {
 export interface PlayerTechData {
   techBonuses: Record<string, number>;
   techIds: number[];
+  techNames: string[];
 }
 
 /** Context passed through all nextTurn phases. */

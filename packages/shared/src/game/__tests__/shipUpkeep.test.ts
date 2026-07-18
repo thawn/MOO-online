@@ -17,7 +17,7 @@ const COMPONENTS: ShipComponent[] = [
     effects: { ftl: true },
     production_cost: 50,
     slot_cost: 1,
-    tech_id: null,
+    tech_name: null,
     min_hull_size: null,
   },
   {
@@ -26,7 +26,7 @@ const COMPONENTS: ShipComponent[] = [
     effects: { attack: 1 },
     production_cost: 40,
     slot_cost: 1,
-    tech_id: null,
+    tech_name: null,
     min_hull_size: null,
   },
 ];

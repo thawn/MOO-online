@@ -58,7 +58,7 @@ const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: null,
     effects: { attack: 2 },
-    tech_id: null,
+    tech_name: null,
   },
   {
     id: 2,
@@ -67,7 +67,7 @@ const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 40,
     min_hull_size: null,
     effects: { hp_bonus: 20 },
-    tech_id: null,
+    tech_name: null,
   },
 ];
 
@@ -81,7 +81,7 @@ const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 55,
     min_hull_size: null,
     effects: { attack: 4 },
-    tech_id: 14,
+    tech_name: 'Missile Systems',
   },
   {
     id: 4,
@@ -90,7 +90,7 @@ const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
     production_cost: 70,
     min_hull_size: 'medium',
     effects: { attack: 8 },
-    tech_id: 17,
+    tech_name: 'Plasma Weapons',
   },
 ];
 
@@ -1050,7 +1050,7 @@ describe('resolveLocationCombatWithDefense', () => {
       {},
       {},
       deterministicRng,
-      new Map([[2, [14]]])
+      new Map([[2, ['Missile Systems']]])
     );
 
     expect(battles).toHaveLength(1);
@@ -1069,7 +1069,7 @@ describe('resolveLocationCombatWithDefense', () => {
       {},
       {},
       deterministicRng,
-      new Map([[2, [17]]])
+      new Map([[2, ['Plasma Weapons']]])
     );
 
     // PD with plasma should dominate — attacker should be destroyed
@@ -1078,7 +1078,7 @@ describe('resolveLocationCombatWithDefense', () => {
   });
 
   it('PD uses best of unlocked weapons, not tech that is not researched', () => {
-    // Missile is unlocked (tech 14) but plasma is not (tech 17)
+    // Missile is unlocked but plasma is not
     // Best available: missile (attack 4), not plasma (attack 8)
     const { battles } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 1000, ['weapon_plasma', 'weapon_plasma', 'weapon_plasma', 'weapon_plasma'])],
@@ -1090,7 +1090,7 @@ describe('resolveLocationCombatWithDefense', () => {
       {},
       {},
       deterministicRng,
-      new Map([[2, [14]]])
+      new Map([[2, ['Missile Systems']]])
     );
 
     expect(battles).toHaveLength(1);
@@ -1114,7 +1114,7 @@ describe('resolveLocationCombatWithDefense', () => {
       () => 0, // always < chance, would surrender if not PD
       new Map([
         [2, []], // player 2: only lasers → PD attack = 16
-        [3, [17]], // player 3: plasma → PD attack = 64
+        [3, ['Plasma Weapons']], // player 3: plasma → PD attack = 64
       ])
     );
 
@@ -1191,7 +1191,7 @@ describe('resolveLocationCombatWithDefense', () => {
       { 1: 0.2 },
       {},
       () => 0.1,
-      new Map([[2, [17]]]),
+      new Map([[2, ['Plasma Weapons']]]),
       new Set([2])
     );
 
@@ -1214,23 +1214,26 @@ describe('getBestWeaponComponent', () => {
     expect(weapon.name).toBe('weapon_laser');
   });
 
-  it('returns weapon_missile when missile tech (14) is researched', () => {
-    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [14]);
+  it('returns weapon_missile when missile tech is researched', () => {
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, ['Missile Systems']);
     expect(weapon.name).toBe('weapon_missile');
   });
 
-  it('returns weapon_plasma when plasma tech (17) is researched', () => {
-    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [17]);
+  it('returns weapon_plasma when plasma tech is researched', () => {
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, ['Plasma Weapons']);
     expect(weapon.name).toBe('weapon_plasma');
   });
 
   it('returns weapon_plasma when both missile and plasma are researched', () => {
-    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [14, 17]);
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [
+      'Missile Systems',
+      'Plasma Weapons',
+    ]);
     expect(weapon.name).toBe('weapon_plasma');
   });
 
   it('prefers higher attack weapon over lower', () => {
-    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, [14]);
+    const weapon = getBestWeaponComponent(EXTENDED_COMPONENT_CONFIGS, ['Missile Systems']);
     expect(weapon.effects.attack).toBe(4);
   });
 
@@ -1244,7 +1247,7 @@ describe('getBestWeaponComponent', () => {
         production_cost: 40,
         min_hull_size: null,
         effects: { hp_bonus: 20 },
-        tech_id: null,
+        tech_name: null,
       },
       {
         id: 3,
@@ -1253,7 +1256,7 @@ describe('getBestWeaponComponent', () => {
         production_cost: 55,
         min_hull_size: null,
         effects: { attack: 4 },
-        tech_id: 14,
+        tech_name: 'Missile Systems',
       },
     ];
     const weapon = getBestWeaponComponent(noLaserConfigs, []);

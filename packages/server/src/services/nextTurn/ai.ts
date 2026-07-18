@@ -204,6 +204,9 @@ async function buildAiGameState(
       currentLevels: aiCurrentLevels,
       maxLevels: aiMaxLevels,
       researchedTechIds: aiPlayerTechs,
+      researchedTechNames: visibleTechList
+        .filter((t) => aiPlayerTechs.includes(t.id))
+        .map((t) => t.name),
       visibleTechs: visibleTechList,
       categoryTechs: aiCategoryTechs,
       completedTechs: [],

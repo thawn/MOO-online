@@ -1416,6 +1416,7 @@
       shipComponents={$gameConfig.allShipComponents}
       shipDesigns={$gameConfig.shipDesigns}
       researchedTechIds={$researchState.researchedTechIds}
+      researchedTechNames={$researchState.researchedTechNames}
       currentPlayer={$currentPlayerId!}
       onClose={() => (shipsListOpen = false)}
       onselectstar={(starId) => {

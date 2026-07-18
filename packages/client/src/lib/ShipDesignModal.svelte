@@ -21,6 +21,7 @@
     hullSizes,
     allShipComponents,
     researchedTechIds,
+    researchedTechNames = [],
     onClose = (() => {}) as () => void,
     onDesignSaved = (() => {}) as () => void,
     onBack = null,
@@ -30,6 +31,7 @@
     hullSizes: ShipHullSize[];
     allShipComponents: ShipComponent[];
     researchedTechIds: number[];
+    researchedTechNames: string[];
     onClose: () => void;
     onDesignSaved: () => void;
     onBack: (() => void) | null;
@@ -58,15 +60,15 @@
 
   let availableComponents = $derived(
     allShipComponents.filter((c) => {
-      if (!c.tech_id) return true;
-      return researchedTechIds.includes(c.tech_id);
+      if (!c.tech_name) return true;
+      return researchedTechNames.includes(c.tech_name);
     })
   );
 
   let lockedComponents = $derived(
     allShipComponents.filter((c) => {
-      if (!c.tech_id) return false;
-      return !researchedTechIds.includes(c.tech_id);
+      if (!c.tech_name) return false;
+      return !researchedTechNames.includes(c.tech_name);
     })
   );
 
@@ -103,18 +105,18 @@
     return hName.charAt(0).toUpperCase() + hName.slice(1);
   }
 
-  function getTechName(techId: number): string {
-    const tech = allShipComponents.find((c) => c.tech_id === techId);
-    if (tech) {
-      return formatComponentName(tech.name);
-    }
-    return `Tech #${techId}`;
+  function getTechName(techName: string | undefined): string {
+    const techNameString = techName ?? '';
+    return techNameString
+      .split('_')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
   }
 
   function canAddComponent(compName: string): boolean {
     const comp = compMap.get(compName);
     if (!comp) return false;
-    if (comp.tech_id && !researchedTechIds.includes(comp.tech_id)) return false;
+    if (comp.tech_name && !researchedTechNames.includes(comp.tech_name)) return false;
     if (comp.min_hull_size) {
       const hullRankOrder = HULL_ORDER;
       const currentRank = hullRankOrder.indexOf(hullSize);
@@ -309,12 +311,17 @@
               <div class="locked-section">
                 <div class="locked-heading">🔒 Locked Components</div>
                 {#each lockedComponents as comp}
-                  <div class="comp-btn locked" title="Requires: {getTechName(comp.tech_id!)}">
+                  <div
+                    class="comp-btn locked"
+                    title="Requires: {getTechName(comp.tech_name ?? undefined)}"
+                  >
                     <span class="comp-name">{formatComponentName(comp.name)}</span>
                     <span class="comp-costs">
                       {comp.slot_cost} slot{comp.slot_cost > 1 ? 's' : ''} · {comp.production_cost} PP
                     </span>
-                    <span class="lock-hint">Requires: {getTechName(comp.tech_id!)}</span>
+                    <span class="lock-hint"
+                      >Requires: {getTechName(comp.tech_name ?? undefined)}</span
+                    >
                   </div>
                 {/each}
               </div>
