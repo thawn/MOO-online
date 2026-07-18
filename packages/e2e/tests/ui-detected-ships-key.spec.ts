@@ -21,7 +21,7 @@ test.describe('GameMap detected ship rendering', () => {
       data: {
         num_players: 3,
         currentPlayer: 1,
-        num_stars: 10,
+        num_stars: 15,
       },
     });
     expect(galaxyResp.status()).toBe(200);

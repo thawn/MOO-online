@@ -71,6 +71,16 @@ export async function newGalaxyRoute(app: FastifyInstance) {
         Math.min(MAX_COMBAT_PLAYERS, Math.floor(Number(num_players) || 2))
       );
       stars = 1;
+      if (species_names && (!Array.isArray(species_names) || species_names.length !== players)) {
+        return reply.status(400).send({
+          message: `species_names must contain exactly ${players} entries`,
+        });
+      }
+      if (species_names && species_names.some((s) => typeof s !== 'string' || s.trim() === '')) {
+        return reply.status(400).send({
+          message: 'species_names entries must be non-empty strings',
+        });
+      }
       firstPlayerId = await generateCombatArena(players, species_names);
     } else {
       const rawStars = Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50));
@@ -79,6 +89,16 @@ export async function newGalaxyRoute(app: FastifyInstance) {
         MIN_PLAYERS,
         Math.min(maxPlayers, Math.floor(Number(num_players) || maxPlayers))
       );
+      if (species_names && (!Array.isArray(species_names) || species_names.length !== players)) {
+        return reply.status(400).send({
+          message: `species_names must contain exactly ${players} entries`,
+        });
+      }
+      if (species_names && species_names.some((s) => typeof s !== 'string' || s.trim() === '')) {
+        return reply.status(400).send({
+          message: 'species_names entries must be non-empty strings',
+        });
+      }
       const min_stars = players * MIN_STARS_PER_PLAYER;
       stars = Math.max(min_stars, rawStars);
       firstPlayerId = await generateGalaxy(

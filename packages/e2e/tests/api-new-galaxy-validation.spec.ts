@@ -57,7 +57,8 @@ test.describe('new_galaxy validation', () => {
   });
 
   test('clamps stars to minimum based on player count', async ({ request }) => {
-    // Request 5 players -> minimum 25 stars (5 * 5)
+    // Request 5 stars, 5 players -> maxPlayers = max(2, floor(5/5)) = 2
+    // min_stars = 2 * 5 = 10, so stars = max(10, 5) = 10
     const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
@@ -68,8 +69,8 @@ test.describe('new_galaxy validation', () => {
     expect(res.status()).toBe(200);
     const body = await res.json();
 
-    // Server should enforce minimum stars = players * 5 = 25
-    expect(body.stars.length).toBeGreaterThanOrEqual(25);
+    // With 5 stars, server caps at 2 players → min 10 stars
+    expect(body.stars.length).toBeGreaterThanOrEqual(10);
     expect(body.stars.length).toBeLessThanOrEqual(200);
   });
 
@@ -98,10 +99,12 @@ test.describe('new_galaxy validation', () => {
     expect(res.status()).toBe(200);
     const body = await res.json();
 
-    const playerKeys = Object.keys(body.players.player);
-    expect(playerKeys.length).toBeLessThanOrEqual(12);
+    // player holds current player, opponents holds the rest
+    const totalPlayers =
+      Object.keys(body.players.player).length + Object.keys(body.players.opponents).length;
+    expect(totalPlayers).toBeLessThanOrEqual(12);
     // 60 / 5 = 12
-    expect(playerKeys.length).toBe(12);
+    expect(totalPlayers).toBe(12);
   });
 
   test('accepts valid galaxy_age values', async ({ request }) => {
