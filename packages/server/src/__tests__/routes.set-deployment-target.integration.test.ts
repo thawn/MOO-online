@@ -28,6 +28,7 @@ describe('set_deployment_target', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('sets deployment target for a star the player owns', async () => {

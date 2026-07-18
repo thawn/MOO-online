@@ -8,7 +8,7 @@
  * Ship repair tests: next-turn.ship-repair.integration.test.ts
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
@@ -49,6 +49,11 @@ describe('POST /api/create_ship_design', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('creates a valid ship design', async () => {
@@ -130,6 +135,11 @@ describe('POST /api/build_ship', () => {
     designId = designs[0].id;
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('adds a ship to the build queue', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -175,6 +185,11 @@ describe('POST /api/remove_build_queue_item', () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const item = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
     queueItemId = item.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('removes a queue item the player owns', async () => {
@@ -228,6 +243,11 @@ describe('POST /api/reorder_build_queue', () => {
     const item2 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
     const item3 = await ShipBuildQueueRepo.enqueue(planetId, designs[0].id);
     itemIds = [item1.id, item2.id, item3.id];
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('reorders queue items', async () => {
@@ -293,6 +313,11 @@ describe('store_user_input handles ships table', () => {
     shipId = ship.id;
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('updates ship name via store_user_input', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -350,6 +375,11 @@ describe('GET /api/get_player_game_data includes ships', () => {
       origin_x: null,
       origin_y: null,
     });
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('includes ships.own in game state', async () => {

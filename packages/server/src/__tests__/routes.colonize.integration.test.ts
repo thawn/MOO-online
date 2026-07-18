@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp } from './integrationFixtures.js';
 import {
@@ -101,6 +101,11 @@ describe('POST /api/colonize', () => {
       origin_y: null,
     });
     colonyShipId = ship.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('colonizes an unowned planet and destroys the colony ship', async () => {
@@ -283,6 +288,11 @@ describe('POST /api/land_colonists', () => {
       origin_y: null,
     });
     colonyPodShipId = ship.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('lands colonists successfully and deletes the pod ship', async () => {

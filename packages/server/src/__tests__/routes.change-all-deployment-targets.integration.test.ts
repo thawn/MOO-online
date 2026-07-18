@@ -33,6 +33,7 @@ describe('change_all_deployment_targets', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('changes deployment targets for all stars deploying to the from star', async () => {

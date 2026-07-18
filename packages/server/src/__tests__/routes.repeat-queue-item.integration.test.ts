@@ -2,7 +2,7 @@
  * Integration tests for POST /api/repeat_queue_item.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
@@ -33,6 +33,11 @@ describe('POST /api/repeat_queue_item', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('returns 400 without body', async () => {

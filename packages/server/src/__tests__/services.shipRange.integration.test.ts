@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createTestDb } from './testDb.js';
 import {
   seedMinimalGame,
@@ -29,6 +29,10 @@ let currentDb: ReturnType<typeof createTestDb>;
 describe('shipRange — regression: reachable star computation', () => {
   beforeEach(async () => {
     currentDb = createTestDb();
+  });
+
+  afterEach(() => {
+    currentDb.close();
   });
 
   describe('computePlayerReachableStars', () => {

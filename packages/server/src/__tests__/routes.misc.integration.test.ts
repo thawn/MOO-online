@@ -3,7 +3,7 @@
  * land_troops routes — targeting zero/low-coverage gaps.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
@@ -65,6 +65,11 @@ describe('POST /api/scrap_ship', () => {
       origin_y: null,
     });
     shipId = ship.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('scraps a ship and returns credit refund', async () => {
@@ -149,6 +154,11 @@ describe('GET /api/export_game', () => {
     await seedMinimalGame();
   });
 
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
+  });
+
   it('exports game state with correct version', async () => {
     const res = await app.inject({
       method: 'GET',
@@ -203,6 +213,11 @@ describe('POST /api/import_game', () => {
     await seedMinimalGame();
   });
 
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
+  });
+
   it('rejects invalid snapshot', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -226,6 +241,11 @@ describe('POST /api/remove_from_fleet — error paths', () => {
     app = await buildApp();
     const { star1 } = await seedFleetGame();
     starId = star1.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {

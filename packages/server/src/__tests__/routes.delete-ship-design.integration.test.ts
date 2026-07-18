@@ -2,7 +2,7 @@
  * Integration tests for POST /api/delete_ship_design.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
@@ -28,6 +28,11 @@ describe('POST /api/delete_ship_design', () => {
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('returns 400 without request body', async () => {

@@ -10,7 +10,7 @@
  * - Ship detection (enemy ships within detection/spotted range)
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, seedCloseStars } from './integrationFixtures.js';
 import { ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
@@ -108,6 +108,11 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
     app = await buildApp();
     await seedMinimalGame();
     setupCombatShips = setupCombat(app);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('combat reduces standing but does not auto-trigger war', async () => {
@@ -234,6 +239,11 @@ describe('Detection-based diplomatic contact', () => {
     await seedCloseStars();
   });
 
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
+  });
+
   it('detecting an enemy ship establishes diplomatic contact (peace)', async () => {
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const p2Scout = designs2.find((d) => d.name === 'Scout')!;
@@ -338,6 +348,11 @@ describe('Armed vs unarmed standing penalty', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   async function getPlayerStanding(playerId: number, opponentId: number) {

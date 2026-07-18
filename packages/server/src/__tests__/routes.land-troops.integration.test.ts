@@ -2,7 +2,7 @@
  * Integration tests for land_troops route.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
@@ -84,6 +84,11 @@ describe('POST /api/land_troops', () => {
     const planets = await PlanetsRepo.getByStarId(star.id);
     const enemyPlanet = planets.find((p) => p.owner_id === 2)!;
     enemyPlanetId = enemyPlanet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {

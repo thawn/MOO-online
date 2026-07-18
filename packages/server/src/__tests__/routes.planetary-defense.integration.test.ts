@@ -91,6 +91,7 @@ describe('next_turn planetary defense combat', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('triggers combat when enemy ship enters defended star with no defending ships', async () => {

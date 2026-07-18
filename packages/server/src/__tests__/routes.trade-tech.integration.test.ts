@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
@@ -85,6 +85,11 @@ describe('Trade Technology', () => {
     app = await setupApp();
     await seedMinimalGame();
     await setupTradeTechs();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('executes an accepted trade with positive standing delta', async () => {

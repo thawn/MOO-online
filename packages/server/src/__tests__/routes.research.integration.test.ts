@@ -28,6 +28,7 @@ describe('POST /api/store_research', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {

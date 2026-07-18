@@ -53,6 +53,7 @@ describe('GET /api/health', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'ok' });
     await app.close();
+    currentPool.close();
   });
 });
 

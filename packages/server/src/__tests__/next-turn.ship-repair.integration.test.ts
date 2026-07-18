@@ -5,7 +5,7 @@
  * and ship-related behaviour in /api/next_turn and /api/get_player_game_data.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { calculatePopulationGrowth } from '@mooo/shared';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
@@ -54,6 +54,11 @@ describe('next_turn automatic ship repair', () => {
     await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('repairs a damaged ship at the owned star', async () => {
@@ -255,6 +260,11 @@ describe('repeat item multi-spawn', () => {
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('should spawn ships from repeat after preceding item completes', async () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
@@ -300,10 +310,19 @@ describe('repeat item multi-spawn', () => {
 });
 
 describe('deployment target persistence', () => {
-  it('deployment target persists across ship completions', async () => {
-    currentPool = createTestDb();
-    const app = await buildApp();
+  let app: Awaited<ReturnType<typeof buildApp>>;
 
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('deployment target persists across ship completions', async () => {
     const { star1, star2: _star2 } = await seedMinimalGame();
     const planetsAtStar1 = await PlanetsRepo.getByStarId(star1.id);
     const _planet = planetsAtStar1[0];
@@ -364,7 +383,5 @@ describe('deployment target persistence', () => {
     const finalStars = await StarsRepo.getAll();
     const finalOriginStar = finalStars.find((s: any) => s.id === star1.id);
     expect(finalOriginStar?.deployment_target_star_id).toBe(star3.id);
-
-    await app.close();
   });
 });

@@ -5,7 +5,7 @@
  * back to the star system.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from './testDb.js';
 import {
   buildApp,
@@ -40,6 +40,11 @@ describe('POST /api/cancel_orbit', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('rejects request without currentPlayer', async () => {

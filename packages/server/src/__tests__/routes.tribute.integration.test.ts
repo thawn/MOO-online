@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
@@ -45,6 +45,11 @@ describe('POST /api/offer_tribute', () => {
     // Set player 1's credits high enough for tributes
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
     await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 1000);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('accepts tribute during war', async () => {
@@ -165,6 +170,11 @@ describe('tribute processing in nextTurn', () => {
     await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 1000);
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('processes per-turn credit transfer and standing', async () => {
     await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
     await app.inject({
@@ -235,6 +245,11 @@ describe('POST /api/break_tribute', () => {
     await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 1000);
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('breaks tribute and applies penalty', async () => {
     await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
     const offerRes = await app.inject({
@@ -282,6 +297,11 @@ describe('diplomatic state includes active tribute', () => {
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
     await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 1000);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('shows activeTribute in game state after offer', async () => {

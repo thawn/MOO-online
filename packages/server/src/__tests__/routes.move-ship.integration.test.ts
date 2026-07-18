@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
@@ -76,6 +76,11 @@ describe('POST /api/move_ship', () => {
       origin_y: null,
     });
     shipId = ship.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('initiates FTL transit to another star', async () => {
@@ -290,6 +295,11 @@ describe('POST /api/cancel_ship_transit', () => {
     transitShipId = ship.id;
   });
 
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
+  });
+
   it('returns ship to origin star and clears transit', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -349,6 +359,11 @@ describe('POST /api/cancel_dispatched_ship', () => {
     starId = star1.id;
     destStarId = star2.id;
     design = await ShipDesignsRepo.create('Scout', 'small', ['ftl_drive'], 1);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('returns ship to origin star when dispatched this turn', async () => {

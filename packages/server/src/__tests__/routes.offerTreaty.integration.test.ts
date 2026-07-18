@@ -5,7 +5,7 @@
  * while other treaty types remain subject to cooldown.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
@@ -46,6 +46,11 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
 
     // Set standing to negative so war can be offered
     await DiplomaticStatesRepo.modifyStanding(1, 2, -60);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('allows war declaration on cooldown', async () => {
@@ -176,6 +181,11 @@ describe('POST /api/offer_treaty — positive standing action lifts cooldown', (
     await seedMinimalGame();
 
     await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('allows non-war treaty when standing improved after last proposal', async () => {

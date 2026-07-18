@@ -5,7 +5,7 @@
  * and blockade enforcement in /api/colonize.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -46,6 +46,11 @@ describe('POST /api/toggle_blockade', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -169,6 +174,11 @@ describe('move_ship with blockade', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedCloseStars();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('blocks FTL departure when an opponent has an active blockade', async () => {
@@ -383,6 +393,10 @@ describe('AI applyColonize with blockade', () => {
     await seedCloseStars();
   });
 
+  afterEach(() => {
+    currentPool.close();
+  });
+
   it('does not colonize when an opponent is blockading the target star', async () => {
     const stars = await StarsRepo.getAll();
     const star2 = stars[1]; // has unowned Mars planet
@@ -452,6 +466,11 @@ describe('colonize with blockade', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedCloseStars();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('blocks colonization when an opponent has an active blockade at the target star', async () => {

@@ -5,7 +5,7 @@
  * and ship-related behaviour in /api/next_turn and /api/get_player_game_data.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { calculatePopulationGrowth } from '@mooo/shared';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
@@ -54,6 +54,11 @@ describe('next_turn ship production', () => {
     await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('advances build queue with ship resources', async () => {
@@ -222,6 +227,11 @@ describe('next_turn combined build queue (multi-planet star)', () => {
     }
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('shipBuildQueues in game state is keyed by star_id', async () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     // Enqueue directly on planet1
@@ -351,6 +361,11 @@ describe('next_turn colony pod population deduction', () => {
       await PlanetsRepo.updateColumn(id, 'ecoResources', 0);
       await PlanetsRepo.updateColumn(id, 'researchResources', 0);
     }
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('deducts 0.1 pop per colony_pod proportionally from contributing planets when a colony pod ship completes', async () => {

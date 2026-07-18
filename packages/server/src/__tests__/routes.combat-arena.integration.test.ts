@@ -61,6 +61,7 @@ describe('POST /api/new_galaxy with mode=combat_arena', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('calls generateCombatArena and spawns combat fleet', async () => {

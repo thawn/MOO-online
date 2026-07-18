@@ -2,7 +2,7 @@
  * Integration tests for POST /api/clear_battles and POST /api/clear_battle.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
@@ -26,6 +26,11 @@ describe('POST /api/clear_battles', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('returns 400 without body', async () => {
@@ -73,6 +78,11 @@ describe('POST /api/clear_battle', () => {
     await PlayersRepo.createPlayers(2);
     const id = await BattleResultsRepo.insert(1, 1, JSON.stringify({ test: true }));
     battleId = id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('returns 400 without body', async () => {

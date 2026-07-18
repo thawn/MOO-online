@@ -5,7 +5,7 @@
  * and troop regeneration via /api/next_turn.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
@@ -44,6 +44,11 @@ describe('POST /api/next_turn orphaned troop transport cleanup', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('destroys orphaned troop transports at planet orbit when owner has no armed ships at star', async () => {
@@ -172,12 +177,16 @@ describe('next_turn troop ship production', () => {
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
 
-    // Set 100% shipResources so production is maximal
     await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
     await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('troop ship production is held when not enough troops available', async () => {
@@ -375,6 +384,11 @@ describe('POST /api/next_turn troop regeneration', () => {
     await PlanetsRepo.updateColumn(planetId, 'industryResources', 75);
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('troops grow over multiple turns even with 0% defense spending', async () => {
     // defenseResources stays at 0, multiplier = 1, regen = pop * 0.1
     await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
@@ -471,6 +485,11 @@ describe('POST /api/build_ship troop consumption', () => {
     await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('troop transport enqueued via /api/build_ship deducts troops when completing through /api/next_turn', async () => {
     await PlanetsRepo.updateColumn(planetId, 'troops', 3);
     await PlanetsRepo.updateColumn(planetId, 'population', 10);
@@ -530,6 +549,11 @@ describe('POST /api/next_turn — excess troops consumed before cap', () => {
 
     // Disable troop regeneration so tests are deterministic
     await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('excess troops above cap are consumed by ship production before being discarded', async () => {

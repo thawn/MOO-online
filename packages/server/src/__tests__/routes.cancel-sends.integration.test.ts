@@ -5,7 +5,7 @@
  * (by fleet_id) or orbit (by ship_ids) in a single request.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from './testDb.js';
 import {
   buildApp,
@@ -72,6 +72,11 @@ describe('POST /api/cancel_sends', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   // ── Validation ──────────────────────────────────────────

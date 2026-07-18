@@ -5,7 +5,7 @@
  * needed.  Each test suite gets a fresh database via beforeEach.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 // ------------------------------------------------------------------
@@ -39,6 +39,10 @@ const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
 describe('StarsRepo', () => {
   beforeEach(() => {
     currentPool = createTestDb();
+  });
+
+  afterEach(() => {
+    currentPool.close();
   });
 
   it('getAll returns empty array when no stars', async () => {
@@ -146,6 +150,10 @@ describe('PlanetsRepo', () => {
       },
     ]);
     starId = star.id;
+  });
+
+  afterEach(() => {
+    currentPool.close();
   });
 
   it('getAll returns empty when no planets', async () => {
@@ -450,6 +458,10 @@ describe('PlayersRepo', () => {
     currentPool = createTestDb();
   });
 
+  afterEach(() => {
+    currentPool.close();
+  });
+
   it('getAll returns empty when no players', async () => {
     expect(await PlayersRepo.getAll()).toHaveLength(0);
   });
@@ -582,6 +594,10 @@ describe('PlayersRepo', () => {
 describe('SQLite JSON_ARRAY_APPEND translation', () => {
   beforeEach(() => {
     currentPool = createTestDb();
+  });
+
+  afterEach(() => {
+    currentPool.close();
   });
 
   it('JSON_ARRAY_APPEND appends a value without producing double WHERE', async () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp } from './integrationFixtures.js';
 import {
@@ -85,6 +85,11 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
         troops: 0,
       },
     ]);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('enemy ship at spotted range (0.08) appears in ships.spotted', async () => {

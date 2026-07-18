@@ -66,6 +66,8 @@ describe('POST /api/intercept — success paths', () => {
   afterEach(async () => {
     await currentPool.execute('DELETE FROM tech');
     await currentPool.execute('DELETE FROM player_techs');
+    await app.close();
+    currentPool.close();
   });
 
   async function seedInterceptTech(playerId: number) {

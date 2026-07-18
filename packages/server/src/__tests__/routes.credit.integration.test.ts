@@ -3,7 +3,7 @@
  * build trade goods endpoint, and allocate credits endpoint.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
@@ -92,6 +92,11 @@ describe('credits generation via next_turn', () => {
     await seedMinimalGame();
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('generates credits from GDP each turn', async () => {
     // Player has a terran planet with GDP — should earn credits
     const initialCredits = await getPlayerCredits(app, 1);
@@ -137,6 +142,11 @@ describe('credits ship upkeep via next_turn', () => {
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('deducts upkeep credits for owned ships at own star', async () => {
@@ -216,6 +226,11 @@ describe('emergency funding PP-to-credits conversion', () => {
     planetId = planet.id;
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('emergency funds credits from PP when credit deficient', async () => {
     // Build multiple ships to create heavy upkeep
     for (let i = 0; i < 3; i++) {
@@ -252,6 +267,11 @@ describe('build_trade_goods endpoint', () => {
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('enqueues trade goods via API', async () => {
@@ -364,6 +384,11 @@ describe('allocate_credits endpoint', () => {
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('buys out queue item using exact credits needed', async () => {

@@ -4,7 +4,7 @@
  * Tests /api/export_game and /api/import_game endpoints.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 
@@ -37,6 +37,11 @@ describe('GET /api/export_game', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('returns a valid snapshot with exportable data', async () => {
@@ -127,6 +132,11 @@ describe('POST /api/import_game', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('rejects invalid snapshot (no version)', async () => {

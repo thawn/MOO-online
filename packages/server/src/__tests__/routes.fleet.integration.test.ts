@@ -5,7 +5,7 @@
  * /api/disband_fleet, /api/remove_from_fleet, /api/fleet_rename.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -71,6 +71,11 @@ describe('POST /api/merge_fleets', () => {
     currentPool = createTestDb();
     app = await buildApp();
     ({ star1 } = await seedFleetGame());
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -235,6 +240,11 @@ describe('POST /api/combine_ships', () => {
     ({ star1 } = await seedFleetGame());
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('returns 400 without currentPlayer', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -307,6 +317,11 @@ describe('POST /api/assign_to_fleet', () => {
     ({ star1 } = await seedFleetGame());
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('returns 400 without fleet_id', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -366,6 +381,11 @@ describe('POST /api/remove_from_fleet', () => {
     await seedFleetGame();
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('removes a ship from its fleet', async () => {
     const fleet = await FleetsRepo.insert(1, 'Test');
     const ship = await ShipsRepo.insert({
@@ -407,6 +427,11 @@ describe('POST /api/disband_fleet', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedFleetGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('returns 403 when fleet does not belong to player', async () => {
@@ -463,6 +488,11 @@ describe('POST /api/fleet_rename', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedFleetGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('returns 403 when fleet does not belong to player', async () => {

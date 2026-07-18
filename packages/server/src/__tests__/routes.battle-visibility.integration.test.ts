@@ -43,6 +43,7 @@ describe('Battle visibility: only involved players see battle reports', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('player 1 (attacker) sees the battle report', async () => {
@@ -91,6 +92,7 @@ describe('Battle visibility: clearing battles only affects the clearing player',
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('player 1 clearing battles does not remove them for player 2', async () => {
@@ -148,6 +150,7 @@ describe('AI-vs-AI battle visibility', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('P1 (current player) receives only observed battle entries, no raw duplicates', async () => {
