@@ -379,18 +379,23 @@ export async function buildGameStateResponse(
     .map(Number)
     .filter((id) => opponentEncountered.has(id));
 
-  // Fetch all encountered opponents' tech IDs in parallel
+  // Fetch all encountered opponents' tech IDs and standing toward player in parallel
   const opponentTechMap = new Map<number, number[]>();
+  const opponentStandingMap = new Map<number, number>();
   await Promise.all(
     oppIds.map(async (oppId) => {
-      const techs = await PlayerTechsRepo.getPlayerTechs(oppId);
+      const [techs, standing] = await Promise.all([
+        PlayerTechsRepo.getPlayerTechs(oppId),
+        DiplomaticStatesRepo.getStanding(oppId, currentPlayerId),
+      ]);
       opponentTechMap.set(oppId, techs);
+      opponentStandingMap.set(oppId, standing);
     })
   );
 
   for (const oppId of oppIds) {
     const entry = persistedStatesWithStale.get(oppId);
-    const standing = entry?.standing ?? 0;
+    const standing = opponentStandingMap.get(oppId) ?? 0;
     const derivedState: ApiDiplomaticState['state'] = stateFromStanding(standing);
 
     diplomaticStates.push({

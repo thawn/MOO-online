@@ -71,8 +71,8 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
     // Set lastProposalTurn with war treaty (not peace, since positive treaties lift cooldown)
     await TreatiesRepo.createOrReplace(1, 2, 'war', 10, 10);
 
-    // Set standing positive for non-war treaty
-    await DiplomaticStatesRepo.modifyStanding(1, 2, 50);
+    // Set standing positive for non-war treaty (opponent toward player, used for acceptance)
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 50);
 
     const res = await app.inject({
       method: 'POST',
@@ -92,9 +92,9 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
     // Set lastProposalTurn to 5, current turn 10, cooldown = 3, expired
     await TreatiesRepo.setLastProposalTurn(1, 2, 5);
 
-    // Set standing positive for non-war treaty
-    const existing = await DiplomaticStatesRepo.getStanding(1, 2);
-    await DiplomaticStatesRepo.modifyStanding(1, 2, 100 - existing);
+    // Set standing positive for non-war treaty (opponent toward player, used for acceptance)
+    const existing = await DiplomaticStatesRepo.getStanding(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 100 - existing);
 
     const res = await app.inject({
       method: 'POST',
@@ -110,10 +110,9 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
     expect(body.message).not.toContain('cooldown');
   });
 
-  it('rejects war declaration when standing is non-negative', async () => {
-    // Set standing to positive
-    const existing = await DiplomaticStatesRepo.getStanding(1, 2);
-    await DiplomaticStatesRepo.modifyStanding(1, 2, 100 - existing);
+  it('allows war declaration regardless of standing with a penalty', async () => {
+    // Set opponent's standing toward player to positive
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 80);
 
     const res = await app.inject({
       method: 'POST',
@@ -126,14 +125,15 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
     });
 
     const body = JSON.parse(res.body);
-    expect(res.statusCode).toBe(400);
-    expect(body.message).toContain('positive standing');
+    expect(res.statusCode).toBe(200);
+    expect(body.message).not.toContain('positive standing');
   });
 
   it('allows war declaration immediately after a non-aggression treaty offer', async () => {
     // First, offer non_aggression to set lastProposalTurn
-    const existingStanding = await DiplomaticStatesRepo.getStanding(1, 2);
-    await DiplomaticStatesRepo.modifyStanding(1, 2, 50 - existingStanding);
+    // Set opponent's standing toward player for acceptance
+    const existingStanding = await DiplomaticStatesRepo.getStanding(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 50 - existingStanding);
 
     const treatyRes = await app.inject({
       method: 'POST',
@@ -146,9 +146,7 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
     });
     expect(treatyRes.statusCode).toBe(200);
 
-    // Now immediately try war — bypasses cooldown, but standing check still applies
-    await DiplomaticStatesRepo.modifyStanding(1, 2, -80);
-
+    // Now immediately try war — bypasses cooldown
     const warRes = await app.inject({
       method: 'POST',
       url: '/api/offer_treaty',
@@ -160,7 +158,7 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
     });
 
     const warBody = JSON.parse(warRes.body);
-    // Should not fail with cooldown error (may fail for other reasons, but not cooldown)
+    // Should not fail with cooldown error
     expect(warBody.message).not.toContain('cooldown');
   });
 });
@@ -184,8 +182,8 @@ describe('POST /api/offer_treaty — positive standing action lifts cooldown', (
     await TreatiesRepo.createOrReplace(1, 2, 'peace', 5, 9);
     TreatiesRepo.setStandingImprovedTurn(1, 2, 10);
 
-    const existing = await DiplomaticStatesRepo.getStanding(1, 2);
-    await DiplomaticStatesRepo.modifyStanding(1, 2, 50 - existing);
+    const existing = await DiplomaticStatesRepo.getStanding(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 50 - existing);
 
     const res = await app.inject({
       method: 'POST',
@@ -205,8 +203,8 @@ describe('POST /api/offer_treaty — positive standing action lifts cooldown', (
     await TreatiesRepo.createOrReplace(1, 2, 'war', 10, 10);
     TreatiesRepo.setStandingImprovedTurn(1, 2, 5);
 
-    const existing = await DiplomaticStatesRepo.getStanding(1, 2);
-    await DiplomaticStatesRepo.modifyStanding(1, 2, 30 - existing);
+    const existing = await DiplomaticStatesRepo.getStanding(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 30 - existing);
 
     const res = await app.inject({
       method: 'POST',
@@ -224,7 +222,6 @@ describe('POST /api/offer_treaty — positive standing action lifts cooldown', (
 
   it('war declaration bypasses cooldown regardless', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'peace', 5, 10);
-    await DiplomaticStatesRepo.modifyStanding(1, 2, -60);
 
     const res = await app.inject({
       method: 'POST',

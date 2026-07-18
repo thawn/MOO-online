@@ -44,6 +44,7 @@ export async function tradeTechRoute(app: FastifyInstance) {
       techRequested: result.data.techRequested,
       techOffered: result.data.techOffered,
       standingDelta: result.data.standingDelta,
+      opponentStandingDelta: result.data.opponentStandingDelta,
       creditsSpent: result.data.creditsSpent,
       minCreditsNeeded: result.data.minCreditsNeeded,
     };

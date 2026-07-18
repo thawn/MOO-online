@@ -58,14 +58,7 @@ export async function offerTreaty(
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
   }
 
-  if (treatyType === 'war') {
-    const standing = await DiplomaticStatesRepo.getStanding(currentPlayerId, opponentId);
-    if (standing >= 0) {
-      return fail(400, 'Cannot declare war on a player with whom you have positive standing');
-    }
-  }
-
-  const standing = await DiplomaticStatesRepo.getStanding(currentPlayerId, opponentId);
+  const standing = await DiplomaticStatesRepo.getStanding(opponentId, currentPlayerId);
   const accepted = treatyOfferAccepted(standing, treatyType);
 
   await TreatiesRepo.setLastProposalTurn(currentPlayerId, opponentId, currentTurn + 1);
@@ -89,6 +82,15 @@ export async function offerTreaty(
     if (formationBonus > 0) {
       await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, formationBonus);
       await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, formationBonus);
+    }
+  } else if (accepted) {
+    const oppStandingTowardPlayer = await DiplomaticStatesRepo.getStanding(
+      opponentId,
+      currentPlayerId
+    );
+    const warPenalty = -Math.max(0, Math.floor((oppStandingTowardPlayer + 50) / 2));
+    if (warPenalty < 0) {
+      await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, warPenalty);
     }
   }
 

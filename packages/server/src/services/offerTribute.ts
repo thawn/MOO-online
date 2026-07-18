@@ -68,12 +68,6 @@ export async function offerTribute(
     return fail(400, 'Cannot offer tribute to a defeated player');
   }
 
-  // Cannot tribute while at war
-  const standing = await DiplomaticStatesRepo.getStanding(currentPlayer, opponentId);
-  if (standing < -30) {
-    return fail(400, 'Cannot offer tribute while at war');
-  }
-
   // No existing tribute for this pair (either direction)
   const existing = await TributesRepo.get(currentPlayer, opponentId);
   if (existing) {
@@ -126,7 +120,7 @@ export async function offerTribute(
 
   // Apply immediate standing delta
   if (immediateDelta !== 0) {
-    await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, immediateDelta);
+    await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, immediateDelta);
   }
 
   const createdTurn = (player.turn ?? 0) + 1;

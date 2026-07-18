@@ -311,7 +311,7 @@ function createGameStore() {
         // Update standing
         const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
           if (d.opponentId !== opponentId) return d;
-          const newStanding = clampStanding(d.standing + result.standingDelta);
+          const newStanding = clampStanding(d.standing + result.opponentStandingDelta);
           return {
             ...d,
             standing: newStanding,
@@ -384,16 +384,13 @@ function createGameStore() {
     /**
      * Apply a break tribute result to the local game state.
      */
-    applyBreakTribute(opponentId: number, penalty: number) {
+    applyBreakTribute(opponentId: number) {
       update((s) => {
         if (!s) return null;
         const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
           if (d.opponentId !== opponentId) return d;
-          const newStanding = clampStanding(d.standing + penalty);
           return {
             ...d,
-            standing: newStanding,
-            state: stateFromStanding(newStanding),
             activeTribute: undefined,
           };
         });
@@ -431,16 +428,13 @@ function createGameStore() {
     /**
      * Apply a break treaty result to the local game state.
      */
-    applyBreakTreaty(opponentId: number, penalty: number) {
+    applyBreakTreaty(opponentId: number) {
       update((s) => {
         if (!s) return null;
         const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
           if (d.opponentId !== opponentId) return d;
-          const newStanding = clampStanding(d.standing + penalty);
           return {
             ...d,
-            standing: newStanding,
-            state: stateFromStanding(newStanding),
             treaty: undefined,
           };
         });

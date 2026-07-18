@@ -605,8 +605,10 @@ export interface TradeTechResponse {
   techRequested: string;
   /** Tech the player offered. */
   techOffered: string;
-  /** Standing delta applied (positive or negative). */
+  /** Standing delta applied to initiator (positive or negative). */
   standingDelta: number;
+  /** Standing delta applied to opponent (always non-negative). */
+  opponentStandingDelta: number;
   /** Credits spent on sweetener. */
   creditsSpent: number;
   /** If rejected, minimum credits needed to make the trade acceptable. */

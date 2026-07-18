@@ -235,7 +235,7 @@
         currentPlayer: player.id,
         opponentId: opponent.id,
       });
-      gameStore.applyBreakTribute(opponent.id, res.penalty);
+      gameStore.applyBreakTribute(opponent.id);
       statusType = res.penalty < 0 ? 'error' : 'success';
       statusMessage = `Tribute broken. Standing ${res.penalty}.`;
     } catch (err) {
@@ -336,7 +336,7 @@
         currentPlayer: player.id,
         opponentId: opponent.id,
       });
-      gameStore.applyBreakTreaty(opponent.id, res.penalty);
+      gameStore.applyBreakTreaty(opponent.id);
       statusType = 'error';
       statusMessage = `Treaty broken. Standing ${res.penalty}.`;
     } catch (err) {

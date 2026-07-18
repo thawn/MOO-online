@@ -47,15 +47,15 @@ describe('POST /api/offer_tribute', () => {
     await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 1000);
   });
 
-  it('rejects when at war (standing < -30)', async () => {
+  it('accepts tribute during war', async () => {
     await DiplomaticStatesRepo.modifyStanding(1, 2, -50);
     const res = await app.inject({
       method: 'POST',
       url: '/api/offer_tribute',
       payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 3 },
     });
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body).message).toContain('at war');
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).perTurnCredits).toBe(100);
   });
 
   it('rejects duplicate tribute for same pair', async () => {
@@ -173,7 +173,7 @@ describe('tribute processing in nextTurn', () => {
       payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 100, duration: 5 },
     });
 
-    const initialStanding = await DiplomaticStatesRepo.getStanding(1, 2);
+    const initialStanding = await DiplomaticStatesRepo.getStanding(2, 1);
 
     // Run next turn
     let res = await app.inject({
@@ -189,8 +189,8 @@ describe('tribute processing in nextTurn', () => {
     const opponent = await PlayersRepo.getById(2);
     expect(opponent!.credits).toBeCloseTo(1000 + 100 + 100);
 
-    // Standing increased (immediate was already applied, this is per-turn)
-    const newStanding = await DiplomaticStatesRepo.getStanding(1, 2);
+    // Standing increased on recipient's row (P2 toward payer P1)
+    const newStanding = await DiplomaticStatesRepo.getStanding(2, 1);
     expect(newStanding).toBeGreaterThan(initialStanding);
 
     // Turns decremented

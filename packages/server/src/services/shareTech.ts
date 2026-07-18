@@ -74,7 +74,7 @@ export async function shareTech(
 
   // Update standing
   const delta = standingDeltaFromTech(tech.cost, meanCost);
-  await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, delta);
+  await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, delta);
   await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, (player.turn ?? 0) + 1);
 
   return ok({ techName: tech.name, standingDelta: delta });

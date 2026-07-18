@@ -132,9 +132,12 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
   });
 
   it('state transitions to alert when standing drops below 0', async () => {
-    // Directly set standing to -15 to simulate accumulated combat penalties
+    // Create diplomatic contact: (1,2) so P2 appears in P1's state, (2,1) with opponent's view
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'alert', -15, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 0, '[]')"
+    );
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (2, 1, 'alert', -15, '[]')"
     );
 
     const res = await app.inject({
@@ -150,7 +153,10 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
 
   it('state is war when standing drops below -30', async () => {
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'war', -35, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 0, '[]')"
+    );
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (2, 1, 'war', -35, '[]')"
     );
 
     const res = await app.inject({
@@ -179,9 +185,12 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
   });
 
   it('passive decay moves standing toward 0, improving state over time', async () => {
-    // Start with standing at -15 (alert range)
+    // Create diplomatic contact + opponent's standing toward player at -15 (alert range)
     await currentPool.execute(
-      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'alert', -15, '[]')"
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (1, 2, 'peace', 0, '[]')"
+    );
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, state, standing_score, techs_shared) VALUES (2, 1, 'alert', -15, '[]')"
     );
 
     // Verify initial alert state
@@ -395,8 +404,10 @@ describe('Armed vs unarmed standing penalty', () => {
     const p1StandingTowardP2 = await getPlayerStanding(1, 2);
     const p2StandingTowardP1 = await getPlayerStanding(2, 1);
 
-    expect(p1StandingTowardP2).toBe(0);
-    expect(p2StandingTowardP1).toBeLessThan(0);
+    // P1 sees P2's standing toward P1 (penalized: P2 lost ships)
+    // P2 sees P1's standing toward P2 (0: P1 had no losses)
+    expect(p1StandingTowardP2).toBeLessThan(0);
+    expect(p2StandingTowardP1).toBe(0);
   });
 
   it('unarmed ship surrenders to armed fleet: only loser penalized', async () => {
@@ -452,7 +463,9 @@ describe('Armed vs unarmed standing penalty', () => {
     const p1StandingTowardP2 = await getPlayerStanding(1, 2);
     const p2StandingTowardP1 = await getPlayerStanding(2, 1);
 
-    expect(p1StandingTowardP2).toBe(0);
-    expect(p2StandingTowardP1).toBeLessThan(0);
+    // P1 sees P2's standing toward P1 (penalized: P2 lost ships)
+    // P2 sees P1's standing toward P2 (0: P1 had no losses)
+    expect(p1StandingTowardP2).toBeLessThan(0);
+    expect(p2StandingTowardP1).toBe(0);
   });
 });

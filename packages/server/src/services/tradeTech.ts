@@ -10,7 +10,6 @@ import {
   standingDeltaFromCredits,
   computeTechBonuses,
   computeTotalCreditGeneration,
-  getMaxLevelForCategory,
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import type { PlayerMaxTechLevels } from '@mooo/shared';
@@ -65,6 +64,7 @@ export async function tradeTech(
     techRequested: string;
     techOffered: string;
     standingDelta: number;
+    opponentStandingDelta: number;
     creditsSpent: number;
     minCreditsNeeded?: number;
   }>
@@ -83,9 +83,12 @@ export async function tradeTech(
     return fail(400, 'Cannot trade tech with a defeated player');
   }
 
-  // Check not at war (standing >= -30)
-  const standing = await DiplomaticStatesRepo.getStanding(currentPlayer, opponentId);
-  if (standing < -30) {
+  // Check not at war (either direction)
+  const [myStanding, oppStanding] = await Promise.all([
+    DiplomaticStatesRepo.getStanding(currentPlayer, opponentId),
+    DiplomaticStatesRepo.getStanding(opponentId, currentPlayer),
+  ]);
+  if (myStanding < -30 || oppStanding < -30) {
     return fail(400, 'Cannot trade technology while at war');
   }
 
@@ -153,7 +156,7 @@ export async function tradeTech(
   const tradeDelta = computeTradeStandingDelta(
     askedTech.cost,
     offeredTech.cost,
-    standing,
+    myStanding,
     meanCost
   );
 
@@ -182,6 +185,7 @@ export async function tradeTech(
         techRequested: askedTech.name,
         techOffered: offeredTech.name,
         standingDelta: tradeDelta,
+        opponentStandingDelta: 0,
         creditsSpent: 0,
         minCreditsNeeded: Infinity,
       });
@@ -195,6 +199,7 @@ export async function tradeTech(
       techRequested: askedTech.name,
       techOffered: offeredTech.name,
       standingDelta: tradeDelta,
+      opponentStandingDelta: 0,
       creditsSpent: 0,
       minCreditsNeeded: Math.min(minCredits, maxCredits),
     });
@@ -232,14 +237,29 @@ export async function tradeTech(
   await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdWanted);
   await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdOffered);
 
-  // Apply standing delta
+  // Apply standing delta for initiator
   await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, effectiveDelta);
+
+  // Compute and apply opponent's standing delta (from opponent's perspective)
+  const playerMaxLevels = await computeOpponentMaxLevels(currentPlayer, allTechs);
+  const playerMeanCost = computeMeanNextLevelCost(allTechs, playerMaxLevels);
+  const oppTradeDelta = computeTradeStandingDelta(
+    offeredTech.cost,
+    askedTech.cost,
+    oppStanding,
+    playerMeanCost
+  );
+  const opponentEffectiveDelta = Math.max(0, oppTradeDelta);
+  if (opponentEffectiveDelta > 0) {
+    await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, opponentEffectiveDelta);
+  }
 
   return ok({
     accepted: true,
     techRequested: askedTech.name,
     techOffered: offeredTech.name,
     standingDelta: effectiveDelta,
+    opponentStandingDelta: opponentEffectiveDelta,
     creditsSpent,
   });
 }

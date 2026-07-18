@@ -157,15 +157,17 @@ async function buildAiGameState(
 
   // Determine worst-case diplomatic state across all opponents (standing-based)
   const aiDiploEntries = await DiplomaticStatesRepo.getAllWithStale(aiPlayer.id);
-  const aiWarState = (() => {
+  const aiWarState = (async () => {
     let worst = 'peace' as 'peace' | 'alert' | 'war';
-    for (const [, entry] of aiDiploEntries) {
-      const s = stateFromStanding(entry.standing);
+    for (const [oppId] of aiDiploEntries) {
+      const standing = await DiplomaticStatesRepo.getStanding(oppId, aiPlayer.id);
+      const s = stateFromStanding(standing);
       if (s === 'war') return 'war';
       if (s === 'alert' && worst !== 'war') worst = 'alert';
     }
     return worst;
   })();
+  const aiWarStateResolved = await aiWarState;
 
   const designsById = new Map<number, ShipDesign | undefined>(
     allShips.map((s) => [s.id, aiDesigns.find((d: ShipDesign) => d.id === s.design_id)])
@@ -222,7 +224,7 @@ async function buildAiGameState(
     shipComponents: aiComponents,
     planetSpecials: sharedConfig.planetSpecials,
     starTypes: sharedConfig.starTypes,
-    warState: aiWarState,
+    warState: aiWarStateResolved,
     battleResults: aiBattleResults as any,
     lastTurnPlanetsLost,
     diplomaticStates: await buildDiplomaticStates(aiPlayer.id),
@@ -236,11 +238,12 @@ async function buildDiplomaticStates(playerId: number): Promise<AiGameState['dip
   const diploEntries = await DiplomaticStatesRepo.getAllWithStale(playerId);
   const treaties = await TreatiesRepo.getPlayerTreaties(playerId);
   const diplomaticStates: AiGameState['diplomaticStates'] = [];
-  for (const [opponentId, entry] of diploEntries) {
+  for (const [opponentId, _entry] of diploEntries) {
     const treaty = treaties.get(opponentId);
+    const standing = await DiplomaticStatesRepo.getStanding(opponentId, playerId);
     diplomaticStates.push({
       opponentId,
-      standing: entry.standing,
+      standing,
       treaty: treaty?.treatyType,
       lastProposalTurn: treaty?.lastProposalTurn,
       lastStandingImprovedTurn: treaty?.lastStandingImprovedTurn,

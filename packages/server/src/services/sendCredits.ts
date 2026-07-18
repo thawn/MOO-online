@@ -84,7 +84,7 @@ export async function sendCredits(
   // Update standing based on opponent's income per turn
   const opponentIncome = await computeOpponentIncome(opponentId, opponent);
   const delta = standingDeltaFromCredits(amount, opponentIncome);
-  await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, delta);
+  await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, delta);
   await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, (player.turn ?? 0) + 1);
 
   const creditsRemaining = (player.credits ?? 0) - amount;

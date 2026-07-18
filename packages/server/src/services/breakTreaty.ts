@@ -1,7 +1,7 @@
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-import { canBreakTreaty, getTreatyBreakingPenalty, clampStanding } from '@mooo/shared';
+import { canBreakTreaty, getTreatyBreakingPenalty } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
 
@@ -34,10 +34,9 @@ export async function breakTreaty(
 
   const penalty = getTreatyBreakingPenalty(existingTreaty.treatyType);
 
-  // Apply breaking penalty to both directions of standing
+  // Apply breaking penalty to breaker's standing toward opponent
   if (penalty !== 0) {
     await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, penalty);
-    await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, penalty);
   }
 
   // Delete the treaty

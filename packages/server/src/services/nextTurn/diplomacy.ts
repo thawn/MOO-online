@@ -90,8 +90,8 @@ export async function processDiplomacy(
 
       if (thisTurnDelta !== 0) {
         await DiplomaticStatesRepo.modifyStanding(
-          tribute.payerId,
           tribute.recipientId,
+          tribute.payerId,
           thisTurnDelta
         );
         await TributesRepo.addAppliedStanding(tribute.payerId, tribute.recipientId, thisTurnDelta);
@@ -155,9 +155,13 @@ export async function processDiplomacy(
     // Joint attack bonus
     for (const thirdParty of players) {
       if (thirdParty.id === atkId || thirdParty.id === defId) continue;
-      const thirdStandingWithDef = await DiplomaticStatesRepo.getStanding(thirdParty.id, defId);
-      if (thirdStandingWithDef < -30) {
-        await DiplomaticStatesRepo.modifyStanding(thirdParty.id, atkId, jointAttackBonus());
+      // Check both directions for war (treaties are symmetric)
+      const [thirdToDef, defToThird] = await Promise.all([
+        DiplomaticStatesRepo.getStanding(thirdParty.id, defId),
+        DiplomaticStatesRepo.getStanding(defId, thirdParty.id),
+      ]);
+      if (thirdToDef < -30 || defToThird < -30) {
+        await DiplomaticStatesRepo.modifyStanding(atkId, thirdParty.id, jointAttackBonus());
       }
     }
   }
