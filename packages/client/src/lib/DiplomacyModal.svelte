@@ -37,7 +37,7 @@
 
   const maxSend = $derived(Math.max(10, Math.floor((player?.credits ?? 0) * 0.1)));
   const stand = $derived(diplomaticState.standing);
-  const barWidth = $derived(`${Math.max(5, Math.min(95, (stand + 100) * 0.45))}%`);
+  const barWidth = $derived(`${Math.max(5, Math.min(95, (stand + 100) * 0.5))}%`);
   const stateClass = $derived(diplomaticState.state);
   const unsharedTechs = $derived(
     researchedTechs.filter(
