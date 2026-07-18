@@ -135,7 +135,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('galaxy_scale', 100),
   ('max_stars', 200),
   ('min_players', 2),
-  ('max_players', 8),
+  ('max_combat_players', 8),
   ('min_avg_planets', 1),
   ('max_avg_planets', 10),
   ('min_stars_per_player', 5),

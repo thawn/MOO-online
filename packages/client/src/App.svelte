@@ -92,7 +92,7 @@
 
   // ── Constants ────────────────────────────────────────────────────────────────
   const MIN_PLAYERS = 2;
-  const MAX_PLAYERS = 8;
+  const MAX_COMBAT_PLAYERS = 8;
   const MAX_STARS = 200;
   const MIN_STARS_PER_PLAYER = 5;
   const sidebarScrollKeyPrefix = 'mooo_sidebar_scroll:';
@@ -894,14 +894,16 @@
   }
 
   async function handleNewGalaxy() {
-    const players = Math.max(
-      MIN_PLAYERS,
-      Math.min(MAX_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS))
-    );
-    const stars = Math.max(
-      players * MIN_STARS_PER_PLAYER,
+    const clampedStars = Math.max(
+      MIN_PLAYERS * MIN_STARS_PER_PLAYER,
       Math.min(MAX_STARS, Math.floor(settingsNumStars || 50))
     );
+    const maxPlayers = Math.max(MIN_PLAYERS, Math.floor(clampedStars / 5));
+    const players = Math.max(
+      MIN_PLAYERS,
+      Math.min(maxPlayers, Math.floor(settingsNumPlayers || MIN_PLAYERS))
+    );
+    const stars = Math.max(players * MIN_STARS_PER_PLAYER, clampedStars);
     settingsNumPlayers = players;
     settingsNumStars = stars;
     await createGalaxy({
@@ -915,7 +917,7 @@
   async function handleCombatArena() {
     const players = Math.max(
       MIN_PLAYERS,
-      Math.min(MAX_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS))
+      Math.min(MAX_COMBAT_PLAYERS, Math.floor(settingsNumPlayers || MIN_PLAYERS))
     );
     await createGalaxy({
       stars: 1,
@@ -1227,7 +1229,7 @@
       species={$gameConfig.species}
       {selectedSpecies}
       minPlayers={MIN_PLAYERS}
-      maxPlayers={MAX_PLAYERS}
+      maxPlayers={Math.max(MIN_PLAYERS, Math.floor(settingsNumStars / 5))}
       maxStars={MAX_STARS}
       minStarsPerPlayer={MIN_STARS_PER_PLAYER}
       onClose={() => toggleSettings(false)}

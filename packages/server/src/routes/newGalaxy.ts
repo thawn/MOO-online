@@ -15,7 +15,7 @@ import { computeShipHP, CATEGORY_CONFIG } from '@mooo/shared';
 import {
   MAX_STARS,
   MIN_PLAYERS,
-  MAX_PLAYERS,
+  MAX_COMBAT_PLAYERS,
   MIN_AVG_PLANETS,
   MAX_AVG_PLANETS,
   MIN_STARS_PER_PLAYER,
@@ -59,28 +59,28 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       Math.min(MAX_AVG_PLANETS, Number(avg_planets_per_star) || 5)
     );
 
-    const players = Math.max(
-      MIN_PLAYERS,
-      Math.min(MAX_PLAYERS, Math.floor(Number(num_players) || 2))
-    );
-    if (species_names && (!Array.isArray(species_names) || species_names.length !== players)) {
-      return reply
-        .status(400)
-        .send({ message: `species_names must contain exactly ${players} entries` });
-    }
-    if (species_names && species_names.some((s) => typeof s !== 'string' || s.trim() === '')) {
-      return reply.status(400).send({ message: 'species_names entries must be non-empty strings' });
-    }
-
-    let firstPlayerId: number;
     const isCombatArena = mode === 'combat_arena';
 
+    let players: number;
+    let stars: number;
+
+    let firstPlayerId: number;
     if (isCombatArena) {
-      // Combat arena: single star, all players share the system
+      players = Math.max(
+        MIN_PLAYERS,
+        Math.min(MAX_COMBAT_PLAYERS, Math.floor(Number(num_players) || 2))
+      );
+      stars = 1;
       firstPlayerId = await generateCombatArena(players, species_names);
     } else {
+      const rawStars = Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50));
+      const maxPlayers = Math.max(MIN_PLAYERS, Math.floor(rawStars / 5));
+      players = Math.max(
+        MIN_PLAYERS,
+        Math.min(maxPlayers, Math.floor(Number(num_players) || maxPlayers))
+      );
       const min_stars = players * MIN_STARS_PER_PLAYER;
-      const stars = Math.max(min_stars, Math.min(MAX_STARS, Math.floor(Number(num_stars) || 50)));
+      stars = Math.max(min_stars, rawStars);
       firstPlayerId = await generateGalaxy(
         stars,
         players,

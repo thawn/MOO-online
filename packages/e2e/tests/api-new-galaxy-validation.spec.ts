@@ -87,10 +87,11 @@ test.describe('new_galaxy validation', () => {
     expect(body.stars.length).toBeLessThanOrEqual(200);
   });
 
-  test('caps players at 8', async ({ request }) => {
+  test('caps players at numStars/5', async ({ request }) => {
     const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         currentPlayer: 1,
+        num_stars: 60,
         num_players: 20,
       },
     });
@@ -98,7 +99,9 @@ test.describe('new_galaxy validation', () => {
     const body = await res.json();
 
     const playerKeys = Object.keys(body.players.player);
-    expect(playerKeys.length).toBeLessThanOrEqual(8);
+    expect(playerKeys.length).toBeLessThanOrEqual(12);
+    // 60 / 5 = 12
+    expect(playerKeys.length).toBe(12);
   });
 
   test('accepts valid galaxy_age values', async ({ request }) => {
