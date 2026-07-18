@@ -278,35 +278,11 @@ test.describe('UI: ship production section', () => {
 
 test.describe('UI: queue item ETA with repeat/trade goods', () => {
   test.beforeEach(async ({ request, page }) => {
-    const state = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
-      data: { currentPlayer: 1, num_stars: 5, num_players: 2 },
-    });
+    // seed_fast_test_galaxy sets shipResources=75 on P1's homeworld (industry=100),
+    // giving ~75 ship PP/turn so ETA calculations produce finite values.
+    await request.post(`${apiBaseUrl()}/api/seed_fast_test_galaxy`, { data: {} });
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-
-    // Set ship resources to 50 on the homeworld planet so shipPp > 0 for ETA testing
-    const gameData = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-      data: { currentPlayer: 1 },
-    });
-    const gdState = await gameData.json();
-    const ownedPlanets = Object.values(
-      (gdState as Record<string, any>).planets.owned as Record<string, PlanetRow>
-    );
-    const homeworldPlanetId = ownedPlanets[0].id;
-
-    // Set ship resources slider to give production output (>0 shipPp)
-    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
-      data: {
-        currentPlayer: 1,
-        planets: {
-          [String(homeworldPlanetId)]: {
-            shipResources: 80,
-            industryResources: 20,
-            ecoResources: 0,
-          },
-        },
-      },
-    });
   });
 
   test('ships after repeat item show infinite ETA', async ({ page, request }) => {
