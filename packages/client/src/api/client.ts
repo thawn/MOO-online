@@ -62,6 +62,8 @@ import type {
   SendCreditsResponse,
   ShareTechRequest,
   ShareTechResponse,
+  TradeTechRequest,
+  TradeTechResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -254,5 +256,9 @@ export const api = {
 
   shareTech(data: ShareTechRequest): Promise<ShareTechResponse> {
     return post('/share_tech', data);
+  },
+
+  tradeTech(data: TradeTechRequest): Promise<TradeTechResponse> {
+    return post('/trade_tech', data);
   },
 };

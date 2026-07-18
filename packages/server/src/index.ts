@@ -44,6 +44,7 @@ import { setDeploymentTargetRoute } from './routes/setDeploymentTarget.js';
 import { changeAllDeploymentTargetsRoute } from './routes/changeAllDeploymentTargets.js';
 import { sendCreditsRoute } from './routes/sendCredits.js';
 import { shareTechRoute } from './routes/shareTech.js';
+import { tradeTechRoute } from './routes/tradeTech.js';
 
 import { pool } from './db/connection.js';
 import { ensureSchema } from './db/resetDatabase.js';
@@ -115,6 +116,7 @@ await app.register(setDeploymentTargetRoute);
 await app.register(changeAllDeploymentTargetsRoute);
 await app.register(sendCreditsRoute);
 await app.register(shareTechRoute);
+await app.register(tradeTechRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

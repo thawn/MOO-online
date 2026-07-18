@@ -8,6 +8,9 @@
  */
 
 import type { BattleResult, GroundBattleResult } from '../types/ship.js';
+import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
+import { getCategoryLevelCost, getMaxLevelForCategory } from './research.js';
+import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
 /** Clamp a standing value to [-100, 100]. */
 export function clampStanding(value: number): number {
@@ -31,9 +34,73 @@ export function standingDeltaFromCredits(amount: number, opponentIncomePerTurn: 
   return Math.min(10, Math.round((amount / opponentIncomePerTurn) * 2));
 }
 
-/** Standing delta from sharing a tech. Based on tech cost, capped between 2 and 10. */
-export function standingDeltaFromTech(techCost: number): number {
-  return Math.min(10, Math.max(2, Math.round(techCost / 20)));
+/**
+ * Standing delta from sharing/trading a tech.
+ * `cost` is the "effective cost" — for sharing it's the tech cost,
+ * for trading it's the offer tech cost minus the required offer based on standing.
+ */
+export function standingDeltaFromTech(techCost: number, meanOpponentResearchCost: number): number {
+  if (meanOpponentResearchCost <= 0) {
+    return Math.min(10, Math.max(2, Math.round(techCost / 20)));
+  }
+  return Math.min(10, Math.max(0, Math.round((2 * techCost) / meanOpponentResearchCost)));
+}
+
+/**
+ * Average research cost for the opponent's next level in each category.
+ * If a category is maxed out (no next level), its cost contribution is 0.
+ * Skips categories with cost 0. If all are 0, returns mean of level-1 costs as fallback.
+ */
+export function computeMeanNextLevelCost(
+  allTechs: Tech[],
+  opponentMaxLevels: PlayerMaxTechLevels
+): number {
+  const categories = TECH_CATEGORIES as TechCategory[];
+  let sum = 0;
+  let count = 0;
+
+  for (const cat of categories) {
+    const maxForCat = getMaxLevelForCategory(allTechs, cat);
+    const nextLevel = opponentMaxLevels[cat] + 1;
+    if (nextLevel <= maxForCat && nextLevel > 1) {
+      const cost = getCategoryLevelCost(allTechs, cat, nextLevel);
+      if (cost > 0) {
+        sum += cost;
+        count++;
+      }
+    }
+  }
+
+  if (count === 0) {
+    // Fallback: use level-1 costs
+    sum = 0;
+    count = 0;
+    for (const cat of categories) {
+      const cost = getCategoryLevelCost(allTechs, cat, 1);
+      sum += cost;
+      count++;
+    }
+  }
+
+  return count > 0 ? sum / count : 0;
+}
+
+/**
+ * Compute standing delta for a tech trade.
+ * askedTechCost: cost of the tech the player is asking for.
+ * offeredTechCost: cost of the tech the player is offering.
+ * Standing closer to the opponent lowers the required offer.
+ * If tradeDelta >= 0, the opponent accepts without credit sweetener.
+ */
+export function computeTradeStandingDelta(
+  askedTechCost: number,
+  offeredTechCost: number,
+  standing: number,
+  meanOpponentResearchCost: number
+): number {
+  const requiredOfferTechRP = ((150 - standing) / 100) * askedTechCost;
+  const effectiveCost = offeredTechCost - requiredOfferTechRP;
+  return standingDeltaFromTech(effectiveCost, meanOpponentResearchCost);
 }
 
 /** Standing penalty based on a player's own losses in PP (production points). */

@@ -2,8 +2,9 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-import { standingDeltaFromTech } from '@mooo/shared';
+import { standingDeltaFromTech, computeMeanNextLevelCost } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
+import type { PlayerMaxTechLevels } from '@mooo/shared';
 import { ok, fail } from './types.js';
 
 export async function shareTech(
@@ -49,6 +50,21 @@ export async function shareTech(
     return fail(400, 'Opponent already has this technology');
   }
 
+  // Compute opponent max levels and mean research cost
+  const allTechs = await TechRepo.getAll();
+  const opponentResolved = allTechs.filter((t) => opponentTechs.includes(t.id));
+  const maxLevels: PlayerMaxTechLevels = {
+    industry: 0,
+    research: 0,
+    defense: 0,
+    planetology: 0,
+    propulsion: 0,
+  };
+  for (const t of opponentResolved) {
+    maxLevels[t.category] = Math.max(maxLevels[t.category], t.level);
+  }
+  const meanCost = computeMeanNextLevelCost(allTechs, maxLevels);
+
   // Grant tech to recipient
   await PlayerTechsRepo.addTech(opponentId, techId);
 
@@ -56,7 +72,7 @@ export async function shareTech(
   await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techId);
 
   // Update standing
-  const delta = standingDeltaFromTech(tech.cost);
+  const delta = standingDeltaFromTech(tech.cost, meanCost);
   await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, delta);
 
   return ok({ techName: tech.name, standingDelta: delta });

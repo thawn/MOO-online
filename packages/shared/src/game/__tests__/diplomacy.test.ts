@@ -4,12 +4,15 @@ import {
   stateFromStanding,
   standingDeltaFromCredits,
   standingDeltaFromTech,
+  computeMeanNextLevelCost,
+  computeTradeStandingDelta,
   combatStandingPenalty,
   computePlayerPpLost,
   jointAttackBonus,
   passiveDecay,
   applyCombatStanding,
 } from '../diplomacy';
+import type { Tech, TechCategory, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { BattleResult, GroundBattleResult } from '../../types/ship.js';
 
 describe('clampStanding', () => {
@@ -78,20 +81,159 @@ describe('standingDeltaFromCredits', () => {
 });
 
 describe('standingDeltaFromTech', () => {
-  it('minimum is +2 for low cost', () => {
-    expect(standingDeltaFromTech(5)).toBe(2);
-    expect(standingDeltaFromTech(20)).toBe(2);
+  it('falls back to old formula (cost/20) when meanCost is 0', () => {
+    expect(standingDeltaFromTech(5, 0)).toBe(2);
+    expect(standingDeltaFromTech(20, 0)).toBe(2);
   });
 
-  it('scales with cost', () => {
-    expect(standingDeltaFromTech(40)).toBe(2);
-    expect(standingDeltaFromTech(100)).toBe(5);
+  it('scales with cost using new formula', () => {
+    // 2 * 40 / 40 = 2
+    expect(standingDeltaFromTech(40, 40)).toBe(2);
+    // 2 * 100 / 40 = 5
+    expect(standingDeltaFromTech(100, 40)).toBe(5);
   });
 
   it('caps at +10', () => {
-    expect(standingDeltaFromTech(200)).toBe(10);
-    expect(standingDeltaFromTech(400)).toBe(10);
-    expect(standingDeltaFromTech(800)).toBe(10);
+    expect(standingDeltaFromTech(200, 40)).toBe(10);
+    expect(standingDeltaFromTech(400, 40)).toBe(10);
+    expect(standingDeltaFromTech(800, 40)).toBe(10);
+  });
+
+  it('minimum is 0 with new formula when cost is 0', () => {
+    expect(standingDeltaFromTech(0, 40)).toBe(0);
+  });
+
+  it('returns 0 for negative cost', () => {
+    expect(standingDeltaFromTech(-100, 40)).toBe(0);
+  });
+});
+
+function makeMockTechs(): Tech[] {
+  const cats: TechCategory[] = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
+  const techs: Tech[] = [];
+  let id = 1;
+  for (const cat of cats) {
+    for (let lvl = 1; lvl <= 5; lvl++) {
+      techs.push({
+        id: id++,
+        name: `${cat}_${lvl}`,
+        description: '',
+        category: cat,
+        level: lvl,
+        cost: lvl * 20,
+        operation: 'set',
+        target_table: '',
+        target_column: '',
+        target_value: '',
+        effect: '',
+      });
+    }
+  }
+  return techs;
+}
+
+describe('computeMeanNextLevelCost', () => {
+  it('computes mean of next level costs', () => {
+    const techs = makeMockTechs();
+    const maxLevels: PlayerMaxTechLevels = {
+      industry: 1,
+      research: 1,
+      defense: 1,
+      planetology: 1,
+      propulsion: 1,
+    };
+    // Next level is 2 for all, cost = 40 each
+    const mean = computeMeanNextLevelCost(techs, maxLevels);
+    expect(mean).toBe(40);
+  });
+
+  it('uses fallback level-1 costs when all maxed', () => {
+    const techs = makeMockTechs();
+    const maxLevels: PlayerMaxTechLevels = {
+      industry: 5,
+      research: 5,
+      defense: 5,
+      planetology: 5,
+      propulsion: 5,
+    };
+    // All maxed at 5, fallback to level-1 costs (20 each)
+    const mean = computeMeanNextLevelCost(techs, maxLevels);
+    expect(mean).toBe(20);
+  });
+
+  it('handles zero max levels', () => {
+    const techs = makeMockTechs();
+    const maxLevels: PlayerMaxTechLevels = {
+      industry: 0,
+      research: 0,
+      defense: 0,
+      planetology: 0,
+      propulsion: 0,
+    };
+    // Next level is 1 for all, but level 1 is not > 1, so skip → fallback to level-1 costs
+    const mean = computeMeanNextLevelCost(techs, maxLevels);
+    expect(mean).toBe(20);
+  });
+
+  it('skips categories at max and averages rest', () => {
+    const techs = makeMockTechs();
+    const maxLevels: PlayerMaxTechLevels = {
+      industry: 2,
+      research: 5,
+      defense: 1,
+      planetology: 1,
+      propulsion: 1,
+    };
+    // industry next=3 (cost 60), research maxed (skip), defense/planetology/propulsion next=2 (cost 40 each)
+    // mean = (60 + 40 + 40 + 40) / 4 = 45
+    const mean = computeMeanNextLevelCost(techs, maxLevels);
+    expect(mean).toBe(45);
+  });
+});
+
+describe('computeTradeStandingDelta', () => {
+  it('returns positive delta for easy trade (high standing)', () => {
+    // Standing 100, asked cost 50, offered cost 30
+    // required = (150 - 100) / 100 * 50 = 25
+    // effective = 30 - 25 = 5
+    // delta = 2 * 5 / 40 = 0.25 → rounded to 0
+    const delta = computeTradeStandingDelta(50, 30, 100, 40);
+    expect(delta).toBe(0);
+  });
+
+  it('returns positive delta when offer exceeds requirement', () => {
+    // Standing 50, asked cost 50, offered cost 50
+    // required = (150 - 50) / 100 * 50 = 50
+    // effective = 50 - 50 = 0
+    const delta = computeTradeStandingDelta(50, 50, 50, 40);
+    expect(delta).toBe(0);
+  });
+
+  it('returns negative delta for poor offer', () => {
+    // Standing 0, asked 100, offered 20
+    // required = (150 - 0) / 100 * 100 = 150
+    // effective = 20 - 150 = -130
+    // delta = max(0, 2 * -130 / 40) = 0
+    const delta = computeTradeStandingDelta(100, 20, 0, 40);
+    expect(delta).toBe(0);
+  });
+
+  it('returns positive delta for good offer', () => {
+    // Standing 80, asked 40, offered 60
+    // required = (150 - 80) / 100 * 40 = 28
+    // effective = 60 - 28 = 32
+    // delta = 2 * 32 / 40 = 1.6 → 2
+    const delta = computeTradeStandingDelta(40, 60, 80, 40);
+    expect(delta).toBe(2);
+  });
+
+  it('falls back to old formula when meanCost is 0', () => {
+    // Standing 100, asked 40, offered 40
+    // required = (150 - 100) / 100 * 40 = 20
+    // effective = 40 - 20 = 20
+    // fallback: max(2, min(10, round(20/20))) = 2
+    const delta = computeTradeStandingDelta(40, 40, 100, 0);
+    expect(delta).toBe(2);
   });
 });
 

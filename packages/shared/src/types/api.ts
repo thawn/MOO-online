@@ -535,3 +535,30 @@ export interface ShareTechResponse {
   techName: string;
   standingDelta: number;
 }
+
+export interface TradeTechRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Tech ID the player wants from the opponent. */
+  techIdWanted: number;
+  /** Tech ID the player offers in exchange. */
+  techIdOffered: number;
+  /** Optional credit sweetener (>= 0, <= askedTechCost / 2). */
+  creditAmount?: number;
+}
+
+export interface TradeTechResponse {
+  message: string;
+  /** Whether the opponent accepted the trade. */
+  accepted: boolean;
+  /** Tech the player asked for. */
+  techRequested: string;
+  /** Tech the player offered. */
+  techOffered: string;
+  /** Standing delta applied (positive or negative). */
+  standingDelta: number;
+  /** Credits spent on sweetener. */
+  creditsSpent: number;
+  /** If rejected, minimum credits needed to make the trade acceptable. */
+  minCreditsNeeded?: number;
+}

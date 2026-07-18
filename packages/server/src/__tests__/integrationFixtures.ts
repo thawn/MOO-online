@@ -78,6 +78,7 @@ import { setDeploymentTargetRoute } from '../routes/setDeploymentTarget.js';
 import { changeAllDeploymentTargetsRoute } from '../routes/changeAllDeploymentTargets.js';
 import { sendCreditsRoute } from '../routes/sendCredits.js';
 import { shareTechRoute } from '../routes/shareTech.js';
+import { tradeTechRoute } from '../routes/tradeTech.js';
 import { applyAiAction } from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -130,6 +131,7 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(changeAllDeploymentTargetsRoute);
   await app.register(sendCreditsRoute);
   await app.register(shareTechRoute);
+  await app.register(tradeTechRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }

@@ -1,5 +1,12 @@
 <script lang="ts">
-  import type { Player, PlayerPublic, DiplomaticState, Tech } from '@mooo/shared';
+  import type {
+    Player,
+    PlayerPublic,
+    DiplomaticState,
+    Tech,
+    PlayerMaxTechLevels,
+  } from '@mooo/shared';
+  import { computeTradeStandingDelta, computeMeanNextLevelCost } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
 
@@ -21,6 +28,7 @@
 
   let sending = $state(false);
   let sharingMap = $state(new Map<number, boolean>());
+  let trading = $state(false);
   let creditAmount = $state(50);
   let statusMessage = $state('');
   let statusType = $state<'success' | 'error'>('success');
@@ -36,6 +44,49 @@
         !diplomaticState.opponentTechIds.includes(t.id)
     )
   );
+
+  // Trade tech state
+  let tradeWanted = $state('');
+  let tradeOffered = $state('');
+  let tradeCreditAmount = $state(0);
+
+  // Techs the opponent has that are visible (candidates to want)
+  const opponentOwnedTechs = $derived(
+    researchedTechs.filter(
+      (t) =>
+        diplomaticState.opponentTechIds.includes(t.id) &&
+        !diplomaticState.techsShared.includes(t.id)
+    )
+  );
+
+  // Compute preview standing delta for selected trade
+  const tradePreview = $derived.by(() => {
+    const wantedTech = researchedTechs.find((t) => String(t.id) === tradeWanted);
+    const offeredTech = researchedTechs.find((t) => String(t.id) === tradeOffered);
+    if (!wantedTech || !offeredTech || !researchedTechs.length) return null;
+    const maxLevels: PlayerMaxTechLevels = {
+      industry: 0,
+      research: 0,
+      defense: 0,
+      planetology: 0,
+      propulsion: 0,
+    };
+    for (const t of researchedTechs) {
+      maxLevels[t.category] = Math.max(maxLevels[t.category], t.level);
+    }
+    const meanCost = computeMeanNextLevelCost(researchedTechs, maxLevels);
+    const delta = computeTradeStandingDelta(wantedTech.cost, offeredTech.cost, stand, meanCost);
+    return {
+      delta,
+      maxCredits: Math.floor(wantedTech.cost / 2),
+      askedCost: wantedTech.cost,
+      offeredCost: offeredTech.cost,
+      meanCost,
+    };
+  });
+
+  const atWar = $derived(stand < -30);
+  const canTrade = $derived(tradeWanted && tradeOffered && !atWar && !trading && !gameOver);
 
   async function handleSendCredits() {
     if (!player || sending || !Number.isInteger(creditAmount) || creditAmount <= 0) return;
@@ -83,6 +134,37 @@
       setTimeout(() => {
         statusMessage = '';
       }, 3000);
+    }
+  }
+
+  async function handleTradeTech() {
+    if (!player || trading || atWar || gameOver || !tradeWanted || !tradeOffered) return;
+    trading = true;
+    statusMessage = '';
+    try {
+      const res = await api.tradeTech({
+        currentPlayer: player.id,
+        opponentId: opponent.id,
+        techIdWanted: parseInt(tradeWanted),
+        techIdOffered: parseInt(tradeOffered),
+        creditAmount: tradeCreditAmount ?? 0,
+      });
+      gameStore.applyTradeResult(opponent.id, res, parseInt(tradeWanted), parseInt(tradeOffered));
+      if (res.accepted) {
+        statusType = 'success';
+        statusMessage = `Trade accepted! Standing ${res.standingDelta >= 0 ? '+' : ''}${res.standingDelta}.`;
+      } else {
+        statusType = 'error';
+        statusMessage = `Trade rejected.${res.minCreditsNeeded ? ` Need at least ${res.minCreditsNeeded} credits sweetener.` : ''}`;
+      }
+    } catch (err) {
+      statusType = 'error';
+      statusMessage = err instanceof Error ? err.message : 'Trade failed';
+    } finally {
+      trading = false;
+      setTimeout(() => {
+        statusMessage = '';
+      }, 4000);
     }
   }
 
@@ -183,6 +265,62 @@
             </div>
           {/each}
         </div>
+      </div>
+    {/if}
+
+    {#if !gameOver}
+      <div class="action-section">
+        <h3>Trade Technology</h3>
+        <span class="hint"
+          >Exchange a tech for one of {opponent.name}'s. Credits can sweeten the deal.</span
+        >
+        {#if atWar}
+          <div class="status error">Cannot trade while at war</div>
+        {:else}
+          <div class="trade-row">
+            <select bind:value={tradeWanted} disabled={trading}>
+              <option value="">Pick tech to receive...</option>
+              {#each opponentOwnedTechs as tech (tech.id)}
+                <option value={tech.id}
+                  >{tech.name} ({tech.category} L{tech.level}, cost {tech.cost})</option
+                >
+              {/each}
+            </select>
+          </div>
+          <div class="trade-row">
+            <select bind:value={tradeOffered} disabled={trading}>
+              <option value="">Pick tech to offer...</option>
+              {#each unsharedTechs as tech (tech.id)}
+                <option value={tech.id}
+                  >{tech.name} ({tech.category} L{tech.level}, cost {tech.cost})</option
+                >
+              {/each}
+            </select>
+          </div>
+          {#if tradePreview}
+            <div class="trade-preview">
+              <span>Standing: {tradePreview.delta >= 0 ? '+' : ''}{tradePreview.delta}</span>
+              <span>Max sweetener: {tradePreview.maxCredits} credits</span>
+            </div>
+            <div class="trade-credits-row">
+              <input
+                type="range"
+                min={0}
+                max={tradePreview.maxCredits}
+                bind:value={tradeCreditAmount}
+                disabled={trading || tradePreview.delta >= 0}
+              />
+              <span class="credit-display">{tradeCreditAmount} credits</span>
+            </div>
+          {/if}
+          <button
+            class="action-btn {!canTrade ? 'disabled' : ''}"
+            onclick={handleTradeTech}
+            disabled={!canTrade}
+          >
+            {trading ? 'Trading...' : 'Trade'}
+          </button>
+        {/if}
       </div>
     {/if}
 
@@ -417,5 +555,39 @@
   .status.error {
     color: #f85149;
     background: rgba(248, 81, 73, 0.1);
+  }
+
+  .trade-row {
+    margin-bottom: 0.4rem;
+  }
+
+  .trade-row select {
+    width: 100%;
+    padding: 0.3rem 0.5rem;
+    background: #161b22;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    font-size: 0.7rem;
+    font-family: monospace;
+  }
+
+  .trade-preview {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.65rem;
+    color: #8b949e;
+    margin-bottom: 0.4rem;
+  }
+
+  .trade-credits-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .trade-credits-row input[type='range'] {
+    flex: 1;
   }
 </style>

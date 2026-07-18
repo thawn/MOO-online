@@ -294,6 +294,68 @@ function createGameStore() {
         return { ...s, diplomaticStates };
       });
     },
+
+    /**
+     * Apply a trade tech result to the local game state.
+     */
+    applyTradeResult(
+      opponentId: number,
+      result: import('@mooo/shared').TradeTechResponse,
+      techIdWanted: number,
+      techIdOffered: number
+    ) {
+      update((s) => {
+        if (!s) return null;
+        if (!result.accepted) return s;
+
+        // Update standing
+        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          const newStanding = clampStanding(d.standing + result.standingDelta);
+          return {
+            ...d,
+            standing: newStanding,
+            state: stateFromStanding(newStanding),
+            techsShared: [...d.techsShared, techIdWanted, techIdOffered],
+          };
+        });
+
+        // Update credits — find current player key
+        const playerKeys = Object.keys(s.players.player);
+        const currentPlayerId = playerKeys[0];
+        const playerObj = s.players.player[currentPlayerId] as import('@mooo/shared').Player;
+        const newPlayer = {
+          ...playerObj,
+          credits: (playerObj.credits ?? 0) - result.creditsSpent,
+        };
+
+        const players = {
+          ...s.players,
+          player: {
+            ...s.players.player,
+            [currentPlayerId]: newPlayer,
+          },
+        };
+
+        // Move offered tech to opponent's tech list locally
+        const opponentTechIds = new Set(
+          s.diplomaticStates.find((d: DiplomaticState) => d.opponentId === opponentId)
+            ?.opponentTechIds ?? []
+        );
+        const newOpponentTechIds = [...opponentTechIds, techIdOffered];
+
+        const newDiplos = diplomaticStates.map((d: DiplomaticState) => {
+          if (d.opponentId !== opponentId) return d;
+          return { ...d, opponentTechIds: newOpponentTechIds };
+        });
+
+        return {
+          ...s,
+          players,
+          diplomaticStates: newDiplos,
+        };
+      });
+    },
   };
 }
 
