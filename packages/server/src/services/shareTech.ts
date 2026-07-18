@@ -1,6 +1,7 @@
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { standingDeltaFromTech, computeMeanNextLevelCost } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
@@ -74,6 +75,7 @@ export async function shareTech(
   // Update standing
   const delta = standingDeltaFromTech(tech.cost, meanCost);
   await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, delta);
+  await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, (player.turn ?? 0) + 1);
 
   return ok({ techName: tech.name, standingDelta: delta });
 }

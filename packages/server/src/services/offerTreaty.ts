@@ -7,12 +7,10 @@ import {
   getTreatyFormationBonus,
   TREATY_COOLDOWN_TURNS,
   type TreatyType,
-  clampStanding,
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
 
-/** Cooldown turns between treaty proposals for the same player pair. */
 const COOLDOWN = TREATY_COOLDOWN_TURNS;
 
 export async function offerTreaty(
@@ -38,21 +36,28 @@ export async function offerTreaty(
     return fail(400, 'Cannot form a treaty with a defeated player');
   }
 
-  // Check cooldown (bypass for war declarations)
   const lastProposalTurn = await TreatiesRepo.getLastProposalTurn(currentPlayerId, opponentId);
+  const lastStandingImprovedTurn = await TreatiesRepo.getStandingImprovedTurn(
+    currentPlayerId,
+    opponentId
+  );
   const currentTurn = player.turn ?? 0;
-  if (treatyType !== 'war' && currentTurn - lastProposalTurn < COOLDOWN) {
+
+  // Bypass cooldown for war declarations or when a positive standing action lifted it
+  if (
+    treatyType !== 'war' &&
+    lastStandingImprovedTurn <= lastProposalTurn &&
+    currentTurn - lastProposalTurn < COOLDOWN
+  ) {
     const remaining = COOLDOWN - (currentTurn - lastProposalTurn);
     return fail(400, `Treaty proposal on cooldown. Try again in ${remaining} turn(s).`);
   }
 
-  // Check state gates
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
   }
 
-  // War treaty can only be offered if standing is negative (hostile declaration)
   if (treatyType === 'war') {
     const standing = await DiplomaticStatesRepo.getStanding(currentPlayerId, opponentId);
     if (standing >= 0) {
@@ -60,18 +65,15 @@ export async function offerTreaty(
     }
   }
 
-  // Compute acceptance using proposer's standing toward opponent
   const standing = await DiplomaticStatesRepo.getStanding(currentPlayerId, opponentId);
   const accepted = treatyOfferAccepted(standing, treatyType);
 
-  // Always update cooldown
   await TreatiesRepo.setLastProposalTurn(currentPlayerId, opponentId, currentTurn + 1);
 
   if (!accepted) {
     return ok({ accepted: false, treatyType, standingDelta: 0 });
   }
 
-  // Treaty accepted - create/update the treaty
   const createdTurn = currentTurn + 1;
   await TreatiesRepo.createOrReplace(
     currentPlayerId,
@@ -81,7 +83,6 @@ export async function offerTreaty(
     currentTurn + 1
   );
 
-  // Apply formation bonus (symmetric)
   let formationBonus = 0;
   if (treatyType !== 'war') {
     formationBonus = getTreatyFormationBonus(treatyType);

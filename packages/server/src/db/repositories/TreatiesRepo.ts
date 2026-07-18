@@ -7,6 +7,7 @@ export interface TreatyRecord {
   player2Id: number; // always max(id1, id2)
   treatyType: TreatyType;
   lastProposalTurn: number;
+  lastStandingImprovedTurn: number;
   createdTurn: number;
 }
 
@@ -19,7 +20,7 @@ export const TreatiesRepo = {
   async getPlayerTreaty(playerId: number, opponentId: number): Promise<TreatyRecord | null> {
     const [p1, p2] = orderByPlayerIds(playerId, opponentId);
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, last_proposal_turn, created_turn FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
+      'SELECT player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
       [p1, p2]
     );
     if (rows.length === 0) return null;
@@ -28,13 +29,14 @@ export const TreatiesRepo = {
       player2Id: rows[0].player2_id as number,
       treatyType: rows[0].treaty_type as TreatyType,
       lastProposalTurn: rows[0].last_proposal_turn as number,
+      lastStandingImprovedTurn: rows[0].last_standing_improved_turn as number,
       createdTurn: rows[0].created_turn as number,
     };
   },
 
   async getPlayerTreaties(playerId: number): Promise<Map<number, TreatyRecord>> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, last_proposal_turn, created_turn FROM player_treaties WHERE (player1_id = ? OR player2_id = ?) AND player1_id != player2_id',
+      'SELECT player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn FROM player_treaties WHERE (player1_id = ? OR player2_id = ?) AND player1_id != player2_id',
       [playerId, playerId]
     );
     return new Map(
@@ -47,6 +49,7 @@ export const TreatiesRepo = {
             player2Id: r.player2_id as number,
             treatyType: r.treaty_type as TreatyType,
             lastProposalTurn: r.last_proposal_turn as number,
+            lastStandingImprovedTurn: r.last_standing_improved_turn as number,
             createdTurn: r.created_turn as number,
           },
         ];
@@ -62,7 +65,6 @@ export const TreatiesRepo = {
     lastProposalTurn: number
   ): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
-    // Check if treaty exists first
     const existing = await this.getPlayerTreaty(player1Id, player2Id);
     if (existing) {
       await pool.execute(
@@ -71,7 +73,7 @@ export const TreatiesRepo = {
       );
     } else {
       await pool.execute(
-        'INSERT INTO player_treaties (player1_id, player2_id, treaty_type, last_proposal_turn, created_turn) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO player_treaties (player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn) VALUES (?, ?, ?, ?, 0, ?)',
         [p1, p2, treatyType, lastProposalTurn, createdTurn]
       );
     }
@@ -99,7 +101,7 @@ export const TreatiesRepo = {
       );
     } else {
       await pool.execute(
-        "INSERT INTO player_treaties (player1_id, player2_id, treaty_type, last_proposal_turn, created_turn) VALUES (?, ?, 'peace', ?, ?)",
+        "INSERT INTO player_treaties (player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn) VALUES (?, ?, 'peace', ?, 0, ?)",
         [p1, p2, turn, turn]
       );
     }
@@ -113,6 +115,32 @@ export const TreatiesRepo = {
     );
     if (rows.length === 0) return 0;
     return rows[0].last_proposal_turn as number;
+  },
+
+  async setStandingImprovedTurn(player1Id: number, player2Id: number, turn: number): Promise<void> {
+    const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    const existing = await this.getPlayerTreaty(player1Id, player2Id);
+    if (existing) {
+      await pool.execute(
+        'UPDATE player_treaties SET last_standing_improved_turn = ? WHERE player1_id = ? AND player2_id = ?',
+        [turn, p1, p2]
+      );
+    } else {
+      await pool.execute(
+        "INSERT INTO player_treaties (player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn) VALUES (?, ?, 'peace', 0, ?, ?)",
+        [p1, p2, turn, turn]
+      );
+    }
+  },
+
+  async getStandingImprovedTurn(player1Id: number, player2Id: number): Promise<number> {
+    const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT last_standing_improved_turn FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
+      [p1, p2]
+    );
+    if (rows.length === 0) return 0;
+    return rows[0].last_standing_improved_turn as number;
   },
 
   async deleteTreaty(player1Id: number, player2Id: number): Promise<void> {

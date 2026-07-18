@@ -123,7 +123,7 @@ describe('getDiplomacyActions — war cooldown bypass', () => {
 
   it('still enforces cooldown for non-war proposals', () => {
     // standing = 80, proposalStanding = 75 — high enough for alliance
-    // last proposal on turn 9, current turn 10, cooldown = 3, so still on cooldown
+    // last proposal on turn 10, current turn 10, cooldown = 1, so still on cooldown
     const state = buildState({
       turn: 10,
       diplomaticStates: [
@@ -131,7 +131,7 @@ describe('getDiplomacyActions — war cooldown bypass', () => {
           opponentId: 2,
           standing: 80,
           treaty: undefined,
-          lastProposalTurn: 9,
+          lastProposalTurn: 10,
         },
       ],
     });
@@ -143,7 +143,7 @@ describe('getDiplomacyActions — war cooldown bypass', () => {
 
   it('allows non-war proposals after cooldown expires', () => {
     // standing = 80, proposalStanding = 75
-    // last proposal on turn 5, current turn 10, cooldown = 3, expired
+    // last proposal on turn 5, current turn 10, expired
     const state = buildState({
       turn: 10,
       diplomaticStates: [
@@ -220,7 +220,7 @@ describe('getDiplomacyActions — war cooldown bypass', () => {
 });
 
 describe('getDiplomacyActions — cooldown bypass is war-only', () => {
-  it('does not bypass cooldown for ceasefire proposals', () => {
+  it('does not bypass cooldown for ceasefire proposals when no positive treaty in place', () => {
     const state = buildState({
       turn: 10,
       diplomaticStates: [
@@ -238,11 +238,11 @@ describe('getDiplomacyActions — cooldown bypass is war-only', () => {
       (a) => a.type === 'offerTreaty' && a.treatyType === 'ceasefire'
     );
     // Standing = -10, proposed = -15, ceasefire threshold = -30, so ceasefire is ideal
-    // But cooldown blocks it
+    // But 'war' is not a positive treaty, so cooldown blocks it
     expect(ceasefireOffers.length).toBe(0);
   });
 
-  it('does not bypass cooldown for peace proposals', () => {
+  it('does not bypass cooldown for peace proposals when no positive treaty in place', () => {
     const state = buildState({
       turn: 10,
       diplomaticStates: [
@@ -258,5 +258,63 @@ describe('getDiplomacyActions — cooldown bypass is war-only', () => {
     const actions = getDiplomacyActions(state);
     const peaceOffers = actions.filter((a) => a.type === 'offerTreaty' && a.treatyType === 'peace');
     expect(peaceOffers.length).toBe(0);
+  });
+});
+
+describe('getDiplomacyActions — positive standing action lifts cooldown', () => {
+  it('bypasses cooldown when lastStandingImprovedTurn > lastProposalTurn', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 9,
+          lastStandingImprovedTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not bypass cooldown when lastStandingImprovedTurn <= lastProposalTurn', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 10,
+          lastStandingImprovedTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBe(0);
+  });
+
+  it('does not bypass when lastStandingImprovedTurn is undefined', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBe(0);
   });
 });

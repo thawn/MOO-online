@@ -14,7 +14,7 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
   if (!diplomaticStates) return actions;
 
   for (const dipState of diplomaticStates) {
-    const { opponentId, standing, treaty, lastProposalTurn } = dipState;
+    const { opponentId, standing, treaty, lastProposalTurn, lastStandingImprovedTurn } = dipState;
 
     // AI is less willing to propose than to accept (shift by +5)
     const proposalStanding = standing - 5;
@@ -24,10 +24,11 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
 
     if (!idealTreaty) continue;
 
-    // Check cooldown (bypass for war declarations — AI reacts immediately to standing drops)
+    // Bypass for war declarations or when a positive standing action was taken after the last proposal
     if (
       lastProposalTurn &&
       idealTreaty !== 'war' &&
+      !(lastStandingImprovedTurn && lastStandingImprovedTurn > lastProposalTurn) &&
       turn - lastProposalTurn < TREATY_COOLDOWN_TURNS
     )
       continue;

@@ -56,6 +56,10 @@ export async function processDiplomacy(
     combatPairsByPlayer.get(defId)!.add(atkId);
   }
 
+  // Get turn number early (needed for tribute standing tracking and treaty creation)
+  const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+  const turnNumber = (currentPlayerObj?.turn ?? 1) + 1;
+
   // Process tribute agreements: transfer credits, apply standing, advance turns
   for (const player of players) {
     const tributes = await TributesRepo.getForPlayer(player.id);
@@ -97,6 +101,11 @@ export async function processDiplomacy(
           thisTurnDelta
         );
         await TributesRepo.addAppliedStanding(tribute.payerId, tribute.recipientId, thisTurnDelta);
+        await TreatiesRepo.setStandingImprovedTurn(
+          tribute.payerId,
+          tribute.recipientId,
+          turnNumber
+        );
       }
 
       // Decrement turns
@@ -117,10 +126,6 @@ export async function processDiplomacy(
       }
     }
   }
-
-  // Get turn number for treaty creation
-  const currentPlayerObj = players.find((p) => p.id === currentPlayer);
-  const turnNumber = (currentPlayerObj?.turn ?? 1) + 1;
 
   // Combat penalties — per-side, based on own losses
   for (const battle of allBattles) {

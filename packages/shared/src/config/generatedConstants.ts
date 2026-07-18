@@ -99,7 +99,7 @@ export const TERRAFORM_BASE_COST = 200;
 export const TERRAFORM_STEP_COST = 200;
 export const TERRAFORM_POP_THRESHOLD = 0.8;
 export const TERRAFORM_BASE_POP = 8;
-export const TREATY_COOLDOWN_TURNS = 3;
+export const TREATY_COOLDOWN_TURNS = 1;
 export const TREATY_SIGMOID_STEEPNESS = 1.386;
 
 /** Treaty acceptance threshold per treaty type, derived from treaty_config */

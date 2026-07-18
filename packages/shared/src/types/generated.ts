@@ -59,6 +59,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     "player_treaties": [
       "created_turn",
       "last_proposal_turn",
+      "last_standing_improved_turn",
       "player1_id",
       "player2_id",
       "treaty_type"
@@ -274,6 +275,7 @@ export interface PlayerTechsRow {
 export interface PlayerTreatiesRow {
   'created_turn': number;
   'last_proposal_turn': number;
+  'last_standing_improved_turn': number;
   'player1_id': number;
   'player2_id': number;
   'treaty_type': string;

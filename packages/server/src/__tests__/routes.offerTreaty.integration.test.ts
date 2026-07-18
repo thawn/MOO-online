@@ -68,8 +68,8 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
   });
 
   it('blocks non-war treaty on cooldown', async () => {
-    // Set lastProposalTurn to 10 (current turn), on cooldown
-    await TreatiesRepo.setLastProposalTurn(1, 2, 10);
+    // Set lastProposalTurn with war treaty (not peace, since positive treaties lift cooldown)
+    await TreatiesRepo.createOrReplace(1, 2, 'war', 10, 10);
 
     // Set standing positive for non-war treaty
     await DiplomaticStatesRepo.modifyStanding(1, 2, 50);
@@ -162,5 +162,81 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
     const warBody = JSON.parse(warRes.body);
     // Should not fail with cooldown error (may fail for other reasons, but not cooldown)
     expect(warBody.message).not.toContain('cooldown');
+  });
+});
+
+// ================================================================
+// Positive treaty lifts cooldown
+// ================================================================
+
+describe('POST /api/offer_treaty — positive standing action lifts cooldown', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+
+    await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
+  });
+
+  it('allows non-war treaty when standing improved after last proposal', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'peace', 5, 9);
+    TreatiesRepo.setStandingImprovedTurn(1, 2, 10);
+
+    const existing = await DiplomaticStatesRepo.getStanding(1, 2);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, 50 - existing);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: {
+        currentPlayer: 1,
+        opponentId: 2,
+        treatyType: 'non_aggression',
+      },
+    });
+
+    const body = JSON.parse(res.body);
+    expect(body.message).not.toContain('cooldown');
+  });
+
+  it('blocks non-war treaty when standing improved before last proposal', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'war', 10, 10);
+    TreatiesRepo.setStandingImprovedTurn(1, 2, 5);
+
+    const existing = await DiplomaticStatesRepo.getStanding(1, 2);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, 30 - existing);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: {
+        currentPlayer: 1,
+        opponentId: 2,
+        treatyType: 'ceasefire',
+      },
+    });
+
+    const body = JSON.parse(res.body);
+    expect(body.message).toContain('cooldown');
+  });
+
+  it('war declaration bypasses cooldown regardless', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'peace', 5, 10);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -60);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: {
+        currentPlayer: 1,
+        opponentId: 2,
+        treatyType: 'war',
+      },
+    });
+
+    const body = JSON.parse(res.body);
+    expect(body.message).not.toContain('cooldown');
   });
 });

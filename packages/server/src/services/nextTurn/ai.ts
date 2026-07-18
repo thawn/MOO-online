@@ -240,6 +240,7 @@ async function buildDiplomaticStates(playerId: number): Promise<AiGameState['dip
       standing: entry.standing,
       treaty: treaty?.treatyType,
       lastProposalTurn: treaty?.lastProposalTurn,
+      lastStandingImprovedTurn: treaty?.lastStandingImprovedTurn,
     });
   }
   return diplomaticStates;

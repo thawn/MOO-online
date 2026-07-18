@@ -1,5 +1,6 @@
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
@@ -84,6 +85,7 @@ export async function sendCredits(
   const opponentIncome = await computeOpponentIncome(opponentId, opponent);
   const delta = standingDeltaFromCredits(amount, opponentIncome);
   await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, delta);
+  await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, (player.turn ?? 0) + 1);
 
   const creditsRemaining = (player.credits ?? 0) - amount;
   return ok({ creditsRemaining, standingDelta: delta });

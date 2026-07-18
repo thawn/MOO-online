@@ -143,7 +143,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('terraform_step_cost', 200),
   ('terraform_pop_threshold', 0.8),
   ('terraform_base_pop', 8),
-  ('treaty_cooldown_turns', 3),
+  ('treaty_cooldown_turns', 1),
   ('treaty_sigmoid_steepness', 1.386);
 
 -- ── Treaty configuration ───────────────────────────────────────────────────────
@@ -401,14 +401,15 @@ CREATE TABLE IF NOT EXISTS battle_results (
   -- treaty_type: 'war', 'ceasefire', 'peace', 'non_aggression', 'mutual_defense', 'alliance'
   -- last_proposal_turn: turn number of the last proposal (for cooldown tracking).
   -- created_turn: turn number when the treaty was created.
-  CREATE TABLE IF NOT EXISTS player_treaties (
-    player1_id  INT NOT NULL,
-    player2_id  INT NOT NULL,
-    treaty_type TEXT NOT NULL,
-    last_proposal_turn INT NOT NULL DEFAULT 0,
-    created_turn INT NOT NULL,
-    PRIMARY KEY (player1_id, player2_id)
-  );
+CREATE TABLE IF NOT EXISTS player_treaties (
+     player1_id  INT NOT NULL,
+     player2_id  INT NOT NULL,
+     treaty_type TEXT NOT NULL,
+     last_proposal_turn INT NOT NULL DEFAULT 0,
+     last_standing_improved_turn INT NOT NULL DEFAULT 0,
+     created_turn INT NOT NULL,
+     PRIMARY KEY (player1_id, player2_id)
+   );
 
   -- ── Add Human species ──────────────────────────────
   INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env) VALUES

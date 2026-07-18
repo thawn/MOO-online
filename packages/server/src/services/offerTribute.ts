@@ -1,5 +1,6 @@
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
@@ -128,8 +129,8 @@ export async function offerTribute(
     await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, immediateDelta);
   }
 
-  // Get current turn number
   const createdTurn = (player.turn ?? 0) + 1;
+  await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, createdTurn);
 
   // Create tribute record
   await TributesRepo.create(
