@@ -65,6 +65,7 @@
   } from './lib/lookups.js';
   import {
     computeCreditsIncomePerTurn,
+    computeTradeGoodsIncome,
     computeEmergencyFundingPpByStarMap,
     computeLiveResearchPerTurn,
     computeIsColonizable,
@@ -341,7 +342,33 @@
     )
   );
 
-  /** Net income accounting for active tribute payments where we are the payer. */
+  /** Per-star PP consumed by emergency funding (from shared, matches server logic). */
+  const emergencyFundingPpByStar = $derived(
+    computeEmergencyFundingPpByStarMap(
+      $currentPlayerData,
+      creditsIncomePerTurn,
+      $ownedPlanets,
+      $gameConfig.planetSpecials,
+      $researchState
+    )
+  );
+
+  /** Credits per turn from trade goods across owned stars. */
+  const tradeGoodsIncomePerTurn = $derived(
+    computeTradeGoodsIncome(
+      $currentPlayerData,
+      $ownedPlanets,
+      $ownShips,
+      $gameConfig.shipBuildQueues,
+      $gameConfig.planetSpecials,
+      $gameConfig.hullSizes,
+      $gameConfig.shipComponents,
+      $researchState,
+      emergencyFundingPpByStar
+    )
+  );
+
+  /** Net income accounting for active tribute payments where we are the payer, including trade goods. */
   const effectiveCreditsIncome = $derived.by(() => {
     const tributeOutgoing = $diplomaticStatesStore
       .filter(
@@ -353,19 +380,8 @@
           sum + (d.activeTribute?.amountPerTurn ?? 0),
         0
       );
-    return creditsIncomePerTurn - tributeOutgoing;
+    return creditsIncomePerTurn + tradeGoodsIncomePerTurn - tributeOutgoing;
   });
-
-  /** Per-star PP consumed by emergency funding (from shared, matches server logic). */
-  const emergencyFundingPpByStar = $derived(
-    computeEmergencyFundingPpByStarMap(
-      $currentPlayerData,
-      creditsIncomePerTurn,
-      $ownedPlanets,
-      $gameConfig.planetSpecials,
-      $researchState
-    )
-  );
 
   /** Live research output incorporating local slider overrides */
   const liveResearchPerTurn = $derived(

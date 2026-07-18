@@ -7,6 +7,7 @@ import type {
   Ship,
   ShipHullSize,
   ShipComponent,
+  ShipBuildQueueItem,
 } from '@mooo/shared';
 import {
   isEnvironmentColonizable,
@@ -15,6 +16,8 @@ import {
   computeTotalUpkeep,
   computeEmergencyFunding,
   computeStarShipOutputs,
+  computePpBreakdown,
+  applyShipRepairs,
   calculateResearchOutput,
 } from '@mooo/shared';
 
@@ -66,6 +69,79 @@ export function computeCreditsIncomePerTurn(
     shipComponents
   );
   return creditIncome - upkeep;
+}
+
+/** Compute trade goods income from ship build queues across owned stars. */
+export function computeTradeGoodsIncome(
+  currentPlayerData: Player | null,
+  ownedPlanets: PlanetWithStats[],
+  ownShips: Ship[],
+  shipBuildQueues: Record<string, ShipBuildQueueItem[]>,
+  planetSpecials: PlanetSpecialBonus[],
+  hullSizes: ShipHullSize[],
+  shipComponents: ShipComponent[],
+  researchState: ApiResearchState,
+  emergencyFundingPpByStar: Map<number, number>
+): number {
+  if (!currentPlayerData) return 0;
+  const studiedTechs = researchState.visibleTechs.filter((t) =>
+    researchState.researchedTechIds.includes(t.id)
+  );
+  const techBonuses = computeTechBonuses(studiedTechs);
+  const ownedStarIds = new Set(ownedPlanets.map((p) => p.star_id));
+
+  const planetsByStar = new Map<number, PlanetWithStats[]>();
+  for (const p of ownedPlanets) {
+    const group = planetsByStar.get(p.star_id) ?? [];
+    group.push(p);
+    planetsByStar.set(p.star_id, group);
+  }
+  const starOutputs = computeStarShipOutputs(
+    planetsByStar,
+    currentPlayerData,
+    techBonuses,
+    planetSpecials
+  );
+
+  // Damaged ships at owned stars
+  const damagedShipsByStar = new Map<number, Ship[]>();
+  for (const s of ownShips) {
+    if (s.hp >= s.max_hp || !s.design) continue;
+    let starId: number | null = null;
+    if (s.location_type === 'star') {
+      starId = s.location_id;
+    } else if (s.location_type === 'planet') {
+      const pl = ownedPlanets.find((p) => p.id === s.location_id);
+      if (pl) starId = pl.star_id;
+    }
+    if (starId !== null && ownedStarIds.has(starId)) {
+      const group = damagedShipsByStar.get(starId) ?? [];
+      group.push(s);
+      damagedShipsByStar.set(starId, group);
+    }
+  }
+
+  let totalTradeGoodsCredits = 0;
+  for (const { starId, pp: totalPp } of starOutputs) {
+    const queueItems = shipBuildQueues[String(starId)] ?? [];
+    const tgCount = queueItems.filter((item) => item.is_trade_goods).length;
+    if (tgCount === 0) continue;
+
+    const emergencyPp = emergencyFundingPpByStar.get(starId) ?? 0;
+    const ppAfterEmergency = Math.max(0, totalPp - emergencyPp);
+
+    const damagedShips = damagedShipsByStar.get(starId) ?? [];
+    const repairResult =
+      damagedShips.length > 0
+        ? applyShipRepairs(damagedShips, ppAfterEmergency, hullSizes, shipComponents)
+        : { pointsUsed: 0 };
+
+    const ppAfterRepair = Math.max(0, ppAfterEmergency - repairResult.pointsUsed);
+    const breakdown = computePpBreakdown(ppAfterRepair, 0, tgCount);
+    totalTradeGoodsCredits += breakdown.tradeGoodsCredits;
+  }
+
+  return totalTradeGoodsCredits;
 }
 
 /** Compute per-star PP consumed by emergency funding. */
