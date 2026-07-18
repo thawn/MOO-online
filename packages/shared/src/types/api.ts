@@ -521,6 +521,10 @@ export interface DiplomaticState {
   opponentTechIds: number[];
   /** Active tribute involving this pair, from current player's perspective. */
   activeTribute?: ActiveTribute;
+  /** Active treaty with this opponent (if any). */
+  treaty?: TreatyType;
+  /** Turn number of last treaty proposal (for cooldown tracking). */
+  lastProposalTurn?: number;
 }
 
 export interface OfferTributeRequest {
@@ -607,4 +611,33 @@ export interface TradeTechResponse {
   creditsSpent: number;
   /** If rejected, minimum credits needed to make the trade acceptable. */
   minCreditsNeeded?: number;
+}
+
+// ---- Treaty types ----
+
+/** Treaty types in hierarchical order (low to high). */
+export type TreatyType =
+  'war' | 'ceasefire' | 'peace' | 'non_aggression' | 'mutual_defense' | 'alliance';
+
+export interface OfferTreatyRequest {
+  currentPlayer: number;
+  opponentId: number;
+  treatyType: TreatyType;
+}
+
+export interface OfferTreatyResponse {
+  message: string;
+  accepted: boolean;
+  treatyType: TreatyType;
+  standingDelta: number;
+}
+
+export interface BreakTreatyRequest {
+  currentPlayer: number;
+  opponentId: number;
+}
+
+export interface BreakTreatyResponse {
+  message: string;
+  penalty: number;
 }

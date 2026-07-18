@@ -42,6 +42,7 @@ export const EMIT_TABLES = new Set([
   'fleets',
   'player_techs',
   'player_research_allocation',
+  'player_treaties',
 ]);
 
 /**

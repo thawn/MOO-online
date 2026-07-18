@@ -1,5 +1,6 @@
 import { BattleResultsRepo } from '../../db/repositories/BattleResultsRepo.js';
-import { resolveSpaceCombat } from '../spaceCombat.js';
+import { resolveSpaceCombat, type TreatyMap } from '../spaceCombat.js';
+import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { resolveInvasion, resolveOrphanCleanup } from '../invasion.js';
 import { canDetectStar } from '@mooo/shared';
 import type {
@@ -28,6 +29,15 @@ export async function resolveAndPersistBattles(
   battlesWithRowId: (BattleResult | GroundBattleResult)[];
   allBattles: (BattleResult | GroundBattleResult)[];
 }> {
+  // Load all active treaties
+  const treatyMap: TreatyMap = new Map();
+  for (const player of players) {
+    const treaties = await TreatiesRepo.getPlayerTreaties(player.id);
+    for (const [opponentId, treaty] of treaties) {
+      const key = `${Math.min(player.id, opponentId)}:${Math.max(player.id, opponentId)}`;
+      treatyMap.set(key, treaty.treatyType);
+    }
+  }
   const playersById = new Map(players.map((p) => [p.id, p]));
   const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
@@ -40,7 +50,8 @@ export async function resolveAndPersistBattles(
     sharedConfig.componentConfigs,
     sharedConfig.hullConfigs,
     sharedConfig.allDesignsById,
-    new Map([...playerTechData].map(([k, v]) => [k, v.techIds]))
+    new Map([...playerTechData].map(([k, v]) => [k, v.techIds])),
+    treatyMap
   );
   allBattles.push(...spaceBattles);
 
@@ -52,7 +63,8 @@ export async function resolveAndPersistBattles(
     sharedConfig.starsById,
     sharedConfig.allDesignsById,
     sharedConfig.componentConfigs,
-    new Map([...playerTechData].map(([k, v]) => [k, v.techBonuses]))
+    new Map([...playerTechData].map(([k, v]) => [k, v.techBonuses])),
+    treatyMap
   );
   allBattles.push(...groundBattles);
 

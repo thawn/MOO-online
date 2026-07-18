@@ -20,7 +20,10 @@ import {
   getCategoryLevelCost,
   TECH_CATEGORIES,
   stateFromStanding,
+  treatySharesShips,
+  treatySharesAllVisibility,
 } from '@mooo/shared';
+import type { TreatyType } from '@mooo/shared';
 import type {
   GameStateResponse,
   PlanetWithStats,
@@ -31,6 +34,7 @@ import type { DiplomaticState as ApiDiplomaticState } from '@mooo/shared';
 import type { TechCategory, PlayerMaxTechLevels, CategoryLevelTechs } from '@mooo/shared';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import type { BattleReport, BattleResult } from '@mooo/shared';
 
 /**
@@ -103,6 +107,19 @@ export async function buildGameStateResponse(
 
   const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+
+  // Load active treaties for the current player
+  const playerTreaties = await TreatiesRepo.getPlayerTreaties(currentPlayerId);
+  const treatiesByOpponent = new Map<
+    number,
+    { treatyType: TreatyType; lastProposalTurn: number }
+  >();
+  for (const [oppId, treaty] of playerTreaties) {
+    treatiesByOpponent.set(oppId, {
+      treatyType: treaty.treatyType,
+      lastProposalTurn: treaty.lastProposalTurn,
+    });
+  }
 
   // Determine which star IDs are currently visible (owned planet or own ship present)
   const currentlyVisibleStarIds = new Set<number>(ownedPlanets.map((p) => p.star_id));
@@ -179,6 +196,51 @@ export async function buildGameStateResponse(
     currentPlayer.detection_range,
     currentPlayer.ship_detection_range
   );
+
+  // Alliance/MD shared ship visibility
+  if (playerTreaties.size > 0) {
+    for (const [allyId, treaty] of playerTreaties) {
+      if (!treatySharesShips(treaty.treatyType)) continue;
+
+      // Get ally's ships and share them as detected
+      const allyShips = allShips.filter(
+        (s) => s.owner_id === allyId && s.location_type !== 'transit'
+      );
+      for (const allyShip of allyShips) {
+        const alreadyVisible =
+          visibility.detected.some((s) => s.id === allyShip.id) ||
+          visibility.spotted.some((s) => s.id === allyShip.id);
+        if (!alreadyVisible) {
+          visibility.detected.push({
+            ...allyShip,
+            design: allShipDesigns.find((d) => d.id === allyShip.design_id),
+            star_id:
+              allyShip.location_type === 'planet'
+                ? (planetsById.get(allyShip.location_id)?.star_id ?? null)
+                : allyShip.location_type === 'star'
+                  ? allyShip.location_id
+                  : null,
+          });
+
+          // For alliance, also expand explored planets/stars with ally's knowledge
+          if (treatySharesAllVisibility(treaty.treatyType)) {
+            const allyStarIds = await ExploredStarsRepo.getByPlayer(allyId);
+            for (const starId of allyStarIds) {
+              if (!exploredStarIds.has(starId)) {
+                exploredStarIds.add(starId);
+                // Add planets at this star to explored
+                for (const np of allNonOwnedPlanets) {
+                  if (np.star_id === starId && !exploredWithStats[np.id]) {
+                    // Will be added below
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 
   // Build ship build queues keyed by star_id (combined across all owned planets at each star)
   const ownedStarIds = [...new Set(ownedPlanets.map((p) => p.star_id))];
@@ -384,6 +446,8 @@ export async function buildGameStateResponse(
       techsShared: entry?.techsShared ?? [],
       opponentTechIds: opponentTechMap.get(oppId) ?? [],
       activeTribute: activeTributesByOpponent.get(oppId),
+      treaty: treatiesByOpponent.get(oppId)?.treatyType,
+      lastProposalTurn: treatiesByOpponent.get(oppId)?.lastProposalTurn,
     });
   }
 

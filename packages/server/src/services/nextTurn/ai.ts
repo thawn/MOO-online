@@ -220,6 +220,7 @@ async function buildAiGameState(
     warState: aiWarState,
     battleResults: aiBattleResults as any,
     lastTurnPlanetsLost,
+    diplomaticStates: [],
   };
 }
 

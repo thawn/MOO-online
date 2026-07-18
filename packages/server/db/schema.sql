@@ -378,6 +378,20 @@ CREATE TABLE IF NOT EXISTS battle_results (
     PRIMARY KEY (payer_id, recipient_id)
   );
 
+  -- ── Diplomatic treaties (runtime) ──────────────────────────────────────
+  -- Symmetric treaty between two players. player1_id < player2_id always.
+  -- treaty_type: 'war', 'ceasefire', 'peace', 'non_aggression', 'mutual_defense', 'alliance'
+  -- last_proposal_turn: turn number of the last proposal (for cooldown tracking).
+  -- created_turn: turn number when the treaty was created.
+  CREATE TABLE IF NOT EXISTS player_treaties (
+    player1_id  INT NOT NULL,
+    player2_id  INT NOT NULL,
+    treaty_type TEXT NOT NULL,
+    last_proposal_turn INT NOT NULL DEFAULT 0,
+    created_turn INT NOT NULL,
+    PRIMARY KEY (player1_id, player2_id)
+  );
+
   -- ── Add Human species ──────────────────────────────
   INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env) VALUES
     ('Human', 'Good diplomats.', 'Earth', 'terran');

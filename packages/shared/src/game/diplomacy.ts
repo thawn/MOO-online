@@ -5,9 +5,12 @@
  *   standing >= 0    → 'peace'
  *   standing < 0, >= -30  → 'alert'
  *   standing < -30  → 'war'
+ *
+ * Treaty types and mechanics.
  */
 
 import type { BattleResult, GroundBattleResult } from '../types/ship.js';
+import type { TreatyType } from '../types/api.js';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
 import { getCategoryLevelCost, getMaxLevelForCategory } from './research.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
@@ -222,4 +225,154 @@ function computeGroundPpLost(battle: GroundBattleResult, playerId: number): numb
   return battle.rounds.reduce((sum, r) => {
     return sum + (isAttacker ? r.defenderDamageDealt : r.attackerDamageDealt);
   }, 0);
+}
+
+// ── Treaty types ───────────────────────────────────────────────────────────
+
+/** All valid treaty type values in hierarchical order. */
+export const TREATY_TYPES: readonly TreatyType[] = [
+  'war',
+  'ceasefire',
+  'peace',
+  'non_aggression',
+  'mutual_defense',
+  'alliance',
+] as const;
+
+/**
+ * Acceptance threshold for each treaty type. At this standing the sigmoid
+ * returns 50% acceptance probability.
+ */
+const TREATY_THRESHOLDS: Record<TreatyType, number> = {
+  war: -50,
+  ceasefire: -30,
+  peace: -20,
+  non_aggression: 20,
+  mutual_defense: 30,
+  alliance: 50,
+};
+
+/** Standing penalty applied when breaking a treaty. */
+const TREATY_BREAKING_PENALTY: Record<TreatyType, number> = {
+  war: 0,
+  ceasefire: -10,
+  peace: -15,
+  non_aggression: -15,
+  mutual_defense: -20,
+  alliance: -25,
+};
+
+/** Positive standing bonus when forming a treaty (half the breaking penalty, rounded). */
+const TREATY_FORMATION_BONUS: Record<TreatyType, number> = {
+  war: 0,
+  ceasefire: 5,
+  peace: 7,
+  non_aggression: 7,
+  mutual_defense: 10,
+  alliance: 12,
+};
+
+/** Cooldown turns between treaty proposals for the same player pair. */
+export const TREATY_COOLDOWN_TURNS = 3;
+
+/** Sigmoid steepness. Gives ~10%/~90% at threshold ± 5. */
+const SIGMOID_STEEPNESS = 1.386;
+
+/**
+ * Compute the probability that a treaty offer is accepted based on standing.
+ * Uses a sigmoid curve: 1 / (1 + exp(-k * (standing - threshold))).
+ * At the threshold the probability is 50%.
+ */
+export function treatyAcceptanceProbability(
+  standing: number,
+  treatyType: TreatyType,
+  rng: () => number = Math.random
+): number {
+  const threshold = TREATY_THRESHOLDS[treatyType];
+  const z = SIGMOID_STEEPNESS * (standing - threshold);
+  const prob = 1 / (1 + Math.exp(-z));
+  return Math.max(0.01, Math.min(0.99, prob));
+}
+
+/**
+ * Check if a treaty would be accepted based on standing and a random roll.
+ */
+export function treatyOfferAccepted(standing: number, treatyType: TreatyType): boolean {
+  const prob = treatyAcceptanceProbability(standing, treatyType);
+  return Math.random() < prob;
+}
+
+/**
+ * Get the standing penalty for breaking a treaty.
+ * War cannot be broken (returns 0, caller should handle this).
+ */
+export function getTreatyBreakingPenalty(treatyType: TreatyType): number {
+  return TREATY_BREAKING_PENALTY[treatyType];
+}
+
+/** Get the standing bonus for forming a treaty. */
+export function getTreatyFormationBonus(treatyType: TreatyType): number {
+  return TREATY_FORMATION_BONUS[treatyType];
+}
+
+/** Get the acceptance threshold for a treaty type. */
+export function getTreatyThreshold(treatyType: TreatyType): number {
+  return TREATY_THRESHOLDS[treatyType];
+}
+
+/**
+ * Check if a treaty can be offered given the current treaty state.
+ * - War: always offerable (manual declaration)
+ * - Ceasefire: only when currently at war
+ * - Peace: only when currently at war or ceasefire
+ * - Non-aggression, Mutual Defense, Alliance: freely offerable
+ */
+export function canOfferTreaty(
+  currentTreaty: TreatyType | undefined,
+  requestedTreaty: TreatyType
+): boolean {
+  if (requestedTreaty === 'war') return true;
+  if (requestedTreaty === 'ceasefire') return currentTreaty === 'war';
+  if (requestedTreaty === 'peace') return currentTreaty === 'war' || currentTreaty === 'ceasefire';
+  return true; // non_aggression, mutual_defense, alliance are freely offerable
+}
+
+/**
+ * Check if a treaty can be broken.
+ * War cannot be broken — only replaced by ceasefire or peace.
+ */
+export function canBreakTreaty(treatyType: TreatyType): boolean {
+  return treatyType !== 'war';
+}
+
+/**
+ * Determine if space combat should occur between two players given their treaty.
+ * - No treaty: combat allowed (default state)
+ * - War: combat allowed
+ * - Ceasefire / Peace: combat allowed (not formal war, but ships still engage)
+ * - Non-aggression+: combat NOT allowed (ships coexist peacefully)
+ */
+export function treatyAllowsCombat(treatyType: TreatyType | undefined): boolean {
+  if (treatyType === undefined) return true;
+  if (treatyType === 'war') return true;
+  if (treatyType === 'ceasefire') return true;
+  if (treatyType === 'peace') return true;
+  // non_aggression, mutual_defense, alliance — no auto-combat
+  return false;
+}
+
+/**
+ * Check if the treaty type provides shared ship visibility.
+ * Mutual defense and alliance share ship positions.
+ */
+export function treatySharesShips(treatyType: TreatyType | undefined): boolean {
+  return treatyType === 'mutual_defense' || treatyType === 'alliance';
+}
+
+/**
+ * Check if the treaty type provides full shared visibility (stars + planets + ships).
+ * Only alliance provides this.
+ */
+export function treatySharesAllVisibility(treatyType: TreatyType | undefined): boolean {
+  return treatyType === 'alliance';
 }

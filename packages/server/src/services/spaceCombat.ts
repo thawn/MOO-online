@@ -11,7 +11,14 @@ import { resolveLocationCombatDetailed, resolveLocationCombatWithDefense } from 
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
-import type { BattleResult, GroundBattleResult } from '@mooo/shared';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
+import {
+  treatyAllowsCombat,
+  treatySharesShips,
+  treatySharesAllVisibility,
+  treatyAcceptanceProbability,
+} from '@mooo/shared';
+import type { BattleResult, GroundBattleResult, TreatyType } from '@mooo/shared';
 
 /** Mapping from player ID to their researched tech IDs. */
 export type PlayerTechIds = Map<number, number[]>;
@@ -20,6 +27,24 @@ export type PlayerTechIds = Map<number, number[]>;
  * Resolve space combat at all star/planet locations.
  * Returns the battles that occurred.
  */
+/** Map of (minId,maxId) → treatyType for active treaties. */
+export type TreatyMap = Map<string, TreatyType>;
+
+function treatyKey(id1: number, id2: number): string {
+  return id1 < id2 ? `${id1}:${id2}` : `${id2}:${id1}`;
+}
+
+/** Get the treaty type between two players, or undefined. */
+function getPairTreaty(treatyMap: TreatyMap, id1: number, id2: number): TreatyType | undefined {
+  return treatyMap.get(treatyKey(id1, id2));
+}
+
+/** Check if combat is allowed between two players given treaties. */
+function canCombat(treatyMap: TreatyMap, id1: number, id2: number): boolean {
+  const treaty = getPairTreaty(treatyMap, id1, id2);
+  return treatyAllowsCombat(treaty);
+}
+
 export async function resolveSpaceCombat(
   ships: Ship[],
   allPlanets: Planet[],
@@ -29,7 +54,8 @@ export async function resolveSpaceCombat(
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
   allDesignsById: Map<number, ShipDesign>,
-  playerTechIds: PlayerTechIds = new Map()
+  playerTechIds: PlayerTechIds = new Map(),
+  treatyMap: TreatyMap = new Map()
 ): Promise<(BattleResult | GroundBattleResult)[]> {
   const planetByStar = new Map<number, Planet[]>();
   for (const p of allPlanets) {
@@ -78,69 +104,119 @@ export async function resolveSpaceCombat(
     const ownerIds = new Set([...shipOwnerIds, ...planetDefenses.map((pd) => pd.ownerId)]);
     if (ownerIds.size <= 1) continue;
 
-    const defendOnlyOwners = new Set(
-      (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
-    );
-    const enrichedForCombat = locationShips.map((s) => ({
-      ...s,
-      design: allDesignsById.get(s.design_id),
-      is_stand_down: defendOnlyOwners.has(s.owner_id),
-    })) as (Ship & { design: ShipDesign | undefined })[];
-
-    let survivorList: typeof enrichedForCombat;
-    let battles: BattleResult[];
-    let defenseRemaining: Record<number, number> | undefined;
-
-    if (isStar && planetDefenses.length > 0) {
-      const result = resolveLocationCombatWithDefense(
-        enrichedForCombat,
-        componentConfigs,
-        hullConfigs,
-        starName,
-        starId,
-        planetDefenses,
-        surrenderChances,
-        xenoFriendliness,
-        undefined,
-        playerTechIds,
-        defendOnlyOwners
-      );
-      survivorList = result.survivors as typeof enrichedForCombat;
-      battles = result.battles;
-      defenseRemaining = result.defenseRemaining;
-    } else {
-      const result = resolveLocationCombatDetailed(
-        enrichedForCombat,
-        componentConfigs,
-        starName,
-        starId,
-        surrenderChances,
-        xenoFriendliness
-      );
-      survivorList = result.survivors as typeof enrichedForCombat;
-      battles = result.battles;
+    // Group owners into combat groups based on treaties.
+    // Owners with NAG+ treaties between them are in different groups.
+    // Uses simple union-find: owners start in separate groups;
+    // merge if they CAN fight (no NAG+ treaty between them).
+    const ownerArray = [...ownerIds];
+    const parent = new Map<number, number>();
+    for (const o of ownerArray) parent.set(o, o);
+    function find(x: number): number {
+      while (parent.get(x) !== x) x = parent.get(x)!;
+      return x;
     }
-    allBattles.push(...battles);
-
-    if (defenseRemaining) {
-      for (const [pid, defVal] of Object.entries(defenseRemaining)) {
-        const planet = planetsById.get(Number(pid));
-        if (planet && Math.abs((planet.defense ?? 0) - defVal) > 0.001) {
-          await PlanetsRepo.updateColumn(Number(pid), 'defense', defVal);
-          planet.defense = defVal;
+    function union(a: number, b: number) {
+      const ra = find(a),
+        rb = find(b);
+      if (ra !== rb) parent.set(ra, rb);
+    }
+    // Merge owners that can fight each other into the same combat group
+    for (let i = 0; i < ownerArray.length; i++) {
+      for (let j = i + 1; j < ownerArray.length; j++) {
+        if (canCombat(treatyMap, ownerArray[i], ownerArray[j])) {
+          union(ownerArray[i], ownerArray[j]);
         }
       }
     }
-
-    const survivorIds = new Set(survivorList.map((s) => s.id));
-
-    for (const survivor of survivorList) {
-      await ShipsRepo.update(survivor);
+    // Group owners by combat group root
+    const combatGroups = new Map<number, number[]>();
+    for (const o of ownerArray) {
+      const root = find(o);
+      const group = combatGroups.get(root) ?? [];
+      group.push(o);
+      combatGroups.set(root, group);
     }
 
-    for (const ship of locationShips) {
-      if (!survivorIds.has(ship.id)) {
-        await ShipsRepo.deleteById(ship.id);
+    const defendOnlyOwners = new Set(
+      (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
+    );
+
+    for (const groupOwnerIds of combatGroups.values()) {
+      if (groupOwnerIds.length <= 1) continue;
+
+      const groupOwnerSet = new Set(groupOwnerIds);
+      // Filter ships to only those owned by this combat group
+      const groupShips = locationShips.filter((s) => groupOwnerSet.has(s.owner_id));
+      if (groupShips.length === 0) continue;
+
+      const enrichedForCombat = groupShips.map((s) => ({
+        ...s,
+        design: allDesignsById.get(s.design_id),
+        is_stand_down: defendOnlyOwners.has(s.owner_id),
+      })) as (Ship & { design: ShipDesign | undefined })[];
+
+      // Planet defenses: only include those whose owner is in this combat group
+      const groupPlanetDefenses = planetDefenses.filter((pd) => groupOwnerSet.has(pd.ownerId));
+
+      let survivorList: typeof enrichedForCombat;
+      let battles: BattleResult[];
+      let defenseRemaining: Record<number, number> | undefined;
+
+      if (isStar && groupPlanetDefenses.length > 0) {
+        const result = resolveLocationCombatWithDefense(
+          enrichedForCombat,
+          componentConfigs,
+          hullConfigs,
+          starName,
+          starId,
+          groupPlanetDefenses,
+          surrenderChances,
+          xenoFriendliness,
+          undefined,
+          playerTechIds,
+          defendOnlyOwners
+        );
+        survivorList = result.survivors as typeof enrichedForCombat;
+        battles = result.battles;
+        defenseRemaining = result.defenseRemaining;
+      } else {
+        const result = resolveLocationCombatDetailed(
+          enrichedForCombat,
+          componentConfigs,
+          starName,
+          starId,
+          surrenderChances,
+          xenoFriendliness
+        );
+        survivorList = result.survivors as typeof enrichedForCombat;
+        battles = result.battles;
+      }
+      allBattles.push(...battles);
+
+      // Update ship DB for survivors in this group
+      const survivorById = new Map<number, Ship>();
+      for (const s of survivorList) {
+        survivorById.set(s.id, s);
+      }
+      for (const s of groupShips) {
+        const surv = survivorById.get(s.id);
+        if (surv) {
+          if (surv.hp !== s.hp || surv.owner_id !== s.owner_id) {
+            await ShipsRepo.update(surv);
+          }
+        } else {
+          await ShipsRepo.deleteById(s.id);
+        }
+      }
+
+      if (defenseRemaining) {
+        for (const [pid, defVal] of Object.entries(defenseRemaining)) {
+          const planet = planetsById.get(Number(pid));
+          if (planet && Math.abs((planet.defense ?? 0) - defVal) > 0.001) {
+            await PlanetsRepo.updateColumn(Number(pid), 'defense', defVal);
+            planet.defense = defVal;
+          }
+        }
       }
     }
   }

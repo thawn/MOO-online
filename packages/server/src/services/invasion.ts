@@ -16,7 +16,8 @@ import {
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
-import type { BattleResult, GroundBattleResult } from '@mooo/shared';
+import { treatyAllowsCombat } from '@mooo/shared';
+import type { BattleResult, GroundBattleResult, TreatyType } from '@mooo/shared';
 
 /**
  * Resolve ground combat (invasion) for all planet-orbiting ships with troop pods.
@@ -30,7 +31,8 @@ export async function resolveInvasion(
   starsById: Map<number, StarType>,
   allDesignsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
-  techBonuses: Map<number, Record<string, number>>
+  techBonuses: Map<number, Record<string, number>>,
+  treatyMap: Map<string, TreatyType> = new Map()
 ): Promise<GroundBattleResult[]> {
   const invasionShips = await ShipsRepo.getAll();
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -66,6 +68,16 @@ export async function resolveInvasion(
       const attackerPlayer = playersById.get(attackerOwnerId);
       const defenderPlayer = playersById.get(planet.owner_id);
       if (!attackerPlayer || !defenderPlayer) continue;
+
+      // Check treaty: skip invasion if treaty prevents combat
+      const treatyKey =
+        attackerOwnerId < planet.owner_id!
+          ? `${attackerOwnerId}:${planet.owner_id}`
+          : `${planet.owner_id}:${attackerOwnerId}`;
+      const currentTreaty = treatyMap.get(treatyKey);
+      if (!treatyAllowsCombat(currentTreaty)) {
+        continue; // NAG+ treaty prevents invasion
+      }
 
       const enrichedAllShips = invasionShips.map((s) => ({
         ...s,

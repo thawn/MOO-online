@@ -188,6 +188,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     warState: 'peace',
     battleResults: [],
     lastTurnPlanetsLost: 0,
+    diplomaticStates: [],
     ...overrides,
   };
 }

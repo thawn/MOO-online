@@ -47,6 +47,8 @@ import { shareTechRoute } from './routes/shareTech.js';
 import { tradeTechRoute } from './routes/tradeTech.js';
 import { offerTributeRoute } from './routes/offerTribute.js';
 import { breakTributeRoute } from './routes/breakTribute.js';
+import { offerTreatyRoute } from './routes/offerTreaty.js';
+import { breakTreatyRoute } from './routes/breakTreaty.js';
 
 import { pool } from './db/connection.js';
 import { ensureSchema } from './db/resetDatabase.js';
@@ -121,6 +123,8 @@ await app.register(shareTechRoute);
 await app.register(tradeTechRoute);
 await app.register(offerTributeRoute);
 await app.register(breakTributeRoute);
+await app.register(offerTreatyRoute);
+await app.register(breakTreatyRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));

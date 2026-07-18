@@ -56,6 +56,13 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "player_id",
       "tech_id"
     ],
+    "player_treaties": [
+      "created_turn",
+      "last_proposal_turn",
+      "player1_id",
+      "player2_id",
+      "treaty_type"
+    ],
     "players": [
       "additional_pop_cost",
       "aggression_factor",
@@ -263,6 +270,13 @@ export interface PlayerResearchAllocationRow {
 export interface PlayerTechsRow {
   'player_id': number;
   'tech_id': number;
+}
+export interface PlayerTreatiesRow {
+  'created_turn': number;
+  'last_proposal_turn': number;
+  'player1_id': number;
+  'player2_id': number;
+  'treaty_type': string;
 }
 
 export interface PlayersRow {

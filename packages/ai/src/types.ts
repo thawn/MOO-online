@@ -1,4 +1,4 @@
-import type { Star, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
+import type { Star, PlanetWithStats, Player, PlayerPublic, TreatyType } from '@mooo/shared';
 import type {
   Ship,
   ShipSpotted,
@@ -39,6 +39,14 @@ export interface AiGameState {
   warState: WarState;
   battleResults: BattleResult[];
   lastTurnPlanetsLost: number;
+  diplomaticStates: AiDiplomaticState[];
+}
+
+export interface AiDiplomaticState {
+  opponentId: number;
+  standing: number;
+  treaty?: TreatyType;
+  lastProposalTurn?: number;
 }
 
 // ---- Action types ----
@@ -51,7 +59,9 @@ export type AiAction =
   | BuildShipAction
   | MoveShipAction
   | ColonizeAction
-  | LandColonistsAction;
+  | LandColonistsAction
+  | OfferTreatyAction
+  | BreakTreatyAction;
 
 export interface SetPlanetSlidersAction {
   type: 'setPlanetSliders';
@@ -108,4 +118,15 @@ export interface LandColonistsAction {
   type: 'landColonists';
   planetId: number;
   shipIds: number[];
+}
+
+export interface OfferTreatyAction {
+  type: 'offerTreaty';
+  opponentId: number;
+  treatyType: TreatyType;
+}
+
+export interface BreakTreatyAction {
+  type: 'breakTreaty';
+  opponentId: number;
 }

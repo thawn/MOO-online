@@ -2,6 +2,7 @@ import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo
 import { ShipDesignsRepo } from '../../db/repositories/ShipDesignsRepo.js';
 import { TributesRepo } from '../../db/repositories/TributesRepo.js';
 import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
+import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import {
   combatStandingPenalty,
   computePlayerPpLost,
@@ -9,6 +10,10 @@ import {
   passiveDecay,
   computeVisibleShips,
   computeTributeBreakPenalty,
+  treatyAcceptanceProbability,
+  getTreatyThreshold,
+  treatySharesShips,
+  treatySharesAllVisibility,
 } from '@mooo/shared';
 import type {
   Player,
@@ -17,6 +22,7 @@ import type {
   BattleResult,
   GroundBattleResult,
   Star as StarType,
+  TreatyType,
 } from '@mooo/shared';
 import type { SharedConfig } from './types.js';
 
@@ -24,6 +30,8 @@ import type { SharedConfig } from './types.js';
  * Update diplomatic states after the turn's combat:
  * - Passive decay for all player pairs
  * - Combat penalties for combat pairs (per-side, based on own losses)
+ * - Reduced penalties during active war treaty
+ * - Auto-war probability check after combat (no treaty → war probability)
  * - Joint attack bonuses for third parties at war with defender
  * - Detection-based diplomatic contact for non-combat pairs
  */
@@ -110,6 +118,10 @@ export async function processDiplomacy(
     }
   }
 
+  // Get turn number for treaty creation
+  const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+  const turnNumber = (currentPlayerObj?.turn ?? 1) + 1;
+
   // Combat penalties — per-side, based on own losses
   for (const battle of allBattles) {
     const atkId = battle.attackerOwnerId;
@@ -122,11 +134,33 @@ export async function processDiplomacy(
     const atkPenalty = combatStandingPenalty(atkPpLost);
     const defPenalty = combatStandingPenalty(defPpLost) + battlePlanetLossExtra(battle, defId);
 
+    // Check if there's a war treaty — if so, halve the standing penalty
+    const treaty = await TreatiesRepo.getPlayerTreaty(atkId, defId);
+    const warPenaltyMultiplier = treaty?.treatyType === 'war' ? 0.5 : 1;
+
     if (atkPenalty > 0) {
-      await DiplomaticStatesRepo.modifyStanding(atkId, defId, -atkPenalty);
+      await DiplomaticStatesRepo.modifyStanding(
+        atkId,
+        defId,
+        -Math.round(atkPenalty * warPenaltyMultiplier)
+      );
     }
     if (defPenalty > 0) {
-      await DiplomaticStatesRepo.modifyStanding(defId, atkId, -defPenalty);
+      await DiplomaticStatesRepo.modifyStanding(
+        defId,
+        atkId,
+        -Math.round(defPenalty * warPenaltyMultiplier)
+      );
+    }
+
+    // Auto-war probability check: if no treaty exists, check if combat creates a war treaty
+    if (!treaty) {
+      const atkStanding = await DiplomaticStatesRepo.getStanding(atkId, defId);
+      const warThreshold = getTreatyThreshold('war');
+      const warProb = treatyAcceptanceProbability(atkStanding, 'war');
+      if (Math.random() < warProb) {
+        await TreatiesRepo.createOrReplace(atkId, defId, 'war', turnNumber, turnNumber);
+      }
     }
 
     // Joint attack bonus
@@ -140,8 +174,6 @@ export async function processDiplomacy(
   }
 
   // Increment stale_turns for all players, reset combat pairs
-  const currentPlayerObj = players.find((p) => p.id === currentPlayer);
-  const turnNumber = (currentPlayerObj?.turn ?? 1) + 1;
   for (const player of players) {
     await DiplomaticStatesRepo.incrementStale(player.id);
 
