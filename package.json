@@ -37,7 +37,7 @@
       "prettier --write"
     ],
     "packages/**/*.{ts,js,svelte}": [
-      "oxlint"
+      "oxlint --deny-warnings"
     ]
   },
   "author": "Till Korten",
