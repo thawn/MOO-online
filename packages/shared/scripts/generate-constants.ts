@@ -175,6 +175,12 @@ interface ParsedSchema {
   techCategories: string[];
   shipHullSizes: Array<{ name: string; order: number }>;
   terraformLevels: Array<{ level: number; worstEnv: string }>;
+  treatyConfig: Array<{
+    treaty_type: string;
+    acceptance_threshold: number;
+    breaking_penalty: number;
+    formation_bonus: number;
+  }>;
 }
 
 export function parseSchemaForConstants(sql: string): ParsedSchema {
@@ -184,6 +190,7 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     techCategories: [],
     shipHullSizes: [],
     terraformLevels: [],
+    treatyConfig: [],
   };
 
   let pos = 0;
@@ -320,6 +327,19 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     }
   }
 
+  // ── treaty_config ──
+  const treatyRows = tableNameRowMap.get('treaty_config');
+  if (treatyRows) {
+    for (const row of treatyRows) {
+      result.treatyConfig.push({
+        treaty_type: unquote(row[0]),
+        acceptance_threshold: parseInt(unquote(row[1]), 10),
+        breaking_penalty: parseInt(unquote(row[2]), 10),
+        formation_bonus: parseInt(unquote(row[3]), 10),
+      });
+    }
+  }
+
   return result;
 }
 
@@ -432,6 +452,60 @@ export function generateConstants(schema: ParsedSchema): string {
 
   // ── TERRAFORM_POP_THRESHOLD — emitted from game_config above ──
 
+  // ── TREATY_THRESHOLDS ──
+  if (schema.treatyConfig.length) {
+    const thresholdObj: Record<string, number> = {};
+    for (const tc of schema.treatyConfig) {
+      thresholdObj[tc.treaty_type] = tc.acceptance_threshold;
+    }
+    lines.push(
+      '/** Treaty acceptance threshold per treaty type, derived from treaty_config */',
+      'export const TREATY_THRESHOLDS: Record<string, number> = ' +
+        JSON.stringify(thresholdObj, null, 2)
+          .split('\n')
+          .map((l) => '  ' + l)
+          .join('\n') +
+        ';',
+      ''
+    );
+  }
+
+  // ── TREATY_BREAKING_PENALTY ──
+  if (schema.treatyConfig.length) {
+    const breakingObj: Record<string, number> = {};
+    for (const tc of schema.treatyConfig) {
+      breakingObj[tc.treaty_type] = tc.breaking_penalty;
+    }
+    lines.push(
+      '/** Treaty breaking penalty per treaty type, derived from treaty_config */',
+      'export const TREATY_BREAKING_PENALTY: Record<string, number> = ' +
+        JSON.stringify(breakingObj, null, 2)
+          .split('\n')
+          .map((l) => '  ' + l)
+          .join('\n') +
+        ';',
+      ''
+    );
+  }
+
+  // ── TREATY_FORMATION_BONUS ──
+  if (schema.treatyConfig.length) {
+    const formationObj: Record<string, number> = {};
+    for (const tc of schema.treatyConfig) {
+      formationObj[tc.treaty_type] = tc.formation_bonus;
+    }
+    lines.push(
+      '/** Treaty formation bonus per treaty type, derived from treaty_config */',
+      'export const TREATY_FORMATION_BONUS: Record<string, number> = ' +
+        JSON.stringify(formationObj, null, 2)
+          .split('\n')
+          .map((l) => '  ' + l)
+          .join('\n') +
+        ';',
+      ''
+    );
+  }
+
   return lines.join('\n');
 }
 
@@ -449,4 +523,5 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   console.log(`  tech_categories: ${parsed.techCategories.length}`);
   console.log(`  hull_sizes: ${parsed.shipHullSizes.length}`);
   console.log(`  terraform_levels: ${parsed.terraformLevels.length}`);
+  console.log(`  treaty_config: ${parsed.treatyConfig.length}`);
 }

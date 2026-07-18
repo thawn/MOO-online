@@ -6,7 +6,13 @@
     Tech,
     PlayerMaxTechLevels,
   } from '@mooo/shared';
-  import { computeTradeStandingDelta, computeMeanNextLevelCost } from '@mooo/shared';
+  import {
+    computeTradeStandingDelta,
+    computeMeanNextLevelCost,
+    getTreatyBreakingPenalty,
+    TREATY_COOLDOWN_TURNS,
+    TREATY_BREAKING_PENALTY,
+  } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
 
@@ -251,7 +257,7 @@
   const currentTurn = $derived(player?.turn ?? 0);
   const cooldownRemaining = $derived(
     diplomaticState.lastProposalTurn
-      ? Math.max(0, 3 - (currentTurn - diplomaticState.lastProposalTurn))
+      ? Math.max(0, TREATY_COOLDOWN_TURNS - (currentTurn - diplomaticState.lastProposalTurn))
       : 0
   );
   const canOfferTreaty = $derived(
@@ -277,13 +283,9 @@
     })
   );
 
-  const breakingPenalties: Record<string, number> = {
-    ceasefire: 10,
-    peace: 15,
-    non_aggression: 15,
-    mutual_defense: 20,
-    alliance: 25,
-  };
+  const breakingPenalty = $derived(
+    diplomaticState.treaty ? Math.abs(TREATY_BREAKING_PENALTY[diplomaticState.treaty] ?? 0) : 0
+  );
 
   async function handleOfferTreaty() {
     if (!player || !selectedTreaty || offeringTreaty) return;
@@ -526,9 +528,7 @@
                 onclick={handleBreakTreatyAction}
                 disabled={breakingTreaty}
               >
-                {breakingTreaty
-                  ? 'Breaking...'
-                  : `Break Treaty (-${breakingPenalties[diplomaticState.treaty!]} standing)`}
+                {breakingTreaty ? 'Breaking...' : `Break Treaty (-${breakingPenalty} standing)`}
               </button>
             {/if}
           </div>

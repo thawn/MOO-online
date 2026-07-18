@@ -13,6 +13,13 @@ import type { BattleResult, GroundBattleResult } from '../types/ship.js';
 import type { TreatyType } from '../types/api.js';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
 import { getCategoryLevelCost, getMaxLevelForCategory } from './research.js';
+import {
+  TREATY_THRESHOLDS,
+  TREATY_BREAKING_PENALTY,
+  TREATY_FORMATION_BONUS,
+  TREATY_COOLDOWN_TURNS,
+  TREATY_SIGMOID_STEEPNESS,
+} from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
 /** Clamp a standing value to [-100, 100]. */
@@ -239,44 +246,14 @@ export const TREATY_TYPES: readonly TreatyType[] = [
   'alliance',
 ] as const;
 
-/**
- * Acceptance threshold for each treaty type. At this standing the sigmoid
- * returns 50% acceptance probability.
- */
-const TREATY_THRESHOLDS: Record<TreatyType, number> = {
-  war: -50,
-  ceasefire: -30,
-  peace: -20,
-  non_aggression: 20,
-  mutual_defense: 30,
-  alliance: 50,
-};
-
-/** Standing penalty applied when breaking a treaty. */
-const TREATY_BREAKING_PENALTY: Record<TreatyType, number> = {
-  war: 0,
-  ceasefire: -10,
-  peace: -15,
-  non_aggression: -15,
-  mutual_defense: -20,
-  alliance: -25,
-};
-
-/** Positive standing bonus when forming a treaty (half the breaking penalty, rounded). */
-const TREATY_FORMATION_BONUS: Record<TreatyType, number> = {
-  war: 0,
-  ceasefire: 5,
-  peace: 7,
-  non_aggression: 7,
-  mutual_defense: 10,
-  alliance: 12,
-};
-
 /** Cooldown turns between treaty proposals for the same player pair. */
-export const TREATY_COOLDOWN_TURNS = 3;
+export { TREATY_COOLDOWN_TURNS } from '../config/generatedConstants.js';
 
-/** Sigmoid steepness. Gives ~10%/~90% at threshold ± 5. */
-const SIGMOID_STEEPNESS = 1.386;
+/** Treaty acceptance threshold per treaty type. */
+export { TREATY_THRESHOLDS } from '../config/generatedConstants.js';
+
+/** Treaty breaking penalty per treaty type. */
+export { TREATY_BREAKING_PENALTY } from '../config/generatedConstants.js';
 
 /**
  * Compute the probability that a treaty offer is accepted based on standing.
@@ -289,7 +266,7 @@ export function treatyAcceptanceProbability(
   rng: () => number = Math.random
 ): number {
   const threshold = TREATY_THRESHOLDS[treatyType];
-  const z = SIGMOID_STEEPNESS * (standing - threshold);
+  const z = TREATY_SIGMOID_STEEPNESS * (standing - threshold);
   const prob = 1 / (1 + Math.exp(-z));
   return Math.max(0.01, Math.min(0.99, prob));
 }

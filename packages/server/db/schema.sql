@@ -142,7 +142,25 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('terraform_base_cost', 200),
   ('terraform_step_cost', 200),
   ('terraform_pop_threshold', 0.8),
-  ('terraform_base_pop', 8);
+  ('terraform_base_pop', 8),
+  ('treaty_cooldown_turns', 3),
+  ('treaty_sigmoid_steepness', 1.386);
+
+-- ── Treaty configuration ───────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS treaty_config (
+  treaty_type VARCHAR(32) NOT NULL PRIMARY KEY,
+  acceptance_threshold INTEGER NOT NULL,
+  breaking_penalty INTEGER NOT NULL DEFAULT 0,
+  formation_bonus INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_penalty, formation_bonus) VALUES
+  ('war', -50, 0, 0),
+  ('ceasefire', -30, -10, 5),
+  ('peace', -20, -15, 7),
+  ('non_aggression', 20, -15, 7),
+  ('mutual_defense', 30, -20, 10),
+  ('alliance', 50, -25, 12);
 
 -- ── Schema versioning ──────────────────────────────────────────────────────────
 -- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect
