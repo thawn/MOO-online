@@ -15,6 +15,7 @@
     opponent,
     diplomaticState,
     researchedTechs,
+    researchedTechIds,
     gameOver,
     onClose,
   }: {
@@ -22,6 +23,7 @@
     opponent: PlayerPublic;
     diplomaticState: DiplomaticState;
     researchedTechs: Tech[];
+    researchedTechIds: number[];
     gameOver?: boolean;
     onClose: () => void;
   } = $props();
@@ -40,6 +42,7 @@
   const unsharedTechs = $derived(
     researchedTechs.filter(
       (t) =>
+        researchedTechIds.includes(t.id) &&
         !diplomaticState.techsShared.includes(t.id) &&
         !diplomaticState.opponentTechIds.includes(t.id)
     )

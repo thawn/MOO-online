@@ -1268,6 +1268,7 @@
       opponent={diplomacyModalOpponent}
       diplomaticState={diplomacyModalState}
       researchedTechs={$researchState?.visibleTechs ?? []}
+      researchedTechIds={$researchState?.researchedTechIds ?? []}
       gameOver={$gameOver}
       onClose={() => (diplomacyModalOpponent = null)}
     />
