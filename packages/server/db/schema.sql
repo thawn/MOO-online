@@ -158,7 +158,7 @@ INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_pe
   ('war', -50, 0, 0),
   ('ceasefire', -30, -10, 5),
   ('peace', -20, -15, 7),
-  ('non_aggression', 20, -15, 7),
+  ('non_aggression', 10, -15, 7),
   ('mutual_defense', 30, -20, 10),
   ('alliance', 50, -25, 12);
 
