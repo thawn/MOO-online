@@ -219,12 +219,19 @@ export async function resolveOrphanCleanup(
   const orphanBattles: BattleResult[] = [];
 
   for (const [starId, orbitShips] of orbitShipsByStar) {
+    const star = stars.find((st) => st.id === starId);
+    const defendOnlyOwners = new Set(
+      (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
+    );
+
     const ownerHasArmedAtStar = new Set<number>();
     const armedAtStarOpponents: (Ship & { design?: ShipDesign })[] = [];
     for (const s of postCombatShips) {
       if (s.location_type !== 'star' || s.location_id !== starId) continue;
       const d = allDesignsById.get(s.design_id);
       if (d && computeShipAttack(d.components, componentConfigs) > 0) {
+        // Defend-only ships do not count as armed presence for orphan cleanup
+        if (defendOnlyOwners.has(s.owner_id)) continue;
         ownerHasArmedAtStar.add(s.owner_id);
         armedAtStarOpponents.push({ ...s, design: d });
       }
@@ -232,7 +239,10 @@ export async function resolveOrphanCleanup(
 
     for (const planet of allPlanetsById.values()) {
       if (planet.star_id === starId && planet.owner_id !== null && (planet.defense ?? 0) > 0) {
-        ownerHasArmedAtStar.add(planet.owner_id);
+        // Defend-only owners also do not count via planet defense
+        if (!defendOnlyOwners.has(planet.owner_id)) {
+          ownerHasArmedAtStar.add(planet.owner_id);
+        }
       }
     }
 
@@ -242,14 +252,13 @@ export async function resolveOrphanCleanup(
         orphans.push(ship);
       }
     }
-    if (orphans.length === 0) continue;
+    if (orphans.length === 0 || armedAtStarOpponents.length === 0) continue;
 
     const enrichedOrphans = orphans.map((s) => ({
       ...s,
       design: allDesignsById.get(s.design_id),
     }));
 
-    const star = stars.find((st) => st.id === starId);
     const starName = star?.name ?? `Star ${starId}`;
 
     const { battles, survivors } = resolveOrphanSurvivors(

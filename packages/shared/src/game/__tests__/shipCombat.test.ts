@@ -1371,4 +1371,27 @@ describe('resolveLocationCombat — stand-down mode', () => {
     // p1 has aggressive ship → full combat with all p1 ships
     expect(result.battles[0].rounds).toBeDefined();
   });
+
+  it('stand-down ships vs unarmed opponent triggers no combat and no surrender', () => {
+    const p1StandDown = [makeShip(1, 1, 200, ['weapon_laser'], false, true)]; // armed, stand-down
+    const p2Unarmed = [makeShip(2, 2, 100, ['colony_base'], false, false)]; // colony ship, unarmed
+    const result = resolveLocationCombatDetailed(
+      [...p1StandDown, ...p2Unarmed],
+      TEST_COMPONENT_CONFIGS,
+      'TestStar',
+      1,
+      { 2: 0.2 },
+      { 1: 1.0 }
+    );
+    // No combat rounds — stand-down ships don't initiate combat against unarmed opponents
+    expect(result.battles.every((b) => b.rounds.length === 0)).toBe(true);
+    // No surrender — stand-down ships should not force surrender on unarmed opponents
+    expect(
+      result.battles.every((b) => !b.surrenderedShips || b.surrenderedShips.length === 0)
+    ).toBe(true);
+    // Both ships survive
+    expect(result.survivors).toHaveLength(2);
+    expect(result.survivors.filter((s) => s.owner_id === 1)).toHaveLength(1);
+    expect(result.survivors.filter((s) => s.owner_id === 2)).toHaveLength(1);
+  });
 });
