@@ -34,8 +34,45 @@ export const DiplomaticStatesRepo = {
    */
   async ensureExists(playerId: number, opponentId: number): Promise<void> {
     await pool.execute(
-      "INSERT IGNORE INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (?, ?, 0, '[]')",
+      "INSERT IGNORE INTO player_diplomatic_states (player_id, opponent_id, standing_score, previous_standing_score, techs_shared) VALUES (?, ?, 0, 0, '[]')",
       [playerId, opponentId]
+    );
+  },
+
+  async getStanding(playerId: number, opponentId: number): Promise<number> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT standing_score FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
+      [playerId, opponentId]
+    );
+    if (rows.length === 0) return 0;
+    return Number(rows[0].standing_score);
+  },
+
+  /**
+   * Get both current standing and previous standing for a specific pair.
+   */
+  async getStandingPair(
+    playerId: number,
+    opponentId: number
+  ): Promise<{ standing: number; previousStanding: number }> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT standing_score, previous_standing_score FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
+      [playerId, opponentId]
+    );
+    if (rows.length === 0) return { standing: 0, previousStanding: 0 };
+    return {
+      standing: Number(rows[0].standing_score),
+      previousStanding: Number(rows[0].previous_standing_score),
+    };
+  },
+
+  /**
+   * Snapshot current standing into previous_standing_score for all rows.
+   * Called at the start of each turn so the AI can compute deltas.
+   */
+  async snapshotPreviousStanding(): Promise<void> {
+    await pool.execute(
+      'UPDATE player_diplomatic_states SET previous_standing_score = standing_score'
     );
   },
 
@@ -55,15 +92,6 @@ export const DiplomaticStatesRepo = {
       [clamped, playerId, opponentId]
     );
     return clamped;
-  },
-
-  async getStanding(playerId: number, opponentId: number): Promise<number> {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT standing_score FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
-      [playerId, opponentId]
-    );
-    if (rows.length === 0) return 0;
-    return Number(rows[0].standing_score);
   },
 
   async hasSharedTech(playerId: number, opponentId: number, techId: number): Promise<boolean> {

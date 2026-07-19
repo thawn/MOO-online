@@ -182,12 +182,14 @@ describe('getDiplomacyActions — war cooldown bypass', () => {
   it('bypasses cooldown for war even with existing non-war treaty at low standing', () => {
     // At war with standing -40 on both sides, but current treaty is ceasefire
     // Ideal treaty for standing = -40 (shifted to -45) would be war
+    // previousStanding = -30, standing = -40, delta = -10 < -2 → break check fires
     const state = buildState({
       turn: 10,
       diplomaticStates: [
         {
           opponentId: 2,
           standing: -40,
+          previousStanding: -30,
           treaty: 'ceasefire',
           lastProposalTurn: 10,
         },
@@ -386,12 +388,14 @@ describe('getDiplomacyActions — must not break valid NAG at marginal standing'
   it('DOES break NAG when standing drops to deep war level (-60)', () => {
     // Standing = -60, breakStanding = -55. getIdealTreaty(-55) → war (idx 0).
     // NAG is idx 3, gap = 3, which is >= 2. Breaking is justified.
+    // previousStanding = +20, standing = -60, delta = -80 < -2 → break check fires
     const state = buildState({
       turn: 10,
       diplomaticStates: [
         {
           opponentId: 2,
           standing: -60,
+          previousStanding: 20,
           treaty: 'non_aggression',
           lastProposalTurn: 5,
         },
@@ -426,12 +430,14 @@ describe('getDiplomacyActions — must not break valid NAG at marginal standing'
   it('DOES break mutual_defense when standing drops to war level (-40)', () => {
     // Standing = -40, breakStanding = -35. getIdealTreaty(-35) → war (idx 0).
     // mutual_defense is idx 4, gap = 4, which is >= 2. Breaking is justified.
+    // previousStanding = +30, standing = -40, delta = -70 < -2 → break check fires
     const state = buildState({
       turn: 10,
       diplomaticStates: [
         {
           opponentId: 2,
           standing: -40,
+          previousStanding: 30,
           treaty: 'mutual_defense',
           lastProposalTurn: 5,
         },
@@ -441,6 +447,46 @@ describe('getDiplomacyActions — must not break valid NAG at marginal standing'
     const actions = getDiplomacyActions(state);
     const breakActions = actions.filter((a) => a.type === 'breakTreaty');
     expect(breakActions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does NOT break NAG when standing delta was only -1.5 (below -2 threshold)', () => {
+    // Standing dropped by 1.5. Even though standing is low, the delta gate
+    // prevents the AI from breaking on small erosion (passive decay, minor skirmish).
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -10,
+          previousStanding: -8.5,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('does NOT break when no previousStanding is available', () => {
+    // Without previousStanding, delta defaults to 0, which is not < -2.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -60,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
   });
 
   it('does NOT break high-standing NAG even after many turns of passive decay', () => {

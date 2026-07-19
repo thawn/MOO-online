@@ -45,6 +45,7 @@ export interface AiGameState {
 export interface AiDiplomaticState {
   opponentId: number;
   standing: number;
+  previousStanding?: number;
   treaty?: TreatyType;
   lastProposalTurn?: number;
   lastStandingImprovedTurn?: number;

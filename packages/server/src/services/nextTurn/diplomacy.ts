@@ -20,6 +20,7 @@ import type { SharedConfig } from './types.js';
 
 /**
  * Update diplomatic states after the turn's combat:
+ * - Snapshot current standing into previous_standing_score
  * - Passive decay for all player pairs
  * - Combat penalties for combat pairs (per-side, based on own losses)
  * - Reduced penalties during active war treaty
@@ -34,6 +35,10 @@ export async function processDiplomacy(
   sharedConfig: SharedConfig,
   currentPlayer: number
 ): Promise<void> {
+  // Snapshot current standing into previous_standing_score so next turn's AI
+  // can compute the delta from this turn's diplomacy changes.
+  await DiplomaticStatesRepo.snapshotPreviousStanding();
+
   // Find all player pairs that had combat this turn
   const combatPairsByPlayer = new Map<number, Set<number>>();
   for (const battle of allBattles) {

@@ -14,7 +14,14 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
   if (!diplomaticStates) return actions;
 
   for (const dipState of diplomaticStates) {
-    const { opponentId, standing, treaty, lastProposalTurn, lastStandingImprovedTurn } = dipState;
+    const {
+      opponentId,
+      standing,
+      previousStanding,
+      treaty,
+      lastProposalTurn,
+      lastStandingImprovedTurn,
+    } = dipState;
 
     // -5 for proposing (harder to propose), +5 for breaking (harder to break)
     const proposalStanding = standing - 5;
@@ -49,19 +56,21 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
       }
     }
 
-    // Break decision uses +5 offset and requires downgrade:
-    // - 2+ levels for NAG+ treaties (hard to break)
-    // - any downgrade for ceasefire (wartime agreement, break if relationship worsens)
-    // If standing is so low that no treaty qualifies (breakIdealTreaty is null),
-    // treat it as "worse than war" and break any NAG+ treaty.
-    if (treaty) {
+    // Break decision: only consider breaking when standing was already below
+    // the current treaty's threshold, AND the standing delta this turn
+    // fell by more than -2 points. Small erosion (passive decay, minor skirmish)
+    // is not enough to trigger a break.
+    if (treaty && treaty !== 'war') {
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
-      if (treaty === 'war') continue; // can't break war
-
-      const effectiveBreakIdx = breakIdealTreaty ? TREATY_HIERARCHY.indexOf(breakIdealTreaty) : -1;
-      const minDowngrade = currentIdx <= TREATY_HIERARCHY.indexOf('ceasefire') ? 0 : 2;
-      if (effectiveBreakIdx < currentIdx - minDowngrade) {
-        actions.push({ type: 'breakTreaty', opponentId });
+      const standingDelta = previousStanding != null ? standing - previousStanding : 0;
+      if (standingDelta < -2) {
+        const effectiveBreakIdx = breakIdealTreaty
+          ? TREATY_HIERARCHY.indexOf(breakIdealTreaty)
+          : -1;
+        const minDowngrade = currentIdx <= TREATY_HIERARCHY.indexOf('ceasefire') ? 0 : 2;
+        if (effectiveBreakIdx < currentIdx - minDowngrade) {
+          actions.push({ type: 'breakTreaty', opponentId });
+        }
       }
     }
 

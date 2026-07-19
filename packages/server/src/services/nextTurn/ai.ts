@@ -233,10 +233,14 @@ async function buildDiplomaticStates(playerId: number): Promise<AiGameState['dip
   const diplomaticStates: AiGameState['diplomaticStates'] = [];
   for (const [opponentId, _entry] of diploEntries) {
     const treaty = treaties.get(opponentId);
-    const standing = await DiplomaticStatesRepo.getStanding(opponentId, playerId);
+    const { standing, previousStanding } = await DiplomaticStatesRepo.getStandingPair(
+      opponentId,
+      playerId
+    );
     diplomaticStates.push({
       opponentId,
       standing,
+      previousStanding,
       treaty: treaty?.treatyType,
       lastProposalTurn: treaty?.lastProposalTurn,
       lastStandingImprovedTurn: treaty?.lastStandingImprovedTurn,

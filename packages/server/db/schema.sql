@@ -357,17 +357,19 @@ CREATE TABLE IF NOT EXISTS battle_results (
 );
 
   -- ── Diplomatic standing & tech sharing (runtime) ─────────────────────────────
-  -- Per-direction standing between player pairs. State is derived from standing
+-- Per-direction standing between player pairs. State is derived from standing
   -- (or active treaty), never stored.
   -- standing_score: numeric diplomatic standing (-100 to 100).
+  -- previous_standing_score: snapshot from the end of the prior turn (for delta tracking).
   -- techs_shared: JSON array of tech IDs already shared between this pair.
   CREATE TABLE IF NOT EXISTS player_diplomatic_states (
-    player_id INT NOT NULL,
-    opponent_id INT NOT NULL,
-    standing_score DECIMAL(6,1) NOT NULL DEFAULT 0.0,
-    techs_shared TEXT NOT NULL DEFAULT '[]',
-    PRIMARY KEY (player_id, opponent_id)
-  );
+      player_id INT NOT NULL,
+      opponent_id INT NOT NULL,
+      standing_score DECIMAL(6,1) NOT NULL DEFAULT 0.0,
+      previous_standing_score DECIMAL(6,1) NOT NULL DEFAULT 0.0,
+      techs_shared TEXT NOT NULL DEFAULT '[]',
+      PRIMARY KEY (player_id, opponent_id)
+    );
 
   -- ── Tribute agreements (runtime) ─────────────────────────────────────────
   -- Active tribute: one per (payer, recipient) pair.
