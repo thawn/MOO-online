@@ -1169,6 +1169,7 @@
           {exploredStarIds}
           ownShips={$ownShips}
           detectedShips={$detectedShips}
+          diplomaticStates={$diplomaticStatesStore}
           fleets={$fleets}
           currentPlayerId={$currentPlayerId}
           currentPlayerData={$currentPlayerData}

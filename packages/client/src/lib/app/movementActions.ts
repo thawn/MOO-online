@@ -9,7 +9,7 @@ import type {
   ShipMenuEntry,
   BattleReport,
 } from '@mooo/shared';
-import { computeShipAttack } from '@mooo/shared';
+import { computeShipAttack, treatyAllowsCombat } from '@mooo/shared';
 import { computeShipMenuEntries } from '../shipMenu.js';
 import { api as gameApi } from '../../api/client.js';
 
@@ -58,6 +58,17 @@ export interface MovementCtx {
 function checkWarState(ctx: MovementCtx, opponentId: number): boolean {
   const ds = ctx.diplomaticStatesStore.find((d) => d.opponentId === opponentId);
   return ds?.state === 'war';
+}
+
+/**
+ * Check if there's a NAG+ treaty (non_aggression, mutual_defense, alliance)
+ * that prevents combat with the given opponent.
+ */
+function hasProtectedTreaty(ctx: MovementCtx, opponentId: number): { ds: DiplomaticState } | null {
+  const ds = ctx.diplomaticStatesStore.find((d) => d.opponentId === opponentId);
+  if (!ds || !ds.treaty) return null;
+  if (!treatyAllowsCombat(ds.treaty)) return { ds };
+  return null;
 }
 
 function opponentName(ctx: MovementCtx, opponentId: number): string {
@@ -123,17 +134,36 @@ function handleHoverDestStar(ctx: MovementCtx, starId: number | null) {
 
 async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
   if (ctx.movingShipId == null) return;
-  const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
-  const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
-  if (atPeaceOwners.length > 0 && hasArmedShipsInMove(ctx, ctx.movingShipId)) {
-    const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
-    const confirmed = await new Promise<boolean>((resolve) => {
-      ctx.confirmPending = {
-        message: `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-        resolve,
-      };
-    });
-    if (!confirmed) return;
+  let ignoreTreaty = false;
+  if (hasArmedShipsInMove(ctx, ctx.movingShipId)) {
+    const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
+    // Check for NAG+ treaty first
+    const nagOwners = enemyOwners
+      .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
+      .filter((e) => e.protected);
+    if (nagOwners.length > 0) {
+      const oppNames = nagOwners.map((e) => opponentName(ctx, e.id)).join(', ');
+      const confirmed = await new Promise<boolean>((resolve) => {
+        ctx.confirmPending = {
+          message: `You have a Non-Aggression Pact with ${oppNames}. Moving armed ships into their star system will break the pact and initiate hostilities. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+      ignoreTreaty = true;
+    } else {
+      const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
+      if (atPeaceOwners.length > 0) {
+        const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
+        const confirmed = await new Promise<boolean>((resolve) => {
+          ctx.confirmPending = {
+            message: `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+            resolve,
+          };
+        });
+        if (!confirmed) return;
+      }
+    }
   }
   const shipId = ctx.movingShipId;
   ctx.movingShipId = null;
@@ -145,6 +175,7 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
       currentPlayer: ctx.currentPlayerId,
       ship_id: shipId,
       dest_star_id: destStarId,
+      ignore_treaty: ignoreTreaty,
     });
     await ctx.gameStoreLoad(ctx.currentPlayerId);
   } catch (e) {
@@ -183,17 +214,35 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
       return;
     }
     const fromStarId2 = ctx.changeAllForStarId;
-    const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
-    const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
-    if (atPeaceOwners.length > 0 && hasArmedShipsAtStar(ctx, fromStarId2)) {
-      const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
-      const confirmed = await new Promise<boolean>((resolve) => {
-        ctx.confirmPending = {
-          message: `You are not at war with ${oppNames}. Setting deployment targets in this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-          resolve,
-        };
-      });
-      if (!confirmed) return;
+    let changeAllIgnoreTreaty = false;
+    if (hasArmedShipsAtStar(ctx, fromStarId2)) {
+      const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
+      const nagOwners = enemyOwners
+        .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
+        .filter((e) => e.protected);
+      if (nagOwners.length > 0) {
+        const oppNames = nagOwners.map((e) => opponentName(ctx, e.id)).join(', ');
+        const confirmed = await new Promise<boolean>((resolve) => {
+          ctx.confirmPending = {
+            message: `You have a Non-Aggression Pact with ${oppNames}. Deploying to their star system will break the pact. Proceed?`,
+            resolve,
+          };
+        });
+        if (!confirmed) return;
+        changeAllIgnoreTreaty = true;
+      } else {
+        const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
+        if (atPeaceOwners.length > 0) {
+          const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
+          const confirmed = await new Promise<boolean>((resolve) => {
+            ctx.confirmPending = {
+              message: `You are not at war with ${oppNames}. Setting deployment targets in this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+              resolve,
+            };
+          });
+          if (!confirmed) return;
+        }
+      }
     }
     const fromStarId = ctx.changeAllForStarId;
     ctx.changeAllForStarId = null;
@@ -206,6 +255,7 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
         currentPlayer: ctx.currentPlayerId,
         fromStarId,
         targetStarId: destStarId,
+        ignore_treaty: changeAllIgnoreTreaty,
       });
       await ctx.gameStoreLoad(ctx.currentPlayerId);
     } catch (e) {
@@ -238,17 +288,35 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
   }
 
   const sourceStarId2 = ctx.deploymentSourceStarId;
-  const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
-  const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
-  if (atPeaceOwners.length > 0 && hasArmedShipsAtStar(ctx, sourceStarId2)) {
-    const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
-    const confirmed = await new Promise<boolean>((resolve) => {
-      ctx.confirmPending = {
-        message: `You are not at war with ${oppNames}. Deploying armed ships to this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-        resolve,
-      };
-    });
-    if (!confirmed) return;
+  let deployIgnoreTreaty = false;
+  if (hasArmedShipsAtStar(ctx, sourceStarId2)) {
+    const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId!);
+    const nagOwners = enemyOwners
+      .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
+      .filter((e) => e.protected);
+    if (nagOwners.length > 0) {
+      const oppNames = nagOwners.map((e) => opponentName(ctx, e.id)).join(', ');
+      const confirmed = await new Promise<boolean>((resolve) => {
+        ctx.confirmPending = {
+          message: `You have a Non-Aggression Pact with ${oppNames}. Deploying to their star system will break the pact. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+      deployIgnoreTreaty = true;
+    } else {
+      const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
+      if (atPeaceOwners.length > 0) {
+        const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
+        const confirmed = await new Promise<boolean>((resolve) => {
+          ctx.confirmPending = {
+            message: `You are not at war with ${oppNames}. Deploying armed ships to this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
+            resolve,
+          };
+        });
+        if (!confirmed) return;
+      }
+    }
   }
   const sourceStarId = ctx.deploymentSourceStarId;
   ctx.deploymentSourceStarId = null;
@@ -260,6 +328,7 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
       currentPlayer: ctx.currentPlayerId,
       star_id: sourceStarId,
       target_star_id: destStarId,
+      ignore_treaty: deployIgnoreTreaty,
     });
     await ctx.gameStoreLoad(ctx.currentPlayerId);
   } catch (e) {
@@ -304,7 +373,19 @@ async function executeIntercept(ctx: MovementCtx) {
   if (interceptorId == null || targetId == null) return;
 
   const targetShip = ctx.detectedShips.find((s) => s.id === targetId);
-  if (targetShip && !checkWarState(ctx, targetShip.owner_id)) {
+  let interceptIgnoreTreaty = false;
+  if (targetShip && hasProtectedTreaty(ctx, targetShip.owner_id)) {
+    ctx.interceptingShipId = null;
+    ctx.interceptTargetShipId = null;
+    const confirmed = await new Promise<boolean>((resolve) => {
+      ctx.confirmPending = {
+        message: `You have a Non-Aggression Pact with ${opponentName(ctx, targetShip.owner_id)}. Intercepting their ship will break the pact and initiate hostilities. Proceed?`,
+        resolve,
+      };
+    });
+    if (!confirmed) return;
+    interceptIgnoreTreaty = true;
+  } else if (targetShip && !checkWarState(ctx, targetShip.owner_id)) {
     ctx.interceptingShipId = null;
     ctx.interceptTargetShipId = null;
     const confirmed = await new Promise<boolean>((resolve) => {
@@ -323,6 +404,7 @@ async function executeIntercept(ctx: MovementCtx) {
       currentPlayer: ctx.currentPlayerId,
       ship_id: interceptorId,
       target_ship_id: targetId,
+      ignore_treaty: interceptIgnoreTreaty,
     });
     await ctx.gameStoreLoad(ctx.currentPlayerId);
     if (res.battle) {

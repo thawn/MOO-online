@@ -7,8 +7,8 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-import { stateFromStanding } from '@mooo/shared';
+import { treatyAllowsCombat } from '@mooo/shared';
+import { breakTreatyWithOpponent } from '../services/treatyEnforcement.js';
 import { canIntercept, isWithinInterceptRange, resolveInterception } from '@mooo/shared';
 import type { InterceptRequest, InterceptResponse } from '@mooo/shared';
 
@@ -96,21 +96,21 @@ export async function interceptRoute(app: FastifyInstance) {
 
     const targetPlayer = await PlayersRepo.getById(target.owner_id);
 
-    // Log warning if interceptor is not at war with target
-    const treaty = await TreatiesRepo.getPlayerTreaty(currentPlayer, target.owner_id);
-    const standing = await DiplomaticStatesRepo.getStanding(target.owner_id, currentPlayer);
-    const isAtWar = treaty?.treatyType === 'war' || stateFromStanding(standing) === 'war';
-    if (!isAtWar) {
-      request.log.warn(
-        {
-          interceptor: currentPlayer,
-          targetOwner: target.owner_id,
-          interceptorShip: interceptor.id,
-          targetShip: target.id,
-          isAtWar,
-        },
-        'Player intercepting ship without being at war'
-      );
+    // Enforce treaty: check for NAG+ pact with target owner
+    {
+      const treaty = await TreatiesRepo.getPlayerTreaty(currentPlayer, target.owner_id);
+      if (treaty && !treatyAllowsCombat(treaty.treatyType)) {
+        if (!request.body.ignore_treaty) {
+          return reply
+            .status(403)
+            .send({
+              message:
+                'Cannot intercept while a non-aggression pact is active with the target ship owner. ' +
+                'Authorize the action to break the pact.',
+            });
+        }
+        await breakTreatyWithOpponent(currentPlayer, target.owner_id);
+      }
     }
 
     const result = resolveInterception(

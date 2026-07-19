@@ -10,6 +10,8 @@
     ShipComponent,
     Fleet,
     SliderKey,
+    DiplomaticState,
+    PlayerPublic,
   } from '@mooo/shared';
   import {
     designHasFTL,
@@ -18,6 +20,7 @@
     canAllShipsMove,
     isPlayerBlockadedAtStar,
     computeShipAttack,
+    treatyAllowsCombat,
     computePpBreakdown,
     SHIP_UPKEEP_CONFIG,
   } from '@mooo/shared';
@@ -59,6 +62,8 @@
     onChangeAllStart,
     onChangeAllCancel,
     starsDeployingHere = 0,
+    detectedShips = [],
+    diplomaticStates = [],
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -90,6 +95,8 @@
     onChangeAllStart?: (starId: number) => void;
     onChangeAllCancel?: () => void;
     starsDeployingHere?: number;
+    detectedShips?: Ship[];
+    diplomaticStates?: DiplomaticState[];
   } = $props();
 
   const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
@@ -191,6 +198,24 @@
   const planetsByIdMap = $derived(new Map(starPlanets.map((p) => [p.id, p])));
 
   const hasProductionSection = $derived(ownedStarPlanets.length > 0);
+
+  // ── Attack button logic ─────────────────────────────────────────────
+  /** Opponent ships in this star system that have a NAG+ treaty preventing combat. */
+  const nagAtStar = $derived(
+    (() => {
+      const result = new Map<number, DiplomaticState>();
+      for (const ds of diplomaticStates) {
+        if (!ds.treaty || treatyAllowsCombat(ds.treaty)) continue;
+        const hasShipAtStar = detectedShips.some(
+          (s) => s.owner_id === ds.opponentId && s.location_id === starId && !s.is_retreating
+        );
+        if (hasShipAtStar) {
+          result.set(ds.opponentId, ds);
+        }
+      }
+      return result;
+    })()
+  );
 
   // ── Ship capability helpers ────────────────────────────────────────────────────────
 
@@ -803,6 +828,32 @@
     }
     return result;
   });
+
+  /** Called via callback to break treaty + deactivate defend-only for an opponent. */
+  async function handleAttackNagOpponent() {
+    const firstOpponent = nagAtStar.keys().next().value;
+    if (firstOpponent == null) return;
+    const ds = nagAtStar.get(firstOpponent);
+    if (!ds) return;
+    // Break the treaty
+    loading = true;
+    error = '';
+    try {
+      await api.breakTreaty({
+        currentPlayer: currentPlayer,
+        opponentId: firstOpponent,
+      });
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+    // Deactivate defend-only if active
+    if (isDefendOnlyThisStar) {
+      await handleToggleDefendOnly();
+    }
+    await gameStore.load(currentPlayer);
+  }
 </script>
 
 {#if isOwnStar || shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection || shipsOrbitingPlanets.length > 0}
@@ -820,6 +871,18 @@
             : 'Activate defend only — ships will defend but not initiate combat'}
         >
           {isDefendOnlyThisStar ? '🛡 End Defend Only' : '⚔ Activate Defend Only'}
+        </button>
+      </div>
+    {/if}
+    {#if nagAtStar.size > 0}
+      <div class="attack-nag-controls">
+        <button
+          class="attack-nag-btn"
+          onclick={handleAttackNagOpponent}
+          disabled={loading}
+          title="Break treaty and attack opponent ships in this system"
+        >
+          ⚠ Attack {nagAtStar.size > 1 ? 'Opponents' : 'Opponent'}
         </button>
       </div>
     {/if}
@@ -1009,6 +1072,35 @@
     border-radius: 3px;
     font-size: 0.72rem;
     color: #f85149;
+  }
+
+  .attack-nag-controls {
+    margin-top: 0.3rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .attack-nag-btn {
+    background: #2d0d0d;
+    border: 1px solid #da3633;
+    border-radius: 3px;
+    color: #da3633;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    width: 100%;
+    white-space: nowrap;
+  }
+
+  .attack-nag-btn:hover:not(:disabled) {
+    background: #3d0d0d;
+    border-color: #f85149;
+    color: #f85149;
+  }
+
+  .attack-nag-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .production-section {

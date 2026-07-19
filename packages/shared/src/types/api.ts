@@ -96,6 +96,8 @@ export interface MoveShipRequest {
   dest_star_id?: number;
   /** Destination planet id (for intra-star moves) */
   dest_planet_id?: number;
+  /** Explicitly authorize hostile action against a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface CreateShipDesignRequest {
@@ -165,6 +167,8 @@ export interface SetDeploymentTargetRequest {
   currentPlayer: number;
   star_id: number;
   target_star_id?: number | null;
+  /** Explicitly authorize hostile deployment against a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface SetDeploymentTargetResponse {
@@ -175,6 +179,8 @@ export interface ChangeAllDeploymentTargetsRequest {
   currentPlayer: number;
   fromStarId: number;
   targetStarId: number;
+  /** Explicitly authorize hostile deployment against a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface ChangeAllDeploymentTargetsResponse {
@@ -394,6 +400,8 @@ export interface LandTroopsRequest {
   ship_ids: number[];
   /** ID of the enemy planet to invade. */
   dest_planet_id: number;
+  /** Explicitly authorize invasion of a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface LandTroopsResponse {

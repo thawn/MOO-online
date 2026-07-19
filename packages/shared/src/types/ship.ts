@@ -163,6 +163,8 @@ export interface InterceptRequest {
   currentPlayer: number;
   ship_id: number;
   target_ship_id: number;
+  /** Explicitly authorize interception of a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 /** Response from the intercept API endpoint. */

@@ -58,6 +58,7 @@ import type {
   SetDeploymentTargetResponse,
   ChangeAllDeploymentTargetsRequest,
   ChangeAllDeploymentTargetsResponse,
+  LandTroopsResponse,
   SendCreditsRequest,
   SendCreditsResponse,
   ShareTechRequest,
@@ -235,7 +236,8 @@ export const api = {
     currentPlayer: number;
     ship_ids: number[];
     dest_planet_id: number;
-  }): Promise<{ message: string; ship_ids: number[] }> {
+    ignore_treaty?: boolean;
+  }): Promise<LandTroopsResponse> {
     return post('/land_troops', data);
   },
 

@@ -5,6 +5,7 @@ import {
   moveShipToPlanet,
   isPlayerBlockadedAtStar,
   computeShipAttack,
+  treatyAllowsCombat,
 } from '@mooo/shared';
 import { computePlayerReachableStars } from './shipRange.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -14,8 +15,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-import { stateFromStanding } from '@mooo/shared';
+import { breakTreatyWithOpponent } from './treatyEnforcement.js';
 import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -23,7 +23,8 @@ export async function moveShip(
   playerId: number,
   shipId: number,
   destStarId?: number | null,
-  destPlanetId?: number | null
+  destPlanetId?: number | null,
+  ignoreTreaty?: boolean
 ): Promise<ServiceResult> {
   if (destStarId == null && destPlanetId == null)
     return fail(400, 'Either dest_star_id or dest_planet_id is required');
@@ -63,6 +64,52 @@ export async function moveShip(
     if (!reachableStarIds.has(destStar.id))
       return fail(400, 'Destination star is beyond maximum ship range');
 
+    // Enforce treaty: check for NAG+ pacts with armed ships heading into enemy stars
+    {
+      const componentConfigs = await GameConfigRepo.getShipComponents();
+      const allDesigns = await ShipDesignsRepo.getAll();
+      const designsById = new Map(allDesigns.map((d) => [d.id, d]));
+      // Check if any moving ship (lead + fleet) is armed
+      const shipsToCheck =
+        fleetShipIds.length > 0
+          ? await Promise.all(
+              fleetShipIds.map(async (fid) => {
+                const fs = await ShipsRepo.getById(fid);
+                if (!fs) return null;
+                return { ship: fs, design: designsById.get(fs.design_id) };
+              })
+            )
+          : [{ ship, design: designsById.get(ship.design_id) }];
+      const hasArmed = shipsToCheck.some(
+        (s) => s?.design && computeShipAttack(s.design.components, componentConfigs) > 0
+      );
+      if (hasArmed) {
+        const allPlanets = await PlanetsRepo.getAll();
+        const enemyOwners = [
+          ...new Set(
+            allPlanets
+              .filter(
+                (p) => p.star_id === destStarId && p.owner_id !== null && p.owner_id !== playerId
+              )
+              .map((p) => p.owner_id as number)
+          ),
+        ];
+        for (const enemyOwner of enemyOwners) {
+          const treaty = await TreatiesRepo.getPlayerTreaty(playerId, enemyOwner);
+          if (treaty && !treatyAllowsCombat(treaty.treatyType)) {
+            if (!ignoreTreaty) {
+              return fail(
+                403,
+                'Cannot move armed ships while a non-aggression pact is active with the star system owner. ' +
+                  'Authorize the action to break the pact.'
+              );
+            }
+            await breakTreatyWithOpponent(playerId, enemyOwner);
+          }
+        }
+      }
+    }
+
     let updated;
     if (ship.location_type === 'transit') {
       const player = await PlayersRepo.getById(playerId);
@@ -91,48 +138,6 @@ export async function moveShip(
       return fail(400, 'Ship must be at a star or in transit to initiate FTL move');
     }
     await ShipsRepo.update(updated);
-
-    // Log warning if moving armed ships into a star system owned by someone not at war
-    if (destStarId != null) {
-      const moveComponentConfigs = await GameConfigRepo.getShipComponents();
-      // Check if any of the moving ships (lead + fleet mates) are armed
-      const shipsToCheck =
-        fleetShipIds.length > 0
-          ? await Promise.all(
-              fleetShipIds.map(async (fid) => {
-                const fs = await ShipsRepo.getById(fid);
-                if (!fs) return null;
-                const fd = await ShipDesignsRepo.getById(fs.design_id);
-                return { ship: fs, design: fd };
-              })
-            )
-          : [{ ship, design }];
-      const hasArmed = shipsToCheck.some(
-        (s) => s?.design && computeShipAttack(s.design.components, moveComponentConfigs) > 0
-      );
-      if (hasArmed) {
-        const allPlanets = await PlanetsRepo.getAll();
-        const enemyOwners = [
-          ...new Set(
-            allPlanets
-              .filter(
-                (p) => p.star_id === destStarId && p.owner_id !== null && p.owner_id !== playerId
-              )
-              .map((p) => p.owner_id as number)
-          ),
-        ];
-        for (const enemyOwner of enemyOwners) {
-          const treaty = await TreatiesRepo.getPlayerTreaty(playerId, enemyOwner);
-          const standing = await DiplomaticStatesRepo.getStanding(enemyOwner, playerId);
-          const isAtWar = treaty?.treatyType === 'war' || stateFromStanding(standing) === 'war';
-          if (!isAtWar) {
-            console.warn(
-              `[moveShip] Player ${playerId} moving armed ship ${shipId} to star ${destStarId} (owned by ${enemyOwner}, isAtWar: ${isAtWar})`
-            );
-          }
-        }
-      }
-    }
 
     // Move fleet followers
     for (const followId of fleetShipIds) {

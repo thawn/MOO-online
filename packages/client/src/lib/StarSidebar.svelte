@@ -29,6 +29,7 @@
     exploredStarIds: Set<number>;
     ownShips: Ship[];
     detectedShips: Ship[];
+    diplomaticStates: import('@mooo/shared').DiplomaticState[];
     fleets: Fleet[];
     currentPlayerId: number;
     currentPlayerData: Player | null;
@@ -94,6 +95,7 @@
     exploredStarIds,
     ownShips,
     detectedShips,
+    diplomaticStates,
     fleets,
     currentPlayerId,
     currentPlayerData,
@@ -498,6 +500,8 @@
     {onChangeAllStart}
     {onChangeAllCancel}
     {starsDeployingHere}
+    {detectedShips}
+    {diplomaticStates}
   />
 {:else if sidebarStar !== null}
   {#if exploredStarIds.has(sidebarStar)}

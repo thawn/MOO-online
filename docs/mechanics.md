@@ -352,6 +352,32 @@ Ships with `is_retreating` flagged exit the current round of combat, preserving
 their remaining HP. Retreated ships survive the engagement but remain at the
 star system (damaged).
 
+### Non-Aggression Pact enforcement
+
+When a **non-aggression pact** (or higher: mutual defense pact, alliance) is active
+between two players, automatic combat is suppressed — ships and planetary defense
+installations (PD) from opposing players will not engage each other, and invasions
+are blocked. This happens both at the turn level and at the API level.
+
+**Hostile actions require explicit authorization.** When a player attempts:
+
+- Moving armed ships to a star system of a NAG+ partner
+- Intercepting a NAG+ partner's ship in transit
+- Sending troop pods to orbit a NAG+ partner's planet (invasion)
+- Setting a deployment target to a NAG+ partner's star system
+
+...the server rejects the action with `403` unless `ignore_treaty: true` is
+provided. When authorized, the action is carried out and the treaty is
+**automatically broken** with the standard standing penalty applied.
+
+Unarmed ships (e.g. Scout without weapons) can move freely into a NAG+ partner's
+star system without breaking the pact.
+
+**UI behavior**: When a NAG+ partner's ships are detected at the same star system,
+the Ship Panel shows an "Attack" button. Clicking it breaks the treaty
+(via `POST /api/break_treaty`) and deactivates defend-only mode, allowing combat
+to resolve normally on the next turn.
+
 ## Blockades
 
 A player establishes a blockade at a star by moving an armed ship to the star

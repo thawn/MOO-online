@@ -1,4 +1,5 @@
 import type { PlanetWithStats, Ship, DiplomaticState, PlayerPublic } from '@mooo/shared';
+import { treatyAllowsCombat } from '@mooo/shared';
 import { api as gameApi } from '../../api/client.js';
 
 export interface ColonizationCtx {
@@ -58,14 +59,28 @@ async function handleLandColonists(ctx: ColonizationCtx, planetId: number) {
 async function handleLandTroops(ctx: ColonizationCtx, targetPlanetId: number) {
   const allPlanets = [...ctx.ownedPlanets, ...ctx.exploredPlanets];
   const targetPlanet = allPlanets.find((p) => p.id === targetPlanetId);
-  if (targetPlanet?.owner_id != null && !checkWarState(ctx, targetPlanet.owner_id)) {
-    const confirmed = await new Promise<boolean>((resolve) => {
-      ctx.confirmPending = {
-        message: `You are not at war with ${opponentName(ctx, targetPlanet.owner_id!)}. Invading their planet will likely trigger hostilities and severely damage diplomatic relations. Proceed?`,
-        resolve,
-      };
-    });
-    if (!confirmed) return;
+  let invadeIgnoreTreaty = false;
+  if (targetPlanet?.owner_id != null) {
+    const ownerDs = ctx.diplomaticStatesStore.find((d) => d.opponentId === targetPlanet.owner_id);
+    const hasNag = ownerDs?.treaty && !treatyAllowsCombat(ownerDs.treaty);
+    if (hasNag) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        ctx.confirmPending = {
+          message: `You have a Non-Aggression Pact with ${opponentName(ctx, targetPlanet.owner_id!)}. Invading their planet will break the pact and is an act of war. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+      invadeIgnoreTreaty = true;
+    } else if (!checkWarState(ctx, targetPlanet.owner_id)) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        ctx.confirmPending = {
+          message: `You are not at war with ${opponentName(ctx, targetPlanet.owner_id!)}. Invading their planet will likely trigger hostilities and severely damage diplomatic relations. Proceed?`,
+          resolve,
+        };
+      });
+      if (!confirmed) return;
+    }
   }
   const count = ctx.invadeCounts[targetPlanetId] ?? 1;
   ctx.loading = true;
@@ -76,6 +91,7 @@ async function handleLandTroops(ctx: ColonizationCtx, targetPlanetId: number) {
       currentPlayer: ctx.currentPlayerId,
       ship_ids: shipIds,
       dest_planet_id: targetPlanetId,
+      ignore_treaty: invadeIgnoreTreaty,
     });
     await ctx.gameStoreLoad(ctx.currentPlayerId);
   } catch (e) {
