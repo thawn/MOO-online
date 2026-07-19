@@ -14,6 +14,7 @@
     toasts,
     battles,
     gameOver,
+    victoryType,
     winner,
     currentPlayerId,
     selectPlanet,
@@ -1118,6 +1119,7 @@
   {:else if $gameOver && !victoryDismissed && $winner != null}
     <VictoryScreen
       winner={$winner}
+      victoryType={$victoryType}
       turn={$turn}
       currentPlayerId={$currentPlayerId}
       onDismiss={() => (victoryDismissed = true)}

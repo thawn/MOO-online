@@ -556,6 +556,9 @@ export const gameOver = derived(gameStore, ($g) => $g?.gameOver ?? false);
 /** Winner info when game is over; null otherwise. */
 export const winner = derived(gameStore, ($g) => $g?.winner ?? null);
 
+/** Victory type when game is over; null otherwise. */
+export const victoryType = derived(gameStore, ($g) => $g?.victoryType ?? null);
+
 /** Diplomatic state per opponent the player has made contact with (ship detected at a shared star). */
 export const diplomaticStates = derived(
   gameStore,

@@ -28,6 +28,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       treatyBreakEvents,
       {
         gameOver: victory.gameOver,
+        victoryType: victory.victoryType,
         winner:
           victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
       }

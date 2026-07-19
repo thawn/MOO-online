@@ -605,3 +605,13 @@ credits each turn to another.
 **Expiry:**
 
 - When all turns have elapsed, the agreement expires automatically.
+
+## Victory conditions
+
+The game ends when one of two victory conditions is met:
+
+**Conquest** — When a player is the last one with planets. All other players are eliminated (0 planets), the remaining player wins by conquest.
+
+**Diplomacy** — When a player holds an `alliance` treaty with every other player in the game. The player wins by diplomacy. This check considers all players regardless of whether they are eliminated (have 0 planets), so maintaining alliances with eliminated opponents is still required.
+
+If both conditions are met simultaneously, diplomacy victory takes priority.

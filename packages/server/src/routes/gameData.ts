@@ -24,6 +24,7 @@ export async function gameDataRoute(app: FastifyInstance) {
     const victory = await checkVictory();
     const data = await buildGameStateResponse(currentPlayer, [], battles, [], {
       gameOver: victory.gameOver,
+      victoryType: victory.victoryType,
       winner:
         victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
     });

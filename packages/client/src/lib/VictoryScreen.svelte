@@ -3,12 +3,14 @@
 
   let {
     winner,
+    victoryType,
     turn,
     currentPlayerId,
     onDismiss,
     onNewGalaxy,
   }: {
     winner: GameStateResponse['winner'];
+    victoryType: GameStateResponse['victoryType'];
     turn: number;
     currentPlayerId: number;
     onDismiss: () => void;
@@ -16,6 +18,15 @@
   } = $props();
 
   const isWinner = $derived(winner?.id === currentPlayerId);
+
+  const victoryMessage = $derived(() => {
+    if (isWinner && victoryType === 'diplomacy') return 'You united the galaxy through diplomacy.';
+    if (isWinner) return 'You are the sole ruler of the galaxy.';
+    if (winner && victoryType === 'diplomacy')
+      return `${winner.name} united the galaxy through diplomacy.`;
+    if (winner) return `${winner.name} has conquered the galaxy.`;
+    return 'The game has ended.';
+  });
 </script>
 
 <div class="victory-overlay" onclick={onDismiss} role="presentation">
@@ -38,13 +49,7 @@
       {/if}
     </h2>
 
-    {#if isWinner}
-      <p class="victory-message">You are the sole ruler of the galaxy.</p>
-    {:else if winner}
-      <p class="victory-message">{winner.name} has conquered the galaxy.</p>
-    {:else}
-      <p class="victory-message">The game has ended.</p>
-    {/if}
+    <p class="victory-message">{victoryMessage()}</p>
 
     <p class="victory-turn">Turn {turn}</p>
 

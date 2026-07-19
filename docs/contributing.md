@@ -352,58 +352,58 @@ Validation functions live in `packages/shared/` and are reused in both server an
 
 ### `packages/server/src/`
 
-| File                             | Purpose                                                                    |
-| -------------------------------- | -------------------------------------------------------------------------- |
-| `index.ts`                       | Server entry point — Fastify app setup, route registration, CORS           |
-| `config.ts`                      | Server configuration (port, host, DB driver, SQLite file)                  |
-| `db/translateSchema.ts`          | MySQL→SQLite DDL translation                                               |
-| `db/connection.ts`               | SQLite/MySQL pool (chosen by `DB_DRIVER`)                                  |
-| `db/resetDatabase.ts`            | `resetDb()` — drop all tables and recreate from schema.sql                 |
-| `db/sqlitePool.ts`               | SQLite pool adapter compatible with mysql2/promise interface               |
-| `db/repositories/*.ts`           | CRUD repos (13 repos; SQL must be SQLite+MySQL portable)                   |
-| `galaxy/generator.ts`            | `generateGalaxy()` — PNG → stars/planets/homeworlds                        |
-| `galaxy/galaxyHelpers.ts`        | Pure galaxy generation helpers                                             |
-| `galaxy/combatArena.ts`          | `generateCombatArena()` — single-star combat arena for testing             |
-| `routes/gameStateHelper.ts`      | `buildGameStateResponse()` — constructs full API response from DB          |
-| `routes/newGalaxy.ts`            | `POST /api/new_galaxy`                                                     |
-| `routes/gameData.ts`             | `POST /api/get_player_game_data`                                           |
-| `routes/userInput.ts`            | `POST /api/store_user_input`                                               |
-| `routes/nextTurn.ts`             | `POST /api/next_turn`                                                      |
-| `routes/buildShip.ts`            | `POST /api/build_ship`                                                     |
-| `routes/moveShip.ts`             | `POST /api/move_ship`                                                      |
-| `routes/colonize.ts`             | `POST /api/colonize`                                                       |
-| `routes/createShipDesign.ts`     | `POST /api/create_ship_design`                                             |
-| `routes/deleteShipDesign.ts`     | `POST /api/delete_ship_design`                                             |
-| `routes/landColonists.ts`        | `POST /api/land_colonists`                                                 |
-| `routes/landTroops.ts`           | `POST /api/land_troops`                                                    |
-| `routes/storeResearch.ts`        | `POST /api/store_research`                                                 |
-| `routes/intercept.ts`            | `POST /api/intercept`                                                      |
-| `routes/toggleBlockade.ts`       | `POST /api/toggle_blockade`                                                |
-| `routes/removeBuildQueueItem.ts` | `POST /api/remove_build_queue_item`                                        |
-| `routes/reorderBuildQueue.ts`    | `POST /api/reorder_build_queue`                                            |
-| `routes/cancelShipTransit.ts`    | `POST /api/cancel_ship_transit`                                            |
-| `routes/cancelDispatchedShip.ts` | `POST /api/cancel_dispatched_ship`                                         |
-| `routes/combineShips.ts`         | `POST /api/combine_ships`                                                  |
-| `routes/disbandFleet.ts`         | `POST /api/disband_fleet`                                                  |
-| `routes/removeFromFleet.ts`      | `POST /api/remove_from_fleet`                                              |
-| `routes/fleetRename.ts`          | `POST /api/fleet_rename`                                                   |
-| `routes/assignToFleet.ts`        | `POST /api/assign_to_fleet`                                                |
-| `routes/mergeFleets.ts`          | `POST /api/merge_fleets`                                                   |
-| `routes/clearBattles.ts`         | `POST /api/clear_battles`, `POST /api/clear_battle`                        |
-| `routes/exportGame.ts`           | `GET /api/export_game`, `POST /api/import_game`                            |
-| `routes/seedTestGalaxy.ts`       | `POST /api/seed_test_galaxy` (only when `E2E=true`)                        |
-| `ai/applier.ts`                  | Delegates AI actions to services — no direct DB access                     |
-| `ai/strategies.ts`               | `AiStrategy` interface, `HeuristicStrategy`, `RlStrategy`                  |
-| `services/colonize.ts`           | Colonize a planet (ownership, blockade, environment checks)                |
-| `services/moveShip.ts`           | Move ship inter-star or intra-system (blockade, range checks)              |
-| `services/buildShip.ts`          | Enqueue ship production at a star                                          |
-| `services/createShipDesign.ts`   | Create and validate a new ship design                                      |
-| `services/landColonists.ts`      | Land colony pods on an owned planet                                        |
-| `services/storeResearch.ts`      | Set research allocation, focus, and current tech                           |
-| `services/setPlanetSliders.ts`   | Set all five resource sliders on an owned planet                           |
-| `services/setEmpireFocus.ts`     | Set empire focus for a player                                              |
-| `services/checkVictory.ts`       | `checkVictory()` — elimination/victory detection based on planet ownership |
-| `services/types.ts`              | `ServiceResult<T>`, `ok()`, `fail()` helpers                               |
+| File                             | Purpose                                                                                                              |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                       | Server entry point — Fastify app setup, route registration, CORS                                                     |
+| `config.ts`                      | Server configuration (port, host, DB driver, SQLite file)                                                            |
+| `db/translateSchema.ts`          | MySQL→SQLite DDL translation                                                                                         |
+| `db/connection.ts`               | SQLite/MySQL pool (chosen by `DB_DRIVER`)                                                                            |
+| `db/resetDatabase.ts`            | `resetDb()` — drop all tables and recreate from schema.sql                                                           |
+| `db/sqlitePool.ts`               | SQLite pool adapter compatible with mysql2/promise interface                                                         |
+| `db/repositories/*.ts`           | CRUD repos (13 repos; SQL must be SQLite+MySQL portable)                                                             |
+| `galaxy/generator.ts`            | `generateGalaxy()` — PNG → stars/planets/homeworlds                                                                  |
+| `galaxy/galaxyHelpers.ts`        | Pure galaxy generation helpers                                                                                       |
+| `galaxy/combatArena.ts`          | `generateCombatArena()` — single-star combat arena for testing                                                       |
+| `routes/gameStateHelper.ts`      | `buildGameStateResponse()` — constructs full API response from DB                                                    |
+| `routes/newGalaxy.ts`            | `POST /api/new_galaxy`                                                                                               |
+| `routes/gameData.ts`             | `POST /api/get_player_game_data`                                                                                     |
+| `routes/userInput.ts`            | `POST /api/store_user_input`                                                                                         |
+| `routes/nextTurn.ts`             | `POST /api/next_turn`                                                                                                |
+| `routes/buildShip.ts`            | `POST /api/build_ship`                                                                                               |
+| `routes/moveShip.ts`             | `POST /api/move_ship`                                                                                                |
+| `routes/colonize.ts`             | `POST /api/colonize`                                                                                                 |
+| `routes/createShipDesign.ts`     | `POST /api/create_ship_design`                                                                                       |
+| `routes/deleteShipDesign.ts`     | `POST /api/delete_ship_design`                                                                                       |
+| `routes/landColonists.ts`        | `POST /api/land_colonists`                                                                                           |
+| `routes/landTroops.ts`           | `POST /api/land_troops`                                                                                              |
+| `routes/storeResearch.ts`        | `POST /api/store_research`                                                                                           |
+| `routes/intercept.ts`            | `POST /api/intercept`                                                                                                |
+| `routes/toggleBlockade.ts`       | `POST /api/toggle_blockade`                                                                                          |
+| `routes/removeBuildQueueItem.ts` | `POST /api/remove_build_queue_item`                                                                                  |
+| `routes/reorderBuildQueue.ts`    | `POST /api/reorder_build_queue`                                                                                      |
+| `routes/cancelShipTransit.ts`    | `POST /api/cancel_ship_transit`                                                                                      |
+| `routes/cancelDispatchedShip.ts` | `POST /api/cancel_dispatched_ship`                                                                                   |
+| `routes/combineShips.ts`         | `POST /api/combine_ships`                                                                                            |
+| `routes/disbandFleet.ts`         | `POST /api/disband_fleet`                                                                                            |
+| `routes/removeFromFleet.ts`      | `POST /api/remove_from_fleet`                                                                                        |
+| `routes/fleetRename.ts`          | `POST /api/fleet_rename`                                                                                             |
+| `routes/assignToFleet.ts`        | `POST /api/assign_to_fleet`                                                                                          |
+| `routes/mergeFleets.ts`          | `POST /api/merge_fleets`                                                                                             |
+| `routes/clearBattles.ts`         | `POST /api/clear_battles`, `POST /api/clear_battle`                                                                  |
+| `routes/exportGame.ts`           | `GET /api/export_game`, `POST /api/import_game`                                                                      |
+| `routes/seedTestGalaxy.ts`       | `POST /api/seed_test_galaxy` (only when `E2E=true`)                                                                  |
+| `ai/applier.ts`                  | Delegates AI actions to services — no direct DB access                                                               |
+| `ai/strategies.ts`               | `AiStrategy` interface, `HeuristicStrategy`, `RlStrategy`                                                            |
+| `services/colonize.ts`           | Colonize a planet (ownership, blockade, environment checks)                                                          |
+| `services/moveShip.ts`           | Move ship inter-star or intra-system (blockade, range checks)                                                        |
+| `services/buildShip.ts`          | Enqueue ship production at a star                                                                                    |
+| `services/createShipDesign.ts`   | Create and validate a new ship design                                                                                |
+| `services/landColonists.ts`      | Land colony pods on an owned planet                                                                                  |
+| `services/storeResearch.ts`      | Set research allocation, focus, and current tech                                                                     |
+| `services/setPlanetSliders.ts`   | Set all five resource sliders on an owned planet                                                                     |
+| `services/setEmpireFocus.ts`     | Set empire focus for a player                                                                                        |
+| `services/checkVictory.ts`       | `checkVictory()` — conquest (last player with planets) and diplomacy (alliance with all opponents) victory detection |
+| `services/types.ts`              | `ServiceResult<T>`, `ok()`, `fail()` helpers                                                                         |
 
 ### `packages/client/src/`
 

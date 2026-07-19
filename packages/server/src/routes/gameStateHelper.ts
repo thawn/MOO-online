@@ -43,6 +43,7 @@ import type { BattleReport, BattleResult, TreatyBreakEvent } from '@mooo/shared'
  */
 export interface VictoryState {
   gameOver: boolean;
+  victoryType: 'conquest' | 'diplomacy' | null;
   winner: { id: number; name: string } | null;
 }
 
@@ -51,7 +52,7 @@ export async function buildGameStateResponse(
   completedTechs: CompletedTechInfo[] = [],
   battles: BattleReport[] = [],
   treatyBreakEvents: TreatyBreakEvent[] = [],
-  victory: VictoryState = { gameOver: false, winner: null }
+  victory: VictoryState = { gameOver: false, victoryType: null, winner: null }
 ): Promise<GameStateResponse> {
   const [
     stars,
@@ -422,6 +423,7 @@ export async function buildGameStateResponse(
     message: 'success',
     turn: currentPlayer.turn,
     gameOver: victory.gameOver,
+    victoryType: victory.victoryType,
     winner: victory.winner,
     stars,
     planets: {

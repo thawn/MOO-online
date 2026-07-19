@@ -463,6 +463,7 @@ export interface GameStateResponse {
   message: string;
   turn: number;
   gameOver: boolean;
+  victoryType: 'conquest' | 'diplomacy' | null;
   winner: { id: number; name: string } | null;
   stars: Star[];
   planets: {
