@@ -199,6 +199,10 @@
 
   const hasProductionSection = $derived(ownedStarPlanets.length > 0);
 
+  const hasPDAtStar = $derived(
+    starPlanets.some((p) => p.owner_id === currentPlayer && (p.defense ?? 0) > 0)
+  );
+
   // ── Attack button logic ─────────────────────────────────────────────
   /** Opponent ships in this star system that have a NAG+ treaty preventing combat. */
   const nagAtStar = $derived(
@@ -874,7 +878,7 @@
         </button>
       </div>
     {/if}
-    {#if nagAtStar.size > 0}
+    {#if nagAtStar.size > 0 && (hasArmedShipsAtStar || hasPDAtStar)}
       <div class="attack-nag-controls">
         <button
           class="attack-nag-btn"
