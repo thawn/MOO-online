@@ -319,3 +319,147 @@ describe('getDiplomacyActions — positive standing action lifts cooldown', () =
     expect(treatyOffers.length).toBe(0);
   });
 });
+
+describe('getDiplomacyActions — must not break valid NAG at marginal standing', () => {
+  it('does NOT break NAG when standing equals the NAG threshold (+10)', () => {
+    // Standing = +10 is exactly the NAG threshold. proposalStanding with -5 offset = 5.
+    // getIdealTreaty(5) would return 'peace' (below NAG). The bug: idealIdx(2) < currentIdx(3)
+    // causes the AI to break. Fix: the -5 proposal offset must NOT apply to break decisions.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 10,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('does NOT break NAG when standing is slightly above threshold (+14)', () => {
+    // Standing = +14, proposalStanding with -5 = 9. getIdealTreaty(9) returns 'peace'.
+    // Bug: this triggers a break. Standing is clearly within NAG range.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 14,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('does NOT break NAG when standing at 0 (peace tier, only 1 level below)', () => {
+    // Standing = 0, breakStanding = 5, getIdealTreaty(5) → peace (idx 2).
+    // NAG is idx 3, so gap = 1. With 2-level requirement, won't break.
+    // This prevents breaking over moderate standing erosion from passive decay.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 0,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('DOES break NAG when standing drops to deep war level (-60)', () => {
+    // Standing = -60, breakStanding = -55. getIdealTreaty(-55) → war (idx 0).
+    // NAG is idx 3, gap = 3, which is >= 2. Breaking is justified.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -60,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does NOT break mutual_defense when standing at NAG threshold (+10)', () => {
+    // Standing = +10, ideal is NAG. mutual_defense (idx 4) -> NAG (idx 3) is one level down.
+    // Should NOT break — only two+ level downgrade should trigger break.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 10,
+          treaty: 'mutual_defense',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('DOES break mutual_defense when standing drops to war level (-40)', () => {
+    // Standing = -40, breakStanding = -35. getIdealTreaty(-35) → war (idx 0).
+    // mutual_defense is idx 4, gap = 4, which is >= 2. Breaking is justified.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -40,
+          treaty: 'mutual_defense',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does NOT break high-standing NAG even after many turns of passive decay', () => {
+    // Standing = +30 originally. After formation bonus, +37.
+    // After several turns of 1% decay, still well above threshold.
+    const state = buildState({
+      turn: 20,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 35,
+          treaty: 'non_aggression',
+          lastProposalTurn: 15,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+});
