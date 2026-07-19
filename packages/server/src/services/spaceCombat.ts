@@ -99,9 +99,10 @@ export async function resolveSpaceCombat(
     if (ownerIds.size <= 1) continue;
 
     // Group owners into combat groups based on treaties.
-    // Owners with NAG+ treaties between them are in different groups.
-    // Uses simple union-find: owners start in separate groups;
-    // merge if they CAN fight (no NAG+ treaty between them).
+    // Owners with NAG+ treaties between them must never share a group,
+    // even if a third party connects them transitively.
+    //
+    // Step 1: Union-find merges owners that CAN fight (no NAG+).
     const ownerArray = [...ownerIds];
     const parent = new Map<number, number>();
     for (const o of ownerArray) parent.set(o, o);
@@ -114,7 +115,6 @@ export async function resolveSpaceCombat(
         rb = find(b);
       if (ra !== rb) parent.set(ra, rb);
     }
-    // Merge owners that can fight each other into the same combat group
     for (let i = 0; i < ownerArray.length; i++) {
       for (let j = i + 1; j < ownerArray.length; j++) {
         if (canCombat(treatyMap, ownerArray[i], ownerArray[j])) {
@@ -122,20 +122,63 @@ export async function resolveSpaceCombat(
         }
       }
     }
-    // Group owners by combat group root
-    const combatGroups = new Map<number, number[]>();
+    const rawGroups: number[][] = [];
+    const rawGroupMap = new Map<number, number[]>();
     for (const o of ownerArray) {
       const root = find(o);
-      const group = combatGroups.get(root) ?? [];
-      group.push(o);
-      combatGroups.set(root, group);
+      if (!rawGroupMap.has(root)) rawGroupMap.set(root, []);
+      rawGroupMap.get(root)!.push(o);
+    }
+    for (const g of rawGroupMap.values()) rawGroups.push(g);
+
+    // Step 2: Post-process — split groups that contain NAG-bound pairs.
+    // Union-find is transitive: if A can fight C and C can fight B, A and B
+    // end up in the same group even if they share a NAG treaty. Fix by
+    // recursively splitting until no group contains a pair that cannot fight.
+    function hasNagPair(group: number[]): boolean {
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          if (!canCombat(treatyMap, group[i], group[j])) return true;
+        }
+      }
+      return false;
+    }
+
+    const validGroups: number[][] = [];
+    function splitIfNag(group: number[]): void {
+      if (group.length <= 1 || !hasNagPair(group)) {
+        if (group.length >= 1) validGroups.push(group);
+        return;
+      }
+      // Find first NAG pair and split: isolate the second member,
+      // then try to group it with others it CAN fight (excluding its NAG partner).
+      let nagA = -1,
+        nagB = -1;
+      outer: for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          if (!canCombat(treatyMap, group[i], group[j])) {
+            nagA = group[i];
+            nagB = group[j];
+            break outer;
+          }
+        }
+      }
+      const others = group.filter((o) => o !== nagA && o !== nagB);
+      const bCanFight = others.filter((o) => canCombat(treatyMap, nagB, o));
+      const bCannotFight = others.filter((o) => !canCombat(treatyMap, nagB, o));
+      // nagB + allies form one sub-group; nagA + bCannotFight form another
+      splitIfNag([nagB, ...bCanFight]);
+      splitIfNag([nagA, ...bCannotFight]);
+    }
+    for (const g of rawGroups) {
+      splitIfNag(g);
     }
 
     const defendOnlyOwners = new Set(
       (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
     );
 
-    for (const groupOwnerIds of combatGroups.values()) {
+    for (const groupOwnerIds of validGroups) {
       if (groupOwnerIds.length <= 1) continue;
 
       const groupOwnerSet = new Set(groupOwnerIds);
