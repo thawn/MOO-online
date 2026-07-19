@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   handleEndTurn,
   doEndTurn,
@@ -9,9 +9,40 @@ import {
   getHighlightForPlanetFn,
   shipWaste,
   refreshWasteWarnings,
+  applyEcoFix,
 } from '../app/wasteActions.js';
 import type { WasteCx } from '../app/wasteActions.js';
 import type { WasteWarning, SliderKey } from '@mooo/shared';
+
+const MockWasteWarnings = {
+  detectWasteWarnings: vi.fn(),
+  computeEcoFix: vi.fn(),
+  computeShipWasteMap: (warnings: WasteWarning[]) =>
+    new Map(
+      warnings
+        .filter((w) => w.starId != null && (w.type === 'ship-no-queue' || w.type === 'ship-excess'))
+        .map((w) => [w.starId!, true])
+    ),
+  getHighlightForPlanet: (warnings: WasteWarning[], planetId: number) => {
+    const warn = warnings.find((w) => w.planetId === planetId && w.sliderKey);
+    return warn?.sliderKey ?? null;
+  },
+};
+
+vi.mock('../wasteWarnings.js', () => ({
+  get detectWasteWarnings() {
+    return MockWasteWarnings.detectWasteWarnings;
+  },
+  get computeEcoFix() {
+    return MockWasteWarnings.computeEcoFix;
+  },
+  get computeShipWasteMap() {
+    return MockWasteWarnings.computeShipWasteMap;
+  },
+  get getHighlightForPlanet() {
+    return MockWasteWarnings.getHighlightForPlanet;
+  },
+}));
 
 function makeCtx(overrides: Partial<WasteCx> = {}): WasteCx {
   return {
@@ -220,17 +251,270 @@ describe('shipWaste', () => {
 });
 
 describe('handleEndTurn', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('returns early when currentPlayerData is null', async () => {
     const ctx = makeCtx({ currentPlayerData: null });
     await handleEndTurn(ctx);
     expect(ctx.wasteModalOpen).toBe(false);
     expect(ctx.gameStoreEndTurn).not.toHaveBeenCalled();
   });
+
+  it('opens modal when warnings detected', async () => {
+    const warning = makeEcoWarning();
+    MockWasteWarnings.detectWasteWarnings.mockReturnValueOnce([warning]);
+    const ctx = makeCtx({ currentPlayerData: {} as any });
+    await handleEndTurn(ctx);
+    expect(ctx.wasteModalOpen).toBe(true);
+    expect(ctx.wasteWarnings).toEqual([warning]);
+    expect(ctx.gameStoreEndTurn).not.toHaveBeenCalled();
+  });
+
+  it('ends turn directly when no warnings detected', async () => {
+    MockWasteWarnings.detectWasteWarnings.mockReturnValueOnce([]);
+    const ctx = makeCtx({ currentPlayerData: {} as any });
+    await handleEndTurn(ctx);
+    expect(ctx.gameStoreEndTurn).toHaveBeenCalledWith(1);
+    expect(ctx.wasteModalOpen).toBe(false);
+  });
+
+  it('auto-fixes all eco warnings and ends turn', async () => {
+    const eco1 = makeEcoWarning({ planetId: 1, sliderKey: 'ecoResources', suggestedFixValue: 30 });
+    const eco2 = makeEcoWarning({ planetId: 2, sliderKey: 'ecoResources', suggestedFixValue: 40 });
+    MockWasteWarnings.detectWasteWarnings.mockReturnValueOnce([eco1, eco2]);
+    MockWasteWarnings.computeEcoFix.mockReturnValue({
+      success: true,
+      newSliders: { ecoResources: 40 },
+    });
+    const ctx = makeCtx({
+      currentPlayerData: {} as any,
+      settingsAutoFixEcology: true,
+      ownedPlanets: [
+        { id: 1, star_id: 1, name: 'Earth' } as any,
+        { id: 2, star_id: 2, name: 'Mars' } as any,
+      ],
+    });
+    await handleEndTurn(ctx);
+    expect(MockWasteWarnings.computeEcoFix).toHaveBeenCalledTimes(2);
+    expect(ctx.gameStoreEndTurn).toHaveBeenCalledWith(1);
+    expect(ctx.wasteModalOpen).toBe(false);
+  });
+
+  it('auto-fix partial — shows modal for remaining non-eco warnings', async () => {
+    const ecoWarning = makeEcoWarning({
+      planetId: 1,
+      sliderKey: 'ecoResources',
+      suggestedFixValue: 30,
+    });
+    const nonEcoWarning = {
+      type: 'ship-no-queue' as const,
+      starId: 5,
+      message: 'ship waste',
+      wastedAmount: 10,
+    };
+    MockWasteWarnings.detectWasteWarnings.mockReturnValueOnce([ecoWarning, nonEcoWarning]);
+    MockWasteWarnings.computeEcoFix.mockReturnValue({
+      success: true,
+      newSliders: { ecoResources: 30 },
+    });
+    const ctx = makeCtx({
+      currentPlayerData: {} as any,
+      settingsAutoFixEcology: true,
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+    });
+    await handleEndTurn(ctx);
+    expect(ctx.wasteModalOpen).toBe(true);
+    expect(ctx.wasteWarnings).toEqual([nonEcoWarning]);
+    expect(ctx.gameStoreEndTurn).not.toHaveBeenCalled();
+  });
+
+  it('auto-fix skips when computeEcoFix fails, shows modal', async () => {
+    const ecoWarning = makeEcoWarning({
+      planetId: 1,
+      sliderKey: 'ecoResources',
+      suggestedFixValue: 30,
+    });
+    MockWasteWarnings.detectWasteWarnings.mockReturnValueOnce([ecoWarning]);
+    MockWasteWarnings.computeEcoFix.mockReturnValue({ success: false });
+    const ctx = makeCtx({
+      currentPlayerData: {} as any,
+      settingsAutoFixEcology: true,
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+    });
+    await handleEndTurn(ctx);
+    expect(ctx.wasteModalOpen).toBe(true);
+    expect(ctx.wasteWarnings).toEqual([ecoWarning]);
+    expect(ctx.gameStoreEndTurn).not.toHaveBeenCalled();
+  });
+});
+
+describe('applyEcoFix', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('succeeds with proper planet data and queues updates', () => {
+    const warning = makeEcoWarning({
+      planetId: 1,
+      sliderKey: 'ecoResources',
+      suggestedFixValue: 30,
+    });
+    MockWasteWarnings.computeEcoFix.mockReturnValue({
+      success: true,
+      newSliders: { ecoResources: 30, industryResources: 5 },
+    });
+    const ctx = makeCtx({
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+      livePlanetSliders: {},
+    });
+    const result = applyEcoFix(ctx, warning);
+    expect(result).toBe(true);
+    expect(MockWasteWarnings.computeEcoFix).toHaveBeenCalled();
+    expect(ctx.queuePlanetUpdate).toHaveBeenCalledWith(1, 'ecoResources', 30);
+    expect(ctx.queuePlanetUpdate).toHaveBeenCalledWith(1, 'industryResources', 5);
+  });
+
+  it('returns false when planet not found', () => {
+    const warning = makeEcoWarning({ planetId: 999 });
+    const ctx = makeCtx({ ownedPlanets: [] });
+    const result = applyEcoFix(ctx, warning);
+    expect(result).toBe(false);
+  });
+
+  it('returns false when computeEcoFix fails', () => {
+    const warning = makeEcoWarning({
+      planetId: 1,
+      sliderKey: 'ecoResources',
+      suggestedFixValue: 30,
+    });
+    MockWasteWarnings.computeEcoFix.mockReturnValue({ success: false });
+    const ctx = makeCtx({
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+    });
+    const result = applyEcoFix(ctx, warning);
+    expect(result).toBe(false);
+  });
+
+  it('returns false when sliderKey is not ecoResources', () => {
+    const warning = { ...makeEcoWarning(), sliderKey: 'shipResources' as SliderKey };
+    const ctx = makeCtx({
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+    });
+    const result = applyEcoFix(ctx, warning);
+    expect(result).toBe(false);
+  });
+});
+
+describe('fixEcoWarning end-to-end', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('removes fixed warning from list', () => {
+    const warning = makeEcoWarning({
+      planetId: 1,
+      sliderKey: 'ecoResources',
+      suggestedFixValue: 30,
+    });
+    MockWasteWarnings.computeEcoFix.mockReturnValue({
+      success: true,
+      newSliders: { ecoResources: 30 },
+    });
+    const ctx = makeCtx({
+      wasteWarnings: [warning],
+      wasteModalOpen: true,
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+    });
+    fixEcoWarning(ctx, warning);
+    expect(ctx.wasteWarnings).toHaveLength(0);
+    expect(ctx.wasteModalOpen).toBe(false);
+  });
+});
+
+describe('fixAllWarnings end-to-end', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('fixes eco, keeps non-eco', () => {
+    const eco1 = makeEcoWarning({ planetId: 1, sliderKey: 'ecoResources', suggestedFixValue: 30 });
+    const eco2 = makeEcoWarning({ planetId: 2, sliderKey: 'ecoResources', suggestedFixValue: 40 });
+    const nonEco = {
+      type: 'ship-no-queue' as const,
+      starId: 5,
+      message: 'ship waste',
+      wastedAmount: 10,
+    };
+    MockWasteWarnings.computeEcoFix.mockReturnValue({
+      success: true,
+      newSliders: { ecoResources: 30 },
+    });
+    const ctx = makeCtx({
+      wasteWarnings: [eco1, eco2, nonEco],
+      wasteModalOpen: true,
+      ownedPlanets: [
+        { id: 1, star_id: 1, name: 'Earth' } as any,
+        { id: 2, star_id: 2, name: 'Mars' } as any,
+      ],
+    });
+    fixAllWarnings(ctx);
+    expect(ctx.wasteWarnings).toEqual([nonEco]);
+    expect(ctx.wasteModalOpen).toBe(true);
+  });
+
+  it('closes modal when all fixed', () => {
+    const eco1 = makeEcoWarning({ planetId: 1, sliderKey: 'ecoResources', suggestedFixValue: 30 });
+    MockWasteWarnings.computeEcoFix.mockReturnValue({
+      success: true,
+      newSliders: { ecoResources: 30 },
+    });
+    const ctx = makeCtx({
+      wasteWarnings: [eco1],
+      wasteModalOpen: true,
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+    });
+    fixAllWarnings(ctx);
+    expect(ctx.wasteWarnings).toHaveLength(0);
+    expect(ctx.wasteModalOpen).toBe(false);
+  });
 });
 
 describe('refreshWasteWarnings', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('does nothing when currentPlayerData is null', () => {
     const ctx = makeCtx({ currentPlayerData: null, wasteWarnings: [] as any });
     expect(() => refreshWasteWarnings(ctx)).not.toThrow();
+  });
+
+  it('refreshes warnings from detection', () => {
+    const newWarnings = [
+      makeEcoWarning({ planetId: 1, starId: 2, sliderKey: 'ecoResources', suggestedFixValue: 30 }),
+    ];
+    MockWasteWarnings.detectWasteWarnings.mockReturnValueOnce(newWarnings);
+    const ctx = makeCtx({
+      currentPlayerData: {} as any,
+      wasteWarnings: [],
+      wasteModalOpen: true,
+    });
+    refreshWasteWarnings(ctx);
+    expect(MockWasteWarnings.detectWasteWarnings).toHaveBeenCalled();
+    expect(ctx.wasteWarnings).toEqual(newWarnings);
+  });
+
+  it('closes modal when no warnings remain', () => {
+    MockWasteWarnings.detectWasteWarnings.mockReturnValueOnce([]);
+    const ctx = makeCtx({
+      currentPlayerData: {} as any,
+      wasteWarnings: [makeEcoWarning()],
+      wasteModalOpen: true,
+    });
+    refreshWasteWarnings(ctx);
+    expect(ctx.wasteModalOpen).toBe(false);
+    expect(ctx.wasteWarnings).toHaveLength(0);
   });
 });
