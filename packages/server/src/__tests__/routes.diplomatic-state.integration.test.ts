@@ -207,22 +207,24 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
     expect(findDiplo(JSON.parse(res.body), 2)?.state).toBe('alert');
     expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-15);
 
-    // Run turns: passive decay is Math.round(standing * 0.99) per turn.
-    // -15 * 0.99 = -14.85 -> rounded -15 (gets stuck at -15).
-    // With -10: -10 * 0.99 = -9.9 -> rounded -10 (also stuck).
-    // The rounding behavior means small negative values get stuck.
-    expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-15);
-
-    // After one next_turn, standing should attempt decay
+    // After first next_turn: -15 * 0.99 = -14.85 -> round1(-14.85) = -14.8
     res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
       payload: { currentPlayer: 1 },
     });
     expect(res.statusCode).toBe(200);
-    // The passiveDecay rounds, so -15 * 0.99 = -14.85 -> Math.round(-14.85) = -15 (stuck)
-    const afterOne = findDiplo(JSON.parse(res.body), 2)?.standing;
-    expect(afterOne).toBe(-15);
+    expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-14.8);
+
+    // After second next_turn: -14.8 * 0.99 = -14.652 -> round1(-14.652) = -14.7
+    res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const afterTwo = findDiplo(JSON.parse(res.body), 2)?.standing;
+    expect(afterTwo).toBe(-14.7);
   });
 });
 

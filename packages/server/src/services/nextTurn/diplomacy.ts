@@ -11,6 +11,10 @@ import {
   computeVisibleShips,
   attackerLossStandingBonus,
 } from '@mooo/shared';
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
 import type { Player, Planet, Ship, BattleResult, GroundBattleResult } from '@mooo/shared';
 import type { SharedConfig } from './types.js';
 
@@ -73,10 +77,11 @@ export async function processDiplomacy(
 
       // Apply per-turn standing delta (standingTurnShare from the record)
       const isLastTurn = tribute.turnsRemaining === 1;
-      const remainder =
+      const remainder = round1(
         tribute.totalStandingDelta -
-        Math.round(tribute.totalStandingDelta * 0.3) -
-        tribute.standingTurnShare * tribute.duration;
+          round1(tribute.totalStandingDelta * 0.3) -
+          tribute.standingTurnShare * tribute.duration
+      );
       const thisTurnDelta = isLastTurn
         ? tribute.standingTurnShare + remainder
         : tribute.standingTurnShare;
@@ -131,18 +136,10 @@ export async function processDiplomacy(
     const warPenaltyMultiplier = treaty?.treatyType === 'war' ? 0.5 : 1;
 
     if (atkPenalty > 0) {
-      await DiplomaticStatesRepo.modifyStanding(
-        atkId,
-        defId,
-        -Math.round(atkPenalty * warPenaltyMultiplier)
-      );
+      await DiplomaticStatesRepo.modifyStanding(atkId, defId, -(atkPenalty * warPenaltyMultiplier));
     }
     if (defPenalty > 0) {
-      await DiplomaticStatesRepo.modifyStanding(
-        defId,
-        atkId,
-        -Math.round(defPenalty * warPenaltyMultiplier)
-      );
+      await DiplomaticStatesRepo.modifyStanding(defId, atkId, -(defPenalty * warPenaltyMultiplier));
     }
 
     // Attacker loss bonus: when attacker loses a clear-attack battle,
@@ -158,11 +155,7 @@ export async function processDiplomacy(
     if (isClearAttack && attackerLost) {
       const bonus = attackerLossStandingBonus(atkPpLost);
       if (bonus > 0) {
-        await DiplomaticStatesRepo.modifyStanding(
-          defId,
-          atkId,
-          Math.round(bonus * warPenaltyMultiplier)
-        );
+        await DiplomaticStatesRepo.modifyStanding(defId, atkId, bonus * warPenaltyMultiplier);
       }
     }
 

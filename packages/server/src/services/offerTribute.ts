@@ -9,13 +9,17 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import {
-  standingDeltaFromCredits,
+  computeTributeStandingSplit,
   computeTechBonuses,
   computeTotalCreditGeneration,
   computeTotalUpkeep,
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
 
 const MAX_DURATION = 10;
 const MIN_DURATION = 1;
@@ -153,12 +157,12 @@ export async function offerTribute(
 
   // Compute standing split
   const opponentIncome = await computeOpponentIncome(opponentId, opponent);
-  const totalAmount = amountPerTurn * duration;
-  const totalDelta = standingDeltaFromCredits(totalAmount, opponentIncome);
-  const immediateDelta = Math.round(totalDelta * 0.3);
-  const remaining70 = totalDelta - immediateDelta;
-  const perTurnDelta = Math.floor(remaining70 / duration);
-  const perTurnRemainder = remaining70 - perTurnDelta * duration;
+  const { totalDelta, immediateDelta, perTurnDelta } = computeTributeStandingSplit(
+    amountPerTurn,
+    duration,
+    opponentIncome
+  );
+  const perTurnRemainder = round1(totalDelta - immediateDelta - perTurnDelta * duration);
 
   // Deduct total cost from payer
   await PlayersRepo.updateColumnForOwner(
