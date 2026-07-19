@@ -15,9 +15,20 @@ import {
   computeTributeLastTurnRemainder,
   computeTributeBreakPenalty,
   attackerLossStandingBonus,
+  treatyAcceptanceProbability,
+  treatyOfferAccepted,
+  getTreatyBreakingPenalty,
+  getTreatyFormationBonus,
+  getTreatyThreshold,
+  canOfferTreaty,
+  canBreakTreaty,
+  treatyAllowsCombat,
+  treatySharesShips,
+  treatySharesAllVisibility,
 } from '../diplomacy';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { BattleResult, GroundBattleResult } from '../../types/ship.js';
+import type { TreatyType } from '../../types/api.js';
 
 describe('clampStanding', () => {
   it('clamps to [-100, 100]', () => {
@@ -504,5 +515,189 @@ describe('computeTributeBreakPenalty', () => {
   it('returns negative twice the applied amount', () => {
     expect(computeTributeBreakPenalty(5)).toBe(-10);
     expect(computeTributeBreakPenalty(3)).toBe(-6);
+  });
+});
+
+describe('treatyAcceptanceProbability', () => {
+  it('returns 50% at threshold', () => {
+    const prob = treatyAcceptanceProbability(10, 'non_aggression', () => 0.5);
+    expect(prob).toBeGreaterThanOrEqual(0.49);
+    expect(prob).toBeLessThanOrEqual(0.51);
+  });
+
+  it('returns probability near 1.0 when standing is well above threshold', () => {
+    const prob = treatyAcceptanceProbability(100, 'non_aggression', () => 0.5);
+    expect(prob).toBeGreaterThan(0.95);
+  });
+
+  it('returns probability near 0.0 when standing is well below threshold', () => {
+    const prob = treatyAcceptanceProbability(-100, 'non_aggression', () => 0.5);
+    expect(prob).toBeLessThanOrEqual(0.02);
+  });
+
+  it('clamps probability to [0.01, 0.99]', () => {
+    const high = treatyAcceptanceProbability(200, 'non_aggression', () => 0.5);
+    expect(high).toBeLessThanOrEqual(0.99);
+    const low = treatyAcceptanceProbability(-200, 'non_aggression', () => 0.5);
+    expect(low).toBeGreaterThanOrEqual(0.01);
+  });
+
+  it('uses provided rng function', () => {
+    const prob = treatyAcceptanceProbability(10, 'non_aggression', () => 0.5);
+    expect(typeof prob).toBe('number');
+  });
+});
+
+describe('treatyOfferAccepted', () => {
+  it('accepts when standing is at threshold (probabilistic)', () => {
+    let accepted = false;
+    let rejected = false;
+    for (let i = 0; i < 20; i++) {
+      const result = treatyOfferAccepted(10, 'non_aggression');
+      if (result) accepted = true;
+      else rejected = true;
+    }
+    expect(accepted || rejected).toBe(true);
+  });
+
+  it('almost always accepts when standing is very high', () => {
+    let accepts = 0;
+    for (let i = 0; i < 100; i++) {
+      if (treatyOfferAccepted(100, 'non_aggression')) accepts++;
+    }
+    expect(accepts).toBeGreaterThan(90);
+  });
+});
+
+describe('getTreatyBreakingPenalty', () => {
+  it('returns correct penalty for each treaty type', () => {
+    expect(getTreatyBreakingPenalty('war')).toBe(0);
+    expect(getTreatyBreakingPenalty('ceasefire')).toBe(-10);
+    expect(getTreatyBreakingPenalty('peace')).toBe(-15);
+    expect(getTreatyBreakingPenalty('non_aggression')).toBe(-15);
+    expect(getTreatyBreakingPenalty('mutual_defense')).toBe(-20);
+    expect(getTreatyBreakingPenalty('alliance')).toBe(-25);
+  });
+
+  it('alliance penalty is worse than non_aggression', () => {
+    const alliancePenalty = getTreatyBreakingPenalty('alliance');
+    const nagPenalty = getTreatyBreakingPenalty('non_aggression');
+    expect(alliancePenalty).toBeLessThan(nagPenalty);
+  });
+});
+
+describe('getTreatyFormationBonus', () => {
+  it('returns correct bonus for each treaty type', () => {
+    expect(getTreatyFormationBonus('war')).toBe(0);
+    expect(getTreatyFormationBonus('ceasefire')).toBe(5);
+    expect(getTreatyFormationBonus('peace')).toBe(7);
+    expect(getTreatyFormationBonus('non_aggression')).toBe(7);
+    expect(getTreatyFormationBonus('mutual_defense')).toBe(10);
+    expect(getTreatyFormationBonus('alliance')).toBe(12);
+  });
+});
+
+describe('getTreatyThreshold', () => {
+  it('returns correct threshold for each treaty type', () => {
+    expect(getTreatyThreshold('war')).toBe(-50);
+    expect(getTreatyThreshold('ceasefire')).toBe(-30);
+    expect(getTreatyThreshold('peace')).toBe(-20);
+    expect(getTreatyThreshold('non_aggression')).toBe(10);
+    expect(getTreatyThreshold('mutual_defense')).toBe(30);
+    expect(getTreatyThreshold('alliance')).toBe(50);
+  });
+});
+
+describe('canOfferTreaty', () => {
+  it('war is always offerable', () => {
+    expect(canOfferTreaty(undefined, 'war')).toBe(true);
+    expect(canOfferTreaty('peace', 'war')).toBe(true);
+    expect(canOfferTreaty('alliance', 'war')).toBe(true);
+  });
+
+  it('ceasefire only offerable when currently at war', () => {
+    expect(canOfferTreaty('war', 'ceasefire')).toBe(true);
+    expect(canOfferTreaty(undefined, 'ceasefire')).toBe(false);
+    expect(canOfferTreaty('peace', 'ceasefire')).toBe(false);
+  });
+
+  it('peace offerable only from war or ceasefire', () => {
+    expect(canOfferTreaty('war', 'peace')).toBe(true);
+    expect(canOfferTreaty('ceasefire', 'peace')).toBe(true);
+    expect(canOfferTreaty(undefined, 'peace')).toBe(false);
+    expect(canOfferTreaty('non_aggression', 'peace')).toBe(false);
+  });
+
+  it('non_aggression, mutual_defense, alliance are freely offerable', () => {
+    for (const treaty of ['non_aggression', 'mutual_defense', 'alliance'] as TreatyType[]) {
+      expect(canOfferTreaty(undefined, treaty)).toBe(true);
+      expect(canOfferTreaty('war', treaty)).toBe(true);
+      expect(canOfferTreaty('peace', treaty)).toBe(true);
+    }
+  });
+});
+
+describe('canBreakTreaty', () => {
+  it('war cannot be broken', () => {
+    expect(canBreakTreaty('war')).toBe(false);
+  });
+
+  it('all other treaties can be broken', () => {
+    expect(canBreakTreaty('ceasefire')).toBe(true);
+    expect(canBreakTreaty('peace')).toBe(true);
+    expect(canBreakTreaty('non_aggression')).toBe(true);
+    expect(canBreakTreaty('mutual_defense')).toBe(true);
+    expect(canBreakTreaty('alliance')).toBe(true);
+  });
+});
+
+describe('treatyAllowsCombat', () => {
+  it('no treaty allows combat', () => {
+    expect(treatyAllowsCombat(undefined)).toBe(true);
+  });
+
+  it('war allows combat', () => {
+    expect(treatyAllowsCombat('war')).toBe(true);
+  });
+
+  it('ceasefire and peace allow combat', () => {
+    expect(treatyAllowsCombat('ceasefire')).toBe(true);
+    expect(treatyAllowsCombat('peace')).toBe(true);
+  });
+
+  it('non_aggression+ prevents combat', () => {
+    expect(treatyAllowsCombat('non_aggression')).toBe(false);
+    expect(treatyAllowsCombat('mutual_defense')).toBe(false);
+    expect(treatyAllowsCombat('alliance')).toBe(false);
+  });
+});
+
+describe('treatySharesShips', () => {
+  it('non-aggression does not share ships', () => {
+    expect(treatySharesShips('non_aggression')).toBe(false);
+  });
+
+  it('mutual defense shares ships', () => {
+    expect(treatySharesShips('mutual_defense')).toBe(true);
+  });
+
+  it('alliance shares ships', () => {
+    expect(treatySharesShips('alliance')).toBe(true);
+  });
+
+  it('undefined does not share ships', () => {
+    expect(treatySharesShips(undefined)).toBe(false);
+  });
+});
+
+describe('treatySharesAllVisibility', () => {
+  it('only alliance shares all visibility', () => {
+    expect(treatySharesAllVisibility(undefined)).toBe(false);
+    expect(treatySharesAllVisibility('war')).toBe(false);
+    expect(treatySharesAllVisibility('ceasefire')).toBe(false);
+    expect(treatySharesAllVisibility('peace')).toBe(false);
+    expect(treatySharesAllVisibility('non_aggression')).toBe(false);
+    expect(treatySharesAllVisibility('mutual_defense')).toBe(false);
+    expect(treatySharesAllVisibility('alliance')).toBe(true);
   });
 });

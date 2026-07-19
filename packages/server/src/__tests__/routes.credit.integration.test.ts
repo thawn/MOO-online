@@ -636,3 +636,67 @@ describe('allocate_credits endpoint', () => {
     expect(JSON.parse(res.body).message).toContain('already');
   });
 });
+
+describe('emergency funding — negative balance triggers PP-to-credit conversion', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+    const [planet] = await PlanetsRepo.getByOwner(1);
+    planetId = planet.id;
+
+    // Set ship production so there's PP available for emergency funding
+    await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+    await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('triggers emergency funding when net credits go negative with negative balance', async () => {
+    // Build multiple ships to create heavy upkeep
+    for (let i = 0; i < 3; i++) {
+      await buildAndCompleteShip(app, 1, planetId);
+    }
+
+    // Force heavily negative balance — with ship upkeep, net will be deeply negative
+    // The player has ship production allocated (shipResources=100), so PP exists for conversion
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', -5000);
+
+    // Run next turn — emergency funding should convert PP to credits
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    // The emergency funding converts PP at star to credits.
+    // It may not fully offset the massive deficit if PP is limited,
+    // but credits should have improved from the deeply negative starting point
+    const afterCredits = await getPlayerCredits(app, 1);
+    expect(afterCredits).toBeGreaterThan(-5000); // At least some PP was converted
+  });
+
+  it('emergency funding does not trigger when balance is sufficient', async () => {
+    // High credits, no ships
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    // Credits should just be 10000 + GDP income (ship production included)
+    const credits = await getPlayerCredits(app, 1);
+    expect(credits).toBeGreaterThan(10000);
+  });
+});

@@ -335,3 +335,211 @@ describe('detectResourceWaste — ship excess suppressed by repeat/trade goods',
     expect(shipWarnings).toHaveLength(0);
   });
 });
+
+describe('detectResourceWaste — research waste', () => {
+  function makeCatTech(level: number, cost: number, category: string) {
+    const tech: import('../../types/tech.js').Tech = {
+      id: 0,
+      name: `t_${level}`,
+      description: '',
+      category: category as any,
+      level,
+      cost,
+      operation: 'set',
+      target_table: '',
+      target_column: '',
+      target_value: '',
+      effect: '',
+    };
+    return { level, cost, techs: [tech] };
+  }
+
+  it('warns when research allocated to a category at max level', () => {
+    const research: ApiResearchState = {
+      points: 0,
+      researchPerTurn: 100,
+      allocation: {
+        industry: 20,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        focus: 'industry',
+        lockedCategories: '',
+      },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+      researchedTechIds: [],
+      researchedTechNames: [],
+      visibleTechs: [],
+      categoryTechs: {
+        industry: [makeCatTech(1, 20, 'industry')],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+      },
+      completedTechs: [],
+    };
+
+    const params: Parameters<typeof detectResourceWaste>[0] = {
+      planets: [],
+      player: BASE_PLAYER,
+      planetSpecials: DEFAULT_PLANET_SPECIALS,
+      buildQueues: EMPTY_QUEUES,
+      research,
+      hullSizes: EMPTY_HULLS,
+      shipComponents: EMPTY_COMPONENTS,
+    };
+
+    const researchWarnings = detectResourceWaste(params).filter(
+      (w) => w.type === 'research-no-tech'
+    );
+    expect(researchWarnings.length).toBeGreaterThan(0);
+    expect(researchWarnings[0]!.researchCategory).toBe('industry');
+    expect(researchWarnings[0]!.wastedAmount).toBeCloseTo(20); // 20% of 100 = 20
+  });
+
+  it('does NOT warn when category has no allocation', () => {
+    const research: ApiResearchState = {
+      points: 0,
+      researchPerTurn: 100,
+      allocation: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        focus: 'industry',
+        lockedCategories: '',
+      },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+      researchedTechIds: [],
+      researchedTechNames: [],
+      visibleTechs: [],
+      categoryTechs: {
+        industry: [makeCatTech(1, 20, 'industry')],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+      },
+      completedTechs: [],
+    };
+
+    const params: Parameters<typeof detectResourceWaste>[0] = {
+      planets: [],
+      player: BASE_PLAYER,
+      planetSpecials: DEFAULT_PLANET_SPECIALS,
+      buildQueues: EMPTY_QUEUES,
+      research,
+      hullSizes: EMPTY_HULLS,
+      shipComponents: EMPTY_COMPONENTS,
+    };
+
+    const researchWarnings = detectResourceWaste(params).filter(
+      (w) => w.type === 'research-no-tech'
+    );
+    expect(researchWarnings).toHaveLength(0);
+  });
+
+  it('warns for multiple categories with allocation', () => {
+    const research: ApiResearchState = {
+      points: 0,
+      researchPerTurn: 100,
+      allocation: {
+        industry: 20,
+        research: 30,
+        defense: 10,
+        planetology: 0,
+        propulsion: 0,
+        focus: 'industry',
+        lockedCategories: '',
+      },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+      researchedTechIds: [],
+      researchedTechNames: [],
+      visibleTechs: [],
+      categoryTechs: {
+        industry: [makeCatTech(1, 20, 'industry')],
+        research: [makeCatTech(1, 20, 'research')],
+        defense: [makeCatTech(1, 20, 'defense')],
+        planetology: [],
+        propulsion: [],
+      },
+      completedTechs: [],
+    };
+
+    const params: Parameters<typeof detectResourceWaste>[0] = {
+      planets: [],
+      player: BASE_PLAYER,
+      planetSpecials: DEFAULT_PLANET_SPECIALS,
+      buildQueues: EMPTY_QUEUES,
+      research,
+      hullSizes: EMPTY_HULLS,
+      shipComponents: EMPTY_COMPONENTS,
+    };
+
+    const researchWarnings = detectResourceWaste(params).filter(
+      (w) => w.type === 'research-no-tech'
+    );
+    expect(researchWarnings.length).toBe(3);
+    const categories = researchWarnings.map((w) => w.researchCategory);
+    expect(categories).toContain('industry');
+    expect(categories).toContain('research');
+    expect(categories).toContain('defense');
+  });
+
+  it('does NOT warn when category has room to research (currentLevel < maxAvailableLevel)', () => {
+    const research: ApiResearchState = {
+      points: 0,
+      researchPerTurn: 100,
+      allocation: {
+        industry: 50,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        focus: 'industry',
+        lockedCategories: '',
+      },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      currentLevels: { industry: 1, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 1, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      researchedTechIds: [],
+      researchedTechNames: [],
+      visibleTechs: [],
+      categoryTechs: {
+        industry: [makeCatTech(1, 20, 'industry'), makeCatTech(2, 40, 'industry')],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+      },
+      completedTechs: [],
+    };
+
+    // Industry maxLevel=1, but maxAvailableLevel=2 (level-2 entry exists)
+    // currentLevel=1 (target set). Condition: !currentLevel || maxLevel >= maxAvailableLevel
+    // → has currentLevel and 1 < 2 → no warning
+    const params: Parameters<typeof detectResourceWaste>[0] = {
+      planets: [],
+      player: BASE_PLAYER,
+      planetSpecials: DEFAULT_PLANET_SPECIALS,
+      buildQueues: EMPTY_QUEUES,
+      research,
+      hullSizes: EMPTY_HULLS,
+      shipComponents: EMPTY_COMPONENTS,
+    };
+
+    const researchWarnings = detectResourceWaste(params).filter(
+      (w) => w.type === 'research-no-tech'
+    );
+    expect(researchWarnings).toHaveLength(0);
+  });
+});

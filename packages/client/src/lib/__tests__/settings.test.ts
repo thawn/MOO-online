@@ -1,0 +1,44 @@
+import { describe, it, expect } from 'vitest';
+import { ensureSpeciesSelectionsLogic } from '../settings.js';
+
+describe('ensureSpeciesSelectionsLogic', () => {
+  it('returns current when species pool is empty', () => {
+    expect(ensureSpeciesSelectionsLogic([], 2, ['Human', 'Vulcan'])).toEqual(['Human', 'Vulcan']);
+  });
+
+  it('pads selections when fewer than playerCount', () => {
+    const result = ensureSpeciesSelectionsLogic(['Human', 'Klingon'], 4, ['Human']);
+    expect(result).toEqual(['Human', 'Human', 'Human', 'Human']);
+  });
+
+  it('trims selections when more than playerCount', () => {
+    const result = ensureSpeciesSelectionsLogic(['Human', 'Klingon'], 1, [
+      'Human',
+      'Klingon',
+      'Vulcan',
+    ]);
+    expect(result).toEqual(['Human']);
+  });
+
+  it('replaces invalid selections with first available species', () => {
+    const result = ensureSpeciesSelectionsLogic(['Human', 'Klingon'], 2, ['Human', 'Invalid']);
+    expect(result).toEqual(['Human', 'Human']);
+  });
+
+  it('keeps valid selections unchanged', () => {
+    const result = ensureSpeciesSelectionsLogic(['Human', 'Klingon'], 2, ['Human', 'Klingon']);
+    expect(result).toEqual(['Human', 'Klingon']);
+  });
+
+  it('handles empty current selections', () => {
+    const result = ensureSpeciesSelectionsLogic(['Human', 'Klingon'], 3, []);
+    expect(result).toEqual(['Human', 'Human', 'Human']);
+  });
+
+  it('does not mutate original array', () => {
+    const current = ['Human'];
+    const result = ensureSpeciesSelectionsLogic(['Human', 'Klingon'], 2, current);
+    expect(result).toEqual(['Human', 'Human']);
+    expect(current).toEqual(['Human']);
+  });
+});
