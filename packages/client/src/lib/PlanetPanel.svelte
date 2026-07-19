@@ -332,7 +332,7 @@
       <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
     {#if planet.defense > 0 && isStandDown}
-      <div class="pd-standdown-warning">⚠ Defend only active — PD will not initiate combat</div>
+      <div class="pd-standdown-warning">🛡 Defend only active — PD will not initiate combat</div>
     {/if}
     <div class="stat">
       <span class="label">Troops</span>
@@ -452,11 +452,11 @@
     grid-column: 1 / -1;
     margin-bottom: 0.4rem;
     padding: 0.3rem 0.5rem;
-    background: rgba(248, 81, 73, 0.1);
-    border: 1px solid #f85149;
+    background: rgba(0, 202, 255, 0.1);
+    border: 1px solid #00c2ff;
     border-radius: 3px;
     font-size: 0.72rem;
-    color: #f85149;
+    color: #00c2ff;
   }
 
   .stat.terraforming .value,
