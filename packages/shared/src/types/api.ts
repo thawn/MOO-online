@@ -440,6 +440,25 @@ export interface ApiResearchState {
   completedTechs: CompletedTechInfo[];
 }
 
+/** Reason an AI broke a treaty with the current player. */
+export type TreatyBreakReason = 'combat' | 'ally_combat' | 'standing_decay' | 'tribute_ended';
+
+/** Event generated when another player (AI) breaks a treaty with the current player. */
+export interface TreatyBreakEvent {
+  /** Player ID of the treaty breaker. */
+  breakerId: number;
+  /** Name of the player who broke the treaty. */
+  breakerName: string;
+  /** Treaty type that was broken. */
+  treatyType: TreatyType;
+  /** Standing before the break penalty was applied. */
+  standingBeforeBreak: number;
+  /** Standing after the break penalty was applied. */
+  standingAfterBreak: number;
+  /** Why the AI broke the treaty. */
+  reason: TreatyBreakReason;
+}
+
 export interface GameStateResponse {
   message: string;
   turn: number;
@@ -467,6 +486,8 @@ export interface GameStateResponse {
   research: ApiResearchState;
   /** Combat results from this turn (space and ground) — cleared individually. */
   battles: BattleReport[];
+  /** Treaty break events from this turn (AI broke treaties with current player). Cleared on next turn. */
+  treatyBreakEvents: TreatyBreakEvent[];
   config: {
     species: string[];
     /** Species name → FTL speed, used for ETA estimates on detected ships. */

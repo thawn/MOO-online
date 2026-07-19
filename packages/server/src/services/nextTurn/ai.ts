@@ -11,7 +11,7 @@ import { GameConfigRepo } from '../../db/repositories/GameConfigRepo.js';
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { resolveStrategy } from '../../ai/strategies.js';
-import { applyAiActions } from '../../ai/applier.js';
+import { applyAiAction } from '../../ai/applier.js';
 import {
   calculatePlanetStats,
   calculateResearchOutput,
@@ -19,9 +19,18 @@ import {
   computeVisibleShips,
   computeVisibleTechIds,
   stateFromStanding,
+  getTreatyBreakingPenalty,
 } from '@mooo/shared';
-import type { Player, Planet, BattleReport, ShipDesign, Tech } from '@mooo/shared';
-import type { AiGameState } from '@mooo/ai';
+import type {
+  Player,
+  Planet,
+  BattleReport,
+  ShipDesign,
+  Tech,
+  TreatyBreakEvent,
+  TreatyBreakReason,
+} from '@mooo/shared';
+import type { AiGameState, AiAction } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 
 /**
@@ -252,13 +261,14 @@ async function buildDiplomaticStates(playerId: number): Promise<AiGameState['dip
 /**
  * Run AI turns for all non-current players.
  * Loads previous battle results, clears them, builds state, runs strategy, applies actions.
+ * Returns treaty break events when an AI breaks a treaty with the current player.
  */
 export async function runAiTurns(
   players: Player[],
   currentPlayer: number,
   sharedConfig: SharedConfig,
   playerTechData: Map<number, PlayerTechData>
-): Promise<void> {
+): Promise<TreatyBreakEvent[]> {
   const aiPlayers = players.filter((p) => p.id !== currentPlayer);
 
   // Load previous battle results before clearing for AI war state computation
@@ -276,6 +286,8 @@ export async function runAiTurns(
 
   const allPlanets = await PlanetsRepo.getAll();
 
+  const treatyBreakEvents: TreatyBreakEvent[] = [];
+
   for (const aiPlayer of aiPlayers) {
     try {
       const aiGameState = await buildAiGameState(
@@ -288,10 +300,128 @@ export async function runAiTurns(
       const strategy = resolveStrategy(aiPlayer.id);
       const aiActions = await strategy.chooseActions(aiGameState);
       if (aiActions.length > 0) {
-        await applyAiActions(aiPlayer.id, aiActions);
+        const events = await applyAiActions(
+          aiPlayer.id,
+          aiPlayer,
+          aiActions,
+          currentPlayer,
+          prevBattlesByOwnerId
+        );
+        treatyBreakEvents.push(...events);
       }
     } catch {
       // Silently skip AI errors — don't break the turn
     }
   }
+
+  return treatyBreakEvents;
+}
+
+/** Apply a batch of AI actions, capturing treaty break events against the current player. */
+async function applyAiActions(
+  aiPlayerId: number,
+  aiPlayer: Player,
+  actions: AiAction[],
+  currentPlayerId: number,
+  prevBattlesByOwnerId: Map<number, BattleReport[]>
+): Promise<TreatyBreakEvent[]> {
+  const events: TreatyBreakEvent[] = [];
+
+  for (const action of actions) {
+    if (action.type === 'breakTreaty' && action.opponentId === currentPlayerId) {
+      const treatyEvent = await captureTreatyBreakEvent(
+        aiPlayerId,
+        aiPlayer.name,
+        action.opponentId,
+        prevBattlesByOwnerId
+      );
+      if (treatyEvent) {
+        events.push(treatyEvent);
+      }
+    }
+    await applyAiAction(aiPlayerId, action);
+  }
+
+  return events;
+}
+
+/**
+ * Capture a treaty break event before the action is applied.
+ * Reads treaty type and standing before the break.
+ */
+async function captureTreatyBreakEvent(
+  aiPlayerId: number,
+  aiPlayerName: string,
+  opponentId: number,
+  prevBattlesByOwnerId: Map<number, BattleReport[]>
+): Promise<TreatyBreakEvent | null> {
+  const existingTreaty = await TreatiesRepo.getPlayerTreaty(aiPlayerId, opponentId);
+  if (!existingTreaty) return null;
+
+  const { standing, previousStanding } = await DiplomaticStatesRepo.getStandingPair(
+    opponentId,
+    aiPlayerId
+  );
+
+  const reason = computeBreakReason(
+    aiPlayerId,
+    opponentId,
+    standing,
+    previousStanding,
+    prevBattlesByOwnerId
+  );
+
+  const penalty = getTreatyBreakingPenalty(existingTreaty.treatyType);
+
+  return {
+    breakerId: aiPlayerId,
+    breakerName: aiPlayerName,
+    treatyType: existingTreaty.treatyType,
+    standingBeforeBreak: standing,
+    standingAfterBreak: Math.max(-100, standing + penalty),
+    reason,
+  };
+}
+
+/** Determine why an AI broke a treaty based on battle history and standing changes. */
+function computeBreakReason(
+  aiPlayerId: number,
+  opponentId: number,
+  standing: number,
+  previousStanding: number,
+  prevBattlesByOwnerId: Map<number, BattleReport[]>
+): TreatyBreakReason {
+  const standingDelta = previousStanding !== undefined ? standing - previousStanding : 0;
+  const aiBattles = prevBattlesByOwnerId.get(aiPlayerId) ?? [];
+
+  // Check if there were battles between the AI and the opponent
+  const hasBattleWithOpponent = aiBattles.some(
+    (b) =>
+      'attackerOwnerId' in b &&
+      ((b.attackerOwnerId === aiPlayerId && b.defenderOwnerId === opponentId) ||
+        (b.attackerOwnerId === opponentId && b.defenderOwnerId === aiPlayerId))
+  );
+
+  if (hasBattleWithOpponent) return 'combat';
+
+  // If standing delta is more than what passive decay would cause (decay is ~1% of distance from 0)
+  const expectedDecay = standing < 0 ? Math.abs(standing) * 0.01 : 0;
+  if (standingDelta < -expectedDecay - 1) {
+    // Large negative delta without direct combat — could be ally combat or other combat
+    // Since the AI saw combat penalties against a third party that also affected standing,
+    // check if the opponent is allied with any combatant
+    // For simplicity, if there's significant combat-related penalty without direct battles,
+    // we call it ally_combat if the opponent appears in any battle as a participant
+    const allBattles = [...prevBattlesByOwnerId.values()].flat();
+    if (
+      allBattles.some((b) => 'attackerOwnerId' in b && b.defenderOwnerId === opponentId) ||
+      allBattles.some((b) => 'defenderOwnerId' in b && b.attackerOwnerId === opponentId)
+    ) {
+      return 'ally_combat';
+    }
+    // Otherwise, if there was significant combat-related standing loss (not just decay), it's from combat
+    if (Math.abs(standingDelta) > 5) return 'combat';
+  }
+
+  return 'standing_decay';
 }

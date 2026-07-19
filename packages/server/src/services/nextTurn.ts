@@ -91,6 +91,7 @@ async function loadPlayerTechData(
 export async function executeNextTurn(currentPlayer: number): Promise<{
   playerCompletedTechs: CompletedTechInfo[];
   battlesWithRowId: (BattleResult | GroundBattleResult)[];
+  treatyBreakEvents: import('@mooo/shared').TreatyBreakEvent[];
   shipsAfterMovement: import('@mooo/shared').Ship[];
   allPlanets: import('@mooo/shared').Planet[];
   players: Player[];
@@ -106,7 +107,7 @@ export async function executeNextTurn(currentPlayer: number): Promise<{
   await ShipsRepo.clearDispatchedFlags();
 
   // Phase 0: AI turns
-  await runAiTurns(players, currentPlayer, sharedConfig, playerTechData);
+  const treatyBreakEvents = await runAiTurns(players, currentPlayer, sharedConfig, playerTechData);
 
   // Phase 1: Planet turns
   await applyPlanetTurns(players, playerTechData, sharedConfig, popFactorMap);
@@ -159,6 +160,7 @@ export async function executeNextTurn(currentPlayer: number): Promise<{
   return {
     playerCompletedTechs,
     battlesWithRowId,
+    treatyBreakEvents,
     shipsAfterMovement,
     allPlanets,
     players,

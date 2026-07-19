@@ -35,7 +35,7 @@ import type { TechCategory, PlayerMaxTechLevels, CategoryLevelTechs } from '@moo
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-import type { BattleReport, BattleResult } from '@mooo/shared';
+import type { BattleReport, BattleResult, TreatyBreakEvent } from '@mooo/shared';
 
 /**
  * Build the full game state response for a given player.
@@ -50,6 +50,7 @@ export async function buildGameStateResponse(
   currentPlayerId: number,
   completedTechs: CompletedTechInfo[] = [],
   battles: BattleReport[] = [],
+  treatyBreakEvents: TreatyBreakEvent[] = [],
   victory: VictoryState = { gameOver: false, winner: null }
 ): Promise<GameStateResponse> {
   const [
@@ -436,6 +437,7 @@ export async function buildGameStateResponse(
     research: researchState,
     diplomaticStates,
     battles,
+    treatyBreakEvents,
     config: {
       species,
       speciesFtlSpeeds,

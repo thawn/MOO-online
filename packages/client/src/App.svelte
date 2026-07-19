@@ -27,6 +27,7 @@
     spottedShips,
     fleets,
     diplomaticStates as diplomaticStatesStore,
+    treatyBreakEvents as treatyBreakEventsStore,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import DetectedShipWrapper from './lib/DetectedShipWrapper.svelte';
@@ -44,6 +45,7 @@
   import SettingsModal from './lib/SettingsModal.svelte';
   import WasteModal from './lib/WasteModal.svelte';
   import DiplomacyModal from './lib/DiplomacyModal.svelte';
+  import TreatyBreakToast from './lib/TreatyBreakToast.svelte';
   import ShipPickerMenu from './lib/ShipPickerMenu.svelte';
   import InterceptModal from './lib/InterceptModal.svelte';
   import ConfirmModal from './lib/ConfirmModal.svelte';
@@ -117,6 +119,7 @@
 
   // Modal state
   let diplomacyModalOpponent = $state<import('@mooo/shared').PlayerPublic | null>(null);
+  let diplomacyModalTreatyBreak = $state<import('@mooo/shared').TreatyBreakEvent | null>(null);
   let selectedBattle = $state<BattleReport | null>(null);
   let selectedEnemyShip = $state<Ship | null>(null);
   let techTreeCategory = $state<TechCategory | null>(null);
@@ -1072,6 +1075,18 @@
     {#each $toasts as toast}
       <Toast message={toast.message} />
     {/each}
+    {#each $treatyBreakEventsStore as event}
+      <TreatyBreakToast
+        {event}
+        onOpenDiplomacy={(breakerId: number) => {
+          const opp = $opponents.find((o) => o.id === breakerId);
+          if (opp) {
+            diplomacyModalOpponent = opp;
+            diplomacyModalTreatyBreak = event;
+          }
+        }}
+      />
+    {/each}
   </div>
 
   <AppHeader
@@ -1290,6 +1305,7 @@
       onOpenDiplomacy={(opp) => {
         playersModalOpen = false;
         diplomacyModalOpponent = opp;
+        diplomacyModalTreatyBreak = null;
       }}
     />
   {/if}
@@ -1303,7 +1319,11 @@
       researchedTechIds={$researchState?.researchedTechIds ?? []}
       {creditsIncomePerTurn}
       gameOver={$gameOver}
-      onClose={() => (diplomacyModalOpponent = null)}
+      treatyBreakEvent={diplomacyModalTreatyBreak}
+      onClose={() => {
+        diplomacyModalOpponent = null;
+        diplomacyModalTreatyBreak = null;
+      }}
     />
   {/if}
 

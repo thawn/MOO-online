@@ -5,6 +5,7 @@
     DiplomaticState,
     Tech,
     PlayerMaxTechLevels,
+    TreatyBreakEvent,
   } from '@mooo/shared';
   import {
     computeTradeStandingDelta,
@@ -24,6 +25,7 @@
     researchedTechIds,
     creditsIncomePerTurn = 0,
     gameOver,
+    treatyBreakEvent,
     onClose,
   }: {
     player: Player | null;
@@ -33,6 +35,7 @@
     researchedTechIds: number[];
     creditsIncomePerTurn?: number;
     gameOver?: boolean;
+    treatyBreakEvent?: TreatyBreakEvent | null;
     onClose: () => void;
   } = $props();
 
@@ -386,6 +389,35 @@
       <h2>Diplomacy with {opponent.name}</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
     </div>
+
+    {#if treatyBreakEvent}
+      <div class="treaty-broken-banner">
+        <span class="banner-icon">⚠</span>
+        <div class="banner-content">
+          <span class="banner-text">
+            <strong>{treatyBreakEvent.breakerName}</strong> has broken the
+            <strong class="treaty-name">{treatyBreakEvent.treatyType}</strong> treaty!
+          </span>
+          <span class="banner-standing">
+            Standing: {treatyBreakEvent.standingBeforeBreak > 0
+              ? '+'
+              : ''}{treatyBreakEvent.standingBeforeBreak}
+            → {treatyBreakEvent.standingAfterBreak > 0
+              ? '+'
+              : ''}{treatyBreakEvent.standingAfterBreak}
+          </span>
+          <span class="banner-reason">
+            {treatyBreakEvent.reason === 'combat'
+              ? 'Combat losses affected standings'
+              : treatyBreakEvent.reason === 'ally_combat'
+                ? 'Allied combat affected standings'
+                : treatyBreakEvent.reason === 'tribute_ended'
+                  ? 'Tribute agreement ended'
+                  : 'Standing decayed over time'}
+          </span>
+        </div>
+      </div>
+    {/if}
 
     <div class="standing-section">
       <div class="standing-label">
@@ -979,5 +1011,61 @@
     border-radius: 3px;
     font-size: 0.7rem;
     font-family: monospace;
+  }
+
+  .treaty-broken-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    margin-bottom: 0.5rem;
+    background: #2d1215;
+    border: 1px solid #f85149;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    animation: slide-down 0.3s ease-out;
+  }
+
+  .banner-icon {
+    font-size: 1rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .banner-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .banner-text {
+    color: #f85149;
+  }
+
+  .treaty-name {
+    color: #d29922;
+    text-transform: uppercase;
+  }
+
+  .banner-standing {
+    color: #8b949e;
+    font-size: 0.7rem;
+  }
+
+  .banner-reason {
+    color: #6e7681;
+    font-size: 0.65rem;
+    font-style: italic;
+  }
+
+  @keyframes slide-down {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 </style>

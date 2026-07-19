@@ -16,7 +16,8 @@ export async function nextTurnRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    const { playerCompletedTechs, battlesWithRowId } = await executeNextTurn(currentPlayer);
+    const { playerCompletedTechs, battlesWithRowId, treatyBreakEvents } =
+      await executeNextTurn(currentPlayer);
 
     const { checkVictory } = await import('../services/checkVictory.js');
     const victory = await checkVictory();
@@ -24,6 +25,7 @@ export async function nextTurnRoute(app: FastifyInstance) {
       currentPlayer,
       playerCompletedTechs,
       battlesWithRowId,
+      treatyBreakEvents,
       {
         gameOver: victory.gameOver,
         winner:

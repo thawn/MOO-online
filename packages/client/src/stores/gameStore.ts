@@ -6,6 +6,7 @@ import type {
   GameSnapshot,
   GameStateResponse,
   StoreUserInputRequest,
+  TreatyBreakEvent,
 } from '@mooo/shared';
 import { clampStanding, groupShipsByFleet, stateFromStanding } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
@@ -575,6 +576,12 @@ export const toasts = derived(gameStore, ($g): Toast[] => {
       : `Research completed: Level ${t.level} ${t.category}: ${t.names.join(', ')}`,
   }));
 });
+
+/** Ephemeral treaty break events from the last turn. Auto-cleared on next turn. */
+export const treatyBreakEvents = derived(
+  gameStore,
+  ($g): TreatyBreakEvent[] => $g?.treatyBreakEvents ?? []
+);
 
 // ── persisted() localStorage helper ────────────────────────────────────────
 
