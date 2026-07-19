@@ -12,7 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
-import { buildApp, seedMinimalGame, seedCloseStars } from './integrationFixtures.js';
+import { buildApp, seedMinimalGame, seedCloseStars, PlayersRepo } from './integrationFixtures.js';
 import { ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
 
 // ----------------------------------------------------------------
@@ -484,5 +484,117 @@ describe('Armed vs unarmed standing penalty', () => {
     // P2 sees P1's standing toward P2 (0: P1 had no losses)
     expect(p1StandingTowardP2).toBeLessThan(0);
     expect(p2StandingTowardP1).toBe(0);
+  });
+});
+
+// ================================================================
+// send_credits standing corruption regression
+// ================================================================
+
+describe('POST /api/send_credits standing does not become NaN', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('send_credits returns valid standingDelta and updates standing without NaN', async () => {
+    // Set up diplomatic contact so opponent appears in game data
+    // (1,2) = player 1's standing toward player 2
+    // (2,1) = player 2's standing toward player 1
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 5.0, '[]')"
+    );
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, 10.0, '[]')"
+    );
+
+    // Ensure player 1 has enough credits
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
+
+    // Verify initial standing is valid
+    let res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    let body = JSON.parse(res.body);
+    let diplo = findDiplo(body, 2);
+    expect(diplo).toBeDefined();
+    expect(diplo.standing).toBe(10);
+    expect(typeof diplo.standing).toBe('number');
+    expect(Number.isNaN(diplo.standing)).toBe(false);
+    expect(diplo.state).toBe('peace');
+
+    // Send credits standing from player 1 to player 2
+    res = await app.inject({
+      method: 'POST',
+      url: '/api/send_credits',
+      payload: { currentPlayer: 1, opponentId: 2, amount: 50 },
+    });
+    expect(res.statusCode).toBe(200);
+    const sendResult = JSON.parse(res.body);
+    expect(sendResult.standingDelta).toBeDefined();
+    expect(typeof sendResult.standingDelta).toBe('number');
+    expect(Number.isNaN(sendResult.standingDelta)).toBe(false);
+
+    // Verify standing in game data after send_credits — must be a valid number, not NaN
+    res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    body = JSON.parse(res.body);
+    diplo = findDiplo(body, 2);
+    expect(diplo).toBeDefined();
+    expect(typeof diplo.standing).toBe('number');
+    expect(Number.isNaN(diplo.standing)).toBe(false);
+    // Standing should have increased from 10
+    expect(diplo.standing).toBeGreaterThan(10);
+    expect(diplo.state).toBe('peace');
+  });
+
+  it('repeated send_credits does not accumulate NaN', async () => {
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
+    );
+    await currentPool.execute(
+      "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, 0, '[]')"
+    );
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 100000);
+
+    // Send credits three times
+    for (let i = 0; i < 3; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/send_credits',
+        payload: { currentPlayer: 1, opponentId: 2, amount: 50 },
+      });
+      expect(res.statusCode).toBe(200);
+      const sendResult = JSON.parse(res.body);
+      expect(Number.isNaN(sendResult.standingDelta)).toBe(false);
+    }
+
+    // Final standing must be a valid number
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    const body = JSON.parse(res.body);
+    const diplo = findDiplo(body, 2);
+    expect(diplo).toBeDefined();
+    expect(typeof diplo.standing).toBe('number');
+    expect(Number.isNaN(diplo.standing)).toBe(false);
+    expect(diplo.state).toBe('peace');
   });
 });

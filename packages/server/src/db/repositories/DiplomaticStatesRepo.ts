@@ -22,7 +22,7 @@ export const DiplomaticStatesRepo = {
         r.opponent_id as number,
         {
           opponentId: r.opponent_id as number,
-          standing: r.standing_score as number,
+          standing: Number(r.standing_score),
           techsShared: JSON.parse(r.techs_shared as string),
         },
       ])
@@ -48,7 +48,7 @@ export const DiplomaticStatesRepo = {
       'SELECT standing_score FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
       [playerId, opponentId]
     );
-    const current = rows[0]?.standing_score as number;
+    const current = Number(rows[0]?.standing_score ?? 0);
     const clamped = clampStanding(current + delta);
     await pool.execute(
       'UPDATE player_diplomatic_states SET standing_score = ? WHERE player_id = ? AND opponent_id = ?',
@@ -63,7 +63,7 @@ export const DiplomaticStatesRepo = {
       [playerId, opponentId]
     );
     if (rows.length === 0) return 0;
-    return rows[0].standing_score as number;
+    return Number(rows[0].standing_score);
   },
 
   async hasSharedTech(playerId: number, opponentId: number, techId: number): Promise<boolean> {
