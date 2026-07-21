@@ -440,7 +440,7 @@ function createGameStore() {
             ...d,
             standing: newStanding,
             state: stateFromStanding(newStanding),
-            treaty: accepted ? treatyType : undefined,
+            treaty: accepted ? treatyType : d.treaty,
             lastProposalTurn,
           };
         });
