@@ -11,6 +11,8 @@
     computeShipCost,
     computeShipHP,
     computeShipAttack,
+    computeFTLDriveSlots,
+    computeFTLDriveCost,
     HULL_ORDER,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
@@ -52,9 +54,7 @@
   );
 
   let selectedHull = $derived(hullMap.get(hullSize));
-  let usedSlots = $derived(
-    components.reduce((sum, c) => sum + (compMap.get(c)?.slot_cost ?? 0), 0)
-  );
+  let usedSlots = $derived(components.reduce((sum, c) => sum + componentSlots(c), 0));
   let maxSlots = $derived(selectedHull?.slots ?? 0);
   let slotPercentage = $derived(maxSlots > 0 ? (usedSlots / maxSlots) * 100 : 0);
 
@@ -113,6 +113,18 @@
       .join(' ');
   }
 
+  function componentSlots(compName: string): number {
+    return compName === 'ftl_drive'
+      ? computeFTLDriveSlots(hullSize, hullSizes)
+      : (compMap.get(compName)?.slot_cost ?? 0);
+  }
+
+  function componentCost(comp: ShipComponent): number {
+    return comp.name === 'ftl_drive'
+      ? computeFTLDriveCost(hullSize, hullSizes, allShipComponents)
+      : comp.production_cost;
+  }
+
   function canAddComponent(compName: string): boolean {
     const comp = compMap.get(compName);
     if (!comp) return false;
@@ -123,8 +135,7 @@
       const requiredRank = hullRankOrder.indexOf(comp.min_hull_size as HullSizeName);
       if (currentRank < requiredRank) return false;
     }
-    const currentTotal = components.reduce((sum, c) => sum + (compMap.get(c)?.slot_cost ?? 0), 0);
-    return currentTotal + comp.slot_cost <= maxSlots;
+    return usedSlots + componentSlots(compName) <= maxSlots;
   }
 
   function addComponent(compName: string) {
@@ -303,7 +314,9 @@
               >
                 <span class="comp-name">{formatComponentName(comp.name)}</span>
                 <span class="comp-costs">
-                  {comp.slot_cost} slot{comp.slot_cost > 1 ? 's' : ''} · {comp.production_cost} PP
+                  {componentSlots(comp.name)} slot{componentSlots(comp.name) > 1 ? 's' : ''} · {componentCost(
+                    comp
+                  )} PP
                 </span>
               </button>
             {/each}
@@ -317,7 +330,9 @@
                   >
                     <span class="comp-name">{formatComponentName(comp.name)}</span>
                     <span class="comp-costs">
-                      {comp.slot_cost} slot{comp.slot_cost > 1 ? 's' : ''} · {comp.production_cost} PP
+                      {componentSlots(comp.name)} slot{componentSlots(comp.name) > 1 ? 's' : ''} · {componentCost(
+                        comp
+                      )} PP
                     </span>
                     <span class="lock-hint"
                       >Requires: {getTechName(comp.tech_name ?? undefined)}</span
@@ -348,10 +363,7 @@
                 <div class="equipped-chip">
                   <span class="comp-name">{formatComponentName(comp)}</span>
                   <span class="comp-slots"
-                    >{compMap.get(comp)?.slot_cost ?? 0} slot{(compMap.get(comp)?.slot_cost ?? 0) >
-                    1
-                      ? 's'
-                      : ''}</span
+                    >{componentSlots(comp)} slot{componentSlots(comp) > 1 ? 's' : ''}</span
                   >
                   <button
                     class="remove-btn"
