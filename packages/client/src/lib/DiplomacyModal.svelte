@@ -70,14 +70,15 @@
     researchedTechs.filter(
       (t) =>
         diplomaticState.opponentTechIds.includes(t.id) &&
+        !researchedTechIds.includes(t.id) &&
         !diplomaticState.techsShared.includes(t.id)
     )
   );
 
   // Compute preview standing delta for selected trade
   const tradePreview = $derived.by(() => {
-    const wantedTech = researchedTechs.find((t) => String(t.id) === tradeWanted);
-    const offeredTech = researchedTechs.find((t) => String(t.id) === tradeOffered);
+    const wantedTech = opponentOwnedTechs.find((t) => String(t.id) === String(tradeWanted));
+    const offeredTech = unsharedTechs.find((t) => String(t.id) === String(tradeOffered));
     if (!wantedTech || !offeredTech || !researchedTechs.length) return null;
     const maxLevels: PlayerMaxTechLevels = {
       industry: 0,
@@ -101,7 +102,7 @@
   });
 
   const atWar = $derived(stand < -30);
-  const canTrade = $derived(tradeWanted && tradeOffered && !atWar && !trading && !gameOver);
+  const canTrade = $derived(!!tradePreview && !atWar && !trading && !gameOver);
 
   // Tribute state
   let tributing = $state(false);
@@ -173,7 +174,7 @@
   }
 
   async function handleTradeTech() {
-    if (!player || trading || atWar || gameOver || !tradeWanted || !tradeOffered) return;
+    if (!player || !canTrade) return;
     trading = true;
     statusMessage = '';
     try {

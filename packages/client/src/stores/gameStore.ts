@@ -354,6 +354,13 @@ function createGameStore() {
           ...s,
           players,
           diplomaticStates: newDiplos,
+          research: s.research.researchedTechIds.includes(techIdWanted)
+            ? s.research
+            : {
+                ...s.research,
+                researchedTechIds: [...s.research.researchedTechIds, techIdWanted],
+                researchedTechNames: [...s.research.researchedTechNames, result.techRequested],
+              },
         };
       });
     },

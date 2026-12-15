@@ -51,6 +51,7 @@ import {
   queueShipUpdate,
   selectPlanet,
   getSelectedPlanetForStar,
+  researchState,
 } from '../gameStore.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
@@ -573,5 +574,36 @@ describe('battle read state preservation', () => {
     expect(after?.[1].observed).toBe(true);
     expect(after?.[1].partialObservation).toBe(false);
     expect(after?.[1].read).toBe(false);
+  });
+});
+
+describe('trade technology research state', () => {
+  it('records accepted technologies, but not rejected ones', async () => {
+    const state = makeGameState({});
+    state.diplomaticStates = [
+      { opponentId: 2, standing: 0, state: 'peace', techsShared: [], opponentTechIds: [42] },
+    ] as GameStateResponse['diplomaticStates'];
+    state.research.researchedTechIds = [1];
+    state.research.researchedTechNames = ['Existing'];
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(state);
+    await gameStore.load(1);
+
+    const result = {
+      accepted: false,
+      techRequested: 'Computing',
+      techOffered: 'Existing',
+      standingDelta: 0,
+      opponentStandingDelta: 0,
+      creditsSpent: 0,
+    };
+    gameStore.applyTradeResult(2, result, 42, 1);
+    expect(get(researchState).researchedTechIds).toEqual([1]);
+    expect(get(researchState).researchedTechNames).toEqual(['Existing']);
+    gameStore.applyTradeResult(2, { ...result, accepted: true }, 42, 1);
+    expect(get(researchState).researchedTechIds).toEqual([1, 42]);
+    expect(get(researchState).researchedTechNames).toEqual(['Existing', 'Computing']);
+    gameStore.applyTradeResult(2, { ...result, accepted: true }, 42, 1);
+    expect(get(researchState).researchedTechIds).toEqual([1, 42]);
+    expect(get(researchState).researchedTechNames).toEqual(['Existing', 'Computing']);
   });
 });
