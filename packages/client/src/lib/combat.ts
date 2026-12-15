@@ -1,9 +1,5 @@
 import type { Ship, Star, PlayerPublic, Fleet, ShipComponent } from '@mooo/shared';
-import {
-  computeFleetTroops,
-  isWithinInterceptRange,
-  estimateEtaTurns,
-} from '@mooo/shared';
+import { computeFleetTroops, isWithinInterceptRange, estimateEtaTurns } from '@mooo/shared';
 
 /** Compute enemy ships in transit that are within interception range. */
 export function computeInterceptTargets(
@@ -14,7 +10,7 @@ export function computeInterceptTargets(
   stars: Star[],
   currentPlayerId: number,
   detectionRange: number,
-  shipDetectionRange: number,
+  shipDetectionRange: number
 ): Ship[] {
   if (interceptingShipId == null) return [];
   const interceptor = ownShips.find((s) => s.id === interceptingShipId);
@@ -24,8 +20,13 @@ export function computeInterceptTargets(
     if (target.location_type !== 'transit') return false;
     if (ownShipIds.has(target.id)) return false;
     if (target.owner_id === currentPlayerId) return false;
-    if (target.fleet_id != null && fleets?.some((f) => f.owner_id === currentPlayerId && f.id === target.fleet_id)) return false;
-    if (!isWithinInterceptRange(interceptor, target, stars, detectionRange, shipDetectionRange)) return false;
+    if (
+      target.fleet_id != null &&
+      fleets?.some((f) => f.owner_id === currentPlayerId && f.id === target.fleet_id)
+    )
+      return false;
+    if (!isWithinInterceptRange(interceptor, target, stars, detectionRange, shipDetectionRange))
+      return false;
     return true;
   });
 }
@@ -35,7 +36,7 @@ export function computeEnemyShipEta(
   ship: Ship,
   stars: Star[],
   opponents: PlayerPublic[],
-  speciesFtlSpeeds: Record<string, number>,
+  speciesFtlSpeeds: Record<string, number>
 ): number | null {
   if (ship.location_type !== 'transit' || ship.dest_star_id == null) return null;
   const opponent = opponents.find((o) => o.id === ship.owner_id);
@@ -53,7 +54,7 @@ export function computeSelectedTroopCountFn(
   planetId: number,
   invadeCounts: Record<number, number>,
   troopPodShipsNotOnSelectedPlanet: Ship[],
-  shipComponents: ShipComponent[],
+  shipComponents: ShipComponent[]
 ): number {
   const count = invadeCounts[planetId] ?? 1;
   const selected = troopPodShipsNotOnSelectedPlanet.slice(0, count);

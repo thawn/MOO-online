@@ -161,10 +161,10 @@ test.describe('POST /api/store_user_input', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources:     0,
-            defenseResources:  0,
+            shipResources: 0,
+            defenseResources: 0,
             industryResources: 70,
-            ecoResources:      0,
+            ecoResources: 0,
             researchResources: 30,
           },
         },
@@ -183,10 +183,10 @@ test.describe('POST /api/store_user_input', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources:     0,
-            defenseResources:  0,
+            shipResources: 0,
+            defenseResources: 0,
             industryResources: 60,
-            ecoResources:      0,
+            ecoResources: 0,
             researchResources: 40,
           },
         },
@@ -208,10 +208,10 @@ test.describe('POST /api/store_user_input', () => {
         planets: {
           [planetId]: {
             max_pop: 999,
-            shipResources:     0,
-            defenseResources:  0,
+            shipResources: 0,
+            defenseResources: 0,
             industryResources: 90,
-            ecoResources:      0,
+            ecoResources: 0,
             researchResources: 10,
           },
         },
@@ -269,14 +269,20 @@ test.describe('POST /api/next_turn', () => {
     const beforeRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const before = Object.values((await beforeRes.json()).planets.owned)[0] as Record<string, unknown>;
+    const before = Object.values((await beforeRes.json()).planets.owned)[0] as Record<
+      string,
+      unknown
+    >;
 
     await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
     const afterRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const after = Object.values((await afterRes.json()).planets.owned)[0] as Record<string, unknown>;
+    const after = Object.values((await afterRes.json()).planets.owned)[0] as Record<
+      string,
+      unknown
+    >;
 
     const changed =
       after.population !== before.population ||
@@ -298,7 +304,9 @@ test.describe('Auto eco-drain at max population', () => {
     planetId = Number(Object.keys(body.planets.owned)[0]);
   });
 
-  test('drains excess eco to production focus when planet reaches max population', async ({ request }) => {
+  test('drains excess eco to production focus when planet reaches max population', async ({
+    request,
+  }) => {
     // 1. Grow population to max with 100% eco
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
@@ -377,7 +385,9 @@ test.describe('Auto eco-drain at max population', () => {
     expect(Math.abs(sum - 100)).toBeLessThan(0.1);
   });
 
-  test('switches focus to empire_focus when focus is eco and excess eco drain triggers at max pop', async ({ request }) => {
+  test('switches focus to empire_focus when focus is eco and excess eco drain triggers at max pop', async ({
+    request,
+  }) => {
     // 1. Grow population to max with 100% eco
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
@@ -587,7 +597,9 @@ test.describe('Auto-refocus on max industry', () => {
 // ── Full game flow ────────────────────────────────────────────────────────────
 
 test.describe('Full game flow', () => {
-  test('new_galaxy → store_user_input → next_turn → get_data reflects slider changes', async ({ request }) => {
+  test('new_galaxy → store_user_input → next_turn → get_data reflects slider changes', async ({
+    request,
+  }) => {
     // 1. Create a galaxy
     const galaxyBody = await newGalaxy(request);
     const planetId = Number(Object.keys(galaxyBody.planets.owned)[0]);
@@ -598,10 +610,10 @@ test.describe('Full game flow', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources:     0,
-            defenseResources:  0,
+            shipResources: 0,
+            defenseResources: 0,
             industryResources: 0,
-            ecoResources:      0,
+            ecoResources: 0,
             researchResources: 100,
           },
         },

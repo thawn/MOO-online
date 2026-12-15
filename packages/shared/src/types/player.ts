@@ -5,7 +5,10 @@ import type { PlayersRow } from './generated.js';
  * to non-null since they are always populated at runtime. `colonizable_env`
  * is parsed from the DB JSON string into a string array.
  */
-export interface Player extends Omit<PlayersRow, 'species' | 'homeworld_name' | 'colonizable_env' | 'terraform_level'> {
+export interface Player extends Omit<
+  PlayersRow,
+  'species' | 'homeworld_name' | 'colonizable_env' | 'terraform_level'
+> {
   species: string;
   homeworld_name: string;
   colonizable_env: string[];

@@ -127,7 +127,11 @@ function unquote(s: string): string {
  * Returns { sql, endPos } or null.
  */
 function extractInsert(sql: string, pos: number): { sql: string; endPos: number } | null {
-  const match = sql.slice(pos).match(/^\s*INSERT\s+(?:OR\s+)?(?:IGNORE\s+)?INTO\s+\w+\s*(?:\([^)]*\))?\s*VALUES\s*([\s\S]*)/i);
+  const match = sql
+    .slice(pos)
+    .match(
+      /^\s*INSERT\s+(?:OR\s+)?(?:IGNORE\s+)?INTO\s+\w+\s*(?:\([^)]*\))?\s*VALUES\s*([\s\S]*)/i
+    );
   if (!match) return null;
   // Find matching semicolon
   const rest = sql.slice(pos + match.index!);
@@ -140,13 +144,15 @@ function extractInsert(sql: string, pos: number): { sql: string; endPos: number 
 }
 
 /** Parse INSERT ... VALUES(...) into { table, columns?, rows } */
-function parseInsert(sql: string): { table: string; columns: string[] | null; rows: string[][] } | null {
+function parseInsert(
+  sql: string
+): { table: string; columns: string[] | null; rows: string[][] } | null {
   const tableMatch = sql.match(/^\s*INSERT\s+(?:OR\s+)?(?:IGNORE\s+)?INTO\s+(\w+)/i);
   if (!tableMatch) return null;
   const table = tableMatch[1];
 
   const colMatch = sql.match(/\(\s*([^)]+)\s*\)\s*VALUES/is);
-  const columns = colMatch ? colMatch[1].split(',').map(c => c.trim()) : null;
+  const columns = colMatch ? colMatch[1].split(',').map((c) => c.trim()) : null;
 
   // Find everything between VALUES and the end
   const valuesMatch = sql.match(/\bVALUES\s*([\s\S]*)$/i);
@@ -159,11 +165,22 @@ function parseInsert(sql: string): { table: string; columns: string[] | null; ro
 // ── High-level schema parser ───────────────────────────────────────────────────
 
 interface ParsedSchema {
-  planetEnvironments: Array<{ environment: string; population_factor: number; tier: string; terraform_order: number }>;
+  planetEnvironments: Array<{
+    environment: string;
+    population_factor: number;
+    tier: string;
+    terraform_order: number;
+  }>;
   gameConfig: Array<{ key: string; value: number }>;
   techCategories: string[];
   shipHullSizes: Array<{ name: string; order: number }>;
   terraformLevels: Array<{ level: number; worstEnv: string }>;
+  treatyConfig: Array<{
+    treaty_type: string;
+    acceptance_threshold: number;
+    breaking_penalty: number;
+    formation_bonus: number;
+  }>;
 }
 
 export function parseSchemaForConstants(sql: string): ParsedSchema {
@@ -173,6 +190,7 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     techCategories: [],
     shipHullSizes: [],
     terraformLevels: [],
+    treatyConfig: [],
   };
 
   let pos = 0;
@@ -294,10 +312,31 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
       // For level N: check colony techs that were researched before this terraforming tech
       // Actually simpler: from the INSERT data, terraform_level X corresponds
       // to a specific environment based on the colony tech chain
-      const envMap: Record<number, string> = { 1: 'minimal', 2: 'barren', 3: 'tundra', 4: 'dead', 5: 'inferno', 6: 'toxic', 7: 'radiated' };
+      const envMap: Record<number, string> = {
+        1: 'minimal',
+        2: 'barren',
+        3: 'tundra',
+        4: 'dead',
+        5: 'inferno',
+        6: 'toxic',
+        7: 'radiated',
+      };
       if (envMap[tf.level] && tf.level <= 7) {
         result.terraformLevels.push({ level: tf.level, worstEnv: envMap[tf.level] });
       }
+    }
+  }
+
+  // ── treaty_config ──
+  const treatyRows = tableNameRowMap.get('treaty_config');
+  if (treatyRows) {
+    for (const row of treatyRows) {
+      result.treatyConfig.push({
+        treaty_type: unquote(row[0]),
+        acceptance_threshold: parseInt(unquote(row[1]), 10),
+        breaking_penalty: parseInt(unquote(row[2]), 10),
+        formation_bonus: parseInt(unquote(row[3]), 10),
+      });
     }
   }
 
@@ -317,19 +356,35 @@ export function generateConstants(schema: ParsedSchema): string {
   // ── ENVIRONMENTS (ordered worst -> best by terraform_order) ──
   lines.push(
     '/** Ordered worst -> best. Derived from planet_environments.terraform_order */',
-    'export const ENVIRONMENTS = ' + JSON.stringify(schema.planetEnvironments.map(e => e.environment), null, 2).split('\n').map(l => '  ' + l).join('\n') + ' as const;',
+    'export const ENVIRONMENTS = ' +
+      JSON.stringify(
+        schema.planetEnvironments.map((e) => e.environment),
+        null,
+        2
+      )
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ' as const;',
     '',
     'export type Environment = typeof ENVIRONMENTS[number];',
-    '',
+    ''
   );
 
   // ── ENVIRONMENT_TIERS ──
   lines.push(
     '/** Environment tier classification derived from planet_environments.tier */',
-    'export const ENVIRONMENT_TIERS: Record<string, "safe" | "marginal" | "harsh"> = ' + JSON.stringify(
-      Object.fromEntries(schema.planetEnvironments.map(e => [e.environment, e.tier])), null, 2
-    ).split('\n').map(l => '  ' + l).join('\n') + ';',
-    '',
+    'export const ENVIRONMENT_TIERS: Record<string, "safe" | "marginal" | "harsh"> = ' +
+      JSON.stringify(
+        Object.fromEntries(schema.planetEnvironments.map((e) => [e.environment, e.tier])),
+        null,
+        2
+      )
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ';',
+    ''
   );
 
   // ── TERRAFORM_LEVEL_WORST_ENV ──
@@ -341,50 +396,115 @@ export function generateConstants(schema: ParsedSchema): string {
   }
   lines.push(
     '/** Worst terraformable environment per terraform_level, derived from tech table */',
-    'export const TERRAFORM_LEVEL_WORST_ENV: string[] = ' + JSON.stringify(tfArray, null, 2).split('\n').map(l => '  ' + l).join('\n') + ';',
-    '',
+    'export const TERRAFORM_LEVEL_WORST_ENV: string[] = ' +
+      JSON.stringify(tfArray, null, 2)
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ';',
+    ''
   );
 
   // ── POPULATION_FACTORS ──
   const popFactors = Object.fromEntries(
-    schema.planetEnvironments.map(e => [e.environment, e.population_factor])
+    schema.planetEnvironments.map((e) => [e.environment, e.population_factor])
   );
   lines.push(
     '/** Environment -> population_factor, derived from planet_environments */',
-    'export const POPULATION_FACTORS: Record<string, number> = ' + JSON.stringify(popFactors, null, 2).split('\n').map(l => '  ' + l).join('\n') + ';',
-    '',
+    'export const POPULATION_FACTORS: Record<string, number> = ' +
+      JSON.stringify(popFactors, null, 2)
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ';',
+    ''
   );
 
   // ── TECH_CATEGORIES ──
   lines.push(
     '/** Research categories derived from tech table DISTINCT category */',
-    'export const TECH_CATEGORIES: string[] = ' + JSON.stringify(schema.techCategories, null, 2) + ';',
-    '',
+    'export const TECH_CATEGORIES: string[] = ' +
+      JSON.stringify(schema.techCategories, null, 2) +
+      ';',
+    ''
   );
 
   // ── HULL_ORDER ──
   lines.push(
     '/** Hull size names ordered by schema insertion order */',
-    'export const HULL_ORDER: string[] = ' + JSON.stringify(schema.shipHullSizes.map(h => h.name), null, 2) + ';',
-    '',
+    'export const HULL_ORDER: string[] = ' +
+      JSON.stringify(
+        schema.shipHullSizes.map((h) => h.name),
+        null,
+        2
+      ) +
+      ';',
+    ''
   );
 
   // ── GAME CONFIG constants ──
-  lines.push(
-    '/** Galaxy generation and game config derived from game_config table */',
-  );
+  lines.push('/** Galaxy generation and game config derived from game_config table */');
   for (const gc of schema.gameConfig) {
     const name = gc.key.toUpperCase().replace(/[^A-Z0-9]/g, '_');
     lines.push(`export const ${name} = ${gc.value};`);
   }
   lines.push('');
 
-  // ── TERRAFORM_POP_THRESHOLD ──
-  lines.push(
-    '/** Population threshold (fraction of max_pop) at which terraforming activates */',
-    'export const TERRAFORM_POP_THRESHOLD = 0.8;',
-    '',
-  );
+  // ── TERRAFORM_POP_THRESHOLD — emitted from game_config above ──
+
+  // ── TREATY_THRESHOLDS ──
+  if (schema.treatyConfig.length) {
+    const thresholdObj: Record<string, number> = {};
+    for (const tc of schema.treatyConfig) {
+      thresholdObj[tc.treaty_type] = tc.acceptance_threshold;
+    }
+    lines.push(
+      '/** Treaty acceptance threshold per treaty type, derived from treaty_config */',
+      'export const TREATY_THRESHOLDS: Record<string, number> = ' +
+        JSON.stringify(thresholdObj, null, 2)
+          .split('\n')
+          .map((l) => '  ' + l)
+          .join('\n') +
+        ';',
+      ''
+    );
+  }
+
+  // ── TREATY_BREAKING_PENALTY ──
+  if (schema.treatyConfig.length) {
+    const breakingObj: Record<string, number> = {};
+    for (const tc of schema.treatyConfig) {
+      breakingObj[tc.treaty_type] = tc.breaking_penalty;
+    }
+    lines.push(
+      '/** Treaty breaking penalty per treaty type, derived from treaty_config */',
+      'export const TREATY_BREAKING_PENALTY: Record<string, number> = ' +
+        JSON.stringify(breakingObj, null, 2)
+          .split('\n')
+          .map((l) => '  ' + l)
+          .join('\n') +
+        ';',
+      ''
+    );
+  }
+
+  // ── TREATY_FORMATION_BONUS ──
+  if (schema.treatyConfig.length) {
+    const formationObj: Record<string, number> = {};
+    for (const tc of schema.treatyConfig) {
+      formationObj[tc.treaty_type] = tc.formation_bonus;
+    }
+    lines.push(
+      '/** Treaty formation bonus per treaty type, derived from treaty_config */',
+      'export const TREATY_FORMATION_BONUS: Record<string, number> = ' +
+        JSON.stringify(formationObj, null, 2)
+          .split('\n')
+          .map((l) => '  ' + l)
+          .join('\n') +
+        ';',
+      ''
+    );
+  }
 
   return lines.join('\n');
 }
@@ -403,4 +523,5 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   console.log(`  tech_categories: ${parsed.techCategories.length}`);
   console.log(`  hull_sizes: ${parsed.shipHullSizes.length}`);
   console.log(`  terraform_levels: ${parsed.terraformLevels.length}`);
+  console.log(`  treaty_config: ${parsed.treatyConfig.length}`);
 }

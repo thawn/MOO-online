@@ -1,5 +1,13 @@
 <script lang="ts">
-  import type { Ship, ShipHullSize, ShipComponent, Star, PlanetWithStats, Player, ShipDesign } from '@mooo/shared';
+  import type {
+    Ship,
+    ShipHullSize,
+    ShipComponent,
+    Star,
+    PlanetWithStats,
+    Player,
+    ShipDesign,
+  } from '@mooo/shared';
   import { computeShipUpkeep } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
@@ -16,6 +24,7 @@
     shipComponents = [],
     shipDesigns = [],
     researchedTechIds = [],
+    researchedTechNames = [],
     currentPlayer,
     onClose = (() => {}) as () => void,
     onScrap = (() => {}) as () => void,
@@ -30,6 +39,7 @@
     shipComponents?: ShipComponent[];
     shipDesigns: ShipDesign[];
     researchedTechIds: number[];
+    researchedTechNames: string[];
     currentPlayer: number;
     onClose: () => void;
     onScrap: () => void;
@@ -56,9 +66,19 @@
 
   const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
   const planetsById = $derived(new Map(planets.map((p) => [p.id, p])))!;
-  const ownedPlanetIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id)));
-  const ownedStarIds = $derived(new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.star_id)));
-  const opponentStarIds = $derived(new Set(planets.filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer).map((p) => p.star_id)));
+  const ownedPlanetIds = $derived(
+    new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id))
+  );
+  const ownedStarIds = $derived(
+    new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.star_id))
+  );
+  const opponentStarIds = $derived(
+    new Set(
+      planets
+        .filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer)
+        .map((p) => p.star_id)
+    )
+  );
 
   const getShipLocation = (ship: Ship): string => {
     if (ship.location_type === 'transit') {
@@ -82,17 +102,19 @@
 
   const getShipUpkeep = (ship: Ship): number => {
     if (!ship.design) return 0;
-    const isOwnStar = ship.location_type === 'planet'
-      ? ownedPlanetIds.has(ship.location_id)
-      : ship.location_type === 'star'
-        ? ownedStarIds.has(ship.location_id)
-        : false;
+    const isOwnStar =
+      ship.location_type === 'planet'
+        ? ownedPlanetIds.has(ship.location_id)
+        : ship.location_type === 'star'
+          ? ownedStarIds.has(ship.location_id)
+          : false;
     const isTransit = ship.location_type === 'transit';
-    const isNeutralStar = !isTransit && ship.location_type === 'star'
-      ? !ownedStarIds.has(ship.location_id) && !opponentStarIds.has(ship.location_id)
-      : !isTransit && ship.location_type === 'planet'
-        ? !ownedPlanetIds.has(ship.location_id)
-        : false;
+    const isNeutralStar =
+      !isTransit && ship.location_type === 'star'
+        ? !ownedStarIds.has(ship.location_id) && !opponentStarIds.has(ship.location_id)
+        : !isTransit && ship.location_type === 'planet'
+          ? !ownedPlanetIds.has(ship.location_id)
+          : false;
     return computeShipUpkeep(
       { ...ship, design: ship.design },
       isOwnStar,
@@ -100,7 +122,7 @@
       isTransit,
       ship.is_blockading,
       hullSizes,
-      shipComponents,
+      shipComponents
     );
   };
 
@@ -128,21 +150,22 @@
       shipSortKey,
       shipSortAsc,
       getShipLocation,
-      getShipUpkeep,
+      getShipUpkeep
     );
   });
 </script>
 
 {#if showingDesigns}
   <ShipDesignModal
-    currentPlayer={currentPlayer}
-    shipDesigns={shipDesigns}
-    hullSizes={hullSizes}
+    {currentPlayer}
+    {shipDesigns}
+    {hullSizes}
     allShipComponents={shipComponents}
-    researchedTechIds={researchedTechIds}
-    onClose={onClose}
-    onDesignSaved={onDesignSaved}
-    onBack={() => showingDesigns = false}
+    {researchedTechIds}
+    {researchedTechNames}
+    {onClose}
+    {onDesignSaved}
+    onBack={() => (showingDesigns = false)}
   />
 {:else}
   <div class="modal-backdrop" role="presentation" onclick={onClose}>
@@ -153,12 +176,14 @@
       aria-label="Ships"
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}
+      onkeydown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
     >
       <div class="modal-header">
         <h2>Ships ({sortedShips.length})</h2>
         <div class="header-actions">
-          <button class="designs-btn" onclick={() => showingDesigns = true}>Ship Designs</button>
+          <button class="designs-btn" onclick={() => (showingDesigns = true)}>Ship Designs</button>
           <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
         </div>
       </div>
@@ -173,7 +198,9 @@
         <span class="upkeep-label">Upkeep/turn:</span>
         <span class="upkeep-value">{totalUpkeep.toFixed(1)}</span>
         <span class="net-label">Net:</span>
-        <span class="net-value {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}">{netCredits.toFixed(1)}</span>
+        <span class="net-value {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}"
+          >{netCredits.toFixed(1)}</span
+        >
       </div>
 
       {#if sortedShips.length === 0}
@@ -182,25 +209,47 @@
         <table class="ships-table">
           <thead>
             <tr>
-              <th class:sortable={true} class:active={shipSortKey === 'name'} onclick={() => toggleShipSort('name')}>
+              <th
+                class:sortable={true}
+                class:active={shipSortKey === 'name'}
+                onclick={() => toggleShipSort('name')}
+              >
                 Name{shipSortKey === 'name' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
               </th>
-              <th class:sortable={true} class:active={shipSortKey === 'design'} onclick={() => toggleShipSort('design')}>
+              <th
+                class:sortable={true}
+                class:active={shipSortKey === 'design'}
+                onclick={() => toggleShipSort('design')}
+              >
                 Design{shipSortKey === 'design' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
               </th>
-              <th class:sortable={true} class:active={shipSortKey === 'hp'} onclick={() => toggleShipSort('hp')}>
+              <th
+                class:sortable={true}
+                class:active={shipSortKey === 'hp'}
+                onclick={() => toggleShipSort('hp')}
+              >
                 HP{shipSortKey === 'hp' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
               </th>
               <th>
                 Location{shipSortKey === 'location' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
-                <select value={locationFilter} onchange={(e) => locationFilter = (e.target as HTMLSelectElement).value as typeof locationFilter} onclick={(e) => e.stopPropagation()}>
+                <select
+                  value={locationFilter}
+                  onchange={(e) =>
+                    (locationFilter = (e.target as HTMLSelectElement)
+                      .value as typeof locationFilter)}
+                  onclick={(e) => e.stopPropagation()}
+                >
                   <option value="all">All Locations</option>
                   <option value="star">Star Systems</option>
                   <option value="planet">Orbiting Planets</option>
                   <option value="transit">In Transit</option>
                 </select>
               </th>
-              <th class:sortable={true} class:active={shipSortKey === 'upkeep'} onclick={() => toggleShipSort('upkeep')}>
+              <th
+                class:sortable={true}
+                class:active={shipSortKey === 'upkeep'}
+                onclick={() => toggleShipSort('upkeep')}
+              >
                 Upkeep{shipSortKey === 'upkeep' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
               </th>
               <th></th>
@@ -211,12 +260,28 @@
               <tr class="ship-row">
                 <td>{ship.name}</td>
                 <td class="design-cell">
-                  <span class="hull-tag {ship.design?.hull_size}">{ship.design?.hull_size ?? '?'}</span>
+                  <span class="hull-tag {ship.design?.hull_size}"
+                    >{ship.design?.hull_size ?? '?'}</span
+                  >
                 </td>
                 <td class="hp-cell">
-                  <span class="hp-text {ship.hp < ship.max_hp ? 'damaged' : ''}">{ship.hp}/{ship.max_hp}</span>
+                  <span class="hp-text {ship.hp < ship.max_hp ? 'damaged' : ''}"
+                    >{ship.hp}/{ship.max_hp}</span
+                  >
                 </td>
-                <td class="location-cell">{#if getShipStarId(ship) != null}<button type="button" class="location-link" onclick={() => { const sid = getShipStarId(ship); if (sid) { onselectstar(sid); onClose(); } }}>{getShipLocation(ship)}</button>{:else}{getShipLocation(ship)}{/if}</td>
+                <td class="location-cell"
+                  >{#if getShipStarId(ship) != null}<button
+                      type="button"
+                      class="location-link"
+                      onclick={() => {
+                        const sid = getShipStarId(ship);
+                        if (sid) {
+                          onselectstar(sid);
+                          onClose();
+                        }
+                      }}>{getShipLocation(ship)}</button
+                    >{:else}{getShipLocation(ship)}{/if}</td
+                >
                 <td class="upkeep-cell">{getShipUpkeep(ship).toFixed(1)}</td>
                 <td>
                   <button
@@ -415,8 +480,6 @@
     border-color: #58a6ff;
   }
 
-  
-
   .ship-row td {
     padding: 0.35rem 0.5rem;
     border-bottom: 1px solid #21262d;
@@ -438,12 +501,24 @@
     text-transform: uppercase;
   }
 
-  .hull-tag.tiny { color: #a5d6ff; }
-  .hull-tag.small { color: #79c0ff; }
-  .hull-tag.medium { color: #58a6ff; }
-  .hull-tag.large { color: #d2a8ff; }
-  .hull-tag.huge { color: #f778ba; }
-  .hull-tag.gigantic { color: #ff7b72; }
+  .hull-tag.tiny {
+    color: #a5d6ff;
+  }
+  .hull-tag.small {
+    color: #79c0ff;
+  }
+  .hull-tag.medium {
+    color: #58a6ff;
+  }
+  .hull-tag.large {
+    color: #d2a8ff;
+  }
+  .hull-tag.huge {
+    color: #f778ba;
+  }
+  .hull-tag.gigantic {
+    color: #ff7b72;
+  }
 
   .hp-cell {
     text-align: center;

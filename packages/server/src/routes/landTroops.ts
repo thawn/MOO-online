@@ -3,11 +3,20 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { designHasTroopPods, computeShipAttack } from '@mooo/shared';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
+import { treatyAllowsCombat, designHasTroopPods, computeShipAttack } from '@mooo/shared';
+import { breakTreatyWithOpponent } from '../services/treatyEnforcement.js';
 import type { ShipComponent } from '@mooo/shared';
 
 export async function landTroopsRoute(app: FastifyInstance) {
-  app.post<{ Body: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number } }>('/api/land_troops', async (request, reply) => {
+  app.post<{
+    Body: {
+      currentPlayer: number;
+      ship_ids: number[];
+      dest_planet_id: number;
+      ignore_treaty?: boolean;
+    };
+  }>('/api/land_troops', async (request, reply) => {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
@@ -35,6 +44,23 @@ export async function landTroopsRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Cannot invade own planet' });
     }
 
+    // Enforce treaty: check for NAG+ pact with planet owner
+    {
+      const treaty = await TreatiesRepo.getPlayerTreaty(currentPlayer, planet.owner_id);
+      if (treaty && !treatyAllowsCombat(treaty.treatyType)) {
+        if (!request.body.ignore_treaty) {
+          return reply
+            .status(403)
+            .send({
+              message:
+                'Cannot invade while a non-aggression pact is active with the planet owner. ' +
+                'Authorize the action to break the pact.',
+            });
+        }
+        await breakTreatyWithOpponent(currentPlayer, planet.owner_id);
+      }
+    }
+
     // Check if defender has armed combat ships in the star system (planet orbit or star)
     const componentConfigs: ShipComponent[] = await GameConfigRepo.getShipComponents();
     const allShips = await ShipsRepo.getAll();
@@ -52,7 +78,9 @@ export async function landTroopsRoute(app: FastifyInstance) {
       return d != null && computeShipAttack(d.components, componentConfigs) > 0;
     });
     if (defenderHasCombat) {
-      return reply.status(400).send({ message: 'Cannot invade - enemy combat ships are present at this star system' });
+      return reply
+        .status(400)
+        .send({ message: 'Cannot invade - enemy combat ships are present at this star system' });
     }
 
     // Validate ships and move them to orbit the planet
@@ -85,6 +113,9 @@ export async function landTroopsRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'No valid troop ships could be moved' });
     }
 
-    return reply.send({ message: `Moved ${movedIds.length} ship(s) to orbit planet ${dest_planet_id}`, ship_ids: movedIds });
+    return reply.send({
+      message: `Moved ${movedIds.length} ship(s) to orbit planet ${dest_planet_id}`,
+      ship_ids: movedIds,
+    });
   });
 }

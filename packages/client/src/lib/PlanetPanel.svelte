@@ -1,30 +1,37 @@
 <script lang="ts">
-import type { PlanetWithStats, Player, PlanetSpecialBonus, UserWritableTable, ApiPlanetEnvironment, ApiPlanetSize } from '@mooo/shared';
-import {
-  calculatePlanetStats,
-  applySliderChange,
-  computeSliderMax,
-  parseLockedSliders,
-  serializeLockedSliders,
-  computeMinEcoPct,
-  transferFocus,
-  transferFocusWithMinEco,
-  getMinEcoPct,
-  validateSliderValue,
-  validateLockedSliders,
-  ensureSliderSum,
-  applyTurnToPlanet,
-  SLIDER_KEYS,
-  getNextEnvironment,
-  getTerraformCost,
-  canTerraform,
-  estimateTerraformingTurns,
-  TERRAFORM_POP_THRESHOLD,
-} from '@mooo/shared';
-import type { SliderKey } from '@mooo/shared';
+  import type {
+    PlanetWithStats,
+    Player,
+    PlanetSpecialBonus,
+    UserWritableTable,
+    ApiPlanetEnvironment,
+    ApiPlanetSize,
+  } from '@mooo/shared';
+  import {
+    calculatePlanetStats,
+    applySliderChange,
+    computeSliderMax,
+    parseLockedSliders,
+    serializeLockedSliders,
+    computeMinEcoPct,
+    transferFocus,
+    transferFocusWithMinEco,
+    getMinEcoPct,
+    validateSliderValue,
+    validateLockedSliders,
+    ensureSliderSum,
+    applyTurnToPlanet,
+    SLIDER_KEYS,
+    getNextEnvironment,
+    getTerraformCost,
+    canTerraform,
+    estimateTerraformingTurns,
+    TERRAFORM_POP_THRESHOLD,
+  } from '@mooo/shared';
+  import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';
 
-   let {
+  let {
     planet,
     player,
     planetSpecials,
@@ -33,6 +40,7 @@ import type { SliderKey } from '@mooo/shared';
     techBonuses,
     onsliderchange,
     highlightSlider,
+    isStandDown = false,
   }: {
     planet: PlanetWithStats;
     player: Player;
@@ -44,13 +52,15 @@ import type { SliderKey } from '@mooo/shared';
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
     /** Slider key to highlight (flash) to draw attention to wasted resources. */
     highlightSlider?: SliderKey | null;
+    /** True when the player has issued a defend-only order at this star system. */
+    isStandDown?: boolean;
   } = $props();
 
   const SLIDER_LABELS: Record<SliderKey, string> = {
-    shipResources:     'Ships',
-    defenseResources:  'Defense',
+    shipResources: 'Ships',
+    defenseResources: 'Defense',
     industryResources: 'Industry',
-    ecoResources:      'Ecology',
+    ecoResources: 'Ecology',
     researchResources: 'Research',
   };
 
@@ -84,7 +94,7 @@ import type { SliderKey } from '@mooo/shared';
     return SLIDER_KEYS.includes(queuedFocus)
       ? queuedFocus
       : SLIDER_KEYS.includes(p.focus as SliderKey)
-        ? p.focus as SliderKey
+        ? (p.focus as SliderKey)
         : 'industryResources';
   }
 
@@ -107,10 +117,15 @@ import type { SliderKey } from '@mooo/shared';
 
   const effectiveSliders = $derived(localSliders ?? sliderStateFromPlanet(planet));
   const effectiveFocus = $derived(localFocus ?? focusFromPlanet(planet));
-  const effectiveLocked = $derived(localLocked ?? (() => {
-    const queuedLocked = getPendingInput().planets?.[planet.id.toString()]?.lockedSliders;
-    return queuedLocked ? parseLockedSliders(queuedLocked as string) : parseLockedSliders(planet.lockedSliders);
-  })());
+  const effectiveLocked = $derived(
+    localLocked ??
+      (() => {
+        const queuedLocked = getPendingInput().planets?.[planet.id.toString()]?.lockedSliders;
+        return queuedLocked
+          ? parseLockedSliders(queuedLocked as string)
+          : parseLockedSliders(planet.lockedSliders);
+      })()
+  );
 
   /*
    * Only reset locals when the planet or turn actually changed (skip first
@@ -136,22 +151,17 @@ import type { SliderKey } from '@mooo/shared';
   const sliderMax = $derived(computeSliderMax(effectiveSliders, effectiveFocus, effectiveLocked));
 
   // Projected stats using the shared pure function — same logic as the server
-  const projectedStats = $derived(calculatePlanetStats(
-    { ...planet, ...effectiveSliders },
-    player,
-    planetSpecials,
-    techBonuses,
-  ));
+  const projectedStats = $derived(
+    calculatePlanetStats({ ...planet, ...effectiveSliders }, player, planetSpecials, techBonuses)
+  );
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
 
   // Terraforming projection helpers
   const popFactors = $derived(
-    Object.fromEntries(planetEnvironments.map((e) => [e.environment, e.population_factor])),
+    Object.fromEntries(planetEnvironments.map((e) => [e.environment, e.population_factor]))
   );
-  const sizePop = $derived(
-    planetSizes.find((s) => s.size === planet.size)?.population ?? 8,
-  );
+  const sizePop = $derived(planetSizes.find((s) => s.size === planet.size)?.population ?? 8);
   const tfParams = $derived({
     terraformLevel: player.terraform_level,
     populationFactors: popFactors,
@@ -160,11 +170,12 @@ import type { SliderKey } from '@mooo/shared';
     terraformCount: planet.terraform_count,
   });
   const isTerraforming = $derived(
-    tfParams.terraformLevel > 0 && canTerraform(planet.environment, tfParams.terraformLevel)
-    && (planet.terraform_progress > 0 || planet.population >= 0.8 * planet.max_pop),
+    tfParams.terraformLevel > 0 &&
+      canTerraform(planet.environment, tfParams.terraformLevel) &&
+      (planet.terraform_progress > 0 || planet.population >= 0.8 * planet.max_pop)
   );
   const nextEnv = $derived(getNextEnvironment(planet.environment));
-  const tfCost = $derived(getTerraformCost(planet.terraform_count));
+  const tfCost = $derived(getTerraformCost(planet.terraform_count, sizePop));
   const tfRemainingTurns = $derived(
     isTerraforming
       ? estimateTerraformingTurns(
@@ -174,19 +185,28 @@ import type { SliderKey } from '@mooo/shared';
           popFactors,
           sizePop,
           tfParams.terraformLevel,
+          techBonuses
         )
-      : 0,
+      : 0
   );
 
   // Estimated planet state after one turn given current slider positions
   const nextTurnResult = $derived(
-    applyTurnToPlanet({ ...planet, ...effectiveSliders }, player, planetSpecials, techBonuses, tfParams),
+    applyTurnToPlanet(
+      { ...planet, ...effectiveSliders },
+      player,
+      planetSpecials,
+      techBonuses,
+      tfParams
+    )
   );
   const nextTurnPlanet = $derived(nextTurnResult.planet);
   const nextTurnTerraformingGdp = $derived(nextTurnResult.terraformingGdp);
 
   // Stats for the projected next-turn planet (used for GDP projection)
-  const nextTurnStats = $derived(calculatePlanetStats(nextTurnPlanet, player, planetSpecials, techBonuses));
+  const nextTurnStats = $derived(
+    calculatePlanetStats(nextTurnPlanet, player, planetSpecials, techBonuses)
+  );
 
   // Minimum eco % needed to avoid accumulating pollution this turn.
   const minEcoPct = $derived(computeMinEcoPct(projectedStats));
@@ -251,7 +271,7 @@ import type { SliderKey } from '@mooo/shared';
       player.waste,
       player.waste_cost,
       techBonuses,
-      planet.pollution > 0.001 ? 0.1 : 0,
+      planet.pollution > 0.001 ? 0.1 : 0
     );
     // First edit — lift into local state.
     if (localSliders === null) localSliders = { ...effectiveSliders };
@@ -285,7 +305,6 @@ import type { SliderKey } from '@mooo/shared';
       queuePlanetUpdate(planet.id, 'lockedSliders', serialized);
     }
   }
-
 </script>
 
 <div class="planet-panel">
@@ -297,7 +316,9 @@ import type { SliderKey } from '@mooo/shared';
     </div>
     <div class="stat">
       <span class="label">Industry</span>
-      <span class="value">{planet.industry.toFixed(1)} / {projectedStats.max_industry.toFixed(1)}</span>
+      <span class="value"
+        >{planet.industry.toFixed(1)} / {projectedStats.max_industry.toFixed(1)}</span
+      >
       <span class="next-turn">→ {nextTurnPlanet.industry.toFixed(1)}</span>
     </div>
     <div class="stat">
@@ -310,6 +331,9 @@ import type { SliderKey } from '@mooo/shared';
       <span class="value">{planet.defense.toFixed(1)}</span>
       <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
     </div>
+    {#if planet.defense > 0 && isStandDown}
+      <div class="pd-standdown-warning">🛡 Defend only active — PD will not initiate combat</div>
+    {/if}
     <div class="stat">
       <span class="label">Troops</span>
       <span class="value">{currentTroops.toFixed(1)} / {troopCap.toFixed(1)}</span>
@@ -319,31 +343,43 @@ import type { SliderKey } from '@mooo/shared';
       <div class="stat warn">
         <span class="label">Pollution</span>
         <span class="value">{planet.pollution.toFixed(2)}</span>
-        <span class="next-turn" class:warn={nextTurnPlanet.pollution > planet.pollution}>→ {nextTurnPlanet.pollution.toFixed(2)}</span>
+        <span class="next-turn" class:warn={nextTurnPlanet.pollution > planet.pollution}
+          >→ {nextTurnPlanet.pollution.toFixed(2)}</span
+        >
       </div>
     {/if}
     {#if isTerraforming}
       <div class="stat terraforming">
         <span class="label">Terraforming</span>
         <span class="value">{planet.environment} → {nextEnv}</span>
-        <span class="next-turn progress">{planet.terraform_progress.toFixed(0)} / {tfCost}
-          {#if tfRemainingTurns > 0 && tfRemainingTurns <= 100} (~{tfRemainingTurns} turns){/if}
-          {#if tfRemainingTurns === -1} (100+){/if}
+        <span class="next-turn progress"
+          >{planet.terraform_progress.toFixed(0)} / {tfCost}
+          {#if tfRemainingTurns > 0 && tfRemainingTurns <= 100}
+            (~{tfRemainingTurns} turns){/if}
+          {#if tfRemainingTurns === -1}
+            (100+){/if}
         </span>
-        <span class="next-turn" title="GDP per turn going into terraforming">+{nextTurnTerraformingGdp.toFixed(1)} GDP</span>
+        <span class="next-turn" title="GDP per turn going into terraforming"
+          >+{nextTurnTerraformingGdp.toFixed(1)} GDP</span
+        >
       </div>
     {/if}
   </div>
 
   <div class="sliders">
     {#each SLIDER_KEYS as key}
-      <div class="slider-row" class:is-locked={effectiveLocked.has(key)} class:highlight={highlightSlider === key}>
+      <div
+        class="slider-row"
+        class:is-locked={effectiveLocked.has(key)}
+        class:highlight={highlightSlider === key}
+      >
         <button
           class="focus-label"
           class:is-focus={effectiveFocus === key}
           onclick={() => handleFocusClick(key)}
           title="Click to set as focus (absorbs remainder)"
-        >{SLIDER_LABELS[key]}{effectiveFocus === key ? '*' : ''}</button>
+          >{SLIDER_LABELS[key]}{effectiveFocus === key ? '*' : ''}</button
+        >
         <input
           id="slider-{planet.id}-{key}"
           type="range"
@@ -352,7 +388,8 @@ import type { SliderKey } from '@mooo/shared';
           step="1"
           aria-label="{SLIDER_LABELS[key]} allocation"
           value={effectiveSliders[key]}
-          oninput={(e) => handleSliderChange(key, Number((e.currentTarget as HTMLInputElement).value), e)}
+          oninput={(e) =>
+            handleSliderChange(key, Number((e.currentTarget as HTMLInputElement).value), e)}
           class:locked-track={effectiveLocked.has(key)}
         />
         <span class="slider-value">{effectiveSliders[key].toFixed(1)}%</span>
@@ -362,9 +399,12 @@ import type { SliderKey } from '@mooo/shared';
           class:hidden={effectiveFocus === key}
           onclick={() => handleLockClick(key)}
           title={effectiveLocked.has(key) ? 'Unlock slider' : 'Lock slider'}
-          aria-label={effectiveLocked.has(key) ? `Unlock ${SLIDER_LABELS[key]}` : `Lock ${SLIDER_LABELS[key]}`}
+          aria-label={effectiveLocked.has(key)
+            ? `Unlock ${SLIDER_LABELS[key]}`
+            : `Lock ${SLIDER_LABELS[key]}`}
           aria-pressed={effectiveLocked.has(key)}
-        >{effectiveLocked.has(key) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
+          >{effectiveLocked.has(key) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button
+        >
       </div>
     {/each}
   </div>
@@ -372,12 +412,14 @@ import type { SliderKey } from '@mooo/shared';
   {#if effectiveSliders.ecoResources < minEcoPct}
     <p class="pollution-warning">
       Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
-      <button class="fix-eco-btn" onclick={() => handleSliderChange('ecoResources', minEcoPct, null as unknown as Event)}>
+      <button
+        class="fix-eco-btn"
+        onclick={() => handleSliderChange('ecoResources', minEcoPct, null as unknown as Event)}
+      >
         Fix
       </button>
     </p>
   {/if}
-
 </div>
 
 <style>
@@ -404,6 +446,17 @@ import type { SliderKey } from '@mooo/shared';
 
   .stat.warn .value {
     color: #f85149;
+  }
+
+  .pd-standdown-warning {
+    grid-column: 1 / -1;
+    margin-bottom: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    background: rgba(0, 202, 255, 0.1);
+    border: 1px solid #00c2ff;
+    border-radius: 3px;
+    font-size: 0.72rem;
+    color: #00c2ff;
   }
 
   .stat.terraforming .value,
@@ -529,7 +582,8 @@ import type { SliderKey } from '@mooo/shared';
   }
 
   @keyframes waste-flash {
-    0%, 100% {
+    0%,
+    100% {
       background: transparent;
     }
     50% {

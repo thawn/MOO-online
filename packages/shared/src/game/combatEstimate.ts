@@ -7,10 +7,11 @@
  * These functions are pure — no side effects, no DB access.
  */
 
-import type { Ship, ShipComponent, BattleResult } from '../types/ship.js';
+import type { Ship, ShipComponent } from '../types/ship.js';
 import type { Player } from '../types/player.js';
 import { computeShipAttack } from '../config/shipComponents.js';
 import { resolveGroundCombat } from './groundCombat.js';
+import { stateFromStanding } from './diplomacy.js';
 
 /** Fixed RNG seed for deterministic planning. */
 const PLANNING_RNG = () => 0.75;
@@ -25,7 +26,7 @@ export function computeShipDps(ship: Ship, componentConfigs: ShipComponent[]): n
 /** Total fleet combat strength aggregated from a list of ships. */
 export function computeFleetStrength(
   ships: Ship[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): FleetStrength {
   let totalAttack = 0;
   let totalHp = 0;
@@ -51,7 +52,7 @@ export interface FleetStrength {
 /** Compute troop capacity of a fleet of transport ships. */
 export function computeFleetCapacity(
   ships: Ship[],
-  _componentConfigs: ShipComponent[],
+  _componentConfigs: ShipComponent[]
 ): FleetCapacity {
   let troopPods = 0;
   let colonyPods = 0;
@@ -103,7 +104,7 @@ export function deterministicSpaceCombat(
   attackers: Ship[],
   defenders: Ship[],
   componentConfigs: ShipComponent[],
-  maxRounds: number = 20,
+  maxRounds: number = 20
 ): SimulatedOutcome {
   let atk = attackers.map((s) => ({ ...s, hp: s.hp }));
   let defn = defenders.map((s) => ({ ...s, hp: s.hp }));
@@ -178,7 +179,7 @@ export function estimateInvasionFeasibility(
   attackerTroopAttack: number,
   defenderTroops: number,
   defenderTroopAttack: number,
-  planetDefense: number,
+  planetDefense: number
 ): InvasionEstimate {
   const result = resolveGroundCombat(
     attackerTroops,
@@ -186,10 +187,11 @@ export function estimateInvasionFeasibility(
     defenderTroops,
     defenderTroopAttack,
     planetDefense,
-    PLANNING_RNG,
+    PLANNING_RNG
   );
 
-  const requiresReinforcements = !result.attackerWon && attackerTroops / Math.max(defenderTroops, 1) < 0.5;
+  const requiresReinforcements =
+    !result.attackerWon && attackerTroops / Math.max(defenderTroops, 1) < 0.5;
 
   return {
     viable: result.attackerWon,
@@ -219,15 +221,16 @@ export function estimateRequiredTroops(
   attackerPlayer: Player,
   defenderPlayer: Player,
   defenderPlanet: { population: number; defense: number },
-  troopFactorMultiplier: number = 1.0,
+  troopFactorMultiplier: number = 1.0
 ): TroopEstimate {
-  const defenderTroops = defenderPlanet.population * defenderPlayer.troop_factor * troopFactorMultiplier;
+  const defenderTroops =
+    defenderPlanet.population * defenderPlayer.troop_factor * troopFactorMultiplier;
   const estimate = estimateInvasionFeasibility(
     attackerTroops,
     attackerPlayer.troop_attack,
     defenderTroops,
     defenderPlayer.troop_attack,
-    defenderPlanet.defense,
+    defenderPlanet.defense
   );
 
   // Estimate troops needed: attacker needs about 3.5x defender effective strength
@@ -235,8 +238,12 @@ export function estimateRequiredTroops(
   const defenseMultiplier = 3;
   const defenseBoostTroops = Math.min(defenderTroops, defenderPlanet.defense);
   const unboostedTroops = defenderTroops - defenseBoostTroops;
-  const effectiveDefenderStrength = (defenseBoostTroops * defenseMultiplier * defenderPlayer.troop_attack * 1.25) + (unboostedTroops * defenderPlayer.troop_attack * 1.25);
-  const troopsNeeded = Math.ceil(effectiveDefenderStrength * 2.8 / (attackerPlayer.troop_attack * 1.0));
+  const effectiveDefenderStrength =
+    defenseBoostTroops * defenseMultiplier * defenderPlayer.troop_attack * 1.25 +
+    unboostedTroops * defenderPlayer.troop_attack * 1.25;
+  const troopsNeeded = Math.ceil(
+    (effectiveDefenderStrength * 2.8) / (attackerPlayer.troop_attack * 1.0)
+  );
 
   const isRisky = estimate.viable && estimate.attackerSurvivors < defenderTroops * 0.3;
 
@@ -251,75 +258,17 @@ export function estimateRequiredTroops(
 // ─── Diplomatic State Computation ──────────────────────────────────────────
 
 /**
- * Diplomatic state computed from battle results.
- * `war` = actively fighting, `alert` = significant losses, `peace` = calm.
+ * Diplomatic state derived purely from the standing score.
+ * `war` = standing < -30, `alert` = standing < 0, `peace` = standing >= 0.
+ * Combat affects standing via combatStandingPenalty; the state is no longer
+ * derived from battle results.
  */
-export type DiplomaticState = 'peace' | 'alert' | 'war';
+export type WarState = 'peace' | 'alert' | 'war';
 
 /**
- * Compute diplomatic state based on battle results from the previous turn.
- * Uses sigmoid probability based on PP loss vs threshold.
- *
- * 1000 PP default for 50% chance in 20% spread means:
- * - At threshold (1000): 50% chance
- * - Sigmoid slope centered at threshold with scale 200
+ * Compute diplomatic state from a numeric standing score.
+ * Deprecated battle-result variant removed — use stateFromStanding directly.
  */
-export function computeDiplomaticState(
-  battleResults: BattleResult[],
-  playerWarThreshold: number,
-  aggressionFactor: number,
-  planetsLostThisTurn: number,
-): DiplomaticState {
-  // Planet lost = instant war (100%)
-  if (planetsLostThisTurn > 0) {
-    return 'war';
-  }
-
-  // Sum PP lost (ship HP destroyed) from this player's battles
-  let ppLost = 0;
-  for (const battle of battleResults) {
-    if (battle.attackerOwnerId === 0 || battle.defenderOwnerId === 0) continue;
-
-    // This player was on either side — sum destroyed ship HP
-    for (const round of (battle as any).rounds || []) {
-      if (round.attackerShipsDestroyed) {
-        for (const _destroyed of round.attackerShipsDestroyed) {
-          // We don't have HP info in battle results, so use a simplified estimate
-          // Each destroyed ship costs ~100 PP average
-          ppLost += 100;
-        }
-      }
-      if (round.defenderShipsDestroyed) {
-        for (const _destroyed of round.defenderShipsDestroyed) {
-          ppLost += 100;
-        }
-      }
-    }
-
-    // Also count surrendered ships as losses
-    if (battle.surrenderedShips) {
-for (const _surrendered of battle.surrenderedShips) {
-          ppLost += 100;
-      }
-    }
-  }
-
-  if (ppLost <= 0) {
-    return 'peace';
-  }
-
-  const effectiveThreshold = playerWarThreshold / aggressionFactor;
-
-  // Sigmoid probability: P(war) = 1 / (1 + exp(-(ppLost - threshold) / scale))
-  // scale = 200 provides ~20% spread around threshold
-  const scale = 200;
-  const probability = 1 / (1 + Math.exp(-(ppLost - effectiveThreshold) / scale));
-
-  if (probability >= 0.5) {
-    return 'war';
-  } else if (probability >= 0.25) {
-    return 'alert';
-  }
-
-  return 'peace';
+export function computeDiplomaticState(standing: number): WarState {
+  return stateFromStanding(standing);
 }

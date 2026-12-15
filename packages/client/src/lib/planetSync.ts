@@ -10,7 +10,7 @@ import type { PlanetWithStats } from '@mooo/shared';
  */
 export function syncSelectedPlanet(
   starPlanets: PlanetWithStats[],
-  selectedPlanet: PlanetWithStats | null,
+  selectedPlanet: PlanetWithStats | null
 ): PlanetWithStats | null {
   if (selectedPlanet === null) return null;
   return starPlanets.find((p) => p.id === selectedPlanet.id) ?? selectedPlanet;

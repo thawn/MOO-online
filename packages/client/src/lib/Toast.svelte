@@ -3,7 +3,9 @@
   let exiting = $state(false);
 
   $effect(() => {
-    const timer = setTimeout(() => { exiting = true; }, 4500);
+    const timer = setTimeout(() => {
+      exiting = true;
+    }, 4500);
     return () => clearTimeout(timer);
   });
 </script>

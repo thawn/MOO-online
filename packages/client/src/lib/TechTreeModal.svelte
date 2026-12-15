@@ -3,12 +3,7 @@
   import { api } from '../api/client.js';
   import { gameStore, currentPlayerId } from '../stores/gameStore.js';
 
-  let {
-    research,
-    currentPlayer,
-    category,
-    onClose = (() => {}) as () => void,
-  } = $props();
+  let { research, currentPlayer, category, onClose = (() => {}) as () => void } = $props();
 
   let error = $state('');
 
@@ -80,7 +75,9 @@
           <h3>Level {lvl}</h3>
           {#if isLevelResearched(lvl)}
             <button class="tech-card level-row researched" disabled>
-              <span class="tech-title">Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span>
+              <span class="tech-title"
+                >Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
+              >
               <span class="tech-status">✓ Researched</span>
             </button>
             <div class="tech-grid">
@@ -92,9 +89,16 @@
               {/each}
             </div>
           {:else if isLevelAvailable(lvl)}
-            <button class="tech-card level-row available" onclick={() => handleSelectLevel(lvl, levelData.cost)}>
-              <span class="tech-title">Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span>
-              <span class="tech-cost">{levelData.cost} research points (all {levelData.techs.length} techs)</span>
+            <button
+              class="tech-card level-row available"
+              onclick={() => handleSelectLevel(lvl, levelData.cost)}
+            >
+              <span class="tech-title"
+                >Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
+              >
+              <span class="tech-cost"
+                >{levelData.cost} research points (all {levelData.techs.length} techs)</span
+              >
             </button>
             <div class="tech-grid">
               {#each levelData.techs as tech}
@@ -116,8 +120,12 @@
           {:else}
             <div class="tech-card level-row in-progress">
               <span class="tech-title">Level {lvl}</span>
-              <span class="tech-status">🔄 In Progress — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span>
-              <span class="tech-cost">{research.progress[category].toFixed(1)}/{levelData.cost} points</span>
+              <span class="tech-status"
+                >🔄 In Progress — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
+              >
+              <span class="tech-cost"
+                >{research.progress[category].toFixed(1)}/{levelData.cost} points</span
+              >
             </div>
             <div class="tech-grid">
               {#each levelData.techs as tech}

@@ -5,9 +5,15 @@
  * back to the star system.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from './testDb.js';
-import { buildApp, seedMinimalGame, PlanetsRepo, ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
+import {
+  buildApp,
+  seedMinimalGame,
+  PlanetsRepo,
+  ShipsRepo,
+  ShipDesignsRepo,
+} from './integrationFixtures.js';
 
 // -------------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
@@ -15,11 +21,11 @@ import { buildApp, seedMinimalGame, PlanetsRepo, ShipsRepo, ShipDesignsRepo } fr
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -34,6 +40,11 @@ describe('POST /api/cancel_orbit', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('rejects request without currentPlayer', async () => {
@@ -176,7 +187,7 @@ describe('POST /api/cancel_orbit', () => {
     });
 
     const ships = await ShipsRepo.getByOwner(1);
-    const starShip = ships.find(s => s.location_type === 'star');
+    const starShip = ships.find((s) => s.location_type === 'star');
 
     if (starShip) {
       const res = await app.inject({

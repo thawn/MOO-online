@@ -17,9 +17,11 @@ function hasHarshEnvironmentPlanets(state: AiGameState): boolean {
   const ownedStarIds = getOwnedStarIds(state);
 
   for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    if (planet.owner_id === null &&
-        reachableStarIds.has(planet.star_id) &&
-        !ownedStarIds.has(planet.star_id)) {
+    if (
+      planet.owner_id === null &&
+      reachableStarIds.has(planet.star_id) &&
+      !ownedStarIds.has(planet.star_id)
+    ) {
       if (!isEnvironmentColonizable(planet.environment, state.player)) {
         return true;
       }
@@ -49,7 +51,7 @@ function needsExtendedRange(state: AiGameState): boolean {
 function scoreCategory(
   state: AiGameState,
   category: TechCategory,
-  catTechs: Array<{ level: number; cost: number; techs: import('@mooo/shared').Tech[] }>,
+  catTechs: Array<{ level: number; cost: number; techs: import('@mooo/shared').Tech[] }>
 ): number {
   const maxLevel = state.research.maxLevels[category];
   const targetLevel = maxLevel + 1;
@@ -73,7 +75,11 @@ function scoreCategory(
     if (tech.target_column === 'ftl_speed' && needsExtendedRange(state)) {
       score += 30;
     }
-    if (category === 'planetology' && tech.target_column === 'colonizable_env' && hasHarshEnvironmentPlanets(state)) {
+    if (
+      category === 'planetology' &&
+      tech.target_column === 'colonizable_env' &&
+      hasHarshEnvironmentPlanets(state)
+    ) {
       score += 50;
     }
   }

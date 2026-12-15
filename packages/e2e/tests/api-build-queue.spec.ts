@@ -35,7 +35,9 @@ test.describe('remove_build_queue_item', () => {
     expect(body.message).toBe('Queue item removed');
 
     // Queue should be empty in game state
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const queue = state.config.shipBuildQueues[String(starId)];
     // Queue may be undefined if empty
@@ -60,7 +62,9 @@ test.describe('remove_build_queue_item', () => {
     });
 
     // Check remaining queue item position: should be compacted
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const queue = state.config.shipBuildQueues[String(starId)];
     expect(queue).toBeDefined();
@@ -77,7 +81,9 @@ test.describe('remove_build_queue_item', () => {
 
   test('returns 403 for queue item not owned by currentPlayer', async ({ request }) => {
     // Build on player 2's star
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2Planets = Object.values(state2.planets.owned as Record<string, { star_id: number }>);
     const p2StarId = p2Planets[0].star_id;
@@ -130,7 +136,9 @@ test.describe('reorder_build_queue', () => {
     expect(body.message).toBe('Build queue reordered');
 
     // Verify order in game state
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const queue = state.config.shipBuildQueues[String(starId)];
     expect(queue).toBeDefined();
@@ -165,7 +173,9 @@ test.describe('reorder_build_queue', () => {
 
   test('returns 403 for enemy star', async ({ request }) => {
     // Get player 2's star and build a ship there
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2Planets = Object.values(state2.planets.owned as Record<string, { star_id: number }>);
     const p2StarId = p2Planets[0].star_id;
@@ -206,10 +216,14 @@ test.describe('reorder_build_queue', () => {
 // ── Position compaction after ship completion ────────────────────────────────
 
 test.describe('queue position compaction after ship completion', () => {
-  type PlanetRow = { id: number; star_id: number; stats: { current_gdp: number; clean_eco_cost: number } };
+  type PlanetRow = {
+    id: number;
+    star_id: number;
+    stats: { current_gdp: number; clean_eco_cost: number };
+  };
 
   test('newly queued ship appears at end after a ship completes', async ({ request }) => {
-    const state = await newGalaxy(request) as Record<string, any>;
+    const state = (await newGalaxy(request)) as Record<string, any>;
     const ownedPlanets = Object.values(state.planets.owned as Record<string, PlanetRow>);
     const planet = ownedPlanets[0];
     const starId = planet.star_id;
@@ -252,26 +266,32 @@ test.describe('queue position compaction after ship completion', () => {
     expect(rB.ok()).toBe(true);
     const idB = (await rB.json()).queue_item_id as number;
 
-     // Advance turns until ship A completes (non-generator queue shrinks to 1 item)
-     for (let i = 0; i < 100; i++) {
-       await setSliders();
-       await nextTurn(request, 1);
+    // Advance turns until ship A completes (non-generator queue shrinks to 1 item)
+    for (let i = 0; i < 100; i++) {
+      await setSliders();
+      await nextTurn(request, 1);
 
-       const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-       const s = await gs.json() as Record<string, any>;
-       const queue = s.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_trade_goods?: number }> | undefined;
-       const shipItems = queue?.filter((item) => !item.is_trade_goods) ?? [];
-       if (shipItems.length <= 1) break;
-     }
+      const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      });
+      const s = (await gs.json()) as Record<string, any>;
+      const queue = s.config.shipBuildQueues[String(starId)] as
+        Array<{ id: number; is_trade_goods?: number }> | undefined;
+      const shipItems = queue?.filter((item) => !item.is_trade_goods) ?? [];
+      if (shipItems.length <= 1) break;
+    }
 
-     // Verify A is gone, B remains (filter out trade goods)
-     const gsMid = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-     const sMid = await gsMid.json() as Record<string, any>;
-     const queueMid = sMid.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_trade_goods?: number }> | undefined;
-     expect(queueMid).toBeDefined();
-     const shipQueueMid = queueMid!.filter((i) => !i.is_trade_goods);
-     expect(shipQueueMid.map((i) => i.id)).toContain(idB);
-     expect(shipQueueMid.map((i) => i.id)).not.toContain(idA);
+    // Verify A is gone, B remains (filter out trade goods)
+    const gsMid = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const sMid = (await gsMid.json()) as Record<string, any>;
+    const queueMid = sMid.config.shipBuildQueues[String(starId)] as
+      Array<{ id: number; is_trade_goods?: number }> | undefined;
+    expect(queueMid).toBeDefined();
+    const shipQueueMid = queueMid!.filter((i) => !i.is_trade_goods);
+    expect(shipQueueMid.map((i) => i.id)).toContain(idB);
+    expect(shipQueueMid.map((i) => i.id)).not.toContain(idA);
 
     // Queue a third ship C
     const rC = await request.post(`${apiBaseUrl()}/api/build_ship`, {
@@ -281,9 +301,14 @@ test.describe('queue position compaction after ship completion', () => {
     const idC = (await rC.json()).queue_item_id as number;
 
     // C must appear AFTER B (not before it) — regression test for position compaction
-    const gsFinal = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const sFinal = await gsFinal.json() as Record<string, any>;
-    const queueFinal = sFinal.config.shipBuildQueues[String(starId)] as Array<{ id: number; is_trade_goods?: number }>;
+    const gsFinal = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const sFinal = (await gsFinal.json()) as Record<string, any>;
+    const queueFinal = sFinal.config.shipBuildQueues[String(starId)] as Array<{
+      id: number;
+      is_trade_goods?: number;
+    }>;
     const shipQueueFinal = queueFinal.filter((i) => !i.is_trade_goods);
     expect(shipQueueFinal).toHaveLength(2);
     expect(shipQueueFinal[0].id).toBe(idB);

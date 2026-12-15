@@ -12,7 +12,7 @@ export function computeCreditGeneration(
   planet: Planet,
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
-  techBonuses?: Record<string, number>,
+  techBonuses?: Record<string, number>
 ): number {
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   const creditRate = player.credits_per_gdp;
@@ -27,7 +27,7 @@ export function computeTotalCreditGeneration(
   planets: Planet[],
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
-  techBonuses?: Record<string, number>,
+  techBonuses?: Record<string, number>
 ): number {
   let total = 0;
   for (const planet of planets) {
@@ -54,7 +54,7 @@ export function computeTotalUpkeep(
   ownedStarIds: Set<number>,
   opponentStarIds: Set<number>,
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): number {
   let total = 0;
   for (const ship of ships) {
@@ -79,7 +79,7 @@ export function computeTotalUpkeep(
       isTransit,
       ship.is_blockading,
       hullConfigs,
-      componentConfigs,
+      componentConfigs
     );
   }
   return total;
@@ -110,7 +110,7 @@ export function computeAutoTradeGoodsStars(
   player: Player,
   techBonuses?: Record<string, number>,
   planetSpecials?: ReadonlyArray<PlanetSpecialBonus>,
-  existingGenerators?: Set<number>,
+  existingGenerators?: Set<number>
 ): number[] {
   if (shortfall <= 0) return [];
 
@@ -159,7 +159,7 @@ export function computeStarShipOutputs(
   planetsByStar: Map<number, Planet[]>,
   player: Player,
   techBonuses: Record<string, number>,
-  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>
 ): Array<{ starId: number; pp: number }> {
   const outputs: Array<{ starId: number; pp: number }> = [];
   for (const [starId, planets] of planetsByStar) {
@@ -210,7 +210,7 @@ export interface PpBreakdown {
  */
 export function computeTradeGoodsPP(
   tradeGoodsCount: number,
-  availablePp: number,
+  availablePp: number
 ): TradeGoodsResult {
   const result: TradeGoodsResult = {
     creditsGenerated: 0,
@@ -244,14 +244,14 @@ export function computeTradeGoodsPP(
 }
 
 /**
-   * Compute how PP at a star system is allocated across consumers.
-   * Order: emergency funding first, then trade goods (consumes all remaining PP),
-   * then ships get whatever is left.
-   */
+ * Compute how PP at a star system is allocated across consumers.
+ * Order: emergency funding first, then trade goods (consumes all remaining PP),
+ * then ships get whatever is left.
+ */
 export function computePpBreakdown(
   totalPp: number,
   emergencyFundingPp: number,
-  tradeGoodsCount: number,
+  tradeGoodsCount: number
 ): PpBreakdown {
   const emergencyUsed = Math.min(emergencyFundingPp, totalPp);
   const afterEmergency = Math.max(0, totalPp - emergencyUsed);
@@ -268,16 +268,16 @@ export function computePpBreakdown(
 }
 
 /**
-  * Convert available PP into emergency funding credits to cover a shortfall.
-  * Consumes PP at 2:1 ratio (2 PP = 1 credit), greedily across all stars.
-  *
-  * @param shortfall  Credits still needed (upkeep - generation).
-  * @param starOutputs  Array of star IDs with available PP.
-  * @returns Object with total credits generated and per-star PP consumption.
-  */
+ * Convert available PP into emergency funding credits to cover a shortfall.
+ * Consumes PP at 2:1 ratio (2 PP = 1 credit), greedily across all stars.
+ *
+ * @param shortfall  Credits still needed (upkeep - generation).
+ * @param starOutputs  Array of star IDs with available PP.
+ * @returns Object with total credits generated and per-star PP consumption.
+ */
 export function computeEmergencyFunding(
   shortfall: number,
-  starOutputs: Array<{ starId: number; pp: number }>,
+  starOutputs: Array<{ starId: number; pp: number }>
 ): { creditsGenerated: number; starPpConsumed: Map<number, number> } {
   if (shortfall <= 0) {
     return { creditsGenerated: 0, starPpConsumed: new Map() };

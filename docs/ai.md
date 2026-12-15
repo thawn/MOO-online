@@ -19,21 +19,21 @@ iterates over all other (AI) players. For each AI player it:
 
 The strategy is selected per-player by the `AI_STRATEGY` environment variable:
 
-| Value | Strategy | Description |
-|-------|----------|-------------|
-| `heuristic` (default) | `@mooo/ai` | Scoring-based deterministic AI — sees the full state, scores possible actions, picks the best |
-| `rl` | `@mooo/ai-rl` | RL agent via HTTP — transformer model outputs planet slider allocations, then heuristic handles research/ships |
+| Value                 | Strategy      | Description                                                                                                    |
+| --------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `heuristic` (default) | `@mooo/ai`    | Scoring-based deterministic AI — sees the full state, scores possible actions, picks the best                  |
+| `rl`                  | `@mooo/ai-rl` | RL agent via HTTP — transformer model outputs planet slider allocations, then heuristic handles research/ships |
 
 ### Deterministic heuristic (`@mooo/ai`)
 
 A pure TypeScript module with no server dependencies. Three independent
 strategies run in sequence:
 
-| Strategy | Module | Controls |
-|----------|--------|----------|
-| Planet | `planetStrategy.ts` | Slider allocation per planet (grid-search optimizer, considers pollution, industry level, threats, game phase) |
-| Research | `researchStrategy.ts` | Tech selection, allocation percentages, research focus |
-| Ship | `shipStrategy.ts` | Custom ship designs, build queue, movement, colonization, land colonists |
+| Strategy | Module                | Controls                                                                                                       |
+| -------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Planet   | `planetStrategy.ts`   | Slider allocation per planet (grid-search optimizer, considers pollution, industry level, threats, game phase) |
+| Research | `researchStrategy.ts` | Tech selection, allocation percentages, research focus                                                         |
+| Ship     | `shipStrategy.ts`     | Custom ship designs, build queue, movement, colonization, land colonists                                       |
 
 The scoring function is deterministic — no randomness in the AI layer.
 

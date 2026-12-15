@@ -44,7 +44,7 @@
   }
 </script>
 
-<span class="inline-rename" class:editing={editing} ondblclick={startEdit} role="textbox" tabindex="0">
+<span class="inline-rename" class:editing ondblclick={startEdit} role="textbox" tabindex="0">
   {#if editing}
     <input
       type="text"

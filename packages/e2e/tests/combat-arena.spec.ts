@@ -60,17 +60,34 @@ test.describe('Combat Arena AI vs AI', () => {
       if (body.battles && body.battles.length > 0) {
         battlesOccurred = true;
         for (const battle of body.battles) {
-          totalShipsDestroyed += battle.rounds.reduce((sum: number, r: { attackerShipsDestroyed?: { shipId: number }[], defenderShipsDestroyed?: { shipId: number }[] }) => {
-            return sum + (r.attackerShipsDestroyed?.length ?? 0) + (r.defenderShipsDestroyed?.length ?? 0);
-          }, 0);
+          totalShipsDestroyed += battle.rounds.reduce(
+            (
+              sum: number,
+              r: {
+                attackerShipsDestroyed?: { shipId: number }[];
+                defenderShipsDestroyed?: { shipId: number }[];
+              }
+            ) => {
+              return (
+                sum +
+                (r.attackerShipsDestroyed?.length ?? 0) +
+                (r.defenderShipsDestroyed?.length ?? 0)
+              );
+            },
+            0
+          );
         }
       }
 
       // Fetch both player states periodically
       if (turn % 10 === 0 || turn === NUM_TURNS) {
         const [gs1, gs2] = await Promise.all([
-          request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then(r => r.json()),
-          request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then(r => r.json()),
+          request
+            .post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+            .then((r) => r.json()),
+          request
+            .post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } })
+            .then((r) => r.json()),
         ]);
 
         p1ShipCounts.push(gs1.ships.own.length);
@@ -110,7 +127,8 @@ test.describe('Combat Arena AI vs AI', () => {
     // Validate: 1 star, 5 planets (3 homeworlds + 2 neutral)
     expect(Object.keys(data.stars).length).toBe(1);
 
-    const allPlanets = Object.keys(data.planets.owned).length + Object.keys(data.planets.explored).length;
+    const allPlanets =
+      Object.keys(data.planets.owned).length + Object.keys(data.planets.explored).length;
     expect(allPlanets).toBe(5);
 
     // Each player should have 8 ships (2 Destroyers + 1 Crusader + 5 Troop Transports)

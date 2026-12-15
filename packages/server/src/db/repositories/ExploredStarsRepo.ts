@@ -9,10 +9,10 @@ export const ExploredStarsRepo = {
   async markExplored(player_id: number, star_ids: number[]): Promise<void> {
     if (star_ids.length === 0) return;
     for (const star_id of star_ids) {
-      await pool.execute(
-        'INSERT IGNORE INTO explored_stars (player_id, star_id) VALUES (?, ?)',
-        [player_id, star_id],
-      );
+      await pool.execute('INSERT IGNORE INTO explored_stars (player_id, star_id) VALUES (?, ?)', [
+        player_id,
+        star_id,
+      ]);
     }
   },
 
@@ -22,7 +22,7 @@ export const ExploredStarsRepo = {
   async getByPlayer(player_id: number): Promise<number[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT star_id FROM explored_stars WHERE player_id = ?',
-      [player_id],
+      [player_id]
     );
     return rows.map((r) => r.star_id as number);
   },

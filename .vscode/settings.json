@@ -1,10 +1,10 @@
 {
-    "sqltools.connections": [
-        {
-            "previewLimit": 50,
-            "driver": "SQLite",
-            "name": "mooo-game",
-            "database": "packages/server/mooo.db"
-        }
-    ]
+  "sqltools.connections": [
+    {
+      "previewLimit": 50,
+      "driver": "SQLite",
+      "name": "mooo-game",
+      "database": "packages/server/mooo.db"
+    }
+  ]
 }

@@ -1,4 +1,11 @@
-import type { ShipsRow, ShipDesignsRow, ShipHullSizesRow, ShipComponentsRow, ShipBuildQueueRow, FleetsRow } from './generated.js';
+import type {
+  ShipsRow,
+  ShipDesignsRow,
+  ShipHullSizesRow,
+  ShipComponentsRow,
+  ShipBuildQueueRow,
+  FleetsRow,
+} from './generated.js';
 
 // ── Hull sizes ────────────────────────────────────────────────────────────────
 
@@ -54,9 +61,14 @@ export interface ShipBuildQueueItem extends ShipBuildQueueRow {
 export type LocationType = 'star' | 'planet' | 'transit';
 
 /** A ship in the game world */
-export interface Ship extends Omit<ShipsRow, 'location_type' | 'is_retreating' | 'is_blockading'> {
+export interface Ship extends Omit<
+  ShipsRow,
+  'location_type' | 'is_retreating' | 'is_stand_down' | 'is_blockading'
+> {
   location_type: LocationType;
   is_retreating: boolean;
+  /** True when the ship should not initiate combat (defensive only). Derived at runtime from the star-level defend_only_owners setting. */
+  is_stand_down: boolean;
   /** True when the ship's owner has ordered it to blockade this star system. */
   is_blockading: boolean;
   /** Denormalized design for display/logic */
@@ -132,11 +144,13 @@ export interface BattleResult extends DbRowIdExtension {
   winnerOwnerId: number | null;
   /** Which player initiated the interception (null if regular end-of-turn combat). */
   interceptingPlayerId: number | null;
-   /**
-    * Ships that surrendered to the winning armed fleet.
-    * These ships switch ownership (newOwnerId) rather than being destroyed.
-    */
-   surrenderedShips?: { shipId: number; shipName: string; newOwnerId: number }[];
+  /** True when one side is clearly the aggressor (stand-down defense, interception, invasion). False for mutual combat where both sides are aggressive. */
+  isClearAttack: boolean;
+  /**
+   * Ships that surrendered to the winning armed fleet.
+   * These ships switch ownership (newOwnerId) rather than being destroyed.
+   */
+  surrenderedShips?: { shipId: number; shipName: string; newOwnerId: number }[];
   /**
    * Unarmed ships that were destroyed during a surrender encounter
    * (those that failed to surrender and were eliminated).
@@ -149,6 +163,8 @@ export interface InterceptRequest {
   currentPlayer: number;
   ship_id: number;
   target_ship_id: number;
+  /** Explicitly authorize interception of a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 /** Response from the intercept API endpoint. */
@@ -197,6 +213,7 @@ export interface GroundBattleResult extends DbRowIdExtension {
   defenderSurvivors: number;
   attackerWon: boolean;
   rounds: GroundBattleRoundLog[];
+  planetPopulation: number;
 }
 
 /** Union of space and ground battle results. */

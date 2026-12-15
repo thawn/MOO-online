@@ -8,7 +8,8 @@ export async function storeResearchRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, category, level, allocation, research_focus, locked_categories } = request.body;
+    const { currentPlayer, category, level, allocation, research_focus, locked_categories } =
+      request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });

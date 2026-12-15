@@ -16,14 +16,86 @@ import {
 } from '../galaxyHelpers.js';
 
 const TEST_STAR_TYPES: StarTypesMap = {
-  'red-dwarf': { prob: 28, prob_old: 30, prob_young: 15, gdp_bonus: -10, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: -5, size_bonus: -10 },
-  red: { prob: 25, prob_old: 27, prob_young: 20, gdp_bonus: -5, pop_growth_bonus: 5, research_bonus: 0, environment_bonus: 0, size_bonus: -5 },
-  orange: { prob: 20, prob_old: 22, prob_young: 18, gdp_bonus: -2, pop_growth_bonus: 7, research_bonus: 0, environment_bonus: 10, size_bonus: 0 },
-  yellow: { prob: 17, prob_old: 17, prob_young: 15, gdp_bonus: 0, pop_growth_bonus: 10, research_bonus: 5, environment_bonus: 15, size_bonus: 5 },
-  white: { prob: 15, prob_old: 10, prob_young: 20, gdp_bonus: 5, pop_growth_bonus: 0, research_bonus: 0, environment_bonus: 5, size_bonus: 10 },
-  blue: { prob: 10, prob_old: 5, prob_young: 15, gdp_bonus: 10, pop_growth_bonus: -10, research_bonus: 0, environment_bonus: -10, size_bonus: 15 },
-  neutron: { prob: 3, prob_old: 5, prob_young: 2, gdp_bonus: 30, pop_growth_bonus: -100, research_bonus: 50, environment_bonus: -40, size_bonus: -25 },
-  blackhole: { prob: 2, prob_old: 4, prob_young: 1, gdp_bonus: 50, pop_growth_bonus: -100, research_bonus: 80, environment_bonus: -80, size_bonus: -50 },
+  'red-dwarf': {
+    prob: 28,
+    prob_old: 30,
+    prob_young: 15,
+    gdp_bonus: -10,
+    pop_growth_bonus: 5,
+    research_bonus: 0,
+    environment_bonus: -5,
+    size_bonus: -10,
+  },
+  red: {
+    prob: 25,
+    prob_old: 27,
+    prob_young: 20,
+    gdp_bonus: -5,
+    pop_growth_bonus: 5,
+    research_bonus: 0,
+    environment_bonus: 0,
+    size_bonus: -5,
+  },
+  orange: {
+    prob: 20,
+    prob_old: 22,
+    prob_young: 18,
+    gdp_bonus: -2,
+    pop_growth_bonus: 7,
+    research_bonus: 0,
+    environment_bonus: 10,
+    size_bonus: 0,
+  },
+  yellow: {
+    prob: 17,
+    prob_old: 17,
+    prob_young: 15,
+    gdp_bonus: 0,
+    pop_growth_bonus: 10,
+    research_bonus: 5,
+    environment_bonus: 15,
+    size_bonus: 5,
+  },
+  white: {
+    prob: 15,
+    prob_old: 10,
+    prob_young: 20,
+    gdp_bonus: 5,
+    pop_growth_bonus: 0,
+    research_bonus: 0,
+    environment_bonus: 5,
+    size_bonus: 10,
+  },
+  blue: {
+    prob: 10,
+    prob_old: 5,
+    prob_young: 15,
+    gdp_bonus: 10,
+    pop_growth_bonus: -10,
+    research_bonus: 0,
+    environment_bonus: -10,
+    size_bonus: 15,
+  },
+  neutron: {
+    prob: 3,
+    prob_old: 5,
+    prob_young: 2,
+    gdp_bonus: 30,
+    pop_growth_bonus: -100,
+    research_bonus: 50,
+    environment_bonus: -40,
+    size_bonus: -25,
+  },
+  blackhole: {
+    prob: 2,
+    prob_old: 4,
+    prob_young: 1,
+    gdp_bonus: 50,
+    pop_growth_bonus: -100,
+    research_bonus: 80,
+    environment_bonus: -80,
+    size_bonus: -50,
+  },
 };
 
 const TEST_PLANET_ENVIRONMENTS: PlanetEnvironmentData[] = [
@@ -55,7 +127,7 @@ const TEST_PLANET_SPECIALS: PlanetSpecialData[] = [
   { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp', prob_cutoff: 6 },
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp', prob_cutoff: 93 },
   { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp', prob_cutoff: 96 },
-  { special: 'artifacts', bonus_factor: 2, applied_to: 'research', prob_cutoff: 97 },
+  { special: 'inspiring', bonus_factor: 2, applied_to: 'research', prob_cutoff: 97 },
   { special: 'orion', bonus_factor: 4, applied_to: 'research', prob_cutoff: 100 },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth', prob_cutoff: 6 },
   { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth', prob_cutoff: 97 },
@@ -132,7 +204,7 @@ describe('getWeightedProbability', () => {
     // Mock Math.random to be deterministic for this comparison
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const pHigh = getWeightedProbability('blue', 0, 0, 200, 'average', TEST_STAR_TYPES);
-    const pLow  = getWeightedProbability('blue', 0, 0, 50,  'average', TEST_STAR_TYPES);
+    const pLow = getWeightedProbability('blue', 0, 0, 50, 'average', TEST_STAR_TYPES);
     expect(pHigh).toBeGreaterThan(pLow);
     spy.mockRestore();
   });
@@ -140,7 +212,7 @@ describe('getWeightedProbability', () => {
   it('red-dwarf probability scales with red channel', () => {
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const pHigh = getWeightedProbability('red-dwarf', 200, 0, 0, 'average', TEST_STAR_TYPES);
-    const pLow  = getWeightedProbability('red-dwarf', 50,  0, 0, 'average', TEST_STAR_TYPES);
+    const pLow = getWeightedProbability('red-dwarf', 50, 0, 0, 'average', TEST_STAR_TYPES);
     expect(pHigh).toBeGreaterThan(pLow);
     spy.mockRestore();
   });
@@ -168,7 +240,9 @@ describe('getWeightedProbability', () => {
     };
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     expect(getWeightedProbability('red-dwarf', 255, 0, 0, 'average', customStarTypes)).toBe(0);
-    expect(getWeightedProbability('blue', 0, 0, 128, 'average', customStarTypes)).toBeGreaterThan(0);
+    expect(getWeightedProbability('blue', 0, 0, 128, 'average', customStarTypes)).toBeGreaterThan(
+      0
+    );
     spy.mockRestore();
   });
 });
@@ -179,7 +253,13 @@ describe('getRandomPlanetProps', () => {
   it('returns a valid environment string', () => {
     const validEnvs = TEST_PLANET_ENVIRONMENTS.map((e) => e.environment);
     for (let i = 0; i < 50; i++) {
-      const { environment } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+      const { environment } = getRandomPlanetProps(
+        'yellow',
+        0,
+        TEST_STAR_TYPES,
+        TEST_PLANET_ENVIRONMENTS,
+        TEST_PLANET_SIZES
+      );
       expect(validEnvs).toContain(environment);
     }
   });
@@ -187,25 +267,45 @@ describe('getRandomPlanetProps', () => {
   it('returns a valid size string', () => {
     const validSizes = TEST_PLANET_SIZES.map((s) => s.size);
     for (let i = 0; i < 50; i++) {
-      const { size } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+      const { size } = getRandomPlanetProps(
+        'yellow',
+        0,
+        TEST_STAR_TYPES,
+        TEST_PLANET_ENVIRONMENTS,
+        TEST_PLANET_SIZES
+      );
       expect(validSizes).toContain(size);
     }
   });
 
-  it('max_pop is always a positive integer', () => {
+  it('max_pop is always positive and rounded to 1 decimal', () => {
     for (let i = 0; i < 50; i++) {
-      const { max_pop } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+      const { max_pop } = getRandomPlanetProps(
+        'yellow',
+        0,
+        TEST_STAR_TYPES,
+        TEST_PLANET_ENVIRONMENTS,
+        TEST_PLANET_SIZES
+      );
       expect(max_pop).toBeGreaterThan(0);
-      expect(Number.isInteger(max_pop)).toBe(true);
+      expect(max_pop).toBeCloseTo(Math.round(max_pop * 10) / 10);
     }
   });
 
   it('max_pop is consistent with the returned environment and size', () => {
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    const { environment, size, max_pop } = getRandomPlanetProps('yellow', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+    const { environment, size, max_pop } = getRandomPlanetProps(
+      'yellow',
+      0,
+      TEST_STAR_TYPES,
+      TEST_PLANET_ENVIRONMENTS,
+      TEST_PLANET_SIZES
+    );
     const envEntry = TEST_PLANET_ENVIRONMENTS.find((e) => e.environment === environment)!;
     const sizeEntry = TEST_PLANET_SIZES.find((s) => s.size === size)!;
-    expect(max_pop).toBe(Math.round(sizeEntry.population * envEntry.population_factor));
+    expect(max_pop).toBe(
+      Math.max(0.1, Math.round(sizeEntry.population * envEntry.population_factor * 10) / 10)
+    );
     spy.mockRestore();
   });
 
@@ -213,11 +313,24 @@ describe('getRandomPlanetProps', () => {
     // With a fixed random, slot 3 should bias toward better environments than slot 0
     // We run many trials and check the average envIdx is higher for slot 3
     const envNames = TEST_PLANET_ENVIRONMENTS.map((e) => e.environment);
-    let sumSlot0 = 0, sumSlot3 = 0;
+    let sumSlot0 = 0,
+      sumSlot3 = 0;
     const N = 200;
     for (let i = 0; i < N; i++) {
-      const p0 = getRandomPlanetProps('orange', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES); // orange has 0 env bonus
-      const p3 = getRandomPlanetProps('orange', 3, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES); // slot 3 gets +10 env bonus
+      const p0 = getRandomPlanetProps(
+        'orange',
+        0,
+        TEST_STAR_TYPES,
+        TEST_PLANET_ENVIRONMENTS,
+        TEST_PLANET_SIZES
+      ); // orange has 0 env bonus
+      const p3 = getRandomPlanetProps(
+        'orange',
+        3,
+        TEST_STAR_TYPES,
+        TEST_PLANET_ENVIRONMENTS,
+        TEST_PLANET_SIZES
+      ); // slot 3 gets +10 env bonus
       sumSlot0 += envNames.indexOf(p0.environment);
       sumSlot3 += envNames.indexOf(p3.environment);
     }
@@ -227,13 +340,29 @@ describe('getRandomPlanetProps', () => {
 
   it('works for all known star types without throwing', () => {
     for (const type of Object.keys(TEST_STAR_TYPES)) {
-      expect(() => getRandomPlanetProps(type, 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES)).not.toThrow();
+      expect(() =>
+        getRandomPlanetProps(type, 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES)
+      ).not.toThrow();
     }
   });
 
   it('works for unknown star type (graceful fallback)', () => {
-    expect(() => getRandomPlanetProps('unknown', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES)).not.toThrow();
-    const { environment, size } = getRandomPlanetProps('unknown', 0, TEST_STAR_TYPES, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+    expect(() =>
+      getRandomPlanetProps(
+        'unknown',
+        0,
+        TEST_STAR_TYPES,
+        TEST_PLANET_ENVIRONMENTS,
+        TEST_PLANET_SIZES
+      )
+    ).not.toThrow();
+    const { environment, size } = getRandomPlanetProps(
+      'unknown',
+      0,
+      TEST_STAR_TYPES,
+      TEST_PLANET_ENVIRONMENTS,
+      TEST_PLANET_SIZES
+    );
     const validEnvs = TEST_PLANET_ENVIRONMENTS.map((e) => e.environment);
     const validSizes = TEST_PLANET_SIZES.map((s) => s.size);
     expect(validEnvs).toContain(environment);
@@ -254,10 +383,16 @@ describe('getRandomPlanetProps', () => {
       },
     };
     const spy = vi.spyOn(Math, 'random').mockReturnValue(1);
-    const props = getRandomPlanetProps('custom', 0, customStarTypes, TEST_PLANET_ENVIRONMENTS, TEST_PLANET_SIZES);
+    const props = getRandomPlanetProps(
+      'custom',
+      0,
+      customStarTypes,
+      TEST_PLANET_ENVIRONMENTS,
+      TEST_PLANET_SIZES
+    );
     expect(props.environment).toBe('radiated');
     expect(props.size).toBe('tiny');
-    expect(props.max_pop).toBe(1);
+    expect(props.max_pop).toBeCloseTo(0.6);
     spy.mockRestore();
   });
 });
@@ -265,10 +400,16 @@ describe('getRandomPlanetProps', () => {
 // ---- assignRandomSpecials ----
 
 describe('assignRandomSpecials', () => {
+  const env = 'terran';
+  const sizes = TEST_PLANET_SIZES;
+  const envs = TEST_PLANET_ENVIRONMENTS;
+  const specials = TEST_PLANET_SPECIALS;
+  const starTypes = TEST_STAR_TYPES;
+
   it('returns "none" or a comma-separated string of valid specials', () => {
-    const validSpecials = TEST_PLANET_SPECIALS.map((s) => s.special);
+    const validSpecials = specials.map((s) => s.special);
     for (let i = 0; i < 100; i++) {
-      const result = assignRandomSpecials('yellow', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      const result = assignRandomSpecials('yellow', env, sizes, envs, specials, starTypes);
       if (result === 'none') continue;
       for (const part of result.split(',')) {
         expect(validSpecials).toContain(part);
@@ -278,18 +419,20 @@ describe('assignRandomSpecials', () => {
 
   it('never returns an empty string', () => {
     for (let i = 0; i < 100; i++) {
-      expect(assignRandomSpecials('yellow', TEST_STAR_TYPES, TEST_PLANET_SPECIALS).length).toBeGreaterThan(0);
+      expect(
+        assignRandomSpecials('yellow', env, sizes, envs, specials, starTypes).length
+      ).toBeGreaterThan(0);
     }
   });
 
   it('specials are unique per bonus_target (at most one per category)', () => {
     for (let i = 0; i < 100; i++) {
-      const result = assignRandomSpecials('orange', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      const result = assignRandomSpecials('orange', env, sizes, envs, specials, starTypes);
       if (result === 'none') continue;
       const parts = result.split(',');
       const seenTargets = new Set<string>();
       for (const part of parts) {
-        const def = TEST_PLANET_SPECIALS.find((s) => s.special === part);
+        const def = specials.find((s) => s.special === part);
         if (def) {
           expect(seenTargets.has(def.applied_to)).toBe(false);
           seenTargets.add(def.applied_to);
@@ -299,21 +442,24 @@ describe('assignRandomSpecials', () => {
   });
 
   it('works for unknown star type without throwing', () => {
-    expect(() => assignRandomSpecials('unknown', TEST_STAR_TYPES, TEST_PLANET_SPECIALS)).not.toThrow();
+    expect(() =>
+      assignRandomSpecials('unknown', env, sizes, envs, specials, starTypes)
+    ).not.toThrow();
   });
 
   it('high gdp bonus skews toward rich/ultra-rich specials', () => {
     // neutron: gdp_bonus=30; red-dwarf: gdp_bonus=-10
     // Run many trials and count gdp specials
-    const gdpSpecials = TEST_PLANET_SPECIALS
+    const gdpSpecials = specials
       .filter((s) => s.applied_to === 'gdp' && s.bonus_factor > 1)
       .map((s) => s.special);
 
-    let richNeutron = 0, richRedDwarf = 0;
+    let richNeutron = 0,
+      richRedDwarf = 0;
     const N = 500;
     for (let i = 0; i < N; i++) {
-      const r1 = assignRandomSpecials('neutron', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
-      const r2 = assignRandomSpecials('red-dwarf', TEST_STAR_TYPES, TEST_PLANET_SPECIALS);
+      const r1 = assignRandomSpecials('neutron', env, sizes, envs, specials, starTypes);
+      const r2 = assignRandomSpecials('red-dwarf', env, sizes, envs, specials, starTypes);
       if (r1.split(',').some((s) => gdpSpecials.includes(s))) richNeutron++;
       if (r2.split(',').some((s) => gdpSpecials.includes(s))) richRedDwarf++;
     }
@@ -334,10 +480,37 @@ describe('assignRandomSpecials', () => {
       },
     };
     const spy = vi.spyOn(Math, 'random').mockReturnValue(1);
-    const result = assignRandomSpecials('custom', customStarTypes, TEST_PLANET_SPECIALS);
+    const result = assignRandomSpecials('custom', env, sizes, envs, specials, customStarTypes);
     expect(result.split(',')).toContain('ultra-rich');
     expect(result.split(',')).toContain('hostile');
     spy.mockRestore();
+  });
+
+  it('never assigns fertile to environments worse than minimal', () => {
+    const harshEnvs = ['radiated', 'toxic', 'inferno', 'dead', 'tundra', 'barren'];
+    const N = 200;
+    for (const harshEnv of harshEnvs) {
+      for (let i = 0; i < N; i++) {
+        const result = assignRandomSpecials('yellow', harshEnv, sizes, envs, specials, starTypes);
+        expect(result.split(',')).not.toContain('fertile');
+      }
+    }
+  });
+
+  it('can assign fertile to minimal and better environments', () => {
+    const goodEnvs = ['minimal', 'desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'];
+    const N = 300;
+    for (const goodEnv of goodEnvs) {
+      let gotFertile = false;
+      for (let i = 0; i < N; i++) {
+        const result = assignRandomSpecials('yellow', goodEnv, sizes, envs, specials, starTypes);
+        if (result.split(',').includes('fertile')) {
+          gotFertile = true;
+          break;
+        }
+      }
+      expect(gotFertile).toBe(true);
+    }
   });
 });
 
@@ -345,9 +518,9 @@ describe('assignRandomSpecials', () => {
 
 describe('buildDomains', () => {
   it('returns ceil(sqrt(numPlayers))^2 domains', () => {
-    expect(buildDomains(2, 100, 100)).toHaveLength(4);   // ceil(sqrt(2))=2 → 4
-    expect(buildDomains(4, 100, 100)).toHaveLength(4);   // ceil(sqrt(4))=2 → 4
-    expect(buildDomains(5, 100, 100)).toHaveLength(9);   // ceil(sqrt(5))=3 → 9
+    expect(buildDomains(2, 100, 100)).toHaveLength(4); // ceil(sqrt(2))=2 → 4
+    expect(buildDomains(4, 100, 100)).toHaveLength(4); // ceil(sqrt(4))=2 → 4
+    expect(buildDomains(5, 100, 100)).toHaveLength(9); // ceil(sqrt(5))=3 → 9
   });
 
   it('all domain coordinates are within [0, xmax] and [0, ymax]', () => {

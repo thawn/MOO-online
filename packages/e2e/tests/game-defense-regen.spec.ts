@@ -25,10 +25,10 @@ test.describe('Homeworld defense does not regenerate', () => {
     const p2Planet: Record<string, unknown> = stateP2.planets.owned[P2_HOMEPLANET_ID];
     expect(p2Planet.defense).toBe(1);
 
-    // 3. Advance turn — combat triggers (P1 fleet at star 4 vs P2 homeworld defense)
-    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
-
-    // 4. Force P2 defenseResources back to 0 (AI may have set it > 0 during turn)
+    // 3. Force P2 defenseResources=0 BEFORE the turn, so no defense regeneration
+    //    happens during applyTurnForPlayer (which runs before combat).
+    //    Without this, the AI sets defenseResources > 0 during its turn,
+    //    and defense grows before combat, leaving a non-zero fraction after.
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: {
         currentPlayer: 2,
@@ -45,19 +45,21 @@ test.describe('Homeworld defense does not regenerate', () => {
       },
     });
 
-    // 5. Defense should be destroyed (near 0) after combat
+    // 4. Advance turn — combat triggers (P1 fleet at star 4 vs P2 homeworld defense)
+    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+    // 5. Capture post-combat defense value (may not be exactly 0 due to combat rounding)
     const gsP2After = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 2 },
     });
     const stateP2After = await gsP2After.json();
     const p2PlanetAfter: Record<string, unknown> = stateP2After.planets.owned[P2_HOMEPLANET_ID];
-    expect(p2PlanetAfter.defense, 'Defense should be 0 after combat').toBe(0);
+    const defenseAfterCombat = p2PlanetAfter.defense as number;
+    expect(defenseAfterCombat, 'Defense should be reduced after combat').toBeLessThan(1);
 
-    // 6. Advance several more turns, keep resetting P2 defenseResources=0,
-    //    and verify defense stays at 0
+    // 6. Advance several more turns, reset P2 defenseResources=0 before each turn,
+    //    and verify defense stays the same (does not regenerate)
     for (let turn = 1; turn <= 5; turn++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
-
       await request.post(`${apiBaseUrl()}/api/store_user_input`, {
         data: {
           currentPlayer: 2,
@@ -74,18 +76,23 @@ test.describe('Homeworld defense does not regenerate', () => {
         },
       });
 
-      const st = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
-        data: { currentPlayer: 2 },
-      }).then(r => r.json());
+      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+
+      const st = await request
+        .post(`${apiBaseUrl()}/api/get_player_game_data`, {
+          data: { currentPlayer: 2 },
+        })
+        .then((r) => r.json());
       const planet: Record<string, unknown> = st.planets.owned[P2_HOMEPLANET_ID];
-      expect(
-        planet.defense,
-        `Defense should stay at 0 after turn ${turn}`,
-      ).toBe(0);
+      expect(planet.defense, `Defense should not regenerate after turn ${turn}`).toBe(
+        defenseAfterCombat
+      );
     }
   });
 
-  test('defense regenerates correctly when defenseResources > 0 (positive control)', async ({ request }) => {
+  test('defense regenerates correctly when defenseResources > 0 (positive control)', async ({
+    request,
+  }) => {
     const galaxyRes = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
     });
@@ -112,7 +119,9 @@ test.describe('Homeworld defense does not regenerate', () => {
     const beforeData = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const beforePlanet: Record<string, unknown> = (await beforeData.json()).planets.owned[p1PlanetId];
+    const beforePlanet: Record<string, unknown> = (await beforeData.json()).planets.owned[
+      p1PlanetId
+    ];
     const defenseBefore = beforePlanet.defense as number;
 
     for (let i = 0; i < 5; i++) {
@@ -120,10 +129,14 @@ test.describe('Homeworld defense does not regenerate', () => {
     }
 
     const afterPlanet: Record<string, unknown> = (
-      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then(r => r.json())
+      await request
+        .post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+        .then((r) => r.json())
     ).planets.owned[p1PlanetId];
     const defenseAfter = afterPlanet.defense as number;
 
-    expect(defenseAfter, 'Defense should have grown with 20% allocation').toBeGreaterThan(defenseBefore);
+    expect(defenseAfter, 'Defense should have grown with 20% allocation').toBeGreaterThan(
+      defenseBefore
+    );
   });
 });

@@ -10,7 +10,9 @@ import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, nextTurn, getGameState } from './fixtures/api.js';
 
 test.describe('AI builds industry before ships', () => {
-  test('AI allocates industry slider higher than ship slider when industry not maxed', async ({ request }) => {
+  test('AI allocates industry slider higher than ship slider when industry not maxed', async ({
+    request,
+  }) => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { num_stars: 10, num_players: 2, currentPlayer: 1 },
     });
@@ -24,9 +26,8 @@ test.describe('AI builds industry before ships', () => {
     expect(p2Owned.length).toBeGreaterThan(0);
 
     const p2Planet = p2Owned[0] as any;
-    const p2IndustryRatio = p2Planet.stats.max_industry > 0
-      ? p2Planet.industry / p2Planet.stats.max_industry
-      : 1;
+    const p2IndustryRatio =
+      p2Planet.stats.max_industry > 0 ? p2Planet.industry / p2Planet.stats.max_industry : 1;
 
     if (p2IndustryRatio < 1.0) {
       expect(p2Planet.industryResources).toBeGreaterThan(p2Planet.shipResources);
@@ -48,7 +49,7 @@ test.describe('AI builds industry before ships', () => {
       const p2Designs = (p2State as any).config.shipDesigns;
 
       const hasUnmaxedIndustry = (p2Owned as any[]).some(
-        (p) => p.stats.max_industry > 0 && p.industry < p.stats.max_industry,
+        (p) => p.stats.max_industry > 0 && p.industry < p.stats.max_industry
       );
 
       if (hasUnmaxedIndustry) {
@@ -57,7 +58,8 @@ test.describe('AI builds industry before ships', () => {
             const design = p2Designs.find((d: any) => d.id === item.design_id);
             if (design) {
               const hasWeapon = design.components.some((c: string) => c.includes('weapon'));
-              const isScout = design.components.includes('ftl_drive') &&
+              const isScout =
+                design.components.includes('ftl_drive') &&
                 !design.components.some((c: string) => c.includes('troop')) &&
                 !design.components.some((c: string) => c.includes('colony'));
               expect(hasWeapon || isScout).toBe(false);

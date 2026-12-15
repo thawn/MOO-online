@@ -26,88 +26,104 @@ const speciesBase = {
 
 describe('resolveTechEffects', () => {
   it('resolves {{range}} for set max_ship_range', () => {
-    const techs = [makeTech({
-      operation: 'set',
-      target_column: 'max_ship_range',
-      target_value: '0.3',
-      effect: '3x range ({{range}})',
-    })];
+    const techs = [
+      makeTech({
+        operation: 'set',
+        target_column: 'max_ship_range',
+        target_value: '0.3',
+        effect: '3x range ({{range}})',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 100, speciesBase);
     expect(resolved[0].effect).toBe('3x range (30kpc)');
   });
 
   it('resolves {{speed}} for set ftl_speed', () => {
-    const techs = [makeTech({
-      operation: 'set',
-      target_column: 'ftl_speed',
-      target_value: '0.025',
-      effect: '2x FTL speed ({{speed}}/turn)',
-    })];
+    const techs = [
+      makeTech({
+        operation: 'set',
+        target_column: 'ftl_speed',
+        target_value: '0.025',
+        effect: '2x FTL speed ({{speed}}/turn)',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 100, speciesBase);
     expect(resolved[0].effect).toBe('2x FTL speed (3kpc/turn)');
   });
 
   it('resolves {{detection}} for multiply detection_range', () => {
-    const techs = [makeTech({
-      operation: 'multiply',
-      target_column: 'detection_range',
-      target_value: '1.25',
-      effect: '+25% detection range ({{detection}})',
-    })];
+    const techs = [
+      makeTech({
+        operation: 'multiply',
+        target_column: 'detection_range',
+        target_value: '1.25',
+        effect: '+25% detection range ({{detection}})',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 100, speciesBase);
     // 0.05 * 1.25 * 100 = 6.25 → rounds to 6
     expect(resolved[0].effect).toBe('+25% detection range (6kpc)');
   });
 
   it('resolves {{ship_detection}} for multiply ship_detection_range', () => {
-    const techs = [makeTech({
-      operation: 'multiply',
-      target_column: 'ship_detection_range',
-      target_value: '1.5',
-      effect: '+50% ship detection range ({{ship_detection}})',
-    })];
+    const techs = [
+      makeTech({
+        operation: 'multiply',
+        target_column: 'ship_detection_range',
+        target_value: '1.5',
+        effect: '+50% ship detection range ({{ship_detection}})',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 100, speciesBase);
     // 0.01 * 1.5 * 100 = 1.5 → rounds to 2
     expect(resolved[0].effect).toBe('+50% ship detection range (2kpc)');
   });
 
   it('passes through tech with no placeholders unchanged', () => {
-    const techs = [makeTech({
-      effect: '+20% GDP',
-    })];
+    const techs = [
+      makeTech({
+        effect: '+20% GDP',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 100, speciesBase);
     expect(resolved[0].effect).toBe('+20% GDP');
   });
 
   it('uses custom galaxy scale', () => {
-    const techs = [makeTech({
-      operation: 'set',
-      target_column: 'max_ship_range',
-      target_value: '0.5',
-      effect: '5x range ({{range}})',
-    })];
+    const techs = [
+      makeTech({
+        operation: 'set',
+        target_column: 'max_ship_range',
+        target_value: '0.5',
+        effect: '5x range ({{range}})',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 200, speciesBase);
     expect(resolved[0].effect).toBe('5x range (100kpc)');
   });
 
   it('does not resolve placeholder for mismatched operation', () => {
-    const techs = [makeTech({
-      operation: 'multiply',
-      target_column: 'max_ship_range',
-      target_value: '0.5',
-      effect: '{{range}}',
-    })];
+    const techs = [
+      makeTech({
+        operation: 'multiply',
+        target_column: 'max_ship_range',
+        target_value: '0.5',
+        effect: '{{range}}',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 100, speciesBase);
     expect(resolved[0].effect).toBe('{{range}}');
   });
 
   it('does not resolve placeholder for mismatched column', () => {
-    const techs = [makeTech({
-      operation: 'set',
-      target_column: 'ftl_speed',
-      target_value: '0.1',
-      effect: '{{range}}',
-    })];
+    const techs = [
+      makeTech({
+        operation: 'set',
+        target_column: 'ftl_speed',
+        target_value: '0.1',
+        effect: '{{range}}',
+      }),
+    ];
     const resolved = resolveTechEffects(techs, 100, speciesBase);
     expect(resolved[0].effect).toBe('{{range}}');
   });

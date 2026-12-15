@@ -7,6 +7,8 @@ import { landColonists } from '../services/landColonists.js';
 import { storeResearch } from '../services/storeResearch.js';
 import { setPlanetSliders } from '../services/setPlanetSliders.js';
 import { setEmpireFocus } from '../services/setEmpireFocus.js';
+import { offerTreaty } from '../services/offerTreaty.js';
+import { breakTreaty } from '../services/breakTreaty.js';
 
 /**
  * Apply a single AI action by delegating to the same service functions
@@ -52,7 +54,7 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
           playerId,
           action.shipId,
           action.destStarId ?? null,
-          action.destPlanetId ?? null,
+          action.destPlanetId ?? null
         );
         break;
 
@@ -62,6 +64,14 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
 
       case 'landColonists':
         await landColonists(playerId, action.planetId, action.shipIds);
+        break;
+
+      case 'offerTreaty':
+        await offerTreaty(playerId, action.opponentId, action.treatyType);
+        break;
+
+      case 'breakTreaty':
+        await breakTreaty(playerId, action.opponentId);
         break;
     }
   } catch {

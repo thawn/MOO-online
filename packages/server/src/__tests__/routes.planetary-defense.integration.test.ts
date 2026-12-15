@@ -25,11 +25,11 @@ import {
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -51,7 +51,14 @@ describe('next_turn planetary defense combat', () => {
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
 
     const [defenderStar] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Defended', x: 0.5, y: 0.5, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Defended',
+        x: 0.5,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
     defenderStarId = defenderStar.id;
 
@@ -84,6 +91,7 @@ describe('next_turn planetary defense combat', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('triggers combat when enemy ship enters defended star with no defending ships', async () => {
@@ -113,7 +121,7 @@ describe('next_turn planetary defense combat', () => {
     // Defense should be 50
     const planetBefore = await PlanetsRepo.getById(defenderPlanetId);
     expect(planetBefore).not.toBeNull();
-    expect((planetBefore!.defense ?? 0)).toBeGreaterThanOrEqual(50);
+    expect(planetBefore!.defense ?? 0).toBeGreaterThanOrEqual(50);
 
     const res = await app.inject({
       method: 'POST',
@@ -129,7 +137,7 @@ describe('next_turn planetary defense combat', () => {
     // Defense should have been degraded
     const planetAfter = await PlanetsRepo.getById(defenderPlanetId);
     expect(planetAfter).not.toBeNull();
-    expect((planetAfter!.defense ?? 0)).toBeLessThan(50);
+    expect(planetAfter!.defense ?? 0).toBeLessThan(50);
   });
 
   it('enemy ship destroyed by planetary defense', async () => {
@@ -205,7 +213,12 @@ describe('next_turn planetary defense combat', () => {
   });
 
   it('defense ships fight when multiple enemy ships present', async () => {
-    const design1 = await ShipDesignsRepo.create('Frigate', 'medium', ['weapon_laser', 'weapon_laser'], 1);
+    const design1 = await ShipDesignsRepo.create(
+      'Frigate',
+      'medium',
+      ['weapon_laser', 'weapon_laser'],
+      1
+    );
 
     for (let i = 0; i < 3; i++) {
       await ShipsRepo.insert({
@@ -246,7 +259,7 @@ describe('next_turn planetary defense combat', () => {
     // Defense degrades from fighting multiple ships
     const planetAfter = await PlanetsRepo.getById(defenderPlanetId);
     expect(planetAfter).not.toBeNull();
-    expect((planetAfter!.defense ?? 0)).toBeLessThan(defenseBefore);
+    expect(planetAfter!.defense ?? 0).toBeLessThan(defenseBefore);
   });
 
   it('no combat triggered when own ships are at defended star', async () => {
@@ -282,7 +295,7 @@ describe('next_turn planetary defense combat', () => {
     // Defense should be unchanged
     const planetAfter = await PlanetsRepo.getById(defenderPlanetId);
     expect(planetAfter).not.toBeNull();
-    expect((planetAfter!.defense ?? 0)).toBeCloseTo(50);
+    expect(planetAfter!.defense ?? 0).toBeCloseTo(50);
   });
 
   it('homeworld defense does NOT re-spawn after being fully destroyed', async () => {
@@ -291,9 +304,12 @@ describe('next_turn planetary defense combat', () => {
     await PlanetsRepo.updateColumn(defenderPlanetId, 'defense', 1);
 
     // Enemy ship strong enough to destroy defense
-    const design1 = await ShipDesignsRepo.create('Heavy Attacker', 'medium', [
-      'weapon_laser', 'weapon_laser', 'weapon_laser',
-    ], 1);
+    const design1 = await ShipDesignsRepo.create(
+      'Heavy Attacker',
+      'medium',
+      ['weapon_laser', 'weapon_laser', 'weapon_laser'],
+      1
+    );
     await ShipsRepo.insert({
       name: 'Destroyer',
       owner_id: 1,
@@ -349,19 +365,30 @@ describe('next_turn planetary defense combat', () => {
     // With defenseResources at default 0, defense should not increase across turns
     // Since AI may modify player 2's sliders, we test on player 1's planet.
     // First, give player 1 a planet.
-    const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
-    const [p1Planet] = await PlanetsRepo.insertMany([{
-      star_id: star1.id,
-      name: 'Earth',
-      environment: 'terran',
-      size: 'medium',
-      special: 'none',
-      max_pop: 9.6,
-      owner_id: 1,
-      population: 2,
-      industry: 50,
-      troops: 0,
-    }]);
+    const [star1] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+    const [p1Planet] = await PlanetsRepo.insertMany([
+      {
+        star_id: star1.id,
+        name: 'Earth',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
+    ]);
 
     // defense=0, defenseResources=0, no defense growth expected
     await PlanetsRepo.updateColumn(p1Planet.id, 'defense', 0);

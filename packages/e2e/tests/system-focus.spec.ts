@@ -9,7 +9,9 @@ import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, nextTurn, getGameState } from './fixtures/api.js';
 
 test.describe('system_focus overrides empire_focus on auto-switch', () => {
-  test('planet auto-switches to system_focus instead of empire_focus at max industry', async ({ request }) => {
+  test('planet auto-switches to system_focus instead of empire_focus at max industry', async ({
+    request,
+  }) => {
     await seedTestGalaxy(request);
 
     // Set empire_focus to 'shipResources'
@@ -69,7 +71,9 @@ test.describe('system_focus overrides empire_focus on auto-switch', () => {
     expect(finalPlanet.focus).toBe('researchResources');
   });
 
-  test('clearing system_focus (setting to null) reverts to empire_focus behavior', async ({ request }) => {
+  test('clearing system_focus (setting to null) reverts to empire_focus behavior', async ({
+    request,
+  }) => {
     await seedTestGalaxy(request);
 
     // Set empire_focus and system_focus

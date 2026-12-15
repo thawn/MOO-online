@@ -3,8 +3,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     globals: false,
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/__tests__/*.test.ts'],
     exclude: ['node_modules', 'dist'],
+    environment: 'happy-dom',
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json'],

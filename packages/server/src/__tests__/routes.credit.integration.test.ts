@@ -3,11 +3,17 @@
  * build trade goods endpoint, and allocate credits endpoint.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Fastify from 'fastify';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
-import { PlanetsRepo, PlayersRepo, ShipsRepo, ShipDesignsRepo, ShipBuildQueueRepo } from './integrationFixtures.js';
+import {
+  PlanetsRepo,
+  PlayersRepo,
+  ShipsRepo,
+  ShipDesignsRepo,
+  ShipBuildQueueRepo,
+} from './integrationFixtures.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { computeShipCost } from '@mooo/shared';
 
@@ -15,11 +21,11 @@ import { computeShipCost } from '@mooo/shared';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -32,7 +38,11 @@ vi.mock('../galaxy/generator.js', () => ({
 // ----------------------------------------------------------------
 
 /** Build ship + next_turn a few times to accumulate ships for upkeep testing. */
-async function buildAndCompleteShip(app: ReturnType<typeof Fastify>, playerId: number, planetId: number) {
+async function buildAndCompleteShip(
+  app: ReturnType<typeof Fastify>,
+  playerId: number,
+  planetId: number
+) {
   const designs = await ShipDesignsRepo.getForPlayer(playerId);
   const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
 
@@ -56,7 +66,10 @@ async function buildAndCompleteShip(app: ReturnType<typeof Fastify>, playerId: n
 }
 
 /** Get player game data and extract credits. */
-async function getPlayerCredits(app: ReturnType<typeof Fastify>, playerId: number): Promise<number> {
+async function getPlayerCredits(
+  app: ReturnType<typeof Fastify>,
+  playerId: number
+): Promise<number> {
   const res = await app.inject({
     method: 'POST',
     url: '/api/get_player_game_data',
@@ -79,10 +92,15 @@ describe('credits generation via next_turn', () => {
     await seedMinimalGame();
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('generates credits from GDP each turn', async () => {
     // Player has a terran planet with GDP — should earn credits
     const initialCredits = await getPlayerCredits(app, 1);
-    expect(initialCredits).toBe(500); // starting credits from schema
+    expect(initialCredits).toBe(1000); // starting credits from schema
 
     // Advance one turn
     await app.inject({
@@ -124,6 +142,11 @@ describe('credits ship upkeep via next_turn', () => {
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('deducts upkeep credits for owned ships at own star', async () => {
@@ -169,6 +192,7 @@ describe('credits ship upkeep via next_turn', () => {
         hp: ship.hp,
         max_hp: ship.max_hp,
         is_retreating: false,
+        is_stand_down: false,
         is_blockading: false,
         dispatched_this_turn: 0,
         fleet_id: null,
@@ -200,6 +224,11 @@ describe('emergency funding PP-to-credits conversion', () => {
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('emergency funds credits from PP when credit deficient', async () => {
@@ -238,6 +267,11 @@ describe('build_trade_goods endpoint', () => {
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('enqueues trade goods via API', async () => {
@@ -350,6 +384,11 @@ describe('allocate_credits endpoint', () => {
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
     planetId = planet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
   });
 
   it('buys out queue item using exact credits needed', async () => {
@@ -595,5 +634,69 @@ describe('allocate_credits endpoint', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body).message).toContain('already');
+  });
+});
+
+describe('emergency funding — negative balance triggers PP-to-credit conversion', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+    const [planet] = await PlanetsRepo.getByOwner(1);
+    planetId = planet.id;
+
+    // Set ship production so there's PP available for emergency funding
+    await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+    await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('triggers emergency funding when net credits go negative with negative balance', async () => {
+    // Build multiple ships to create heavy upkeep
+    for (let i = 0; i < 3; i++) {
+      await buildAndCompleteShip(app, 1, planetId);
+    }
+
+    // Force heavily negative balance — with ship upkeep, net will be deeply negative
+    // The player has ship production allocated (shipResources=100), so PP exists for conversion
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', -5000);
+
+    // Run next turn — emergency funding should convert PP to credits
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    // The emergency funding converts PP at star to credits.
+    // It may not fully offset the massive deficit if PP is limited,
+    // but credits should have improved from the deeply negative starting point
+    const afterCredits = await getPlayerCredits(app, 1);
+    expect(afterCredits).toBeGreaterThan(-5000); // At least some PP was converted
+  });
+
+  it('emergency funding does not trigger when balance is sufficient', async () => {
+    // High credits, no ships
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+
+    // Credits should just be 10000 + GDP income (ship production included)
+    const credits = await getPlayerCredits(app, 1);
+    expect(credits).toBeGreaterThan(10000);
   });
 });

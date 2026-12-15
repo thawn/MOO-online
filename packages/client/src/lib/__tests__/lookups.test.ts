@@ -30,7 +30,7 @@ function makePlanet(
   id: number,
   starId: number,
   ownerId: number | null = 1,
-  extra: Partial<PlanetWithStats> = {},
+  extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
   return {
     id,
@@ -109,7 +109,7 @@ function makeShip(
   id: number,
   locationType: Ship['location_type'],
   locationId: number,
-  extra: Partial<Ship> = {},
+  extra: Partial<Ship> = {}
 ): Ship {
   return {
     id,
@@ -231,7 +231,7 @@ describe('findShipsAtStar', () => {
     const shipsElsewhere = makeShip(3, 'star', 20);
     const result = findShipsAtStar([shipsAtStar, shipsOnPlanet, shipsElsewhere], 10, planets);
     expect(result).toHaveLength(2);
-    expect(result.map(s => s.id)).toEqual([1, 2]);
+    expect(result.map((s) => s.id)).toEqual([1, 2]);
   });
 
   it('returns empty array for a star with no ships', () => {
@@ -256,7 +256,9 @@ describe('findShipsAtStarLevel', () => {
     const starShip2 = makeShip(2, 'star', 10);
     const starShipOther = makeShip(3, 'star', 20);
     const planetShip = makeShip(4, 'planet', 1);
-    expect(findShipsAtStarLevel([starShip1, starShip2, starShipOther, planetShip], 10)).toHaveLength(2);
+    expect(
+      findShipsAtStarLevel([starShip1, starShip2, starShipOther, planetShip], 10)
+    ).toHaveLength(2);
   });
 
   it('returns empty array when no ships match', () => {
@@ -273,7 +275,9 @@ describe('findShipsOrbitingPlanets', () => {
     const planetShip2 = makeShip(2, 'planet', 2);
     const planetShipOther = makeShip(3, 'planet', 5);
     const starShip = makeShip(4, 'star', 10);
-    expect(findShipsOrbitingPlanets([planetShip1, planetShip2, planetShipOther, starShip], 10, planets)).toHaveLength(2);
+    expect(
+      findShipsOrbitingPlanets([planetShip1, planetShip2, planetShipOther, starShip], 10, planets)
+    ).toHaveLength(2);
   });
 
   it('returns empty array for a star with no planets', () => {
@@ -307,9 +311,7 @@ describe('buildPlayerNameMap', () => {
 describe('computePlayerColors', () => {
   it('includes current player and opponents', () => {
     const currentPlayer = makePlayer({ id: 1, color: '#aa0000' });
-    const opponents: PlayerPublic[] = [
-      { id: 2, name: 'P2', color: '#00aa00', species: 'Alien' },
-    ];
+    const opponents: PlayerPublic[] = [{ id: 2, name: 'P2', color: '#00aa00', species: 'Alien' }];
     const colors = computePlayerColors(currentPlayer, opponents);
     expect(colors).toEqual({ 1: '#aa0000', 2: '#00aa00' });
   });
@@ -319,9 +321,7 @@ describe('computePlayerColors', () => {
   });
 
   it('returns only opponents when no current player', () => {
-    const opponents: PlayerPublic[] = [
-      { id: 5, name: 'P5', color: '#ff00ff', species: 'Zorg' },
-    ];
+    const opponents: PlayerPublic[] = [{ id: 5, name: 'P5', color: '#ff00ff', species: 'Zorg' }];
     expect(computePlayerColors(null, opponents)).toEqual({ 5: '#ff00ff' });
   });
 });
@@ -395,7 +395,14 @@ describe('computeColonyPodShipsAtStar', () => {
     const components = [makeComponent('colony_pod', { transport_pop: 5 })];
     const design = { id: 100, components: ['colony_pod'] };
     const ship = makeShip(1, 'star', 10, { design_id: 100, design: undefined });
-    const result = computeColonyPodShipsAtStar(10, planets, planets, [ship], [design as any], components);
+    const result = computeColonyPodShipsAtStar(
+      10,
+      planets,
+      planets,
+      [ship],
+      [design as any],
+      components
+    );
     expect(result).toHaveLength(1);
   });
 
@@ -406,7 +413,14 @@ describe('computeColonyPodShipsAtStar', () => {
     const ftlDesign = { components: ['ftl_drive', 'colony_pod'] };
     const nonFtlShip = makeShip(1, 'star', 10, { design: nonFtlDesign as any });
     const ftlShip = makeShip(2, 'star', 10, { design: ftlDesign as any });
-    const result = computeColonyPodShipsAtStar(10, planets, planets, [ftlShip, nonFtlShip], [], components);
+    const result = computeColonyPodShipsAtStar(
+      10,
+      planets,
+      planets,
+      [ftlShip, nonFtlShip],
+      [],
+      components
+    );
     expect(result[0]).toBe(nonFtlShip);
   });
 });

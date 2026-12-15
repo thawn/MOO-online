@@ -21,13 +21,20 @@ async function openPlanetsModal(page: Page) {
  * Select a filter <select> option by setting .value and firing input+change events.
  * Works with Svelte 5 bind:value on <select>.
  */
-async function selectByValue(page: import('@playwright/test').Page, selectIndex: number, _value: string) {
-  await page.locator('.planets-modal select').nth(selectIndex).evaluate((el, val) => {
-    const sel = el as HTMLSelectElement;
-    sel.value = val;
-    sel.dispatchEvent(new Event('input', { bubbles: true }));
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-  }, _value);
+async function selectByValue(
+  page: import('@playwright/test').Page,
+  selectIndex: number,
+  _value: string
+) {
+  await page
+    .locator('.planets-modal select')
+    .nth(selectIndex)
+    .evaluate((el, val) => {
+      const sel = el as HTMLSelectElement;
+      sel.value = val;
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }, _value);
 }
 
 // ====================================================================
@@ -75,7 +82,9 @@ test.describe('PlanetsModal planet list display', () => {
   test('shows correct planet count in header', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
     // "Mine Only" is default; only Earth (owned) is visible
-    await expect(dialog.locator('.modal-header h2')).toContainText('Planets (1)', { timeout: 5_000 });
+    await expect(dialog.locator('.modal-header h2')).toContainText('Planets (1)', {
+      timeout: 5_000,
+    });
   });
 
   test('shows planet entries with names', async ({ page }) => {
@@ -122,7 +131,9 @@ test.describe('PlanetsModal planet list display', () => {
   test('shows terraforming indicator when terraform_progress > 0', async ({ page }) => {
     const dialog = await openPlanetsModal(page);
     // No terraforming in progress in the seed galaxy
-    await expect(dialog.locator('[title="Terraforming in progress"]')).toHaveCount(0, { timeout: 5_000 });
+    await expect(dialog.locator('[title="Terraforming in progress"]')).toHaveCount(0, {
+      timeout: 5_000,
+    });
   });
 });
 
@@ -288,7 +299,7 @@ test.describe('PlanetsModal planet detail', () => {
     const entries = dialog.locator('.planet-entry');
 
     // Find and click New Eden (unowned, at star 1)
-    for (let i = 0; i < await entries.count(); i++) {
+    for (let i = 0; i < (await entries.count()); i++) {
       const nameEl = entries.nth(i).locator('.planet-entry-name');
       const text = await nameEl.textContent();
       if (text && text.includes('New Eden')) {
@@ -310,7 +321,7 @@ test.describe('PlanetsModal planet detail', () => {
     const entries = dialog.locator('.planet-entry');
 
     // Find and expand New Eden
-    for (let i = 0; i < await entries.count(); i++) {
+    for (let i = 0; i < (await entries.count()); i++) {
       const nameEl = entries.nth(i).locator('.planet-entry-name');
       const text = await nameEl.textContent();
       if (text && text.includes('New Eden')) {
@@ -332,7 +343,7 @@ test.describe('PlanetsModal planet detail', () => {
     const entries = dialog.locator('.planet-entry');
 
     // Find Venom (toxic) entry
-    for (let i = 0; i < await entries.count(); i++) {
+    for (let i = 0; i < (await entries.count()); i++) {
       const nameEl = entries.nth(i).locator('.planet-entry-name');
       const text = await nameEl.textContent();
       if (text && text.includes('Venom')) {
@@ -352,7 +363,7 @@ test.describe('PlanetsModal planet detail', () => {
     const entries = dialog.locator('.planet-entry');
 
     // Find and expand New Eden
-    for (let i = 0; i < await entries.count(); i++) {
+    for (let i = 0; i < (await entries.count()); i++) {
       const nameEl = entries.nth(i).locator('.planet-entry-name');
       const text = await nameEl.textContent();
       if (text && text.includes('New Eden')) {
@@ -384,7 +395,9 @@ test.describe('PlanetsModal sidebar sync', () => {
   });
 
   test('selecting planet in modal updates sidebar', async ({ page }) => {
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
     const dialog = await openPlanetsModal(page);
     await selectByValue(page, 0, 'all');
@@ -392,7 +405,7 @@ test.describe('PlanetsModal sidebar sync', () => {
 
     // Click Richland (at star 1) — an unowned planet
     const entries = dialog.locator('.planet-entry');
-    for (let i = 0; i < await entries.count(); i++) {
+    for (let i = 0; i < (await entries.count()); i++) {
       const nameEl = entries.nth(i).locator('.planet-entry-name');
       const text = await nameEl.textContent();
       if (text && text.includes('Richland')) {
@@ -422,7 +435,9 @@ test.describe('PlanetsModal slider interaction', () => {
     await waitForReady(page);
   });
 
-  test('slider range input responds to drag in expanded detail (regression: pointer-events)', async ({ page }) => {
+  test('slider range input responds to drag in expanded detail (regression: pointer-events)', async ({
+    page,
+  }) => {
     const dialog = await openPlanetsModal(page);
 
     // Expand Earth (owned planet)
@@ -454,7 +469,9 @@ test.describe('PlanetsModal slider interaction', () => {
     expect(parseFloat(updatedText ?? '0')).not.toBe(parseFloat(initialText ?? '0'));
   });
 
-  test('focus button responds to click in expanded detail (regression: pointer-events)', async ({ page }) => {
+  test('focus button responds to click in expanded detail (regression: pointer-events)', async ({
+    page,
+  }) => {
     const dialog = await openPlanetsModal(page);
 
     // Expand Earth
@@ -480,7 +497,9 @@ test.describe('PlanetsModal slider interaction', () => {
     expect(await newFocusBtn.textContent()).toContain('*');
   });
 
-  test('lock button responds to click in expanded detail (regression: pointer-events)', async ({ page }) => {
+  test('lock button responds to click in expanded detail (regression: pointer-events)', async ({
+    page,
+  }) => {
     const dialog = await openPlanetsModal(page);
 
     // Expand Earth
@@ -493,7 +512,7 @@ test.describe('PlanetsModal slider interaction', () => {
 
     // Find a lock button that's not hidden (not on the focus row)
     let lockBtn: import('@playwright/test').Locator | null = null;
-    for (let i = 0; i < await sliderRows.count(); i++) {
+    for (let i = 0; i < (await sliderRows.count()); i++) {
       const btn = sliderRows.nth(i).locator('.lock-btn:not(.hidden)');
       if (await btn.isVisible()) {
         lockBtn = btn;

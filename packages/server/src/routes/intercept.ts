@@ -6,11 +6,10 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import {
-  canIntercept,
-  isWithinInterceptRange,
-  resolveInterception,
-} from '@mooo/shared';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
+import { treatyAllowsCombat } from '@mooo/shared';
+import { breakTreatyWithOpponent } from '../services/treatyEnforcement.js';
+import { canIntercept, isWithinInterceptRange, resolveInterception } from '@mooo/shared';
 import type { InterceptRequest, InterceptResponse } from '@mooo/shared';
 
 export async function interceptRoute(app: FastifyInstance) {
@@ -73,7 +72,9 @@ export async function interceptRoute(app: FastifyInstance) {
     };
 
     if (!canIntercept(interceptorWithDesign, componentConfigs)) {
-      return reply.status(400).send({ message: 'Interceptor ship must have FTL drive and weapons' });
+      return reply
+        .status(400)
+        .send({ message: 'Interceptor ship must have FTL drive and weapons' });
     }
 
     const player = await PlayersRepo.getById(currentPlayer);
@@ -81,17 +82,36 @@ export async function interceptRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Player not found' });
     }
 
-    if (!isWithinInterceptRange(
-      interceptorWithDesign,
-      target,
-      stars,
-      player.detection_range,
-      player.ship_detection_range,
-    )) {
+    if (
+      !isWithinInterceptRange(
+        interceptorWithDesign,
+        target,
+        stars,
+        player.detection_range,
+        player.ship_detection_range
+      )
+    ) {
       return reply.status(400).send({ message: 'Target ship is out of interception range' });
     }
 
     const targetPlayer = await PlayersRepo.getById(target.owner_id);
+
+    // Enforce treaty: check for NAG+ pact with target owner
+    {
+      const treaty = await TreatiesRepo.getPlayerTreaty(currentPlayer, target.owner_id);
+      if (treaty && !treatyAllowsCombat(treaty.treatyType)) {
+        if (!request.body.ignore_treaty) {
+          return reply
+            .status(403)
+            .send({
+              message:
+                'Cannot intercept while a non-aggression pact is active with the target ship owner. ' +
+                'Authorize the action to break the pact.',
+            });
+        }
+        await breakTreatyWithOpponent(currentPlayer, target.owner_id);
+      }
+    }
 
     const result = resolveInterception(
       interceptorWithDesign,
@@ -100,7 +120,7 @@ export async function interceptRoute(app: FastifyInstance) {
       starsById,
       targetPlayer?.name ?? 'Unknown',
       player.name,
-      currentPlayer,
+      currentPlayer
     );
 
     // Update interceptor position (moved to intercept location)

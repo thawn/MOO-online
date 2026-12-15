@@ -12,7 +12,11 @@ import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import type { StoreUserInputRequest, StoreUserInputResponse, UserWritableTable } from '@mooo/shared';
+import type {
+  StoreUserInputRequest,
+  StoreUserInputResponse,
+  UserWritableTable,
+} from '@mooo/shared';
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>([
   'shipResources',
@@ -47,7 +51,9 @@ export async function userInputRoute(app: FastifyInstance) {
         const rows = body[table];
         if (!rows || typeof rows !== 'object') continue;
 
-        for (const [idStr, updates] of Object.entries(rows as Record<string, Record<string, unknown>>)) {
+        for (const [idStr, updates] of Object.entries(
+          rows as Record<string, Record<string, unknown>>
+        )) {
           const id = parseInt(idStr, 10);
           if (isNaN(id)) continue;
 
@@ -112,7 +118,12 @@ export async function userInputRoute(app: FastifyInstance) {
             let affected = 0;
             if (table === 'planets') {
               // Enforce planet ownership: only the owning player may update their planets
-              affected = await PlanetsRepo.updateColumnForOwner(id, currentPlayer, col, value as string | number);
+              affected = await PlanetsRepo.updateColumnForOwner(
+                id,
+                currentPlayer,
+                col,
+                value as string | number
+              );
               if (affected === 0) {
                 return reply.status(403).send({
                   message: `Planet ${id} does not belong to player ${currentPlayer}`,
@@ -122,7 +133,12 @@ export async function userInputRoute(app: FastifyInstance) {
               affected = await StarsRepo.updateColumn(id, col, value as string | null);
             } else if (table === 'ships') {
               // Enforce ship ownership
-              affected = await ShipsRepo.updateColumnForOwner(id, currentPlayer, col, value as string | number | boolean);
+              affected = await ShipsRepo.updateColumnForOwner(
+                id,
+                currentPlayer,
+                col,
+                value as string | number | boolean
+              );
               if (affected === 0) {
                 return reply.status(403).send({
                   message: `Ship ${id} does not belong to player ${currentPlayer}`,
@@ -130,7 +146,12 @@ export async function userInputRoute(app: FastifyInstance) {
               }
             } else if (table === 'players') {
               // Players may only update their own row
-              affected = await PlayersRepo.updateColumnForOwner(id, currentPlayer, col, value as string | number);
+              affected = await PlayersRepo.updateColumnForOwner(
+                id,
+                currentPlayer,
+                col,
+                value as string | number
+              );
               if (affected === 0) {
                 return reply.status(403).send({
                   message: `Player ${id} does not belong to player ${currentPlayer}`,

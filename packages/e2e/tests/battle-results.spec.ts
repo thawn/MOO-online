@@ -23,6 +23,7 @@ type BattleResult = {
   defenderRetreated: boolean;
   winnerOwnerId: number | null;
   interceptingPlayerId: number | null;
+  isClearAttack: boolean;
 };
 
 test.describe('Battle results in next_turn response', () => {
@@ -31,7 +32,9 @@ test.describe('Battle results in next_turn response', () => {
   });
 
   test('next_turn returns battles array with combat details', async ({ request }) => {
-    const nextTurnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+    const nextTurnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+      data: { currentPlayer: 1 },
+    });
     const nextTurnBody = await nextTurnRes.json();
 
     expect(nextTurnBody.battles).toBeDefined();
@@ -56,7 +59,9 @@ test.describe('Battle results in next_turn response', () => {
   });
 
   test('battle result shows round-by-round log with destruction events', async ({ request }) => {
-    const nextTurnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+    const nextTurnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+      data: { currentPlayer: 1 },
+    });
     const body = await nextTurnRes.json();
 
     const battle = body.battles[0] as BattleResult;
@@ -72,8 +77,12 @@ test.describe('Battle results in next_turn response', () => {
     }
   });
 
-  test('retreating ship appears in battle result with attackerRetreated/defenderRetreated flag', async ({ request }) => {
-    const nextTurnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+  test('retreating ship appears in battle result with attackerRetreated/defenderRetreated flag', async ({
+    request,
+  }) => {
+    const nextTurnRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
+      data: { currentPlayer: 1 },
+    });
     const body = await nextTurnRes.json();
 
     const battle = body.battles[0] as BattleResult;

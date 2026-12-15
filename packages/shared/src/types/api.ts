@@ -2,8 +2,25 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent, Fleet, BattleReport } from './ship.js';
-import type { Tech, PlayerResearchAllocation, PlayerCurrentTechLevels, PlayerMaxTechLevels, PlayerResearchProgress, ResearchState, CategoryLevelTechs } from './tech.js';
+import type {
+  Ship,
+  ShipSpotted,
+  ShipDesign,
+  ShipBuildQueueItem,
+  ShipHullSize,
+  ShipComponent,
+  Fleet,
+  BattleReport,
+} from './ship.js';
+import type {
+  Tech,
+  PlayerResearchAllocation,
+  PlayerCurrentTechLevels,
+  PlayerMaxTechLevels,
+  PlayerResearchProgress,
+  ResearchState,
+  CategoryLevelTechs,
+} from './tech.js';
 
 export interface ApiPlanetEnvironment {
   environment: string;
@@ -79,6 +96,8 @@ export interface MoveShipRequest {
   dest_star_id?: number;
   /** Destination planet id (for intra-star moves) */
   dest_planet_id?: number;
+  /** Explicitly authorize hostile action against a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface CreateShipDesignRequest {
@@ -148,6 +167,8 @@ export interface SetDeploymentTargetRequest {
   currentPlayer: number;
   star_id: number;
   target_star_id?: number | null;
+  /** Explicitly authorize hostile deployment against a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface SetDeploymentTargetResponse {
@@ -158,6 +179,8 @@ export interface ChangeAllDeploymentTargetsRequest {
   currentPlayer: number;
   fromStarId: number;
   targetStarId: number;
+  /** Explicitly authorize hostile deployment against a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface ChangeAllDeploymentTargetsResponse {
@@ -287,6 +310,20 @@ export interface CancelDispatchedShipResponse {
   message: string;
 }
 
+export interface CancelSendsRequest {
+  currentPlayer: number;
+  type: 'transit' | 'orbit';
+  /** Required when type is 'transit'. */
+  fleet_id?: number;
+  /** Required when type is 'orbit'. */
+  ship_ids?: number[];
+}
+
+export interface CancelSendsResponse {
+  message: string;
+  cancelled_count: number;
+}
+
 export interface SetDeploymentTargetResponse {
   message: string;
 }
@@ -339,6 +376,22 @@ export interface ToggleBlockadeResponse {
   ships_updated: number;
 }
 
+// ---- Defend Only types ----
+
+export interface ToggleDefendOnlyRequest {
+  currentPlayer: number;
+  /** The star system to set defend only or clear. */
+  star_id: number;
+  /** True to activate defend only, false to deactivate. */
+  active: boolean;
+}
+
+export interface ToggleDefendOnlyResponse {
+  message: string;
+  /** Number of rows updated in the star record. */
+  star_updated: number;
+}
+
 // ---- Land troops (invasion) types ----
 
 export interface LandTroopsRequest {
@@ -347,6 +400,8 @@ export interface LandTroopsRequest {
   ship_ids: number[];
   /** ID of the enemy planet to invade. */
   dest_planet_id: number;
+  /** Explicitly authorize invasion of a NAG+ treaty partner. */
+  ignore_treaty?: boolean;
 }
 
 export interface LandTroopsResponse {
@@ -375,6 +430,8 @@ export interface ApiResearchState {
   /** Max level already researched per category. */
   maxLevels: PlayerMaxTechLevels;
   researchedTechIds: number[];
+  /** Names of researched techs, used for ship component unlock checks. */
+  researchedTechNames: string[];
   /** All techs visible to the player (given their current levels). */
   visibleTechs: Tech[];
   /** Techs grouped by category and level for tree display. */
@@ -383,10 +440,30 @@ export interface ApiResearchState {
   completedTechs: CompletedTechInfo[];
 }
 
+/** Reason an AI broke a treaty with the current player. */
+export type TreatyBreakReason = 'combat' | 'ally_combat' | 'standing_decay' | 'tribute_ended';
+
+/** Event generated when another player (AI) breaks a treaty with the current player. */
+export interface TreatyBreakEvent {
+  /** Player ID of the treaty breaker. */
+  breakerId: number;
+  /** Name of the player who broke the treaty. */
+  breakerName: string;
+  /** Treaty type that was broken. */
+  treatyType: TreatyType;
+  /** Standing before the break penalty was applied. */
+  standingBeforeBreak: number;
+  /** Standing after the break penalty was applied. */
+  standingAfterBreak: number;
+  /** Why the AI broke the treaty. */
+  reason: TreatyBreakReason;
+}
+
 export interface GameStateResponse {
   message: string;
   turn: number;
   gameOver: boolean;
+  victoryType: 'conquest' | 'diplomacy' | null;
   winner: { id: number; name: string } | null;
   stars: Star[];
   planets: {
@@ -406,10 +483,12 @@ export interface GameStateResponse {
     spotted: ShipSpotted[];
   };
   /** Diplomatic state per opponent the player has made contact with (ship detected at a shared star). */
-  diplomaticStates: Record<number, 'peace' | 'alert' | 'war'>;
+  diplomaticStates: DiplomaticState[];
   research: ApiResearchState;
   /** Combat results from this turn (space and ground) — cleared individually. */
   battles: BattleReport[];
+  /** Treaty break events from this turn (AI broke treaties with current player). Cleared on next turn. */
+  treatyBreakEvents: TreatyBreakEvent[];
   config: {
     species: string[];
     /** Species name → FTL speed, used for ETA estimates on detected ships. */
@@ -446,3 +525,153 @@ export interface ScrapShipResponse {
   creditRefund: number;
 }
 
+// ---- Diplomacy types ----
+
+/** Active tribute agreement between two players. */
+export interface ActiveTribute {
+  /** Player ID of the payer. */
+  payerId: number;
+  /** Player ID of the recipient. */
+  recipientId: number;
+  /** Credits transferred each turn. */
+  amountPerTurn: number;
+  /** Remaining turns in the agreement. */
+  turnsRemaining: number;
+}
+
+/** Full diplomatic state between two players — replaces the flat string status. */
+export interface DiplomaticState {
+  /** Opponent player ID. */
+  opponentId: number;
+  /** Numeric diplomatic standing (-100 to 100). */
+  standing: number;
+  /** Derived state label. */
+  state: 'peace' | 'alert' | 'war';
+  /** Tech IDs already shared between this pair. */
+  techsShared: number[];
+  /** Tech IDs the opponent currently owns. */
+  opponentTechIds: number[];
+  /** Active tribute involving this pair, from current player's perspective. */
+  activeTribute?: ActiveTribute;
+  /** Active treaty with this opponent (if any). */
+  treaty?: TreatyType;
+  /** Turn number of last treaty proposal (for cooldown tracking). */
+  lastProposalTurn?: number;
+}
+
+export interface OfferTributeRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Credits per turn to pay. */
+  amountPerTurn: number;
+  /** Number of turns the tribute lasts (1-10). */
+  duration: number;
+}
+
+export interface OfferTributeResponse {
+  message: string;
+  /** Standing delta applied immediately (30% of total). */
+  immediateStandingDelta: number;
+  /** Standing delta applied per turn (70% of total spread over duration). */
+  perTurnStandingDelta: number;
+  /** Credits transferred each turn. */
+  perTurnCredits: number;
+  /** Duration in turns. */
+  duration: number;
+}
+
+export interface BreakTributeRequest {
+  currentPlayer: number;
+  opponentId: number;
+}
+
+export interface BreakTributeResponse {
+  message: string;
+  /** Standing penalty applied (negative). */
+  penalty: number;
+}
+
+export interface SendCreditsRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Credits to send (must be > 0). */
+  amount: number;
+}
+
+export interface SendCreditsResponse {
+  message: string;
+  creditsRemaining: number;
+  standingDelta: number;
+}
+
+export interface ShareTechRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Tech ID to share (must be one the player owns and hasn't shared yet). */
+  techId: number;
+}
+
+export interface ShareTechResponse {
+  message: string;
+  /** Tech name that was shared. */
+  techName: string;
+  standingDelta: number;
+}
+
+export interface TradeTechRequest {
+  currentPlayer: number;
+  opponentId: number;
+  /** Tech ID the player wants from the opponent. */
+  techIdWanted: number;
+  /** Tech ID the player offers in exchange. */
+  techIdOffered: number;
+  /** Optional credit sweetener (>= 0, <= askedTechCost / 2). */
+  creditAmount?: number;
+}
+
+export interface TradeTechResponse {
+  message: string;
+  /** Whether the opponent accepted the trade. */
+  accepted: boolean;
+  /** Tech the player asked for. */
+  techRequested: string;
+  /** Tech the player offered. */
+  techOffered: string;
+  /** Standing delta applied to initiator (positive or negative). */
+  standingDelta: number;
+  /** Standing delta applied to opponent (always non-negative). */
+  opponentStandingDelta: number;
+  /** Credits spent on sweetener. */
+  creditsSpent: number;
+  /** If rejected, minimum credits needed to make the trade acceptable. */
+  minCreditsNeeded?: number;
+}
+
+// ---- Treaty types ----
+
+/** Treaty types in hierarchical order (low to high). */
+export type TreatyType =
+  'war' | 'ceasefire' | 'peace' | 'non_aggression' | 'mutual_defense' | 'alliance';
+
+export interface OfferTreatyRequest {
+  currentPlayer: number;
+  opponentId: number;
+  treatyType: TreatyType;
+}
+
+export interface OfferTreatyResponse {
+  message: string;
+  accepted: boolean;
+  treatyType: TreatyType;
+  standingDelta: number;
+}
+
+export interface BreakTreatyRequest {
+  currentPlayer: number;
+  opponentId: number;
+}
+
+export interface BreakTreatyResponse {
+  message: string;
+  penalty: number;
+}

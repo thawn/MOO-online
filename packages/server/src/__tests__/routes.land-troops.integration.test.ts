@@ -2,17 +2,17 @@
  * Integration tests for land_troops route.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -44,15 +44,51 @@ describe('POST /api/land_troops', () => {
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
-    const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
+    const [star] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
     starId = star.id;
     await PlanetsRepo.insertMany([
-      { star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-      { star_id: star.id, name: 'Enemy', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
+      {
+        star_id: star.id,
+        name: 'Earth',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
+      {
+        star_id: star.id,
+        name: 'Enemy',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 2,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
     ]);
     const planets = await PlanetsRepo.getByStarId(star.id);
     const enemyPlanet = planets.find((p) => p.owner_id === 2)!;
     enemyPlanetId = enemyPlanet.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -102,7 +138,18 @@ describe('POST /api/land_troops', () => {
 
   it('returns 400 for unowned planet', async () => {
     await PlanetsRepo.insertMany([
-      { star_id: starId, name: 'Neutral', environment: 'desert', size: 'small', special: 'none', max_pop: 4, owner_id: null, population: 0, industry: 0, troops: 0 },
+      {
+        star_id: starId,
+        name: 'Neutral',
+        environment: 'desert',
+        size: 'small',
+        special: 'none',
+        max_pop: 4,
+        owner_id: null,
+        population: 0,
+        industry: 0,
+        troops: 0,
+      },
     ]);
     const planets = await PlanetsRepo.getByStarId(starId);
     const neutral = planets.find((p) => p.owner_id === null)!;
@@ -148,7 +195,9 @@ describe('POST /api/land_troops', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -174,7 +223,9 @@ describe('POST /api/land_troops', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -200,7 +251,9 @@ describe('POST /api/land_troops', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -221,7 +274,16 @@ describe('POST /api/land_troops', () => {
 
   it('skips ships in transit', async () => {
     const troopDesign = await ShipDesignsRepo.create('Troop Transport', 'tiny', ['troop_pod'], 1);
-    const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Beta', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
+    const [star2] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Beta',
+        x: 0.5,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
 
     const transitShip = await ShipsRepo.insert({
       name: 'Transit',
@@ -234,7 +296,9 @@ describe('POST /api/land_troops', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({

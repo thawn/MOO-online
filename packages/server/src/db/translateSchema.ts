@@ -32,7 +32,7 @@ export function translateSchema(mysql: string): string[] {
     // SQLite requires INTEGER (not INT) for AUTOINCREMENT to be valid
     line = line.replace(
       /\bid\s+INT\s+NOT\s+NULL\s+AUTO_INCREMENT\s+PRIMARY\s+KEY/gi,
-      'id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT',
+      'id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT'
     );
 
     // INSERT IGNORE INTO → INSERT OR IGNORE INTO (idempotent seed data)
@@ -41,7 +41,8 @@ export function translateSchema(mysql: string): string[] {
     out.push(line);
   }
 
-  return out.join('\n')
+  return out
+    .join('\n')
     .split(';')
     .map((s) => s.trim())
     .filter((s) => s.length > 0);

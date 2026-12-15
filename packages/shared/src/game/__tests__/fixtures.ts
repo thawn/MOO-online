@@ -56,7 +56,7 @@ export const BASE_PLANET: Planet = {
   environment: 'terran',
   size: 'medium',
   special: 'none',
-  max_pop: 9.6,   // medium(8) * terran(1.2)
+  max_pop: 9.6, // medium(8) * terran(1.2)
   owner_id: 1,
   industry: 50,
   population: 5,
@@ -89,7 +89,7 @@ export const DEFAULT_PLANET_SPECIALS: PlanetSpecialBonus[] = [
   { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp', description: '' },
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp', description: '' },
   { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp', description: '' },
-  { special: 'artifacts', bonus_factor: 2, applied_to: 'research', description: '' },
+  { special: 'inspiring', bonus_factor: 2, applied_to: 'research', description: '' },
   { special: 'orion', bonus_factor: 4, applied_to: 'research', description: '' },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth', description: '' },
   { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth', description: '' },

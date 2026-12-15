@@ -13,9 +13,9 @@ export const pool: SqlitePool | mysql.Pool =
   config.dbDriver === 'sqlite'
     ? createSqlitePool(config.db.sqliteFile)
     : mysql.createPool({
-        host:     config.db.host,
-        port:     config.db.port,
-        user:     config.db.user,
+        host: config.db.host,
+        port: config.db.port,
+        user: config.db.user,
         password: config.db.password,
         database: config.db.database,
         waitForConnections: true,
@@ -28,9 +28,7 @@ export const pool: SqlitePool | mysql.Pool =
  */
 export async function resetAutoIncrement(tableName: string): Promise<void> {
   if (config.dbDriver === 'sqlite') {
-    await pool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await pool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   } else {
     await pool.execute(`ALTER TABLE \`${tableName}\` AUTO_INCREMENT = 1`);
   }

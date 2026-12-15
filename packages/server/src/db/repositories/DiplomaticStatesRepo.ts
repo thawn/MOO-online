@@ -1,116 +1,132 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
+import { clampStanding } from '@mooo/shared';
 
-export type DiplomaticState = 'peace' | 'alert' | 'war';
+export interface StandingEntry {
+  opponentId: number;
+  standing: number;
+  techsShared: number[];
+}
 
 export const DiplomaticStatesRepo = {
   /**
-   * Get the diplomatic state for a player-opponent pair.
-   * Returns 'peace' if no record exists.
+   * Get all opponents the player has standing/tech records for.
    */
-  async get(playerId: number, opponentId: number): Promise<DiplomaticState> {
+  async getAllEntries(playerId: number): Promise<Map<number, StandingEntry>> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT state FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
-      [playerId, opponentId],
+      'SELECT opponent_id, standing_score, techs_shared FROM player_diplomatic_states WHERE player_id = ?',
+      [playerId]
     );
-    if (rows.length === 0) return 'peace';
-    return rows[0].state as DiplomaticState;
+    return new Map(
+      rows.map((r) => [
+        r.opponent_id as number,
+        {
+          opponentId: r.opponent_id as number,
+          standing: Number(r.standing_score),
+          techsShared: JSON.parse(r.techs_shared as string),
+        },
+      ])
+    );
   },
 
   /**
-   * Get all diplomatic states for a player.
+   * Guarantee a row exists for this pair (lazy creation).
    */
-  async getAllForPlayer(playerId: number): Promise<Map<number, DiplomaticState>> {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT opponent_id, state FROM player_diplomatic_states WHERE player_id = ?',
-      [playerId],
+  async ensureExists(playerId: number, opponentId: number): Promise<void> {
+    await pool.execute(
+      "INSERT IGNORE INTO player_diplomatic_states (player_id, opponent_id, standing_score, previous_standing_score, techs_shared) VALUES (?, ?, 0, 0, '[]')",
+      [playerId, opponentId]
     );
-    return new Map(rows.map((r) => [r.opponent_id as number, r.state as DiplomaticState]));
+  },
+
+  async getStanding(playerId: number, opponentId: number): Promise<number> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT standing_score FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
+      [playerId, opponentId]
+    );
+    if (rows.length === 0) return 0;
+    return Number(rows[0].standing_score);
   },
 
   /**
-   * Get all diplomatic states for a player with stale counts.
+   * Get both current standing and previous standing for a specific pair.
    */
-  async getAllWithStale(playerId: number): Promise<Map<number, { state: DiplomaticState; stale: number }>> {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT opponent_id, state, stale_turns FROM player_diplomatic_states WHERE player_id = ?',
-      [playerId],
-    );
-    return new Map(rows.map((r) => [
-      r.opponent_id as number,
-      { state: r.state as DiplomaticState, stale: r.stale_turns as number },
-    ]));
-  },
-
-  /**
-   * Set the diplomatic state for a player-opponent pair, upserting if not exists.
-   */
-  async set(
+  async getStandingPair(
     playerId: number,
-    opponentId: number,
-    state: DiplomaticState,
-    lastCombatTurn: number,
-    staleTurns: number,
-  ): Promise<void> {
-    await pool.execute(
-      'INSERT IGNORE INTO player_diplomatic_states (player_id, opponent_id, state, last_combat_turn, stale_turns) VALUES (?, ?, ?, ?, ?)',
-      [playerId, opponentId, state, lastCombatTurn, staleTurns],
+    opponentId: number
+  ): Promise<{ standing: number; previousStanding: number }> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT standing_score, previous_standing_score FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
+      [playerId, opponentId]
     );
+    if (rows.length === 0) return { standing: 0, previousStanding: 0 };
+    return {
+      standing: Number(rows[0].standing_score),
+      previousStanding: Number(rows[0].previous_standing_score),
+    };
+  },
+
+  /**
+   * Snapshot current standing into previous_standing_score for all rows.
+   * Called at the start of each turn so the AI can compute deltas.
+   */
+  async snapshotPreviousStanding(): Promise<void> {
     await pool.execute(
-      'UPDATE player_diplomatic_states SET state = ?, last_combat_turn = ?, stale_turns = ? WHERE player_id = ? AND opponent_id = ?',
-      [state, lastCombatTurn, staleTurns, playerId, opponentId],
+      'UPDATE player_diplomatic_states SET previous_standing_score = standing_score'
     );
   },
 
   /**
-   * Increment stale_turns for all records of a player by 1.
-   * Called each turn to track time since last combat.
+   * Modify standing by a delta (clamped -100..100). Creates row if missing.
    */
-  async incrementStale(playerId: number): Promise<void> {
-    await pool.execute(
-      'UPDATE player_diplomatic_states SET stale_turns = stale_turns + 1 WHERE player_id = ?',
-      [playerId],
+  async modifyStanding(playerId: number, opponentId: number, delta: number): Promise<number> {
+    await this.ensureExists(playerId, opponentId);
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT standing_score FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
+      [playerId, opponentId]
     );
+    const current = Number(rows[0]?.standing_score ?? 0);
+    const clamped = clampStanding(current + delta);
+    await pool.execute(
+      'UPDATE player_diplomatic_states SET standing_score = ? WHERE player_id = ? AND opponent_id = ?',
+      [clamped, playerId, opponentId]
+    );
+    return clamped;
   },
 
-  /**
-   * Reset stale_turns and update last_combat_turn for a player-opponent pair.
-   * Called when combat occurs.
-   */
-  async resetStale(playerId: number, opponentId: number, combatTurn: number): Promise<void> {
-    await pool.execute(
-      'INSERT IGNORE INTO player_diplomatic_states (player_id, opponent_id, last_combat_turn, stale_turns) VALUES (?, ?, ?, 0)',
-      [playerId, opponentId, combatTurn],
+  async hasSharedTech(playerId: number, opponentId: number, techId: number): Promise<boolean> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT techs_shared FROM player_diplomatic_states WHERE (player_id = ? AND opponent_id = ?) OR (player_id = ? AND opponent_id = ?)',
+      [playerId, opponentId, opponentId, playerId]
     );
-    await pool.execute(
-      'UPDATE player_diplomatic_states SET last_combat_turn = ?, stale_turns = 0 WHERE player_id = ? AND opponent_id = ?',
-      [combatTurn, playerId, opponentId],
-    );
+    for (const row of rows) {
+      const shared = JSON.parse(row.techs_shared as string) as number[];
+      if (shared.includes(techId)) return true;
+    }
+    return false;
   },
 
-/**
-   * Upsert a peace state only if no record already exists for this pair.
-   * Used for detection-based contact — never overwrites an existing war/alert
-   * state from combat.
-   */
-  async createIfNotExists(playerId: number, opponentId: number, lastContactTurn: number): Promise<void> {
-    await pool.execute(
-      'INSERT INTO player_diplomatic_states (player_id, opponent_id, state, last_combat_turn, stale_turns) SELECT ?, ?, \'peace\', ?, 0 WHERE NOT EXISTS (SELECT 1 FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?)',
-      [playerId, opponentId, lastContactTurn, playerId, opponentId],
+  async markTechShared(playerId: number, opponentId: number, techId: number): Promise<void> {
+    await this.ensureExists(playerId, opponentId);
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT techs_shared FROM player_diplomatic_states WHERE player_id = ? AND opponent_id = ?',
+      [playerId, opponentId]
     );
+    const current = JSON.parse(rows[0]?.techs_shared as string) as number[];
+    if (!current.includes(techId)) {
+      current.push(techId);
+      await pool.execute(
+        'UPDATE player_diplomatic_states SET techs_shared = ? WHERE player_id = ? AND opponent_id = ?',
+        [JSON.stringify(current), playerId, opponentId]
+      );
+    }
   },
 
-  /**
-    * Delete all diplomatic state records.
-    */
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_diplomatic_states');
     await resetAutoIncrement('player_diplomatic_states');
   },
 
-  /**
-   * Delete records for a specific player.
-   */
   async deleteForPlayer(playerId: number): Promise<void> {
     await pool.execute('DELETE FROM player_diplomatic_states WHERE player_id = ?', [playerId]);
   },

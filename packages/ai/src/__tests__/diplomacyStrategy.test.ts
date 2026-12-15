@@ -1,0 +1,511 @@
+import { describe, it, expect } from 'vitest';
+import { getDiplomacyActions } from '../diplomacyStrategy.js';
+import type { AiGameState } from '../types.js';
+import type { Player } from '@mooo/shared';
+
+const BASE_PLAYER: Player = {
+  id: 1,
+  name: 'AI Player',
+  color: '#abcdef',
+  species: 'Human',
+  homeworld_name: 'Earth',
+  optimal_env: 'terran',
+  gdp: 1,
+  research: 1,
+  research_per_capita: 1,
+  research_chance: 0.1,
+  industry_per_capita: 10,
+  pop_growth: 0.07,
+  waste: 1,
+  additional_pop_cost: 200,
+  industry_cost: 10,
+  waste_cost: 0.5,
+  defense_cost: 1000,
+  detection_range: 0.05,
+  ship_detection_range: 0.01,
+  ftl_speed: 0.01,
+  max_ship_range: 0.1,
+  empire_focus: 'shipResources',
+  can_redirect_ships: 0,
+  can_intercept: 0,
+  colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
+  terraform_level: 0,
+  research_points: 0,
+  colony_multiplier: 1,
+  surrender_chance: 0,
+  xeno_friendliness: 0,
+  turn: 10,
+  status: 'active',
+  troop_attack: 1.0,
+  troop_factor: 0.5,
+  troop_regeneration: 0.1,
+  credits: 0,
+  credits_per_gdp: 0.5,
+  aggression_factor: 1.0,
+  war_threshold_pp: 1000,
+};
+
+function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
+  return {
+    turn: 10,
+    player: BASE_PLAYER,
+    opponents: {},
+    stars: [],
+    planets: {},
+    exploredPlanets: {},
+    ships: [],
+    detectedEnemyShips: [],
+    spottedEnemyShips: [],
+    research: {
+      points: 0,
+      researchPerTurn: 0,
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
+      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+      researchedTechIds: [],
+      researchedTechNames: [],
+      visibleTechs: [],
+      categoryTechs: {
+        industry: [],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+      },
+      completedTechs: [],
+    },
+    shipDesigns: [],
+    shipBuildQueues: {},
+    hullSizes: [],
+    shipComponents: [],
+    planetSpecials: [],
+    starTypes: [],
+    warState: 'peace',
+    battleResults: [],
+    lastTurnPlanetsLost: 0,
+    diplomaticStates: [],
+    ...overrides,
+  };
+}
+
+describe('getDiplomacyActions — war cooldown bypass', () => {
+  it('bypasses cooldown for war proposals when standing is low', () => {
+    // standing = -50 (war threshold), proposalStanding = -55 (shifted by -5)
+    // getIdealTreaty(-55) still evaluates war at -55 vs threshold -50
+    // sigmod: z = 1.386 * (-55 - (-50)) = 1.386 * -5 = -6.93, prob = 1%
+    // That's < 50%, so getIdealTreaty returns null for -55.
+    // We need standing where proposalStanding gives war >= 50%.
+    // war threshold is -50. At proposalStanding = -50, prob = 50%.
+    // proposalStanding = standing - 5, so standing = -45 → proposalStanding = -50.
+    const state = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -45,
+          treaty: undefined,
+          lastProposalTurn: 10, // just proposed on turn 10, still on cooldown
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const warOffers = actions.filter((a) => a.type === 'offerTreaty' && a.treatyType === 'war');
+    expect(warOffers.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('still enforces cooldown for non-war proposals', () => {
+    // standing = 80, proposalStanding = 75 — high enough for alliance
+    // last proposal on turn 10, current turn 10, cooldown = 1, so still on cooldown
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBe(0);
+  });
+
+  it('allows non-war proposals after cooldown expires', () => {
+    // standing = 80, proposalStanding = 75
+    // last proposal on turn 5, current turn 10, expired
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not propose war when standing is positive', () => {
+    const state = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 50,
+          treaty: undefined,
+          lastProposalTurn: undefined,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const warOffers = actions.filter((a) => a.type === 'offerTreaty' && a.treatyType === 'war');
+    expect(warOffers.length).toBe(0);
+  });
+
+  it('bypasses cooldown for war even with existing non-war treaty at low standing', () => {
+    // At war with standing -40 on both sides, but current treaty is ceasefire
+    // Ideal treaty for standing = -40 (shifted to -45) would be war
+    // previousStanding = -30, standing = -40, delta = -10 < -2 → break check fires
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -40,
+          previousStanding: -30,
+          treaty: 'ceasefire',
+          lastProposalTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    // Should either break ceasefire or offer war (war is below ceasefire in hierarchy)
+    // Ideal for -45 standing is war (< ceasefire), so it should break the treaty
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('returns no actions when diplomaticStates is empty', () => {
+    const state = buildState({
+      diplomaticStates: [],
+    });
+
+    const actions = getDiplomacyActions(state);
+    expect(actions).toEqual([]);
+  });
+
+  it('returns no actions when diplomaticStates is undefined', () => {
+    const state = buildState({
+      diplomaticStates: undefined,
+    });
+
+    const actions = getDiplomacyActions(state);
+    expect(actions).toEqual([]);
+  });
+});
+
+describe('getDiplomacyActions — cooldown bypass is war-only', () => {
+  it('does not bypass cooldown for ceasefire proposals when no positive treaty in place', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -10,
+          treaty: 'war',
+          lastProposalTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const ceasefireOffers = actions.filter(
+      (a) => a.type === 'offerTreaty' && a.treatyType === 'ceasefire'
+    );
+    // Standing = -10, proposed = -15, ceasefire threshold = -30, so ceasefire is ideal
+    // But 'war' is not a positive treaty, so cooldown blocks it
+    expect(ceasefireOffers.length).toBe(0);
+  });
+
+  it('does not bypass cooldown for peace proposals when no positive treaty in place', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 0,
+          treaty: 'war',
+          lastProposalTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const peaceOffers = actions.filter((a) => a.type === 'offerTreaty' && a.treatyType === 'peace');
+    expect(peaceOffers.length).toBe(0);
+  });
+});
+
+describe('getDiplomacyActions — positive standing action lifts cooldown', () => {
+  it('bypasses cooldown when lastStandingImprovedTurn > lastProposalTurn', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 9,
+          lastStandingImprovedTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not bypass cooldown when lastStandingImprovedTurn <= lastProposalTurn', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 10,
+          lastStandingImprovedTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBe(0);
+  });
+
+  it('does not bypass when lastStandingImprovedTurn is undefined', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBe(0);
+  });
+});
+
+describe('getDiplomacyActions — must not break valid NAG at marginal standing', () => {
+  it('does NOT break NAG when standing equals the NAG threshold (+10)', () => {
+    // Standing = +10 is exactly the NAG threshold. proposalStanding with -5 offset = 5.
+    // getIdealTreaty(5) would return 'peace' (below NAG). The bug: idealIdx(2) < currentIdx(3)
+    // causes the AI to break. Fix: the -5 proposal offset must NOT apply to break decisions.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 10,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('does NOT break NAG when standing is slightly above threshold (+14)', () => {
+    // Standing = +14, proposalStanding with -5 = 9. getIdealTreaty(9) returns 'peace'.
+    // Bug: this triggers a break. Standing is clearly within NAG range.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 14,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('does NOT break NAG when standing at 0 (peace tier, only 1 level below)', () => {
+    // Standing = 0, breakStanding = 5, getIdealTreaty(5) → peace (idx 2).
+    // NAG is idx 3, so gap = 1. With 2-level requirement, won't break.
+    // This prevents breaking over moderate standing erosion from passive decay.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 0,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('DOES break NAG when standing drops to deep war level (-60)', () => {
+    // Standing = -60, breakStanding = -55. getIdealTreaty(-55) → war (idx 0).
+    // NAG is idx 3, gap = 3, which is >= 2. Breaking is justified.
+    // previousStanding = +20, standing = -60, delta = -80 < -2 → break check fires
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -60,
+          previousStanding: 20,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does NOT break mutual_defense when standing at NAG threshold (+10)', () => {
+    // Standing = +10, ideal is NAG. mutual_defense (idx 4) -> NAG (idx 3) is one level down.
+    // Should NOT break — only two+ level downgrade should trigger break.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 10,
+          treaty: 'mutual_defense',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('DOES break mutual_defense when standing drops to war level (-40)', () => {
+    // Standing = -40, breakStanding = -35. getIdealTreaty(-35) → war (idx 0).
+    // mutual_defense is idx 4, gap = 4, which is >= 2. Breaking is justified.
+    // previousStanding = +30, standing = -40, delta = -70 < -2 → break check fires
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -40,
+          previousStanding: 30,
+          treaty: 'mutual_defense',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does NOT break NAG when standing delta was only -1.5 (below -2 threshold)', () => {
+    // Standing dropped by 1.5. Even though standing is low, the delta gate
+    // prevents the AI from breaking on small erosion (passive decay, minor skirmish).
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -10,
+          previousStanding: -8.5,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('does NOT break when no previousStanding is available', () => {
+    // Without previousStanding, delta defaults to 0, which is not < -2.
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -60,
+          treaty: 'non_aggression',
+          lastProposalTurn: 5,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+
+  it('does NOT break high-standing NAG even after many turns of passive decay', () => {
+    // Standing = +30 originally. After formation bonus, +37.
+    // After several turns of 1% decay, still well above threshold.
+    const state = buildState({
+      turn: 20,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 35,
+          treaty: 'non_aggression',
+          lastProposalTurn: 15,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const breakActions = actions.filter((a) => a.type === 'breakTreaty');
+    expect(breakActions.length).toBe(0);
+  });
+});

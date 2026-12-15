@@ -20,29 +20,35 @@ export function calculatePlanetStats(
   planet: Planet,
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
-  techBonuses?: Record<string, number>,
+  techBonuses?: Record<string, number>
 ): PlanetStats {
   const techBonus = (col: string) => techBonuses?.[col] ?? 1;
 
   const useable_industry = Math.min(
     planet.industry,
-    (player.industry_per_capita * techBonus('industry_per_capita')) * planet.population,
+    player.industry_per_capita * techBonus('industry_per_capita') * planet.population
   );
-  const max_industry = planet.max_pop * (player.industry_per_capita * techBonus('industry_per_capita'));
+  const max_industry =
+    planet.max_pop * (player.industry_per_capita * techBonus('industry_per_capita'));
   const raw_gdp = planet.population * 10 + useable_industry;
   const clean_eco_cost =
     ENVIRONMENT_TIERS[planet.environment] === 'harsh'
       ? 0
-      : useable_industry * (player.waste * techBonus('waste')) * (player.waste_cost * techBonus('waste_cost'));
+      : useable_industry *
+        (player.waste * techBonus('waste')) *
+        (player.waste_cost * techBonus('waste_cost'));
 
   const bonus = {
-    gdp:        player.gdp * techBonus('gdp'),
-    research:   player.research * techBonus('research'),
+    gdp: player.gdp * techBonus('gdp'),
+    research: player.research * techBonus('research'),
     pop_growth: player.pop_growth * techBonus('pop_growth'),
   };
 
   const specialsMap = Object.fromEntries(
-    planetSpecials.map((s) => [s.special, { bonus_factor: s.bonus_factor, applied_to: s.applied_to }]),
+    planetSpecials.map((s) => [
+      s.special,
+      { bonus_factor: s.bonus_factor, applied_to: s.applied_to },
+    ])
   ) as Record<string, { bonus_factor: number; applied_to: PlanetSpecialAppliedTo }>;
 
   // Apply special resource modifiers
@@ -72,12 +78,17 @@ export function calculateResearchOutput(
   planet: Planet,
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
-  techBonuses?: Record<string, number>,
+  techBonuses?: Record<string, number>
 ): number {
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   const techBonus = (col: string) => techBonuses?.[col] ?? 1;
   const effectiveResearchPerCapita = player.research_per_capita * techBonus('research_per_capita');
-  return (planet.researchResources / 100) * planet.population * effectiveResearchPerCapita * stats.bonus.research;
+  return (
+    (planet.researchResources / 100) *
+    planet.population *
+    effectiveResearchPerCapita *
+    stats.bonus.research
+  );
 }
 
 /**

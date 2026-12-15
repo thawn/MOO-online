@@ -4,13 +4,13 @@
 
 Each planet has five resource sliders that must sum to exactly 100%:
 
-| Slider | ID | Purpose |
-|--------|----|---------|
-| **Ships** | `shipResources` | Production points for ship construction queue |
-| **Defense** | `defenseResources` | Accumulates planetary defense installations |
-| **Industry** | `industryResources` | Accumulates infrastructure, which increases GDP |
-| **Economy (ECO)** | `ecoResources` | Cleans pollution, grows population, fuels terraforming |
-| **Research** | `researchResources` | Generates research points |
+| Slider            | ID                  | Purpose                                                |
+| ----------------- | ------------------- | ------------------------------------------------------ |
+| **Ships**         | `shipResources`     | Production points for ship construction queue          |
+| **Defense**       | `defenseResources`  | Accumulates planetary defense installations            |
+| **Industry**      | `industryResources` | Accumulates infrastructure, which increases GDP        |
+| **Economy (ECO)** | `ecoResources`      | Cleans pollution, grows population, fuels terraforming |
+| **Research**      | `researchResources` | Generates research points                              |
 
 ### Focus system
 
@@ -48,16 +48,16 @@ planet's production focus.
 Planet stats are computed on the fly each turn by `calculatePlanetStats()` —
 never stored in the database. Key stats:
 
-| Stat | Formula |
-|------|---------|
-| **Max GDP** | `population × 10 + industry` |
-| **Clean eco cost** | `industry × waste × waste_cost` |
-| **Max industry** | `population × industry_per_capita` |
-| **Current GDP** | `population × 10 + industry × (1 - pollution / (2 × max_pop))` |
-| **Defense output** | `defenseResources / 100 × current_gdp / defense_cost` |
-| **Ship PP output** | `shipResources / 100 × current_gdp` |
-| **Research output** | `researchResources / 100 × current_gdp / research_cost` |
-| **ECO output** | `ecoResources / 100 × current_gdp` |
+| Stat                | Formula                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| **Max GDP**         | `population × 10 + industry`                                   |
+| **Clean eco cost**  | `industry × waste × waste_cost`                                |
+| **Max industry**    | `population × industry_per_capita`                             |
+| **Current GDP**     | `population × 10 + industry × (1 - pollution / (2 × max_pop))` |
+| **Defense output**  | `defenseResources / 100 × current_gdp / defense_cost`          |
+| **Ship PP output**  | `shipResources / 100 × current_gdp`                            |
+| **Research output** | `researchResources / 100 × current_gdp / research_cost`        |
+| **ECO output**      | `ecoResources / 100 × current_gdp`                             |
 
 Player species stats and tech bonuses multiply into these calculations. Planet
 special bonuses (derived from `planet_specials` row) add bonuses to GDP,
@@ -94,23 +94,24 @@ table, ordered by `terraform_order`).
 - Player's `terraform_level` (from researched techs) must be sufficient. Higher
   terraform levels let you terraform harsher environments:
 
-| Level | Worst terraformable |
-|-------|-------------------|
-| 1 | Minimal+ |
-| 2 | Barren+ |
-| 3 | Tundra+ |
-| 4 | Dead+ |
-| 5 | Inferno+ |
-| 6 | Toxic+ |
-| 7 | Radiated+ |
-| 8 | All (including terran → gaia) |
+| Level | Worst terraformable           |
+| ----- | ----------------------------- |
+| 1     | Minimal+                      |
+| 2     | Barren+                       |
+| 3     | Tundra+                       |
+| 4     | Dead+                         |
+| 5     | Inferno+                      |
+| 6     | Toxic+                        |
+| 7     | Radiated+                     |
+| 8     | All (including terran → gaia) |
 
 - Population must be at least 80% of `max_pop` (`TERRAFORM_POP_THRESHOLD`).
 - The planet's current environment must not be gaia.
 
 ### Cost
 
-Each advancement costs `400 + (terraform_count × 200)` in ECO surplus GDP, where
+Each advancement costs `terraform_base_cost + (terraform_count × terraform_step_cost)`
+in ECO surplus GDP (configured in `game_config` table, defaults: 200 + 200N), where
 `terraform_count` tracks how many times THIS planet has been terraformed. Cost
 increases for repeated terraforming of the same planet.
 
@@ -175,12 +176,12 @@ threshold is the cheapest tech at that level, not the sum of all tech costs.
 
 When a tech completes, its effect is applied:
 
-| Operation | Target column | Effect |
-|-----------|--------------|--------|
-| `set` | any player column | Sets the column to `target_value` |
-| `append` | JSON array column | Appends `target_value` to the existing array |
+| Operation  | Target column     | Effect                                                                  |
+| ---------- | ----------------- | ----------------------------------------------------------------------- |
+| `set`      | any player column | Sets the column to `target_value`                                       |
+| `append`   | JSON array column | Appends `target_value` to the existing array                            |
 | `multiply` | any player column | Multiplies the column by `target_value` (computed on-the-fly each turn) |
-| `unmask` | — | Unlocks visibility of new techs |
+| `unmask`   | —                 | Unlocks visibility of new techs                                         |
 
 Some tech effect strings contain placeholder tokens (`{{range}}`, `{{speed}}`,
 etc.) that are resolved to human-readable kpc values when displayed.
@@ -243,12 +244,12 @@ Each turn, a player's credits flow is calculated:
 
 Every ship costs credits each turn: `5% of production cost × location multiplier`
 
-| Location | Multiplier |
-|----------|-----------|
-| Own star system | 0.5× |
-| In transit | 1× |
-| Enemy star system | 2× |
-| Blockading | additional 2× |
+| Location          | Multiplier    |
+| ----------------- | ------------- |
+| Own star system   | 0.5×          |
+| In transit        | 1×            |
+| Enemy star system | 2×            |
+| Blockading        | additional 2× |
 
 Ships far from home with active blockades cost up to 4× (40% of production cost
 per turn), creating strong strategic incentives to keep fleets close to home.
@@ -310,6 +311,7 @@ When ships from opposing players occupy the same star system, combat resolves
 automatically each turn. Combat resolves as a series of rounds (up to 20):
 
 Each round:
+
 1. Ships flagged `is_retreating` exit combat before the round (if not destroyed)
 2. Each ship rolls damage: `attack × random(0.5, 1.5)`
 3. Total damage from each fleet is spread evenly across opposing ships
@@ -349,6 +351,32 @@ than destroyed in combat.
 Ships with `is_retreating` flagged exit the current round of combat, preserving
 their remaining HP. Retreated ships survive the engagement but remain at the
 star system (damaged).
+
+### Non-Aggression Pact enforcement
+
+When a **non-aggression pact** (or higher: mutual defense pact, alliance) is active
+between two players, automatic combat is suppressed — ships and planetary defense
+installations (PD) from opposing players will not engage each other, and invasions
+are blocked. This happens both at the turn level and at the API level.
+
+**Hostile actions require explicit authorization.** When a player attempts:
+
+- Moving armed ships to a star system of a NAG+ partner
+- Intercepting a NAG+ partner's ship in transit
+- Sending troop pods to orbit a NAG+ partner's planet (invasion)
+- Setting a deployment target to a NAG+ partner's star system
+
+...the server rejects the action with `403` unless `ignore_treaty: true` is
+provided. When authorized, the action is carried out and the treaty is
+**automatically broken** with the standard standing penalty applied.
+
+Unarmed ships (e.g. Scout without weapons) can move freely into a NAG+ partner's
+star system without breaking the pact.
+
+**UI behavior**: When a NAG+ partner's ships are detected at the same star system,
+the Ship Panel shows an "Attack" button. Clicking it breaks the treaty
+(via `POST /api/break_treaty`) and deactivates defend-only mode, allowing combat
+to resolve normally on the next turn.
 
 ## Blockades
 
@@ -453,14 +481,14 @@ Beta", etc. After "Fleet Omega", numeric names wrap in ("Fleet 1", "Fleet 2").
 
 ### Fleet operations
 
-| Operation | Endpoint | Description |
-|-----------|----------|-------------|
-| **Combine** | `POST /api/combine_ships` | Create a new fleet from selected ships |
-| **Assign** | `POST /api/assign_to_fleet` | Add ships to an existing fleet |
-| **Remove** | `POST /api/remove_from_fleet` | Remove a single ship from its fleet |
-| **Merge** | `POST /api/merge_fleets` | Merge one fleet into another |
-| **Rename** | `POST /api/fleet_rename` | Rename a fleet |
-| **Disband** | `POST /api/disband_fleet` | Disband a fleet, freeing all ships |
+| Operation   | Endpoint                      | Description                            |
+| ----------- | ----------------------------- | -------------------------------------- |
+| **Combine** | `POST /api/combine_ships`     | Create a new fleet from selected ships |
+| **Assign**  | `POST /api/assign_to_fleet`   | Add ships to an existing fleet         |
+| **Remove**  | `POST /api/remove_from_fleet` | Remove a single ship from its fleet    |
+| **Merge**   | `POST /api/merge_fleets`      | Merge one fleet into another           |
+| **Rename**  | `POST /api/fleet_rename`      | Rename a fleet                         |
+| **Disband** | `POST /api/disband_fleet`     | Disband a fleet, freeing all ships     |
 
 All fleet operations update the `fleet_id` on ships. Ships not in a fleet have
 `fleet_id = null`.
@@ -474,12 +502,12 @@ component ships move together.
 
 A player's visibility into the galaxy is limited by detection ranges:
 
-| Source | Range | Effect |
-|--------|-------|--------|
-| Owned planets | `detection_range` | **Detected**: full ship detail visible |
-| Owned ships | `ship_detection_range` | **Detected**: full ship detail visible |
-| Owned planets | `2 × detection_range` | **Spotted**: limited info (position + design name) |
-| Owned ships | `2 × ship_detection_range` | **Spotted**: limited info |
+| Source        | Range                      | Effect                                             |
+| ------------- | -------------------------- | -------------------------------------------------- |
+| Owned planets | `detection_range`          | **Detected**: full ship detail visible             |
+| Owned ships   | `ship_detection_range`     | **Detected**: full ship detail visible             |
+| Owned planets | `2 × detection_range`      | **Spotted**: limited info (position + design name) |
+| Owned ships   | `2 × ship_detection_range` | **Spotted**: limited info                          |
 
 A player always sees their own ships in full detail. Enemy ships outside both
 detection and spotting ranges are completely invisible.
@@ -517,3 +545,73 @@ The game detects wasted resources to warn the player:
 - **Wasted research**: Research output generating but no current tech selected
 
 Warnings are surfaced in the client UI to help the player optimize allocations.
+
+## Diplomacy
+
+Diplomatic relations between players are tracked by a **standing score** in the
+range [-100, 100]. The derived diplomatic state follows these thresholds:
+
+| Standing range | State |
+| -------------- | ----- |
+| >= 0           | Peace |
+| -30 to -1      | Alert |
+| < -30          | War   |
+
+### Actions that affect standing
+
+| Action                     | Effect                                                   |
+| -------------------------- | -------------------------------------------------------- |
+| Send credits               | Positive: `min(10, round(amount / opponent_income * 2))` |
+| Share technology           | Positive: based on tech cost and opponent research level |
+| Trade technology           | Positive or zero: based on offer vs required cost        |
+| Combat (own losses)        | Negative: `max(5, min(25, round(pp_lost / 20)))`         |
+| Planet loss                | Additional negative for defender: `5 * population`       |
+| Joint attack (third party) | Positive: +3 per battle against common enemy             |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                  |
+
+### Tribute
+
+A tribute agreement is a multi-turn diplomatic pact where one player pays
+credits each turn to another.
+
+**Offering tribute:**
+
+- From the diplomacy modal, set a per-turn credit amount and duration (1-10 turns).
+- Amount per turn is capped at 100% of your net credits income (planet credit generation minus ship upkeep).
+- You must have enough credits for the full tribute (`amount × duration`).
+- Cannot offer tribute while at war (standing < -30 with the opponent).
+- Only one tribute may exist per player pair at a time (neither direction).
+
+**Credit transfer:**
+
+- The full `amount × duration` is deducted from the payer's balance immediately.
+- The first `amount` is transferred to the recipient immediately.
+- Subsequent payments of `amount` per turn are processed during `nextTurn`.
+
+**Standing gain:**
+
+- The standing delta is computed as if the total tribute amount (`amount × duration`)
+  were a single credit gift: `standingDeltaFromCredits(amount_per_turn * duration, opponent_income)`.
+- 30% of the standing delta is applied immediately on agreement creation.
+- 70% is spread evenly over the duration turns, with any rounding remainder
+  applied on the last turn.
+
+**Breaking a tribute:**
+
+- The payer can break the agreement early via the diplomacy modal.
+- Penalty: standing drops by `2 ×` the total standing gained so far from the tribute.
+- No remaining credits are refunded.
+
+**Expiry:**
+
+- When all turns have elapsed, the agreement expires automatically.
+
+## Victory conditions
+
+The game ends when one of two victory conditions is met:
+
+**Conquest** — When a player is the last one with planets. All other players are eliminated (0 planets), the remaining player wins by conquest.
+
+**Diplomacy** — When a player holds an `alliance` treaty with every other player in the game. The player wins by diplomacy. This check considers all players regardless of whether they are eliminated (have 0 planets), so maintaining alliances with eliminated opponents is still required.
+
+If both conditions are met simultaneously, diplomacy victory takes priority.

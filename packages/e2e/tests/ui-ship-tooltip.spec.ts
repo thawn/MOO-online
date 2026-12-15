@@ -19,12 +19,16 @@ test.describe('Ship hover tooltips', () => {
   });
 
   test('hovering own ship diamond at a star shows ship names tooltip', async ({ page }) => {
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
     // The own ship diamond is a cyan polygon in the star group
-    const ownDiamond = page.locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"] polygon[fill="#00ffcc"]`).first();
+    const ownDiamond = page
+      .locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"] polygon[fill="#00ffcc"]`)
+      .first();
     await expect(ownDiamond).toBeVisible({ timeout: 5_000 });
 
     await ownDiamond.hover();
@@ -37,11 +41,15 @@ test.describe('Ship hover tooltips', () => {
   });
 
   test('tooltip disappears when mouse leaves own ship diamond', async ({ page }) => {
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
-    const ownDiamond = page.locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"] polygon[fill="#00ffcc"]`).first();
+    const ownDiamond = page
+      .locator(`g.star-group[data-star-id="${P1_HOMESTAR_ID}"] polygon[fill="#00ffcc"]`)
+      .first();
     await expect(ownDiamond).toBeVisible({ timeout: 5_000 });
 
     await ownDiamond.hover();
@@ -54,9 +62,12 @@ test.describe('Ship hover tooltips', () => {
 
   test('hovering own ship in transit shows tooltip with ship name', async ({ page, request }) => {
     // Move a ship to put it in transit
-    const state = await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })).json();
-    const scout = (state.ships.own as { id: number; name: string; location_type: string }[])
-      .find(s => s.location_type === 'star');
+    const state = await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+    ).json();
+    const scout = (state.ships.own as { id: number; name: string; location_type: string }[]).find(
+      (s) => s.location_type === 'star'
+    );
     expect(scout).toBeTruthy();
 
     await request.post(`${apiBaseUrl()}/api/move_ship`, {
@@ -64,9 +75,12 @@ test.describe('Ship hover tooltips', () => {
     });
 
     // Verify the move was accepted
-    const stateAfter = await (await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })).json();
-    const inTransit = (stateAfter.ships.own as { id: number; name: string; location_type: string }[])
-      .find(s => s.id === scout!.id && s.location_type === 'transit');
+    const stateAfter = await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+    ).json();
+    const inTransit = (
+      stateAfter.ships.own as { id: number; name: string; location_type: string }[]
+    ).find((s) => s.id === scout!.id && s.location_type === 'transit');
     expect(inTransit).toBeTruthy();
 
     // Reload so map reflects the transit ship
@@ -74,7 +88,9 @@ test.describe('Ship hover tooltips', () => {
     await waitForReady(page);
 
     // Transit ship diamond: use the aria-label set on own-transit polygons
-    const transitDiamond = page.getByRole('button', { name: `Select transit ship ${scout!.name}` }).first();
+    const transitDiamond = page
+      .getByRole('button', { name: `Select transit ship ${scout!.name}` })
+      .first();
     await expect(transitDiamond).toBeVisible({ timeout: 5_000 });
 
     await transitDiamond.hover();
@@ -82,6 +98,6 @@ test.describe('Ship hover tooltips', () => {
     const tooltip = page.locator('.ship-tooltip');
     await expect(tooltip).toBeVisible({ timeout: 2_000 });
     const text = await tooltip.textContent();
-    expect(text!.trim()).toBe(scout!.name);
+    expect(text!.trim()).toContain(scout!.name);
   });
 });

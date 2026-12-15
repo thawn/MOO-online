@@ -3,11 +3,11 @@ import { createTestDb } from './testDb.js';
 import { buildApp, seedSinglePlayer, seedMinimalGame, StarsRepo } from './integrationFixtures.js';
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -28,6 +28,7 @@ describe('set_deployment_target', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('sets deployment target for a star the player owns', async () => {
@@ -36,7 +37,14 @@ describe('set_deployment_target', () => {
 
     // Add a second star
     const [star2] = await StarsRepo.insertMany([
-      { type: 'yellow', name: 'Alpha', x: 0.9, y: 0.9, deployment_target_star_id: null },
+      {
+        type: 'yellow',
+        name: 'Alpha',
+        x: 0.54,
+        y: 0.5,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ]);
 
     // Set deployment target from star to star2
@@ -141,5 +149,55 @@ describe('set_deployment_target', () => {
     });
 
     expect(res.statusCode).toBe(404);
+  });
+
+  it('rejects deployment target beyond max_ship_range', async () => {
+    const { star1, star2 } = await seedMinimalGame();
+    // star1 at (0.1, 0.1), star2 at (0.9, 0.9) — distance ~1.13, far beyond default 0.1 range
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/set_deployment_target',
+      payload: {
+        currentPlayer: 1,
+        star_id: star1.id,
+        target_star_id: star2.id,
+      },
+    });
+
+    expect(res.statusCode).toBe(400);
+    const body = JSON.parse(res.body.toString());
+    expect(body.message).toMatch(/beyond maximum ship range/i);
+  });
+
+  it('allows deployment target within max_ship_range', async () => {
+    const { star1 } = await seedMinimalGame();
+    // star1 at (0.1, 0.1) — insert a close star at (0.14, 0.14), distance ~0.057, within 0.1 range
+    const [closeStar] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Close',
+        x: 0.14,
+        y: 0.14,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/set_deployment_target',
+      payload: {
+        currentPlayer: 1,
+        star_id: star1.id,
+        target_star_id: closeStar.id,
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+
+    const stars = await StarsRepo.getAll();
+    const originStar = stars.find((s: any) => s.id === star1.id);
+    expect(originStar?.deployment_target_star_id).toBe(closeStar.id);
   });
 });

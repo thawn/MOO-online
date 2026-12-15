@@ -3,17 +3,17 @@
  * land_troops routes — targeting zero/low-coverage gaps.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -60,9 +60,16 @@ describe('POST /api/scrap_ship', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
     shipId = ship.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('scraps a ship and returns credit refund', async () => {
@@ -118,7 +125,7 @@ describe('POST /api/scrap_ship', () => {
 
   it('credits player with 20% refund on scrap', async () => {
     const playerBefore = await PlayersRepo.getById(1);
-    const creditsBefore = playerBefore!.credits ?? (playerBefore!)['credits'];
+    const creditsBefore = playerBefore!.credits ?? playerBefore!['credits'];
 
     const res = await app.inject({
       method: 'POST',
@@ -129,7 +136,7 @@ describe('POST /api/scrap_ship', () => {
     const body = res.json();
 
     const playerAfter = await PlayersRepo.getById(1);
-    const creditsAfter = playerAfter!.credits ?? (playerAfter!)['credits'];
+    const creditsAfter = playerAfter!.credits ?? playerAfter!['credits'];
     expect(creditsAfter - creditsBefore).toBeCloseTo(body.creditRefund, 2);
   });
 });
@@ -145,6 +152,11 @@ describe('GET /api/export_game', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('exports game state with correct version', async () => {
@@ -176,7 +188,9 @@ describe('GET /api/export_game', () => {
       hp: 20,
       max_hp: 20,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -197,6 +211,11 @@ describe('POST /api/import_game', () => {
     currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('rejects invalid snapshot', async () => {
@@ -222,6 +241,11 @@ describe('POST /api/remove_from_fleet — error paths', () => {
     app = await buildApp();
     const { star1 } = await seedFleetGame();
     starId = star1.id;
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -255,7 +279,9 @@ describe('POST /api/remove_from_fleet — error paths', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: fleet.id, origin_x: null, origin_y: null,
+      fleet_id: fleet.id,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
@@ -279,7 +305,9 @@ describe('POST /api/remove_from_fleet — error paths', () => {
       hp: 10,
       max_hp: 10,
       is_retreating: false,
-      fleet_id: null, origin_x: null, origin_y: null,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({

@@ -11,7 +11,9 @@ test.describe('UI: ship target select mode sidebar', () => {
     await seedTestGalaxy(request);
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
   });
 
   test('hovering destination star in move mode shows that star in sidebar', async ({ page }) => {
@@ -26,7 +28,9 @@ test.describe('UI: ship target select mode sidebar', () => {
     await expect(page.locator('svg.move-mode')).toBeVisible();
 
     // Hover over the reachable destination star (STAR_WITHIN_RANGE)
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('mouseenter');
 
@@ -56,7 +60,9 @@ test.describe('UI: ship target select mode sidebar', () => {
     await expect(page.locator('svg.move-mode')).toBeVisible();
 
     // Hover over destination star
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('mouseenter');
     await expect(page.locator('.star-tab .tab-name')).toContainText('Beta', { timeout: 5_000 });
@@ -81,7 +87,9 @@ test.describe('UI: ship target select mode sidebar', () => {
     await expect(page.locator('svg.move-mode')).toBeVisible();
 
     // Hover over star 2 (Beta)
-    const star2 = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const star2 = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(star2).toBeVisible();
     await star2.dispatchEvent('mouseenter');
     await expect(page.locator('.star-tab .tab-name')).toContainText('Beta', { timeout: 5_000 });
@@ -108,7 +116,9 @@ test.describe('UI: ship target select mode sidebar', () => {
     await expect(page.locator('svg.move-mode')).toBeVisible();
 
     // Hover over destination star
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('mouseenter');
     await expect(page.locator('.star-tab.hovered-target')).toBeVisible({ timeout: 5_000 });

@@ -6,7 +6,16 @@ import { test, expect } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, seedWithTechs } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-type ShipRow = { id: number; name: string; location_type: string; location_id: number; owner_id: number; hp: number; max_hp: number; dest_star_id: number | null };
+type ShipRow = {
+  id: number;
+  name: string;
+  location_type: string;
+  location_id: number;
+  owner_id: number;
+  hp: number;
+  max_hp: number;
+  dest_star_id: number | null;
+};
 type BattleResult = {
   star_id: number | null;
   starName: string;
@@ -25,6 +34,7 @@ type BattleResult = {
   defenderRetreated: boolean;
   winnerOwnerId: number | null;
   interceptingPlayerId: number | null;
+  isClearAttack: boolean;
 };
 
 test.describe('FTL Interception', () => {
@@ -33,12 +43,16 @@ test.describe('FTL Interception', () => {
   });
 
   test('intercept endpoint rejects request without FTL Interception tech', async ({ request }) => {
-    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state1 = await gs1.json();
 
     const p1ScoutId = (state1.ships.own as ShipRow[]).find((s) => s.name === 'Scout')!.id;
 
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2Scout = (state2.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
     expect(p2Scout).toBeDefined();
@@ -60,7 +74,9 @@ test.describe('FTL Interception', () => {
   });
 
   test('intercept endpoint rejects own ships as target', async ({ request }) => {
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const p1Ships = state.ships.own as ShipRow[];
     const scouts = p1Ships.filter((s) => s.name === 'Scout');
@@ -84,11 +100,15 @@ test.describe('FTL Interception', () => {
   });
 
   test('intercept endpoint rejects non-transit targets', async ({ request }) => {
-    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state1 = await gs1.json();
     const p1ScoutId = (state1.ships.own as ShipRow[]).find((s) => s.name === 'Scout')!.id;
 
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2ScoutId = (state2.ships.own as ShipRow[]).find((s) => s.name === 'Scout')!.id;
 
@@ -104,17 +124,23 @@ test.describe('FTL Interception', () => {
     expect(body.message).toBe('Target is not in FTL transit');
   });
 
-  test('intercept with FTL Interception tech resolves combat and returns battle result', async ({ request }) => {
+  test('intercept with FTL Interception tech resolves combat and returns battle result', async ({
+    request,
+  }) => {
     await seedWithTechs(request, ['FTL Interception']);
 
-    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state1 = await gs1.json();
     const p1Scout = (state1.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
     expect(p1Scout).toBeDefined();
 
     expect(state1.players.player[1].can_intercept).toBe(1);
 
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2Scout = (state2.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
     expect(p2Scout).toBeDefined();
@@ -125,9 +151,12 @@ test.describe('FTL Interception', () => {
     await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 2 } });
     await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
 
-    const gs2After = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2After = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2After = await gs2After.json();
-    const p2ScoutAfter = state2After.ships.own.find((s: ShipRow) => s.id === p2Scout!.id) as ShipRow | undefined;
+    const p2ScoutAfter = state2After.ships.own.find((s: ShipRow) => s.id === p2Scout!.id) as
+      ShipRow | undefined;
     expect(p2ScoutAfter).toBeDefined();
     expect(p2ScoutAfter!.location_type).toBe('transit');
 
@@ -166,7 +195,9 @@ test.describe('FTL Interception', () => {
   });
 
   test('intercept endpoint rejects interceptor owned by other player', async ({ request }) => {
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2Scout = (state2.ships.own as ShipRow[]).find((s) => s.name === 'Scout');
     expect(p2Scout).toBeDefined();

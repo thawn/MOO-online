@@ -7,7 +7,7 @@ export async function moveShipRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, ship_id, dest_star_id, dest_planet_id } = request.body;
+    const { currentPlayer, ship_id, dest_star_id, dest_planet_id, ignore_treaty } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
@@ -16,7 +16,13 @@ export async function moveShipRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'ship_id is required' });
     }
 
-    const result = await moveShip(currentPlayer, ship_id, dest_star_id, dest_planet_id);
+    const result = await moveShip(
+      currentPlayer,
+      ship_id,
+      dest_star_id,
+      dest_planet_id,
+      ignore_treaty
+    );
     if (!result.ok) return reply.status(result.status).send({ message: result.message });
 
     const response: MoveShipResponse = { message: 'Ship move order accepted' };

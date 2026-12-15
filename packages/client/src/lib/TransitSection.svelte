@@ -19,6 +19,7 @@
     canCancelTransit,
     loading = false,
     movingShipId = null,
+    deploymentSourceStarId = null,
     selectedShipId = null,
     handleCancelTransitFleet,
     handleCancelTransitShip,
@@ -41,10 +42,11 @@
     canCancelTransit: (ship: Ship) => boolean;
     loading?: boolean;
     movingShipId?: number | null;
+    deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
-    handleCancelTransitFleet: (ships: Ship[]) => void;
+    handleCancelTransitFleet: (fleetId: number) => void;
     handleCancelTransitShip: (ship: Ship) => void;
-    handleCancelOrbitFleet: (ships: Ship[]) => void;
+    handleCancelOrbitFleet: (shipIds: number[]) => void;
     handleCancelOrbitShip: (ship: Ship) => void;
     onmovestart?: (ship: Ship) => void;
     onInterceptStart?: (shipId: number) => void;
@@ -76,13 +78,15 @@
 
   function toggleTransitFleetExpanded(fleetId: number) {
     const next = new Set(expandedTransitFleetIds);
-    if (next.has(fleetId)) next.delete(fleetId); else next.add(fleetId);
+    if (next.has(fleetId)) next.delete(fleetId);
+    else next.add(fleetId);
     expandedTransitFleetIds = next;
   }
 
   function toggleTransitShipExpanded(shipId: number) {
     const next = new Set(expandedTransitShipIds);
-    if (next.has(shipId)) next.delete(shipId); else next.add(shipId);
+    if (next.has(shipId)) next.delete(shipId);
+    else next.add(shipId);
     expandedTransitShipIds = next;
   }
 </script>
@@ -100,25 +104,34 @@
         <div class="fleet-header fleet-header-orbiting">
           <span class="orbiting-planet" title="Target planet">⊕ {group.planet.name}</span>
           <span class="fleet-meta">
-            {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp} · {troopCount} pod{(troopCount !== 1 ? 's' : '')}
+            {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp}
+            · {troopCount} pod{troopCount !== 1 ? 's' : ''}
           </span>
           <span class="orbiting-note">invade next turn</span>
           {#if group.ships[0]?.owner_id === currentPlayer}
             <button
               class="cancel-dispatch-btn orbit-cancel-all"
-              onclick={(e) => { e.stopPropagation(); handleCancelOrbitFleet(group.ships); }}
+              onclick={(e) => {
+                e.stopPropagation();
+                handleCancelOrbitFleet(group.ships.map((s) => s.id));
+              }}
               disabled={loading}
-              title="Cancel all — move ships back to star"
-            >Cancel All</button>
+              title="Cancel all — move ships back to star">Cancel All</button
+            >
           {/if}
         </div>
         {#if showShip}
           <div class="ship-row fleet-member">
             <div class="ship-info">
               <span class="ship-name">
-                {#if showShip.owner_id === $currentPlayerId}<InlineRename value={showShip.name} onSave={(n) => queueShipUpdate(showShip.id, 'name', n)} />{:else}{showShip.name}{/if}
+                {#if showShip.owner_id === $currentPlayerId}<InlineRename
+                    value={showShip.name}
+                    onSave={(n) => queueShipUpdate(showShip.id, 'name', n)}
+                  />{:else}{showShip.name}{/if}
               </span>
-              <span class="ship-design">{showDesign?.hull_size ?? '?'} · {showDesign?.name ?? '?'}</span>
+              <span class="ship-design"
+                >{showDesign?.hull_size ?? '?'} · {showDesign?.name ?? '?'}</span
+              >
             </div>
             <div class="ship-hp">
               HP: {showShip.hp}/{showShip.max_hp}
@@ -129,8 +142,8 @@
                   class="cancel-dispatch-btn"
                   onclick={() => handleCancelOrbitShip(showShip)}
                   disabled={loading}
-                  title="Cancel invasion — move this ship back to star"
-                >Cancel</button>
+                  title="Cancel invasion — move this ship back to star">Cancel</button
+                >
               </div>
             {/if}
           </div>
@@ -167,28 +180,32 @@
           <span class="fleet-meta">
             {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalFleetHp}/{totalFleetMaxHp}
           </span>
-          <span class="transit-dest">→ {destStarId != null ? (starsById.get(destStarId)?.name ?? `#${destStarId}`) : '?'}</span>
-          {#if canRedirect && group.ships.some(s => canCancelTransit(s) && canMove(s))}
+          <span class="transit-dest"
+            >→ {destStarId != null
+              ? (starsById.get(destStarId)?.name ?? `#${destStarId}`)
+              : '?'}</span
+          >
+          {#if canRedirect && group.ships.some((s) => canCancelTransit(s) && canMove(s))}
             <button
               class="redirect-btn"
               onclick={(e) => {
                 e.stopPropagation();
                 onmovestart?.(group.ships[0]);
               }}
-              disabled={loading || movingShipId !== null}
-              title="Redirect fleet to a different star"
-            >Redirect</button>
+              disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
+              title="Redirect fleet to a different star">Redirect</button
+            >
           {/if}
           {#if allCancellable}
             <button
               class="cancel-dispatch-btn"
               onclick={(e) => {
                 e.stopPropagation();
-                handleCancelTransitFleet(group.ships);
+                handleCancelTransitFleet(group.fleet.id);
               }}
               disabled={loading}
-              title="Cancel entire fleet transit"
-            >Cancel All</button>
+              title="Cancel entire fleet transit">Cancel All</button
+            >
           {/if}
         </div>
         {#if isFleetExpanded}
@@ -209,7 +226,13 @@
                 }}
                 title="Click to expand ship details"
               >
-                <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if} <span class="expand-icon">{shipExpanded ? '▴' : '▾'}</span></span>
+                <span class="ship-name"
+                  >{#if ship.owner_id === $currentPlayerId}<InlineRename
+                      value={ship.name}
+                      onSave={(n) => queueShipUpdate(ship.id, 'name', n)}
+                    />{:else}{ship.name}{/if}
+                  <span class="expand-icon">{shipExpanded ? '▴' : '▾'}</span></span
+                >
                 <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
               </div>
               <div class="ship-hp">
@@ -217,22 +240,26 @@
               </div>
               {#if ship.owner_id === $currentPlayerId}
                 <div class="ship-actions">
-                  <span class="transit-dest">→ {shipDestStar != null ? (starsById.get(shipDestStar)?.name ?? `#${shipDestStar}`) : '?'}</span>
+                  <span class="transit-dest"
+                    >→ {shipDestStar != null
+                      ? (starsById.get(shipDestStar)?.name ?? `#${shipDestStar}`)
+                      : '?'}</span
+                  >
                   {#if canRedirect && canMove(ship)}
                     <button
                       class="redirect-btn"
-onclick={() => onmovestart?.(ship)}
-                      disabled={loading || movingShipId !== null}
-                      title="Redirect ship to a different star"
-                    >Redirect</button>
+                      onclick={() => onmovestart?.(ship)}
+                      disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
+                      title="Redirect ship to a different star">Redirect</button
+                    >
                   {/if}
                   {#if canIntercept}
                     <button
                       class="redirect-btn"
                       onclick={() => onInterceptStart?.(ship.id)}
                       disabled={loading}
-                      title="Use this ship to intercept an enemy ship in transit"
-                    >Intercept</button>
+                      title="Use this ship to intercept an enemy ship in transit">Intercept</button
+                    >
                   {/if}
                   {#if canCancelTransit(ship)}
                     <button
@@ -240,7 +267,8 @@ onclick={() => onmovestart?.(ship)}
                       onclick={() => handleCancelTransitShip(ship)}
                       disabled={loading || cancellingTransitShipIds.has(ship.id)}
                       title="Cancel this ship's transit"
-                    >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button>
+                      >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button
+                    >
                   {/if}
                 </div>
               {/if}
@@ -274,7 +302,13 @@ onclick={() => onmovestart?.(ship)}
           }}
           title="Click to expand ship details"
         >
-          <span class="ship-name">{#if ship.owner_id === $currentPlayerId}<InlineRename value={ship.name} onSave={(n) => queueShipUpdate(ship.id, 'name', n)} />{:else}{ship.name}{/if} <span class="expand-icon">{isExpanded ? '▴' : '▾'}</span></span>
+          <span class="ship-name"
+            >{#if ship.owner_id === $currentPlayerId}<InlineRename
+                value={ship.name}
+                onSave={(n) => queueShipUpdate(ship.id, 'name', n)}
+              />{:else}{ship.name}{/if}
+            <span class="expand-icon">{isExpanded ? '▴' : '▾'}</span></span
+          >
           <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
         </div>
         <div class="ship-hp">
@@ -282,22 +316,24 @@ onclick={() => onmovestart?.(ship)}
         </div>
         {#if ship.owner_id === $currentPlayerId}
           <div class="ship-actions">
-            <span class="transit-dest">→ {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}</span>
+            <span class="transit-dest"
+              >→ {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}</span
+            >
             {#if canRedirect && canMove(ship)}
               <button
                 class="redirect-btn"
                 onclick={() => onmovestart?.(ship)}
-                disabled={loading || movingShipId !== null}
-                title="Redirect ship to a different star"
-              >Redirect</button>
+                disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
+                title="Redirect ship to a different star">Redirect</button
+              >
             {/if}
             {#if canIntercept}
               <button
                 class="redirect-btn"
                 onclick={() => onInterceptStart?.(ship.id)}
                 disabled={loading}
-                title="Use this ship to intercept an enemy ship in transit"
-              >Intercept</button>
+                title="Use this ship to intercept an enemy ship in transit">Intercept</button
+              >
             {/if}
             {#if canCancelTransit(ship)}
               <button
@@ -305,7 +341,8 @@ onclick={() => onmovestart?.(ship)}
                 onclick={() => handleCancelTransitShip(ship)}
                 disabled={loading || cancellingTransitShipIds.has(ship.id)}
                 title="Cancel this ship's transit"
-              >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button>
+                >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button
+              >
             {/if}
           </div>
         {/if}

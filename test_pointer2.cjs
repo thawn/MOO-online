@@ -24,13 +24,13 @@ const { chromium } = require('playwright');
     </script>
   `);
   const logs = [];
-  page.on('console', msg => logs.push(msg.text()));
+  page.on('console', (msg) => logs.push(msg.text()));
   const box = await page.locator('#target').boundingBox();
   await page.mouse.move(box.x + 50, box.y + 50);
   await page.mouse.down();
   await page.mouse.move(box.x + 100, box.y + 100, { steps: 3 });
   await page.mouse.up();
   await page.waitForTimeout(500);
-  logs.forEach(l => console.log(l));
+  logs.forEach((l) => console.log(l));
   await browser.close();
 })();

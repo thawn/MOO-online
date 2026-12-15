@@ -6,26 +6,43 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, viteBaseUrl, seedTestGalaxy, getGameState, nextTurn, waitForReady } from './fixtures/api.js';
+import {
+  apiBaseUrl,
+  viteBaseUrl,
+  seedTestGalaxy,
+  getGameState,
+  nextTurn,
+  waitForReady,
+} from './fixtures/api.js';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 async function setSliders(
   request: import('@playwright/test').APIRequestContext,
   planetId: number,
-  sliders: { shipResources: number; defenseResources: number; industryResources: number; ecoResources: number; researchResources: number },
+  sliders: {
+    shipResources: number;
+    defenseResources: number;
+    industryResources: number;
+    ecoResources: number;
+    researchResources: number;
+  }
 ) {
   await request.post(`${apiBaseUrl()}/api/store_user_input`, {
     data: { currentPlayer: 1, planets: { [planetId]: sliders } },
   });
 }
 
-async function getPlayerCredits(request: import('@playwright/test').APIRequestContext): Promise<number> {
+async function getPlayerCredits(
+  request: import('@playwright/test').APIRequestContext
+): Promise<number> {
   const gs = await getGameState(request, 1);
   return (gs as any).players.player['1'].credits ?? 0;
 }
 
-async function getHomeworld(request: import('@playwright/test').APIRequestContext): Promise<{ planetId: number; starId: number }> {
+async function getHomeworld(
+  request: import('@playwright/test').APIRequestContext
+): Promise<{ planetId: number; starId: number }> {
   const gs = await getGameState(request, 1);
   const planets = (gs as any).planets.owned as Record<string, { id: number; star_id: number }>;
   const homeworld = Object.values(planets)[0];
@@ -44,7 +61,11 @@ test.describe('trade goods — API behavior', () => {
 
     // Set ship production so the trade goods has PP to convert
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Build trade goods
@@ -105,7 +126,11 @@ test.describe('trade goods — API behavior', () => {
 
     // Set ship production
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Build trade goods
@@ -118,14 +143,18 @@ test.describe('trade goods — API behavior', () => {
     // Advance 10 turns — trade goods should still be in queue
     for (let i = 0; i < 10; i++) {
       await setSliders(request, planetId, {
-        shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+        shipResources: 100,
+        defenseResources: 0,
+        industryResources: 0,
+        ecoResources: 0,
+        researchResources: 0,
       });
       await nextTurn(request, 1);
     }
 
     // Check queue — trade goods item should still exist
     const gs = await getGameState(request, 1);
-    const queue = ((gs as any).config.shipBuildQueues[String(starId)] ?? []);
+    const queue = (gs as any).config.shipBuildQueues[String(starId)] ?? [];
     const item = queue.find((q: any) => q.id === queue_item_id);
     expect(item).toBeDefined();
     expect(item.is_trade_goods).toBe(1);
@@ -143,8 +172,10 @@ test.describe('allocate_credits — API edge cases', () => {
     const { planetId, starId } = await getHomeworld(request);
 
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
-    const compMap = new Map(((gs as any).config.allShipComponents as any[]).map((c: any) => [c.name, c])) as Map<string, any>;
+    const designs = (gs as any).config.shipDesigns as any[];
+    const compMap = new Map(
+      ((gs as any).config.allShipComponents as any[]).map((c: any) => [c.name, c])
+    ) as Map<string, any>;
     const hullConfigs = (gs as any).config.hullSizes;
 
     // Pick the cheapest design that won't complete in 1 turn at full ship output
@@ -154,9 +185,12 @@ test.describe('allocate_credits — API edge cases', () => {
     for (const d of designs) {
       const hCfg = hullConfigs.find((h: any) => h.name === d.hull_size);
       if (!hCfg) continue;
-      const cost = hCfg.base_cost + (d.components ?? []).reduce(
-        (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0), 0,
-      );
+      const cost =
+        hCfg.base_cost +
+        (d.components ?? []).reduce(
+          (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
+          0
+        );
       if (cost > 40 && cost < minCost) {
         chosen = d;
         minCost = cost;
@@ -168,13 +202,17 @@ test.describe('allocate_credits — API edge cases', () => {
       hCfg.base_cost +
       (chosen.components ?? []).reduce(
         (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
-        0,
+        0
       );
     const fullCreditsNeeded = Math.ceil(totalCost / 0.5);
 
     // Set 100% ship production and enqueue
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
@@ -188,7 +226,7 @@ test.describe('allocate_credits — API edge cases', () => {
 
     // Verify queue item exists and has PP invested
     const gsAfter = await getGameState(request, 1);
-    const queue = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+    const queue = (gsAfter as any).config.shipBuildQueues[String(starId)] ?? [];
     const item = queue.find((q: any) => q.id === queue_item_id);
     expect(item).toBeDefined();
     const ppInvested = item.production_points_invested;
@@ -214,12 +252,16 @@ test.describe('allocate_credits — API edge cases', () => {
 
     // Set ship production
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Enqueue a ship
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const designId = designs[0].id;
 
     const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
@@ -259,7 +301,11 @@ test.describe('emergency funding — partial coverage', () => {
     const { planetId } = await getHomeworld(request);
 
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Advance enough turns for emergency to activate (~12 turns: 500 - 12*27 ≈ 176, still positive)
@@ -302,13 +348,20 @@ test.describe('credits — UI display gaps', () => {
     await seedTestGalaxy(request);
   });
 
-  test('ShipPanel queue header shows emergency PP breakdown when active', async ({ request, page }) => {
+  test('ShipPanel queue header shows emergency PP breakdown when active', async ({
+    request,
+    page,
+  }) => {
     const { planetId, starId } = await getHomeworld(request);
 
     // Advance turns until emergency funding activates
     for (let i = 0; i < 18; i++) {
       await setSliders(request, planetId, {
-        shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+        shipResources: 100,
+        defenseResources: 0,
+        industryResources: 0,
+        ecoResources: 0,
+        researchResources: 0,
       });
       await nextTurn(request, 1);
     }
@@ -316,7 +369,7 @@ test.describe('credits — UI display gaps', () => {
     // Verify credits are low enough for emergency to be active
     const creditsAfterDrain = await getPlayerCredits(request);
     const gs = await getGameState(request, 1);
-    const incomePerTurn = ((gs as any).players.player['1'].credits_income_per_turn ?? 0);
+    const incomePerTurn = (gs as any).players.player['1'].credits_income_per_turn ?? 0;
 
     // postNetBalance = credits + creditsIncomePerTurn, should be negative
     expect(creditsAfterDrain).toBeLessThan(-incomePerTurn);
@@ -326,7 +379,7 @@ test.describe('credits — UI display gaps', () => {
       data: { currentPlayer: 1, star_id: starId },
     });
 
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
     const buildResp = await request.post(`${apiBaseUrl()}/api/build_ship`, {
       data: { currentPlayer: 1, star_id: starId, design_id: tinyDesign.id },
@@ -335,13 +388,19 @@ test.describe('credits — UI display gaps', () => {
 
     // Set sliders for current turn
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Open page and select the homeworld star
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
@@ -360,7 +419,9 @@ test.describe('credits — UI display gaps', () => {
     // Before building — button should be visible
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
@@ -377,7 +438,9 @@ test.describe('credits — UI display gaps', () => {
     // Reload page to reflect the new trade goods
     await page.reload();
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
@@ -396,13 +459,19 @@ test.describe('credits — UI display gaps', () => {
     // Set ship production so it has PP
     const { planetId } = await getHomeworld(request);
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
     await nextTurn(request, 1);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
@@ -425,7 +494,9 @@ test.describe('credits — UI display gaps', () => {
 
     // Open FinancesModal
     await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
-    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Planet income table should exist
     const incomeSection = page.locator('.section').filter({ hasText: /Income \(\d+ planets\)/ });
@@ -450,7 +521,9 @@ test.describe('credits — UI display gaps', () => {
 
     // Open FinancesModal
     await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
-    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     const tgSection = page.locator('.section').filter({ hasText: 'Trade Goods' });
     await expect(tgSection).toBeVisible();
@@ -462,12 +535,19 @@ test.describe('credits — UI display gaps', () => {
     expect(emptyVisible || tableVisible).toBe(true);
   });
 
-  test('FinancesModal does not crash when trade goods exist in queue', async ({ request, page }) => {
+  test('FinancesModal does not crash when trade goods exist in queue', async ({
+    request,
+    page,
+  }) => {
     const { planetId, starId } = await getHomeworld(request);
 
     // Set ship production so trade goods has PP to convert
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     // Build trade goods so the queue is non-empty
@@ -489,7 +569,9 @@ test.describe('credits — UI display gaps', () => {
     });
 
     await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
-    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Trade Goods section should show a table row
     const tgSection = page.locator('.section').filter({ hasText: 'Trade Goods' });
@@ -507,7 +589,9 @@ test.describe('credits — UI display gaps', () => {
 
     // Open FinancesModal
     await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
-    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[role="dialog"][aria-label="Empire Finances"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // GDP breakdown tags should be visible
     const highTag = page.locator('.stat-tag.high');
@@ -549,11 +633,15 @@ test.describe('trade goods — drag and drop reordering', () => {
 
     // Set ship production
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
 
     // Build a ship first (position 1 in queue)
@@ -572,7 +660,7 @@ test.describe('trade goods — drag and drop reordering', () => {
 
     // Verify initial order: ship first, trade goods second
     const gsBefore = await getGameState(request, 1);
-    const queueBefore = ((gsBefore as any).config.shipBuildQueues[String(starId)] ?? []);
+    const queueBefore = (gsBefore as any).config.shipBuildQueues[String(starId)] ?? [];
     expect(queueBefore[0].id).toBe(shipItem.queue_item_id);
     expect(queueBefore[1].id).toBe(tradeGoodsItem.queue_item_id);
 
@@ -588,7 +676,7 @@ test.describe('trade goods — drag and drop reordering', () => {
 
     // Verify new order
     const gsAfter = await getGameState(request, 1);
-    const queueAfter = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+    const queueAfter = (gsAfter as any).config.shipBuildQueues[String(starId)] ?? [];
     expect(queueAfter[0].id).toBe(tradeGoodsItem.queue_item_id);
     expect(queueAfter[0].is_trade_goods).toBe(1);
     expect(queueAfter[1].id).toBe(shipItem.queue_item_id);
@@ -599,11 +687,15 @@ test.describe('trade goods — drag and drop reordering', () => {
 
     // Set ship production
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
 
     // Build a ship and trade goods
@@ -619,7 +711,9 @@ test.describe('trade goods — drag and drop reordering', () => {
     // Open page and select the star
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
@@ -648,11 +742,15 @@ test.describe('trade goods — drag and drop reordering', () => {
 
     // Set ship production
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
 
     // Build a ship first, then add a repeat item
@@ -669,7 +767,9 @@ test.describe('trade goods — drag and drop reordering', () => {
     // Open page and select the star
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
@@ -707,11 +807,15 @@ test.describe('repeat item spawning', () => {
 
     // Set 100% ship production for max PP
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
 
     // Build a ship, then add a repeat item
@@ -732,7 +836,7 @@ test.describe('repeat item spawning', () => {
     for (let i = 0; i < 30; i++) {
       await nextTurn(request, 1);
       const gsTurn = await getGameState(request, 1);
-      const queueTurn = ((gsTurn as any).config.shipBuildQueues[String(starId)] ?? []);
+      const queueTurn = (gsTurn as any).config.shipBuildQueues[String(starId)] ?? [];
 
       // Check if original item has been removed
       const hasOriginal = queueTurn.some((q: any) => q.id === originalItemId);
@@ -754,11 +858,15 @@ test.describe('repeat item spawning', () => {
 
     // Set 100% ship production for max PP
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
 
     // Build the ship, then add a repeat item
@@ -776,7 +884,9 @@ test.describe('repeat item spawning', () => {
     let _spawnInvested: number | null = null;
     let totalShipsBuilt = 0;
     const gsBefore = await getGameState(request, 1);
-    const shipsBefore = ((gsBefore as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
+    const shipsBefore = ((gsBefore as any).ships?.own ?? []).filter(
+      (s: any) => s.design_id === tinyDesign.id
+    ).length;
 
     for (let i = 0; i < 30; i++) {
       const ntRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
@@ -786,14 +896,16 @@ test.describe('repeat item spawning', () => {
         throw new Error(`next_turn failed on turn ${i}: ${ntRes.status()} ${await ntRes.text()}`);
       }
       const gsTurn = await getGameState(request, 1);
-      const queueTurn = ((gsTurn as any).config.shipBuildQueues[String(starId)] ?? []);
+      const queueTurn = (gsTurn as any).config.shipBuildQueues[String(starId)] ?? [];
       const hasOriginal = queueTurn.some((q: any) => q.id === buildItemId);
       if (!hasOriginal) {
         const shipItems = queueTurn.filter((q: any) => !q.is_repeat && !q.is_trade_goods);
         if (shipItems.length > 0) {
           _spawnInvested = shipItems[0].production_points_invested;
         }
-        const shipsAfter = ((gsTurn as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
+        const shipsAfter = ((gsTurn as any).ships?.own ?? []).filter(
+          (s: any) => s.design_id === tinyDesign.id
+        ).length;
         totalShipsBuilt = shipsAfter - shipsBefore;
         break;
       }
@@ -802,16 +914,22 @@ test.describe('repeat item spawning', () => {
     expect(totalShipsBuilt).toBeGreaterThanOrEqual(1);
   });
 
-  test('repeat should build multiple ships in one turn when PP is sufficient', async ({ request }) => {
+  test('repeat should build multiple ships in one turn when PP is sufficient', async ({
+    request,
+  }) => {
     const { planetId, starId } = await getHomeworld(request);
 
     // Set 100% ship production for max PP
     await setSliders(request, planetId, {
-      shipResources: 100, defenseResources: 0, industryResources: 0, ecoResources: 0, researchResources: 0,
+      shipResources: 100,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 0,
+      researchResources: 0,
     });
 
     const gs = await getGameState(request, 1);
-    const designs = ((gs as any).config.shipDesigns as any[]);
+    const designs = (gs as any).config.shipDesigns as any[];
     const tinyDesign = designs.find((d: any) => d.hull_size === 'tiny') ?? designs[0];
 
     // Build a ship, then add a repeat item
@@ -827,7 +945,9 @@ test.describe('repeat item spawning', () => {
 
     // Before advancing, count current ships
     const gsBefore = await getGameState(request, 1);
-    const shipsBefore = ((gsBefore as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
+    const shipsBefore = ((gsBefore as any).ships?.own ?? []).filter(
+      (s: any) => s.design_id === tinyDesign.id
+    ).length;
 
     // Advance turns until the original completes. With the tiny design cost
     // being 80 PP and GDP ~70 PP/turn, it may take 2+ turns.
@@ -840,7 +960,7 @@ test.describe('repeat item spawning', () => {
         throw new Error(`next_turn failed: ${ntRes.status()} ${await ntRes.text()}`);
       }
       gsAfter = await getGameState(request, 1);
-      const queueAfter = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+      const queueAfter = (gsAfter as any).config.shipBuildQueues[String(starId)] ?? [];
       const hasOriginal = queueAfter.some((q: any) => q.id === originalItemId);
       if (!hasOriginal) {
         // Original should be gone and at least one ship built
@@ -849,8 +969,10 @@ test.describe('repeat item spawning', () => {
     }
     expect(gsAfter).toBeDefined();
 
-    const shipsAfter = ((gsAfter as any).ships?.own ?? []).filter((s: any) => s.design_id === tinyDesign.id).length;
-    const queueAfter = ((gsAfter as any).config.shipBuildQueues[String(starId)] ?? []);
+    const shipsAfter = ((gsAfter as any).ships?.own ?? []).filter(
+      (s: any) => s.design_id === tinyDesign.id
+    ).length;
+    const queueAfter = (gsAfter as any).config.shipBuildQueues[String(starId)] ?? [];
     const hasOriginal = queueAfter.some((q: any) => q.id === originalItemId);
 
     // Original should be gone after enough turns

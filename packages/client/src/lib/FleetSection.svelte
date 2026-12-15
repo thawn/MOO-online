@@ -15,6 +15,7 @@
     isOwnStar = false,
     hasArmedShipsAtStar = false,
     movingShipId = null,
+    deploymentSourceStarId = null,
     selectedShipId = null,
     loading = false,
     canMove,
@@ -25,6 +26,7 @@
     handleMoveAllAtStar,
     onmovestart = () => {},
     onmovecancel = () => {},
+    ondeploycancel = () => {},
     handleCancelDispatched,
     handleLeaveFleet,
     startFleetDrag,
@@ -42,6 +44,7 @@
     isOwnStar?: boolean;
     hasArmedShipsAtStar?: boolean;
     movingShipId?: number | null;
+    deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
     loading?: boolean;
     canMove: (ship: Ship) => boolean;
@@ -52,6 +55,7 @@
     handleMoveAllAtStar: () => void;
     onmovestart?: (ship: Ship) => void;
     onmovecancel?: () => void;
+    ondeploycancel?: () => void;
     handleCancelDispatched: (ship: Ship) => void;
     handleLeaveFleet: (ship: Ship) => void;
     startFleetDrag: (e: PointerEvent, fleetId: number) => void;
@@ -70,7 +74,8 @@
 
   function toggleFleetExpanded(fleetId: number) {
     const next = new Set(expandedFleetIds);
-    if (next.has(fleetId)) next.delete(fleetId); else next.add(fleetId);
+    if (next.has(fleetId)) next.delete(fleetId);
+    else next.add(fleetId);
     expandedFleetIds = next;
   }
 </script>
@@ -83,50 +88,57 @@
       onclick={handleToggleBlockade}
       disabled={loading}
       title={isBlockadingThisStar
-        ? (isOwnStar
-            ? 'Deactivate defend — allow opponents to colonize and leave'
-            : 'Deactivate blockade — allow opponents to colonize and leave')
-        : (isOwnStar
-            ? 'Activate defend — prevent opponents from colonizing or leaving this system'
-            : 'Activate blockade — prevent opponents from colonizing or leaving this system')}
+        ? isOwnStar
+          ? 'Deactivate defend — allow opponents to colonize and leave'
+          : 'Deactivate blockade — allow opponents to colonize and leave'
+        : isOwnStar
+          ? 'Activate defend — prevent opponents from colonizing or leaving this system'
+          : 'Activate blockade — prevent opponents from colonizing or leaving this system'}
     >
       {isBlockadingThisStar
-        ? (isOwnStar ? '⊘ End Defend' : '⊘ End Blockade')
-        : (isOwnStar ? '⊗ Defend' : '⊗ Blockade')}
+        ? isOwnStar
+          ? '⊘ End Defend'
+          : '⊘ End Blockade'
+        : isOwnStar
+          ? '⊗ Activate Defend'
+          : '⊗ Activate Blockade'}
     </button>
-    {#if isBlockadingThisStar}
-      <span class="blockade-active-label">{isOwnStar ? 'Defend active' : 'Blockade active'}</span>
-    {/if}
   </div>
 {/if}
-{#if canMergeAllAtStar || canMoveAllAtStar}
+{#if canMergeAllAtStar}
   <div class="blockade-controls">
-    {#if canMergeAllAtStar}
-      <button
-        class="blockade-btn"
-        onclick={handleMergeAllAtStar}
-        disabled={loading}
-        title="Merge all FTL ships at this star into one fleet"
-      >
-        Combine All
-      </button>
-    {/if}
-    {#if canMoveAllAtStar && movingShipId === null}
-      <button
-        class="blockade-btn"
-        onclick={handleMoveAllAtStar}
-        disabled={loading}
-        title="Combine all FTL ships at this star into one fleet and move it"
-      >
-        Move All
-      </button>
-    {/if}
+    <button
+      class="blockade-btn"
+      onclick={handleMergeAllAtStar}
+      disabled={loading}
+      title="Merge all FTL ships at this star into one fleet"
+    >
+      Combine All
+    </button>
+  </div>
+{/if}
+{#if canMoveAllAtStar && movingShipId === null && deploymentSourceStarId === null}
+  <div class="blockade-controls">
+    <button
+      class="blockade-btn"
+      onclick={handleMoveAllAtStar}
+      disabled={loading}
+      title="Combine all FTL ships at this star into one fleet and move it"
+    >
+      Move All
+    </button>
   </div>
 {/if}
 {#if movingShipId !== null}
   <div class="move-prompt">
     <span class="move-prompt-text">Click a star on the map to move the ship there.</span>
     <button class="cancel-btn" onclick={() => onmovecancel()}>Cancel</button>
+  </div>
+{/if}
+{#if deploymentSourceStarId !== null}
+  <div class="move-prompt">
+    <span class="move-prompt-text">Click a star on the map to set the deployment target.</span>
+    <button class="cancel-btn" onclick={() => ondeploycancel()}>Cancel</button>
   </div>
 {/if}
 
@@ -151,24 +163,42 @@
           toggleFleetExpanded(group.fleet.id);
         }}
       >
-        <span class="fleet-drag-handle" title="Drag to merge fleet" onpointerdown={(e) => startFleetDrag(e, group.fleet.id)} onclick={(e) => e.stopPropagation()} role="button" tabindex="0" onkeydown={(e: KeyboardEvent) => { e.stopPropagation(); e.preventDefault(); }}>⠿</span>
+        <span
+          class="fleet-drag-handle"
+          title="Drag to merge fleet"
+          onpointerdown={(e) => startFleetDrag(e, group.fleet.id)}
+          onclick={(e) => e.stopPropagation()}
+          role="button"
+          tabindex="0"
+          onkeydown={(e: KeyboardEvent) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}>⠿</span
+        >
         <span class="expand-icon">{isExpanded ? '▾' : '▸'}</span>
-        <InlineRename value={group.fleet.name} onSave={(n) => handleFleetRename(group.fleet.id, n)} />
+        <InlineRename
+          value={group.fleet.name}
+          onSave={(n) => handleFleetRename(group.fleet.id, n)}
+        />
         <span class="fleet-meta">
           {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp}
         </span>
         {#if canFleetMove(group.ships)}
           <button
             class="fleet-move-btn"
-            class:active={movingShipId !== null && group.ships.some(s => s.id === movingShipId)}
-             onclick={(e) => {
-               e.stopPropagation();
-               onmovestart?.(group.ships[0]);
-             }}
-            disabled={loading || (movingShipId !== null && !group.ships.some(s => s.id === movingShipId))}
+            class:active={movingShipId !== null && group.ships.some((s) => s.id === movingShipId)}
+            onclick={(e) => {
+              e.stopPropagation();
+              onmovestart?.(group.ships[0]);
+            }}
+            disabled={loading ||
+              deploymentSourceStarId !== null ||
+              (movingShipId !== null && !group.ships.some((s) => s.id === movingShipId))}
             title="Move entire fleet to a star"
           >
-            {movingShipId !== null && group.ships.some(s => s.id === movingShipId) ? 'Moving…' : 'Move Fleet'}
+            {movingShipId !== null && group.ships.some((s) => s.id === movingShipId)
+              ? 'Moving…'
+              : 'Move Fleet'}
           </button>
         {/if}
       </div>
@@ -179,18 +209,18 @@
             design={designsById.get(ship.design_id)}
             currentPlayerId={$currentPlayerId}
             {canMove}
-             isStranded={isShipStranded(ship)}
-
-             {movingShipId}
-             {selectedShipId}
-             isFleetMember={true}
-             shipDraggedId={dragState.shipDraggedId}
-             shipDragOverId={dragState.shipDragOverId}
-              handleMoveStart={onmovestart ?? (() => {})}
-              handleMoveCancel={onmovecancel ?? (() => {})}
-              handleCancelDispatched={handleCancelDispatched}
-              handleLeaveFleet={handleLeaveFleet}
-           />
+            isStranded={isShipStranded(ship)}
+            {movingShipId}
+            {deploymentSourceStarId}
+            {selectedShipId}
+            isFleetMember={true}
+            shipDraggedId={dragState.shipDraggedId}
+            shipDragOverId={dragState.shipDragOverId}
+            handleMoveStart={onmovestart ?? (() => {})}
+            handleMoveCancel={onmovecancel ?? (() => {})}
+            {handleCancelDispatched}
+            {handleLeaveFleet}
+          />
         {/each}
       {/if}
     </div>
@@ -204,16 +234,17 @@
       isStranded={isShipStranded(ship)}
       {loading}
       {movingShipId}
+      {deploymentSourceStarId}
       {selectedShipId}
       shipDraggedId={dragState.shipDraggedId}
       shipDragOverId={dragState.shipDragOverId}
       handleMoveStart={onmovestart ?? (() => {})}
       handleMoveCancel={onmovecancel ?? (() => {})}
-      handleCancelDispatched={handleCancelDispatched}
+      {handleCancelDispatched}
       handleShipPointerDown={(e: PointerEvent) => startShipDrag(e, ship.id)}
     />
-            {/each}
- </div>
+  {/each}
+</div>
 
 <style>
   .move-prompt {
@@ -329,10 +360,7 @@
   }
 
   .blockade-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.4rem;
+    width: 100%;
   }
 
   .blockade-btn {
@@ -344,7 +372,16 @@
     font-family: monospace;
     font-size: 0.72rem;
     padding: 0.2rem 0.5rem;
+    width: 100%;
     white-space: nowrap;
+  }
+
+  .blockade-controls:has(+ .blockade-controls) {
+    margin-bottom: 0;
+  }
+
+  .blockade-controls + .blockade-controls {
+    margin-top: 0.4rem;
   }
 
   .blockade-btn:hover:not(:disabled) {
@@ -366,17 +403,6 @@
   .blockade-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-
-  .blockade-active-label {
-    font-size: 0.68rem;
-    color: #f85149;
-    animation: blockade-pulse 2s ease-in-out infinite;
-  }
-
-  @keyframes blockade-pulse {
-    0%, 100% { opacity: 0.7; }
-    50% { opacity: 1; }
   }
 
   .ships-section {

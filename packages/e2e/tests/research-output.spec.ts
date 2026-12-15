@@ -27,10 +27,7 @@ async function getResearchOutput(page: import('@playwright/test').Page): Promise
  * Set the Research slider on the first planet panel to the given value (0-100).
  * Requires a planet panel to already be open.
  */
-async function setResearchSlider(
-  page: import('@playwright/test').Page,
-  value: number,
-) {
+async function setResearchSlider(page: import('@playwright/test').Page, value: number) {
   // The Research slider is the last (5th, index 4) in the slider-row list
   const researchRow = page.locator('.slider-row').filter({ hasText: 'Research' });
   await researchRow.waitFor({ state: 'visible', timeout: 5_000 });
@@ -50,9 +47,13 @@ test.describe('Live research output in ResearchModal', () => {
     await waitForReady(page);
   });
 
-  test('research modal shows research output that updates when planet sliders change', async ({ page }) => {
+  test('research modal shows research output that updates when planet sliders change', async ({
+    page,
+  }) => {
     // 1. Navigate to P1 homeworld star
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -88,7 +89,9 @@ test.describe('Live research output in ResearchModal', () => {
 
   test('research output reflects slider zeroing', async ({ page }) => {
     // 1. Navigate to P1 homeworld star
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -121,7 +124,9 @@ test.describe('Live research output in ResearchModal', () => {
     }
   });
 
-  test('research output uses server value when modal is open without local slider changes', async ({ page }) => {
+  test('research output uses server value when modal is open without local slider changes', async ({
+    page,
+  }) => {
     // Simply open the modal without tweaking sliders.
     // The modal should display a valid number (falls back to research.researchPerTurn).
     await openResearchModal(page);

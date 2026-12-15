@@ -91,10 +91,43 @@ export const HULL_ORDER: string[] = [
 export const GALAXY_SCALE = 100;
 export const MAX_STARS = 200;
 export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 8;
+export const MAX_COMBAT_PLAYERS = 8;
 export const MIN_AVG_PLANETS = 1;
 export const MAX_AVG_PLANETS = 10;
 export const MIN_STARS_PER_PLAYER = 5;
-
-/** Population threshold (fraction of max_pop) at which terraforming activates */
+export const TERRAFORM_BASE_COST = 200;
+export const TERRAFORM_STEP_COST = 200;
 export const TERRAFORM_POP_THRESHOLD = 0.8;
+export const TERRAFORM_BASE_POP = 8;
+export const TREATY_COOLDOWN_TURNS = 1;
+export const TREATY_SIGMOID_STEEPNESS = 1.386;
+
+/** Treaty acceptance threshold per treaty type, derived from treaty_config */
+export const TREATY_THRESHOLDS: Record<string, number> =   {
+    "war": -50,
+    "ceasefire": -30,
+    "peace": -20,
+    "non_aggression": 10,
+    "mutual_defense": 30,
+    "alliance": 50
+  };
+
+/** Treaty breaking penalty per treaty type, derived from treaty_config */
+export const TREATY_BREAKING_PENALTY: Record<string, number> =   {
+    "war": 0,
+    "ceasefire": -10,
+    "peace": -15,
+    "non_aggression": -15,
+    "mutual_defense": -20,
+    "alliance": -25
+  };
+
+/** Treaty formation bonus per treaty type, derived from treaty_config */
+export const TREATY_FORMATION_BONUS: Record<string, number> =   {
+    "war": 0,
+    "ceasefire": 5,
+    "peace": 7,
+    "non_aggression": 7,
+    "mutual_defense": 10,
+    "alliance": 12
+  };

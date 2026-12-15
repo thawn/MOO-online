@@ -8,7 +8,14 @@
  * - Beyond spotting range: battle not visible
  */
 
-import { test, expect, viteBaseUrl, seedCombatTestGalaxy, waitForReady, nextTurn } from './fixtures/api.js';
+import {
+  test,
+  expect,
+  viteBaseUrl,
+  seedCombatTestGalaxy,
+  waitForReady,
+  nextTurn,
+} from './fixtures/api.js';
 
 test.beforeEach(async ({ request }) => {
   await seedCombatTestGalaxy(request);
@@ -25,7 +32,7 @@ test.describe('Opponent battle observation', () => {
 
   test('player sees battle reports when directly participating', async ({ page, request }) => {
     const nextTurnBody: any = await nextTurn(request, 1);
-    
+
     const battles = nextTurnBody.battles ?? [];
     expect(battles.length).toBeGreaterThan(0);
     for (const b of battles) {
@@ -54,20 +61,34 @@ test.describe('Opponent battle observation', () => {
     await page.locator('.battles-btn').click();
     await page.waitForTimeout(300);
 
-    const listVisible = await page.getByRole('heading', { name: 'Battle Reports' }).isVisible().catch(() => false);
+    const listVisible = await page
+      .getByRole('heading', { name: 'Battle Reports' })
+      .isVisible()
+      .catch(() => false);
     if (listVisible) {
       await page.locator('.battle-entry.unread').first().click();
-      await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click().catch(() => {});
+      await page
+        .getByRole('dialog', { name: 'Battle results' })
+        .getByRole('button', { name: 'Close' })
+        .click()
+        .catch(() => {});
       await page.waitForTimeout(300);
     } else {
-      await page.getByRole('dialog', { name: 'Battle results' }).getByRole('button', { name: 'Close' }).click().catch(() => {});
+      await page
+        .getByRole('dialog', { name: 'Battle results' })
+        .getByRole('button', { name: 'Close' })
+        .click()
+        .catch(() => {});
       await page.waitForTimeout(300);
     }
 
     await expect(page.locator('.battle-count')).not.toBeVisible({ timeout: 5_000 });
   });
 
-  test('observed battles appear in UI with partial observation styling', async ({ page, request }) => {
+  test('observed battles appear in UI with partial observation styling', async ({
+    page,
+    request,
+  }) => {
     await nextTurn(request, 1);
     await page.goto(viteBaseUrl());
     await waitForReady(page);
@@ -89,6 +110,7 @@ test.describe('Opponent battle observation', () => {
         defenderRetreated: false,
         winnerOwnerId: 2,
         interceptingPlayerId: null,
+        isClearAttack: false,
         observed: true,
         partialObservation: true,
         read: false,
@@ -103,7 +125,10 @@ test.describe('Opponent battle observation', () => {
     await page.waitForTimeout(300);
 
     // Force open list if detail opened directly
-    const listVisible = await page.getByRole('heading', { name: 'Battle Reports' }).isVisible().catch(() => false);
+    const listVisible = await page
+      .getByRole('heading', { name: 'Battle Reports' })
+      .isVisible()
+      .catch(() => false);
     if (!listVisible) {
       await page.evaluate(() => (window as any).__openBattlesListForTest());
       await page.waitForTimeout(200);
@@ -117,11 +142,17 @@ test.describe('Opponent battle observation', () => {
     await page.waitForTimeout(300);
 
     // Battle detail should NOT be open (partial observation shouldn't open detail)
-    const detailOpen = await page.getByRole('heading', { name: 'Battle Report', exact: true }).isVisible().catch(() => false);
+    const detailOpen = await page
+      .getByRole('heading', { name: 'Battle Report', exact: true })
+      .isVisible()
+      .catch(() => false);
     expect(detailOpen).toBe(false);
 
     // But it should be marked as read now — check that the partial entry has 'read' class
-    const partialRead = await page.locator('.battle-entry.partial.read').isVisible().catch(() => false);
+    const partialRead = await page
+      .locator('.battle-entry.partial.read')
+      .isVisible()
+      .catch(() => false);
     expect(partialRead).toBe(true);
   });
 });

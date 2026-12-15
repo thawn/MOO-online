@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { getColonizeActions, getLandColonistsActions, getMovementActions, getBuildActions } from '../shipStrategy.js';
+import {
+  getColonizeActions,
+  getLandColonistsActions,
+  getMovementActions,
+  getBuildActions,
+} from '../shipStrategy.js';
 import type { AiGameState } from '../types.js';
 import type { PlanetWithStats, Player } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
@@ -51,30 +56,62 @@ const DEFAULT_SPECIALS = [
   { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp' as const, description: '' },
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp' as const, description: '' },
   { special: 'ultra-rich', bonus_factor: 3, applied_to: 'gdp' as const, description: '' },
-  { special: 'artifacts', bonus_factor: 2, applied_to: 'research' as const, description: '' },
+  { special: 'inspiring', bonus_factor: 2, applied_to: 'research' as const, description: '' },
   { special: 'orion', bonus_factor: 4, applied_to: 'research' as const, description: '' },
   { special: 'hostile', bonus_factor: 0.5, applied_to: 'pop_growth' as const, description: '' },
   { special: 'fertile', bonus_factor: 1.5, applied_to: 'pop_growth' as const, description: '' },
   { special: 'gaia', bonus_factor: 2, applied_to: 'pop_growth' as const, description: '' },
 ];
 
-function makePlanet(overrides: Partial<{
-  id: number; star_id: number; name: string; environment: string; size: string;
-  special: string; max_pop: number; owner_id: number | null; population: number;
-  industry: number; defense: number; troops: number; pollution: number;
-  focus: string; lockedSliders: string;
-  shipResources: number; defenseResources: number; industryResources: number;
-  ecoResources: number; researchResources: number;
-  terraform_progress: number; terraform_count: number;
-}> = {}): PlanetWithStats {
+function makePlanet(
+  overrides: Partial<{
+    id: number;
+    star_id: number;
+    name: string;
+    environment: string;
+    size: string;
+    special: string;
+    max_pop: number;
+    owner_id: number | null;
+    population: number;
+    industry: number;
+    defense: number;
+    troops: number;
+    pollution: number;
+    focus: string;
+    lockedSliders: string;
+    shipResources: number;
+    defenseResources: number;
+    industryResources: number;
+    ecoResources: number;
+    researchResources: number;
+    terraform_progress: number;
+    terraform_count: number;
+  }> = {}
+): PlanetWithStats {
   const p = {
-    id: 1, star_id: 1, name: 'Test', environment: 'terran', size: 'medium',
-    special: 'none', max_pop: 9.6, owner_id: 1, population: 5,
-    industry: 50, defense: 0, troops: 0, pollution: 0,
-    focus: 'industryResources', lockedSliders: '',
-    shipResources: 0, defenseResources: 0, industryResources: 50,
-    ecoResources: 50, researchResources: 0,
-    terraform_progress: 0, terraform_count: 0,
+    id: 1,
+    star_id: 1,
+    name: 'Test',
+    environment: 'terran',
+    size: 'medium',
+    special: 'none',
+    max_pop: 9.6,
+    owner_id: 1,
+    population: 5,
+    industry: 50,
+    defense: 0,
+    troops: 0,
+    pollution: 0,
+    focus: 'industryResources',
+    lockedSliders: '',
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 50,
+    ecoResources: 50,
+    researchResources: 0,
+    terraform_progress: 0,
+    terraform_count: 0,
     ...overrides,
   };
   const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_SPECIALS);
@@ -87,8 +124,26 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     player: BASE_PLAYER,
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
-      { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null, deployment_target_star_id: null },
+      {
+        id: 1,
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.5,
+        y: 0.5,
+        system_focus: null,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        id: 2,
+        type: 'blue',
+        name: 'Beta',
+        x: 0.55,
+        y: 0.55,
+        system_focus: null,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
@@ -98,11 +153,20 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     research: {
       points: 0,
       researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
       researchedTechIds: [],
+      researchedTechNames: [],
       visibleTechs: [],
       categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],
@@ -116,42 +180,108 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     warState: 'peace',
     battleResults: [],
     lastTurnPlanetsLost: 0,
+    diplomaticStates: [],
     ...overrides,
   };
 }
 
 // Ship design helpers
-const colonyBaseDesign = { id: 1, name: 'Colony Base', hull_size: 'medium', components: ['colony_base'], owner_id: 1 };
-const colonyShipDesign = { id: 2, name: 'Colony Ship', hull_size: 'large', components: ['ftl_drive', 'colony_base'], owner_id: 1 };
-const colonistTransportDesign = { id: 3, name: 'Colonist Transport', hull_size: 'tiny', components: ['colony_pod'], owner_id: 1 };
-const interstellarColonistDesign = { id: 4, name: 'Interstellar Colonist Transport', hull_size: 'small', components: ['ftl_drive', 'colony_pod'], owner_id: 1 };
-const troopTransportDesign = { id: 5, name: 'Troop Transport', hull_size: 'tiny', components: ['troop_pod'], owner_id: 1 };
-const interstellarTroopDesign = { id: 6, name: 'Interstellar Troop Transport', hull_size: 'small', components: ['ftl_drive', 'troop_pod'], owner_id: 1 };
+const colonyBaseDesign = {
+  id: 1,
+  name: 'Colony Base',
+  hull_size: 'medium',
+  components: ['colony_base'],
+  owner_id: 1,
+};
+const colonyShipDesign = {
+  id: 2,
+  name: 'Colony Ship',
+  hull_size: 'large',
+  components: ['ftl_drive', 'colony_base'],
+  owner_id: 1,
+};
+const colonistTransportDesign = {
+  id: 3,
+  name: 'Colonist Transport',
+  hull_size: 'tiny',
+  components: ['colony_pod'],
+  owner_id: 1,
+};
+const interstellarColonistDesign = {
+  id: 4,
+  name: 'Interstellar Colonist Transport',
+  hull_size: 'small',
+  components: ['ftl_drive', 'colony_pod'],
+  owner_id: 1,
+};
+const troopTransportDesign = {
+  id: 5,
+  name: 'Troop Transport',
+  hull_size: 'tiny',
+  components: ['troop_pod'],
+  owner_id: 1,
+};
+const interstellarTroopDesign = {
+  id: 6,
+  name: 'Interstellar Troop Transport',
+  hull_size: 'small',
+  components: ['ftl_drive', 'troop_pod'],
+  owner_id: 1,
+};
 
 describe('getColonizeActions — non-FTL priority', () => {
   it('prefers non-FTL colony base over FTL colony ship when both are at the same star', () => {
     const state = buildState({
       exploredPlanets: {
         '10': makePlanet({
-          id: 10, star_id: 1, name: 'Target', environment: 'terran',
-          owner_id: null, population: 0, industry: 0,
+          id: 10,
+          star_id: 1,
+          name: 'Target',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
         }),
       },
       ships: [
         {
-          id: 100, owner_id: 1, name: 'Colony Ship', design_id: 2,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 100, max_hp: 100, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 100,
+          owner_id: 1,
+          name: 'Colony Ship',
+          design_id: 2,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonyShipDesign,
         },
         {
-          id: 200, owner_id: 1, name: 'Colony Base', design_id: 1,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 80, max_hp: 80, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 200,
+          owner_id: 1,
+          name: 'Colony Base',
+          design_id: 1,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 80,
+          max_hp: 80,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonyBaseDesign,
         },
       ],
@@ -168,17 +298,34 @@ describe('getColonizeActions — non-FTL priority', () => {
     const state = buildState({
       exploredPlanets: {
         '10': makePlanet({
-          id: 10, star_id: 1, name: 'Target', environment: 'terran',
-          owner_id: null, population: 0, industry: 0,
+          id: 10,
+          star_id: 1,
+          name: 'Target',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
         }),
       },
       ships: [
         {
-          id: 100, owner_id: 1, name: 'Colony Ship', design_id: 2,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 100, max_hp: 100, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 100,
+          owner_id: 1,
+          name: 'Colony Ship',
+          design_id: 2,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonyShipDesign,
         },
       ],
@@ -195,25 +342,52 @@ describe('getLandColonistsActions — non-FTL priority', () => {
     const state = buildState({
       planets: {
         '1': makePlanet({
-          id: 1, star_id: 1, owner_id: 1, population: 1,
+          id: 1,
+          star_id: 1,
+          owner_id: 1,
+          population: 1,
           industry: 50,
         }),
       },
       ships: [
         {
-          id: 300, owner_id: 1, name: 'Interstellar CT', design_id: 4,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 50, max_hp: 50, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 300,
+          owner_id: 1,
+          name: 'Interstellar CT',
+          design_id: 4,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 50,
+          max_hp: 50,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: interstellarColonistDesign,
         },
         {
-          id: 400, owner_id: 1, name: 'Colonist Transport', design_id: 3,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 30, max_hp: 30, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 400,
+          owner_id: 1,
+          name: 'Colonist Transport',
+          design_id: 3,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 30,
+          max_hp: 30,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonistTransportDesign,
         },
       ],
@@ -230,17 +404,32 @@ describe('getLandColonistsActions — non-FTL priority', () => {
     const state = buildState({
       planets: {
         '1': makePlanet({
-          id: 1, star_id: 1, owner_id: 1, population: 1,
+          id: 1,
+          star_id: 1,
+          owner_id: 1,
+          population: 1,
           industry: 50,
         }),
       },
       ships: [
         {
-          id: 300, owner_id: 1, name: 'Interstellar CT', design_id: 4,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 50, max_hp: 50, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 300,
+          owner_id: 1,
+          name: 'Interstellar CT',
+          design_id: 4,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 50,
+          max_hp: 50,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: interstellarColonistDesign,
         },
       ],
@@ -257,25 +446,54 @@ describe('getMovementActions — non-FTL priority', () => {
     const state = buildState({
       exploredPlanets: {
         '10': makePlanet({
-          id: 10, star_id: 1, name: 'Target', environment: 'terran',
-          owner_id: null, population: 0, industry: 0,
+          id: 10,
+          star_id: 1,
+          name: 'Target',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
         }),
       },
       ships: [
         {
-          id: 100, owner_id: 1, name: 'Colony Ship', design_id: 2,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 100, max_hp: 100, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 100,
+          owner_id: 1,
+          name: 'Colony Ship',
+          design_id: 2,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonyShipDesign,
         },
         {
-          id: 200, owner_id: 1, name: 'Colony Base', design_id: 1,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 80, max_hp: 80, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 200,
+          owner_id: 1,
+          name: 'Colony Base',
+          design_id: 1,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 80,
+          max_hp: 80,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonyBaseDesign,
         },
       ],
@@ -283,8 +501,8 @@ describe('getMovementActions — non-FTL priority', () => {
 
     const actions = getMovementActions(state);
     // The non-FTL colony base should move to the planet first
-    const colonyMoves = actions.filter((a) =>
-      a.type === 'moveShip' && (a.shipId === 100 || a.shipId === 200),
+    const colonyMoves = actions.filter(
+      (a) => a.type === 'moveShip' && (a.shipId === 100 || a.shipId === 200)
     );
     expect(colonyMoves.length).toBeGreaterThanOrEqual(1);
     expect(colonyMoves[0]?.shipId).toBe(200);
@@ -296,25 +514,52 @@ describe('getMovementActions — non-FTL priority', () => {
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       planets: {
         '1': makePlanet({
-          id: 1, star_id: 1, owner_id: 1, population: 0.1,
+          id: 1,
+          star_id: 1,
+          owner_id: 1,
+          population: 0.1,
           industry: 50,
         }),
       },
       ships: [
         {
-          id: 300, owner_id: 1, name: 'Interstellar CT', design_id: 4,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 50, max_hp: 50, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 300,
+          owner_id: 1,
+          name: 'Interstellar CT',
+          design_id: 4,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 50,
+          max_hp: 50,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: interstellarColonistDesign,
         },
         {
-          id: 400, owner_id: 1, name: 'Colonist Transport', design_id: 3,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 30, max_hp: 30, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 400,
+          owner_id: 1,
+          name: 'Colonist Transport',
+          design_id: 3,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 30,
+          max_hp: 30,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonistTransportDesign,
         },
       ],
@@ -322,8 +567,8 @@ describe('getMovementActions — non-FTL priority', () => {
 
     const actions = getMovementActions(state);
     // At the same star as the homeworld, non-FTL should be marked used first
-    const transportMoves = actions.filter((a) =>
-      a.type === 'moveShip' && (a.shipId === 300 || a.shipId === 400),
+    const transportMoves = actions.filter(
+      (a) => a.type === 'moveShip' && (a.shipId === 300 || a.shipId === 400)
     );
     // The non-FTL transport (id 400) should be used first
     // (both are at home star so both get used, but 400 should appear first)
@@ -334,34 +579,83 @@ describe('getMovementActions — non-FTL priority', () => {
 
   it('dispatches non-FTL troop transport before FTL for invasion targets', () => {
     const enemyPlanet = makePlanet({
-      id: 10, star_id: 2, name: 'Enemy World', environment: 'terran',
-      owner_id: 2, population: 5, industry: 0, defense: 0, troops: 0,
+      id: 10,
+      star_id: 2,
+      name: 'Enemy World',
+      environment: 'terran',
+      owner_id: 2,
+      population: 5,
+      industry: 0,
+      defense: 0,
+      troops: 0,
     });
 
     const state = buildState({
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Beta', x: 0.55, y: 0.55, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Beta',
+          x: 0.55,
+          y: 0.55,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ],
       exploredPlanets: {
         '10': enemyPlanet,
       },
       ships: [
         {
-          id: 500, owner_id: 1, name: 'Interstellar TT', design_id: 6,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 60, max_hp: 60, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 500,
+          owner_id: 1,
+          name: 'Interstellar TT',
+          design_id: 6,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 60,
+          max_hp: 60,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: interstellarTroopDesign,
         },
         {
-          id: 600, owner_id: 1, name: 'Troop Transport', design_id: 5,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 40, max_hp: 40, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 600,
+          owner_id: 1,
+          name: 'Troop Transport',
+          design_id: 5,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 40,
+          max_hp: 40,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: troopTransportDesign,
         },
       ],
@@ -370,8 +664,8 @@ describe('getMovementActions — non-FTL priority', () => {
     });
 
     const actions = getMovementActions(state);
-    const troopMoves = actions.filter((a) =>
-      a.type === 'moveShip' && (a.shipId === 500 || a.shipId === 600),
+    const troopMoves = actions.filter(
+      (a) => a.type === 'moveShip' && (a.shipId === 500 || a.shipId === 600)
     );
     expect(troopMoves.length).toBeGreaterThanOrEqual(1);
     // Non-FTL troop transport (id 600) should be dispatched first
@@ -382,38 +676,85 @@ describe('getMovementActions — non-FTL priority', () => {
     const state = buildState({
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       stars: [
-        { id: 1, type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, system_focus: null, deployment_target_star_id: null },
-        { id: 2, type: 'blue', name: 'Far', x: 0.7, y: 0.7, system_focus: null, deployment_target_star_id: null },
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Far',
+          x: 0.7,
+          y: 0.7,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
       ],
       exploredPlanets: {
         '10': makePlanet({
-          id: 10, star_id: 2, name: 'Far Planet', environment: 'terran',
-          owner_id: null, population: 0, industry: 0,
+          id: 10,
+          star_id: 2,
+          name: 'Far Planet',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
         }),
       },
       ships: [
         {
-          id: 200, owner_id: 1, name: 'Colony Base', design_id: 1,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 80, max_hp: 80, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 200,
+          owner_id: 1,
+          name: 'Colony Base',
+          design_id: 1,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 80,
+          max_hp: 80,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonyBaseDesign,
         },
         {
-          id: 100, owner_id: 1, name: 'Colony Ship', design_id: 2,
-          location_type: 'star' as const, location_id: 1,
-          dest_star_id: null, transit_progress: 0, origin_x: null, origin_y: null,
-          hp: 100, max_hp: 100, is_retreating: false, is_blockading: false,
-          dispatched_this_turn: 0, fleet_id: null,
+          id: 100,
+          owner_id: 1,
+          name: 'Colony Ship',
+          design_id: 2,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 100,
+          max_hp: 100,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
           design: colonyShipDesign,
         },
       ],
     });
 
     const actions = getMovementActions(state);
-    const colonyMoves = actions.filter((a) =>
-      a.type === 'moveShip' && (a.shipId === 100 || a.shipId === 200),
+    const colonyMoves = actions.filter(
+      (a) => a.type === 'moveShip' && (a.shipId === 100 || a.shipId === 200)
     );
     // The non-FTL colony base will try star 2 but the AI assigns planet 10 to it,
     // then marks ship 200 used. The FTL colony ship (100) won't get the planet
@@ -427,17 +768,40 @@ describe('getMovementActions — non-FTL priority', () => {
 });
 
 describe('getBuildActions — colony ships during war', () => {
-  const ftlColonyDesign = { id: 2, name: 'Colony Ship', hull_size: 'large', components: ['ftl_drive', 'colony_base'], owner_id: 1 };
-  const scoutDesign = { id: 3, name: 'Scout', hull_size: 'small', components: ['ftl_drive'], owner_id: 1 };
-  const destroyerDesign = { id: 4, name: 'Destroyer', hull_size: 'small', components: ['ftl_drive', 'weapon_laser'], owner_id: 1 };
+  const ftlColonyDesign = {
+    id: 2,
+    name: 'Colony Ship',
+    hull_size: 'large',
+    components: ['ftl_drive', 'colony_base'],
+    owner_id: 1,
+  };
+  const scoutDesign = {
+    id: 3,
+    name: 'Scout',
+    hull_size: 'small',
+    components: ['ftl_drive'],
+    owner_id: 1,
+  };
+  const destroyerDesign = {
+    id: 4,
+    name: 'Destroyer',
+    hull_size: 'small',
+    components: ['ftl_drive', 'weapon_laser'],
+    owner_id: 1,
+  };
 
   it('builds FTL colony ships even during war (capped at warColonyCap)', () => {
     const state = buildState({
       warState: 'war',
       exploredPlanets: {
         '2': makePlanet({
-          id: 2, star_id: 2, name: 'Frontier', environment: 'terran',
-          owner_id: null, population: 0, industry: 0,
+          id: 2,
+          star_id: 2,
+          name: 'Frontier',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
         }),
       },
       shipDesigns: [ftlColonyDesign, scoutDesign, destroyerDesign],
@@ -459,8 +823,13 @@ describe('getBuildActions — colony ships during war', () => {
       warState: 'peace',
       exploredPlanets: {
         '2': makePlanet({
-          id: 2, star_id: 2, name: 'Frontier', environment: 'terran',
-          owner_id: null, population: 0, industry: 0,
+          id: 2,
+          star_id: 2,
+          name: 'Frontier',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
         }),
       },
       shipDesigns: [ftlColonyDesign, scoutDesign, destroyerDesign],

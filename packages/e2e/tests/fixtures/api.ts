@@ -18,7 +18,7 @@ let _parallelIndex = 0;
 
 export const test = base.extend<{ _workerSetup: void }>({
   _workerSetup: [
-    async ({}, use, testInfo) => { // eslint-disable-line no-empty-pattern
+    async ({}, use, testInfo) => {
       _parallelIndex = testInfo.parallelIndex;
       await use(undefined);
     },
@@ -45,7 +45,9 @@ export async function newGalaxy(request: APIRequestContext): Promise<unknown> {
   return res.json();
 }
 
-export async function seedTestGalaxy(request: APIRequestContext): Promise<{ firstPlayerId: number }> {
+export async function seedTestGalaxy(
+  request: APIRequestContext
+): Promise<{ firstPlayerId: number }> {
   const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, { data: {} });
   if (res.status() !== 200) {
     throw new Error(`seed_test_galaxy failed: ${await res.text()}`);
@@ -53,30 +55,52 @@ export async function seedTestGalaxy(request: APIRequestContext): Promise<{ firs
   return res.json();
 }
 
-export async function seedFastTestGalaxy(request: APIRequestContext): Promise<{ firstPlayerId: number }> {
+export async function seedFastTestGalaxy(
+  request: APIRequestContext
+): Promise<{ firstPlayerId: number }> {
   const res = await request.post(`${apiBaseUrl()}/api/seed_fast_test_galaxy`, { data: {} });
   if (res.status() !== 200) {
     throw new Error(`seed_fast_test_galaxy failed: ${await res.text()}`);
   }
+  return { firstPlayerId: 1 };
+}
+
+export async function seedWarTestGalaxy(
+  request: APIRequestContext
+): Promise<{ firstPlayerId: number }> {
+  const res = await request.post(`${apiBaseUrl()}/api/seed_war_test_galaxy`, { data: {} });
+  if (res.status() !== 200) {
+    throw new Error(`seed_war_test_galaxy failed: ${await res.text()}`);
+  }
   return res.json();
 }
 
-export async function seedCombatTestGalaxy(request: APIRequestContext): Promise<{ firstPlayerId: number }> {
-  const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, { data: { scenario: 'combat_test' } });
+export async function seedCombatTestGalaxy(
+  request: APIRequestContext
+): Promise<{ firstPlayerId: number }> {
+  const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
+    data: { scenario: 'combat_test' },
+  });
   if (res.status() !== 200) {
     throw new Error(`seed_test_galaxy (combat_test) failed: ${await res.text()}`);
   }
   return res.json();
 }
 
-export async function nextTurn(request: APIRequestContext, currentPlayer: number): Promise<unknown> {
+export async function nextTurn(
+  request: APIRequestContext,
+  currentPlayer: number
+): Promise<unknown> {
   const res = await request.post(`${apiBaseUrl()}/api/next_turn`, {
     data: { currentPlayer },
   });
   return res.json();
 }
 
-export async function getGameState(request: APIRequestContext, currentPlayer: number): Promise<unknown> {
+export async function getGameState(
+  request: APIRequestContext,
+  currentPlayer: number
+): Promise<unknown> {
   const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
     data: { currentPlayer },
   });
@@ -85,7 +109,12 @@ export async function getGameState(request: APIRequestContext, currentPlayer: nu
 
 export async function seedWithOpts(
   request: APIRequestContext,
-  opts: { grant_techs?: Record<string, string[]>, terraform_planet_id?: number, eliminate_players?: number[], scenario?: string },
+  opts: {
+    grant_techs?: Record<string, string[]>;
+    terraform_planet_id?: number;
+    eliminate_players?: number[];
+    scenario?: string;
+  }
 ): Promise<unknown> {
   const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
     data: opts,
@@ -99,7 +128,7 @@ export async function seedWithOpts(
 export async function seedWithTechs(
   request: APIRequestContext,
   techNames: string[],
-  seedOpts?: { terraform_planet_id?: number },
+  seedOpts?: { terraform_planet_id?: number }
 ): Promise<unknown> {
   return seedWithOpts(request, {
     grant_techs: { '1': techNames },

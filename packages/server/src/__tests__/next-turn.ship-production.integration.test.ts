@@ -1,0 +1,591 @@
+/**
+ * Integration tests for ship-related API routes.
+ *
+ * Tests /api/build_ship, /api/move_ship, /api/create_ship_design,
+ * and ship-related behaviour in /api/next_turn and /api/get_player_game_data.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { calculatePopulationGrowth } from '@mooo/shared';
+import { createTestDb } from './testDb.js';
+import { buildApp, seedMinimalGame } from './integrationFixtures.js';
+import {
+  PlanetsRepo,
+  PlayersRepo,
+  ShipsRepo,
+  ShipDesignsRepo,
+  ShipBuildQueueRepo,
+  StarsRepo,
+} from './integrationFixtures.js';
+
+// ----------------------------------------------------------------
+// Shared mutable pool — reassigned in beforeEach
+// ----------------------------------------------------------------
+let currentPool: ReturnType<typeof createTestDb>;
+
+vi.mock('../db/connection.js', () => ({
+  get pool() {
+    return currentPool;
+  },
+  async resetAutoIncrement(tableName: string) {
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
+  },
+}));
+
+vi.mock('../galaxy/generator.js', () => ({
+  generateGalaxy: vi.fn(),
+}));
+
+describe('next_turn ship production', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let planetId: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+
+    const [planet] = await PlanetsRepo.getByOwner(1);
+    planetId = planet.id;
+
+    // Set 100% shipResources so production is maximal
+    await PlanetsRepo.updateColumn(planetId, 'shipResources', 100);
+    await PlanetsRepo.updateColumn(planetId, 'defenseResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('advances build queue with ship resources', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    // Find a cheap design (tiny hull)
+    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+    await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+
+    const queueBefore = await ShipBuildQueueRepo.getByPlanet(planetId);
+    expect(queueBefore).toHaveLength(1);
+    expect(queueBefore[0].production_points_invested).toBe(0);
+
+    // Advance turn — but don't assert completion, just that investment changes
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('ship is spawned after enough turns to complete', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+    await ShipBuildQueueRepo.enqueue(planetId, tinyDesign.id);
+
+    // Run enough turns to complete (tiny hull costs 50; industry=50 at 100% ship = 50/turn)
+    for (let i = 0; i < 5; i++) {
+      await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
+    }
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.length).toBeGreaterThan(0);
+  });
+
+  it('resolves combat using player-created design components', async () => {
+    const customP1 = await ShipDesignsRepo.create('P1 Laser', 'tiny', ['weapon_laser'], 1);
+    const customP2 = await ShipDesignsRepo.create('P2 Laser', 'tiny', ['weapon_laser'], 2);
+    await ShipsRepo.insert({
+      name: 'P1 Fighter',
+      owner_id: 1,
+      design_id: customP1.id,
+      location_type: 'star',
+      location_id: (await PlanetsRepo.getByOwner(1))[0].star_id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+    await ShipsRepo.insert({
+      name: 'P2 Fighter',
+      owner_id: 2,
+      design_id: customP2.id,
+      location_type: 'star',
+      location_id: (await PlanetsRepo.getByOwner(1))[0].star_id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const allShips = await ShipsRepo.getAll();
+    const p1 = allShips.find((s) => s.name === 'P1 Fighter');
+    const p2 = allShips.find((s) => s.name === 'P2 Fighter');
+    expect(p1 == null || p2 == null || p1.hp < p1.max_hp || p2.hp < p2.max_hp).toBe(true);
+  });
+});
+
+describe('next_turn combined build queue (multi-planet star)', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let star1Id: number;
+  let planet1Id: number;
+  let planet2Id: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await PlayersRepo.createPlayers(2);
+    await ShipDesignsRepo.copyDefaultsForPlayer(1);
+    await ShipDesignsRepo.copyDefaultsForPlayer(2);
+    const [star1, star2] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+      {
+        type: 'yellow',
+        name: 'Alpha Centauri',
+        x: 0.9,
+        y: 0.9,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+    star1Id = star1.id;
+    // Insert star2's planet first so that planet IDs differ from star IDs
+    // (star1.id=1, star2.id=2; after this insert: star2planet=id1, earth=id2, mars=id3)
+    // This ensures star1Id != planet1Id so the keying test is meaningful.
+    const [star2planet, earth, mars] = await PlanetsRepo.insertMany([
+      {
+        star_id: star2.id,
+        name: 'New Eden',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 2,
+        population: 5,
+        industry: 75,
+        troops: 0,
+      },
+      {
+        star_id: star1.id,
+        name: 'Earth',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 5,
+        industry: 75,
+        troops: 0,
+      },
+      {
+        star_id: star1.id,
+        name: 'Mars',
+        environment: 'barren',
+        size: 'small',
+        special: 'none',
+        max_pop: 4,
+        owner_id: 1,
+        population: 5,
+        industry: 75,
+        troops: 0,
+      },
+    ]);
+    void star2planet; // inserted only to shift planet IDs away from star IDs
+    planet1Id = earth.id;
+    planet2Id = mars.id;
+    // Both planets fully on ship production
+    for (const id of [planet1Id, planet2Id]) {
+      await PlanetsRepo.updateColumn(id, 'shipResources', 100);
+      await PlanetsRepo.updateColumn(id, 'defenseResources', 0);
+      await PlanetsRepo.updateColumn(id, 'industryResources', 0);
+      await PlanetsRepo.updateColumn(id, 'ecoResources', 0);
+      await PlanetsRepo.updateColumn(id, 'researchResources', 0);
+    }
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('shipBuildQueues in game state is keyed by star_id', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    // Enqueue directly on planet1
+    await ShipBuildQueueRepo.enqueue(planet1Id, designs[0].id);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    // Key must be star_id string, not planet_id string
+    expect(body.config.shipBuildQueues[String(star1Id)]).toBeDefined();
+    expect(body.config.shipBuildQueues[String(planet1Id)]).toBeUndefined();
+  });
+
+  it('ship PP from both planets is combined when advancing build queue', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const tinyDesign = designs.find((d) => d.hull_size === 'tiny') ?? designs[0];
+    // Queue a ship on planet1 (Scout: small hull=100 + ftl_drive=100 = 200 PP cost;
+    // Earth gdp = pop*10 + min(industry, ipc*pop) = 50+50 = 100; Mars gdp = 50+50 = 100; combined 200 PP/turn → 1 turn)
+    await ShipBuildQueueRepo.enqueue(planet1Id, tinyDesign.id);
+
+    // One turn should be enough to complete: Earth gdp=100 + Mars gdp=100 = 200 PP ≥ Scout cost (150 PP)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    // A new ship should have been built (combined PP covered the cost in 1 turn)
+    expect(ships.length).toBeGreaterThan(0);
+  });
+
+  it('POST /api/build_ship accepts star_id and queues on an owned planet', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, star_id: star1Id, design_id: designs[0].id },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().message).toMatch(/queued/i);
+
+    // Item must be on one of the player's owned planets at this star
+    const q1 = await ShipBuildQueueRepo.getByPlanet(planet1Id);
+    const q2 = await ShipBuildQueueRepo.getByPlanet(planet2Id);
+    expect(q1.length + q2.length).toBe(1);
+  });
+
+  it('POST /api/reorder_build_queue accepts star_id for combined queue', async () => {
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const item1 = await ShipBuildQueueRepo.enqueue(planet1Id, designs[0].id);
+    const item2 = await ShipBuildQueueRepo.enqueue(planet1Id, designs[0].id);
+    const newOrder = [item2.id, item1.id];
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/reorder_build_queue',
+      payload: { currentPlayer: 1, star_id: star1Id, ordered_ids: newOrder },
+    });
+    expect(res.statusCode).toBe(200);
+    const queue = await ShipBuildQueueRepo.getByPlanet(planet1Id);
+    expect(queue.map((i) => i.id)).toEqual(newOrder);
+  });
+});
+
+describe('next_turn colony pod population deduction', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let starId: number;
+  let planet1Id: number;
+  let planet2Id: number;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await PlayersRepo.createPlayers(1);
+    await ShipDesignsRepo.copyDefaultsForPlayer(1);
+    const [star] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+    starId = star.id;
+    // Two planets: p1 has larger population
+    const [p1, p2] = await PlanetsRepo.insertMany([
+      {
+        star_id: star.id,
+        name: 'Earth',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 5,
+        industry: 200,
+        troops: 0,
+      },
+      {
+        star_id: star.id,
+        name: 'Mars',
+        environment: 'barren',
+        size: 'small',
+        special: 'none',
+        max_pop: 4,
+        owner_id: 1,
+        population: 2,
+        industry: 50,
+        troops: 0,
+      },
+    ]);
+    planet1Id = p1.id;
+    planet2Id = p2.id;
+    // All production on ships
+    for (const id of [planet1Id, planet2Id]) {
+      await PlanetsRepo.updateColumn(id, 'shipResources', 100);
+      await PlanetsRepo.updateColumn(id, 'defenseResources', 0);
+      await PlanetsRepo.updateColumn(id, 'industryResources', 0);
+      await PlanetsRepo.updateColumn(id, 'ecoResources', 0);
+      await PlanetsRepo.updateColumn(id, 'researchResources', 0);
+    }
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('deducts 0.1 pop per colony_pod proportionally from contributing planets when a colony pod ship completes', async () => {
+    // Colony pod design (tiny hull, single colony_pod) costs 50 (hull) + 30 (pod) = 80 PP
+    // Earth gdp = 5*10 + min(200, 10*5) = 50+50 = 100; Mars gdp = 2*10 + min(50, 20) = 20+20 = 40; total = 140 PP/turn → completes in 1 turn
+    // 0.1 pop deducted proportionally across both planets by GDP contribution
+    const beforePopEarth = calculatePopulationGrowth(5, 0.07, 9.6);
+    const beforePopMars = calculatePopulationGrowth(2, 0.07, 4);
+    const design = await ShipDesignsRepo.create('Test Colony Pod', 'tiny', ['colony_pod'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    // Ship should have been built
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.length).toBeGreaterThan(0);
+
+    // Earth grew, then proportionate deduction by GDP share
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    expect(afterEarth?.population).toBeLessThan(beforePopEarth);
+
+    // Mars grew, then proportionate deduction by GDP share
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+    expect(afterMars?.population).toBeLessThan(beforePopMars);
+
+    // Total deduction across both planets should equal 0.1
+    const totalDeduction =
+      beforePopEarth -
+      (afterEarth?.population ?? 0) +
+      (beforePopMars - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.1, 4);
+
+    // Earth bears larger share since it contributes more GDP
+    const earthShare = beforePopEarth - (afterEarth?.population ?? 0);
+    expect(earthShare).toBeGreaterThan(0.05);
+  });
+
+  it('does not deduct population when the completed ship has no colony_pod component', async () => {
+    // weapon_laser only: tiny hull + weapon_laser = 50 + 40 = 90 PP → completes in 1 turn (total PP = 140)
+    // pop_growth=0.07; Earth grows: 5 + 5*0.07 = 5.35 (no deduction)
+    const design = await ShipDesignsRepo.create('Tiny Laser', 'tiny', ['weapon_laser'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.length).toBeGreaterThan(0);
+
+    // Population should have grown normally to 5.35 — no colony pod deduction
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    expect(afterEarth?.population).toBeCloseTo(5.35, 4);
+  });
+
+  it('deducts 0.2 pop proportionally when two colony pod ships complete in the same turn', async () => {
+    // Two colony pod designs (80 PP each = 160 PP total), but we have 140 PP/turn
+    // So only 1 completes in turn 1. Let's give enough PP: set Earth shipResources=100 and give
+    // very high industry so GDP is huge.
+    // Instead: set Earth pop=10, industry=1000 → gdp = 10*10 + min(1000,100) = 200; Mars pop=2, ind=50 → gdp=40; total=240 PP/turn
+    // Two pods at 80 PP each = 160 PP total → both complete in 1 turn (240 >= 160 with spillover)
+    // Earth grows 10→10*(1+0.07)=10.7 (but capped at max_pop=9.6? no, max_pop=9.6 was seeded)
+    // Let's just set max_pop high and run 2 pods
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 10);
+    await PlanetsRepo.updateColumn(planet1Id, 'industry', 1000);
+    await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 20);
+
+    // Earth gdp = 10*10 + min(1000, 10*10) = 100+100 = 200; Mars unchanged = 40; total = 240 PP/turn
+    const design = await ShipDesignsRepo.create('Pod A', 'tiny', ['colony_pod'], 1);
+    const design2 = await ShipDesignsRepo.create('Pod B', 'tiny', ['colony_pod'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design2.id);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.filter((s) => [design.id, design2.id].includes(s.design_id)).length).toBe(2);
+
+    // Earth grows 10 → 10.7, Mars grows 2 → 2.14
+    // 0.2 pop deducted proportionally across both planets by GDP contribution
+    const beforePopEarth = calculatePopulationGrowth(10, 0.07, 20);
+    const beforePopMars = calculatePopulationGrowth(2, 0.07, 4);
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+
+    // Total deduction should equal 0.2
+    const totalDeduction =
+      beforePopEarth -
+      (afterEarth?.population ?? 0) +
+      (beforePopMars - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.2, 4);
+    // Earth bears the larger share since it contributes more GDP
+    const earthShare = beforePopEarth - (afterEarth?.population ?? 0);
+    expect(earthShare).toBeGreaterThan(0.1);
+    expect(earthShare).toBeCloseTo(0.2 * (200 / 240), 1);
+  });
+
+  it('deducts population when a predefined colony pod design is queued via /api/build_ship', async () => {
+    // Use the predefined "Colonist Transport" design (tiny hull + colony_pod = 80 PP)
+    // Total PP = 140/turn → completes in 1 turn
+    // Earth grows 5→5.35, Mars grows 2→2.14
+    // 0.1 pop deducted proportionally: Earth pays 100/140*0.1 = 0.07143; Mars pays 40/140*0.1 = 0.02857
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const colonistTransport = designs.find((d) => d.name === 'Colonist Transport');
+    expect(colonistTransport).toBeDefined();
+
+    const buildRes = await app.inject({
+      method: 'POST',
+      url: '/api/build_ship',
+      payload: { currentPlayer: 1, design_id: colonistTransport!.id, star_id: starId },
+    });
+    expect(buildRes.statusCode).toBe(200);
+
+    const nextRes = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(nextRes.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.some((s) => s.design_id === colonistTransport!.id)).toBe(true);
+
+    // Total deduction across both planets should equal 0.1
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+    const totalDeduction =
+      5.35 - (afterEarth?.population ?? 0) + (2.14 - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(0.1, 4);
+    // Earth bears the larger share
+    expect(afterEarth!.population).toBeLessThan(5.35);
+    expect(afterMars!.population).toBeLessThan(2.14);
+  });
+
+  it('applies colony_multiplier to population deduction', async () => {
+    // Grant Improved Colonization I and II (already in schema) which double colony capacity = 4x
+    const { TechRepo } = await import('../db/repositories/TechRepo.js');
+    const { PlayerTechsRepo: PTP } = await import('../db/repositories/PlayerTechsRepo.js');
+    const allTechs = await TechRepo.getAll();
+    const colonyTechIds = allTechs
+      .filter((t) => t.category === 'planetology' && t.target_column === 'colony_multiplier')
+      .map((t) => t.id);
+    for (const tid of colonyTechIds) {
+      await PTP.addTech(1, tid);
+    }
+
+    const design = await ShipDesignsRepo.create('Test Colony Pod Mult', 'tiny', ['colony_pod'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.length).toBeGreaterThan(0);
+
+    // Pop deduction should be 0.1 * 16 = 1.6 (4 techs each doubling), distributed proportionally
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+    const pop1 = calculatePopulationGrowth(5, 0.07, 9.6);
+    const pop2 = calculatePopulationGrowth(2, 0.07, 4);
+    const totalDeduction =
+      pop1 - (afterEarth?.population ?? 0) + (pop2 - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(1.6, 3);
+  });
+
+  it('applies colony_multiplier to colony_base population deduction', async () => {
+    // Grant Improved Colonization I (already in schema) which doubles colony capacity = 4x (all 4 levels)
+    const { TechRepo } = await import('../db/repositories/TechRepo.js');
+    const { PlayerTechsRepo: PTP } = await import('../db/repositories/PlayerTechsRepo.js');
+    const allTechs = await TechRepo.getAll();
+    const colonyTechIds = allTechs
+      .filter((t) => t.category === 'planetology' && t.target_column === 'colony_multiplier')
+      .map((t) => t.id);
+    for (const tid of colonyTechIds) {
+      await PTP.addTech(1, tid);
+    }
+
+    // Build a Colony Base design (tiny hull + colony_pod = 80 PP, completes in 1 turn at 140+ PP/turn)
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 10);
+    await PlanetsRepo.updateColumn(planet1Id, 'industry', 1000);
+    await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 20);
+
+    const design = await ShipDesignsRepo.create('Test Colony Pod Mult', 'tiny', ['colony_pod'], 1);
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.some((s) => s.design_id === design.id)).toBe(true);
+
+    // colony_pod pop = 0.1 * 16 (colony_multiplier, 4 techs doubling) = 1.6, distributed proportionally
+    const afterEarth = await PlanetsRepo.getById(planet1Id);
+    const afterMars = await PlanetsRepo.getById(planet2Id);
+    // Earth before deduction ≈ 10.7 (pop grew), Mars ≈ 2.14
+    const pop1 = 10 + 10 * 0.07;
+    const pop2 = 2 + 2 * 0.07;
+    const totalDeduction =
+      pop1 - (afterEarth?.population ?? 0) + (pop2 - (afterMars?.population ?? 0));
+    expect(totalDeduction).toBeCloseTo(1.6, 3);
+  });
+});

@@ -4,21 +4,17 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestDb } from '../../__tests__/testDb.js';
-import {
-  PlanetsRepo,
-  StarsRepo,
-  PlayersRepo,
-} from '../../__tests__/integrationFixtures.js';
+import { PlanetsRepo, StarsRepo, PlayersRepo } from '../../__tests__/integrationFixtures.js';
 import { generateCombatArena } from '../combatArena.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 

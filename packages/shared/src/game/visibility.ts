@@ -41,7 +41,7 @@ export function computeVisibleShips(
   allPlanets: Planet[],
   stars: Star[],
   detectionRange: number,
-  shipDetectionRange: number,
+  shipDetectionRange: number
 ): VisibilityResult {
   const starsById = new Map(stars.map((s) => [s.id, s]));
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -144,7 +144,7 @@ export function canDetectStar(
   allStars: Star[],
   allPlanets: Planet[],
   detectionRange: number,
-  shipDetectionRange: number,
+  shipDetectionRange: number
 ): 'detected' | 'spotted' | 'none' {
   const starsById = new Map(allStars.map((s) => [s.id, s]));
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));

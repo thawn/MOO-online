@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePlanetStats, calculateResearchOutput, computeMinEcoPct, effectiveMaxPop } from '../planetStats.js';
+import {
+  calculatePlanetStats,
+  calculateResearchOutput,
+  computeMinEcoPct,
+  effectiveMaxPop,
+} from '../planetStats.js';
 import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet, player } from './fixtures.js';
 
 describe('calculatePlanetStats', () => {
@@ -115,8 +120,8 @@ describe('calculatePlanetStats', () => {
       expect(stats.bonus.gdp).toBeCloseTo(0.33);
     });
 
-    it('artifacts doubles research bonus', () => {
-      const p = planet({ special: 'artifacts' });
+    it('inspiring doubles research bonus', () => {
+      const p = planet({ special: 'inspiring' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.bonus.research).toBeCloseTo(2);
       expect(stats.bonus.gdp).toBe(1);
@@ -136,8 +141,8 @@ describe('calculatePlanetStats', () => {
   });
 
   describe('bonus — multiple specials', () => {
-    it('stacks rich and artifacts independently on different attributes', () => {
-      const p = planet({ special: 'rich,artifacts' });
+    it('stacks rich and inspiring independently on different attributes', () => {
+      const p = planet({ special: 'rich,inspiring' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.bonus.gdp).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
@@ -161,7 +166,7 @@ describe('calculatePlanetStats', () => {
     });
 
     it('trims whitespace from comma-separated specials', () => {
-      const p = planet({ special: 'rich, artifacts' });
+      const p = planet({ special: 'rich, inspiring' });
       const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(stats.bonus.gdp).toBeCloseTo(2);
       expect(stats.bonus.research).toBeCloseTo(2);
@@ -231,20 +236,29 @@ describe('calculateResearchOutput', () => {
     expect(rLow).toBeCloseTo(rHIGH);
   });
 
-  it('applies planet special research bonus (artifacts)', () => {
-    const p = planet({ special: 'artifacts', researchResources: 100, industryResources: 0 });
+  it('applies planet special research bonus (inspiring)', () => {
+    const p = planet({ special: 'inspiring', researchResources: 100, industryResources: 0 });
     const r = calculateResearchOutput(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const rBase = calculateResearchOutput(planet({ researchResources: 100, industryResources: 0 }), BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const rBase = calculateResearchOutput(
+      planet({ researchResources: 100, industryResources: 0 }),
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS
+    );
     expect(r).toBeCloseTo(rBase * 2);
   });
 
   it('applies combined bonus: research_per_capita * research * special', () => {
-    const p = planet({ special: 'artifacts', researchResources: 100, population: 5, industryResources: 0 });
+    const p = planet({
+      special: 'inspiring',
+      researchResources: 100,
+      population: 5,
+      industryResources: 0,
+    });
     const pl = player({ research_per_capita: 2, research: 1.5 });
     const techBonuses = { research: 1.25 };
     const r = calculateResearchOutput(p, pl, DEFAULT_PLANET_SPECIALS, techBonuses);
     // research_resources(1.0) * pop(5) * research_per_capita(2) * tech_research_per_capita(1)
-    // * player.research(1.5) * tech_research(1.25) * artifacts(2) = 1 * 5 * 2 * 1 * 1.5 * 1.25 * 2 = 37.5
+    // * player.research(1.5) * tech_research(1.25) * inspiring(2) = 1 * 5 * 2 * 1 * 1.5 * 1.25 * 2 = 37.5
     expect(r).toBeCloseTo(37.5);
   });
 });
@@ -263,7 +277,7 @@ describe('computeMinEcoPct', () => {
   it('warning is shown when ecoResources < minEcoPct', () => {
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     const minEcoPct = computeMinEcoPct(stats);
-    expect(24).toBeLessThan(minEcoPct);  // 24% → warning shown
+    expect(24).toBeLessThan(minEcoPct); // 24% → warning shown
     expect(25).not.toBeLessThan(minEcoPct); // 25% → no warning (exactly at threshold)
     expect(26).not.toBeLessThan(minEcoPct); // 26% → no warning
   });
@@ -272,7 +286,7 @@ describe('computeMinEcoPct', () => {
     const stats = calculatePlanetStats(
       planet({ population: 0, industry: 0 }),
       BASE_PLAYER,
-      DEFAULT_PLANET_SPECIALS,
+      DEFAULT_PLANET_SPECIALS
     );
     expect(computeMinEcoPct(stats)).toBe(0);
   });
@@ -294,7 +308,11 @@ describe('computeMinEcoPct', () => {
 
   it('returns 0 when there is no useable industry (clean planet)', () => {
     // industry=0 → clean_eco_cost=0 → minEcoPct=0
-    const stats = calculatePlanetStats(planet({ industry: 0 }), BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const stats = calculatePlanetStats(
+      planet({ industry: 0 }),
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS
+    );
     expect(computeMinEcoPct(stats)).toBe(0);
   });
 });

@@ -16,7 +16,7 @@ function makeShip(
   starId: number,
   components: string[],
   isBlockading = false,
-  locationType: 'star' | 'transit' | 'planet' = 'star',
+  locationType: 'star' | 'transit' | 'planet' = 'star'
 ): Ship {
   return {
     id,
@@ -33,6 +33,7 @@ function makeShip(
     hp: 20,
     max_hp: 20,
     is_retreating: false,
+    is_stand_down: false,
     is_blockading: isBlockading,
     dispatched_this_turn: 0,
     fleet_id: null,
@@ -41,9 +42,33 @@ function makeShip(
 }
 
 const COMPONENT_CONFIGS: ShipComponent[] = [
-  { id: 1, name: 'weapon_laser', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 2 }, tech_id: null },
-  { id: 2, name: 'ftl_drive',    slot_cost: 2, production_cost: 100, min_hull_size: 'small', effects: { ftl: true }, tech_id: null },
-  { id: 3, name: 'colony_base',  slot_cost: 8, production_cost: 500, min_hull_size: 'medium', effects: { colonize: true, pop: 0.1, factories: 2 }, tech_id: null },
+  {
+    id: 1,
+    name: 'weapon_laser',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { attack: 2 },
+    tech_name: null,
+  },
+  {
+    id: 2,
+    name: 'ftl_drive',
+    slot_cost: 2,
+    production_cost: 100,
+    min_hull_size: 'small',
+    effects: { ftl: true },
+    tech_name: null,
+  },
+  {
+    id: 3,
+    name: 'colony_base',
+    slot_cost: 8,
+    production_cost: 500,
+    min_hull_size: 'medium',
+    effects: { colonize: true, pop: 0.1, factories: 2 },
+    tech_name: null,
+  },
 ];
 
 describe('isStarBlockadedBy', () => {
@@ -91,9 +116,9 @@ describe('isStarBlockadedBy', () => {
 
   it('returns true if at least one of multiple ships is armed and blockading', () => {
     const ships = [
-      makeShip(1, 1, 1, ['ftl_drive'], false),        // unarmed, not blockading
-      makeShip(2, 1, 1, ['weapon_laser'], true),       // armed, blockading
-      makeShip(3, 1, 1, ['weapon_laser'], false),      // armed, not blockading
+      makeShip(1, 1, 1, ['ftl_drive'], false), // unarmed, not blockading
+      makeShip(2, 1, 1, ['weapon_laser'], true), // armed, blockading
+      makeShip(3, 1, 1, ['weapon_laser'], false), // armed, not blockading
     ];
     expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(true);
   });

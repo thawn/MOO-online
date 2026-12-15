@@ -89,7 +89,7 @@ Playwright, 4 parallel workers, each with isolated server+DB. Tests in `packages
 - By name grep: `npm run e2e -- -g "pattern"`
 - HTML report: `npm run test:report -w packages/e2e`
 - **Handling large output:** Redirect to avoid token overflow:
-  
+
   ```bash
   npm run e2e > .opencode/e2e.log 2>&1; echo "exit code: $?"
   ```

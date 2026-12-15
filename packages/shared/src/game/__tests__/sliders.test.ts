@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { ensureSliderSum, applySliderChange, parseLockedSliders, serializeLockedSliders, transferFocus, SLIDER_KEYS } from '../sliders.js';
+import {
+  ensureSliderSum,
+  applySliderChange,
+  parseLockedSliders,
+  serializeLockedSliders,
+  transferFocus,
+  SLIDER_KEYS,
+} from '../sliders.js';
 import type { SliderKey } from '../sliders.js';
 
 // ---- helpers ----
 
-function sliders(
-  industry = 100,
-  eco = 0,
-  defense = 0,
-  ship = 0,
-  research = 0,
-) {
+function sliders(industry = 100, eco = 0, defense = 0, ship = 0, research = 0) {
   return {
     industryResources: industry,
     ecoResources: eco,
@@ -43,7 +44,13 @@ describe('ensureSliderSum', () => {
   it('does not throw for floating-point sums within tolerance', () => {
     // 100/3 * 3 may not be exactly 100 in floating point
     const third = 100 / 3;
-    const s = { industryResources: third, ecoResources: third, defenseResources: third, shipResources: 0, researchResources: 0 };
+    const s = {
+      industryResources: third,
+      ecoResources: third,
+      defenseResources: third,
+      shipResources: 0,
+      researchResources: 0,
+    };
     expect(() => ensureSliderSum(s)).not.toThrow();
   });
 
@@ -89,7 +96,13 @@ describe('applySliderChange — non-focus slider moved', () => {
   });
 
   it('clamps newValue so focus does not go below 0', () => {
-    const s = { industryResources: 10, ecoResources: 80, defenseResources: 10, shipResources: 0, researchResources: 0 };
+    const s = {
+      industryResources: 10,
+      ecoResources: 80,
+      defenseResources: 10,
+      shipResources: 0,
+      researchResources: 0,
+    };
     const result = applySliderChange(s, 'defenseResources', 50, 'industryResources');
     expect(result.defenseResources).toBe(20);
     expect(result.industryResources).toBe(0);
@@ -104,7 +117,12 @@ describe('applySliderChange — non-focus slider moved', () => {
   });
 
   it('sum is 100 across all non-focus × value combinations', () => {
-    const keys = ['shipResources', 'defenseResources', 'ecoResources', 'researchResources'] as const;
+    const keys = [
+      'shipResources',
+      'defenseResources',
+      'ecoResources',
+      'researchResources',
+    ] as const;
     const values = [0, 10, 25, 50, 75, 100];
     const initial = sliders(20, 20, 20, 20, 20);
     for (const key of keys) {
@@ -129,7 +147,13 @@ describe('applySliderChange — focus slider moved', () => {
   it('raises focus, applies equal delta to others', () => {
     // industry=0 (focus), eco=20, ship=30, defense=30, research=20. Move industry to 40.
     // diff=-40, delta=-10 each.
-    const s = { industryResources: 0, ecoResources: 20, shipResources: 30, defenseResources: 30, researchResources: 20 };
+    const s = {
+      industryResources: 0,
+      ecoResources: 20,
+      shipResources: 30,
+      defenseResources: 30,
+      researchResources: 20,
+    };
     const result = applySliderChange(s, 'industryResources', 40, 'industryResources');
     expect(result.industryResources).toBe(40);
     expect(result.ecoResources).toBeCloseTo(10, CLOSE.precision);
@@ -142,7 +166,13 @@ describe('applySliderChange — focus slider moved', () => {
   it('lowers focus, applies equal delta to others', () => {
     // industry=60 (focus), eco=10, ship=10, defense=10, research=10. Move industry to 20.
     // diff=+40, delta=+10 each.
-    const s = { industryResources: 60, ecoResources: 10, shipResources: 10, defenseResources: 10, researchResources: 10 };
+    const s = {
+      industryResources: 60,
+      ecoResources: 10,
+      shipResources: 10,
+      defenseResources: 10,
+      researchResources: 10,
+    };
     const result = applySliderChange(s, 'industryResources', 20, 'industryResources');
     expect(result.industryResources).toBe(20);
     expect(result.ecoResources).toBeCloseTo(20, CLOSE.precision);
@@ -165,7 +195,13 @@ describe('applySliderChange — focus slider moved', () => {
     // industry=0 (focus), eco=5, ship=5, defense=0, research=0. Move industry to 96.
     // diff=-6, delta=-1.5 each. ship:5-1.5=3.5, defense:0-1.5→0 deficit=1.5,
     // eco:5-1.5=3.5, research:0-1.5→0 deficit=3. focus=96-3=93.
-    const s = { industryResources: 0, ecoResources: 5, shipResources: 5, defenseResources: 0, researchResources: 0 };
+    const s = {
+      industryResources: 0,
+      ecoResources: 5,
+      shipResources: 5,
+      defenseResources: 0,
+      researchResources: 0,
+    };
     const result = applySliderChange(s, 'industryResources', 96, 'industryResources');
     expect(result.industryResources).toBeCloseTo(93, CLOSE.precision);
     expect(result.shipResources).toBeCloseTo(3.5, CLOSE.precision);
@@ -185,7 +221,13 @@ describe('applySliderChange — focus slider moved', () => {
     // industry=0 (focus), eco=40, ship=0, defense=0, research=60. Move industry to 40.
     // diff=-40, delta=-10. ship:0-10→0 deficit=10, defense:0-10→0 deficit=20, eco:40-10=30, research:60-10=50.
     // focus=40-20=20.
-    const s = { industryResources: 0, ecoResources: 40, shipResources: 0, defenseResources: 0, researchResources: 60 };
+    const s = {
+      industryResources: 0,
+      ecoResources: 40,
+      shipResources: 0,
+      defenseResources: 0,
+      researchResources: 60,
+    };
     const result = applySliderChange(s, 'industryResources', 40, 'industryResources');
     expect(result.industryResources).toBeCloseTo(20, CLOSE.precision);
     expect(result.ecoResources).toBeCloseTo(30, CLOSE.precision);
@@ -196,7 +238,13 @@ describe('applySliderChange — focus slider moved', () => {
   });
 
   it('sum is 100 across all focus × value combinations', () => {
-    const keys = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'] as const;
+    const keys = [
+      'shipResources',
+      'defenseResources',
+      'industryResources',
+      'ecoResources',
+      'researchResources',
+    ] as const;
     const values = [0, 10, 25, 50, 75, 100];
     const initial = sliders(20, 20, 20, 20, 20);
     for (const focus of keys) {
@@ -277,7 +325,7 @@ describe('applySliderChange — locked sliders', () => {
     const locked = new Set<SliderKey>(['shipResources']);
     const result = applySliderChange(s, 'shipResources', 30, 'industryResources', locked);
     expect(result.shipResources).toBe(30);
-    expect(result.ecoResources).toBe(20);   // untouched
+    expect(result.ecoResources).toBe(20); // untouched
     expect(result.defenseResources).toBe(10); // untouched
     expect(result.researchResources).toBe(0); // untouched
     expect(result.industryResources).toBe(40); // absorbed delta
@@ -288,7 +336,13 @@ describe('applySliderChange — locked sliders', () => {
     // industry=50(focus), eco=20, ship=10(locked), defense=10, research=10
     // raise industry to 70: delta=-20 split over eco,defense,research (not ship)
     // each gets -20/3 ≈ -6.667 → eco≈13.333, defense≈3.333, research≈3.333
-    const s = { industryResources: 50, ecoResources: 20, shipResources: 10, defenseResources: 10, researchResources: 10 };
+    const s = {
+      industryResources: 50,
+      ecoResources: 20,
+      shipResources: 10,
+      defenseResources: 10,
+      researchResources: 10,
+    };
     const locked = new Set<SliderKey>(['shipResources']);
     const result = applySliderChange(s, 'industryResources', 70, 'industryResources', locked);
     expect(result.industryResources).toBe(70);
@@ -302,13 +356,19 @@ describe('applySliderChange — locked sliders', () => {
   it('moving focus with multiple locked sliders distributes delta only among unlocked others', () => {
     // industry=20(focus), eco=20, ship=30(locked), defense=20(locked), research=10
     // lower industry to 10: remainder goes up by 10, split between eco and research only
-    const s = { industryResources: 20, ecoResources: 20, shipResources: 30, defenseResources: 20, researchResources: 10 };
+    const s = {
+      industryResources: 20,
+      ecoResources: 20,
+      shipResources: 30,
+      defenseResources: 20,
+      researchResources: 10,
+    };
     const locked = new Set<SliderKey>(['shipResources', 'defenseResources']);
     const result = applySliderChange(s, 'industryResources', 10, 'industryResources', locked);
     expect(result.industryResources).toBe(10);
-    expect(result.shipResources).toBe(30);   // frozen
+    expect(result.shipResources).toBe(30); // frozen
     expect(result.defenseResources).toBe(20); // frozen
-    expect(result.ecoResources).toBeCloseTo(25, 10);   // +5
+    expect(result.ecoResources).toBeCloseTo(25, 10); // +5
     expect(result.researchResources).toBeCloseTo(15, 10); // +5
     expect(sum(result)).toBeCloseTo(100, 10);
   });
@@ -316,7 +376,12 @@ describe('applySliderChange — locked sliders', () => {
   it('when all non-focus sliders are locked, focus cannot change', () => {
     // All others locked → no unlocked others to absorb delta → deficit = full change → focus stays put
     const s = sliders(60, 10, 10, 10, 10);
-    const locked = new Set<SliderKey>(['ecoResources', 'shipResources', 'defenseResources', 'researchResources']);
+    const locked = new Set<SliderKey>([
+      'ecoResources',
+      'shipResources',
+      'defenseResources',
+      'researchResources',
+    ]);
     const result = applySliderChange(s, 'industryResources', 90, 'industryResources', locked);
     // focus cannot rise because locked sliders can't absorb
     expect(result.industryResources).toBe(60);
@@ -333,7 +398,13 @@ describe('applySliderChange — locked sliders', () => {
     // remainder=0, others=[eco,defense,research], currentOthersSum=10
     // diff=-10, delta=-10/3; eco: 5-10/3≈1.667, defense: 5-10/3≈1.667
     // research: 0-10/3→clamp→0, deficit=10/3; focus=60-10/3≈56.667
-    const s = { industryResources: 50, ecoResources: 5, shipResources: 40, defenseResources: 5, researchResources: 0 };
+    const s = {
+      industryResources: 50,
+      ecoResources: 5,
+      shipResources: 40,
+      defenseResources: 5,
+      researchResources: 0,
+    };
     const locked = new Set<SliderKey>(['shipResources']);
     const result = applySliderChange(s, 'industryResources', 90, 'industryResources', locked);
     expect(result.shipResources).toBe(40); // frozen
@@ -356,7 +427,13 @@ describe('applySliderChange — locked sliders', () => {
     for (const lockList of lockCombinations) {
       const locked = new Set<SliderKey>(lockList);
       for (const value of values) {
-        const result = applySliderChange(initial, 'industryResources', value, 'industryResources', locked);
+        const result = applySliderChange(
+          initial,
+          'industryResources',
+          value,
+          'industryResources',
+          locked
+        );
         expect(sum(result), `locked=${lockList} value=${value}`).toBeCloseTo(100, 10);
       }
     }
@@ -424,7 +501,13 @@ describe('transferFocus', () => {
   });
 
   it('transfers across all slider pairs', () => {
-    const keys: SliderKey[] = ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'];
+    const keys: SliderKey[] = [
+      'shipResources',
+      'defenseResources',
+      'industryResources',
+      'ecoResources',
+      'researchResources',
+    ];
     for (const oldK of keys) {
       for (const newK of keys) {
         if (oldK === newK) continue;

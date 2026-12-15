@@ -180,10 +180,17 @@ describe('applyZoom', () => {
 
   it('keeps the cursor point fixed in SVG space', () => {
     // Cursor is at SVG (300, 300), zoom in by factor 0.5
-    const cursorSvgX = 300, cursorSvgY = 300;
+    const cursorSvgX = 300,
+      cursorSvgY = 300;
     const s = applyZoom(state(0, 0, MAX_VW), 0.5, cursorSvgX, cursorSvgY, SQUARE.w, SQUARE.h);
     // After zoom, cursor pixel position should map back to same SVG coords
-    const pt = pixelToSvg(s, (cursorSvgX / MAX_VW) * SQUARE.w, (cursorSvgY / MAX_VW) * SQUARE.h, SQUARE.w, SQUARE.h);
+    const pt = pixelToSvg(
+      s,
+      (cursorSvgX / MAX_VW) * SQUARE.w,
+      (cursorSvgY / MAX_VW) * SQUARE.h,
+      SQUARE.w,
+      SQUARE.h
+    );
     expect(pt.x).toBeCloseTo(cursorSvgX, 5);
     expect(pt.y).toBeCloseTo(cursorSvgY, 5);
   });
@@ -242,8 +249,8 @@ describe('computeStarLabelPlacements', () => {
 
   it('chooses different anchors for very close neighboring stars', () => {
     const placements = computeStarLabelPlacements([
-      { id: 1, x: 0.50, y: 0.50, name: 'Alpha' },
-      { id: 2, x: 0.505, y: 0.50, name: 'Beta' },
+      { id: 1, x: 0.5, y: 0.5, name: 'Alpha' },
+      { id: 2, x: 0.505, y: 0.5, name: 'Beta' },
     ]);
     expect(placements[1].textAnchor).not.toBe(placements[2].textAnchor);
   });
@@ -319,37 +326,49 @@ describe('buildPieSegments', () => {
   });
 
   it('returns N segments for N entries', () => {
-    const segs = buildPieSegments([
-      { color: '#ff0000', fraction: 1 / 3 },
-      { color: '#00ff00', fraction: 1 / 3 },
-      { color: '#0000ff', fraction: 1 / 3 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#ff0000', fraction: 1 / 3 },
+        { color: '#00ff00', fraction: 1 / 3 },
+        { color: '#0000ff', fraction: 1 / 3 },
+      ],
+      10
+    );
     expect(segs).toHaveLength(3);
   });
 
   it('each segment has the correct color', () => {
-    const segs = buildPieSegments([
-      { color: '#aabbcc', fraction: 0.5 },
-      { color: '#112233', fraction: 0.5 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#aabbcc', fraction: 0.5 },
+        { color: '#112233', fraction: 0.5 },
+      ],
+      10
+    );
     expect(segs.map((s) => s.color)).toEqual(['#aabbcc', '#112233']);
   });
 
   it('multi-segment paths start at origin (M 0 0)', () => {
-    const segs = buildPieSegments([
-      { color: '#ff0000', fraction: 0.5 },
-      { color: '#00ff00', fraction: 0.5 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#ff0000', fraction: 0.5 },
+        { color: '#00ff00', fraction: 0.5 },
+      ],
+      10
+    );
     for (const seg of segs) {
       expect(seg.d).toMatch(/^M 0 0/);
     }
   });
 
   it('uses large-arc flag for 50/50 split (each segment is a semicircle)', () => {
-    const segs = buildPieSegments([
-      { color: '#ff0000', fraction: 0.5 },
-      { color: '#00ff00', fraction: 0.5 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#ff0000', fraction: 0.5 },
+        { color: '#00ff00', fraction: 0.5 },
+      ],
+      10
+    );
     for (const seg of segs) {
       const arcMatch = seg.d.match(/A \d+ \d+ 0 (\d) 1/);
       expect(arcMatch?.[1]).toBe('1');
@@ -357,19 +376,25 @@ describe('buildPieSegments', () => {
   });
 
   it('uses large-arc flag when fraction >= 0.5', () => {
-    const segs = buildPieSegments([
-      { color: '#f00', fraction: 0.75 },
-      { color: '#0f0', fraction: 0.25 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#f00', fraction: 0.75 },
+        { color: '#0f0', fraction: 0.25 },
+      ],
+      10
+    );
     expect(segs[0].d).toMatch(/A 10 10 0 1 1/);
     expect(segs[1].d).toMatch(/A 10 10 0 0 1/);
   });
 
   it('produces proportional segments for 2:1 ratio', () => {
-    const segs = buildPieSegments([
-      { color: '#ff0000', fraction: 2 / 3 },
-      { color: '#00ff00', fraction: 1 / 3 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#ff0000', fraction: 2 / 3 },
+        { color: '#00ff00', fraction: 1 / 3 },
+      ],
+      10
+    );
     expect(segs).toHaveLength(2);
     expect(segs[0].color).toBe('#ff0000');
     expect(segs[1].color).toBe('#00ff00');

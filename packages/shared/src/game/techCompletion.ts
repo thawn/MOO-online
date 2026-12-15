@@ -26,7 +26,7 @@ import type { PlayersRow } from '../types/generated.js';
 export function computeCompletionChance(
   progress: number,
   cost: number,
-  sigmaFraction: number,
+  sigmaFraction: number
 ): number {
   const sigma = cost * sigmaFraction;
   const k = 4 / sigma;
@@ -49,7 +49,7 @@ export function simulateTechCompletion(chance: number, rng = Math.random): boole
 export function accumulateTechProgress(
   currentProgress: number,
   effectiveResearch: number,
-  allocationPct: number,
+  allocationPct: number
 ): number {
   return currentProgress + effectiveResearch * (allocationPct / 100);
 }
@@ -81,7 +81,7 @@ export function processCategoryLevelCompletion(
   effectiveResearch: number,
   allocationPct: number,
   sigmaFraction: number,
-  rng = Math.random,
+  rng = Math.random
 ): TechCompletionResult {
   const progress = accumulateTechProgress(currentProgress, effectiveResearch, allocationPct);
 
@@ -96,10 +96,13 @@ export function processCategoryLevelCompletion(
         setUpdates[tech.target_column] = tech.target_value;
       } else if (tech.operation === 'append' && tech.target_column && tech.target_value) {
         appendUpdates.push({ column: tech.target_column, value: tech.target_value });
+      } else if (tech.operation === 'unmask') {
+        // unmask is handled by the component filter (tech_name match), not the operation handler
       }
     }
 
-    const finalSetUpdates = Object.keys(setUpdates).length > 0 ? (setUpdates as Partial<PlayersRow>) : null;
+    const finalSetUpdates =
+      Object.keys(setUpdates).length > 0 ? (setUpdates as Partial<PlayersRow>) : null;
     return {
       completed: true,
       progress: 0,
@@ -129,7 +132,7 @@ export function processTechCompletion(
   effectiveResearch: number,
   allocationPct: number,
   sigmaFraction: number,
-  rng = Math.random,
+  rng = Math.random
 ): TechCompletionResult {
   return processCategoryLevelCompletion(
     [tech],
@@ -139,6 +142,6 @@ export function processTechCompletion(
     effectiveResearch,
     allocationPct,
     sigmaFraction,
-    rng,
+    rng
   );
 }

@@ -18,27 +18,42 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
  */
 export async function generateCombatArena(
   numPlayers: number,
-  speciesNames?: string[],
+  speciesNames?: string[]
 ): Promise<number> {
   // Reset all tables for complete isolation
   await resetDb(pool as import('../db/sqlitePool.js').SqlitePool);
 
   // Create single star at center
   const [star] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Combat Arena',
+      x: 0.5,
+      y: 0.5,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
 
   // Create planets: one per player (homeworlds) + 2 neutral contested
   const totalPlanets = numPlayers + 2;
   const planetNames = [
-    'Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon',
-    'Zeta', 'Eta', 'Theta', 'Iota', 'Kappa',
+    'Alpha',
+    'Beta',
+    'Gamma',
+    'Delta',
+    'Epsilon',
+    'Zeta',
+    'Eta',
+    'Theta',
+    'Iota',
+    'Kappa',
   ];
   const planetsToInsert: Parameters<typeof PlanetsRepo.insertMany>[0] = [];
 
   // Load planet size data for neutral planets (medium = 8, terran population_factor from env)
   const [sizeRows] = await pool.execute<RowDataPacket[]>(
-    `SELECT planet_sizes.population FROM planet_sizes WHERE planet_sizes.size = 'medium'`,
+    `SELECT planet_sizes.population FROM planet_sizes WHERE planet_sizes.size = 'medium'`
   );
   const basePop = sizeRows.length > 0 ? sizeRows[0].population : 8;
   const terranFactor = 1.2;
@@ -76,7 +91,7 @@ export async function generateCombatArena(
       star.id,
       players[i].id,
       players[i].species,
-      players[i].homeworld_name,
+      players[i].homeworld_name
     );
   }
 

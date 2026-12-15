@@ -1,17 +1,19 @@
 <script lang="ts">
-  import type { Player, PlayerPublic } from '@mooo/shared';
+  import type { Player, PlayerPublic, DiplomaticState } from '@mooo/shared';
   import PlayerInfo from './PlayerInfo.svelte';
 
   let {
     player,
     opponents = [],
-    diplomaticStates = {},
+    diplomaticStates = [],
     onClose = (() => {}) as () => void,
+    onOpenDiplomacy,
   }: {
     player: Player | null;
     opponents?: PlayerPublic[];
-    diplomaticStates?: Record<number, 'peace' | 'alert' | 'war'>;
+    diplomaticStates?: DiplomaticState[];
     onClose: () => void;
+    onOpenDiplomacy?: (opponent: PlayerPublic) => void;
   } = $props();
 </script>
 
@@ -23,14 +25,16 @@
     aria-label="Players"
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}
+    onkeydown={(e) => {
+      if (e.key === 'Escape') onClose();
+    }}
   >
     <div class="modal-header">
       <h2>Players</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
     </div>
 
-    <PlayerInfo player={player} opponents={opponents} diplomaticStates={diplomaticStates} showFocusHint={true} />
+    <PlayerInfo {player} {opponents} {diplomaticStates} showFocusHint={true} {onOpenDiplomacy} />
   </div>
 </div>
 

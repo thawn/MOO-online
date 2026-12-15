@@ -1,6 +1,20 @@
 <script lang="ts">
-  import type { ShipDesign, ShipHullSize, ShipComponent, HullSizeName, ComponentEffects } from '@mooo/shared';
-  import { validateShipDesign, computeShipCost, computeShipHP, computeShipAttack, HULL_ORDER } from '@mooo/shared';
+  import type {
+    ShipDesign,
+    ShipHullSize,
+    ShipComponent,
+    HullSizeName,
+    ComponentEffects,
+  } from '@mooo/shared';
+  import {
+    validateShipDesign,
+    computeShipCost,
+    computeShipHP,
+    computeShipAttack,
+    computeFTLDriveSlots,
+    computeFTLDriveCost,
+    HULL_ORDER,
+  } from '@mooo/shared';
   import { api } from '../api/client.js';
 
   let {
@@ -9,6 +23,7 @@
     hullSizes,
     allShipComponents,
     researchedTechIds,
+    researchedTechNames = [],
     onClose = (() => {}) as () => void,
     onDesignSaved = (() => {}) as () => void,
     onBack = null,
@@ -18,6 +33,7 @@
     hullSizes: ShipHullSize[];
     allShipComponents: ShipComponent[];
     researchedTechIds: number[];
+    researchedTechNames: string[];
     onClose: () => void;
     onDesignSaved: () => void;
     onBack: (() => void) | null;
@@ -33,22 +49,28 @@
   const hullMap = $derived(new Map(hullSizes.map((h) => [h.name, h])));
   const compMap = $derived(new Map(allShipComponents.map((c) => [c.name, c])));
 
-  const sortedHulls = $derived(HULL_ORDER.filter((h) => hullMap.has(h)).map((h) => hullMap.get(h)!));
+  const sortedHulls = $derived(
+    HULL_ORDER.filter((h) => hullMap.has(h)).map((h) => hullMap.get(h)!)
+  );
 
   let selectedHull = $derived(hullMap.get(hullSize));
-  let usedSlots = $derived(components.reduce((sum, c) => sum + (compMap.get(c)?.slot_cost ?? 0), 0));
+  let usedSlots = $derived(components.reduce((sum, c) => sum + componentSlots(c), 0));
   let maxSlots = $derived(selectedHull?.slots ?? 0);
   let slotPercentage = $derived(maxSlots > 0 ? (usedSlots / maxSlots) * 100 : 0);
 
-  let availableComponents = $derived(allShipComponents.filter((c) => {
-    if (!c.tech_id) return true;
-    return researchedTechIds.includes(c.tech_id);
-  }));
+  let availableComponents = $derived(
+    allShipComponents.filter((c) => {
+      if (!c.tech_name) return true;
+      return researchedTechNames.includes(c.tech_name);
+    })
+  );
 
-  let lockedComponents = $derived(allShipComponents.filter((c) => {
-    if (!c.tech_id) return false;
-    return !researchedTechIds.includes(c.tech_id);
-  }));
+  let lockedComponents = $derived(
+    allShipComponents.filter((c) => {
+      if (!c.tech_name) return false;
+      return !researchedTechNames.includes(c.tech_name);
+    })
+  );
 
   let validation = $derived(validateShipDesign(hullSize, components, hullSizes, allShipComponents));
   let cost = $derived(computeShipCost(hullSize, components, hullSizes, allShipComponents));
@@ -61,43 +83,59 @@
   let hasFTL = $derived(components.includes('ftl_drive'));
   let hasColonyBase = $derived(components.includes('colony_base'));
   let podCount = $derived(components.filter((c) => c === 'colony_pod').length);
-  let podPop = $derived(podCount > 0
-    ? ((compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0) * podCount
-    : 0);
-  let basePop = $derived(hasColonyBase
-    ? (compMap.get('colony_base')?.effects as ComponentEffects)?.pop ?? 0
-    : 0);
+  let podPop = $derived(
+    podCount > 0
+      ? ((compMap.get('colony_pod')?.effects as ComponentEffects)?.transport_pop ?? 0) * podCount
+      : 0
+  );
+  let basePop = $derived(
+    hasColonyBase ? ((compMap.get('colony_base')?.effects as ComponentEffects)?.pop ?? 0) : 0
+  );
 
   function formatComponentName(compName: string): string {
     const comp = compMap.get(compName);
     if (!comp) return compName;
-    return comp.name.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    return comp.name
+      .split('_')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
   }
 
   function formatHullName(hName: string): string {
     return hName.charAt(0).toUpperCase() + hName.slice(1);
   }
 
-  function getTechName(techId: number): string {
-    const tech = allShipComponents.find((c) => c.tech_id === techId);
-    if (tech) {
-      return formatComponentName(tech.name);
-    }
-    return `Tech #${techId}`;
+  function getTechName(techName: string | undefined): string {
+    const techNameString = techName ?? '';
+    return techNameString
+      .split('_')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+
+  function componentSlots(compName: string): number {
+    return compName === 'ftl_drive'
+      ? computeFTLDriveSlots(hullSize, hullSizes)
+      : (compMap.get(compName)?.slot_cost ?? 0);
+  }
+
+  function componentCost(comp: ShipComponent): number {
+    return comp.name === 'ftl_drive'
+      ? computeFTLDriveCost(hullSize, hullSizes, allShipComponents)
+      : comp.production_cost;
   }
 
   function canAddComponent(compName: string): boolean {
     const comp = compMap.get(compName);
     if (!comp) return false;
-    if (comp.tech_id && !researchedTechIds.includes(comp.tech_id)) return false;
+    if (comp.tech_name && !researchedTechNames.includes(comp.tech_name)) return false;
     if (comp.min_hull_size) {
       const hullRankOrder = HULL_ORDER;
       const currentRank = hullRankOrder.indexOf(hullSize);
       const requiredRank = hullRankOrder.indexOf(comp.min_hull_size as HullSizeName);
       if (currentRank < requiredRank) return false;
     }
-    const currentTotal = components.reduce((sum, c) => sum + (compMap.get(c)?.slot_cost ?? 0), 0);
-    return currentTotal + comp.slot_cost <= maxSlots;
+    return usedSlots + componentSlots(compName) <= maxSlots;
   }
 
   function addComponent(compName: string) {
@@ -125,7 +163,9 @@
     let maxNum = 1;
     for (const d of shipDesigns) {
       if (d.name === baseName) continue;
-      const m = d.name.match(new RegExp(`^${baseName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(\\d+)$`));
+      const m = d.name.match(
+        new RegExp(`^${baseName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(\\d+)$`)
+      );
       if (m) {
         const n = parseInt(m[1], 10);
         if (n >= maxNum) maxNum = n + 1;
@@ -197,7 +237,15 @@
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose} onkeydown={handleKeydown}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Ship Design" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Ship Design"
+    tabindex="-1"
+    onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
+  >
     <div class="modal-header">
       <h2>Ship Design</h2>
       {#if onBack}
@@ -210,15 +258,21 @@
     <div class="modal-body">
       {#if error}
         <div class="error-banner">{error}</div>
-        {/if}
+      {/if}
 
       <div class="design-form">
         <div class="form-group">
           <label for="design-template">Template</label>
-          <select id="design-template" value="" onchange={(e) => {
-            const design = shipDesigns.find((d) => d.id === Number((e.target as HTMLSelectElement).value));
-            if (design) loadTemplate(design);
-          }}>
+          <select
+            id="design-template"
+            value=""
+            onchange={(e) => {
+              const design = shipDesigns.find(
+                (d) => d.id === Number((e.target as HTMLSelectElement).value)
+              );
+              if (design) loadTemplate(design);
+            }}
+          >
             <option value="">Start from scratch</option>
             {#each shipDesigns as design}
               <option value={design.id}>{design.name} ({design.hull_size})</option>
@@ -235,8 +289,13 @@
           <div class="label" id="hull-size-label">Hull Size</div>
           <div class="hull-selector" role="group" aria-labelledby="hull-size-label">
             {#each sortedHulls as hull}
-              <button class="hull-btn {hull.name === hullSize ? 'selected' : ''}"
-                      onclick={() => { hullSize = hull.name; error = ''; }}>
+              <button
+                class="hull-btn {hull.name === hullSize ? 'selected' : ''}"
+                onclick={() => {
+                  hullSize = hull.name;
+                  error = '';
+                }}
+              >
                 <span class="hull-name">{formatHullName(hull.name)}</span>
                 <span class="hull-slots">{hull.slots} slots</span>
                 <span class="hull-hp">HP {hull.base_hp}</span>
@@ -249,11 +308,15 @@
           <div class="label" id="avail-comps-label">Available Components</div>
           <div class="components-grid" role="group" aria-labelledby="avail-comps-label">
             {#each availableComponents as comp}
-              <button class="comp-btn {canAddComponent(comp.name) ? '' : 'disabled-comp'}"
-                      onclick={() => addComponent(comp.name)}>
+              <button
+                class="comp-btn {canAddComponent(comp.name) ? '' : 'disabled-comp'}"
+                onclick={() => addComponent(comp.name)}
+              >
                 <span class="comp-name">{formatComponentName(comp.name)}</span>
                 <span class="comp-costs">
-                  {comp.slot_cost} slot{comp.slot_cost > 1 ? 's' : ''} · {comp.production_cost} PP
+                  {componentSlots(comp.name)} slot{componentSlots(comp.name) > 1 ? 's' : ''} · {componentCost(
+                    comp
+                  )} PP
                 </span>
               </button>
             {/each}
@@ -261,12 +324,19 @@
               <div class="locked-section">
                 <div class="locked-heading">🔒 Locked Components</div>
                 {#each lockedComponents as comp}
-                  <div class="comp-btn locked" title="Requires: {getTechName(comp.tech_id!)}">
+                  <div
+                    class="comp-btn locked"
+                    title="Requires: {getTechName(comp.tech_name ?? undefined)}"
+                  >
                     <span class="comp-name">{formatComponentName(comp.name)}</span>
                     <span class="comp-costs">
-                      {comp.slot_cost} slot{comp.slot_cost > 1 ? 's' : ''} · {comp.production_cost} PP
+                      {componentSlots(comp.name)} slot{componentSlots(comp.name) > 1 ? 's' : ''} · {componentCost(
+                        comp
+                      )} PP
                     </span>
-                    <span class="lock-hint">Requires: {getTechName(comp.tech_id!)}</span>
+                    <span class="lock-hint"
+                      >Requires: {getTechName(comp.tech_name ?? undefined)}</span
+                    >
                   </div>
                 {/each}
               </div>
@@ -282,15 +352,24 @@
             </span>
           </div>
           <div class="slot-bar">
-            <div class="slot-fill {validation.valid ? '' : 'over'}" style="width: {Math.min(slotPercentage, 100)}%"></div>
+            <div
+              class="slot-fill {validation.valid ? '' : 'over'}"
+              style="width: {Math.min(slotPercentage, 100)}%"
+            ></div>
           </div>
           {#if components.length > 0}
             <div class="equipped-list">
               {#each components as comp, i}
                 <div class="equipped-chip">
                   <span class="comp-name">{formatComponentName(comp)}</span>
-                  <span class="comp-slots">{compMap.get(comp)?.slot_cost ?? 0} slot{(compMap.get(comp)?.slot_cost ?? 0) > 1 ? 's' : ''}</span>
-                  <button class="remove-btn" onclick={() => removeComponent(i)} aria-label="Remove component">&times;</button>
+                  <span class="comp-slots"
+                    >{componentSlots(comp)} slot{componentSlots(comp) > 1 ? 's' : ''}</span
+                  >
+                  <button
+                    class="remove-btn"
+                    onclick={() => removeComponent(i)}
+                    aria-label="Remove component">&times;</button
+                  >
                 </div>
               {/each}
             </div>
@@ -322,7 +401,9 @@
         <div class="capabilities">
           {#if hasFTL}<span class="capability ftl">FTL</span>{/if}
           {#if hasColonyBase}<span class="capability colony">Colony Ship</span>{/if}
-          {#if podCount > 0}<span class="capability transport">Transport ({podPop.toFixed(1)} pop)</span>{/if}
+          {#if podCount > 0}<span class="capability transport"
+              >Transport ({podPop.toFixed(1)} pop)</span
+            >{/if}
         </div>
 
         {#if !validation.valid && validation.errors.length > 0}
@@ -340,7 +421,11 @@
       {#if editingDesignId != null}
         <button class="danger" onclick={deleteCurrentDesign} disabled={isLoading}>Delete</button>
       {/if}
-      <button class="primary" onclick={saveDesign} disabled={!validation.valid || !name.trim() || isLoading}>
+      <button
+        class="primary"
+        onclick={saveDesign}
+        disabled={!validation.valid || !name.trim() || isLoading}
+      >
         {isLoading ? 'Saving...' : 'Save Design'}
       </button>
     </div>
@@ -441,7 +526,8 @@
     margin-bottom: 0.25rem;
   }
 
-  select, input[type="text"] {
+  select,
+  input[type='text'] {
     width: 100%;
     background: #21262d;
     padding: 0.375rem 0.5rem;
@@ -452,7 +538,8 @@
     box-sizing: border-box;
   }
 
-  select:focus, input[type="text"]:focus {
+  select:focus,
+  input[type='text']:focus {
     outline: none;
     border-color: #58a6ff;
   }
@@ -493,7 +580,8 @@
     font-weight: 600;
   }
 
-  .hull-slots, .hull-hp {
+  .hull-slots,
+  .hull-hp {
     color: #8b949e;
     font-size: 0.7rem;
   }
@@ -520,7 +608,6 @@
   .comp-btn:hover {
     border-color: #58a6ff;
   }
-
 
   .comp-name {
     color: #c9d1d9;
@@ -575,7 +662,9 @@
   .slot-fill {
     height: 100%;
     background: #3fb950;
-    transition: width 0.15s, background 0.15s;
+    transition:
+      width 0.15s,
+      background 0.15s;
   }
 
   .slot-fill.over {

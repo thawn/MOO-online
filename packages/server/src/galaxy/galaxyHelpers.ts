@@ -96,7 +96,7 @@ export function getWeightedProbability(
   g: number,
   b: number,
   age: string,
-  starTypes: StarTypesMap,
+  starTypes: StarTypesMap
 ): number {
   const probKey = getProbKey(age);
   const typeData = starTypes[type];
@@ -108,13 +108,20 @@ export function getWeightedProbability(
   switch (type) {
     case 'red-dwarf':
     case 'red':
-    case 'neutron':   return prob * (r / 128);
-    case 'blackhole': return prob * (r / 128);
-    case 'orange':    return prob * ((2 * r + g) / 384);
-    case 'yellow':    return prob * ((r + g) / 255);
-    case 'white':     return prob * ((r + g + b) / 384);
-    case 'blue':      return prob * (b / 128);
-    default:          return prob;
+    case 'neutron':
+      return prob * (r / 128);
+    case 'blackhole':
+      return prob * (r / 128);
+    case 'orange':
+      return prob * ((2 * r + g) / 384);
+    case 'yellow':
+      return prob * ((r + g) / 255);
+    case 'white':
+      return prob * ((r + g + b) / 384);
+    case 'blue':
+      return prob * (b / 128);
+    default:
+      return prob;
   }
 }
 
@@ -123,7 +130,7 @@ export function getRandomPlanetProps(
   planetNo: number,
   starTypes: StarTypesMap,
   planetEnvironments: PlanetEnvironmentData[],
-  planetSizes: PlanetSizeData[],
+  planetSizes: PlanetSizeData[]
 ): {
   environment: string;
   size: string;
@@ -145,23 +152,37 @@ export function getRandomPlanetProps(
   return {
     environment: env.environment,
     size: size.size,
-    max_pop: Math.round(size.population * env.population_factor),
+    max_pop: Math.max(0.1, Math.round(size.population * env.population_factor * 10) / 10),
   };
 }
 
+/** Environments worse than this threshold are not eligible for the 'fertile' special. */
+const FERTILE_MAX_ENV = 'minimal';
+
 export function assignRandomSpecials(
   starType: string,
-  starTypes: StarTypesMap,
+  environment: string,
+  planetSizes: PlanetSizeData[],
+  planetEnvironments: PlanetEnvironmentData[],
   planetSpecials: PlanetSpecialData[],
+  starTypes: StarTypesMap
 ): string {
   const st = starTypes[starType];
-  const bonusTargets = [...new Set(planetSpecials.map((s) => s.applied_to))];
+  const envIdx = planetEnvironments.findIndex((e) => e.environment === environment);
+  const fertileIdx = planetEnvironments.findIndex((e) => e.environment === FERTILE_MAX_ENV);
+  const tooHarshForFertile = envIdx >= 0 && envIdx < fertileIdx;
+
+  const filteredSpecials = tooHarshForFertile
+    ? planetSpecials.filter((s) => s.special !== 'fertile')
+    : planetSpecials;
+
+  const bonusTargets = [...new Set(filteredSpecials.map((s) => s.applied_to))];
   const result: string[] = [];
 
   for (const bonusTarget of bonusTargets) {
     const bonus = st ? ((st as unknown as Record<string, number>)[`${bonusTarget}_bonus`] ?? 0) : 0;
     const diceRoll = randRangeBonus(0, 100, bonus);
-    const candidates = planetSpecials.filter((s) => s.applied_to === bonusTarget);
+    const candidates = filteredSpecials.filter((s) => s.applied_to === bonusTarget);
 
     let chosen = '';
     for (const c of candidates) {
@@ -185,7 +206,7 @@ export function assignRandomSpecials(
 export function buildDomains(
   numPlayers: number,
   xmax: number,
-  ymax: number,
+  ymax: number
 ): Array<{ x1: number; x2: number; y1: number; y2: number }> {
   const domainColsRows = Math.ceil(Math.sqrt(numPlayers));
   const domainSize = 1 / domainColsRows;

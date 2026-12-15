@@ -1,6 +1,11 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../connection.js';
-import type { PlayerResearchAllocation as ResearchAlloc, PlayerResearchProgress, PlayerCurrentTechLevels, TechCategory } from '@mooo/shared';
+import type {
+  PlayerResearchAllocation as ResearchAlloc,
+  PlayerResearchProgress,
+  PlayerCurrentTechLevels,
+  TechCategory,
+} from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
 
 interface ResearchAllocRow {
@@ -50,10 +55,18 @@ export const PlayerResearchAllocationRepo = {
   async getPlayerAllocation(playerId: number): Promise<ResearchAlloc> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT * FROM player_research_allocation WHERE player_id = ?',
-      [playerId],
+      [playerId]
     );
     if (!rows[0]) {
-      return { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry' as TechCategory, lockedCategories: '' };
+      return {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry' as TechCategory,
+        lockedCategories: '',
+      };
     }
     return rowToAllocation(rows[0] as unknown as ResearchAllocRow);
   },
@@ -61,7 +74,7 @@ export const PlayerResearchAllocationRepo = {
   async getPlayerProgress(playerId: number): Promise<PlayerResearchProgress> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT * FROM player_research_allocation WHERE player_id = ?',
-      [playerId],
+      [playerId]
     );
     if (!rows[0]) {
       return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
@@ -70,10 +83,9 @@ export const PlayerResearchAllocationRepo = {
   },
 
   async ensureExists(playerId: number): Promise<void> {
-    await pool.execute(
-      'INSERT IGNORE INTO player_research_allocation (player_id) VALUES (?)',
-      [playerId],
-    );
+    await pool.execute('INSERT IGNORE INTO player_research_allocation (player_id) VALUES (?)', [
+      playerId,
+    ]);
   },
 
   async updatePct(playerId: number, category: TechCategory, value: number): Promise<void> {
@@ -81,17 +93,21 @@ export const PlayerResearchAllocationRepo = {
     if (!cfg) throw new Error(`Unknown research category: ${category}`);
     await pool.execute(
       `UPDATE player_research_allocation SET ${cfg.pctKey} = ? WHERE player_id = ?`,
-      [value, playerId],
+      [value, playerId]
     );
   },
 
   /** Set the target research level for a category. 0 = deselect. */
-  async setCurrentTechLevel(playerId: number, category: TechCategory, level: number): Promise<void> {
+  async setCurrentTechLevel(
+    playerId: number,
+    category: TechCategory,
+    level: number
+  ): Promise<void> {
     const cfg = CATEGORY_CONFIG[category];
     if (!cfg) throw new Error(`Unknown research category: ${category}`);
     await pool.execute(
       `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
-      [level, playerId],
+      [level, playerId]
     );
   },
 
@@ -99,7 +115,7 @@ export const PlayerResearchAllocationRepo = {
     await PlayerResearchAllocationRepo.ensureExists(playerId);
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT * FROM player_research_allocation WHERE player_id = ?',
-      [playerId],
+      [playerId]
     );
     if (!rows[0]) {
       return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
@@ -119,21 +135,21 @@ export const PlayerResearchAllocationRepo = {
     if (!cfg) throw new Error(`Unknown research category: ${category}`);
     await pool.execute(
       `UPDATE player_research_allocation SET ${cfg.progressKey} = ? WHERE player_id = ?`,
-      [value, playerId],
+      [value, playerId]
     );
   },
 
   async updateResearchFocus(playerId: number, focus: TechCategory): Promise<void> {
     await pool.execute(
       'UPDATE player_research_allocation SET research_focus = ? WHERE player_id = ?',
-      [focus, playerId],
+      [focus, playerId]
     );
   },
 
   async updateLockedCategories(playerId: number, locked: string): Promise<void> {
     await pool.execute(
       'UPDATE player_research_allocation SET locked_categories = ? WHERE player_id = ?',
-      [locked, playerId],
+      [locked, playerId]
     );
   },
 

@@ -93,7 +93,8 @@ describe('applyTurnToPlanet — troop production', () => {
     };
     let current = applyTurnToPlanet(
       planet({ troops: 1.9, population: 3.8, ...sliders }),
-      BASE_PLAYER, DEFAULT_PLANET_SPECIALS,
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS
     ).planet;
     // After turn 1: population grew, troops grew (or at least didn't decrease)
     expect(current.population).toBeGreaterThan(3.8);
@@ -143,7 +144,7 @@ describe('applyTurnToPlanet — skipTroopCap', () => {
     });
     // cap = 2 * 0.5 * 1 = 1. Cap normally applies.
     const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    expect(result.troops).toBeLessThanOrEqual(1.5);  // at most cap + regen
+    expect(result.troops).toBeLessThanOrEqual(1.5); // at most cap + regen
   });
 
   it('skips cap when skipTroopCap is true', () => {
@@ -154,8 +155,15 @@ describe('applyTurnToPlanet — skipTroopCap', () => {
       industryResources: 100,
     });
     // Without cap: troops stay at 10 + regen. With cap: dropped to ~1.35.
-    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS,
-      undefined, undefined, undefined, { skipTroopCap: true });
+    const { planet: result } = applyTurnToPlanet(
+      p,
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      undefined,
+      undefined,
+      { skipTroopCap: true }
+    );
     // Troops should remain at 10 + regen (post-growth pop * 0.1), so > 10
     expect(result.troops).toBeGreaterThan(10);
     expect(result.troops).toBeCloseTo(10.214, 2);
@@ -169,9 +177,13 @@ describe('applyTurnToPlanet — skipTroopCap', () => {
       industryResources: 100,
     });
     const { planets } = applyTurnForPlayer(
-      [p], BASE_PLAYER, DEFAULT_PLANET_SPECIALS,
-      undefined, undefined, undefined,
-      { skipTroopCap: true },
+      [p],
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      undefined,
+      undefined,
+      { skipTroopCap: true }
     );
     expect(planets[0].troops).toBeGreaterThan(10);
     expect(planets[0].troops).toBeCloseTo(10.214, 2);
@@ -235,7 +247,12 @@ describe('applyTurnToPlanet', () => {
   describe('harsh environments (radiated, toxic, inferno)', () => {
     it('do not accumulate pollution', () => {
       for (const env of ['radiated', 'toxic', 'inferno']) {
-        const p = planet({ environment: env, ecoResources: 0, industryResources: 100, pollution: 0 });
+        const p = planet({
+          environment: env,
+          ecoResources: 0,
+          industryResources: 100,
+          pollution: 0,
+        });
         const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
         expect(result.pollution).toBe(0);
       }
@@ -250,7 +267,12 @@ describe('applyTurnToPlanet', () => {
     });
 
     it('existing pollution still gets cleaned on harsh env when surplus_eco > 0', () => {
-      const p = planet({ environment: 'toxic', pollution: 5, ecoResources: 100, industryResources: 0 });
+      const p = planet({
+        environment: 'toxic',
+        pollution: 5,
+        ecoResources: 100,
+        industryResources: 0,
+      });
       const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(result.pollution).toBe(0);
     });
@@ -260,14 +282,18 @@ describe('applyTurnToPlanet', () => {
     it('forces ecoResources to 100 and zeroes other sliders', () => {
       // pollution so high effective_max_pop goes < 0.1: pollution/10 > max_pop - 0.1
       const heavilyPolluted = planet({
-        pollution: 100,   // effective_max_pop = 9.6 - 10 = -0.4 < 0.1
+        pollution: 100, // effective_max_pop = 9.6 - 10 = -0.4 < 0.1
         ecoResources: 0,
         industryResources: 50,
         researchResources: 50,
         shipResources: 0,
         defenseResources: 0,
       });
-      const { planet: result } = applyTurnToPlanet(heavilyPolluted, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+      const { planet: result } = applyTurnToPlanet(
+        heavilyPolluted,
+        BASE_PLAYER,
+        DEFAULT_PLANET_SPECIALS
+      );
       expect(result.ecoResources).toBe(100);
       expect(result.shipResources).toBe(0);
       expect(result.defenseResources).toBe(0);
@@ -322,8 +348,18 @@ describe('applyTurnToPlanet', () => {
 
     it('research depends on population, not industry', () => {
       // Low industry, same pop → same research
-      const pLowInd = planet({ researchResources: 100, industry: 0, population: 5, industryResources: 0 });
-      const pHIGHInd = planet({ researchResources: 100, industry: 100, population: 5, industryResources: 0 });
+      const pLowInd = planet({
+        researchResources: 100,
+        industry: 0,
+        population: 5,
+        industryResources: 0,
+      });
+      const pHIGHInd = planet({
+        researchResources: 100,
+        industry: 100,
+        population: 5,
+        industryResources: 0,
+      });
       const { research: rLow } = applyTurnToPlanet(pLowInd, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       const { research: rHIGH } = applyTurnToPlanet(pHIGHInd, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
       expect(rLow).toBeCloseTo(rHIGH);
@@ -342,10 +378,7 @@ describe('applyTurnToPlanet', () => {
 
 describe('applyTurnForPlayer', () => {
   it('processes all planets and returns them', () => {
-    const planets = [
-      planet({ id: 1 }),
-      planet({ id: 2, name: 'Mars', industry: 10 }),
-    ];
+    const planets = [planet({ id: 1 }), planet({ id: 2, name: 'Mars', industry: 10 })];
     const { planets: result } = applyTurnForPlayer(planets, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     expect(result).toHaveLength(2);
   });
@@ -387,7 +420,12 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
   it('switches focus from industryResources to empire_focus when max industry is reached', () => {
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
     // Start planet at max industry already
-    const p = planet({ industry: stats.max_industry, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
     const pl = { ...BASE_PLAYER, empire_focus: 'researchResources' };
     const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
     expect(result.focus).toBe('researchResources');
@@ -438,7 +476,12 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
   it('does not switch focus if focus is not industryResources at max industry', () => {
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const p = planet({ industry: stats.max_industry, focus: 'ecoResources', ecoResources: 100, industryResources: 0 });
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'ecoResources',
+      ecoResources: 100,
+      industryResources: 0,
+    });
     const pl = { ...BASE_PLAYER, empire_focus: 'researchResources' };
     const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
     expect(result.focus).toBe('ecoResources');
@@ -446,7 +489,12 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
   it('does not switch focus when industry is below max', () => {
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const p = planet({ industry: stats.max_industry - 10, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    const p = planet({
+      industry: stats.max_industry - 10,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
     const pl = { ...BASE_PLAYER, empire_focus: 'researchResources' };
     const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
     // Industry may or may not hit max in one turn; just verify focus only switches if max reached
@@ -459,7 +507,12 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
   it('does not crash when empire_focus is an invalid slider key', () => {
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const p = planet({ industry: stats.max_industry, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
     // empire_focus is typed as string in generated types; this tests the runtime guard
     const pl = { ...BASE_PLAYER, empire_focus: 'not-a-real-key' };
     expect(() => applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS)).not.toThrow();
@@ -470,7 +523,12 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
   it('does not switch when empire_focus equals industryResources', () => {
     const stats = calculatePlanetStats(BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
-    const p = planet({ industry: stats.max_industry, focus: 'industryResources', industryResources: 100, ecoResources: 0 });
+    const p = planet({
+      industry: stats.max_industry,
+      focus: 'industryResources',
+      industryResources: 100,
+      ecoResources: 0,
+    });
     const pl = { ...BASE_PLAYER, empire_focus: 'industryResources' };
     const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
     expect(result.focus).toBe('industryResources');
@@ -478,111 +536,220 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
   describe('terraforming', () => {
     const POP_FACTORS = {
-      radiated: 0.1, toxic: 0.2, inferno: 0.3, dead: 0.4, tundra: 0.5,
-      barren: 0.6, minimal: 0.7, desert: 0.8, steppe: 0.9, arid: 1.0,
-      ocean: 1.1, terran: 1.2, gaia: 1.5,
+      radiated: 0.1,
+      toxic: 0.2,
+      inferno: 0.3,
+      dead: 0.4,
+      tundra: 0.5,
+      barren: 0.6,
+      minimal: 0.7,
+      desert: 0.8,
+      steppe: 0.9,
+      arid: 1.0,
+      ocean: 1.1,
+      terran: 1.2,
+      gaia: 1.5,
     };
 
     it('does nothing when terraformLevel is 0 (default)', () => {
       const p = planet({
-        environment: 'barren', population: 6, max_pop: 4.8,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'barren',
+        population: 6,
+        max_pop: 4.8,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
       });
-      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 0 }, DEFAULT_PLANET_SPECIALS, undefined, {
-        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8, terraformProgress: 0, terraformCount: 0,
-      });
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        { ...BASE_PLAYER, terraform_level: 0 },
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        {
+          terraformLevel: 0,
+          populationFactors: POP_FACTORS,
+          sizePopulation: 8,
+          terraformProgress: 0,
+          terraformCount: 0,
+        }
+      );
       expect(result.environment).toBe('barren');
       expect(result.terraform_count).toBe(0);
     });
 
     it('accumulates terraform progress when pop >= 80% max_pop and terraformLevel > 0', () => {
       const p = planet({
-        environment: 'barren', population: 4.5, max_pop: 5,
-        ecoResources: 100, industryResources: 0, pollution: 0,
-        terraform_progress: 0, terraform_count: 0,
+        environment: 'barren',
+        population: 4.5,
+        max_pop: 5,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const tfParams = {
-        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 2,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 2 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        { ...BASE_PLAYER, terraform_level: 2 },
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('barren');
       expect(result.terraform_progress).toBeGreaterThan(0);
     });
 
     it('advances environment when terraform progress meets threshold', () => {
       const p = planet({
-        environment: 'barren', population: 6, max_pop: 6,
-        ecoResources: 100, industryResources: 0, pollution: 0,
-        terraform_progress: 0, terraform_count: 0,
+        environment: 'barren',
+        population: 6,
+        max_pop: 6,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const tfParams = {
-        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 2,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 2 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        { ...BASE_PLAYER, terraform_level: 2 },
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.terraform_progress).toBeGreaterThanOrEqual(0);
     });
 
     it('does not terraform when pop < 80% max_pop', () => {
       const p = planet({
-        environment: 'barren', population: 1, max_pop: 7,
-        ecoResources: 100, industryResources: 0, pollution: 0,
-        terraform_progress: 0, terraform_count: 0,
+        environment: 'barren',
+        population: 1,
+        max_pop: 7,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const tfParams = {
-        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 2,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 2 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        { ...BASE_PLAYER, terraform_level: 2 },
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('barren');
       expect(result.terraform_progress).toBe(0);
     });
 
     it('does not terraform gaia', () => {
       const p = planet({
-        environment: 'gaia', population: 10, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
-        terraform_progress: 0, terraform_count: 0,
+        environment: 'gaia',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const tfParams = {
-        terraformLevel: 7, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 7,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, { ...BASE_PLAYER, terraform_level: 7 }, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        { ...BASE_PLAYER, terraform_level: 7 },
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('gaia');
     });
 
     it('switches focus from eco to empire_focus when terran advances to gaia', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 350, terraform_count: 0,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('gaia');
       expect(result.focus).toBe('researchResources');
     });
 
     it('advancing to gaia does not clear pollution — it persists through the normal eco cleanup flow', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 100, industry: 50, industryResources: 0, pollution: 15,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industry: 50,
+        industryResources: 0,
+        pollution: 15,
         focus: 'ecoResources',
-        terraform_progress: 350, terraform_count: 0,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('gaia');
       // Pollution cleaned by surplus_eco (not zeroed by gaia advancement)
       expect(result.pollution).toBeLessThan(15);
@@ -590,16 +757,30 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not clear pollution when terraforming advances but not to gaia', () => {
       const p = planet({
-        environment: 'barren', population: 6, max_pop: 6,
-        ecoResources: 100, industryResources: 0, pollution: 10,
-        terraform_progress: 350, terraform_count: 0,
+        environment: 'barren',
+        population: 6,
+        max_pop: 6,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 10,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 2, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 2,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('minimal');
       // Pollution cleaned by surplus_eco, not cleared to 0
       expect(result.pollution).toBeLessThan(10);
@@ -607,8 +788,12 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('gaia planet accumulates pollution when eco is 0', () => {
       const p = planet({
-        environment: 'gaia', population: 10, max_pop: 12,
-        ecoResources: 0, industryResources: 100, industry: 80,
+        environment: 'gaia',
+        population: 10,
+        max_pop: 12,
+        ecoResources: 0,
+        industryResources: 100,
+        industry: 80,
         pollution: 0,
       });
       const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
@@ -618,18 +803,35 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('transfers slider values when switching focus from eco to empire_focus', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 60, industryResources: 20, researchResources: 20, industry: 0,
-        shipResources: 0, defenseResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 60,
+        industryResources: 20,
+        researchResources: 20,
+        industry: 0,
+        shipResources: 0,
+        defenseResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 350, terraform_count: 0,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'shipResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.focus).toBe('shipResources');
       // Most eco transferred to ship; maintenance eco preserved at worst-case (max_pop/max_industry) level
       expect(result.ecoResources).toBeGreaterThan(0);
@@ -643,51 +845,93 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not switch focus from eco when terran has no terraforming tech', () => {
       const p = planet({
-        environment: 'terran', population: 5, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 5,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 0, terraform_count: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 0,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.focus).toBe('ecoResources');
       expect(result.environment).toBe('terran');
     });
 
     it('does not switch focus from eco on native terran (no prior terraforming)', () => {
       const p = planet({
-        environment: 'terran', population: 5, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 5,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 0, terraform_count: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.focus).toBe('ecoResources');
       expect(result.environment).toBe('terran');
     });
 
     it('switches focus from eco on gaia at max pop via eco drain (no advancement needed)', () => {
       const p = planet({
-        environment: 'gaia', population: 10, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'gaia',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 0, terraform_count: 1,
+        terraform_progress: 0,
+        terraform_count: 1,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 1,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 1,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       // Eco drain triggers: at max pop, clean, can't terraform gaia
       expect(result.focus).toBe('researchResources');
       expect(result.environment).toBe('gaia');
@@ -696,60 +940,107 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not switch focus from eco when focus is not ecoResources', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'industryResources',
-        terraform_progress: 350, terraform_count: 0,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.focus).toBe('industryResources');
     });
 
     it('switches focus from eco on terran when terraformed to terran without gaia tech (level < 8)', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 350, terraform_count: 1,
+        terraform_progress: 350,
+        terraform_count: 1,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 7, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 7, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 1,
+        terraformLevel: 7,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 1,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('terran');
       expect(result.focus).toBe('researchResources');
     });
 
     it('does not switch focus on terran when terraformLevel is 0 and pop below 95%', () => {
       const p = planet({
-        environment: 'terran', population: 4, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 4,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 0, terraform_count: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 0,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('terran');
       expect(result.focus).toBe('ecoResources');
     });
 
     it('switches focus from eco on terran when terraformLevel is 0 and at max pop (eco drain)', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 0, terraform_count: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
       const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS);
@@ -760,34 +1051,62 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not switch focus when empire_focus equals ecoResources', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 100, industryResources: 0, pollution: 0,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 100,
+        industryResources: 0,
+        pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 350, terraform_count: 0,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'ecoResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.focus).toBe('ecoResources');
     });
 
     it('preserves maintenance eco when terraforming is done (prevents pollution after switch)', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 70, industryResources: 30, industry: 10,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 70,
+        industryResources: 30,
+        industry: 10,
         pollution: 0,
         focus: 'ecoResources',
-        terraform_progress: 350, terraform_count: 0,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'shipResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('gaia');
       expect(result.focus).toBe('shipResources');
       expect(result.ecoResources).toBeGreaterThan(1);
@@ -796,18 +1115,32 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('adds 10% safety margin to maintenance eco when pollution exists after switch', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
-        ecoResources: 95, industryResources: 5, industry: 30,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
+        ecoResources: 95,
+        industryResources: 5,
+        industry: 30,
         pollution: 50,
         focus: 'ecoResources',
-        terraform_progress: 350, terraform_count: 0,
+        terraform_progress: 350,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8, empire_focus: 'shipResources' };
       const tfParams = {
-        terraformLevel: 8, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 350, terraformCount: 0,
+        terraformLevel: 8,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 350,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.environment).toBe('gaia');
       expect(result.focus).toBe('shipResources');
       expect(result.ecoResources).toBeGreaterThan(1);
@@ -815,18 +1148,32 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('auto-switches eco to empire focus after pollution is cleaned', () => {
       const p = planet({
-        environment: 'arid', population: 8, max_pop: 8,
-        ecoResources: 100, industryResources: 0, industry: 5,
+        environment: 'arid',
+        population: 8,
+        max_pop: 8,
+        ecoResources: 100,
+        industryResources: 0,
+        industry: 5,
         pollution: 20,
         focus: 'ecoResources',
-        terraform_progress: 0, terraform_count: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 0,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       // Surplus eco cleans pollution (100% of GDP allocated to eco, clean_eco_cost is small)
       expect(result.pollution).toBeLessThan(20);
       if (result.pollution <= 0.001) {
@@ -836,18 +1183,32 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not switch eco focus from pollution cleanup when pollution is not fully cleaned', () => {
       const p = planet({
-        environment: 'arid', population: 8, max_pop: 8,
-        ecoResources: 70, industryResources: 30, industry: 5,
+        environment: 'arid',
+        population: 8,
+        max_pop: 8,
+        ecoResources: 70,
+        industryResources: 30,
+        industry: 5,
         pollution: 200,
         focus: 'ecoResources',
-        terraform_progress: 0, terraform_count: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 0, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 0, populationFactors: POP_FACTORS, sizePopulation: 8,
-        terraformProgress: 0, terraformCount: 0,
+        terraformLevel: 0,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 8,
+        terraformProgress: 0,
+        terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       // 70% of GDP goes to eco; clean_eco_cost is small; surplus ~70; cleanup cost = 200 * 0.5 = 100
       // Not enough surplus to fully clean, so pollution remains
       expect(result.focus).toBe('ecoResources');
@@ -856,16 +1217,24 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('cleanup uses GDP before terraforming — remaining surplus goes to terraforming', () => {
       const p = planet({
-        environment: 'minimal', population: 7, max_pop: 7,
-        ecoResources: 100, industryResources: 0, industry: 0,
+        environment: 'minimal',
+        population: 7,
+        max_pop: 7,
+        ecoResources: 100,
+        industryResources: 0,
+        industry: 0,
         pollution: 10,
         focus: 'ecoResources',
-        terraform_progress: 200, terraform_count: 0,
+        terraform_progress: 200,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 2, empire_focus: 'researchResources' };
       const tfParams = {
-        terraformLevel: 2, populationFactors: POP_FACTORS, sizePopulation: 7,
-        terraformProgress: 200, terraformCount: 0,
+        terraformLevel: 2,
+        populationFactors: POP_FACTORS,
+        sizePopulation: 7,
+        terraformProgress: 200,
+        terraformCount: 0,
       };
       const result = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
       // Cleanup cost = 10 * 0.5 = 5; remaining surplus goes to terraforming
@@ -876,16 +1245,28 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
   describe('excess eco drain at max population', () => {
     const POP_FACTORS = {
-      radiated: 0.1, toxic: 0.2, inferno: 0.3, dead: 0.4, tundra: 0.5,
-      barren: 0.6, minimal: 0.7, desert: 0.8, steppe: 0.9, arid: 1.0,
-      ocean: 1.1, terran: 1.2, gaia: 1.5,
+      radiated: 0.1,
+      toxic: 0.2,
+      inferno: 0.3,
+      dead: 0.4,
+      tundra: 0.5,
+      barren: 0.6,
+      minimal: 0.7,
+      desert: 0.8,
+      steppe: 0.9,
+      arid: 1.0,
+      ocean: 1.1,
+      terran: 1.2,
+      gaia: 1.5,
     };
 
     it('drains excess eco to production focus when pop >= 95% max, no pollution, no terraforming', () => {
       const p = planet({
-        population: 9, max_pop: 9,
+        population: 9,
+        max_pop: 9,
         pollution: 0,
-        ecoResources: 50, industryResources: 50,
+        ecoResources: 50,
+        industryResources: 50,
         focus: 'industryResources',
         industry: 10,
       });
@@ -899,9 +1280,11 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('switches focus to empire_focus when focus is eco and excess eco drain triggers', () => {
       const p = planet({
-        population: 10, max_pop: 10,
+        population: 10,
+        max_pop: 10,
         pollution: 0,
-        ecoResources: 80, industryResources: 20,
+        ecoResources: 80,
+        industryResources: 20,
         focus: 'ecoResources',
         industry: 10,
       });
@@ -916,9 +1299,11 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does nothing when empire_focus is also ecoResources', () => {
       const p = planet({
-        population: 10, max_pop: 10,
+        population: 10,
+        max_pop: 10,
         pollution: 0,
-        ecoResources: 80, industryResources: 20,
+        ecoResources: 80,
+        industryResources: 20,
         focus: 'ecoResources',
         industry: 10,
       });
@@ -930,9 +1315,11 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not trigger when population is below 95% of max', () => {
       const p = planet({
-        population: 8, max_pop: 10,
+        population: 8,
+        max_pop: 10,
         pollution: 0,
-        ecoResources: 60, industryResources: 40,
+        ecoResources: 60,
+        industryResources: 40,
         focus: 'industryResources',
         industry: 10,
       });
@@ -944,9 +1331,11 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not trigger when pollution is present', () => {
       const p = planet({
-        population: 10, max_pop: 10,
+        population: 10,
+        max_pop: 10,
         pollution: 5,
-        ecoResources: 60, industryResources: 40,
+        ecoResources: 60,
+        industryResources: 40,
         focus: 'industryResources',
         industry: 10,
       });
@@ -957,12 +1346,16 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('does not trigger when terraforming is possible', () => {
       const p = planet({
-        environment: 'terran', population: 10, max_pop: 10,
+        environment: 'terran',
+        population: 10,
+        max_pop: 10,
         pollution: 0,
-        ecoResources: 60, industryResources: 40,
+        ecoResources: 60,
+        industryResources: 40,
         focus: 'industryResources',
         industry: 10,
-        terraform_progress: 0, terraform_count: 0,
+        terraform_progress: 0,
+        terraform_count: 0,
       });
       const pl = { ...BASE_PLAYER, terraform_level: 8 };
       const tfParams = {
@@ -972,14 +1365,21 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
         terraformProgress: 0,
         terraformCount: 0,
       };
-      const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, tfParams);
+      const { planet: result } = applyTurnToPlanet(
+        p,
+        pl,
+        DEFAULT_PLANET_SPECIALS,
+        undefined,
+        tfParams
+      );
       expect(result.focus).toBe('industryResources');
     });
 
     it('no change when eco is already at minimum', () => {
       const minEco = getMinEcoPct(10, 10, 1, 0.5);
       const p = planet({
-        population: 10, max_pop: 10,
+        population: 10,
+        max_pop: 10,
         pollution: 0,
         ecoResources: minEco,
         industryResources: 100 - minEco,
@@ -994,7 +1394,8 @@ describe('applyTurnToPlanet — empire_focus auto-switch', () => {
 
     it('surplus eco moves to non-eco focus without changing focus', () => {
       const p = planet({
-        population: 10, max_pop: 10,
+        population: 10,
+        max_pop: 10,
         pollution: 0,
         ecoResources: 70,
         researchResources: 30,
@@ -1021,6 +1422,7 @@ describe('applyTurnToPlanet — system_focus auto-switch', () => {
     y: 0.5,
     system_focus,
     deployment_target_star_id: null,
+    defend_only_owners: '',
   });
 
   it('uses system_focus instead of empire_focus when system_focus is set', () => {
@@ -1033,7 +1435,14 @@ describe('applyTurnToPlanet — system_focus auto-switch', () => {
     });
     const pl = { ...BASE_PLAYER, empire_focus: 'shipResources' };
     const star = makeStarWithFocus('researchResources');
-    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, star);
+    const { planet: result } = applyTurnToPlanet(
+      p,
+      pl,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      undefined,
+      star
+    );
     // system_focus 'researchResources' overrides empire_focus 'shipResources'
     expect(result.focus).toBe('researchResources');
   });
@@ -1048,7 +1457,14 @@ describe('applyTurnToPlanet — system_focus auto-switch', () => {
     });
     const pl = { ...BASE_PLAYER, empire_focus: 'shipResources' };
     const star = makeStarWithFocus(null);
-    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, star);
+    const { planet: result } = applyTurnToPlanet(
+      p,
+      pl,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      undefined,
+      star
+    );
     expect(result.focus).toBe('shipResources');
   });
 
@@ -1077,7 +1493,14 @@ describe('applyTurnToPlanet — system_focus auto-switch', () => {
     const pl = { ...BASE_PLAYER, empire_focus: 'shipResources' };
     const starWithFocus = makeStarWithFocus('defenseResources');
     const starsById = new Map([[1, starWithFocus]]);
-    const { planets } = applyTurnForPlayer([p], pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, starsById);
+    const { planets } = applyTurnForPlayer(
+      [p],
+      pl,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      undefined,
+      starsById
+    );
     expect(planets[0].focus).toBe('defenseResources');
   });
 
@@ -1097,7 +1520,14 @@ describe('applyTurnToPlanet — system_focus auto-switch', () => {
     });
     const pl = { ...BASE_PLAYER, empire_focus: 'shipResources', terraform_level: 0 };
     const star = makeStarWithFocus('defenseResources');
-    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, undefined, undefined, star);
+    const { planet: result } = applyTurnToPlanet(
+      p,
+      pl,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      undefined,
+      star
+    );
     // Should have switched to defenseResources (system_focus), not shipResources (empire_focus)
     expect(result.focus).toBe('defenseResources');
   });

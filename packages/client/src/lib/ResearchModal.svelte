@@ -1,5 +1,10 @@
 <script lang="ts">
-  import type { TechCategory, ApiResearchState, PlayerResearchAllocation, CategoryLevelTechs } from '@mooo/shared';
+  import type {
+    TechCategory,
+    ApiResearchState,
+    PlayerResearchAllocation,
+    CategoryLevelTechs,
+  } from '@mooo/shared';
   import { TECH_CATEGORIES } from '@mooo/shared';
   import {
     applyResearchAllocationChange,
@@ -47,7 +52,9 @@
 
   const effectiveAllocation = $derived(localAllocation ?? research.allocation);
   const effectiveFocus = $derived(localFocus ?? (research.allocation.focus || 'industry'));
-  const effectiveLocked = $derived(localLocked ?? parseLockedCategories(research.allocation.lockedCategories));
+  const effectiveLocked = $derived(
+    localLocked ?? parseLockedCategories(research.allocation.lockedCategories)
+  );
 
   let prevResearchRef: object | null = null;
   $effect(() => {
@@ -66,7 +73,13 @@
     try {
       await api.storeResearch({
         currentPlayer,
-        allocation: { industry: effectiveAllocation.industry, research: effectiveAllocation.research, defense: effectiveAllocation.defense, planetology: effectiveAllocation.planetology, propulsion: effectiveAllocation.propulsion },
+        allocation: {
+          industry: effectiveAllocation.industry,
+          research: effectiveAllocation.research,
+          defense: effectiveAllocation.defense,
+          planetology: effectiveAllocation.planetology,
+          propulsion: effectiveAllocation.propulsion,
+        },
         research_focus: effectiveFocus,
         locked_categories: serializeLockedCategories(effectiveLocked),
       });
@@ -83,7 +96,13 @@
       newValue = maxVal;
     }
     if (localAllocation === null) localAllocation = { ...effectiveAllocation };
-    localAllocation = applyResearchAllocationChange(localAllocation, changedCat, newValue, effectiveFocus, effectiveLocked);
+    localAllocation = applyResearchAllocationChange(
+      localAllocation,
+      changedCat,
+      newValue,
+      effectiveFocus,
+      effectiveLocked
+    );
     clearTimeout(debounceTimer!);
     debounceTimer = setTimeout(() => saveAllocation(), 200);
   }
@@ -113,7 +132,9 @@
     saveAllocation();
   }
 
-  const allocationMax = $derived(computeResearchAllocationMax(effectiveAllocation, effectiveFocus, effectiveLocked));
+  const allocationMax = $derived(
+    computeResearchAllocationMax(effectiveAllocation, effectiveFocus, effectiveLocked)
+  );
 
   /** Find the level being researched for a category. */
   function getTargetLevel(cat: TechCategory): number | null {
@@ -125,7 +146,7 @@
   function getLevelData(cat: TechCategory): CategoryLevelTechs | null {
     const lvl = getTargetLevel(cat);
     if (!lvl) return null;
-    const catTechs = (research.categoryTechs[cat] ?? []);
+    const catTechs = research.categoryTechs[cat] ?? [];
     return catTechs.find((cl) => cl.level === lvl) ?? null;
   }
 
@@ -137,7 +158,11 @@
     const cost = levelData.cost;
     const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
     const allocationPct = effectiveAllocation[cat] ?? 0;
-    const projectedProgress = accumulateTechProgress(currentProgress, researchPerTurn, allocationPct);
+    const projectedProgress = accumulateTechProgress(
+      currentProgress,
+      researchPerTurn,
+      allocationPct
+    );
     return computeCompletionChance(projectedProgress, cost, researchChance ?? 0);
   }
 
@@ -147,7 +172,6 @@
     if (chance > 0.999) return '~100%';
     return (chance * 100).toFixed(1) + '%';
   }
-
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose}>
@@ -163,7 +187,9 @@
     <h2>Research</h2>
 
     <div class="research-points">
-      Research Output: <span class="value">{(liveResearchPerTurn ?? research.researchPerTurn).toFixed(1)}/turn</span>
+      Research Output: <span class="value"
+        >{(liveResearchPerTurn ?? research.researchPerTurn).toFixed(1)}/turn</span
+      >
     </div>
 
     {#if error}
@@ -179,13 +205,17 @@
             class:is-focus={effectiveFocus === cat}
             onclick={() => handleFocusClick(cat)}
             title="Click to set as focus (absorbs remainder)"
-          >{CATEGORY_LABELS[cat]}{effectiveFocus === cat ? '*' : ''}</button>
+            >{CATEGORY_LABELS[cat]}{effectiveFocus === cat ? '*' : ''}</button
+          >
           <input
             type="range"
             min="0"
             max="100"
             value={effectiveAllocation[cat]}
-            oninput={(e: Event) => { handleAllocationChange(cat, Number((e.target as HTMLInputElement).value), e); error = ''; }}
+            oninput={(e: Event) => {
+              handleAllocationChange(cat, Number((e.target as HTMLInputElement).value), e);
+              error = '';
+            }}
             class:locked-track={effectiveLocked.has(cat)}
           />
           <span class="pct">{effectiveAllocation[cat].toFixed(1)}%</span>
@@ -195,9 +225,12 @@
             class:hidden={effectiveFocus === cat}
             onclick={() => handleLockClick(cat)}
             title={effectiveLocked.has(cat) ? 'Unlock slider' : 'Lock slider'}
-            aria-label={effectiveLocked.has(cat) ? `Unlock ${CATEGORY_LABELS[cat]}` : `Lock ${CATEGORY_LABELS[cat]}`}
+            aria-label={effectiveLocked.has(cat)
+              ? `Unlock ${CATEGORY_LABELS[cat]}`
+              : `Lock ${CATEGORY_LABELS[cat]}`}
             aria-pressed={effectiveLocked.has(cat)}
-          >{effectiveLocked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button>
+            >{effectiveLocked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button
+          >
         </div>
       {/each}
     </fieldset>
@@ -210,9 +243,14 @@
           <div class="tech-info">
             {#if getLevelData(cat)}
               {@const levelData = getLevelData(cat)!}
-              <span class="tech-name">Level {levelData.level}: {levelData.techs.map((t: {name: string}) => t.name).join(', ')}</span>
+              <span class="tech-name"
+                >Level {levelData.level}: {levelData.techs
+                  .map((t: { name: string }) => t.name)
+                  .join(', ')}</span
+              >
               <span class="tech-meta">
-                Research progress: {research.progress[cat].toFixed(1)}/{levelData.cost} - Chance to complete next turn: {formatChance(cat)}
+                Research progress: {research.progress[cat].toFixed(1)}/{levelData.cost} - Chance to complete
+                next turn: {formatChance(cat)}
               </span>
               <div class="progress-wrap">
                 <div
@@ -223,7 +261,7 @@
                   ).toFixed(1)}%;"
                 ></div>
               </div>
-              <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Change</button>
+              <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Info</button>
             {:else}
               <span class="no-tech">No project selected</span>
               <button class="select available" onclick={() => onOpenTechTree(cat)}>Select</button>
@@ -321,8 +359,13 @@
   }
 
   @keyframes waste-pulse {
-    0%, 100% { background: transparent; }
-    50% { background: rgba(210, 153, 34, 0.15); }
+    0%,
+    100% {
+      background: transparent;
+    }
+    50% {
+      background: rgba(210, 153, 34, 0.15);
+    }
   }
 
   .focus-label {
@@ -344,14 +387,14 @@
     color: #58a6ff;
   }
 
-  input[type="range"] {
+  input[type='range'] {
     flex: 1;
     height: 4px;
     accent-color: #58a6ff;
     touch-action: pan-down pan-up;
   }
 
-  input[type="range"].locked-track {
+  input[type='range'].locked-track {
     accent-color: #8b949e;
   }
 
@@ -420,8 +463,6 @@
     white-space: nowrap;
   }
 
-
-
   .progress-wrap {
     width: 100%;
     height: 4px;
@@ -448,8 +489,8 @@
     font-style: italic;
   }
 
-    .modal-actions {
-      flex-wrap: wrap;
+  .modal-actions {
+    flex-wrap: wrap;
   }
 
   @media (max-width: 600px) {
@@ -462,7 +503,6 @@
       padding: 0.5rem;
     }
   }
-
 
   button {
     background: #21262d;

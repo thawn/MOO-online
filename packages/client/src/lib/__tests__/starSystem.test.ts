@@ -15,7 +15,7 @@ function makePlanet(
   id: number,
   starId: number,
   ownerId: number | null = 1,
-  extra: Partial<PlanetWithStats> = {},
+  extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
   return {
     id,
@@ -51,12 +51,7 @@ function makePlanet(
   };
 }
 
-function makeStar(
-  id: number,
-  x: number,
-  y: number,
-  extra: Partial<Star> = {},
-): Star {
+function makeStar(id: number, x: number, y: number, extra: Partial<Star> = {}): Star {
   return {
     id,
     x,
@@ -72,7 +67,7 @@ function makeShip(
   locationType: Ship['location_type'],
   locationId: number,
   ownerId: number = 1,
-  extra: Partial<Ship> = {},
+  extra: Partial<Ship> = {}
 ): Ship {
   return {
     id,
@@ -105,7 +100,7 @@ vi.mock('@mooo/shared', async (importOriginal) => {
       _stars: Star[],
       ownedArr: number[],
       _maxShipRange: number,
-      excluded: Set<number>,
+      excluded: Set<number>
     ): Set<number> => {
       const reachable = new Set<number>();
       for (const starId of ownedArr) {
@@ -166,53 +161,68 @@ describe('computeStarPlanets', () => {
     const owned = [makePlanet(3, 10), makePlanet(1, 10)];
     const explored: PlanetWithStats[] = [makePlanet(2, 10, null)];
     const result = computeStarPlanets(10, owned, explored);
-    expect(result.map(p => p.id)).toEqual([1, 2, 3]);
+    expect(result.map((p) => p.id)).toEqual([1, 2, 3]);
   });
 
   it('excludes planets from different stars', () => {
     const owned = [makePlanet(1, 10), makePlanet(2, 20), makePlanet(3, 10)];
     const explored: PlanetWithStats[] = [];
     const result = computeStarPlanets(10, owned, explored);
-    expect(result.map(p => p.id)).toEqual([1, 3]);
+    expect(result.map((p) => p.id)).toEqual([1, 3]);
   });
 
   it('returns all matching planets when no explored', () => {
     const owned = [makePlanet(5, 30, 1), makePlanet(2, 30, 1)];
     const result = computeStarPlanets(30, owned, []);
-    expect(result.map(p => p.id)).toEqual([2, 5]);
+    expect(result.map((p) => p.id)).toEqual([2, 5]);
   });
 });
 
 // ── computeSidebarStar ─────────────────────────────────────────────────────
 
 describe('computeSidebarStar', () => {
-  it('returns selected star when not moving', () => {
-    const result = computeSidebarStar(null, null, 42);
+  it('returns selected star when not in target selection mode', () => {
+    const result = computeSidebarStar(null, null, null, 42);
     expect(result).toBe(42);
   });
 
-  it('returns selected star when not moving and no hover', () => {
-    const result = computeSidebarStar(null, null, 10);
+  it('returns selected star when not in target selection mode and no hover', () => {
+    const result = computeSidebarStar(null, null, null, 10);
     expect(result).toBe(10);
   });
 
   it('returns hover dest star when moving and hover exists', () => {
-    const result = computeSidebarStar(1, 55, 10);
+    const result = computeSidebarStar(1, null, 55, 10);
     expect(result).toBe(55);
   });
 
   it('returns selected star when moving but no hover dest', () => {
-    const result = computeSidebarStar(1, null, 10);
+    const result = computeSidebarStar(1, null, null, 10);
     expect(result).toBe(10);
   });
 
-  it('returns null when selected is null and not moving', () => {
-    const result = computeSidebarStar(null, null, null);
+  it('returns hover dest star when deploying and hover exists', () => {
+    const result = computeSidebarStar(null, 1, 55, 10);
+    expect(result).toBe(55);
+  });
+
+  it('returns selected star when deploying but no hover dest', () => {
+    const result = computeSidebarStar(null, 1, null, 10);
+    expect(result).toBe(10);
+  });
+
+  it('returns null when selected is null and not in target selection mode', () => {
+    const result = computeSidebarStar(null, null, null, null);
     expect(result).toBe(null);
   });
 
   it('returns hover dest when selected is null but moving and hovering', () => {
-    const result = computeSidebarStar(1, 77, null);
+    const result = computeSidebarStar(1, null, 77, null);
+    expect(result).toBe(77);
+  });
+
+  it('returns hover dest when selected is null but deploying and hovering', () => {
+    const result = computeSidebarStar(null, 1, 77, null);
     expect(result).toBe(77);
   });
 });
@@ -340,7 +350,7 @@ describe('computeNearestOwnedDistStr', () => {
       starsWithDistances[0],
       new Set([2, 3]),
       starsWithDistances,
-      1,
+      1
     );
     expect(result).toBeTypeOf('string');
   });

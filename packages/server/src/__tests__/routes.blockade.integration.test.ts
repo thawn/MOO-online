@@ -5,7 +5,7 @@
  * and blockade enforcement in /api/colonize.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from './testDb.js';
 
 // ----------------------------------------------------------------
@@ -14,11 +14,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -48,9 +48,15 @@ describe('POST /api/toggle_blockade', () => {
     app = await buildApp();
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('returns 400 without currentPlayer', async () => {
     const res = await app.inject({
-      method: 'POST', url: '/api/toggle_blockade',
+      method: 'POST',
+      url: '/api/toggle_blockade',
       payload: { star_id: 1, active: true },
     });
     expect(res.statusCode).toBe(400);
@@ -64,12 +70,23 @@ describe('POST /api/toggle_blockade', () => {
     const star1 = stars[0];
     // Scout has only ftl_drive — no weapons
     await ShipsRepo.insert({
-      name: 'Scout', owner_id: 1, design_id: scoutDesign.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Scout',
+      owner_id: 1,
+      design_id: scoutDesign.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
     const res = await app.inject({
-      method: 'POST', url: '/api/toggle_blockade',
+      method: 'POST',
+      url: '/api/toggle_blockade',
       payload: { currentPlayer: 1, star_id: star1.id, active: true },
     });
     expect(res.statusCode).toBe(400);
@@ -83,13 +100,24 @@ describe('POST /api/toggle_blockade', () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const destroyerDesign = designs.find((d) => d.name === 'Destroyer')!;
     const ship = await ShipsRepo.insert({
-      name: 'Destroyer', owner_id: 1, design_id: destroyerDesign.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Destroyer',
+      owner_id: 1,
+      design_id: destroyerDesign.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
-      method: 'POST', url: '/api/toggle_blockade',
+      method: 'POST',
+      url: '/api/toggle_blockade',
       payload: { currentPlayer: 1, star_id: star1.id, active: true },
     });
     expect(res.statusCode).toBe(200);
@@ -107,14 +135,25 @@ describe('POST /api/toggle_blockade', () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const destroyerDesign = designs.find((d) => d.name === 'Destroyer')!;
     const ship = await ShipsRepo.insert({
-      name: 'Destroyer', owner_id: 1, design_id: destroyerDesign.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Destroyer',
+      owner_id: 1,
+      design_id: destroyerDesign.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
       is_blockading: true,
     });
 
     const res = await app.inject({
-      method: 'POST', url: '/api/toggle_blockade',
+      method: 'POST',
+      url: '/api/toggle_blockade',
       payload: { currentPlayer: 1, star_id: star1.id, active: false },
     });
     expect(res.statusCode).toBe(200);
@@ -137,6 +176,11 @@ describe('move_ship with blockade', () => {
     await seedCloseStars();
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('blocks FTL departure when an opponent has an active blockade', async () => {
     const stars = await StarsRepo.getAll();
     const star1 = stars[0];
@@ -146,9 +190,19 @@ describe('move_ship with blockade', () => {
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const destroyer2 = designs2.find((d) => d.name === 'Destroyer')!;
     await ShipsRepo.insert({
-      name: 'Blockader', owner_id: 2, design_id: destroyer2.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Blockader',
+      owner_id: 2,
+      design_id: destroyer2.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
       is_blockading: true,
     });
 
@@ -156,13 +210,24 @@ describe('move_ship with blockade', () => {
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const scout1 = designs1.find((d) => d.name === 'Scout')!;
     const ship1 = await ShipsRepo.insert({
-      name: 'Scout', owner_id: 1, design_id: scout1.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Scout',
+      owner_id: 1,
+      design_id: scout1.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
-      method: 'POST', url: '/api/move_ship',
+      method: 'POST',
+      url: '/api/move_ship',
       payload: { currentPlayer: 1, ship_id: ship1.id, dest_star_id: star2.id },
     });
     // star1 is blockaded, excluded from range bases, ship is stranded
@@ -187,9 +252,19 @@ describe('move_ship with blockade', () => {
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const destroyer2 = designs2.find((d) => d.name === 'Destroyer')!;
     await ShipsRepo.insert({
-      name: 'Blockader', owner_id: 2, design_id: destroyer2.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Blockader',
+      owner_id: 2,
+      design_id: destroyer2.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
       is_blockading: true,
     });
 
@@ -197,14 +272,25 @@ describe('move_ship with blockade', () => {
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const scout1 = designs1.find((d) => d.name === 'Scout')!;
     const ship1 = await ShipsRepo.insert({
-      name: 'Scout', owner_id: 1, design_id: scout1.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Scout',
+      owner_id: 1,
+      design_id: scout1.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     // Should fail with blockade departure (star1 reachable from star2, but enemy blockaded)
     const res = await app.inject({
-      method: 'POST', url: '/api/move_ship',
+      method: 'POST',
+      url: '/api/move_ship',
       payload: { currentPlayer: 1, ship_id: ship1.id, dest_star_id: star2.id },
     });
     expect(res.statusCode).toBe(403);
@@ -219,13 +305,24 @@ describe('move_ship with blockade', () => {
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const scout1 = designs1.find((d) => d.name === 'Scout')!;
     const ship1 = await ShipsRepo.insert({
-      name: 'Scout', owner_id: 1, design_id: scout1.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Scout',
+      owner_id: 1,
+      design_id: scout1.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
-      method: 'POST', url: '/api/move_ship',
+      method: 'POST',
+      url: '/api/move_ship',
       payload: { currentPlayer: 1, ship_id: ship1.id, dest_star_id: star2.id },
     });
     expect(res.statusCode).toBe(200);
@@ -241,9 +338,19 @@ describe('move_ship with blockade', () => {
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const destroyer2 = designs2.find((d) => d.name === 'Destroyer')!;
     await ShipsRepo.insert({
-      name: 'Blockader', owner_id: 2, design_id: destroyer2.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Blockader',
+      owner_id: 2,
+      design_id: destroyer2.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
       is_blockading: true,
     });
 
@@ -251,13 +358,24 @@ describe('move_ship with blockade', () => {
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const scout1 = designs1.find((d) => d.name === 'Scout')!;
     const ship1 = await ShipsRepo.insert({
-      name: 'Scout', owner_id: 1, design_id: scout1.id,
-      location_type: 'star', location_id: star1.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Scout',
+      owner_id: 1,
+      design_id: scout1.id,
+      location_type: 'star',
+      location_id: star1.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const res = await app.inject({
-      method: 'POST', url: '/api/move_ship',
+      method: 'POST',
+      url: '/api/move_ship',
       payload: { currentPlayer: 1, ship_id: ship1.id, dest_planet_id: earthPlanet.id },
     });
     // Intra-system moves are allowed under blockade
@@ -275,6 +393,10 @@ describe('AI applyColonize with blockade', () => {
     await seedCloseStars();
   });
 
+  afterEach(() => {
+    currentPool.close();
+  });
+
   it('does not colonize when an opponent is blockading the target star', async () => {
     const stars = await StarsRepo.getAll();
     const star2 = stars[1]; // has unowned Mars planet
@@ -283,9 +405,19 @@ describe('AI applyColonize with blockade', () => {
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const destroyerDesign = designs1.find((d) => d.name === 'Destroyer')!;
     await ShipsRepo.insert({
-      name: 'Blockader', owner_id: 1, design_id: destroyerDesign.id,
-      location_type: 'star', location_id: star2.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Blockader',
+      owner_id: 1,
+      design_id: destroyerDesign.id,
+      location_type: 'star',
+      location_id: star2.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
       is_blockading: true,
     });
 
@@ -293,9 +425,19 @@ describe('AI applyColonize with blockade', () => {
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const colonyDesign = designs2.find((d) => d.name === 'Colony Ship')!;
     const colonyShip = await ShipsRepo.insert({
-      name: 'Colony Ship', owner_id: 2, design_id: colonyDesign.id,
-      location_type: 'star', location_id: star2.id, dest_star_id: null,
-      transit_progress: 0, hp: 80, max_hp: 80, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Colony Ship',
+      owner_id: 2,
+      design_id: colonyDesign.id,
+      location_type: 'star',
+      location_id: star2.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 80,
+      max_hp: 80,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const planets = await PlanetsRepo.getAll();
@@ -326,6 +468,11 @@ describe('colonize with blockade', () => {
     await seedCloseStars();
   });
 
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
   it('blocks colonization when an opponent has an active blockade at the target star', async () => {
     const stars = await StarsRepo.getAll();
     const star2 = stars[1]; // has unowned desert planet
@@ -334,18 +481,38 @@ describe('colonize with blockade', () => {
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const colonyDesign = designs1.find((d) => d.name === 'Colony Ship')!;
     const colonyShip = await ShipsRepo.insert({
-      name: 'Colony Ship', owner_id: 1, design_id: colonyDesign.id,
-      location_type: 'star', location_id: star2.id, dest_star_id: null,
-      transit_progress: 0, hp: 80, max_hp: 80, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Colony Ship',
+      owner_id: 1,
+      design_id: colonyDesign.id,
+      location_type: 'star',
+      location_id: star2.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 80,
+      max_hp: 80,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     // Player 2 has an armed blockading ship at star2
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const destroyerDesign = designs2.find((d) => d.name === 'Destroyer')!;
     await ShipsRepo.insert({
-      name: 'Blockader', owner_id: 2, design_id: destroyerDesign.id,
-      location_type: 'star', location_id: star2.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Blockader',
+      owner_id: 2,
+      design_id: destroyerDesign.id,
+      location_type: 'star',
+      location_id: star2.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
       is_blockading: true,
     });
 
@@ -353,7 +520,8 @@ describe('colonize with blockade', () => {
     const marsPlanet = planets.find((p) => p.star_id === star2.id)!;
 
     const res = await app.inject({
-      method: 'POST', url: '/api/colonize',
+      method: 'POST',
+      url: '/api/colonize',
       payload: { currentPlayer: 1, ship_id: colonyShip.id, planet_id: marsPlanet.id },
     });
     expect(res.statusCode).toBe(403);
@@ -367,25 +535,56 @@ describe('colonize with blockade', () => {
     // Add a second unowned planet at star2 so Player 2 can try to colonize there
     // but also give Player 1 an owned planet at star2 (the blockader)
     await PlanetsRepo.insertMany([
-      { star_id: star2.id, name: 'Venus', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 10, troops: 0 },
+      {
+        star_id: star2.id,
+        name: 'Venus',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 10,
+        troops: 0,
+      },
     ]);
 
     // Player 2 has a colony ship at star2
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const colonyDesign2 = designs2.find((d) => d.name === 'Colony Ship')!;
     const colonyShip2 = await ShipsRepo.insert({
-      name: 'Colony Ship', owner_id: 2, design_id: colonyDesign2.id,
-      location_type: 'star', location_id: star2.id, dest_star_id: null,
-      transit_progress: 0, hp: 80, max_hp: 80, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Colony Ship',
+      owner_id: 2,
+      design_id: colonyDesign2.id,
+      location_type: 'star',
+      location_id: star2.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 80,
+      max_hp: 80,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     // Player 1 has an armed blockading ship at star2 (owns a planet there too)
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const destroyerDesign1 = designs1.find((d) => d.name === 'Destroyer')!;
     await ShipsRepo.insert({
-      name: 'Blockader', owner_id: 1, design_id: destroyerDesign1.id,
-      location_type: 'star', location_id: star2.id, dest_star_id: null,
-      transit_progress: 0, hp: 20, max_hp: 20, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Blockader',
+      owner_id: 1,
+      design_id: destroyerDesign1.id,
+      location_type: 'star',
+      location_id: star2.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
       is_blockading: true,
     });
 
@@ -393,7 +592,8 @@ describe('colonize with blockade', () => {
     const marsPlanet = planets.find((p) => p.star_id === star2.id && p.owner_id === null)!;
 
     const res = await app.inject({
-      method: 'POST', url: '/api/colonize',
+      method: 'POST',
+      url: '/api/colonize',
       payload: { currentPlayer: 2, ship_id: colonyShip2.id, planet_id: marsPlanet.id },
     });
     expect(res.statusCode).toBe(403);
@@ -407,16 +607,27 @@ describe('colonize with blockade', () => {
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const colonyDesign = designs1.find((d) => d.name === 'Colony Ship')!;
     const colonyShip = await ShipsRepo.insert({
-      name: 'Colony Ship', owner_id: 1, design_id: colonyDesign.id,
-      location_type: 'star', location_id: star2.id, dest_star_id: null,
-      transit_progress: 0, hp: 80, max_hp: 80, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null,
+      name: 'Colony Ship',
+      owner_id: 1,
+      design_id: colonyDesign.id,
+      location_type: 'star',
+      location_id: star2.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 80,
+      max_hp: 80,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
     });
 
     const planets = await PlanetsRepo.getAll();
     const marsPlanet = planets.find((p) => p.star_id === star2.id)!;
 
     const res = await app.inject({
-      method: 'POST', url: '/api/colonize',
+      method: 'POST',
+      url: '/api/colonize',
       payload: { currentPlayer: 1, ship_id: colonyShip.id, planet_id: marsPlanet.id },
     });
     expect(res.statusCode).toBe(200);

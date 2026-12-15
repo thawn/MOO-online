@@ -10,23 +10,29 @@ import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, seedWithTechs, waitForReady } from './fixtures/api.js';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
-
-
 test.describe('Infinite range ship move', () => {
-
-  test('entering move mode with infinite range does not render range circles', async ({ page, request }) => {
+  test('entering move mode with infinite range does not render range circles', async ({
+    page,
+    request,
+  }) => {
     await seedWithTechs(request, ['Infinite Range Engine']);
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
     // Verify player has infinite range via API
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
-    const player = Object.values(state.players.player as Record<string, { max_ship_range: number }>)[0];
+    const player = Object.values(
+      state.players.player as Record<string, { max_ship_range: number }>
+    )[0];
     expect(player.max_ship_range).toBe(2.0);
 
     // Select homeworld star
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -47,7 +53,9 @@ test.describe('Infinite range ship move', () => {
     expect(await destStars.count()).toBeGreaterThan(0);
 
     // Execute the move — should complete without freezing
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('click');
 
@@ -70,13 +78,19 @@ test.describe('Infinite range ship move', () => {
     await waitForReady(page);
 
     // Verify player has normal range
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
-    const player = Object.values(state.players.player as Record<string, { max_ship_range: number }>)[0];
+    const player = Object.values(
+      state.players.player as Record<string, { max_ship_range: number }>
+    )[0];
     expect(player.max_ship_range).toBeLessThan(1.42);
 
     // Select homeworld star
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 

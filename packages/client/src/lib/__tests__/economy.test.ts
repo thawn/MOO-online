@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   computeIsColonizable,
   computeCreditsIncomePerTurn,
+  computeTradeGoodsIncome,
   computeEmergencyFundingPpByStarMap,
   computeLiveResearchPerTurn,
 } from '../economy.js';
@@ -12,6 +13,7 @@ import type {
   PlanetSpecialBonus,
   ShipHullSize,
   Ship,
+  ShipBuildQueueItem,
   ApiResearchState,
 } from '@mooo/shared';
 
@@ -21,7 +23,7 @@ function makePlanet(
   id: number,
   starId: number,
   ownerId: number | null = 1,
-  extra: Partial<PlanetWithStats> = {},
+  extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
   return {
     id,
@@ -106,7 +108,7 @@ function _makeShip(
   id: number,
   locationType: Ship['location_type'],
   locationId: number,
-  extra: Partial<Ship> = {},
+  extra: Partial<Ship> = {}
 ): Ship {
   return {
     id,
@@ -129,13 +131,30 @@ function _makeShip(
   };
 }
 
-function makeResearchState(visibleTechs: any[] = [], researchedTechIds: number[] = []): ApiResearchState {
+function makeResearchState(
+  visibleTechs: any[] = [],
+  researchedTechIds: number[] = []
+): ApiResearchState {
   return {
     points: 0,
     researchPerTurn: 0,
-    allocation: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, focus: 'research', lockedCategories: '' },
+    allocation: {
+      industry: 0,
+      research: 0,
+      defense: 0,
+      planetology: 0,
+      propulsion: 0,
+      focus: 'research',
+      lockedCategories: '',
+    },
     progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-    currentTechs: { industry: null, research: null, defense: null, planetology: null, propulsion: null },
+    currentTechs: {
+      industry: null,
+      research: null,
+      defense: null,
+      planetology: null,
+      propulsion: null,
+    },
     researchedTechIds,
     visibleTechs,
     completedTechs: [],
@@ -154,7 +173,7 @@ vi.mock('@mooo/shared', async (importOriginal) => {
       _planets: PlanetWithStats[],
       _player: Player,
       _planetSpecials: PlanetSpecialBonus[],
-      _techBonuses: any,
+      _techBonuses: any
     ): number => 100,
     computeTotalUpkeep: (
       _ships: Ship[],
@@ -162,23 +181,13 @@ vi.mock('@mooo/shared', async (importOriginal) => {
       _ownedStarIds: Set<number>,
       _opponentStarIds: Set<number>,
       _hullSizes: ShipHullSize[],
-      _shipComponents: ShipComponent[],
+      _shipComponents: ShipComponent[]
     ): number => 30,
-    computeStarShipOutputs: (
-      _planetsByStar: Map<number, PlanetWithStats[]>,
-      _player: Player,
-      _techBonuses: any,
-      _planetSpecials: PlanetSpecialBonus[],
-    ): any => ({ starCreditGeneration: new Map() }),
-    computeEmergencyFunding: (
-      _creditsNeeded: number,
-      _starOutputs: any,
-    ): { starPpConsumed: Map<number, number> } => ({ starPpConsumed: new Map() }),
     calculateResearchOutput: (
       _planet: PlanetWithStats,
       _player: Player,
       _planetSpecials: PlanetSpecialBonus[],
-      _techBonuses: any,
+      _techBonuses: any
     ): number => 10,
   };
 });
@@ -223,9 +232,7 @@ describe('computeIsColonizable', () => {
 describe('computeCreditsIncomePerTurn', () => {
   it('returns 0 when no current player', () => {
     const researchState = makeResearchState([], []);
-    expect(
-      computeCreditsIncomePerTurn(null, [], [], [], [], [], [], researchState),
-    ).toBe(0);
+    expect(computeCreditsIncomePerTurn(null, [], [], [], [], [], [], researchState)).toBe(0);
   });
 
   it('returns creditIncome - upkeep', () => {
@@ -246,7 +253,7 @@ describe('computeCreditsIncomePerTurn', () => {
       planetSpecials,
       hullSizes,
       shipComponents,
-      researchState,
+      researchState
     );
     expect(result).toBe(70);
   });
@@ -268,9 +275,151 @@ describe('computeCreditsIncomePerTurn', () => {
       planetSpecials,
       hullSizes,
       shipComponents,
-      researchState,
+      researchState
     );
     expect(result).toBeGreaterThan(0);
+  });
+});
+
+// ── computeTradeGoodsIncome ──────────────────────────────────────────────────
+
+describe('computeTradeGoodsIncome', () => {
+  it('returns 0 when no current player', () => {
+    const researchState = makeResearchState([], []);
+    expect(computeTradeGoodsIncome(null, [], [], {}, [], [], [], researchState, new Map())).toBe(0);
+  });
+
+  it('returns 0 when no trade goods in queues', () => {
+    const player = makePlayer({ credits: 0 });
+    const ownedPlanets = [
+      makePlanet(1, 1, 1, {
+        shipResources: 100,
+        stats: {
+          useable_industry: 50,
+          max_industry: 100,
+          current_gdp: 1000,
+          clean_eco_cost: 10,
+          bonus: { gdp: 0, research: 0, pop_growth: 0 },
+        },
+      }),
+    ];
+    const researchState = makeResearchState([], []);
+    const queueMap: Record<string, ShipBuildQueueItem[]> = { '1': [] };
+    const result = computeTradeGoodsIncome(
+      player,
+      ownedPlanets,
+      [],
+      queueMap,
+      [],
+      [],
+      [],
+      researchState,
+      new Map()
+    );
+    expect(result).toBe(0);
+  });
+
+  it('returns trade goods credits when trade goods are in queue', () => {
+    const player = makePlayer({ credits: 0 });
+    const ownedPlanets = [makePlanet(1, 1, 1, { shipResources: 100 })];
+    const researchState = makeResearchState([], []);
+    // Real calculatePlanetStats: current_gdp = (pop*10 + useable_industry) * bonus.gdp
+    // = (5*10 + min(50, 100)) * 1 = 100. shipResources=100 → PP = 100/100 * 100 = 100.
+    // Trade goods: 2 PP per credit, so 100 PP → 50 credits.
+    const tradeGoodsItem: ShipBuildQueueItem = {
+      id: 1,
+      planet_id: 1,
+      design_id: 0,
+      position: 1,
+      production_points_invested: 0,
+      is_trade_goods: 1,
+      is_repeat: 0,
+      credits_allocated: 0,
+    };
+    const queueMap: Record<string, ShipBuildQueueItem[]> = {
+      '1': [tradeGoodsItem],
+    };
+    const result = computeTradeGoodsIncome(
+      player,
+      ownedPlanets,
+      [],
+      queueMap,
+      [],
+      [],
+      [],
+      researchState,
+      new Map()
+    );
+    expect(result).toBe(50);
+  });
+});
+
+// ── computeCreditsIncomePerTurn + trade goods inclusion ──────────────────────
+
+describe('computeCreditsIncomePerTurn includes trade goods in effective income', () => {
+  it('GDP income + trade goods income > GDP income alone', () => {
+    const player = makePlayer({ credits: 0 });
+    const ownedPlanets = [
+      makePlanet(1, 1, 1, {
+        shipResources: 100,
+        stats: {
+          useable_industry: 50,
+          max_industry: 100,
+          current_gdp: 1000,
+          clean_eco_cost: 10,
+          bonus: { gdp: 0, research: 0, pop_growth: 0 },
+        },
+      }),
+    ];
+    const allPlanets = [...ownedPlanets];
+    const ships: Ship[] = [];
+    const planetSpecials: PlanetSpecialBonus[] = [];
+    const hullSizes: ShipHullSize[] = [];
+    const shipComponents: ShipComponent[] = [];
+    const researchState = makeResearchState([], []);
+
+    // GDP-only income (mock: 100 creditIncome - 30 upkeep = 70, or real)
+    const gdpIncome = computeCreditsIncomePerTurn(
+      player,
+      ownedPlanets,
+      allPlanets,
+      ships,
+      planetSpecials,
+      hullSizes,
+      shipComponents,
+      researchState
+    );
+
+    const tradeGoodsItem: ShipBuildQueueItem = {
+      id: 1,
+      planet_id: 1,
+      design_id: 0,
+      position: 1,
+      production_points_invested: 0,
+      is_trade_goods: 1,
+      is_repeat: 0,
+      credits_allocated: 0,
+    };
+    const queueMap: Record<string, ShipBuildQueueItem[]> = {
+      '1': [tradeGoodsItem],
+    };
+
+    const tgIncome = computeTradeGoodsIncome(
+      player,
+      ownedPlanets,
+      ships,
+      queueMap,
+      planetSpecials,
+      hullSizes,
+      shipComponents,
+      researchState,
+      new Map()
+    );
+
+    // Combined income should be higher than GDP income alone when trade goods exist
+    const combinedIncome = gdpIncome + tgIncome;
+    expect(tgIncome).toBeGreaterThan(0);
+    expect(combinedIncome).toBeGreaterThan(gdpIncome);
   });
 });
 
@@ -306,7 +455,7 @@ describe('computeEmergencyFundingPpByStarMap', () => {
       -50,
       ownedPlanets,
       [],
-      makeResearchState([]),
+      makeResearchState([])
     );
     // postNetBalance = -200 + (-50) = -250, emergency funding triggers
     // mock returns empty Map but function should still return a Map
@@ -332,7 +481,7 @@ describe('computeLiveResearchPerTurn', () => {
       ownedPlanets,
       livePlanetSliders,
       planetSpecials,
-      researchState,
+      researchState
     );
     // 10 per planet from mock, 2 planets = 20
     expect(result).toBe(20);
@@ -351,7 +500,7 @@ describe('computeLiveResearchPerTurn', () => {
       [planet],
       livePlanetSliders,
       planetSpecials,
-      researchState,
+      researchState
     );
     // Uses overridden value (80) instead of original (50)
     expect(result).toBeGreaterThan(0);
@@ -359,13 +508,7 @@ describe('computeLiveResearchPerTurn', () => {
 
   it('returns 0 when no owned planets', () => {
     const player = makePlayer();
-    const result = computeLiveResearchPerTurn(
-      player,
-      [],
-      {},
-      [],
-      makeResearchState([]),
-    );
+    const result = computeLiveResearchPerTurn(player, [], {}, [], makeResearchState([]));
     expect(result).toBe(0);
   });
 });

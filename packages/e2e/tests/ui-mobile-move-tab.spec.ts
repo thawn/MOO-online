@@ -21,7 +21,9 @@ test.describe('Mobile: move action tab switching', () => {
     await expect(page.locator('.bottom-tabs')).toBeVisible({ timeout: 5_000 });
 
     // Select P1 homeworld star to see ships in sidebar
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -46,14 +48,18 @@ test.describe('Mobile: move action tab switching', () => {
     await expect(page.locator('.tab-btn.active', { hasText: 'Galaxy Map' })).toBeVisible();
 
     // Destination stars should be reachable
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
   });
 
   test('canceling move via empty map click keeps view on galaxy map tab', async ({ page }) => {
     await expect(page.locator('.bottom-tabs')).toBeVisible({ timeout: 5_000 });
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -87,10 +93,15 @@ test.describe('Mobile: move action tab switching', () => {
     await expect(page.locator('.map-section')).toBeVisible();
   });
 
-  test('completing a move order switches to map and ship enters transit', async ({ page, request }) => {
+  test('completing a move order switches to map and ship enters transit', async ({
+    page,
+    request,
+  }) => {
     await expect(page.locator('.bottom-tabs')).toBeVisible({ timeout: 5_000 });
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -102,7 +113,9 @@ test.describe('Mobile: move action tab switching', () => {
     await moveBtn.click();
 
     // Map is now visible — click a destination star
-    const destStar = page.locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`).first();
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
     await expect(destStar).toBeVisible();
     await destStar.dispatchEvent('click');
 

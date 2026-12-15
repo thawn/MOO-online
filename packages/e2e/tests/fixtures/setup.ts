@@ -16,10 +16,15 @@ const children: ChildProcess[] = [];
 export default async function globalSetup(): Promise<void> {
   // Kill any stale processes on our ports first
   try {
-    execSync('kill $(lsof -ti :4000 -ti :4001 -ti :4002 -ti :4003 -ti :4074 -ti :4075 -ti :4076 -ti :4077) 2>/dev/null || true', {
-      stdio: 'ignore',
-    });
-  } catch { /* ok */ }
+    execSync(
+      'kill $(lsof -ti :4000 -ti :4001 -ti :4002 -ti :4003 -ti :4074 -ti :4075 -ti :4076 -ti :4077) 2>/dev/null || true',
+      {
+        stdio: 'ignore',
+      }
+    );
+  } catch {
+    /* ok */
+  }
   // Wait for ports to free up
   await new Promise((r) => setTimeout(r, 3000));
 
@@ -27,13 +32,21 @@ export default async function globalSetup(): Promise<void> {
   for (let i = 0; i < NUM_WORKERS; i++) {
     try {
       const dbBase = 'mooo-e2e-' + i + '.db';
-      execSync(`rm -f ${join(ROOT_DIR, dbBase)} ${join(ROOT_DIR, dbBase)}-wal ${join(ROOT_DIR, dbBase)}-shm`, {
-        stdio: 'ignore',
-      });
-      execSync(`rm -f ${join(ROOT_DIR, 'packages', 'server', dbBase)} ${join(ROOT_DIR, 'packages', 'server', dbBase)}-wal ${join(ROOT_DIR, 'packages', 'server', dbBase)}-shm`, {
-        stdio: 'ignore',
-      });
-    } catch { /* ok */ }
+      execSync(
+        `rm -f ${join(ROOT_DIR, dbBase)} ${join(ROOT_DIR, dbBase)}-wal ${join(ROOT_DIR, dbBase)}-shm`,
+        {
+          stdio: 'ignore',
+        }
+      );
+      execSync(
+        `rm -f ${join(ROOT_DIR, 'packages', 'server', dbBase)} ${join(ROOT_DIR, 'packages', 'server', dbBase)}-wal ${join(ROOT_DIR, 'packages', 'server', dbBase)}-shm`,
+        {
+          stdio: 'ignore',
+        }
+      );
+    } catch {
+      /* ok */
+    }
   }
 
   // Spawn all servers
@@ -81,7 +94,9 @@ export function globalTeardown(): void {
   for (const child of children) {
     try {
       child.kill('SIGKILL');
-    } catch { /* already dead */ }
+    } catch {
+      /* already dead */
+    }
   }
 }
 
@@ -102,7 +117,10 @@ function waitForHealth(port: number, path: string, timeout: number, name: string
         }
       });
       req.on('error', () => setTimeout(tryConnect, 500));
-      req.setTimeout(5000, () => { req.destroy(); setTimeout(tryConnect, 1000); });
+      req.setTimeout(5000, () => {
+        req.destroy();
+        setTimeout(tryConnect, 1000);
+      });
     }
     tryConnect();
   });

@@ -21,10 +21,14 @@
     shipName: string;
   }
 
-  function getDestroyedShips(rounds: BattleRoundLog[], side: 'attacker' | 'defender'): Map<number, DestroyedShip> {
+  function getDestroyedShips(
+    rounds: BattleRoundLog[],
+    side: 'attacker' | 'defender'
+  ): Map<number, DestroyedShip> {
     const map = new Map<number, DestroyedShip>();
     for (const round of rounds) {
-      const list = side === 'attacker' ? round.attackerShipsDestroyed : round.defenderShipsDestroyed;
+      const list =
+        side === 'attacker' ? round.attackerShipsDestroyed : round.defenderShipsDestroyed;
       for (const s of list) {
         if (!map.has(s.shipId)) {
           map.set(s.shipId, s);
@@ -82,8 +86,12 @@
   const spaceBattle = $derived(isGround ? null : battle);
   const groundBattle = $derived(isGround ? battle : null);
 
-  const attackerName = $derived(playerNames[battle.attackerOwnerId] ?? `Player ${battle.attackerOwnerId}`);
-  const defenderName = $derived(playerNames[battle.defenderOwnerId] ?? `Player ${battle.defenderOwnerId}`);
+  const attackerName = $derived(
+    playerNames[battle.attackerOwnerId] ?? `Player ${battle.attackerOwnerId}`
+  );
+  const defenderName = $derived(
+    playerNames[battle.defenderOwnerId] ?? `Player ${battle.defenderOwnerId}`
+  );
 
   const locationLabel = $derived(() => {
     if (isGround) {
@@ -124,12 +132,14 @@
   // Space combat helpers
   const attackerAllDead = $derived(
     spaceBattle
-      ? spaceBattle.attackerSurvivors.length === 0 || spaceBattle.attackerSurvivors.every((s: {hp: number}) => s.hp <= 0)
+      ? spaceBattle.attackerSurvivors.length === 0 ||
+          spaceBattle.attackerSurvivors.every((s: { hp: number }) => s.hp <= 0)
       : false
   );
   const defenderAllDead = $derived(
     spaceBattle
-      ? spaceBattle.defenderSurvivors.length === 0 || spaceBattle.defenderSurvivors.every((s: {hp: number}) => s.hp <= 0)
+      ? spaceBattle.defenderSurvivors.length === 0 ||
+          spaceBattle.defenderSurvivors.every((s: { hp: number }) => s.hp <= 0)
       : false
   );
 
@@ -143,9 +153,9 @@
 
   // Unarmed ships destroyed during surrender encounters
   const destroyedUnarmed = $derived(
-    spaceBattle ? new Map(
-      (spaceBattle.destroyedUnarmedShips ?? []).map((s) => [s.shipId, s])
-    ) : new Map()
+    spaceBattle
+      ? new Map((spaceBattle.destroyedUnarmedShips ?? []).map((s) => [s.shipId, s]))
+      : new Map()
   );
 </script>
 
@@ -161,7 +171,14 @@
   >
     <div class="modal-header">
       <h2>{battleTypeLabel}</h2>
-      <button class="close-btn" onclick={() => { markRead(); onclose(); }} aria-label="Close">&times;</button>
+      <button
+        class="close-btn"
+        onclick={() => {
+          markRead();
+          onclose();
+        }}
+        aria-label="Close">&times;</button
+      >
     </div>
 
     <div class="location">{locationLabel()}</div>
@@ -227,7 +244,8 @@
           <div class="surrendered-label">Surrendered Ships</div>
           {#each spaceBattle.surrenderedShips as s}
             <div class="surrendered-entry">
-              <span>{s.shipName}</span> &rarr; {playerNames[s.newOwnerId] ?? `Player ${s.newOwnerId}`}
+              <span>{s.shipName}</span> &rarr; {playerNames[s.newOwnerId] ??
+                `Player ${s.newOwnerId}`}
             </div>
           {/each}
         </div>
@@ -262,7 +280,12 @@
             </div>
           </div>
           <div class="troop-bar">
-            <div class="troop-fill" style="width: {groundBattle.attackerTroopsSent > 0 ? (groundBattle.attackerSurvivors / groundBattle.attackerTroopsSent) * 100 : 0}%"></div>
+            <div
+              class="troop-fill"
+              style="width: {groundBattle.attackerTroopsSent > 0
+                ? (groundBattle.attackerSurvivors / groundBattle.attackerTroopsSent) * 100
+                : 0}%"
+            ></div>
           </div>
         </div>
 
@@ -285,7 +308,12 @@
             </div>
           </div>
           <div class="troop-bar">
-            <div class="troop-fill" style="width: {groundBattle.defenderTroopsInitial > 0 ? (groundBattle.defenderSurvivors / groundBattle.defenderTroopsInitial) * 100 : 0}%"></div>
+            <div
+              class="troop-fill"
+              style="width: {groundBattle.defenderTroopsInitial > 0
+                ? (groundBattle.defenderSurvivors / groundBattle.defenderTroopsInitial) * 100
+                : 0}%"
+            ></div>
           </div>
         </div>
       </div>
@@ -305,8 +333,12 @@
         <div class="round">
           <div class="round-header">Round {round.round}</div>
           <div class="round-damage">
-            <span class="dmg attacker-dmg">{attackerName} deals {(round.attackerDamageDealt / roundDivisor).toFixed(1)} damage</span>
-            <span class="dmg defender-dmg">{defenderName} deals {(round.defenderDamageDealt / roundDivisor).toFixed(1)} damage</span>
+            <span class="dmg attacker-dmg"
+              >{attackerName} deals {(round.attackerDamageDealt / roundDivisor).toFixed(1)} damage</span
+            >
+            <span class="dmg defender-dmg"
+              >{defenderName} deals {(round.defenderDamageDealt / roundDivisor).toFixed(1)} damage</span
+            >
           </div>
           {#if !isGround && (round as BattleResult['rounds'][number]).attackerShipsDestroyed?.length > 0}
             <div class="destroyed attacker-destroyed">
@@ -328,11 +360,35 @@
 
     <div class="modal-actions">
       {#if showNav}
-        <button class="nav-btn" disabled={isFirst} onclick={goPrev} title="Previous battle (←)" aria-label="Previous battle (←)">&#8249; Prev</button>
-        <button class="close-btn-action" onclick={() => { markRead(); onclose(); }}>Close</button>
-        <button class="nav-btn" disabled={isLast} onclick={goNext} title="Next battle (→)" aria-label="Next battle (→)">Next &#8250;</button>
+        <button
+          class="nav-btn"
+          disabled={isFirst}
+          onclick={goPrev}
+          title="Previous battle (←)"
+          aria-label="Previous battle (←)">&#8249; Prev</button
+        >
+        <button
+          class="close-btn-action"
+          onclick={() => {
+            markRead();
+            onclose();
+          }}>Close</button
+        >
+        <button
+          class="nav-btn"
+          disabled={isLast}
+          onclick={goNext}
+          title="Next battle (→)"
+          aria-label="Next battle (→)">Next &#8250;</button
+        >
       {:else}
-        <button class="primary" onclick={() => { markRead(); onclose(); }}>Acknowledge</button>
+        <button
+          class="primary"
+          onclick={() => {
+            markRead();
+            onclose();
+          }}>Acknowledge</button
+        >
       {/if}
     </div>
   </div>

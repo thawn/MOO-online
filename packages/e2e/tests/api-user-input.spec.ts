@@ -18,7 +18,9 @@ test.describe('store_user_input ownership validation', () => {
   });
 
   test('returns 403 when updating another player planet', async ({ request }) => {
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const p2Planets = Object.values(state2.planets.owned as Record<string, PlanetRow>);
     const p2Planet = p2Planets[0];
@@ -43,7 +45,9 @@ test.describe('store_user_input ownership validation', () => {
   });
 
   test('returns 403 when updating another player ship', async ({ request }) => {
-    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } });
+    const gs2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
     const state2 = await gs2.json();
     const ships2 = state2.ships.own as ShipRow[];
     const p2Ship = ships2[0];
@@ -86,7 +90,9 @@ test.describe('store_user_input ships table', () => {
   });
 
   test('updates ship name', async ({ request }) => {
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const ships = state.ships.own as ShipRow[];
     const scout = ships.find((s) => s.name === 'Scout');
@@ -105,14 +111,18 @@ test.describe('store_user_input ships table', () => {
     expect(body.data).toBe(1);
 
     // Verify in game state
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const after = await gsAfter.json();
     const updatedShip = after.ships.own.find((s: ShipRow & { name: string }) => s.id === scout!.id);
     expect(updatedShip!.name).toBe('Renamed Scout');
   });
 
   test('updates ship is_retreating flag (as integer 1)', async ({ request }) => {
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const ships = state.ships.own as ShipRow[];
     const scout = ships.find((s) => s.name === 'Scout');
@@ -136,7 +146,9 @@ test.describe('store_user_input ships table', () => {
   });
 
   test('updates ship is_retreating flag (as boolean true)', async ({ request }) => {
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const ships = state.ships.own as ShipRow[];
     const scout = ships.find((s) => s.name === 'Scout');
@@ -169,7 +181,9 @@ test.describe('store_user_input stars table', () => {
   });
 
   test('updates star name', async ({ request }) => {
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const firstStar = state.stars[0];
 
@@ -186,7 +200,9 @@ test.describe('store_user_input stars table', () => {
     expect(body.data).toBe(1);
 
     // Verify in game state
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const after = await gsAfter.json();
     const updatedStar = after.stars.find((s: { id: number }) => s.id === firstStar.id);
     expect(updatedStar!.name).toBe('My Custom Star Name');

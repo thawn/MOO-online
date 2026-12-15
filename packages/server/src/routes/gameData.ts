@@ -22,9 +22,11 @@ export async function gameDataRoute(app: FastifyInstance) {
       dbRowId: row.id,
     }));
     const victory = await checkVictory();
-    const data = await buildGameStateResponse(currentPlayer, [], battles, {
+    const data = await buildGameStateResponse(currentPlayer, [], battles, [], {
       gameOver: victory.gameOver,
-      winner: victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
+      victoryType: victory.victoryType,
+      winner:
+        victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
     });
     return reply.send(data);
   });

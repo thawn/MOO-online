@@ -17,7 +17,7 @@ export const GameConfigRepo = {
   async getStarTypes(): Promise<StarTypesMap> {
     const [rows] = await pool.execute<StarTypeRow[]>(
       `SELECT type, prob, prob_old, prob_young, gdp_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus
-        FROM star_types`,
+        FROM star_types`
     );
     return rows.reduce<StarTypesMap>((acc, row) => {
       acc[row.type] = {
@@ -36,21 +36,21 @@ export const GameConfigRepo = {
 
   async getPlanetEnvironments(): Promise<PlanetEnvironmentData[]> {
     const [rows] = await pool.execute<Array<PlanetEnvironmentData & RowDataPacket>>(
-      'SELECT environment, population_factor FROM planet_environments ORDER BY id',
+      'SELECT environment, population_factor FROM planet_environments ORDER BY id'
     );
     return rows;
   },
 
   async getPlanetSizes(): Promise<PlanetSizeData[]> {
     const [rows] = await pool.execute<Array<PlanetSizeData & RowDataPacket>>(
-      'SELECT size, population FROM planet_sizes ORDER BY id',
+      'SELECT size, population FROM planet_sizes ORDER BY id'
     );
     return rows;
   },
 
   async getPlanetSpecials(): Promise<PlanetSpecialData[]> {
     const [rows] = await pool.execute<Array<PlanetSpecialData & RowDataPacket>>(
-      'SELECT special, bonus_factor, applied_to, prob_cutoff FROM planet_specials',
+      'SELECT special, bonus_factor, applied_to, prob_cutoff FROM planet_specials'
     );
     return rows;
   },
@@ -58,7 +58,7 @@ export const GameConfigRepo = {
   async getPlanetSpecialBonuses(): Promise<PlanetSpecialBonus[]> {
     const [rows] = await pool.execute<Array<PlanetSpecialBonus & RowDataPacket>>(
       `SELECT special, bonus_factor, applied_to, description
-        FROM planet_specials`,
+        FROM planet_specials`
     );
     return rows;
   },
@@ -66,21 +66,21 @@ export const GameConfigRepo = {
   async getStarTypeConfigs(): Promise<StarTypeConfig[]> {
     const [rows] = await pool.execute<Array<StarTypeConfig & RowDataPacket>>(
       `SELECT type, gdp_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus, description
-        FROM star_types`,
+        FROM star_types`
     );
     return rows;
   },
 
   async listSpeciesNames(): Promise<string[]> {
     const [rows] = await pool.execute<Array<{ name: string } & RowDataPacket>>(
-      'SELECT name FROM species ORDER BY id',
+      'SELECT name FROM species ORDER BY id'
     );
     return rows.map((r) => r.name);
   },
 
   async getSpeciesFtlSpeeds(): Promise<Record<string, number>> {
     const [rows] = await pool.execute<Array<{ name: string; ftl_speed: number } & RowDataPacket>>(
-      'SELECT name, ftl_speed FROM species ORDER BY id',
+      'SELECT name, ftl_speed FROM species ORDER BY id'
     );
     const result: Record<string, number> = {};
     for (const r of rows) {
@@ -91,7 +91,7 @@ export const GameConfigRepo = {
 
   async getHullSizes(): Promise<ShipHullSize[]> {
     const [rows] = await pool.execute<Array<ShipHullSize & RowDataPacket>>(
-      'SELECT id, name, slots, base_cost, base_hp FROM ship_hull_sizes ORDER BY id',
+      'SELECT id, name, slots, base_cost, base_hp FROM ship_hull_sizes ORDER BY id'
     );
     return rows;
   },
@@ -99,7 +99,7 @@ export const GameConfigRepo = {
   async getShipComponents(): Promise<ShipComponent[]> {
     type RawRow = Omit<ShipComponent, 'effects'> & { effects: string } & RowDataPacket;
     const [rows] = await pool.execute<RawRow[]>(
-      'SELECT id, name, slot_cost, production_cost, min_hull_size, effects, tech_id FROM ship_components ORDER BY id',
+      'SELECT id, name, slot_cost, production_cost, min_hull_size, effects, tech_name FROM ship_components ORDER BY id'
     );
     return rows.map((r) => ({
       ...r,
@@ -110,31 +110,38 @@ export const GameConfigRepo = {
   async getGameConfig(key: string): Promise<number> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT value FROM game_config WHERE config_key = ?',
-      [key],
+      [key]
     );
-    return (rows[0] as Record<string, unknown> | undefined)?.value as number ?? GALAXY_SCALE;
+    return ((rows[0] as Record<string, unknown> | undefined)?.value as number) ?? GALAXY_SCALE;
   },
 
-  async getSpeciesBaseValues(speciesName: string): Promise<{ detectionRange: number; shipDetectionRange: number }> {
+  async getSpeciesBaseValues(
+    speciesName: string
+  ): Promise<{ detectionRange: number; shipDetectionRange: number }> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT detection_range, ship_detection_range FROM species WHERE name = ?',
-      [speciesName],
+      [speciesName]
     );
     const row = rows[0] as Record<string, unknown> | undefined;
     return {
-      detectionRange: row?.detection_range as number ?? 0.05,
-      shipDetectionRange: row?.ship_detection_range as number ?? 0.01,
+      detectionRange: (row?.detection_range as number) ?? 0.05,
+      shipDetectionRange: (row?.ship_detection_range as number) ?? 0.01,
     };
   },
 
   /** Return ship components available to a player (excludes tech-gated ones they haven't researched) */
   async getShipComponentsForPlayer(playerId: number): Promise<ShipComponent[]> {
     const all = await GameConfigRepo.getShipComponents();
+    const { TechRepo } = await import('./TechRepo.js');
     const { PlayerTechsRepo } = await import('./PlayerTechsRepo.js');
-    const researchedTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
+    const researchedTechIds = await PlayerTechsRepo.getPlayerTechs(playerId);
+    const allTechs = await TechRepo.getAll();
+    const researchedTechNames = allTechs
+      .filter((t) => researchedTechIds.includes(t.id))
+      .map((t) => t.name);
     return all.filter((c) => {
-      if (c.tech_id === null || c.tech_id === undefined) return true;
-      return researchedTechs.includes(c.tech_id);
+      if (c.tech_name === null || c.tech_name === undefined) return true;
+      return researchedTechNames.includes(c.tech_name);
     });
   },
 };

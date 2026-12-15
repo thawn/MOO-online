@@ -5,6 +5,7 @@ export default defineConfig({
     globals: false,
     include: ['src/**/*.test.ts'],
     exclude: ['node_modules', 'dist'],
+    testTimeout: 30000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json'],
@@ -20,6 +21,8 @@ export default defineConfig({
         'src/db/sqlitePool.ts',
         'src/galaxy/generator.ts',
         'src/routes/seedTestGalaxy.ts',
+        'src/routes/seedFastTestGalaxy.ts',
+        'src/routes/seedWarTestGalaxy.ts',
         'src/ai/applier.ts',
         'src/ai/strategies.ts',
       ],

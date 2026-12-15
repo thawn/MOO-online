@@ -7,12 +7,18 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, seedTestGalaxy, seedWithTechs, nextTurn, getGameState } from './fixtures/api.js';
+import {
+  apiBaseUrl,
+  seedTestGalaxy,
+  seedWithTechs,
+  nextTurn,
+  getGameState,
+} from './fixtures/api.js';
 
 function setPlanetSliders(
   request: import('@playwright/test').APIRequestContext,
   planetId: number,
-  sliders: Record<string, number>,
+  sliders: Record<string, number>
 ) {
   return request.post(`${apiBaseUrl()}/api/store_user_input`, {
     data: {
@@ -27,7 +33,21 @@ function setPlanetSliders(
 test.describe('Auto-switch eco preserves maintenance', () => {
   test('eco is not fully transferred when terraforming completes to gaia', async ({ request }) => {
     // Grant full gaia tech chain so terran → gaia is possible
-    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
+    await seedWithTechs(
+      request,
+      [
+        'Colony: Minimal World',
+        'Terraforming',
+        'Terraforming II',
+        'Terraforming III',
+        'Terraforming IV',
+        'Terraforming V',
+        'Terraforming VI',
+        'Terraforming VII',
+        'Gaia Terraforming',
+      ],
+      { terraform_planet_id: 1 }
+    );
 
     // Set empire focus away from eco so switch has a target
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
@@ -44,8 +64,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
     // 100% eco so surplus fuels terraforming
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 0,
-      ecoResources: 100, researchResources: 0,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 100,
+      researchResources: 0,
     });
 
     // Advance until gaia reached
@@ -71,7 +94,21 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('eco maintenance is lower with waste-reducing tech', async ({ request }) => {
     // ── Galaxy WITHOUT waste tech ──
-    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
+    await seedWithTechs(
+      request,
+      [
+        'Colony: Minimal World',
+        'Terraforming',
+        'Terraforming II',
+        'Terraforming III',
+        'Terraforming IV',
+        'Terraforming V',
+        'Terraforming VI',
+        'Terraforming VII',
+        'Gaia Terraforming',
+      ],
+      { terraform_planet_id: 1 }
+    );
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
@@ -79,8 +116,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
       data: { currentPlayer: 1, planets: { 1: { focus: 'ecoResources' } } },
     });
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 0,
-      ecoResources: 100, researchResources: 0,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 100,
+      researchResources: 0,
     });
     let stateNoWaste: any = {};
     for (let i = 0; i < 15; i++) {
@@ -91,7 +131,22 @@ test.describe('Auto-switch eco preserves maintenance', () => {
     const ecoNoWaste = stateNoWaste.planets.owned['1'].ecoResources;
 
     // ── Galaxy WITH Waste Reduction (tech 26, 0.75x waste) ──
-    await seedWithTechs(request, ['Waste Reduction', 'Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
+    await seedWithTechs(
+      request,
+      [
+        'Waste Reduction',
+        'Colony: Minimal World',
+        'Terraforming',
+        'Terraforming II',
+        'Terraforming III',
+        'Terraforming IV',
+        'Terraforming V',
+        'Terraforming VI',
+        'Terraforming VII',
+        'Gaia Terraforming',
+      ],
+      { terraform_planet_id: 1 }
+    );
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
@@ -99,8 +154,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
       data: { currentPlayer: 1, planets: { 1: { focus: 'ecoResources' } } },
     });
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 0,
-      ecoResources: 100, researchResources: 0,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 100,
+      researchResources: 0,
     });
     for (let i = 0; i < 15; i++) {
       await nextTurn(request, 1);
@@ -118,7 +176,21 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('pollution stays at 0 after auto-switch to empire focus', async ({ request }) => {
     // Grant full gaia tech chain + some industry to create real waste
-    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
+    await seedWithTechs(
+      request,
+      [
+        'Colony: Minimal World',
+        'Terraforming',
+        'Terraforming II',
+        'Terraforming III',
+        'Terraforming IV',
+        'Terraforming V',
+        'Terraforming VI',
+        'Terraforming VII',
+        'Gaia Terraforming',
+      ],
+      { terraform_planet_id: 1 }
+    );
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'researchResources' } } },
     });
@@ -128,8 +200,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
     // 70% eco, 20% industry, 10% research — industry generates waste
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 20,
-      ecoResources: 70, researchResources: 10,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 20,
+      ecoResources: 70,
+      researchResources: 10,
     });
 
     // Advance until gaia, then several more turns to verify pollution stays 0
@@ -146,7 +221,21 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
   test('10% safety margin applied when pollution exists at switch time', async ({ request }) => {
     // Planet with industry: seed with techs that enable gaia
-    await seedWithTechs(request, ['Colony: Minimal World', 'Terraforming', 'Terraforming II', 'Terraforming III', 'Terraforming IV', 'Terraforming V', 'Terraforming VI', 'Terraforming VII', 'Gaia Terraforming'], { terraform_planet_id: 1 });
+    await seedWithTechs(
+      request,
+      [
+        'Colony: Minimal World',
+        'Terraforming',
+        'Terraforming II',
+        'Terraforming III',
+        'Terraforming IV',
+        'Terraforming V',
+        'Terraforming VI',
+        'Terraforming VII',
+        'Gaia Terraforming',
+      ],
+      { terraform_planet_id: 1 }
+    );
 
     // Set focus to eco for the auto-switch to trigger
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {
@@ -155,8 +244,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
 
     // Build pollution with 0 eco
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 80,
-      ecoResources: 0, researchResources: 20,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 80,
+      ecoResources: 0,
+      researchResources: 20,
     });
     await nextTurn(request, 1);
 
@@ -165,8 +257,11 @@ test.describe('Auto-switch eco preserves maintenance', () => {
       data: { currentPlayer: 1, players: { 1: { empire_focus: 'shipResources' } } },
     });
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 0,
-      ecoResources: 100, researchResources: 0,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 100,
+      researchResources: 0,
     });
 
     // Advance until gaia
@@ -204,8 +299,11 @@ test.describe('Pollution-cleared auto-switch', () => {
 
     // Build pollution: eco=0, industry=80
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 80,
-      ecoResources: 0, researchResources: 20,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 80,
+      ecoResources: 0,
+      researchResources: 20,
     });
 
     // A couple turns to accumulate pollution
@@ -219,8 +317,11 @@ test.describe('Pollution-cleared auto-switch', () => {
 
     // Switch to 100% eco to clean
     await setPlanetSliders(request, 1, {
-      shipResources: 0, defenseResources: 0, industryResources: 0,
-      ecoResources: 100, researchResources: 0,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 0,
+      ecoResources: 100,
+      researchResources: 0,
     });
 
     // Advance until pollution is cleaned

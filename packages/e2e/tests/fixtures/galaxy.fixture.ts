@@ -34,7 +34,7 @@ import { apiBaseUrl } from './api.js';
 
 /** Star definitions for the deterministic test galaxy. */
 export interface StarDef {
-  id: number;  // will be assigned by DB during insert; we predict them
+  id: number; // will be assigned by DB during insert; we predict them
   name: string;
   type: string;
   x: number;

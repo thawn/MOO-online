@@ -15,19 +15,28 @@ import Fastify from 'fastify';
 // ----------------------------------------------------------------
 // Repo imports — needed locally for seed functions, then re-exported
 // ----------------------------------------------------------------
-import { StarsRepo }                from '../db/repositories/StarsRepo.js';
-import { PlanetsRepo }              from '../db/repositories/PlanetsRepo.js';
-import { PlayersRepo }              from '../db/repositories/PlayersRepo.js';
-import { ShipsRepo }                from '../db/repositories/ShipsRepo.js';
-import { ShipDesignsRepo }          from '../db/repositories/ShipDesignsRepo.js';
-import { ShipBuildQueueRepo }       from '../db/repositories/ShipBuildQueueRepo.js';
-import { FleetsRepo }               from '../db/repositories/FleetsRepo.js';
-import { BattleResultsRepo }        from '../db/repositories/BattleResultsRepo.js';
+import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
+import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
+import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 
-export { StarsRepo, PlanetsRepo, PlayersRepo, ShipsRepo, ShipDesignsRepo,
-  ShipBuildQueueRepo, FleetsRepo, BattleResultsRepo, PlayerResearchAllocationRepo,
-  applyAiAction };
+export {
+  StarsRepo,
+  PlanetsRepo,
+  PlayersRepo,
+  ShipsRepo,
+  ShipDesignsRepo,
+  ShipBuildQueueRepo,
+  FleetsRepo,
+  BattleResultsRepo,
+  PlayerResearchAllocationRepo,
+  applyAiAction,
+};
 
 // ----------------------------------------------------------------
 // Route imports — all routes used by any integration test
@@ -45,8 +54,10 @@ import { reorderBuildQueueRoute } from '../routes/reorderBuildQueue.js';
 import { cancelShipTransitRoute } from '../routes/cancelShipTransit.js';
 import { cancelDispatchedShipRoute } from '../routes/cancelDispatchedShip.js';
 import { cancelOrbitRoute } from '../routes/cancelOrbit.js';
+import { cancelSendsRoute } from '../routes/cancelSends.js';
 import { landColonistsRoute } from '../routes/landColonists.js';
 import { toggleBlockadeRoute } from '../routes/toggleBlockade.js';
+import { toggleDefendOnlyRoute } from '../routes/toggleStandDown.js';
 import { combineShipsRoute } from '../routes/combineShips.js';
 import { assignToFleetRoute } from '../routes/assignToFleet.js';
 import { disbandFleetRoute } from '../routes/disbandFleet.js';
@@ -65,7 +76,14 @@ import { repeatQueueItemRoute } from '../routes/repeatQueueItem.js';
 import { deleteShipDesignRoute } from '../routes/deleteShipDesign.js';
 import { setDeploymentTargetRoute } from '../routes/setDeploymentTarget.js';
 import { changeAllDeploymentTargetsRoute } from '../routes/changeAllDeploymentTargets.js';
-import { applyAiAction }             from '../ai/applier.js';
+import { sendCreditsRoute } from '../routes/sendCredits.js';
+import { shareTechRoute } from '../routes/shareTech.js';
+import { tradeTechRoute } from '../routes/tradeTech.js';
+import { offerTributeRoute } from '../routes/offerTribute.js';
+import { breakTributeRoute } from '../routes/breakTribute.js';
+import { offerTreatyRoute } from '../routes/offerTreaty.js';
+import { breakTreatyRoute } from '../routes/breakTreaty.js';
+import { applyAiAction } from '../ai/applier.js';
 
 // ----------------------------------------------------------------
 // buildApp — registers ALL routes + health endpoint
@@ -93,8 +111,10 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(cancelShipTransitRoute);
   await app.register(cancelDispatchedShipRoute);
   await app.register(cancelOrbitRoute);
+  await app.register(cancelSendsRoute);
   await app.register(landColonistsRoute);
   await app.register(toggleBlockadeRoute);
+  await app.register(toggleDefendOnlyRoute);
   await app.register(combineShipsRoute);
   await app.register(assignToFleetRoute);
   await app.register(disbandFleetRoute);
@@ -113,6 +133,13 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(deleteShipDesignRoute);
   await app.register(setDeploymentTargetRoute);
   await app.register(changeAllDeploymentTargetsRoute);
+  await app.register(sendCreditsRoute);
+  await app.register(shareTechRoute);
+  await app.register(tradeTechRoute);
+  await app.register(offerTributeRoute);
+  await app.register(breakTributeRoute);
+  await app.register(offerTreatyRoute);
+  await app.register(breakTreatyRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }
@@ -140,11 +167,51 @@ export async function seedMinimalGame() {
   await PlayersRepo.createPlayers(2);
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
-  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9, deployment_target_star_id: null }]);
+  const [star1] = await StarsRepo.insertMany([
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+  ]);
+  const [star2] = await StarsRepo.insertMany([
+    {
+      type: 'yellow',
+      name: 'Alpha Centauri',
+      x: 0.9,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+  ]);
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
+    {
+      star_id: star1.id,
+      name: 'Earth',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 1,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
+    {
+      star_id: star2.id,
+      name: 'New Eden',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 2,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
   ]);
   return { star1, star2 };
 }
@@ -152,11 +219,30 @@ export async function seedMinimalGame() {
 /** 1 player, no ship designs, 1 star at (0.5, 0.5), 1 owned planet. */
 export async function seedSinglePlayer() {
   await PlayersRepo.createPlayers(1);
-  const [star] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.5, y: 0.5, deployment_target_star_id: null }]);
-  await PlanetsRepo.insertMany([{
-    star_id: star.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none',
-    max_pop: 9.6, owner_id: 1, population: 2, industry: 20, troops: 0,
-  }]);
+  const [star] = await StarsRepo.insertMany([
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.5,
+      y: 0.5,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+  ]);
+  await PlanetsRepo.insertMany([
+    {
+      star_id: star.id,
+      name: 'Earth',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 1,
+      population: 2,
+      industry: 20,
+      troops: 0,
+    },
+  ]);
   return { star };
 }
 
@@ -165,11 +251,51 @@ export async function seedCloseStars() {
   await PlayersRepo.createPlayers(2);
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
-  const [star2] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Alpha', x: 0.15, y: 0.1, deployment_target_star_id: null }]);
+  const [star1] = await StarsRepo.insertMany([
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+  ]);
+  const [star2] = await StarsRepo.insertMany([
+    {
+      type: 'yellow',
+      name: 'Alpha',
+      x: 0.15,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+  ]);
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-    { star_id: star2.id, name: 'Mars', environment: 'desert', size: 'small', special: 'none', max_pop: 5.6, owner_id: null, population: 0, industry: 0, troops: 0 },
+    {
+      star_id: star1.id,
+      name: 'Earth',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 1,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
+    {
+      star_id: star2.id,
+      name: 'Mars',
+      environment: 'desert',
+      size: 'small',
+      special: 'none',
+      max_pop: 5.6,
+      owner_id: null,
+      population: 0,
+      industry: 0,
+      troops: 0,
+    },
   ]);
   return { star1, star2 };
 }
@@ -179,9 +305,29 @@ export async function seedFleetGame() {
   await PlayersRepo.createPlayers(2);
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
-  const [star1] = await StarsRepo.insertMany([{ type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null }]);
+  const [star1] = await StarsRepo.insertMany([
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+  ]);
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
+    {
+      star_id: star1.id,
+      name: 'Earth',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 1,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
   ]);
   return { star1 };
 }
@@ -190,12 +336,27 @@ export async function seedFleetGame() {
 export async function seedCombatArenaDb(numPlayers: number) {
   await PlayersRepo.createPlayers(numPlayers);
   const [star] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Combat Arena', x: 0.5, y: 0.5, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Combat Arena',
+      x: 0.5,
+      y: 0.5,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
   const totalPlanets = numPlayers + 2;
   const planetsToInsert: Array<{
-    star_id: number; name: string; environment: string; size: string; special: string;
-    max_pop: number; owner_id: number | null; population: number; industry: number; troops: number;
+    star_id: number;
+    name: string;
+    environment: string;
+    size: string;
+    special: string;
+    max_pop: number;
+    owner_id: number | null;
+    population: number;
+    industry: number;
+    troops: number;
   }> = [];
   const labels = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'];
   for (let i = 0; i < totalPlanets; i++) {
@@ -239,22 +400,104 @@ export async function seedCombatScenario() {
   await ShipDesignsRepo.copyDefaultsForPlayer(3);
 
   const [star1, star2, star3] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.9, y: 0.9, deployment_target_star_id: null },
-    { type: 'yellow', name: 'Vega', x: 0.5, y: 0.9, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+    {
+      type: 'yellow',
+      name: 'Alpha Centauri',
+      x: 0.9,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+    {
+      type: 'yellow',
+      name: 'Vega',
+      x: 0.5,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
 
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth',    environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
-    { star_id: star3.id, name: 'Vega II',  environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 3, population: 2, industry: 50, troops: 0 },
+    {
+      star_id: star1.id,
+      name: 'Earth',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 1,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
+    {
+      star_id: star2.id,
+      name: 'New Eden',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 2,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
+    {
+      star_id: star3.id,
+      name: 'Vega II',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 3,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
   ]);
 
   const design1 = await ShipDesignsRepo.create('P1 Fighter', 'tiny', ['weapon_laser'], 1);
   const design2 = await ShipDesignsRepo.create('P2 Fighter', 'tiny', ['weapon_laser'], 2);
 
-  await ShipsRepo.insert({ name: 'P1 Ship', owner_id: 1, design_id: design1.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
-  await ShipsRepo.insert({ name: 'P2 Ship', owner_id: 2, design_id: design2.id, location_type: 'star', location_id: star1.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
+  await ShipsRepo.insert({
+    name: 'P1 Ship',
+    owner_id: 1,
+    design_id: design1.id,
+    location_type: 'star',
+    location_id: star1.id,
+    dest_star_id: null,
+    transit_progress: 0,
+    hp: 10,
+    max_hp: 10,
+    is_retreating: false,
+    fleet_id: null,
+    origin_x: null,
+    origin_y: null,
+  });
+  await ShipsRepo.insert({
+    name: 'P2 Ship',
+    owner_id: 2,
+    design_id: design2.id,
+    location_type: 'star',
+    location_id: star1.id,
+    dest_star_id: null,
+    transit_progress: 0,
+    hp: 10,
+    max_hp: 10,
+    is_retreating: false,
+    fleet_id: null,
+    origin_x: null,
+    origin_y: null,
+  });
 
   return { star1, star2, star3 };
 }
@@ -270,23 +513,105 @@ export async function seedAiVsAiBattle() {
   // star1: P1's homeworld (P1's detection range covers star2)
   // star2: P2 and P3 ships meet here — within 0.05 detection range of star1
   const [star1, star2, star3] = await StarsRepo.insertMany([
-    { type: 'yellow', name: 'Sol', x: 0.1, y: 0.1, deployment_target_star_id: null },
-    { type: 'yellow', name: 'Alpha Centauri', x: 0.13, y: 0.1, deployment_target_star_id: null },  // d=0.03 from star1, within detection
-    { type: 'yellow', name: 'Vega', x: 0.9, y: 0.9, deployment_target_star_id: null },
+    {
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.1,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+    {
+      type: 'yellow',
+      name: 'Alpha Centauri',
+      x: 0.13,
+      y: 0.1,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    }, // d=0.03 from star1, within detection
+    {
+      type: 'yellow',
+      name: 'Vega',
+      x: 0.9,
+      y: 0.9,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
   ]);
 
   await PlanetsRepo.insertMany([
-    { star_id: star1.id, name: 'Earth',    environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 1, population: 2, industry: 50, troops: 0 },
-    { star_id: star2.id, name: 'New Eden', environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 2, population: 2, industry: 50, troops: 0 },
-    { star_id: star3.id, name: 'Vega II',  environment: 'terran', size: 'medium', special: 'none', max_pop: 9.6, owner_id: 3, population: 2, industry: 50, troops: 0 },
+    {
+      star_id: star1.id,
+      name: 'Earth',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 1,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
+    {
+      star_id: star2.id,
+      name: 'New Eden',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 2,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
+    {
+      star_id: star3.id,
+      name: 'Vega II',
+      environment: 'terran',
+      size: 'medium',
+      special: 'none',
+      max_pop: 9.6,
+      owner_id: 3,
+      population: 2,
+      industry: 50,
+      troops: 0,
+    },
   ]);
 
   const design2 = await ShipDesignsRepo.create('P2 Fighter', 'tiny', ['weapon_laser'], 2);
   const design3 = await ShipDesignsRepo.create('P3 Fighter', 'tiny', ['weapon_laser'], 3);
 
   // Both ships at star2 so they fight immediately when next_turn runs
-  await ShipsRepo.insert({ name: 'P2 Ship', owner_id: 2, design_id: design2.id, location_type: 'star', location_id: star2.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
-  await ShipsRepo.insert({ name: 'P3 Ship', owner_id: 3, design_id: design3.id, location_type: 'star', location_id: star2.id, dest_star_id: null, transit_progress: 0, hp: 10, max_hp: 10, is_retreating: false, fleet_id: null, origin_x: null, origin_y: null });
+  await ShipsRepo.insert({
+    name: 'P2 Ship',
+    owner_id: 2,
+    design_id: design2.id,
+    location_type: 'star',
+    location_id: star2.id,
+    dest_star_id: null,
+    transit_progress: 0,
+    hp: 10,
+    max_hp: 10,
+    is_retreating: false,
+    fleet_id: null,
+    origin_x: null,
+    origin_y: null,
+  });
+  await ShipsRepo.insert({
+    name: 'P3 Ship',
+    owner_id: 3,
+    design_id: design3.id,
+    location_type: 'star',
+    location_id: star2.id,
+    dest_star_id: null,
+    transit_progress: 0,
+    hp: 10,
+    max_hp: 10,
+    is_retreating: false,
+    fleet_id: null,
+    origin_x: null,
+    origin_y: null,
+  });
 
   return { star1, star2, star3 };
 }

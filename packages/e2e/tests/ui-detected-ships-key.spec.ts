@@ -9,20 +9,19 @@
 
 import { test } from './fixtures/api.js';
 import { expect } from '@playwright/test';
-import {
-  apiBaseUrl,
-  viteBaseUrl,
-  waitForReady,
-} from './fixtures/api.js';
+import { apiBaseUrl, viteBaseUrl, waitForReady } from './fixtures/api.js';
 
 test.describe('GameMap detected ship rendering', () => {
-  test('no Svelte each_key_duplicate error with multiple enemy owners same category', async ({ page, request }) => {
+  test('no Svelte each_key_duplicate error with multiple enemy owners same category', async ({
+    page,
+    request,
+  }) => {
     // Create a 3-player galaxy so there are at least two enemy players (P2, P3)
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         num_players: 3,
         currentPlayer: 1,
-        num_stars: 10,
+        num_stars: 15,
       },
     });
     expect(galaxyResp.status()).toBe(200);
@@ -33,18 +32,18 @@ test.describe('GameMap detected ship rendering', () => {
       data: { currentPlayer: 2 },
     });
     const p2Data = await p2Resp.json();
-    const p2Ship = (p2Data.ships.own as { id: number; location_type: string; location_id: number }[]).find(
-      (s) => s.location_type === 'star',
-    );
+    const p2Ship = (
+      p2Data.ships.own as { id: number; location_type: string; location_id: number }[]
+    ).find((s) => s.location_type === 'star');
     expect(p2Ship).toBeTruthy();
 
     const p3Resp = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 3 },
     });
     const p3Data = await p3Resp.json();
-    const p3Ship = (p3Data.ships.own as { id: number; location_type: string; location_id: number }[]).find(
-      (s) => s.location_type === 'star',
-    );
+    const p3Ship = (
+      p3Data.ships.own as { id: number; location_type: string; location_id: number }[]
+    ).find((s) => s.location_type === 'star');
     expect(p3Ship).toBeTruthy();
 
     // Find P1's homestar — move both enemy ships there so they share a star

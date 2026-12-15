@@ -1,26 +1,37 @@
 import type { PlanetWithStats, Ship, Star } from '@mooo/shared';
-import {
-  starDistance,
-  formatKpc,
-  computeReachableStars,
-} from '@mooo/shared';
+import { starDistance, formatKpc, computeReachableStars } from '@mooo/shared';
 
 /** Compute the set of star IDs that have at least one explored or owned planet. */
-export function computeExploredStarIds(ownedPlanets: PlanetWithStats[], exploredPlanets: PlanetWithStats[]): Set<number> {
+export function computeExploredStarIds(
+  ownedPlanets: PlanetWithStats[],
+  exploredPlanets: PlanetWithStats[]
+): Set<number> {
   return new Set([...ownedPlanets, ...exploredPlanets].map((p) => p.star_id));
 }
 
 /** Compute sorted planets in a given star system. */
-export function computeStarPlanets(selectedStar: number | null, ownedPlanets: PlanetWithStats[], exploredPlanets: PlanetWithStats[]): PlanetWithStats[] {
+export function computeStarPlanets(
+  selectedStar: number | null,
+  ownedPlanets: PlanetWithStats[],
+  exploredPlanets: PlanetWithStats[]
+): PlanetWithStats[] {
   if (selectedStar === null) return [];
   return [...ownedPlanets, ...exploredPlanets]
     .filter((p) => p.star_id === selectedStar)
     .sort((a, b) => a.id - b.id);
 }
 
-/** Compute the effective star for sidebar display: hovered dest in move mode, otherwise selected star. */
-export function computeSidebarStar(movingShipId: number | null, hoverDestStar: number | null, selectedStar: number | null): number | null {
-  return movingShipId != null ? (hoverDestStar ?? selectedStar) : selectedStar;
+/** Compute the effective star for sidebar display: hovered dest in move/deployment mode, otherwise selected star. */
+export function computeSidebarStar(
+  movingShipId: number | null,
+  deploymentSourceStarId: number | null,
+  hoverDestStar: number | null,
+  selectedStar: number | null
+): number | null {
+  if (movingShipId != null || deploymentSourceStarId != null) {
+    return hoverDestStar ?? selectedStar;
+  }
+  return selectedStar;
 }
 
 /** Compute set of star IDs owned by the current player. */
@@ -34,7 +45,7 @@ export function computeReachableStarIdsForPlayer(
   ownedStarIds: Set<number>,
   maxShipRange: number,
   detectedShips: Ship[],
-  currentPlayerId: number,
+  currentPlayerId: number
 ): Set<number> {
   if (!maxShipRange || !stars.length) return new Set<number>();
   const ownedArr = [...ownedStarIds];
@@ -45,9 +56,9 @@ export function computeReachableStarIdsForPlayer(
           s.owner_id !== currentPlayerId &&
           s.location_type === 'star' &&
           s.location_id === starId &&
-          s.is_blockading,
-      ),
-    ),
+          s.is_blockading
+      )
+    )
   );
   return computeReachableStars(stars, ownedArr, maxShipRange, excluded);
 }
@@ -57,7 +68,7 @@ export function computeNearestOwnedDistStr(
   selectedStarData: Star | null,
   ownedStarIds: Set<number>,
   stars: Star[],
-  galaxyScale: number,
+  galaxyScale: number
 ): string | null {
   if (selectedStarData === null) return null;
   if (ownedStarIds.has(selectedStarData.id)) return null;

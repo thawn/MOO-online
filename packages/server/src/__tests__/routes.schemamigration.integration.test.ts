@@ -38,20 +38,22 @@ describe('ensureSchema preserves database across restarts', () => {
     expect(resetDbCount.count).toBe(1);
 
     // Insert a marker to verify data survives restart
-    await pool1.execute(
-      'INSERT INTO players (id, name, color, species) VALUES (?, ?, ?, ?)',
-      [1, 'Player One', '#ff0000', 'Human'],
-    );
+    await pool1.execute('INSERT INTO players (id, name, color, species) VALUES (?, ?, ?, ?)', [
+      1,
+      'Player One',
+      '#ff0000',
+      'Human',
+    ]);
 
-    const beforeRestart = await pool1.execute(
-      'SELECT name FROM players WHERE id = 1',
-    ) as unknown as { name: string }[][];
+    const beforeRestart = (await pool1.execute(
+      'SELECT name FROM players WHERE id = 1'
+    )) as unknown as { name: string }[][];
     expect(beforeRestart[0][0].name).toBe('Player One');
 
     // Verify schema_hash stored as 64-char hex.
-    const hashRow = await pool1.execute(
-      'SELECT schema_hash FROM schema_versions WHERE version_order = 1',
-    ) as unknown as { schema_hash: string }[][];
+    const hashRow = (await pool1.execute(
+      'SELECT schema_hash FROM schema_versions WHERE version_order = 1'
+    )) as unknown as { schema_hash: string }[][];
     expect(hashRow[0].length).toBe(1);
     expect(hashRow[0][0].schema_hash.length).toBe(64);
 
@@ -66,9 +68,9 @@ describe('ensureSchema preserves database across restarts', () => {
     expect(resetDbCount.count).toBe(0);
 
     // Marker row must survive (proves DB was never reset).
-    const afterRestart = await pool2.execute(
-      'SELECT name FROM players WHERE id = 1',
-    ) as unknown as { name: string }[][];
+    const afterRestart = (await pool2.execute(
+      'SELECT name FROM players WHERE id = 1'
+    )) as unknown as { name: string }[][];
     expect(afterRestart[0].length).toBe(1);
     expect(afterRestart[0][0].name).toBe('Player One');
 
@@ -84,16 +86,16 @@ describe('ensureSchema preserves database across restarts', () => {
 
     await pool1.execute(
       'INSERT INTO planets (id, star_id, name, environment, size) VALUES (?, ?, ?, ?, ?)',
-      [999, 1, 'Marker Planet', 'terran', 'medium'],
+      [999, 1, 'Marker Planet', 'terran', 'medium']
     );
 
     pool1.close();
 
     // Simulate schema.sql change by corrupting the stored hash.
     const corruptDb = new Database(dbPath);
-    corruptDb.prepare(
-      'UPDATE schema_versions SET schema_hash = ?',
-    ).run('0000000000000000000000000000000000000000000000000000000000000000');
+    corruptDb
+      .prepare('UPDATE schema_versions SET schema_hash = ?')
+      .run('0000000000000000000000000000000000000000000000000000000000000000');
     corruptDb.close();
 
     // Second run — hash mismatch should trigger reset.
@@ -104,9 +106,9 @@ describe('ensureSchema preserves database across restarts', () => {
     expect(resetDbCount.count).toBe(1);
 
     // Marker should be gone.
-    const afterReset = await pool2.execute(
-      'SELECT id FROM planets WHERE id = 999',
-    ) as unknown as { id: number }[][];
+    const afterReset = (await pool2.execute(
+      'SELECT id FROM planets WHERE id = 999'
+    )) as unknown as { id: number }[][];
     expect(afterReset[0].length).toBe(0);
 
     pool2.close();
@@ -122,9 +124,9 @@ describe('ensureSchema preserves database across restarts', () => {
     const expectedHash = computeSchemaHash();
 
     // Directly query the hash — should match.
-    const hashCheck = await pool.execute(
-      'SELECT schema_hash FROM schema_versions WHERE version_order = 1',
-    ) as unknown as { schema_hash: string }[][];
+    const hashCheck = (await pool.execute(
+      'SELECT schema_hash FROM schema_versions WHERE version_order = 1'
+    )) as unknown as { schema_hash: string }[][];
     expect(hashCheck[0][0].schema_hash).toBe(expectedHash);
 
     pool.close();
@@ -134,9 +136,9 @@ describe('ensureSchema preserves database across restarts', () => {
     await resetDb(pool2);
 
     // Hash must still be stored after resetDb.
-    const hashAfterReset = await pool2.execute(
-      'SELECT schema_hash FROM schema_versions WHERE version_order = 1',
-    ) as unknown as { schema_hash: string }[][];
+    const hashAfterReset = (await pool2.execute(
+      'SELECT schema_hash FROM schema_versions WHERE version_order = 1'
+    )) as unknown as { schema_hash: string }[][];
     expect(hashAfterReset[0][0].schema_hash).toBe(expectedHash);
 
     pool2.close();
@@ -155,10 +157,12 @@ describe('ensureSchema preserves database across restarts', () => {
     await resetDb(pool2);
 
     // Insert gameplay data after the new galaxy.
-    await pool2.execute(
-      'INSERT INTO players (id, name, color, species) VALUES (?, ?, ?, ?)',
-      [1, 'TestPlayer', '#00ff00', 'Elk'],
-    );
+    await pool2.execute('INSERT INTO players (id, name, color, species) VALUES (?, ?, ?, ?)', [
+      1,
+      'TestPlayer',
+      '#00ff00',
+      'Elk',
+    ]);
     pool2.close();
 
     // Server restart: ensureSchema must NOT reset.
@@ -169,9 +173,9 @@ describe('ensureSchema preserves database across restarts', () => {
     expect(resetDbCount.count).toBe(0);
 
     // Gameplay data must survive.
-    const playerCheck = await pool3.execute(
-      'SELECT name FROM players WHERE id = 1',
-    ) as unknown as { name: string }[][];
+    const playerCheck = (await pool3.execute(
+      'SELECT name FROM players WHERE id = 1'
+    )) as unknown as { name: string }[][];
     expect(playerCheck[0][0].name).toBe('TestPlayer');
 
     pool3.close();

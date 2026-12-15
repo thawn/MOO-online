@@ -56,6 +56,14 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "player_id",
       "tech_id"
     ],
+    "player_treaties": [
+      "created_turn",
+      "last_proposal_turn",
+      "last_standing_improved_turn",
+      "player1_id",
+      "player2_id",
+      "treaty_type"
+    ],
     "players": [
       "additional_pop_cost",
       "aggression_factor",
@@ -114,7 +122,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "name",
       "production_cost",
       "slot_cost",
-      "tech_id"
+      "tech_name"
     ],
     "ship_designs": [
       "components",
@@ -183,6 +191,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "xeno_friendliness"
     ],
     "stars": [
+      "defend_only_owners",
       "deployment_target_star_id",
       "id",
       "name",
@@ -263,6 +272,15 @@ export interface PlayerTechsRow {
   'player_id': number;
   'tech_id': number;
 }
+export interface PlayerTreatiesRow {
+  'created_turn': number;
+  'last_proposal_turn': number;
+  'last_standing_improved_turn': number;
+  'player1_id': number;
+  'player2_id': number;
+  'treaty_type': string;
+}
+
 export interface PlayersRow {
   'additional_pop_cost': number;
   'aggression_factor': number;
@@ -322,7 +340,7 @@ export interface ShipComponentsRow {
   'name': string;
   'production_cost': number;
   'slot_cost': number;
-  'tech_id': number | null;
+  'tech_name': string | null;
 }
 export interface ShipDesignsRow {
   'components': string;
@@ -393,6 +411,7 @@ export interface SpeciesRow {
 
 
 export interface StarsRow {
+  'defend_only_owners': string;
   'deployment_target_star_id': number | null;
   'id': number;
   'name': string | null;

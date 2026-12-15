@@ -22,3 +22,4 @@ export * from './groundCombat.js';
 export * from './shipUpkeep.js';
 export * from './credits.js';
 export * from './combatEstimate.js';
+export * from './diplomacy.js';

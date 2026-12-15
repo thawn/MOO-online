@@ -27,7 +27,7 @@
   }
 </script>
 
-<img class={className} src={src} alt={alt} onerror={handleError} />
+<img class={className} {src} {alt} onerror={handleError} />
 
 <style>
   /* Size classes for planet images, applied via className, must be :global so parent CSS
@@ -50,13 +50,13 @@
   }
 
   :global(.planet-image-tiny) {
-    width: 48px;
-    height: 48px;
+    width: 32px;
+    height: 32px;
   }
 
   :global(.planet-image-small) {
-    width: 56px;
-    height: 56px;
+    width: 48px;
+    height: 48px;
   }
 
   :global(.planet-image-medium) {
@@ -65,13 +65,13 @@
   }
 
   :global(.planet-image-large) {
-    width: 72px;
-    height: 72px;
+    width: 80px;
+    height: 80px;
   }
 
   :global(.planet-image-huge) {
-    width: 88px;
-    height: 88px;
+    width: 96px;
+    height: 96px;
   }
 
   :global(.unowned-planet-image) {

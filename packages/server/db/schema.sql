@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS species (
   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
   credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
-  credits DOUBLE NOT NULL DEFAULT 500
+  credits DOUBLE NOT NULL DEFAULT 1000
 );
 
 CREATE TABLE IF NOT EXISTS players (
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS players (
    surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
    xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
    credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
-   credits DOUBLE NOT NULL DEFAULT 500,
+   credits DOUBLE NOT NULL DEFAULT 1000,
    war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
    aggression_factor REAL NOT NULL DEFAULT 1.0
 );
@@ -135,10 +135,32 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('galaxy_scale', 100),
   ('max_stars', 200),
   ('min_players', 2),
-  ('max_players', 8),
+  ('max_combat_players', 8),
   ('min_avg_planets', 1),
   ('max_avg_planets', 10),
-  ('min_stars_per_player', 5);
+  ('min_stars_per_player', 5),
+  ('terraform_base_cost', 200),
+  ('terraform_step_cost', 200),
+  ('terraform_pop_threshold', 0.8),
+  ('terraform_base_pop', 8),
+  ('treaty_cooldown_turns', 1),
+  ('treaty_sigmoid_steepness', 1.386);
+
+-- ── Treaty configuration ───────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS treaty_config (
+  treaty_type VARCHAR(32) NOT NULL PRIMARY KEY,
+  acceptance_threshold INTEGER NOT NULL,
+  breaking_penalty INTEGER NOT NULL DEFAULT 0,
+  formation_bonus INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_penalty, formation_bonus) VALUES
+  ('war', -50, 0, 0),
+  ('ceasefire', -30, -10, 5),
+  ('peace', -20, -15, 7),
+  ('non_aggression', 10, -15, 7),
+  ('mutual_defense', 30, -20, 10),
+  ('alliance', 50, -25, 12);
 
 -- ── Schema versioning ──────────────────────────────────────────────────────────
 -- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect
@@ -205,7 +227,8 @@ CREATE TABLE IF NOT EXISTS stars (
   x DOUBLE NOT NULL,
   y DOUBLE NOT NULL,
   system_focus TEXT DEFAULT NULL,
-  deployment_target_star_id INT DEFAULT NULL
+  deployment_target_star_id INT DEFAULT NULL,
+  defend_only_owners TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS star_names (
@@ -244,7 +267,7 @@ CREATE TABLE IF NOT EXISTS ship_components (
   production_cost INT NOT NULL,
   min_hull_size TEXT,
   effects TEXT NOT NULL DEFAULT '{}',
-  tech_id INT
+  tech_name TEXT
 );
 
 -- ── Default ship designs (static config) ──────────────────────────────────────
@@ -333,31 +356,68 @@ CREATE TABLE IF NOT EXISTS battle_results (
   json_blob TEXT NOT NULL
 );
 
-  -- ── Diplomatic states (runtime) ────────────────────────────────────────────
-  -- Tracks persistent diplomatic state between player pairs.
-  -- State transitions require sustained periods of combat/peace, not instantaneous changes.
-  -- state: 'peace' | 'alert' | 'war'
-  -- last_combat_turn: turn number of last combat involving this player pair (0 if never)
-  -- stale_turns: how many turns since last combat (auto-updated by persistence layer)
+  -- ── Diplomatic standing & tech sharing (runtime) ─────────────────────────────
+-- Per-direction standing between player pairs. State is derived from standing
+  -- (or active treaty), never stored.
+  -- standing_score: numeric diplomatic standing (-100 to 100).
+  -- previous_standing_score: snapshot from the end of the prior turn (for delta tracking).
+  -- techs_shared: JSON array of tech IDs already shared between this pair.
   CREATE TABLE IF NOT EXISTS player_diplomatic_states (
-    player_id INT NOT NULL,
-    opponent_id INT NOT NULL,
-    state TEXT NOT NULL DEFAULT 'peace',
-    last_combat_turn INT NOT NULL DEFAULT 0,
-    stale_turns INT NOT NULL DEFAULT 0,
-    PRIMARY KEY (player_id, opponent_id)
+      player_id INT NOT NULL,
+      opponent_id INT NOT NULL,
+      standing_score DECIMAL(6,1) NOT NULL DEFAULT 0.0,
+      previous_standing_score DECIMAL(6,1) NOT NULL DEFAULT 0.0,
+      techs_shared TEXT NOT NULL DEFAULT '[]',
+      PRIMARY KEY (player_id, opponent_id)
+    );
+
+  -- ── Tribute agreements (runtime) ─────────────────────────────────────────
+  -- Active tribute: one per (payer, recipient) pair.
+  -- amount_per_turn: credits transferred each turn (including the turn it is created).
+  -- duration: total number of turns the agreement lasts.
+  -- turns_remaining: countdown; when it reaches 0, the agreement expires.
+  -- total_standing_delta: total standing delta computed from standingDeltaFromCredits(amount_per_turn, opponent_income).
+  -- standing_turn_share: per-turn standing portion = floor(remaining_70pct / duration).
+  -- standing_applied_so_far: cumulative standing applied (immediate + per-turn).
+  -- created_turn: turn number when the agreement was created.
+  CREATE TABLE IF NOT EXISTS player_tributes (
+    payer_id             INT NOT NULL,
+    recipient_id         INT NOT NULL,
+    amount_per_turn      INT NOT NULL,
+    duration             INT NOT NULL,
+    turns_remaining      INT NOT NULL,
+    total_standing_delta DECIMAL(6,1) NOT NULL,
+    standing_turn_share  DECIMAL(6,1) NOT NULL,
+    standing_applied_so_far DECIMAL(6,1) NOT NULL DEFAULT 0.0,
+    created_turn         INT NOT NULL,
+    PRIMARY KEY (payer_id, recipient_id)
   );
+
+  -- ── Diplomatic treaties (runtime) ──────────────────────────────────────
+  -- Symmetric treaty between two players. player1_id < player2_id always.
+  -- treaty_type: 'war', 'ceasefire', 'peace', 'non_aggression', 'mutual_defense', 'alliance'
+  -- last_proposal_turn: turn number of the last proposal (for cooldown tracking).
+  -- created_turn: turn number when the treaty was created.
+CREATE TABLE IF NOT EXISTS player_treaties (
+     player1_id  INT NOT NULL,
+     player2_id  INT NOT NULL,
+     treaty_type TEXT NOT NULL,
+     last_proposal_turn INT NOT NULL DEFAULT 0,
+     last_standing_improved_turn INT NOT NULL DEFAULT 0,
+     created_turn INT NOT NULL,
+     PRIMARY KEY (player1_id, player2_id)
+   );
 
   -- ── Add Human species ──────────────────────────────
   INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env) VALUES
     ('Human', 'Good diplomats.', 'Earth', 'terran');
 
 INSERT IGNORE INTO planet_sizes (size, population) VALUES
-  ('tiny', 6),
-  ('small', 7),
+  ('tiny', 4),
+  ('small', 6),
   ('medium', 8),
-  ('large', 9),
-  ('huge', 10);
+  ('large', 10),
+  ('huge', 12);
 
 INSERT IGNORE INTO planet_environments (environment, population_factor, tier, terraform_order) VALUES
   ('radiated', 0.1, 'harsh', 1),
@@ -380,7 +440,7 @@ INSERT IGNORE INTO planet_specials (special, bonus_factor, applied_to, prob_cuto
    ('poor',          0.66, 'gdp',   6, 'Poor: GDP reduced to 66%.'),
    ('rich',          2,    'gdp',   93, 'Rich: GDP doubled (+100%).'),
    ('ultra-rich',    3,    'gdp',   96, 'Ultra-rich: GDP tripled (+200%).'),
-  ('artifacts',     2,    'research',   97, 'Artifacts: Research output doubled (+100%).'),
+  ('inspiring',     2,    'research',   97, 'Inspiring: Research output doubled (+100%).'),
   ('orion',         4,    'research',   100, 'Orion: Research output quadrupled (+300%).'),
   ('hostile',       0.5,  'pop_growth', 6, 'Hostile: Population growth halved (-50%).'),
   ('fertile',       1.5,  'pop_growth', 97, 'Fertile: Population growth increased by 50%.'),
@@ -479,9 +539,9 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
    ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
 -- New ship components gated behind tech
-INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects, tech_id) VALUES
-  ('weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   14),
-  ('weapon_plasma',          2, 70,  'medium', '{"attack":8}',                   17);
+INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects, tech_name) VALUES
+  ('weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   'Missile Systems'),
+  ('weapon_plasma',          2, 70,  'medium', '{"attack":8}',                   'Plasma Weapons');
 
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
@@ -494,29 +554,46 @@ INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
    ('Scout',           'small',    '["ftl_drive"]'),
   ('Destroyer',       'small',    '["ftl_drive","weapon_laser"]'),
   ('Frigate',         'medium',   '["ftl_drive","weapon_laser","weapon_laser","armor_plating"]'),
-  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]'),
-  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]'),
-  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating"]'),
+  ('Cruiser',         'large',    '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating"]'),
+  ('Battleship',      'huge',     '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating"]'),
+  ('Dreadnought',     'gigantic', '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating","armor_plating"]'),
   ('Crusader',        'large',    '["ftl_drive","weapon_laser","weapon_laser","weapon_laser","armor_plating","armor_plating","armor_plating"]');
 
 -- ── Technology definitions ─────────────────────────────────────────────────────
 -- ── Industry: improves industry output or reduces industry cost ────────────────
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('GDP Efficiency',       'Optimize economic output per capita.',  'industry',    1, 40, 'multiply', 'players', 'gdp',              '1.1',  '+10% GDP per capita'),
-  ('Mass Production',      'Industrial scale manufacturing.',       'industry',    2, 80, 'multiply', 'players', 'industry_cost',     '0.8',  '-20% industry cost'),
-  ('Industrial Automation', 'Automated production lines.',           'industry',    3, 150,'multiply', 'players', 'industry_cost',     '0.75', '-25% industry cost');
+  ('GDP Efficiency',        'Optimize economic output per capita.',        'industry',    2, 60, 'set', 'players', 'gdp',              '1.2',  '1.2 GDP per capita'),
+  ('GDP Optimization',      'Advanced economic optimization techniques.',  'industry',    4, 150,'set', 'players', 'gdp',              '1.4',  '1.4 GDP per capita'),
+  ('Industrial Revolution', 'Revolutionary industrial methods.',           'industry',    6, 300,'set', 'players', 'gdp',              '1.6',  '1.6 GDP per capita'),
+  ('Economic Singularity',  'Maximum economic efficiency.',                'industry',    8, 600,'set', 'players', 'gdp',              '1.8',  '1.8 GDP per capita'),
+  ('Economic Singularity II','Ultra-efficient economic methods.',          'industry',   10, 800,'set', 'players', 'gdp',              '2.0',  '2.0 GDP per capita');
+
+-- Factory costs (industry category)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Mass Production',       'Industrial scale manufacturing.',         'industry',    1, 30, 'set', 'players', 'industry_cost',     '8',  '8 Production Points per Factory'),
+  ('Factory Optimization',  'Advanced factory management techniques.', 'industry',    3, 100, 'set', 'players', 'industry_cost',     '7',  '7 Production Points per Factory'),
+  ('Factory Efficiency',    'Highly efficient factory designs.',       'industry',    5, 200,'set', 'players', 'industry_cost',     '6',  '6 Production Points per Factory'),
+  ('Industrial Automation', 'Automated production lines.',             'industry',    7, 400,'set', 'players', 'industry_cost',     '5',  '5 Production Points per Factory'),
+  ('Factory Singularity',   'Maximum factory efficiency.',             'industry',    9, 700,'set', 'players', 'industry_cost',     '4',  '4 Production Points per Factory'),
+  ('Factory Singularity II','Ultra-efficient factory designs.',        'industry',   11, 1200,'set', 'players', 'industry_cost',     '3',  '3 Production Points per Factory');
+
 
 -- Factory techs (industry category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Atomation',       'Increased number of factories per capita.',             'industry',    1, 30, 'set', 'players', 'industry_per_capita', '20', '20 Factories per billion population'),
-  ('Factory Expansion', 'Advanced factory construction techniques.',             'industry',    2, 80, 'set', 'players', 'industry_per_capita', '30', '30 Factories per billion population'),
-  ('Mega Factories',    'Massive industrial complexes.',                         'industry',    3, 150,'set', 'players', 'industry_per_capita', '50', '50 Factories per billion population'); 
+  ('Atomation',             'Increased number of factories per capita.',             'industry',    1, 45, 'set', 'players', 'industry_per_capita', '15', '15 Factories per billion population'),
+  ('Factory Expansion',     'Advanced factory construction techniques.',             'industry',    3, 100, 'set', 'players', 'industry_per_capita', '20', '20 Factories per billion population'),
+  ('Mega Factories',        'Massive industrial complexes.',                         'industry',    5, 250,'set', 'players', 'industry_per_capita', '25', '25 Factories per billion population'),
+  ('Industrial Megacities', 'Highly efficient industrial megacities.',               'industry',    7, 400,'set', 'players', 'industry_per_capita', '30', '30 Factories per billion population'),
+  ('Factory Singularity',   'Maximum factory density.',                              'industry',    9, 700,'set', 'players', 'industry_per_capita', '35', '35 Factories per billion population'),
+  ('Factory Singularity II','Ultra-efficient factory density.',                      'industry',   11, 1200,'set', 'players', 'industry_per_capita', '40', '40 Factories per billion population');
 
 -- Credit economy techs (industry category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Credit Economy I',   'Generate credits from GDP for ship upkeep.',  'industry', 1,  40, 'set', 'players', 'credits_per_gdp', '0.3',  '0.3 credits per GDP'),
-  ('Credit Economy II',  'Advanced credit generation.',                  'industry', 2,  80, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP'),
-  ('Credit Economy III', 'Maximum credit generation efficiency.',        'industry', 3, 150, 'set', 'players', 'credits_per_gdp', '0.75', '0.75 credits per GDP');
+  ('Credit Economy I',   'Improved credit generation.',          'industry', 2,  60,  'set', 'players', 'credits_per_gdp', '0.25', '0.25 credits per GDP'),
+  ('Credit Economy II',  'Advanced credit generation.',          'industry', 4,  150,  'set', 'players', 'credits_per_gdp', '0.3',  '0.3 credits per GDP'),
+  ('Credit Economy III', 'Creative credit generation.',          'industry', 6, 300,  'set', 'players', 'credits_per_gdp', '0.35', '0.35 credits per GDP'),
+  ('Credit Economy IV',  'Efficient credit generation.',         'industry', 8, 600,  'set', 'players', 'credits_per_gdp', '0.4',  '0.4 credits per GDP'),
+  ('Credit Economy V',   'Ultra-efficient credit generation.',   'industry', 10, 800, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP');
 
 -- ── Research: improves research output or unlocks new techs ──────────────────────
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
@@ -531,8 +608,8 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Orbital Defense',      'Basic satellite shield networks.',      'defense',     1, 25, 'multiply', 'players', 'defense_cost',       '0.8',  '-20% defense cost'),
   ('Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost'),
-  ('Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_id',  '14',   'Unlock missile weapon component'),
-  ('Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_id',  '17',   'Unlock plasma weapon component');
+  ('Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_name',  'weapon_missile',   'Unlock missile weapon component'),
+  ('Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_name',  'weapon_plasma',   'Unlock plasma weapon component');
 
 -- Ground weapons tech (in defense category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES

@@ -1,5 +1,3 @@
-
-
 /**
  * Svelte action that closes a modal on Escape key press and backdrop click.
  *
@@ -10,10 +8,7 @@
  * @param node      — The backdrop element (receives the click handler).
  * @param onClose   — Callback invoked on Escape or backdrop click.
  */
-export function modalClose(
-  node: HTMLElement,
-  { onClose }: { onClose: () => void },
-) {
+export function modalClose(node: HTMLElement, { onClose }: { onClose: () => void }) {
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();

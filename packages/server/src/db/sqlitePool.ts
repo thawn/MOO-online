@@ -29,10 +29,7 @@ import { translateSchema } from './translateSchema.js';
 
 // ── Schema path ───────────────────────────────────────────────────────────────
 
-const SCHEMA_PATH = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../db/schema.sql',
-);
+const SCHEMA_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '../../db/schema.sql');
 
 // ── Type shims ───────────────────────────────────────────────────────────────
 
@@ -41,15 +38,19 @@ export interface SqliteResultSetHeader {
   affectedRows: number;
 }
 
-export type SqliteExecuteResult =
-  | [Record<string, unknown>[], null]
-  | [SqliteResultSetHeader, null];
+export type SqliteExecuteResult = [Record<string, unknown>[], null] | [SqliteResultSetHeader, null];
 
 export type SqlitePool = {
-  execute<T extends QueryResult = QueryResult>(sql: string, params?: unknown[]): Promise<[T, FieldPacket[]]>;
+  execute<T extends QueryResult = QueryResult>(
+    sql: string,
+    params?: unknown[]
+  ): Promise<[T, FieldPacket[]]>;
   getConnection: () => Promise<{
     beginTransaction: () => Promise<void>;
-    execute<T extends QueryResult = QueryResult>(sql: string, params?: unknown[]): Promise<[T, FieldPacket[]]>;
+    execute<T extends QueryResult = QueryResult>(
+      sql: string,
+      params?: unknown[]
+    ): Promise<[T, FieldPacket[]]>;
     commit: () => Promise<void>;
     rollback: () => Promise<void>;
     release: () => void;
@@ -72,10 +73,7 @@ export type SqlitePool = {
  *                  planet_sizes, environments, star_names, etc.) using
  *                  `INSERT OR IGNORE` so re-opening an existing file is safe.
  */
-export function createSqlitePool(
-  filePath: string = ':memory:',
-  seed = true,
-): SqlitePool {
+export function createSqlitePool(filePath: string = ':memory:', seed = true): SqlitePool {
   const db = new Database(filePath);
 
   db.pragma('journal_mode = WAL');
@@ -104,7 +102,7 @@ export function createSqlitePool(
     // Handle MySQL JSON_ARRAY_APPEND(col, '$', ?) since SQLite lacks this function.
     // We intercept it at the pool level and perform the append in Node.js.
     const jsonAppendMatch = sql.match(
-      /(UPDATE)\s+(\w+)\s+SET\s+(\w+)\s*=\s*(JSON_ARRAY_APPEND\([^)]+\))\s+(WHERE\s+.*)/i,
+      /(UPDATE)\s+(\w+)\s+SET\s+(\w+)\s*=\s*(JSON_ARRAY_APPEND\([^)]+\))\s+(WHERE\s+.*)/i
     );
     if (jsonAppendMatch) {
       const [, , tableName, colName, , whereClause] = jsonAppendMatch;
@@ -113,7 +111,7 @@ export function createSqlitePool(
       const whereParams = params.slice(params.length - whereCount);
       const selectResult = runSql(
         `SELECT ${colName} FROM ${tableName} ${whereClause}`,
-        whereParams,
+        whereParams
       ) as unknown as [Record<string, string>[], null];
       const rows = selectResult[0];
       if (rows.length > 0) {
@@ -121,15 +119,12 @@ export function createSqlitePool(
         if (!current.includes(appendValue)) {
           current.push(appendValue);
         }
-        runSql(
-          `UPDATE ${tableName} SET ${colName} = ? ${whereClause}`,
-          [JSON.stringify(current), ...whereParams],
-        );
+        runSql(`UPDATE ${tableName} SET ${colName} = ? ${whereClause}`, [
+          JSON.stringify(current),
+          ...whereParams,
+        ]);
       }
-      return [
-        { insertId: 0, affectedRows: rows.length },
-        null,
-      ] as [SqliteResultSetHeader, null];
+      return [{ insertId: 0, affectedRows: rows.length }, null] as [SqliteResultSetHeader, null];
     }
 
     const stmt = db.prepare(normalised);
@@ -137,10 +132,7 @@ export function createSqlitePool(
       return [stmt.all(...params) as Record<string, unknown>[], null];
     }
     const info = stmt.run(...params);
-    return [
-      { insertId: info.lastInsertRowid as number, affectedRows: info.changes },
-      null,
-    ];
+    return [{ insertId: info.lastInsertRowid as number, affectedRows: info.changes }, null];
   }
 
   // ── Pool object ──────────────────────────────────────────────────────────

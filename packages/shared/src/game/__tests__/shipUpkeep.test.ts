@@ -11,8 +11,24 @@ const HULLSIZES: ShipHullSize[] = [
 ];
 
 const COMPONENTS: ShipComponent[] = [
-  { id: 1, name: 'ftl_drive', effects: { ftl: true }, production_cost: 50, slot_cost: 1, tech_id: null, min_hull_size: null },
-  { id: 2, name: 'weapon_laser', effects: { attack: 1 }, production_cost: 40, slot_cost: 1, tech_id: null, min_hull_size: null },
+  {
+    id: 1,
+    name: 'ftl_drive',
+    effects: { ftl: true },
+    production_cost: 50,
+    slot_cost: 1,
+    tech_name: null,
+    min_hull_size: null,
+  },
+  {
+    id: 2,
+    name: 'weapon_laser',
+    effects: { attack: 1 },
+    production_cost: 40,
+    slot_cost: 1,
+    tech_name: null,
+    min_hull_size: null,
+  },
 ];
 
 function makeDesign(overrides: Partial<ShipDesign> = {}): ShipDesign {
@@ -26,7 +42,9 @@ function makeDesign(overrides: Partial<ShipDesign> = {}): ShipDesign {
   };
 }
 
-function makeShip(overrides: Partial<Ship & { design?: ShipDesign }> = {}): Ship & { design?: ShipDesign } {
+function makeShip(
+  overrides: Partial<Ship & { design?: ShipDesign }> = {}
+): Ship & { design?: ShipDesign } {
   const design = makeDesign();
   return {
     id: 1,
@@ -40,6 +58,7 @@ function makeShip(overrides: Partial<Ship & { design?: ShipDesign }> = {}): Ship
     hp: 10,
     max_hp: 10,
     is_retreating: false,
+    is_stand_down: false,
     is_blockading: false,
     dispatched_this_turn: 0,
     fleet_id: null,
@@ -145,13 +164,17 @@ describe('computeShipUpkeepFactor', () => {
 
   it('applies blockading multiplier to reason', () => {
     const { factor, reason } = computeShipUpkeepFactor(true, false, false, true);
-    expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN * SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING);
+    expect(factor).toBe(
+      SHIP_UPKEEP_CONFIG.MULTIPLIER_OWN * SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING
+    );
     expect(reason).toBe('at home + blockading');
   });
 
   it('applies blockading in enemy space', () => {
     const { factor, reason } = computeShipUpkeepFactor(false, false, false, true);
-    expect(factor).toBe(SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT * SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING);
+    expect(factor).toBe(
+      SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT * SHIP_UPKEEP_CONFIG.MULTIPLIER_BLOCKADING
+    );
     expect(reason).toBe('enemy space + blockading');
   });
 });

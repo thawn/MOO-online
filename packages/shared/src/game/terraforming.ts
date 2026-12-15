@@ -2,8 +2,9 @@
  * Terraforming helpers.
  *
  * Terraforming improves a planet's environment one step at a time.
- * Cost per step: 400 + (terraform_count * 200), where terraform_count
- * tracks how many times THIS planet has been terraformed.
+ * Cost per step: TERRAFORM_BASE_COST + (terraform_count * TERRAFORM_STEP_COST),
+ * values from game_config table (single source of truth in schema.sql).
+ * terraform_count tracks how many times THIS planet has been terraformed.
  *
  * terraform_level on the player determines the worst environment that
  * can be terraformed:
@@ -21,11 +22,18 @@
  * and progress keeps its overflow.
  */
 
-import { ENVIRONMENTS, TERRAFORM_LEVEL_WORST_ENV, TERRAFORM_POP_THRESHOLD, type Environment } from '../config/generatedConstants.js';
+import {
+  ENVIRONMENTS,
+  TERRAFORM_LEVEL_WORST_ENV,
+  TERRAFORM_BASE_COST,
+  TERRAFORM_STEP_COST,
+  TERRAFORM_POP_THRESHOLD,
+  TERRAFORM_BASE_POP,
+  type Environment,
+} from '../config/generatedConstants.js';
 /** Ordered worst -> best. Derived from planet_environments.terraform_order */
 export type { Environment } from '../config/generatedConstants.js';
 export { ENVIRONMENTS, TERRAFORM_POP_THRESHOLD };
-
 
 /** Returns the index of the environment in ENVIRONMENTS. */
 export function getEnvIndex(env: string): number {
@@ -40,11 +48,13 @@ export function getNextEnvironment(env: string): string | null {
 }
 
 /**
- * Returns the terraform cost for a planet based on how many times it has
- * been terraformed before. First time = 400, second = 600, etc.
+ * Returns the terraform cost for a planet scaled by its size.
+ * Base cost increases with each previous terraform, then multiplied
+ * by (sizePopulation / TERRAFORM_BASE_POP) so larger planets cost more.
  */
-export function getTerraformCost(terraformCount: number): number {
-  return 400 + terraformCount * 200;
+export function getTerraformCost(terraformCount: number, sizePopulation: number): number {
+  const baseCost = TERRAFORM_BASE_COST + terraformCount * TERRAFORM_STEP_COST;
+  return Math.floor(baseCost * (sizePopulation / TERRAFORM_BASE_POP));
 }
 
 /**
@@ -99,7 +109,8 @@ export function estimateTerraformingTurns(
   populationFactors: Record<string, number>,
   sizePopulation: number,
   terraformLevel: number,
-  maxTurns = 100,
+  techBonuses?: Record<string, number>,
+  maxTurns = 100
 ): number {
   if (terraformLevel <= 0 || planet.environment === 'gaia') return 0;
   if (!canTerraform(planet.environment, terraformLevel)) return 0;
@@ -114,7 +125,7 @@ export function estimateTerraformingTurns(
 
   let p: Planet = { ...planet };
   for (let i = 1; i <= maxTurns; i++) {
-    const result = applyTurnToPlanet(p, player, planetSpecials, undefined, tf);
+    const result = applyTurnToPlanet(p, player, planetSpecials, techBonuses, tf);
     if (result.planet.environment !== p.environment) return i;
     p = result.planet;
     // Update terraforming params with latest progress/count for next iteration
@@ -138,6 +149,7 @@ export function applyTerraforming(
   currentCount: number,
   surplusEco: number,
   terraformLevel = 0,
+  sizePopulation = TERRAFORM_BASE_POP
 ): {
   environment: string;
   terraformProgress: number;
@@ -153,7 +165,7 @@ export function applyTerraforming(
     // Gaia step requires level 8
     if (env === 'terran' && terraformLevel < 8) break;
 
-    const cost = getTerraformCost(count);
+    const cost = getTerraformCost(count, sizePopulation);
     if (progress < cost) break;
 
     const next = getNextEnvironment(env);

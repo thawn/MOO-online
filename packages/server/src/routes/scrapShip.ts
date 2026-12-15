@@ -28,7 +28,9 @@ export async function scrapShipRoute(app: FastifyInstance) {
       return reply.status(404).send({ message: `Ship ${ship_id} not found` });
     }
     if (ship.owner_id !== currentPlayer) {
-      return reply.status(403).send({ message: `Ship ${ship_id} is not owned by player ${currentPlayer}` });
+      return reply
+        .status(403)
+        .send({ message: `Ship ${ship_id} is not owned by player ${currentPlayer}` });
     }
 
     // Calculate credit refund
@@ -40,7 +42,12 @@ export async function scrapShipRoute(app: FastifyInstance) {
           GameConfigRepo.getHullSizes(),
           GameConfigRepo.getShipComponents(),
         ]);
-        const cost = computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
+        const cost = computeShipCost(
+          design.hull_size,
+          design.components,
+          hullConfigs,
+          componentConfigs
+        );
         creditRefund = Math.round(cost * SCRAP_REFUND_RATE * 100) / 100;
       }
     }
@@ -48,10 +55,10 @@ export async function scrapShipRoute(app: FastifyInstance) {
     await ShipsRepo.deleteById(ship_id);
 
     if (creditRefund > 0) {
-      await pool.execute(
-        'UPDATE players SET credits = credits + ? WHERE id = ?',
-        [creditRefund, currentPlayer],
-      );
+      await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
+        creditRefund,
+        currentPlayer,
+      ]);
     }
 
     const response: ScrapShipResponse = {

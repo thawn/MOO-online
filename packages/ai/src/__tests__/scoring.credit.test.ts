@@ -51,9 +51,33 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
     },
     opponents: {},
     stars: [
-      { id: 1, type: 'yellow', name: 'A', x: 0.1, y: 0.1, system_focus: null, deployment_target_star_id: null },
-      { id: 2, type: 'blue', name: 'B', x: 0.15, y: 0.1, system_focus: null, deployment_target_star_id: null },
-      { id: 3, type: 'red', name: 'C', x: 0.9, y: 0.9, system_focus: null, deployment_target_star_id: null },
+      {
+        id: 1,
+        type: 'yellow',
+        name: 'A',
+        x: 0.1,
+        y: 0.1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+      {
+        id: 2,
+        type: 'blue',
+        name: 'B',
+        x: 0.15,
+        y: 0.1,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
+      {
+        id: 3,
+        type: 'red',
+        name: 'C',
+        x: 0.9,
+        y: 0.9,
+        system_focus: null,
+        deployment_target_star_id: null,
+      },
     ],
     planets: {
       '1': {
@@ -95,22 +119,37 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
     research: {
       points: 0,
       researchPerTurn: 0,
-      allocation: { industry: 20, research: 20, defense: 20, planetology: 20, propulsion: 20, focus: 'industry', lockedCategories: '' },
+      allocation: {
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        focus: 'industry',
+        lockedCategories: '',
+      },
       progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
       researchedTechIds: [],
+      researchedTechNames: [],
       visibleTechs: [],
       categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],
     },
     shipDesigns: [],
     shipBuildQueues: {},
-    hullSizes: [
-      { id: 1, name: 'tiny', base_cost: 50, base_hp: 10, slots: 1 },
-    ],
+    hullSizes: [{ id: 1, name: 'tiny', base_cost: 50, base_hp: 10, slots: 1 }],
     shipComponents: [
-      { id: 1, name: 'ftl_drive', effects: { ftl: true }, production_cost: 50, slot_cost: 1, tech_id: null, min_hull_size: null },
+      {
+        id: 1,
+        name: 'ftl_drive',
+        effects: { ftl: true },
+        production_cost: 50,
+        slot_cost: 1,
+        tech_name: null,
+        min_hull_size: null,
+      },
     ],
     planetSpecials: [],
     starTypes: [],
@@ -129,7 +168,12 @@ describe('estimateCreditIncome', () => {
     const state = buildState({
       planets: {
         '1': { ...buildState().planets['1'], owner_id: 2 },
-        '2': { ...buildState().planets['1'], id: 2, owner_id: 99, stats: { ...buildState().planets['1'].stats, current_gdp: 200 } },
+        '2': {
+          ...buildState().planets['1'],
+          id: 2,
+          owner_id: 99,
+          stats: { ...buildState().planets['1'].stats, current_gdp: 200 },
+        },
       },
     });
     const income = estimateCreditIncome(state);
@@ -139,8 +183,17 @@ describe('estimateCreditIncome', () => {
   it('sums multiple owned planets', () => {
     const state = buildState({
       planets: {
-        '1': { ...buildState().planets['1'], owner_id: 2, stats: { ...buildState().planets['1'].stats, current_gdp: 50 } },
-        '2': { ...buildState().planets['1'], id: 2, owner_id: 2, stats: { ...buildState().planets['1'].stats, current_gdp: 60 } },
+        '1': {
+          ...buildState().planets['1'],
+          owner_id: 2,
+          stats: { ...buildState().planets['1'].stats, current_gdp: 50 },
+        },
+        '2': {
+          ...buildState().planets['1'],
+          id: 2,
+          owner_id: 2,
+          stats: { ...buildState().planets['1'].stats, current_gdp: 60 },
+        },
       },
     });
     const income = estimateCreditIncome(state);
@@ -169,12 +222,19 @@ describe('estimateShipUpkeepCost', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: false,
           dispatched_this_turn: 0,
           fleet_id: null,
           origin_x: null,
           origin_y: null,
-          design: { id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 },
+          design: {
+            id: 1,
+            name: 'Scout',
+            hull_size: 'tiny',
+            components: ['ftl_drive'],
+            owner_id: 2,
+          },
         },
       ],
     });
@@ -198,12 +258,19 @@ describe('estimateShipUpkeepCost', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: false,
           dispatched_this_turn: 0,
           fleet_id: null,
           origin_x: null,
           origin_y: null,
-          design: { id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 },
+          design: {
+            id: 1,
+            name: 'Scout',
+            hull_size: 'tiny',
+            components: ['ftl_drive'],
+            owner_id: 2,
+          },
         },
       ],
     });
@@ -229,12 +296,19 @@ describe('isCreditDeficient', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: false,
           dispatched_this_turn: 0,
           fleet_id: null,
           origin_x: null,
           origin_y: null,
-          design: { id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 },
+          design: {
+            id: 1,
+            name: 'Scout',
+            hull_size: 'tiny',
+            components: ['ftl_drive'],
+            owner_id: 2,
+          },
         },
       ],
     });
@@ -258,12 +332,19 @@ describe('isCreditDeficient', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: true,
           dispatched_this_turn: 0,
           fleet_id: null,
           origin_x: null,
           origin_y: null,
-          design: { id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 },
+          design: {
+            id: 1,
+            name: 'Scout',
+            hull_size: 'tiny',
+            components: ['ftl_drive'],
+            owner_id: 2,
+          },
         },
       ],
     });
@@ -276,7 +357,11 @@ describe('isCreditDeficient', () => {
     const state = buildState({
       player: { ...buildState().player, credits: 0 },
       planets: {
-        '1': { ...buildState().planets['1'], owner_id: 2, stats: { ...buildState().planets['1'].stats, current_gdp: 1 } },
+        '1': {
+          ...buildState().planets['1'],
+          owner_id: 2,
+          stats: { ...buildState().planets['1'].stats, current_gdp: 1 },
+        },
       },
       ships: [
         {
@@ -291,12 +376,19 @@ describe('isCreditDeficient', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: true,
           dispatched_this_turn: 0,
           fleet_id: null,
           origin_x: null,
           origin_y: null,
-          design: { id: 1, name: 'Scout', hull_size: 'tiny', components: ['ftl_drive'], owner_id: 2 },
+          design: {
+            id: 1,
+            name: 'Scout',
+            hull_size: 'tiny',
+            components: ['ftl_drive'],
+            owner_id: 2,
+          },
         },
       ],
     });
@@ -323,6 +415,7 @@ describe('getEnemyStarIds', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: false,
           dispatched_this_turn: 0,
           fleet_id: null,
@@ -338,7 +431,12 @@ describe('getEnemyStarIds', () => {
   it('returns star ID from detected ship at planet (via planet star_id)', () => {
     const state = buildState({
       planets: {
-        '1': { ...buildState().planets['1'], star_id: 3, owner_id: 2, stats: buildState().planets['1'].stats },
+        '1': {
+          ...buildState().planets['1'],
+          star_id: 3,
+          owner_id: 2,
+          stats: buildState().planets['1'].stats,
+        },
       },
       detectedEnemyShips: [
         {
@@ -354,6 +452,7 @@ describe('getEnemyStarIds', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: false,
           dispatched_this_turn: 0,
           fleet_id: null,
@@ -382,6 +481,7 @@ describe('getEnemyStarIds', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: false,
           dispatched_this_turn: 0,
           fleet_id: null,
@@ -431,6 +531,7 @@ describe('getEnemyStarIds', () => {
           hp: 10,
           max_hp: 10,
           is_retreating: false,
+          is_stand_down: false,
           is_blockading: false,
           dispatched_this_turn: 0,
           fleet_id: null,

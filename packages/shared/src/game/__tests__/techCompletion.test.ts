@@ -222,6 +222,18 @@ describe('processTechCompletion (single tech, backward compat)', () => {
     expect(result.appendUpdates).toEqual([]);
   });
 
+  it('completes unmask operation as no-op', () => {
+    const tech = makeTech({
+      operation: 'unmask',
+      target_column: 'tech_name',
+      target_value: 'weapon_missile',
+    });
+    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
+    expect(result.completed).toBe(true);
+    expect(result.setUpdates).toBeNull();
+    expect(result.appendUpdates).toEqual([]);
+  });
+
   it('returns completionChance in result on completion', () => {
     const result = processTechCompletion(makeTech(), 100, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
@@ -252,10 +264,7 @@ describe('processCategoryLevelCompletion', () => {
   });
 
   it('completes when progress == level cost', () => {
-    const techs = [
-      makeTech(1, 'Tech A', { cost: 50 }),
-      makeTech(2, 'Tech B', { cost: 50 }),
-    ];
+    const techs = [makeTech(1, 'Tech A', { cost: 50 }), makeTech(2, 'Tech B', { cost: 50 })];
     const result = processCategoryLevelCompletion(techs, 2, 50, 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
     expect(result.completedTechNames).toEqual(['Tech A', 'Tech B']);
@@ -263,7 +272,11 @@ describe('processCategoryLevelCompletion', () => {
 
   it('merges set updates from multiple techs', () => {
     const techs = [
-      makeTech(1, 'Tech A', { operation: 'set', target_column: 'detection_range', target_value: '0.1' }),
+      makeTech(1, 'Tech A', {
+        operation: 'set',
+        target_column: 'detection_range',
+        target_value: '0.1',
+      }),
       makeTech(2, 'Tech B', { operation: 'set', target_column: 'ftl_speed', target_value: '0.05' }),
     ];
     const result = processCategoryLevelCompletion(techs, 2, 50, 50, 0, 100, 0.1, () => 0);
@@ -273,8 +286,16 @@ describe('processCategoryLevelCompletion', () => {
 
   it('collects append updates from multiple techs', () => {
     const techs = [
-      makeTech(1, 'Tech A', { operation: 'append', target_column: 'colonizable_env', target_value: 'barren' }),
-      makeTech(2, 'Tech B', { operation: 'append', target_column: 'colonizable_env', target_value: 'dead' }),
+      makeTech(1, 'Tech A', {
+        operation: 'append',
+        target_column: 'colonizable_env',
+        target_value: 'barren',
+      }),
+      makeTech(2, 'Tech B', {
+        operation: 'append',
+        target_column: 'colonizable_env',
+        target_value: 'dead',
+      }),
     ];
     const result = processCategoryLevelCompletion(techs, 3, 50, 50, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);
@@ -295,10 +316,7 @@ describe('processCategoryLevelCompletion', () => {
   });
 
   it('uses level cost for completion probability', () => {
-    const techs = [
-      makeTech(1, 'Tech A', { cost: 60 }),
-      makeTech(2, 'Tech B', { cost: 40 }),
-    ];
+    const techs = [makeTech(1, 'Tech A', { cost: 60 }), makeTech(2, 'Tech B', { cost: 40 })];
     // level cost = min(60, 40) = 40, progress at exactly 40 → 50%
     const result = processCategoryLevelCompletion(techs, 2, 40, 40, 0, 100, 0.1, () => 0);
     expect(result.completed).toBe(true);

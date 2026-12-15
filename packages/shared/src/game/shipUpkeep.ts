@@ -49,7 +49,7 @@ export function computeShipUpkeep(
   isTransit: boolean,
   isBlockading: boolean,
   hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[],
+  componentConfigs: ShipComponent[]
 ): number {
   const design = ship.design;
   if (!design) return 0;
@@ -58,7 +58,7 @@ export function computeShipUpkeep(
     design.hull_size,
     design.components,
     hullConfigs,
-    componentConfigs,
+    componentConfigs
   );
   if (productionCost <= 0) return 0;
 
@@ -80,7 +80,7 @@ export function computeShipUpkeepFactor(
   isOwnStar: boolean,
   isNeutralStar: boolean,
   isTransit: boolean,
-  isBlockading: boolean,
+  isBlockading: boolean
 ): { factor: number; reason: string } {
   let factor = SHIP_UPKEEP_CONFIG.MULTIPLIER_OPPONENT;
   let reason: string;

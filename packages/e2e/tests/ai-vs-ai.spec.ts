@@ -8,11 +8,12 @@ const NUM_TURNS = 200;
 const NUM_PLAYERS = 2;
 const NUM_STARS = 50;
 
-
-
 test.describe('AI vs AI 200-turn simulation', () => {
   test.setTimeout(120_000);
-  test('create replay of both AI players expanding and developing over 200 turns', async ({ request, page }) => {
+  test('create replay of both AI players expanding and developing over 200 turns', async ({
+    request,
+    page,
+  }) => {
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
         num_stars: NUM_STARS,
@@ -26,16 +27,22 @@ test.describe('AI vs AI 200-turn simulation', () => {
     const p2Metrics: MetricsRecord[] = [];
     const replaySnapshots: any[] = [];
 
-    const initialSnapshot = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
+    const initialSnapshot = await request
+      .get(`${apiBaseUrl()}/api/export_game`)
+      .then((r) => r.json());
     replaySnapshots.push(initialSnapshot);
 
     for (let turn = 1; turn <= NUM_TURNS; turn++) {
       const currentPlayer = turn % 2 === 0 ? 2 : 1;
       await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer } });
       const [gs1, gs2, snapshot] = await Promise.all([
-        request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } }).then(r => r.json()),
-        request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } }).then(r => r.json()),
-        request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json()),
+        request
+          .post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+          .then((r) => r.json()),
+        request
+          .post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 2 } })
+          .then((r) => r.json()),
+        request.get(`${apiBaseUrl()}/api/export_game`).then((r) => r.json()),
       ]);
       p1Metrics.push(extractMetrics(gs1, turn));
       p2Metrics.push(extractMetrics(gs2, turn));
@@ -46,8 +53,12 @@ test.describe('AI vs AI 200-turn simulation', () => {
     const lastP2 = p2Metrics[NUM_TURNS - 1];
 
     console.log(`Turn ${NUM_TURNS} results:`);
-    console.log(`  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} star_systems=${lastP1.ownedStarSystems} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`);
-    console.log(`  P2: pop=${lastP2.population} gdp=${lastP2.gdp} planets=${lastP2.ownedPlanets} star_systems=${lastP2.ownedStarSystems} ships=${lastP2.totalShips} techs=${lastP2.techsResearched} explored=${lastP2.exploredStars}`);
+    console.log(
+      `  P1: pop=${lastP1.population} gdp=${lastP1.gdp} planets=${lastP1.ownedPlanets} star_systems=${lastP1.ownedStarSystems} ships=${lastP1.totalShips} techs=${lastP1.techsResearched} explored=${lastP1.exploredStars}`
+    );
+    console.log(
+      `  P2: pop=${lastP2.population} gdp=${lastP2.gdp} planets=${lastP2.ownedPlanets} star_systems=${lastP2.ownedStarSystems} ships=${lastP2.totalShips} techs=${lastP2.techsResearched} explored=${lastP2.exploredStars}`
+    );
 
     expect(lastP1.population + lastP2.population).toBeGreaterThan(20);
     expect(lastP1.techsResearched).toBeGreaterThanOrEqual(2);
@@ -59,8 +70,6 @@ test.describe('AI vs AI 200-turn simulation', () => {
     expect(lastP1.exploredStars + lastP2.exploredStars).toBeGreaterThanOrEqual(20);
     // Total ships should be increasing (AI is building colony ships)
     expect(lastP1.totalShips + lastP2.totalShips).toBeGreaterThanOrEqual(10);
-
-
 
     // ── Save replay file ──
     try {
@@ -81,21 +90,81 @@ test.describe('AI vs AI 200-turn simulation', () => {
       seriesKeyP1: string;
       seriesKeyP2: string;
     }> = [
-      { title: 'Population Growth', key: 'population', yUnit: 'Population', seriesKeyP1: 'P1 Population', seriesKeyP2: 'P2 Population' },
-      { title: 'Empire GDP', key: 'gdp', yUnit: 'GDP', seriesKeyP1: 'P1 GDP', seriesKeyP2: 'P2 GDP' },
-      { title: 'Owned Planets', key: 'ownedPlanets', yUnit: 'Planets', seriesKeyP1: 'P1 Planets', seriesKeyP2: 'P2 Planets' },
-      { title: 'Owned Star Systems', key: 'ownedStarSystems', yUnit: 'Star Systems', seriesKeyP1: 'P1 Star Systems', seriesKeyP2: 'P2 Star Systems' },
-      { title: 'Total Ships', key: 'totalShips', yUnit: 'Ships', seriesKeyP1: 'P1 Ships', seriesKeyP2: 'P2 Ships' },
-      { title: 'Ships In Transit', key: 'shipsInTransit', yUnit: 'Ships', seriesKeyP1: 'P1 Transit', seriesKeyP2: 'P2 Transit' },
-      { title: 'Build Queue Length', key: 'buildQueueLength', yUnit: 'Queue Items', seriesKeyP1: 'P1 Queue', seriesKeyP2: 'P2 Queue' },
-      { title: 'Techs Researched', key: 'techsResearched', yUnit: 'Techs', seriesKeyP1: 'P1 Techs', seriesKeyP2: 'P2 Techs' },
-      { title: 'Researched Stars', key: 'exploredStars', yUnit: 'Stars', seriesKeyP1: 'P1 Explored', seriesKeyP2: 'P2 Explored' },
+      {
+        title: 'Population Growth',
+        key: 'population',
+        yUnit: 'Population',
+        seriesKeyP1: 'P1 Population',
+        seriesKeyP2: 'P2 Population',
+      },
+      {
+        title: 'Empire GDP',
+        key: 'gdp',
+        yUnit: 'GDP',
+        seriesKeyP1: 'P1 GDP',
+        seriesKeyP2: 'P2 GDP',
+      },
+      {
+        title: 'Owned Planets',
+        key: 'ownedPlanets',
+        yUnit: 'Planets',
+        seriesKeyP1: 'P1 Planets',
+        seriesKeyP2: 'P2 Planets',
+      },
+      {
+        title: 'Owned Star Systems',
+        key: 'ownedStarSystems',
+        yUnit: 'Star Systems',
+        seriesKeyP1: 'P1 Star Systems',
+        seriesKeyP2: 'P2 Star Systems',
+      },
+      {
+        title: 'Total Ships',
+        key: 'totalShips',
+        yUnit: 'Ships',
+        seriesKeyP1: 'P1 Ships',
+        seriesKeyP2: 'P2 Ships',
+      },
+      {
+        title: 'Ships In Transit',
+        key: 'shipsInTransit',
+        yUnit: 'Ships',
+        seriesKeyP1: 'P1 Transit',
+        seriesKeyP2: 'P2 Transit',
+      },
+      {
+        title: 'Build Queue Length',
+        key: 'buildQueueLength',
+        yUnit: 'Queue Items',
+        seriesKeyP1: 'P1 Queue',
+        seriesKeyP2: 'P2 Queue',
+      },
+      {
+        title: 'Techs Researched',
+        key: 'techsResearched',
+        yUnit: 'Techs',
+        seriesKeyP1: 'P1 Techs',
+        seriesKeyP2: 'P2 Techs',
+      },
+      {
+        title: 'Researched Stars',
+        key: 'exploredStars',
+        yUnit: 'Stars',
+        seriesKeyP1: 'P1 Explored',
+        seriesKeyP2: 'P2 Explored',
+      },
     ];
 
     for (const cfg of chartConfigs) {
       try {
-        const data1: SeriesPoint[] = p1Metrics.map((m) => ({ turn: m.turn, value: m[cfg.key] as number }));
-        const data2: SeriesPoint[] = p2Metrics.map((m) => ({ turn: m.turn, value: m[cfg.key] as number }));
+        const data1: SeriesPoint[] = p1Metrics.map((m) => ({
+          turn: m.turn,
+          value: m[cfg.key] as number,
+        }));
+        const data2: SeriesPoint[] = p2Metrics.map((m) => ({
+          turn: m.turn,
+          value: m[cfg.key] as number,
+        }));
 
         const fileName = cfg.title.toLowerCase().replace(/\s+/g, '-');
         const outputPath = `${chartDir}/ai-vs-ai-${fileName}.png`;
@@ -106,7 +175,7 @@ test.describe('AI vs AI 200-turn simulation', () => {
           { label: cfg.seriesKeyP1, data: data1 },
           { label: cfg.seriesKeyP2, data: data2 },
           outputPath,
-          cfg.yUnit,
+          cfg.yUnit
         );
         console.log(`Chart saved: ${outputPath}`);
       } catch (err: unknown) {
@@ -119,18 +188,21 @@ test.describe('AI vs AI 200-turn simulation', () => {
 test.describe('Replay UI', () => {
   test.setTimeout(30_000);
 
-  test('replay overlay appears after loading replay file via browser', async ({ request, page }) => {
+  test('replay overlay appears after loading replay file via browser', async ({
+    request,
+    page,
+  }) => {
     // Create a fresh galaxy
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { num_stars: 10, num_players: 2, currentPlayer: 1 },
     });
 
     // Build 3 snapshots for replay
-    const snap0 = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
+    const snap0 = await request.get(`${apiBaseUrl()}/api/export_game`).then((r) => r.json());
     await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
-    const snap1 = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
+    const snap1 = await request.get(`${apiBaseUrl()}/api/export_game`).then((r) => r.json());
     await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 2 } });
-    const snap2 = await request.get(`${apiBaseUrl()}/api/export_game`).then(r => r.json());
+    const snap2 = await request.get(`${apiBaseUrl()}/api/export_game`).then((r) => r.json());
     const replay = [snap0, snap1, snap2];
 
     // Write temporary replay file
@@ -142,7 +214,9 @@ test.describe('Replay UI', () => {
     const logs: string[] = [];
     page.on('console', (msg) => logs.push(msg.text()));
     page.on('pageerror', (err) => logs.push(`PAGEERROR: ${err.message}`));
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 15_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 15_000,
+    });
     await expect(page.getByText('Loading...')).toBeHidden({ timeout: 15_000 });
 
     // Open Settings modal and load replay via file input
@@ -166,7 +240,9 @@ test.describe('Replay UI', () => {
 
     // Click Exit Replay should hide overlay
     await page.evaluate(() => {
-      document.querySelector('[aria-label="Exit replay"]')?.dispatchEvent(new Event('click', { bubbles: true }));
+      document
+        .querySelector('[aria-label="Exit replay"]')
+        ?.dispatchEvent(new Event('click', { bubbles: true }));
     });
     await expect(page.locator('.replay-overlay').first()).toBeHidden({ timeout: 5000 });
   });

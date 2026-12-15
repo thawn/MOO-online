@@ -19,12 +19,16 @@ test.describe('Mobile: ship list top visible above header', () => {
     await waitForReady(page);
   });
 
-  test('ship designs section and action buttons are fully visible at top of sidebar', async ({ page }) => {
+  test('ship designs section and action buttons are fully visible at top of sidebar', async ({
+    page,
+  }) => {
     // Verify mobile layout is active
     await expect(page.locator('.bottom-tabs')).toBeVisible({ timeout: 5_000 });
 
     // Select P1 homeworld star to see ships in sidebar
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -47,12 +51,12 @@ test.describe('Mobile: ship list top visible above header', () => {
     expect(headerBox).not.toBeNull();
     const headerBottom = headerBox!.y + headerBox!.height;
 
-    // Get the Ship Designs section title
-    const sectionTitle = page.locator('.section-title', { hasText: 'Ship Designs' });
+    // Get the Ships section title (rendered in ShipPanel as "Ships")
+    const sectionTitle = page.locator('.section-title', { hasText: 'Ships' });
     const titleBox = await sectionTitle.boundingBox();
     expect(titleBox).not.toBeNull();
 
-    // The "Ship Designs" title must be below (or flush with) the header
+    // The section title must be below (or flush with) the header
     // Allow a small tolerance of 2px for rounding
     expect(titleBox!.y).toBeGreaterThan(headerBottom - 2);
 
@@ -85,7 +89,10 @@ test.describe('Mobile: ship list top visible above header', () => {
     expect(sectionBox!.y).toBeGreaterThan(headerBottom - 2);
   });
 
-  test('ship list top remains visible with many ships pushing content up', async ({ page, request }) => {
+  test('ship list top remains visible with many ships pushing content up', async ({
+    page,
+    request,
+  }) => {
     // Many ships in the list can push the ship panel far down in the sidebar,
     // but with scroll to top, the panel header should still be visible.
 
@@ -109,7 +116,9 @@ test.describe('Mobile: ship list top visible above header', () => {
     await page.reload();
     await waitForReady(page);
 
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 
@@ -143,7 +152,7 @@ test.describe('Mobile: ship list top visible above header', () => {
     const headerBottom = headerBox!.y + headerBox!.height;
 
     // Section title and ships section should be below the header
-    const sectionTitle = page.locator('.section-title', { hasText: 'Ship Designs' });
+    const sectionTitle = page.locator('.section-title', { hasText: 'Ships' });
     const titleBox = await sectionTitle.boundingBox();
     expect(titleBox).not.toBeNull();
     expect(titleBox!.y).toBeGreaterThan(headerBottom - 2);

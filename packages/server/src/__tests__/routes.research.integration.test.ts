@@ -4,11 +4,11 @@ import { createTestDb } from './testDb.js';
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
-  get pool() { return currentPool; },
+  get pool() {
+    return currentPool;
+  },
   async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(
-      `DELETE FROM sqlite_sequence WHERE name = '${tableName}'`,
-    );
+    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
   },
 }));
 
@@ -28,11 +28,13 @@ describe('POST /api/store_research', () => {
 
   afterEach(async () => {
     await app.close();
+    currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
     const res = await app.inject({
-      method: 'POST', url: '/api/store_research',
+      method: 'POST',
+      url: '/api/store_research',
       payload: {},
     });
     expect(res.statusCode).toBe(400);
@@ -40,7 +42,8 @@ describe('POST /api/store_research', () => {
 
   it('returns 400 for invalid currentPlayer', async () => {
     const res = await app.inject({
-      method: 'POST', url: '/api/store_research',
+      method: 'POST',
+      url: '/api/store_research',
       payload: { currentPlayer: -1 },
     });
     expect(res.statusCode).toBe(400);
@@ -50,7 +53,8 @@ describe('POST /api/store_research', () => {
     await seedPlayerForResearch();
 
     const res = await app.inject({
-      method: 'POST', url: '/api/store_research',
+      method: 'POST',
+      url: '/api/store_research',
       payload: {
         currentPlayer: 1,
         allocation: { industry: 40, research: 30, defense: 10, planetology: 10, propulsion: 10 },
@@ -68,7 +72,8 @@ describe('POST /api/store_research', () => {
     await seedPlayerForResearch();
 
     const res = await app.inject({
-      method: 'POST', url: '/api/store_research',
+      method: 'POST',
+      url: '/api/store_research',
       payload: { currentPlayer: 1, category: 'industry', level: 99999 },
     });
     expect(res.statusCode).toBe(400);
@@ -80,7 +85,8 @@ describe('POST /api/store_research', () => {
 
     // Level 2 should be the next available (level 1 is auto-researched at galaxy start)
     const res = await app.inject({
-      method: 'POST', url: '/api/store_research',
+      method: 'POST',
+      url: '/api/store_research',
       payload: { currentPlayer: 1, category: 'industry', level: 2 },
     });
     expect(res.statusCode).toBe(200);
@@ -94,7 +100,8 @@ describe('POST /api/store_research', () => {
 
     // Level 3 requires level 2 first
     const res = await app.inject({
-      method: 'POST', url: '/api/store_research',
+      method: 'POST',
+      url: '/api/store_research',
       payload: { currentPlayer: 1, category: 'industry', level: 3 },
     });
     expect(res.statusCode).toBe(400);
@@ -106,7 +113,8 @@ describe('POST /api/store_research', () => {
     await PlayerResearchAllocationRepo.setCurrentTechLevel(1, 'industry', 2);
 
     const res = await app.inject({
-      method: 'POST', url: '/api/store_research',
+      method: 'POST',
+      url: '/api/store_research',
       payload: { currentPlayer: 1, category: 'industry', level: null },
     });
     expect(res.statusCode).toBe(200);

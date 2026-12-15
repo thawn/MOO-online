@@ -10,13 +10,20 @@ import { apiBaseUrl, waitForReady } from './fixtures/api.js';
 type PlanetRow = { id: number; star_id: number };
 
 /** Navigate to the ship panel at the homeworld star. */
-async function openShipPanel(page: import('@playwright/test').Page, request: import('@playwright/test').APIRequestContext): Promise<number> {
-  const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+async function openShipPanel(
+  page: import('@playwright/test').Page,
+  request: import('@playwright/test').APIRequestContext
+): Promise<number> {
+  const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
   const state = await gs.json();
   const ownedPlanets = Object.values(state.planets.owned as Record<string, PlanetRow>);
   const homeworldStarId = ownedPlanets[0].star_id;
 
-  await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+  await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+    timeout: 10_000,
+  });
   await page.evaluate((id: number) => (window as any).__selectStar(id), homeworldStarId);
   await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
   return homeworldStarId;
@@ -44,7 +51,9 @@ test.describe('UI: ship production section', () => {
   });
 
   test('Queue Build button adds item with correct design name', async ({ page, request }) => {
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
     const state = await gs.json();
     const firstDesignName = state.config.shipDesigns[0].name;
 
@@ -109,7 +118,9 @@ test.describe('UI: ship production section', () => {
     if (countBefore === 1) {
       await expect(page.locator('.queue-item')).toBeHidden({ timeout: 10_000 });
     } else {
-      await expect.poll(async () => page.locator('.queue-item').count(), { timeout: 10_000 }).toBe(countBefore - 1);
+      await expect
+        .poll(async () => page.locator('.queue-item').count(), { timeout: 10_000 })
+        .toBe(countBefore - 1);
     }
   });
 
@@ -124,8 +135,10 @@ test.describe('UI: ship production section', () => {
     }
 
     // Capture IDs before drag
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const state = await gs.json() as Record<string, any>;
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = (await gs.json()) as Record<string, any>;
     const queueBefore = state.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
     expect(queueBefore).toHaveLength(3);
     const [idA, idB, idC] = queueBefore.map((i) => i.id);
@@ -151,8 +164,10 @@ test.describe('UI: ship production section', () => {
     // Wait for the UI to update
     await page.waitForTimeout(1_000);
 
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const stateAfter = await gsAfter.json() as Record<string, any>;
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const stateAfter = (await gsAfter.json()) as Record<string, any>;
     const queueAfter = stateAfter.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
     expect(queueAfter).toHaveLength(3);
     // A was dragged to the position of C (drag-down): A takes C's slot → B, A, C
@@ -169,8 +184,10 @@ test.describe('UI: ship production section', () => {
       await expect(page.locator('.queue-item').nth(i)).toBeVisible({ timeout: 10_000 });
     }
 
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const state = await gs.json() as Record<string, any>;
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = (await gs.json()) as Record<string, any>;
     const queueBefore = state.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
     expect(queueBefore).toHaveLength(3);
     const [idA, idB, idC] = queueBefore.map((i) => i.id);
@@ -198,8 +215,10 @@ test.describe('UI: ship production section', () => {
     // Wait for the UI to update
     await page.waitForTimeout(1_000);
 
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const stateAfter = await gsAfter.json() as Record<string, any>;
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const stateAfter = (await gsAfter.json()) as Record<string, any>;
     const queueAfter = stateAfter.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
     expect(queueAfter).toHaveLength(3);
     // C dragged onto A (drag-up): C takes A's slot → C, A, B
@@ -216,8 +235,10 @@ test.describe('UI: ship production section', () => {
       await expect(page.locator('.queue-item').nth(i)).toBeVisible({ timeout: 10_000 });
     }
 
-    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const state = await gs.json() as Record<string, any>;
+    const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const state = (await gs.json()) as Record<string, any>;
     const queueBefore = state.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
     expect(queueBefore).toHaveLength(3);
     const [idA, idB, idC] = queueBefore.map((i) => i.id);
@@ -244,11 +265,58 @@ test.describe('UI: ship production section', () => {
     // Wait for the UI to update
     await page.waitForTimeout(1_000);
 
-    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } });
-    const stateAfter = await gsAfter.json() as Record<string, any>;
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const stateAfter = (await gsAfter.json()) as Record<string, any>;
     const queueAfter = stateAfter.config.shipBuildQueues[String(starId)] as Array<{ id: number }>;
     expect(queueAfter).toHaveLength(3);
     // A dragged to end: B, C, A
     expect(queueAfter.map((i) => i.id)).toEqual([idB, idC, idA]);
+  });
+});
+
+test.describe('UI: queue item ETA with repeat/trade goods', () => {
+  test.beforeEach(async ({ request, page }) => {
+    // seed_fast_test_galaxy sets shipResources=75 on P1's homeworld (industry=100),
+    // giving ~75 ship PP/turn so ETA calculations produce finite values.
+    await request.post(`${apiBaseUrl()}/api/seed_fast_test_galaxy`, { data: {} });
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+  });
+
+  test('ships after repeat item show infinite ETA', async ({ page, request }) => {
+    await openShipPanel(page, request);
+
+    // Queue first ship
+    await page.selectOption('#build-design-select', { index: 0 });
+    await page.locator('.build-btn').click();
+    await expect(page.locator('.queue-item')).toHaveCount(1, { timeout: 10_000 });
+
+    // Queue repeat
+    await page.locator('.repeat-btn').click();
+    await expect(page.locator('.queue-item')).toHaveCount(2, { timeout: 10_000 });
+
+    // Queue another ship
+    await page.selectOption('#build-design-select', { index: 1 });
+    await page.locator('.build-btn').click();
+    await expect(page.locator('.queue-item')).toHaveCount(3, { timeout: 10_000 });
+
+    const queueItems = page.locator('.queue-item');
+
+    // First ship (before repeat) should have a finite ETA (not infinity)
+    const firstProgress = queueItems.nth(0).locator('.queue-progress');
+    await expect(firstProgress).toBeVisible({ timeout: 10_000 });
+    expect(await firstProgress.textContent()).not.toMatch(/∞/);
+
+    // Repeat item should show the repeat label
+    const repeatItem = queueItems.nth(1);
+    await expect(repeatItem.locator('.queue-gen-info')).toBeVisible();
+    expect(await repeatItem.locator('.queue-gen-info').textContent()).toBe('Repeat');
+
+    // Third item (after repeat) should show infinite
+    const thirdProgress = queueItems.nth(2).locator('.queue-progress');
+    await expect(thirdProgress).toBeVisible();
+    expect(await thirdProgress.textContent()).toMatch(/∞/);
   });
 });

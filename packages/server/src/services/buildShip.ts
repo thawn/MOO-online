@@ -9,12 +9,11 @@ import type { ServiceResult } from './types.js';
 export async function buildShip(
   playerId: number,
   starId: number,
-  designId: number,
+  designId: number
 ): Promise<ServiceResult<{ queue_item_id: number }>> {
   const planetsAtStar = await PlanetsRepo.getByStarId(starId);
   const ownedPlanet = planetsAtStar.find((p) => p.owner_id === playerId);
-  if (!ownedPlanet)
-    return fail(403, `No owned planet at star ${starId} for player ${playerId}`);
+  if (!ownedPlanet) return fail(403, `No owned planet at star ${starId} for player ${playerId}`);
 
   const design = await ShipDesignsRepo.getById(designId);
   if (!design) return fail(404, `Ship design ${designId} not found`);
@@ -25,9 +24,13 @@ export async function buildShip(
     GameConfigRepo.getHullSizes(),
     GameConfigRepo.getShipComponents(),
   ]);
-  const validation = validateShipDesign(design.hull_size, design.components, hullConfigs, componentConfigs);
-  if (!validation.valid)
-    return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
+  const validation = validateShipDesign(
+    design.hull_size,
+    design.components,
+    hullConfigs,
+    componentConfigs
+  );
+  if (!validation.valid) return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
 
   const item = await ShipBuildQueueRepo.enqueue(ownedPlanet.id, designId);
   return ok({ queue_item_id: item.id });

@@ -22,6 +22,8 @@ import type {
   CancelShipTransitResponse,
   CancelOrbitRequest,
   CancelOrbitResponse,
+  CancelSendsRequest,
+  CancelSendsResponse,
   CancelDispatchedShipRequest,
   CancelDispatchedShipResponse,
   LandColonistsRequest,
@@ -44,6 +46,8 @@ import type {
   AssignToFleetResponse,
   ToggleBlockadeRequest,
   ToggleBlockadeResponse,
+  ToggleDefendOnlyRequest,
+  ToggleDefendOnlyResponse,
   BuildTradeGoodsRequest,
   BuildTradeGoodsResponse,
   AllocateCreditsRequest,
@@ -54,6 +58,21 @@ import type {
   SetDeploymentTargetResponse,
   ChangeAllDeploymentTargetsRequest,
   ChangeAllDeploymentTargetsResponse,
+  LandTroopsResponse,
+  SendCreditsRequest,
+  SendCreditsResponse,
+  ShareTechRequest,
+  ShareTechResponse,
+  TradeTechRequest,
+  TradeTechResponse,
+  OfferTributeRequest,
+  OfferTributeResponse,
+  BreakTributeRequest,
+  BreakTributeResponse,
+  OfferTreatyRequest,
+  OfferTreatyResponse,
+  BreakTreatyRequest,
+  BreakTreatyResponse,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -74,22 +93,25 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 export const api = {
   newGalaxy(
     numStars: number,
-    numPlayers: number,
+    numPlayers: number | undefined,
     currentPlayer: number,
     speciesNames?: string[],
     galaxyAge?: string,
     avgPlanetsPerStar?: number,
-    mode?: string,
+    mode?: string
   ): Promise<GameStateResponse> {
-    return post('/new_galaxy', {
+    const body: Record<string, unknown> = {
       num_stars: numStars,
-      num_players: numPlayers,
       currentPlayer,
-      species_names: speciesNames,
-      galaxy_age: galaxyAge,
-      avg_planets_per_star: avgPlanetsPerStar,
-      mode,
-    });
+    };
+    if (numPlayers !== undefined) {
+      body.num_players = numPlayers;
+    }
+    body.species_names = speciesNames;
+    body.galaxy_age = galaxyAge;
+    body.avg_planets_per_star = avgPlanetsPerStar;
+    body.mode = mode;
+    return post('/new_galaxy', body);
   },
 
   getPlayerGameData(currentPlayer: number): Promise<GameStateResponse> {
@@ -108,7 +130,9 @@ export const api = {
     return post('/build_ship', data);
   },
 
-  repeatQueueItem(data: RepeatQueueItemRequest): Promise<{ message: string; queue_item_id: number }> {
+  repeatQueueItem(
+    data: RepeatQueueItemRequest
+  ): Promise<{ message: string; queue_item_id: number }> {
     return post('/repeat_queue_item', data);
   },
 
@@ -200,11 +224,20 @@ export const api = {
     return post('/toggle_blockade', data);
   },
 
+  toggleDefendOnly(data: ToggleDefendOnlyRequest): Promise<ToggleDefendOnlyResponse> {
+    return post('/toggle_defend_only', data);
+  },
+
   mergeFleets(data: MergeFleetsRequest): Promise<MergeFleetsResponse> {
     return post('/merge_fleets', data);
   },
 
-  landTroops(data: { currentPlayer: number; ship_ids: number[]; dest_planet_id: number }): Promise<{ message: string; ship_ids: number[] }> {
+  landTroops(data: {
+    currentPlayer: number;
+    ship_ids: number[];
+    dest_planet_id: number;
+    ignore_treaty?: boolean;
+  }): Promise<LandTroopsResponse> {
     return post('/land_troops', data);
   },
 
@@ -216,11 +249,45 @@ export const api = {
     return post('/cancel_orbit', data);
   },
 
+  cancelSends(data: CancelSendsRequest): Promise<CancelSendsResponse> {
+    return post('/cancel_sends', data);
+  },
+
   setDeploymentTarget(data: SetDeploymentTargetRequest): Promise<SetDeploymentTargetResponse> {
     return post('/set_deployment_target', data);
   },
 
-  changeAllDeploymentTargets(data: ChangeAllDeploymentTargetsRequest): Promise<ChangeAllDeploymentTargetsResponse> {
+  changeAllDeploymentTargets(
+    data: ChangeAllDeploymentTargetsRequest
+  ): Promise<ChangeAllDeploymentTargetsResponse> {
     return post('/change_all_deployment_targets', data);
+  },
+
+  sendCredits(data: SendCreditsRequest): Promise<SendCreditsResponse> {
+    return post('/send_credits', data);
+  },
+
+  shareTech(data: ShareTechRequest): Promise<ShareTechResponse> {
+    return post('/share_tech', data);
+  },
+
+  tradeTech(data: TradeTechRequest): Promise<TradeTechResponse> {
+    return post('/trade_tech', data);
+  },
+
+  offerTribute(data: OfferTributeRequest): Promise<OfferTributeResponse> {
+    return post('/offer_tribute', data);
+  },
+
+  breakTribute(data: BreakTributeRequest): Promise<BreakTributeResponse> {
+    return post('/break_tribute', data);
+  },
+
+  offerTreaty(data: OfferTreatyRequest): Promise<OfferTreatyResponse> {
+    return post('/offer_treaty', data);
+  },
+
+  breakTreaty(data: BreakTreatyRequest): Promise<BreakTreatyResponse> {
+    return post('/break_treaty', data);
   },
 };

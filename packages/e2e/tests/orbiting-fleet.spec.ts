@@ -35,7 +35,10 @@ interface GameStateData {
 test.describe('Orbiting Fleet & Cancel Orbit', () => {
   test.setTimeout(120_000);
 
-  test('multiple ships orbit enemy planet, cancel individual and cancel all', async ({ page, request }) => {
+  test('multiple ships orbit enemy planet, cancel individual and cancel all', async ({
+    page,
+    request,
+  }) => {
     // Create combat arena
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
@@ -58,13 +61,15 @@ test.describe('Orbiting Fleet & Cancel Orbit', () => {
     // Move P2's armed ships to a neutral planet so invasion isn't blocked
     const p2State = (await getGameState(request, 2)) as GameStateData;
     const neutralPlanetId = Number(
-      Object.keys(exploredPlanets).find(
-        (id: string) => exploredPlanets[id].owner_id === null
-      )
+      Object.keys(exploredPlanets).find((id: string) => exploredPlanets[id].owner_id === null)
     );
     const _p2Designs = new Map(p2State.config.shipDesigns.map((d) => [d.id, d]));
-    const p2ArmedShips = p2State.ships.own.filter((s) =>
-      s.design && s.design.components.some((c) => ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c))
+    const p2ArmedShips = p2State.ships.own.filter(
+      (s) =>
+        s.design &&
+        s.design.components.some((c) =>
+          ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c)
+        )
     );
     if (neutralPlanetId > 0) {
       for (const as of p2ArmedShips) {
@@ -104,7 +109,9 @@ test.describe('Orbiting Fleet & Cancel Orbit', () => {
     // --- Load UI and verify orbiting fleet shows "3 ships" ---
     await page.goto(viteBaseUrl());
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
 
     const starId = galaxyData.stars[0].id;
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
@@ -150,7 +157,9 @@ test.describe('Orbiting Fleet & Cancel Orbit', () => {
     // Page may not reflect the change until refresh, so reload
     await page.reload();
     await waitForReady(page);
-    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', { timeout: 10_000 });
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
 

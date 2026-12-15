@@ -15,11 +15,14 @@ import type { APIRequestContext } from '@playwright/test';
  * Select level-1 techs for all allocated categories to silence
  * research-no-tech warnings.
  */
-async function selectTechsForAllAllocatedCategories(request: APIRequestContext, gameState: Record<string, unknown>) {
-  const research = (gameState.research as Record<string, unknown>) as Record<string, unknown>;
-  const currentLevels = (research.currentLevels as Record<string, unknown>) as Record<string, number>;
-  const techAlloc = (research.allocation as Record<string, unknown>) as Record<string, number>;
-  const maxLevels = (research.maxLevels as Record<string, unknown>) as Record<string, number>;
+async function selectTechsForAllAllocatedCategories(
+  request: APIRequestContext,
+  gameState: Record<string, unknown>
+) {
+  const research = gameState.research as Record<string, unknown> as Record<string, unknown>;
+  const currentLevels = research.currentLevels as Record<string, unknown> as Record<string, number>;
+  const techAlloc = research.allocation as Record<string, unknown> as Record<string, number>;
+  const maxLevels = research.maxLevels as Record<string, unknown> as Record<string, number>;
   for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
     if (!currentLevels[cat] && (techAlloc[cat] ?? 0) > 0) {
       const nextLevel = (maxLevels[cat] ?? 0) + 1;
@@ -52,14 +55,20 @@ async function setShipProduction(request: APIRequestContext, planetId: number, s
 }
 
 test.describe('Ship production warning badge reactivity', () => {
-  test('badge disappears after building a ship, reappears after queue empties', async ({ page, request }) => {
+  test('badge disappears after building a ship, reappears after queue empties', async ({
+    page,
+    request,
+  }) => {
     await seedTestGalaxy(request);
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const state = await gs.json() as Record<string, unknown>;
-    const owned = (state.planets as Record<string, unknown>).owned as Record<string, Record<string, unknown>>;
+    const state = (await gs.json()) as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<
+      string,
+      Record<string, unknown>
+    >;
     const planetId = Number(Object.keys(owned)[0]);
 
     // Select techs to avoid research-no-tech warnings
@@ -74,11 +83,11 @@ test.describe('Ship production warning badge reactivity', () => {
     // Navigate to the homestar
     await page.waitForFunction(
       () => typeof (window as unknown as Record<string, unknown>).__selectStar === 'function',
-      { timeout: 10_000 },
+      { timeout: 10_000 }
     );
     await page.evaluate(
       (id: number) => (window as unknown as Record<string, (id: number) => void>).__selectStar(id),
-      P1_HOMESTAR_ID,
+      P1_HOMESTAR_ID
     );
 
     // Hint disappears when a star is selected
@@ -101,7 +110,7 @@ test.describe('Ship production warning badge reactivity', () => {
     const designRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const freshState = await designRes.json() as Record<string, unknown>;
+    const freshState = (await designRes.json()) as Record<string, unknown>;
     const cfg = freshState.config as Record<string, unknown>;
     const designs = cfg.shipDesigns as Array<{ id: number; owner_id: number }>;
     const p1Design = designs.find((d) => d.owner_id === 1)!;
@@ -120,7 +129,7 @@ test.describe('Ship production warning badge reactivity', () => {
     const queueRes = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
-    const queueState = await queueRes.json() as Record<string, unknown>;
+    const queueState = (await queueRes.json()) as Record<string, unknown>;
     const qCfg = queueState.config as Record<string, unknown>;
     const queues = qCfg.shipBuildQueues as Record<string, Array<{ id: number }>>;
     const p1Queues = queues[String(P1_HOMESTAR_ID)] ?? [];
@@ -140,11 +149,12 @@ test.describe('Ship production warning badge reactivity', () => {
       // Re-navigate to the homestar
       await page.waitForFunction(
         () => typeof (window as unknown as Record<string, unknown>).__selectStar === 'function',
-        { timeout: 10_000 },
+        { timeout: 10_000 }
       );
       await page.evaluate(
-        (id: number) => (window as unknown as Record<string, (id: number) => void>).__selectStar(id),
-        P1_HOMESTAR_ID,
+        (id: number) =>
+          (window as unknown as Record<string, (id: number) => void>).__selectStar(id),
+        P1_HOMESTAR_ID
       );
       await expect(page.locator('.ship-panel')).toBeVisible({ timeout: 5_000 });
 

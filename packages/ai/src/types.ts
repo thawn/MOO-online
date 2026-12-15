@@ -1,12 +1,23 @@
-import type { Star, PlanetWithStats, Player, PlayerPublic } from '@mooo/shared';
-import type { Ship, ShipSpotted, ShipDesign, ShipBuildQueueItem, ShipHullSize, ShipComponent } from '@mooo/shared';
-import type { ApiResearchState, PlanetSpecialBonus, StarTypeConfig, BattleResult } from '@mooo/shared';
-import type { DiplomaticState } from '@mooo/shared';
+import type { Star, PlanetWithStats, Player, PlayerPublic, TreatyType } from '@mooo/shared';
+import type {
+  Ship,
+  ShipSpotted,
+  ShipDesign,
+  ShipBuildQueueItem,
+  ShipHullSize,
+  ShipComponent,
+} from '@mooo/shared';
+import type {
+  ApiResearchState,
+  PlanetSpecialBonus,
+  StarTypeConfig,
+  BattleResult,
+} from '@mooo/shared';
 
-export type { BattleResult, DiplomaticState };
+/** War state computed from battle results — not to be confused with the full DiplomaticState API type. */
+export type WarState = 'peace' | 'alert' | 'war';
 
-/** @deprecated Use DiplomaticState from @mooo/shared instead. */
-export type WarState = DiplomaticState;
+export type { BattleResult };
 
 export interface AiGameState {
   turn: number;
@@ -28,6 +39,16 @@ export interface AiGameState {
   warState: WarState;
   battleResults: BattleResult[];
   lastTurnPlanetsLost: number;
+  diplomaticStates: AiDiplomaticState[];
+}
+
+export interface AiDiplomaticState {
+  opponentId: number;
+  standing: number;
+  previousStanding?: number;
+  treaty?: TreatyType;
+  lastProposalTurn?: number;
+  lastStandingImprovedTurn?: number;
 }
 
 // ---- Action types ----
@@ -40,7 +61,9 @@ export type AiAction =
   | BuildShipAction
   | MoveShipAction
   | ColonizeAction
-  | LandColonistsAction;
+  | LandColonistsAction
+  | OfferTreatyAction
+  | BreakTreatyAction;
 
 export interface SetPlanetSlidersAction {
   type: 'setPlanetSliders';
@@ -97,4 +120,15 @@ export interface LandColonistsAction {
   type: 'landColonists';
   planetId: number;
   shipIds: number[];
+}
+
+export interface OfferTreatyAction {
+  type: 'offerTreaty';
+  opponentId: number;
+  treatyType: TreatyType;
+}
+
+export interface BreakTreatyAction {
+  type: 'breakTreaty';
+  opponentId: number;
 }

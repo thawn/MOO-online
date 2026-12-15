@@ -11,7 +11,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { starOwnerColors, recountStarOwners, getOwnerFractions, buildPieSegments } from '../mapView.js';
+import {
+  starOwnerColors,
+  recountStarOwners,
+  getOwnerFractions,
+  buildPieSegments,
+} from '../mapView.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -23,10 +28,7 @@ function makePlayerColors(entries: Array<[number, string]>): Record<number, stri
 
 describe('GameMap rendering pipeline — uncolonized system', () => {
   it('produces no owner colours when all planets are unowned', () => {
-    const planets = [
-      { owner_id: null },
-      { owner_id: null },
-    ];
+    const planets = [{ owner_id: null }, { owner_id: null }];
     const owners = starOwnerColors(planets, makePlayerColors([[1, '#ff0000']]));
     expect(owners).toEqual([]);
     const segs = buildPieSegments([], 10);
@@ -50,7 +52,8 @@ describe('GameMap rendering pipeline — single owner', () => {
     const owners = [{ id: 7, color: '#1a2b3c', count: 1 } as const];
     const fractions = getOwnerFractions(owners);
     const segs = buildPieSegments(
-      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })), 10,
+      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })),
+      10
     );
     expect(segs).toHaveLength(1);
     expect(segs[0].color).toBe('#1a2b3c');
@@ -66,7 +69,10 @@ describe('GameMap rendering pipeline — single owner', () => {
 // ── Scenario: multi-player colonized system ───────────────────────────────────
 
 describe('GameMap rendering pipeline — two owners equal split', () => {
-  const playerColors = makePlayerColors([[1, '#ff0000'], [2, '#00ff00']]);
+  const playerColors = makePlayerColors([
+    [1, '#ff0000'],
+    [2, '#00ff00'],
+  ]);
 
   it('produces two owner entries sorted by id with counts', () => {
     const planets = [{ owner_id: 2 }, { owner_id: 1 }];
@@ -85,7 +91,8 @@ describe('GameMap rendering pipeline — two owners equal split', () => {
     ];
     const fractions = getOwnerFractions(owners);
     const segs = buildPieSegments(
-      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })), 10,
+      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })),
+      10
     );
     expect(segs).toHaveLength(2);
     expect(segs[0].color).toBe('#ff0000');
@@ -93,10 +100,13 @@ describe('GameMap rendering pipeline — two owners equal split', () => {
   });
 
   it('each segment starts at the origin', () => {
-    const segs = buildPieSegments([
-      { color: '#ff0000', fraction: 0.5 },
-      { color: '#00ff00', fraction: 0.5 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#ff0000', fraction: 0.5 },
+        { color: '#00ff00', fraction: 0.5 },
+      ],
+      10
+    );
     for (const seg of segs) {
       expect(seg.d).toMatch(/^M 0 0/);
     }
@@ -118,28 +128,35 @@ describe('GameMap rendering pipeline — three owners equal split', () => {
     const owners = recountStarOwners(rawOwners, planets);
     const fractions = getOwnerFractions(owners);
     const segs = buildPieSegments(
-      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })), 10,
+      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })),
+      10
     );
     expect(segs).toHaveLength(3);
   });
 
   it('all segment paths are closed', () => {
-    const segs = buildPieSegments([
-      { color: '#ff0000', fraction: 1 / 3 },
-      { color: '#00ff00', fraction: 1 / 3 },
-      { color: '#0000ff', fraction: 1 / 3 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#ff0000', fraction: 1 / 3 },
+        { color: '#00ff00', fraction: 1 / 3 },
+        { color: '#0000ff', fraction: 1 / 3 },
+      ],
+      10
+    );
     for (const seg of segs) {
       expect(seg.d.trim().endsWith('Z')).toBe(true);
     }
   });
 
   it('each segment contains exactly one arc command', () => {
-    const segs = buildPieSegments([
-      { color: '#ff0000', fraction: 1 / 3 },
-      { color: '#00ff00', fraction: 1 / 3 },
-      { color: '#0000ff', fraction: 1 / 3 },
-    ], 10);
+    const segs = buildPieSegments(
+      [
+        { color: '#ff0000', fraction: 1 / 3 },
+        { color: '#00ff00', fraction: 1 / 3 },
+        { color: '#0000ff', fraction: 1 / 3 },
+      ],
+      10
+    );
     for (const seg of segs) {
       expect((seg.d.match(/A/g) ?? []).length).toBe(1);
     }
@@ -149,7 +166,10 @@ describe('GameMap rendering pipeline — three owners equal split', () => {
 // ── Scenario: proportional ownership ──────────────────────────────────────────
 
 describe('GameMap rendering pipeline — proportional ownership', () => {
-  const playerColors = makePlayerColors([[1, '#ff0000'], [2, '#00ff00']]);
+  const playerColors = makePlayerColors([
+    [1, '#ff0000'],
+    [2, '#00ff00'],
+  ]);
 
   it('pie chart reflects 2:1 planet ratio', () => {
     const planets = [{ owner_id: 1 }, { owner_id: 1 }, { owner_id: 2 }];
@@ -160,7 +180,8 @@ describe('GameMap rendering pipeline — proportional ownership', () => {
     const fractions = getOwnerFractions(owners);
     expect(fractions).toEqual([2 / 3, 1 / 3]);
     const segs = buildPieSegments(
-      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })), 10,
+      owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })),
+      10
     );
     expect(segs).toHaveLength(2);
   });

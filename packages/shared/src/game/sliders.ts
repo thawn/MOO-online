@@ -8,7 +8,7 @@
 function ensureSum<T extends string>(
   sliders: Record<T, number>,
   keys: readonly T[],
-  label: string,
+  label: string
 ): void {
   const sum = keys.reduce((acc, k) => acc + sliders[k], 0);
   if (Math.abs(sum - 100) > 0.01) {
@@ -33,7 +33,7 @@ function applyChangeGeneric<T extends string>(
   changedKey: T,
   newValue: number,
   focusKey: T,
-  lockedKeys: ReadonlySet<T> = new Set(),
+  lockedKeys: ReadonlySet<T> = new Set()
 ): Record<T, number> {
   const result = { ...sliders };
 
@@ -84,7 +84,7 @@ function transferFocusGeneric<T extends string>(
   sliders: Record<T, number>,
   keys: readonly T[],
   oldFocus: T,
-  newFocus: T,
+  newFocus: T
 ): Record<T, number> {
   if (oldFocus === newFocus) return sliders;
   return {
@@ -105,7 +105,7 @@ function computeSliderMaxGeneric<T extends string>(
   keys: readonly T[],
   values: Record<T, number>,
   focusKey: T,
-  lockedKeys: ReadonlySet<T>,
+  lockedKeys: ReadonlySet<T>
 ): Record<T, number> {
   const out = {} as Record<T, number>;
   for (const key of keys) {
@@ -140,17 +140,19 @@ export function ensureSliderSum(planet: {
 }): void {
   ensureSum(
     planet,
-    ['shipResources', 'defenseResources', 'industryResources', 'ecoResources', 'researchResources'] as const,
-    'resource',
+    [
+      'shipResources',
+      'defenseResources',
+      'industryResources',
+      'ecoResources',
+      'researchResources',
+    ] as const,
+    'resource'
   );
 }
 
 export type SliderKey =
-  | 'shipResources'
-  | 'defenseResources'
-  | 'industryResources'
-  | 'ecoResources'
-  | 'researchResources';
+  'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources';
 
 export type Sliders = Record<SliderKey, number>;
 
@@ -189,11 +191,7 @@ export function serializeLockedSliders(locked: ReadonlySet<SliderKey>): string {
  * Transfer the old focus slider's value to the new focus slider, setting the
  * old focus to 0. All other sliders are untouched. No-op when old === new.
  */
-export function transferFocus(
-  sliders: Sliders,
-  oldFocus: SliderKey,
-  newFocus: SliderKey,
-): Sliders {
+export function transferFocus(sliders: Sliders, oldFocus: SliderKey, newFocus: SliderKey): Sliders {
   return transferFocusGeneric(sliders, SLIDER_KEYS, oldFocus, newFocus);
 }
 
@@ -209,7 +207,7 @@ export function transferFocusWithMinEco(
   sliders: Sliders,
   oldFocus: SliderKey,
   newFocus: SliderKey,
-  minEco: number,
+  minEco: number
 ): Sliders {
   if (oldFocus === 'ecoResources' && minEco > 0) {
     const maintainable = Math.min(sliders.ecoResources, minEco);
@@ -238,7 +236,7 @@ export function getMinEcoPct(
   waste: number,
   wasteCost: number,
   techBonuses?: Record<string, number>,
-  margin = 0,
+  margin = 0
 ): number {
   const t = (col: string) => techBonuses?.[col] ?? 1;
   const effIpc = ipc * t('industry_per_capita');
@@ -270,7 +268,7 @@ export function applySliderChange(
   changedKey: SliderKey,
   newValue: number,
   focusKey: SliderKey,
-  lockedKeys: ReadonlySet<SliderKey> = new Set(),
+  lockedKeys: ReadonlySet<SliderKey> = new Set()
 ): Sliders {
   return applyChangeGeneric(sliders, SLIDER_KEYS, changedKey, newValue, focusKey, lockedKeys);
 }
@@ -285,7 +283,7 @@ export function applySliderChange(
 export function computeSliderMax(
   sliders: Sliders,
   focusKey: SliderKey,
-  lockedKeys: ReadonlySet<SliderKey>,
+  lockedKeys: ReadonlySet<SliderKey>
 ): Sliders {
   return computeSliderMaxGeneric(SLIDER_KEYS, sliders, focusKey, lockedKeys);
 }
@@ -323,7 +321,7 @@ export function serializeLockedCategories(locked: ReadonlySet<TechCategory>): st
 export function transferResearchFocus(
   allocation: PlayerResearchAllocation,
   oldFocus: TechCategory,
-  newFocus: TechCategory,
+  newFocus: TechCategory
 ): PlayerResearchAllocation {
   const base = transferFocusGeneric(allocation, TECH_CATEGORIES, oldFocus, newFocus);
   return { ...base, focus: allocation.focus, lockedCategories: allocation.lockedCategories };
@@ -338,7 +336,7 @@ export function applyResearchAllocationChange(
   changedCat: TechCategory,
   newValue: number,
   focusCat: TechCategory,
-  lockedCats: ReadonlySet<TechCategory> = new Set(),
+  lockedCats: ReadonlySet<TechCategory> = new Set()
 ): PlayerResearchAllocation {
   const base = applyChangeGeneric(
     allocation,
@@ -346,7 +344,7 @@ export function applyResearchAllocationChange(
     changedCat,
     newValue,
     focusCat,
-    lockedCats,
+    lockedCats
   );
   return { ...base, focus: allocation.focus, lockedCategories: allocation.lockedCategories };
 }
@@ -358,7 +356,7 @@ export function applyResearchAllocationChange(
 export function computeResearchAllocationMax(
   allocation: PlayerResearchAllocation,
   focusCat: TechCategory,
-  lockedCats: ReadonlySet<TechCategory>,
+  lockedCats: ReadonlySet<TechCategory>
 ): Record<TechCategory, number> {
   return computeSliderMaxGeneric(TECH_CATEGORIES, allocation, focusCat, lockedCats);
 }

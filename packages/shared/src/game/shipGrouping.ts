@@ -112,7 +112,7 @@ export function canAllShipsMove(ships: Ship[], canMove: (ship: Ship) => boolean)
 export function buildShipMenuEntriesWithAll(
   ships: Ship[],
   fleets: Fleet[],
-  canMove: (ship: Ship) => boolean,
+  canMove: (ship: Ship) => boolean
 ): ShipMenuEntry[] {
   const ftlShips = ships.filter(canMove);
   if (ftlShips.length === 0) {

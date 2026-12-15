@@ -27,15 +27,22 @@ export interface WasteDetectionParams {
 
 /** Detect resource waste warnings from current game state. */
 export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[] {
-  const { ownedPlanets, currentPlayerData, planetSpecials, buildQueues, researchState, hullSizes, shipComponents, livePlanetSliders } = params;
-  const studiedTechs = researchState.visibleTechs.filter(
-    (t) => researchState.researchedTechIds.includes(t.id),
+  const {
+    ownedPlanets,
+    currentPlayerData,
+    planetSpecials,
+    buildQueues,
+    researchState,
+    hullSizes,
+    shipComponents,
+    livePlanetSliders,
+  } = params;
+  const studiedTechs = researchState.visibleTechs.filter((t) =>
+    researchState.researchedTechIds.includes(t.id)
   );
   const techBonusesR = computeTechBonuses(studiedTechs);
   const effectivePlanets = (planet: PlanetWithStats) =>
-    livePlanetSliders[planet.id]
-      ? { ...planet, ...livePlanetSliders[planet.id] }
-      : planet;
+    livePlanetSliders[planet.id] ? { ...planet, ...livePlanetSliders[planet.id] } : planet;
   return detectResourceWaste({
     planets: ownedPlanets.map(effectivePlanets),
     player: currentPlayerData,
@@ -57,7 +64,7 @@ export interface EcoFixResult {
 export function computeEcoFix(
   warning: WasteWarning,
   planet: PlanetWithStats,
-  currentSliders: Record<SliderKey, number> | undefined,
+  currentSliders: Record<SliderKey, number> | undefined
 ): EcoFixResult {
   if (!warning.suggestedFixValue || warning.sliderKey !== 'ecoResources') return { success: false };
   const sliders = currentSliders
@@ -70,7 +77,13 @@ export function computeEcoFix(
         researchResources: planet.researchResources,
       };
   const focus = planet.focus as SliderKey;
-  const fixed = applySliderChange(sliders, 'ecoResources', warning.suggestedFixValue, focus, new Set());
+  const fixed = applySliderChange(
+    sliders,
+    'ecoResources',
+    warning.suggestedFixValue,
+    focus,
+    new Set()
+  );
   try {
     ensureSliderSum(fixed);
   } catch {
@@ -83,13 +96,16 @@ export function computeEcoFix(
 export function computeShipWasteMap(wasteWarnings: WasteWarning[]): Map<number, boolean> {
   return new Map(
     wasteWarnings
-      .filter(w => w.starId != null && (w.type === 'ship-no-queue' || w.type === 'ship-excess'))
-      .map(w => [w.starId!, true])
+      .filter((w) => w.starId != null && (w.type === 'ship-no-queue' || w.type === 'ship-excess'))
+      .map((w) => [w.starId!, true])
   );
 }
 
 /** Find the highlight slider key for a planet from waste warnings. */
-export function getHighlightForPlanet(wasteWarnings: WasteWarning[], planetId: number): SliderKey | null {
+export function getHighlightForPlanet(
+  wasteWarnings: WasteWarning[],
+  planetId: number
+): SliderKey | null {
   const warn = wasteWarnings.find((w) => w.planetId === planetId && w.sliderKey);
   return warn?.sliderKey ?? null;
 }

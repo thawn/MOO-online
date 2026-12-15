@@ -15,7 +15,7 @@ export interface StoreResearchOptions {
 
 export async function storeResearch(
   playerId: number,
-  options: StoreResearchOptions,
+  options: StoreResearchOptions
 ): Promise<ServiceResult> {
   const { allocation, researchFocus, lockedCategories, category, level } = options;
 
@@ -54,7 +54,7 @@ export async function storeResearch(
         0,
         ...allTechs
           .filter((t: Tech) => t.category === cat && researchedTechIds.includes(t.id))
-          .map((t: Tech) => t.level),
+          .map((t: Tech) => t.level)
       );
 
       const maxAvailable = await TechRepo.getMaxLevelsByCategory();

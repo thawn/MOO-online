@@ -6,15 +6,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { computeShipDps, computeFleetStrength, computeFleetCapacity }
-  from '../combatEstimate';
+import { computeShipDps, computeFleetStrength, computeFleetCapacity } from '../combatEstimate';
 import { deterministicSpaceCombat } from '../combatEstimate';
 import { estimateInvasionFeasibility } from '../combatEstimate';
 import { estimateRequiredTroops } from '../combatEstimate';
 import { computeDiplomaticState } from '../combatEstimate';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship';
 import type { Player } from '../../types/player';
-import type { BattleResult } from '../../types/ship';
 import { BASE_PLAYER } from './fixtures';
 
 // ─── Local fixtures ───────────────────────────────────────────────────────
@@ -40,6 +38,7 @@ function makeShip(overrides: Partial<Ship> = {}): Ship {
     hp: 100,
     max_hp: 100,
     is_retreating: false,
+    is_stand_down: false,
     is_blockading: false,
     dispatched_this_turn: 0,
     fleet_id: null,
@@ -49,11 +48,51 @@ function makeShip(overrides: Partial<Ship> = {}): Ship {
 }
 
 const TEST_CONFIGS: ShipComponent[] = [
-  { id: 1, name: 'weapon_laser', slot_cost: 2, production_cost: 40, min_hull_size: null, effects: { attack: 3 }, tech_id: null },
-  { id: 2, name: 'shield', slot_cost: 1, production_cost: 20, min_hull_size: null, effects: {}, tech_id: null },
-  { id: 3, name: 'troop_pod', slot_cost: 1, production_cost: 30, min_hull_size: null, effects: { troops: 1 }, tech_id: null },
-  { id: 4, name: 'colony_pod', slot_cost: 1, production_cost: 25, min_hull_size: null, effects: { transport_pop: 0.1 }, tech_id: null },
-  { id: 5, name: 'fire_power', slot_cost: 2, production_cost: 50, min_hull_size: null, effects: {}, tech_id: null },
+  {
+    id: 1,
+    name: 'weapon_laser',
+    slot_cost: 2,
+    production_cost: 40,
+    min_hull_size: null,
+    effects: { attack: 3 },
+    tech_name: null,
+  },
+  {
+    id: 2,
+    name: 'shield',
+    slot_cost: 1,
+    production_cost: 20,
+    min_hull_size: null,
+    effects: {},
+    tech_name: null,
+  },
+  {
+    id: 3,
+    name: 'troop_pod',
+    slot_cost: 1,
+    production_cost: 30,
+    min_hull_size: null,
+    effects: { troops: 1 },
+    tech_name: null,
+  },
+  {
+    id: 4,
+    name: 'colony_pod',
+    slot_cost: 1,
+    production_cost: 25,
+    min_hull_size: null,
+    effects: { transport_pop: 0.1 },
+    tech_name: null,
+  },
+  {
+    id: 5,
+    name: 'fire_power',
+    slot_cost: 2,
+    production_cost: 50,
+    min_hull_size: null,
+    effects: {},
+    tech_name: null,
+  },
 ];
 
 // ─── computeShipDps ───────────────────────────────────────────────────────
@@ -90,8 +129,8 @@ describe('computeFleetStrength', () => {
   });
 
   it('aggregates attack and hp across multiple ships', () => {
-    const s1 = makeShip({ });
-    const s2 = makeShip({ });
+    const s1 = makeShip({});
+    const s2 = makeShip({});
     const strength = computeFleetStrength([s1, s2], TEST_CONFIGS);
     expect(strength.totalHp).toBe(200);
     expect(strength.totalAttack).toBe(0);
@@ -296,21 +335,23 @@ describe('estimateRequiredTroops', () => {
   } as unknown as Player;
 
   it('calculates troops needed based on defender strength', () => {
-    const result = estimateRequiredTroops(10,
+    const result = estimateRequiredTroops(
+      10,
       { ...mockAttacker, troop_attack: 10 } as Player,
       { ...mockDefender, troop_attack: 2, troop_factor: 5 } as Player,
       { population: 10, defense: 5 },
-      1.0,
+      1.0
     );
     expect(result.troopsNeeded).toBeGreaterThan(0);
   });
 
   it('returns isRisky when victory but low survivors', () => {
-    const result = estimateRequiredTroops(55,
+    const result = estimateRequiredTroops(
+      55,
       { ...mockAttacker, troop_attack: 10 } as Player,
       { ...mockDefender, troop_attack: 2, troop_factor: 5 } as Player,
       { population: 10, defense: 0 },
-      1.0,
+      1.0
     );
     if (result.estimatedResult.viable && result.estimatedResult.attackerSurvivors < 50 * 0.3) {
       expect(result.isRisky).toBe(true);
@@ -318,24 +359,45 @@ describe('estimateRequiredTroops', () => {
   });
 
   it('caps troopsNeeded at least defenderTroops + 1', () => {
-    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, { population: 10, defense: 0 });
+    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, {
+      population: 10,
+      defense: 0,
+    });
     const defenderTroops = 10 * mockDefender.troop_factor * 1.0;
     expect(result.troopsNeeded).toBeGreaterThanOrEqual(defenderTroops + 1);
   });
 
   it('uses troopFactorMultiplier when provided', () => {
-    const r1 = estimateRequiredTroops(5, mockAttacker, mockDefender, { population: 10, defense: 0 }, 1.0);
-    const r2 = estimateRequiredTroops(5, mockAttacker, mockDefender, { population: 10, defense: 0 }, 2.0);
+    const r1 = estimateRequiredTroops(
+      5,
+      mockAttacker,
+      mockDefender,
+      { population: 10, defense: 0 },
+      1.0
+    );
+    const r2 = estimateRequiredTroops(
+      5,
+      mockAttacker,
+      mockDefender,
+      { population: 10, defense: 0 },
+      2.0
+    );
     expect(r2.troopsNeeded).toBeGreaterThanOrEqual(r1.troopsNeeded);
   });
 
   it('returns currentTroops equal to input', () => {
-    const result = estimateRequiredTroops(42, mockAttacker, mockDefender, { population: 10, defense: 0 });
+    const result = estimateRequiredTroops(42, mockAttacker, mockDefender, {
+      population: 10,
+      defense: 0,
+    });
     expect(result.currentTroops).toBe(42);
   });
 
   it('includes estimatedResult with full InvasionEstimate shape', () => {
-    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, { population: 10, defense: 0 });
+    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, {
+      population: 10,
+      defense: 0,
+    });
     expect(result.estimatedResult).toHaveProperty('viable');
     expect(result.estimatedResult).toHaveProperty('attackerWon');
     expect(result.estimatedResult).toHaveProperty('attackerSurvivors');
@@ -345,10 +407,11 @@ describe('estimateRequiredTroops', () => {
   });
 
   it('does not return troopsNeeded less than 1', () => {
-    const result = estimateRequiredTroops(1,
+    const result = estimateRequiredTroops(
+      1,
       { ...mockAttacker, troop_attack: 100 } as Player,
       { ...mockDefender, troop_attack: 0.1, troop_factor: 0.1 } as Player,
-      { population: 1, defense: 0 },
+      { population: 1, defense: 0 }
     );
     expect(result.troopsNeeded).toBeGreaterThanOrEqual(1);
   });
@@ -357,144 +420,43 @@ describe('estimateRequiredTroops', () => {
 // ─── computeDiplomaticState ──────────────────────────────────────────────
 
 describe('computeDiplomaticState', () => {
-  function makeBattle(
-    attackerId: number,
-    defenderId: number,
-    shipsDestroyed: { attacker: number; defender: number } = { attacker: 0, defender: 0 },
-    surrenderedShips: number = 0,
-  ): BattleResult {
-    return {
-      star_id: 1,
-      starName: 'Test Star',
-      attackerOwnerId: attackerId,
-      defenderOwnerId: defenderId,
-      rounds: shipsDestroyed.attacker > 0 || shipsDestroyed.defender > 0 ? [
-        {
-          round: 1,
-          attackerDamageDealt: shipsDestroyed.attacker * 100,
-          defenderDamageDealt: shipsDestroyed.defender * 100,
-          attackerShipsDestroyed: Array(shipsDestroyed.attacker).fill(null).map((_, i) => ({
-            shipId: 100 + i,
-            shipName: `Destroyed${i}`,
-          })),
-          defenderShipsDestroyed: Array(shipsDestroyed.defender).fill(null).map((_, i) => ({
-            shipId: 200 + i,
-            shipName: `Destroyed${i}`,
-          })),
-        },
-      ] : [],
-      attackerSurvivors: [],
-      defenderSurvivors: [],
-      attackerRetreated: false,
-      defenderRetreated: false,
-      winnerOwnerId: 0,
-      interceptingPlayerId: null,
-      surrenderedShips: surrenderedShips > 0
-        ? Array(surrenderedShips).fill(null).map((_, i) => ({
-            shipId: 300 + i,
-            shipName: `Surrendered${i}`,
-            newOwnerId: attackerId,
-          }))
-        : undefined,
-    };
-  }
-
-  it('returns peace when no battle results', () => {
-    const result = computeDiplomaticState([], 1000, 1.0, 0);
-    expect(result).toBe('peace');
+  it('returns war when standing < -30', () => {
+    expect(computeDiplomaticState(-35)).toBe('war');
   });
 
-  it('returns peace when no ships destroyed and no surrenders', () => {
-    const battle = makeBattle(1, 2, { attacker: 0, defender: 0 });
-    const result = computeDiplomaticState([battle], 1000, 1.0, 0);
-    expect(result).toBe('peace');
+  it('returns alert when standing is between -29 and -1', () => {
+    expect(computeDiplomaticState(-15)).toBe('alert');
   });
 
-  it('returns war when planets are lost (instant war)', () => {
-    const result = computeDiplomaticState([], 1000, 1.0, 1);
-    expect(result).toBe('war');
+  it('returns peace when standing >= 0', () => {
+    expect(computeDiplomaticState(0)).toBe('peace');
+    expect(computeDiplomaticState(50)).toBe('peace');
   });
 
-  it('returns war when PP loss exceeds threshold', () => {
-    const battle = makeBattle(1, 2, { attacker: 20, defender: 20 });
-    const result = computeDiplomaticState([battle], 1000, 1.0, 0);
-    // 100 PP per destroyed ship * 40 = 4000 PP lost, well above 1000 threshold
-    expect(result).toBe('war');
+  it('returns alert at standing -1', () => {
+    expect(computeDiplomaticState(-1)).toBe('alert');
   });
 
-  it('returns alert for moderate PP loss', () => {
-    const battle = makeBattle(1, 2, { attacker: 5, defender: 5 });
-    const result = computeDiplomaticState([battle], 1000, 1.0, 0);
-    // 1000 PP lost — at the threshold, probability is 0.5, should be war or alert
-    // With aggression 1.0, effectiveThreshold = 1000/1.0 = 1000
-    // probability = 1/(1+exp(-(1000-1000)/200)) = 0.5, so should be war
-    expect(['war', 'alert']).toContain(result);
+  it('returns alert at standing -29', () => {
+    expect(computeDiplomaticState(-29)).toBe('alert');
   });
 
-  it('returns peace for small PP loss below alert threshold', () => {
-    const battle = makeBattle(1, 2, { attacker: 1, defender: 1 });
-    const result = computeDiplomaticState([battle], 1000, 1.0, 0);
-    // 200 PP lost — well below threshold, low probability of war
-    expect(result).toBe('peace');
+  it('returns alert at standing -30 (boundary)', () => {
+    expect(computeDiplomaticState(-30)).toBe('alert');
   });
 
-  it('increases aggression factor lowers war threshold', () => {
-    const battle = makeBattle(1, 2, { attacker: 5, defender: 5 });
-    const aggressiveResult = computeDiplomaticState([battle], 1000, 2.0, 0);
-    const peacefulResult = computeDiplomaticState([battle], 1000, 0.5, 0);
-    // Higher aggression = lower effective threshold = more likely war
-    const aggressiveScore = aggressiveResult === 'war' ? 2 : aggressiveResult === 'alert' ? 1 : 0;
-    const peacefulScore = peacefulResult === 'war' ? 2 : peacefulResult === 'alert' ? 1 : 0;
-    expect(aggressiveScore).toBeGreaterThanOrEqual(peacefulScore);
+  it('returns war at standing -31', () => {
+    expect(computeDiplomaticState(-31)).toBe('war');
   });
 
-  it('higher war threshold makes it harder to go to war', () => {
-    const battle = makeBattle(1, 2, { attacker: 5, defender: 5 });
-    const highThreshold = computeDiplomaticState([battle], 2000, 1.0, 0);
-    const lowThreshold = computeDiplomaticState([battle], 500, 1.0, 0);
-    const highScore = highThreshold === 'war' ? 2 : highThreshold === 'alert' ? 1 : 0;
-    const lowScore = lowThreshold === 'war' ? 2 : lowThreshold === 'alert' ? 1 : 0;
-    expect(lowScore).toBeGreaterThanOrEqual(highScore);
-  });
-
-  it('counts surrendered ships as losses', () => {
-    const battle = makeBattle(1, 2, { attacker: 0, defender: 0 }, 10);
-    const result = computeDiplomaticState([battle], 1000, 1.0, 0);
-    // 10 surrendered ships * 100 PP = 1000 PP lost — at the threshold
-    expect(['war', 'alert']).toContain(result);
-  });
-
-  it('handles battles with both attacker and defender losses', () => {
-    const battle = makeBattle(1, 2, { attacker: 10, defender: 10 });
-    const result = computeDiplomaticState([battle], 1000, 1.0, 0);
-    // 20 ships * 100 PP = 2000 PP lost — above threshold
-    expect(result).toBe('war');
-  });
-
-  it('skips battles with zero owner IDs', () => {
-    const battle = makeBattle(0, 0, { attacker: 100, defender: 100 });
-    const result = computeDiplomaticState([battle], 1000, 1.0, 0);
-    // Skipped because attackerOwnerId === 0
-    expect(result).toBe('peace');
-  });
-
-  it('is deterministic — same inputs always produce same result', () => {
-    const battle = makeBattle(1, 2, { attacker: 8, defender: 8 });
-    const r1 = computeDiplomaticState([battle], 1000, 1.0, 0);
-    const r2 = computeDiplomaticState([battle], 1000, 1.0, 0);
+  it('is deterministic', () => {
+    const r1 = computeDiplomaticState(-15);
+    const r2 = computeDiplomaticState(-15);
     expect(r1).toBe(r2);
   });
 
   it('returns valid DiplomaticState type values only', () => {
-    const result = computeDiplomaticState([], 1000, 1.0, 0);
+    const result = computeDiplomaticState(0);
     expect(['peace', 'alert', 'war']).toContain(result);
-  });
-
-  it('aggression factor of 2.0 halves effective threshold', () => {
-    const battle = makeBattle(1, 2, { attacker: 6, defender: 6 });
-    // 1200 PP lost, threshold 1000, aggression 2.0 → effective threshold 500
-    // probability = 1/(1+exp(-(1200-500)/200)) = 1/(1+exp(-3.5)) ≈ 0.97 → war
-    const result = computeDiplomaticState([battle], 1000, 2.0, 0);
-    expect(result).toBe('war');
   });
 });
