@@ -41,6 +41,7 @@ const BASE_PLAYER: Player = {
   troop_regeneration: 0.1,
   credits: 0,
   credits_per_gdp: 0.5,
+  trade_revenue_base: 0.5,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,
 };
@@ -96,6 +97,30 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ...overrides,
   };
 }
+
+describe('trade agreements', () => {
+  it('offers trade alongside a pact but not during war or when already active', () => {
+    const actions = (treaty: 'alliance' | 'war', tradeActive: boolean) =>
+      getDiplomacyActions(
+        buildState({ diplomaticStates: [{ opponentId: 2, standing: 60, treaty, tradeActive }] })
+      );
+    expect(actions('alliance', false)).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'trade',
+    });
+    expect(actions('alliance', true)).not.toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'trade',
+    });
+    expect(actions('war', false)).not.toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'trade',
+    });
+  });
+});
 
 describe('getDiplomacyActions — war cooldown bypass', () => {
   it('bypasses cooldown for war proposals when standing is low', () => {

@@ -319,7 +319,7 @@ export async function buildGameStateResponse(
   };
 
   const tradePairs = [...playerTreaties.entries()]
-    .filter(([, treaty]) => treaty.treatyType === 'trade')
+    .filter(([, treaty]) => treaty.tradeActive)
     .map(([opponentId]) => ({
       player1Id: Math.min(currentPlayerId, opponentId),
       player2Id: Math.max(currentPlayerId, opponentId),
@@ -454,6 +454,7 @@ export async function buildGameStateResponse(
       opponentTechIds: opponentTechMap.get(oppId) ?? [],
       activeTribute: activeTributesByOpponent.get(oppId),
       treaty: treatyType,
+      tradeActive: playerTreaties.get(oppId)?.tradeActive ?? false,
       partnerTradeIncome: tradeIncome.byPartner.get(oppId)?.get(currentPlayerId) ?? 0,
       lastProposalTurn: treatiesByOpponent.get(oppId)?.lastProposalTurn,
     });

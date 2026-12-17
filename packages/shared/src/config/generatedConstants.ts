@@ -101,7 +101,6 @@ export const TERRAFORM_POP_THRESHOLD = 0.8;
 export const TERRAFORM_BASE_POP = 8;
 export const TREATY_COOLDOWN_TURNS = 1;
 export const TREATY_SIGMOID_STEEPNESS = 1.386;
-export const TRADE_REVENUE_BASE = 0.5;
 export const TRADE_REVENUE_DECAY = 0.5;
 export const TRADE_REVENUE_MINIMUM = 0.025;
 

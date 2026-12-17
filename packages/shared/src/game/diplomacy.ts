@@ -326,13 +326,15 @@ export function getTreatyThreshold(treatyType: TreatyType): number {
  * - War: always offerable (manual declaration)
  * - Ceasefire: only when currently at war
  * - Peace: only when currently at war or ceasefire
- * - Trade, Non-aggression, Mutual Defense, Alliance: freely offerable
+ * - Trade: offerable except during war
+ * - Non-aggression, Mutual Defense, Alliance: freely offerable
  */
 export function canOfferTreaty(
   currentTreaty: TreatyType | undefined,
   requestedTreaty: TreatyType
 ): boolean {
   if (requestedTreaty === 'war') return true;
+  if (requestedTreaty === 'trade') return currentTreaty !== 'war';
   if (requestedTreaty === 'ceasefire') return currentTreaty === 'war';
   if (requestedTreaty === 'peace') return currentTreaty === 'war' || currentTreaty === 'ceasefire';
   return true; // trade, non_aggression, mutual_defense, alliance are freely offerable

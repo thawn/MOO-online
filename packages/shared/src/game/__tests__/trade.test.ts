@@ -67,6 +67,26 @@ describe('computeTradeIncome', () => {
     expect(income.byPartner.get(1)?.get(2)).toBeCloseTo(sourceIncome * 0.5);
   });
 
+  it('uses each owner species base share independently', () => {
+    const speciesPlayers = [
+      player({ id: 1, trade_revenue_base: 0.8 }),
+      player({ id: 2, trade_revenue_base: 0.3 }),
+    ];
+    const sameStarPartner = planet({ ...partnerPlanet, star_id: 1 });
+    const income = computeTradeIncome(
+      [sourcePlanet, sameStarPartner],
+      speciesPlayers,
+      stars,
+      tradePair,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses
+    );
+    expect(income.byPlayer.get(1)).toBeCloseTo(sourceIncome * 0.8);
+    expect(income.byPlayer.get(2)).toBeCloseTo(
+      computeCreditGeneration(sameStarPartner, speciesPlayers[1], DEFAULT_PLANET_SPECIALS, {}) * 0.3
+    );
+  });
+
   it('halves revenue for each travel turn using the fastest partner drive', () => {
     const income = computeTradeIncome(
       [sourcePlanet, partnerPlanet],

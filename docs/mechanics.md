@@ -614,8 +614,9 @@ credits each turn to another.
 ### Trade agreements
 
 A trade agreement has a 50% acceptance probability at 0 standing and improves
-both partners' standing by 2.5 when established. Each planet contributes half
-of its normal credit income, halved again for each turn of FTL travel to the
+both partners' standing by 2.5 when established. Trade agreements coexist with
+other treaties except war; declaring war ends trade. Each planet contributes
+its species' base trade share of normal credit income (50% by default), halved for each turn of FTL travel to the
 nearest planet of its trade partner. Travel time uses the faster partner's
 researched FTL speed, and each planet's trade revenue is at least 2.5% of its
 normal income. Trade revenue is paid to both partners each turn and improves

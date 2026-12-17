@@ -14,11 +14,13 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
   if (!diplomaticStates) return actions;
 
   for (const dipState of diplomaticStates) {
+    const actionCount = actions.length;
     const {
       opponentId,
       standing,
       previousStanding,
       treaty,
+      tradeActive,
       lastProposalTurn,
       lastStandingImprovedTurn,
     } = dipState;
@@ -31,7 +33,7 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
     const proposeIdealTreaty = getIdealTreaty(proposalStanding);
     const breakIdealTreaty = getIdealTreaty(breakStanding);
 
-    if (!proposeIdealTreaty && !breakIdealTreaty && !treaty) continue;
+    if (!proposeIdealTreaty && !breakIdealTreaty && !treaty && tradeActive) continue;
 
     // Bypass for war declarations or when a positive standing action was taken after the last proposal
     if (
@@ -43,7 +45,7 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
       continue;
 
     // If current treaty is worse than ideal (lower in hierarchy), propose upgrade
-    if (treaty && proposeIdealTreaty) {
+    if (treaty && treaty !== 'trade' && proposeIdealTreaty) {
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
       const proposeIdx = TREATY_HIERARCHY.indexOf(proposeIdealTreaty);
 
@@ -60,7 +62,7 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
     // the current treaty's threshold, AND the standing delta this turn
     // fell by more than -2 points. Small erosion (passive decay, minor skirmish)
     // is not enough to trigger a break.
-    if (treaty && treaty !== 'war') {
+    if (treaty && treaty !== 'war' && treaty !== 'trade') {
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
       const standingDelta = previousStanding != null ? standing - previousStanding : 0;
       if (standingDelta < -2) {
@@ -74,12 +76,22 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
       }
     }
 
-    if (!treaty && proposeIdealTreaty) {
+    if ((!treaty || treaty === 'trade') && proposeIdealTreaty) {
       // No treaty — propose one if standing is high enough
       const prob = treatyAcceptanceProbability(standing, proposeIdealTreaty);
       if (prob > 0.5) {
         actions.push({ type: 'offerTreaty', opponentId, treatyType: proposeIdealTreaty });
       }
+    }
+
+    if (
+      !tradeActive &&
+      treaty !== 'trade' &&
+      treaty !== 'war' &&
+      actions.length === actionCount &&
+      treatyAcceptanceProbability(standing, 'trade') > 0.6
+    ) {
+      actions.push({ type: 'offerTreaty', opponentId, treatyType: 'trade' });
     }
   }
 
@@ -91,7 +103,6 @@ const TREATY_HIERARCHY: readonly TreatyType[] = [
   'war',
   'ceasefire',
   'peace',
-  'trade',
   'non_aggression',
   'mutual_defense',
   'alliance',

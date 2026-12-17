@@ -31,6 +31,7 @@ describe('next_turn trade treaty', () => {
     const [planet2] = await PlanetsRepo.getByOwner(2);
     await PlanetsRepo.updateColumn(planet2.id, 'star_id', planet1.star_id);
     await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
   });
 
   afterEach(async () => {

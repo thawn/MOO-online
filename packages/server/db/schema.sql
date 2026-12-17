@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS species (
   surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
   xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
   credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
+  trade_revenue_base DOUBLE NOT NULL DEFAULT 0.5,
   credits DOUBLE NOT NULL DEFAULT 1000
 );
 
@@ -76,6 +77,7 @@ CREATE TABLE IF NOT EXISTS players (
    surrender_chance DOUBLE NOT NULL DEFAULT 0.2,
    xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
    credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
+   trade_revenue_base DOUBLE NOT NULL DEFAULT 0.5,
    credits DOUBLE NOT NULL DEFAULT 1000,
    war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
    aggression_factor REAL NOT NULL DEFAULT 1.0
@@ -145,7 +147,6 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('terraform_base_pop', 8),
   ('treaty_cooldown_turns', 1),
   ('treaty_sigmoid_steepness', 1.386),
-  ('trade_revenue_base', 0.5),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025);
 
@@ -406,6 +407,7 @@ CREATE TABLE IF NOT EXISTS player_treaties (
      player1_id  INT NOT NULL,
      player2_id  INT NOT NULL,
      treaty_type TEXT NOT NULL,
+     trade_active INTEGER NOT NULL DEFAULT 0,
      last_proposal_turn INT NOT NULL DEFAULT 0,
      last_standing_improved_turn INT NOT NULL DEFAULT 0,
      created_turn INT NOT NULL,

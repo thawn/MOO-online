@@ -194,9 +194,87 @@ describe('POST /api/offer_treaty — trade agreement', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ accepted: true, treatyType: 'trade', standingDelta: 2.5 });
-    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('trade');
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.tradeActive).toBe(true);
     expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(2.5);
     expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(2.5);
+  });
+
+  it('copies the species trade base to newly created players', async () => {
+    await currentPool.execute("UPDATE species SET trade_revenue_base = 0.8 WHERE name = 'Human'");
+    const players = await PlayersRepo.createPlayers(2, ['Human', 'Human']);
+    expect(players.map((player) => player.trade_revenue_base)).toEqual([0.8, 0.8]);
+  });
+
+  it.each(['ceasefire', 'peace', 'non_aggression', 'mutual_defense', 'alliance'] as const)(
+    'coexists with %s and permits independent cancellation',
+    async (treatyType) => {
+      await TreatiesRepo.createOrReplace(1, 2, treatyType, 2, 2);
+      const offer = await app.inject({
+        method: 'POST',
+        url: '/api/offer_treaty',
+        payload: { currentPlayer: 1, opponentId: 2, treatyType: 'trade' },
+      });
+      expect(offer.json().accepted).toBe(true);
+      expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+        treatyType,
+        tradeActive: true,
+      });
+      const state = await app.inject({
+        method: 'POST',
+        url: '/api/get_player_game_data',
+        payload: { currentPlayer: 1 },
+      });
+      expect(state.json().diplomaticStates).toContainEqual(
+        expect.objectContaining({ opponentId: 2, treaty: treatyType, tradeActive: true })
+      );
+      const broken = await app.inject({
+        method: 'POST',
+        url: '/api/break_treaty',
+        payload: { currentPlayer: 1, opponentId: 2, treatyType: 'trade' },
+      });
+      expect(broken.statusCode).toBe(200);
+      expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+        treatyType,
+        tradeActive: false,
+      });
+    }
+  );
+
+  it('preserves trade when the main treaty is upgraded or broken, but ends it on war', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 2, 2);
+    await TreatiesRepo.createOrReplace(1, 2, 'trade', 3, 3);
+    await TreatiesRepo.createOrReplace(1, 2, 'alliance', 4, 4);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'alliance',
+      tradeActive: true,
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/api/break_treaty',
+      payload: { currentPlayer: 1, opponentId: 2 },
+    });
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'trade',
+      tradeActive: true,
+    });
+    const war = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'war' },
+    });
+    expect(war.json().accepted).toBe(true);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'war',
+      tradeActive: false,
+    });
+    await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 20);
+    const trade = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'trade' },
+    });
+    expect(trade.statusCode).toBe(400);
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.tradeActive).toBe(false);
   });
 });
 

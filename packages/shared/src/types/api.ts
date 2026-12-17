@@ -560,6 +560,8 @@ export interface DiplomaticState {
   activeTribute?: ActiveTribute;
   /** Active treaty with this opponent (if any). */
   treaty?: TreatyType;
+  /** Whether a trade agreement is active independently of the primary treaty. */
+  tradeActive?: boolean;
   /** Opponent's trade revenue per turn from this player. */
   partnerTradeIncome?: number;
   /** Turn number of last treaty proposal (for cooldown tracking). */
@@ -676,6 +678,7 @@ export interface OfferTreatyResponse {
 export interface BreakTreatyRequest {
   currentPlayer: number;
   opponentId: number;
+  treatyType?: 'trade';
 }
 
 export interface BreakTreatyResponse {

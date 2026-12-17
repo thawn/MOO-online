@@ -29,7 +29,7 @@ export async function processCredits(
   const playerPpConsumedForCredits = new Map<number, Map<number, number>>();
   const creditIncomeByPlayer = new Map<number, number>();
   const tradePairs = (await TreatiesRepo.getAll())
-    .filter((treaty) => treaty.treatyType === 'trade')
+    .filter((treaty) => treaty.tradeActive)
     .map(({ player1Id, player2Id }) => ({ player1Id, player2Id }));
   const techBonusesByPlayer = new Map(
     players.map((player) => [player.id, playerTechData.get(player.id)!.techBonuses])

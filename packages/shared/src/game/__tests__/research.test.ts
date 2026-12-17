@@ -79,6 +79,7 @@ const basePlayer: Player = {
   troop_regeneration: 0.1,
   credits: 0,
   credits_per_gdp: 0.2,
+  trade_revenue_base: 0.5,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,
 };

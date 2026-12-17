@@ -7,7 +7,8 @@ import { ok, fail } from './types.js';
 
 export async function breakTreaty(
   currentPlayerId: number,
-  opponentId: number
+  opponentId: number,
+  treatyType?: 'trade'
 ): Promise<ServiceResult<{ penalty: number }>> {
   if (currentPlayerId === opponentId) {
     return fail(400, 'Cannot break a treaty with yourself');
@@ -26,6 +27,12 @@ export async function breakTreaty(
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
   if (!existingTreaty) {
     return fail(400, 'No active treaty with this player');
+  }
+
+  if (treatyType === 'trade') {
+    if (!existingTreaty.tradeActive) return fail(400, 'No active trade agreement');
+    await TreatiesRepo.deleteTrade(currentPlayerId, opponentId);
+    return ok({ penalty: 0 });
   }
 
   if (!canBreakTreaty(existingTreaty.treatyType)) {

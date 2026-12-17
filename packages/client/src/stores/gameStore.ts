@@ -446,8 +446,14 @@ function createGameStore() {
           return {
             ...d,
             standing: newStanding,
-            state: stateFromStanding(newStanding),
-            treaty: accepted ? treatyType : d.treaty,
+            state: accepted && treatyType === 'war' ? 'war' : stateFromStanding(newStanding),
+            treaty: accepted && treatyType !== 'trade' ? treatyType : d.treaty,
+            tradeActive:
+              accepted && treatyType === 'trade'
+                ? true
+                : accepted && treatyType === 'war'
+                  ? false
+                  : d.tradeActive,
             lastProposalTurn,
           };
         });
@@ -458,14 +464,22 @@ function createGameStore() {
     /**
      * Apply a break treaty result to the local game state.
      */
-    applyBreakTreaty(opponentId: number) {
+    applyBreakTreaty(opponentId: number, treatyType?: 'trade') {
       update((s) => {
         if (!s) return null;
         const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
           if (d.opponentId !== opponentId) return d;
           return {
             ...d,
-            treaty: undefined,
+            treaty:
+              treatyType === 'trade'
+                ? d.treaty === 'trade'
+                  ? undefined
+                  : d.treaty
+                : d.tradeActive && d.treaty !== 'trade'
+                  ? 'trade'
+                  : undefined,
+            tradeActive: treatyType === 'trade' || d.treaty === 'trade' ? false : d.tradeActive,
           };
         });
         return { ...s, diplomaticStates };

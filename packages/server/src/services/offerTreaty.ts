@@ -54,6 +54,9 @@ export async function offerTreaty(
   }
 
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
+  if (treatyType === 'trade' && existingTreaty?.tradeActive) {
+    return fail(400, 'Trade agreement already active');
+  }
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
   }

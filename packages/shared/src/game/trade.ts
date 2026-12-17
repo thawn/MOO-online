@@ -1,8 +1,4 @@
-import {
-  TRADE_REVENUE_BASE,
-  TRADE_REVENUE_DECAY,
-  TRADE_REVENUE_MINIMUM,
-} from '../config/generatedConstants.js';
+import { TRADE_REVENUE_DECAY, TRADE_REVENUE_MINIMUM } from '../config/generatedConstants.js';
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 import type { Star } from '../types/star.js';
@@ -102,7 +98,7 @@ export function computeTradeIncome(
               : Infinity;
         const revenueFactor = Math.max(
           TRADE_REVENUE_MINIMUM,
-          TRADE_REVENUE_BASE * Math.pow(TRADE_REVENUE_DECAY, travelTurns)
+          owner.trade_revenue_base * Math.pow(TRADE_REVENUE_DECAY, travelTurns)
         );
         const planetIncome = computeCreditGeneration(
           planet,
