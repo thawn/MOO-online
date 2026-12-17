@@ -183,6 +183,72 @@ describe('POST /api/offer_treaty — positive standing action lifts cooldown', (
     await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
   });
 
+  describe('POST /api/offer_treaty — treaty upgrades', () => {
+    let app: Awaited<ReturnType<typeof buildApp>>;
+
+    beforeEach(async () => {
+      currentPool = createTestDb();
+      app = await buildApp();
+      await seedMinimalGame();
+      await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
+      await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 2, 2);
+      await DiplomaticStatesRepo.ensureExists(1, 2);
+      await DiplomaticStatesRepo.ensureExists(2, 1);
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await app.close();
+      currentPool.close();
+    });
+
+    it.each([
+      { roll: 0.999, accepted: false, treaty: 'non_aggression', createdTurn: 2 },
+      { roll: 0, accepted: true, treaty: 'mutual_defense', createdTurn: 11 },
+    ])('preserves or replaces the pact when accepted is $accepted', async (scenario) => {
+      vi.spyOn(Math, 'random').mockReturnValue(scenario.roll);
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/offer_treaty',
+        payload: { currentPlayer: 1, opponentId: 2, treatyType: 'mutual_defense' },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().accepted).toBe(scenario.accepted);
+      expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+        treatyType: scenario.treaty,
+        createdTurn: scenario.createdTurn,
+        lastProposalTurn: 11,
+      });
+      for (const [currentPlayer, opponentId] of [
+        [1, 2],
+        [2, 1],
+      ]) {
+        const state = await app.inject({
+          method: 'POST',
+          url: '/api/get_player_game_data',
+          payload: { currentPlayer },
+        });
+        expect(state.statusCode).toBe(200);
+        expect(state.json().diplomaticStates).toContainEqual(
+          expect.objectContaining({ opponentId, treaty: scenario.treaty, lastProposalTurn: 11 })
+        );
+      }
+
+      if (!scenario.accepted) {
+        expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(0);
+        expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
+        const retry = await app.inject({
+          method: 'POST',
+          url: '/api/offer_treaty',
+          payload: { currentPlayer: 1, opponentId: 2, treatyType: 'mutual_defense' },
+        });
+        expect(retry.statusCode).toBe(400);
+        expect(retry.json().message).toContain('cooldown');
+      }
+    });
+  });
+
   afterEach(async () => {
     await app.close();
     currentPool.close();
