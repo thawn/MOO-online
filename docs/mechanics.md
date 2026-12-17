@@ -136,9 +136,11 @@ Colony pods are carried in the `colony_pod` ship component. Landing colonists
 transfers the pods' population to the planet and establishes ownership.
 
 Completing a colony base or a ship carrying colonists deducts its population
-cost equally from the player's populated planets in the system, including when
-the ship is bought with credits or automatically deployed. If a planet cannot
-pay its share, the remainder is shared among the other populated planets.
+cost from the player's planets in the system. The produced portion is shared
+in proportion to their ship production, while the portion bought with credits
+is shared equally. Troop ships follow the same rule for troops. Any unpaid
+share is redistributed to planets with the required resource; if no planet
+is producing ships, the cost is shared equally.
 
 If an armed player is blockading the star, colonization is blocked.
 
