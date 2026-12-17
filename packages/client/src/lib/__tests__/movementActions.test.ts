@@ -348,7 +348,6 @@ describe('handleDeployToStar', () => {
       currentPlayer: 1,
       star_id: 5,
       target_star_id: 10,
-      ignore_treaty: false,
     });
     expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
     expect(ctx.deploymentSourceStarId).toBe(null);
@@ -375,11 +374,37 @@ describe('handleDeployToStar', () => {
       currentPlayer: 1,
       fromStarId: 5,
       targetStarId: 10,
-      ignore_treaty: false,
     });
     expect(ctx.changeAllForStarId).toBe(null);
     expect(ctx.deploymentSourceStarId).toBe(null);
   });
+
+  it.each([false, true])(
+    'sets a protected target without a prompt (change all: %s)',
+    async (changeAll) => {
+      const ctx = makeCtx({
+        deploymentSourceStarId: 5,
+        changeAllForStarId: changeAll ? 5 : null,
+        exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+        diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
+      });
+      await handleDeployToStar(ctx, 10);
+      expect(ctx.confirmPending).toBeNull();
+      if (changeAll) {
+        expect(MockGameApi.changeAllDeploymentTargets).toHaveBeenCalledWith({
+          currentPlayer: 1,
+          fromStarId: 5,
+          targetStarId: 10,
+        });
+      } else {
+        expect(MockGameApi.setDeploymentTarget).toHaveBeenCalledWith({
+          currentPlayer: 1,
+          star_id: 5,
+          target_star_id: 10,
+        });
+      }
+    }
+  );
 
   it('clears changeAll when destStarId is null', async () => {
     const ctx = makeCtx({

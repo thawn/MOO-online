@@ -102,19 +102,6 @@ function hasArmedShipsInMove(ctx: MovementCtx, leadShipId: number): boolean {
   return false;
 }
 
-function hasArmedShipsAtStar(ctx: MovementCtx, starId: number): boolean {
-  const componentConfigs = ctx.gameConfig.shipComponents;
-  const shipsAtStar = ctx.ownShips.filter(
-    (s) => s.location_type === 'star' && s.location_id === starId
-  );
-  for (const s of shipsAtStar) {
-    if (s.design && computeShipAttack(s.design.components, componentConfigs) > 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /* ---- movement ---- */
 
 function handleMoveStart(ctx: MovementCtx, ship: Ship) {
@@ -213,37 +200,6 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
       ctx.deploymentSourceStarId = null;
       return;
     }
-    const fromStarId2 = ctx.changeAllForStarId;
-    let changeAllIgnoreTreaty = false;
-    if (hasArmedShipsAtStar(ctx, fromStarId2)) {
-      const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
-      const nagOwners = enemyOwners
-        .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
-        .filter((e) => e.protected);
-      if (nagOwners.length > 0) {
-        const oppNames = nagOwners.map((e) => opponentName(ctx, e.id)).join(', ');
-        const confirmed = await new Promise<boolean>((resolve) => {
-          ctx.confirmPending = {
-            message: `You have a Non-Aggression Pact with ${oppNames}. Deploying to their star system will break the pact. Proceed?`,
-            resolve,
-          };
-        });
-        if (!confirmed) return;
-        changeAllIgnoreTreaty = true;
-      } else {
-        const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
-        if (atPeaceOwners.length > 0) {
-          const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
-          const confirmed = await new Promise<boolean>((resolve) => {
-            ctx.confirmPending = {
-              message: `You are not at war with ${oppNames}. Setting deployment targets in this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-              resolve,
-            };
-          });
-          if (!confirmed) return;
-        }
-      }
-    }
     const fromStarId = ctx.changeAllForStarId;
     ctx.changeAllForStarId = null;
     ctx.deploymentSourceStarId = null;
@@ -255,7 +211,6 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
         currentPlayer: ctx.currentPlayerId,
         fromStarId,
         targetStarId: destStarId,
-        ignore_treaty: changeAllIgnoreTreaty,
       });
       await ctx.gameStoreLoad(ctx.currentPlayerId);
     } catch (e) {
@@ -287,37 +242,6 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
     return;
   }
 
-  const sourceStarId2 = ctx.deploymentSourceStarId;
-  let deployIgnoreTreaty = false;
-  if (hasArmedShipsAtStar(ctx, sourceStarId2)) {
-    const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId!);
-    const nagOwners = enemyOwners
-      .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
-      .filter((e) => e.protected);
-    if (nagOwners.length > 0) {
-      const oppNames = nagOwners.map((e) => opponentName(ctx, e.id)).join(', ');
-      const confirmed = await new Promise<boolean>((resolve) => {
-        ctx.confirmPending = {
-          message: `You have a Non-Aggression Pact with ${oppNames}. Deploying to their star system will break the pact. Proceed?`,
-          resolve,
-        };
-      });
-      if (!confirmed) return;
-      deployIgnoreTreaty = true;
-    } else {
-      const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
-      if (atPeaceOwners.length > 0) {
-        const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
-        const confirmed = await new Promise<boolean>((resolve) => {
-          ctx.confirmPending = {
-            message: `You are not at war with ${oppNames}. Deploying armed ships to this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-            resolve,
-          };
-        });
-        if (!confirmed) return;
-      }
-    }
-  }
   const sourceStarId = ctx.deploymentSourceStarId;
   ctx.deploymentSourceStarId = null;
   ctx.hoverDestStar = null;
@@ -328,7 +252,6 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
       currentPlayer: ctx.currentPlayerId,
       star_id: sourceStarId,
       target_star_id: destStarId,
-      ignore_treaty: deployIgnoreTreaty,
     });
     await ctx.gameStoreLoad(ctx.currentPlayerId);
   } catch (e) {

@@ -7,7 +7,7 @@ export async function buildShipRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, star_id, design_id } = request.body;
+    const { currentPlayer, star_id, design_id, treaty_authorization } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
@@ -19,8 +19,12 @@ export async function buildShipRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'design_id is required' });
     }
 
-    const result = await buildShip(currentPlayer, star_id, design_id);
-    if (!result.ok) return reply.status(result.status).send({ message: result.message });
+    const result = await buildShip(currentPlayer, star_id, design_id, treaty_authorization);
+    if (!result.ok)
+      return reply.status(result.status).send({
+        message: result.message,
+        ...('treaty_conflict' in result ? { treaty_conflict: result.treaty_conflict } : {}),
+      });
 
     const response: BuildShipResponse = {
       message: 'Ship queued for production',

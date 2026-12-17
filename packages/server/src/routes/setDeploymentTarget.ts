@@ -9,7 +9,7 @@ export async function setDeploymentTargetRoute(app: FastifyInstance) {
       if (!request.body || typeof request.body !== 'object') {
         return reply.status(400).send({ message: 'Request body is required' });
       }
-      const { currentPlayer, star_id, target_star_id, ignore_treaty } = request.body;
+      const { currentPlayer, star_id, target_star_id } = request.body;
 
       if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
         return reply.status(400).send({ message: 'currentPlayer is required' });
@@ -18,12 +18,7 @@ export async function setDeploymentTargetRoute(app: FastifyInstance) {
         return reply.status(400).send({ message: 'star_id is required' });
       }
 
-      const result = await setDeploymentTarget(
-        currentPlayer,
-        star_id,
-        target_star_id,
-        ignore_treaty
-      );
+      const result = await setDeploymentTarget(currentPlayer, star_id, target_star_id);
       if (!result.ok) return reply.status(result.status).send({ message: result.message });
 
       const response: SetDeploymentTargetResponse = { message: 'Deployment target updated' };

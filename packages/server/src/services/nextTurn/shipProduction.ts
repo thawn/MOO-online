@@ -10,6 +10,7 @@ import {
   designColonyShipPopDeduction,
   designTroopShipTroopDeduction,
   designHasFTL,
+  computeShipAttack,
   computeTradeGoodsPP,
   advanceBuildQueue,
   applyShipRepairs,
@@ -23,6 +24,7 @@ import type {
   ShipHullSize,
 } from '@mooo/shared';
 import type { SharedConfig, PlayerTechData } from './types.js';
+import { protectedOwnersAtStar } from '../treatyEnforcement.js';
 
 /** Returns designs from `completed` that are inline repeat completions —
  * i.e., their count in `completed` exceeds their count in `completedQueueItems`. */
@@ -320,13 +322,20 @@ export async function processShipProduction(
       const originStar = sharedConfig.starsById.get(starId);
       const dispatchTarget = originStar?.deployment_target_star_id ?? null;
       const shouldDispatch = dispatchTarget != null && dispatchTarget !== starId;
+      const protectedTarget =
+        shouldDispatch && (await protectedOwnersAtStar(player.id, dispatchTarget)).length > 0;
+      const canDispatch = (design: ShipDesign) =>
+        shouldDispatch &&
+        designHasFTL(design) &&
+        (!protectedTarget ||
+          computeShipAttack(design.components, sharedConfig.componentConfigs) <= 0);
 
       // Create ships for completed queue items
       for (const item of completedQueueItems) {
         await ShipBuildQueueRepo.deleteById(item.id);
         const design = item.design ?? sharedConfig.allDesignsById.get(item.design_id);
         if (design) {
-          const isDispatched = shouldDispatch && designHasFTL(design);
+          const isDispatched = canDispatch(design);
           if (isDispatched) {
             const hp = computeShipHP(
               design.hull_size,
@@ -369,7 +378,7 @@ export async function processShipProduction(
 
       // Create ships for inline repeat completions
       for (const design of inlineCompletedDesigns) {
-        if (shouldDispatch && designHasFTL(design)) {
+        if (canDispatch(design)) {
           const hp = computeShipHP(
             design.hull_size,
             design.components,

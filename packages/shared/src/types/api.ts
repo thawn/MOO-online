@@ -71,17 +71,24 @@ export interface NextTurnRequest {
   currentPlayer: number;
 }
 
+export interface TreatyAuthorization {
+  target_star_id: number;
+  opponent_ids: number[];
+}
+
 export interface BuildShipRequest {
   currentPlayer: number;
   /** Star system where the ship will be built (queued on the first owned planet at this star). */
   star_id: number;
   design_id: number;
+  treaty_authorization?: TreatyAuthorization;
 }
 
 /** Add a repeat item to the build queue at a star system. */
 export interface RepeatQueueItemRequest {
   currentPlayer: number;
   star_id: number;
+  treaty_authorization?: TreatyAuthorization;
 }
 
 export interface RepeatQueueItemResponse {
@@ -167,8 +174,6 @@ export interface SetDeploymentTargetRequest {
   currentPlayer: number;
   star_id: number;
   target_star_id?: number | null;
-  /** Explicitly authorize hostile deployment against a NAG+ treaty partner. */
-  ignore_treaty?: boolean;
 }
 
 export interface SetDeploymentTargetResponse {
@@ -179,8 +184,6 @@ export interface ChangeAllDeploymentTargetsRequest {
   currentPlayer: number;
   fromStarId: number;
   targetStarId: number;
-  /** Explicitly authorize hostile deployment against a NAG+ treaty partner. */
-  ignore_treaty?: boolean;
 }
 
 export interface ChangeAllDeploymentTargetsResponse {
