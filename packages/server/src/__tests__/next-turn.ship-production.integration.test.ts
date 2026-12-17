@@ -730,7 +730,7 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.length).toBeGreaterThan(0);
 
-    // Pop deduction should be 0.1 * 16 = 1.6 (4 techs each doubling), distributed proportionally
+    // Pop deduction should be 0.1 * 16 = 1.6 (4 techs each doubling), shared equally
     const afterEarth = await PlanetsRepo.getById(planet1Id);
     const afterMars = await PlanetsRepo.getById(planet2Id);
     const pop1 = calculatePopulationGrowth(5, 0.07, 9.6);
@@ -770,7 +770,7 @@ describe('next_turn colony pod population deduction', () => {
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.some((s) => s.design_id === design.id)).toBe(true);
 
-    // colony_pod pop = 0.1 * 16 (colony_multiplier, 4 techs doubling) = 1.6, distributed proportionally
+    // colony_pod pop = 0.1 * 16 (colony_multiplier, 4 techs doubling) = 1.6, shared equally
     const afterEarth = await PlanetsRepo.getById(planet1Id);
     const afterMars = await PlanetsRepo.getById(planet2Id);
     // Earth before deduction ≈ 10.7 (pop grew), Mars ≈ 2.14
