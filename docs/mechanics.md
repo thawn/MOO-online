@@ -563,15 +563,16 @@ range [-100, 100]. The derived diplomatic state follows these thresholds:
 
 ### Actions that affect standing
 
-| Action                     | Effect                                                   |
-| -------------------------- | -------------------------------------------------------- |
-| Send credits               | Positive: `min(10, round(amount / opponent_income * 2))` |
-| Share technology           | Positive: based on tech cost and opponent research level |
-| Trade technology           | Positive or zero: based on offer vs required cost        |
-| Combat (own losses)        | Negative: `max(5, min(25, round(pp_lost / 20)))`         |
-| Planet loss                | Additional negative for defender: `5 * population`       |
-| Joint attack (third party) | Positive: +3 per battle against common enemy             |
-| Passive decay              | Standing drifts toward 0 by 1% per turn                  |
+| Action                     | Effect                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| Send credits               | Positive: `min(10, round(amount / opponent_income * 2))`                     |
+| Share technology           | Positive: based on tech cost and opponent research level                     |
+| Trade technology           | Positive or zero: based on offer vs required cost                            |
+| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift |
+| Combat (own losses)        | Negative: `max(5, min(25, round(pp_lost / 20)))`                             |
+| Planet loss                | Additional negative for defender: `5 * population`                           |
+| Joint attack (third party) | Positive: +3 per battle against common enemy                                 |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                                      |
 
 ### Tribute
 
@@ -609,6 +610,19 @@ credits each turn to another.
 **Expiry:**
 
 - When all turns have elapsed, the agreement expires automatically.
+
+### Trade agreements
+
+A trade agreement has a 50% acceptance probability at 0 standing and improves
+both partners' standing by 2.5 when established. Trade agreements coexist with
+other treaties except war; declaring war ends trade. Each planet contributes
+its species' base trade share of normal credit income (50% by default), halved for each turn of FTL travel to the
+nearest planet of its trade partner. Travel time uses the faster partner's
+researched FTL speed, and each planet's trade revenue is at least 2.5% of its
+normal income. Trade revenue is paid to both partners each turn and improves
+the recipient's standing toward the other partner using the credit-gift formula.
+Breaking a trade agreement costs the breaking player 5 standing, including when
+declaring war ends the agreement.
 
 ## Victory conditions
 

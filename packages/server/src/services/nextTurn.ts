@@ -122,7 +122,11 @@ export async function executeNextTurn(currentPlayer: number): Promise<{
   );
 
   // Phase 1c: Credits
-  const playerPpConsumedForCredits = await processCredits(players, sharedConfig, playerTechData);
+  const { playerPpConsumedForCredits, tradeIncome, creditIncomeByPlayer } = await processCredits(
+    players,
+    sharedConfig,
+    playerTechData
+  );
 
   // Phase 2: Ship production
   await processShipProduction(players, sharedConfig, playerTechData, playerPpConsumedForCredits);
@@ -151,7 +155,9 @@ export async function executeNextTurn(currentPlayer: number): Promise<{
     allPlanets,
     shipsAfterMovement,
     sharedConfig,
-    currentPlayer
+    currentPlayer,
+    tradeIncome,
+    creditIncomeByPlayer
   );
 
   // Increment turn counter for all players

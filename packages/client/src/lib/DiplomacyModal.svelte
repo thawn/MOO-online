@@ -284,10 +284,13 @@
     { value: 'non_aggression', label: 'Non-Aggression Pact', requiresState: [] },
     { value: 'mutual_defense', label: 'Mutual Defense Pact', requiresState: [] },
     { value: 'alliance', label: 'Alliance', requiresState: [] },
+    { value: 'trade', label: 'Trade Agreement', requiresState: [] },
   ];
 
   const availableTreaties = $derived(
     treatyOptions.filter((t) => {
+      if (t.value === 'trade')
+        return diplomaticState.treaty !== 'war' && !diplomaticState.tradeActive;
       if (t.requiresState.length === 0) return true;
       return t.requiresState.includes(diplomaticState.treaty ?? 'none');
     })
@@ -337,16 +340,22 @@
     }
   }
 
-  async function handleBreakTreatyAction() {
-    if (!player || breakingTreaty || !hasActiveTreaty || diplomaticState.treaty === 'war') return;
+  async function handleBreakTreatyAction(trade = false) {
+    if (
+      !player ||
+      breakingTreaty ||
+      (!trade && (!hasActiveTreaty || diplomaticState.treaty === 'war'))
+    )
+      return;
     breakingTreaty = true;
     statusMessage = '';
     try {
       const res = await api.breakTreaty({
         currentPlayer: player.id,
         opponentId: opponent.id,
+        ...(trade ? { treatyType: 'trade' as const } : {}),
       });
-      gameStore.applyBreakTreaty(opponent.id);
+      gameStore.applyBreakTreaty(opponent.id, trade ? 'trade' : undefined);
       statusType = 'error';
       statusMessage = `Treaty broken. Standing ${res.penalty}.`;
     } catch (err) {
@@ -551,7 +560,7 @@
     {#if !gameOver}
       <div class="action-section">
         <h3>Treaties</h3>
-        {#if hasActiveTreaty}
+        {#if hasActiveTreaty && diplomaticState.treaty !== 'trade'}
           <div class="treaty-active">
             <span class="treaty-label"
               >Active: {treatyOptions.find((t) => t.value === diplomaticState.treaty)?.label ??
@@ -564,12 +573,32 @@
             {:else}
               <button
                 class="action-btn break-btn"
-                onclick={handleBreakTreatyAction}
+                onclick={() => handleBreakTreatyAction()}
                 disabled={breakingTreaty}
               >
-                {breakingTreaty ? 'Breaking...' : `Break Treaty (-${breakingPenalty} standing)`}
+                {breakingTreaty
+                  ? 'Breaking...'
+                  : breakingPenalty > 0
+                    ? `Break Treaty (-${breakingPenalty} standing)`
+                    : 'Break Treaty'}
               </button>
             {/if}
+          </div>
+        {/if}
+        {#if diplomaticState.tradeActive}
+          <div class="treaty-active">
+            <span class="treaty-label">Active: Trade Agreement</span>
+            <span class="treaty-hint"
+              >Trade income for {opponent.name}: +{(
+                diplomaticState.partnerTradeIncome ?? 0
+              ).toFixed(1)}/turn</span
+            >
+            <button
+              class="action-btn break-btn"
+              onclick={() => handleBreakTreatyAction(true)}
+              disabled={breakingTreaty}
+              >Break Trade Agreement ({getTreatyBreakingPenalty('trade')} standing)</button
+            >
           </div>
         {/if}
         <span class="hint">

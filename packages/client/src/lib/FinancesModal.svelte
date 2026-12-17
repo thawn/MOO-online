@@ -29,6 +29,7 @@
     currentPlayer,
     techBonuses = {},
     shipBuildQueues = {},
+    tradeIncomeByPlanet = {},
     onClose = (() => {}) as () => void,
   }: {
     ships: Ship[];
@@ -41,6 +42,7 @@
     currentPlayer: number;
     techBonuses?: Record<string, number>;
     shipBuildQueues?: Record<string, ShipBuildQueueItem[]>;
+    tradeIncomeByPlanet?: Record<string, number>;
     onClose: () => void;
   } = $props();
 
@@ -65,6 +67,7 @@
     planet: PlanetWithStats;
     gdp: number;
     credits: number;
+    tradeIncome: number;
   }
 
   const planetIncomes = $derived.by(() => {
@@ -74,13 +77,19 @@
       .map((p): PlanetIncome => {
         const stats = p.stats ?? { current_gdp: 0 };
         const c = computeCreditGeneration(p, player!, ps, techBonuses);
-        return { planet: p, gdp: stats.current_gdp, credits: c };
+        return {
+          planet: p,
+          gdp: stats.current_gdp,
+          credits: c,
+          tradeIncome: tradeIncomeByPlanet[String(p.id)] ?? 0,
+        };
       })
       .sort((a, b) => b.credits - a.credits);
   });
 
   const totalPlanetIncome = $derived(planetIncomes.reduce((s, p) => s + p.credits, 0));
-  const totalIncome = $derived(totalPlanetIncome + totalTradeGoodsCredits);
+  const totalTradeIncome = $derived(planetIncomes.reduce((s, p) => s + p.tradeIncome, 0));
+  const totalIncome = $derived(totalPlanetIncome + totalTradeIncome + totalTradeGoodsCredits);
 
   // Per-ship upkeep
   interface ShipUpkeep {
@@ -162,9 +171,7 @@
   const balance = $derived(player?.credits ?? 0);
 
   const emergencyFundingData = $derived.by(() => {
-    // Use totalPlanetIncome (GDP only) to match server behavior: emergency funding
-    // is computed before trade goods credits are added.
-    const postNetBalance = balance + totalPlanetIncome - totalUpkeep;
+    const postNetBalance = balance + totalPlanetIncome + totalTradeIncome - totalUpkeep;
     if (postNetBalance >= 0)
       return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
     if (!player) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
@@ -355,7 +362,8 @@
               <th>Planet</th>
               <th class="num">Star</th>
               <th class="num">GDP</th>
-              <th class="num">Credits</th>
+              <th class="num">Planet Credits</th>
+              <th class="num">Trade</th>
             </tr>
           </thead>
           <tbody>
@@ -369,6 +377,7 @@
                 <td class="num">{starsById.get(p.planet.star_id)?.name ?? p.planet.star_id}</td>
                 <td class="num">{p.gdp.toFixed(1)}</td>
                 <td class="num income-cred">+{p.credits.toFixed(1)}</td>
+                <td class="num income-cred">+{p.tradeIncome.toFixed(1)}</td>
               </tr>
             {/each}
           </tbody>

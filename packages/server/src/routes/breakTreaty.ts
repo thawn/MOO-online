@@ -8,7 +8,7 @@ export async function breakTreatyRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Request body is required' });
     }
 
-    const { currentPlayer, opponentId } = request.body;
+    const { currentPlayer, opponentId, treatyType } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'Valid currentPlayer is required' });
@@ -17,7 +17,10 @@ export async function breakTreatyRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Valid opponentId is required' });
     }
 
-    const result = await breakTreaty(currentPlayer, opponentId);
+    if (treatyType !== undefined && treatyType !== 'trade') {
+      return reply.status(400).send({ message: 'Invalid treaty type' });
+    }
+    const result = await breakTreaty(currentPlayer, opponentId, treatyType);
 
     if (!result.ok) {
       return reply.status(result.status).send({ message: result.message });

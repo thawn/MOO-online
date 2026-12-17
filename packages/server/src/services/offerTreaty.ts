@@ -5,6 +5,7 @@ import {
   canOfferTreaty,
   treatyOfferAccepted,
   getTreatyFormationBonus,
+  getTreatyBreakingPenalty,
   TREATY_COOLDOWN_TURNS,
   type TreatyType,
 } from '@mooo/shared';
@@ -54,6 +55,9 @@ export async function offerTreaty(
   }
 
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
+  if (treatyType === 'trade' && existingTreaty?.tradeActive) {
+    return fail(400, 'Trade agreement already active');
+  }
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
   }
@@ -91,6 +95,13 @@ export async function offerTreaty(
     const warPenalty = -Math.max(0, Math.floor((oppStandingTowardPlayer + 50) / 2));
     if (warPenalty < 0) {
       await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, warPenalty);
+    }
+    if (existingTreaty?.tradeActive) {
+      await DiplomaticStatesRepo.modifyStanding(
+        currentPlayerId,
+        opponentId,
+        getTreatyBreakingPenalty('trade')
+      );
     }
   }
 

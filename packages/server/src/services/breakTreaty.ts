@@ -7,7 +7,8 @@ import { ok, fail } from './types.js';
 
 export async function breakTreaty(
   currentPlayerId: number,
-  opponentId: number
+  opponentId: number,
+  treatyType?: 'trade'
 ): Promise<ServiceResult<{ penalty: number }>> {
   if (currentPlayerId === opponentId) {
     return fail(400, 'Cannot break a treaty with yourself');
@@ -28,11 +29,16 @@ export async function breakTreaty(
     return fail(400, 'No active treaty with this player');
   }
 
-  if (!canBreakTreaty(existingTreaty.treatyType)) {
+  if (treatyType === 'trade') {
+    if (!existingTreaty.tradeActive) return fail(400, 'No active trade agreement');
+  }
+
+  const breakingType = treatyType ?? existingTreaty.treatyType;
+  if (!canBreakTreaty(breakingType)) {
     return fail(400, 'War treaty cannot be broken. Offer a ceasefire or peace instead.');
   }
 
-  const penalty = getTreatyBreakingPenalty(existingTreaty.treatyType);
+  const penalty = getTreatyBreakingPenalty(breakingType);
 
   // Apply breaking penalty to breaker's standing toward opponent
   if (penalty !== 0) {
@@ -40,7 +46,11 @@ export async function breakTreaty(
   }
 
   // Delete the treaty
-  await TreatiesRepo.deleteTreaty(currentPlayerId, opponentId);
+  if (treatyType === 'trade') {
+    await TreatiesRepo.deleteTrade(currentPlayerId, opponentId);
+  } else {
+    await TreatiesRepo.deleteTreaty(currentPlayerId, opponentId);
+  }
 
   return ok({ penalty });
 }

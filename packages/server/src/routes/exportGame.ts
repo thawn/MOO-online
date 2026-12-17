@@ -159,6 +159,7 @@ export async function exportGameRoute(app: FastifyInstance) {
         troop_regeneration: Number(r.troop_regeneration ?? 0.1),
         credits: Number(r.credits ?? 0),
         credits_per_gdp: Number(r.credits_per_gdp ?? 0.5),
+        trade_revenue_base: Number(r.trade_revenue_base),
         aggression_factor: Number(r.aggression_factor ?? 1.0),
         war_threshold_pp: Number(r.war_threshold_pp ?? 1000),
       })),
@@ -239,7 +240,7 @@ export async function exportGameRoute(app: FastifyInstance) {
       // Insert players
       for (const p of body.players) {
         await conn.execute(
-          `INSERT INTO players (id, name, color, species, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, additional_pop_cost, industry_cost, waste_cost, defense_cost, detection_range, ship_detection_range, ftl_speed, max_ship_range, empire_focus, can_redirect_ships, can_intercept, colonizable_env, terraform_level, research_points, colony_multiplier, turn, surrender_chance, xeno_friendliness, credits, credits_per_gdp) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO players (id, name, color, species, homeworld_name, optimal_env, gdp, research, research_per_capita, industry_per_capita, pop_growth, waste, additional_pop_cost, industry_cost, waste_cost, defense_cost, detection_range, ship_detection_range, ftl_speed, max_ship_range, empire_focus, can_redirect_ships, can_intercept, colonizable_env, terraform_level, research_points, colony_multiplier, turn, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT trade_revenue_base FROM species WHERE name = ?)))`,
           [
             p.name,
             p.color,
@@ -272,6 +273,8 @@ export async function exportGameRoute(app: FastifyInstance) {
             p.xeno_friendliness ?? 1.0,
             p.credits ?? 0,
             p.credits_per_gdp ?? 0.5,
+            p.trade_revenue_base ?? null,
+            p.species,
           ]
         );
       }

@@ -62,6 +62,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "last_standing_improved_turn",
       "player1_id",
       "player2_id",
+      "trade_active",
       "treaty_type"
     ],
     "players": [
@@ -96,6 +97,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "status",
       "surrender_chance",
       "terraform_level",
+      "trade_revenue_base",
       "troop_attack",
       "troop_factor",
       "troop_regeneration",
@@ -183,6 +185,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "research_per_capita",
       "ship_detection_range",
       "surrender_chance",
+      "trade_revenue_base",
       "troop_attack",
       "troop_factor",
       "troop_regeneration",
@@ -278,6 +281,7 @@ export interface PlayerTreatiesRow {
   'last_standing_improved_turn': number;
   'player1_id': number;
   'player2_id': number;
+  'trade_active': number;
   'treaty_type': string;
 }
 
@@ -313,6 +317,7 @@ export interface PlayersRow {
   'status': string;
   'surrender_chance': number;
   'terraform_level': number;
+  'trade_revenue_base': number;
   'troop_attack': number;
   'troop_factor': number;
   'troop_regeneration': number;
@@ -401,6 +406,7 @@ export interface SpeciesRow {
   'research_per_capita': number;
   'ship_detection_range': number;
   'surrender_chance': number;
+  'trade_revenue_base': number;
   'troop_attack': number;
   'troop_factor': number;
   'troop_regeneration': number;

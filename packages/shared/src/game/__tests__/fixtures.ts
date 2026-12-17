@@ -43,6 +43,7 @@ export const BASE_PLAYER: Player = {
   surrender_chance: 0.2,
   xeno_friendliness: 1.0,
   credits_per_gdp: 0.2,
+  trade_revenue_base: 0.5,
   credits: 0,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,

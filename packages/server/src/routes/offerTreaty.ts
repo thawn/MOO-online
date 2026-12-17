@@ -9,6 +9,7 @@ const VALID_TREATY_TYPES: readonly TreatyType[] = [
   'non_aggression',
   'mutual_defense',
   'alliance',
+  'trade',
 ];
 
 export async function offerTreatyRoute(app: FastifyInstance) {
@@ -45,6 +46,7 @@ export async function offerTreatyRoute(app: FastifyInstance) {
       non_aggression: 'Non-aggression Pact',
       mutual_defense: 'Mutual Defense Pact',
       alliance: 'Alliance',
+      trade: 'Trade Agreement',
     };
 
     const response: OfferTreatyResponse = {

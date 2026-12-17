@@ -333,9 +333,9 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     for (const row of treatyRows) {
       result.treatyConfig.push({
         treaty_type: unquote(row[0]),
-        acceptance_threshold: parseInt(unquote(row[1]), 10),
+        acceptance_threshold: parseFloat(unquote(row[1])),
         breaking_penalty: parseInt(unquote(row[2]), 10),
-        formation_bonus: parseInt(unquote(row[3]), 10),
+        formation_bonus: parseFloat(unquote(row[3])),
       });
     }
   }

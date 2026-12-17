@@ -32,3 +32,52 @@ test('a declined treaty upgrade leaves the existing pact visible', async ({ requ
   await expect(modal.getByText('Mutual Defense Pact offer declined.')).toBeVisible();
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
 });
+
+test('a trade treaty shows the partner trade income', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].treaty = 'trade';
+    body.diplomaticStates[0].tradeActive = true;
+    body.diplomaticStates[0].partnerTradeIncome = 4.5;
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(modal.getByText('Trade income for', { exact: false })).toContainText('+4.5/turn');
+});
+
+test('trade and a non-aggression pact can be displayed and broken independently', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].treaty = 'non_aggression';
+    body.diplomaticStates[0].tradeActive = true;
+    await route.fulfill({ response, json: body });
+  });
+  await page.route('**/api/break_treaty', async (route) => {
+    expect(route.request().postDataJSON().treatyType).toBe('trade');
+    await route.fulfill({ json: { message: 'Treaty broken.', penalty: -5 } });
+  });
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
+  await expect(modal.getByText('Active: Trade Agreement')).toBeVisible();
+  await modal.getByRole('button', { name: 'Break Trade Agreement (-5 standing)' }).click();
+  await expect(modal.getByText('Treaty broken. Standing -5.')).toBeVisible();
+  await expect(modal.getByText('Active: Trade Agreement')).toHaveCount(0);
+  await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
+});

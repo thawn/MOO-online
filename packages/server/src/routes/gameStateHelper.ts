@@ -22,6 +22,7 @@ import {
   stateFromStanding,
   treatySharesShips,
   treatySharesAllVisibility,
+  computeTradeIncome,
 } from '@mooo/shared';
 import type { TreatyType } from '@mooo/shared';
 import type {
@@ -317,6 +318,44 @@ export async function buildGameStateResponse(
     completedTechs,
   };
 
+  const tradePairs = [...playerTreaties.entries()]
+    .filter(([, treaty]) => treaty.tradeActive)
+    .map(([opponentId]) => ({
+      player1Id: Math.min(currentPlayerId, opponentId),
+      player2Id: Math.max(currentPlayerId, opponentId),
+    }));
+  const tradePartnerIds = tradePairs.map((pair) =>
+    pair.player1Id === currentPlayerId ? pair.player2Id : pair.player1Id
+  );
+  const tradePartners = await Promise.all(tradePartnerIds.map((id) => PlayersRepo.getById(id)));
+  const tradePlayers = [
+    currentPlayer,
+    ...tradePartners.filter((p): p is NonNullable<typeof p> => !!p),
+  ];
+  const tradeTechBonuses = new Map<number, Record<string, number>>([
+    [currentPlayerId, techBonuses],
+  ]);
+  await Promise.all(
+    tradePartners
+      .filter((partner): partner is NonNullable<typeof partner> => !!partner)
+      .map(async (partner) => {
+        const techIds = await PlayerTechsRepo.getPlayerTechs(partner.id);
+        tradeTechBonuses.set(
+          partner.id,
+          computeTechBonuses(allTechsResolved.filter((tech) => techIds.includes(tech.id)))
+        );
+      })
+  );
+  const tradeIncome = computeTradeIncome(
+    allPlanets,
+    tradePlayers,
+    stars,
+    tradePairs,
+    planetSpecials,
+    tradeTechBonuses
+  );
+  const tradeIncomeByPlanet = Object.fromEntries(tradeIncome.byPlanet.get(currentPlayerId) ?? []);
+
   // ── Compute diplomatic states per opponent ────────────────────────────────
   // Group battle results to find which opponents engaged the current player,
   // then compute diplomatic state for each contact.
@@ -415,6 +454,8 @@ export async function buildGameStateResponse(
       opponentTechIds: opponentTechMap.get(oppId) ?? [],
       activeTribute: activeTributesByOpponent.get(oppId),
       treaty: treatyType,
+      tradeActive: playerTreaties.get(oppId)?.tradeActive ?? false,
+      partnerTradeIncome: tradeIncome.byPartner.get(oppId)?.get(currentPlayerId) ?? 0,
       lastProposalTurn: treatiesByOpponent.get(oppId)?.lastProposalTurn,
     });
   }
@@ -430,6 +471,7 @@ export async function buildGameStateResponse(
       owned: ownedWithStats,
       explored: exploredWithStats,
     },
+    tradeIncomeByPlanet,
     players: playerData,
     ships: {
       own: visibility.own,

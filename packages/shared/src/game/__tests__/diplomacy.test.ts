@@ -20,6 +20,7 @@ import {
   getTreatyBreakingPenalty,
   getTreatyFormationBonus,
   getTreatyThreshold,
+  TREATY_TYPES,
   canOfferTreaty,
   canBreakTreaty,
   treatyAllowsCombat,
@@ -519,10 +520,16 @@ describe('computeTributeBreakPenalty', () => {
 });
 
 describe('treatyAcceptanceProbability', () => {
+  it('lists every treaty type once', () => {
+    expect(new Set(TREATY_TYPES).size).toBe(TREATY_TYPES.length);
+    expect(TREATY_TYPES).toContain('trade');
+  });
+
   it('returns 50% at threshold', () => {
     const prob = treatyAcceptanceProbability(10, 'non_aggression', () => 0.5);
     expect(prob).toBeGreaterThanOrEqual(0.49);
     expect(prob).toBeLessThanOrEqual(0.51);
+    expect(treatyAcceptanceProbability(0, 'trade', () => 0.5)).toBe(0.5);
   });
 
   it('returns probability near 1.0 when standing is well above threshold', () => {
@@ -577,6 +584,7 @@ describe('getTreatyBreakingPenalty', () => {
     expect(getTreatyBreakingPenalty('non_aggression')).toBe(-15);
     expect(getTreatyBreakingPenalty('mutual_defense')).toBe(-20);
     expect(getTreatyBreakingPenalty('alliance')).toBe(-25);
+    expect(getTreatyBreakingPenalty('trade')).toBe(-5);
   });
 
   it('alliance penalty is worse than non_aggression', () => {
@@ -594,6 +602,7 @@ describe('getTreatyFormationBonus', () => {
     expect(getTreatyFormationBonus('non_aggression')).toBe(7);
     expect(getTreatyFormationBonus('mutual_defense')).toBe(10);
     expect(getTreatyFormationBonus('alliance')).toBe(12);
+    expect(getTreatyFormationBonus('trade')).toBe(2.5);
   });
 });
 
@@ -605,6 +614,7 @@ describe('getTreatyThreshold', () => {
     expect(getTreatyThreshold('non_aggression')).toBe(10);
     expect(getTreatyThreshold('mutual_defense')).toBe(30);
     expect(getTreatyThreshold('alliance')).toBe(50);
+    expect(getTreatyThreshold('trade')).toBe(0);
   });
 });
 
@@ -663,6 +673,7 @@ describe('treatyAllowsCombat', () => {
   it('ceasefire and peace allow combat', () => {
     expect(treatyAllowsCombat('ceasefire')).toBe(true);
     expect(treatyAllowsCombat('peace')).toBe(true);
+    expect(treatyAllowsCombat('trade')).toBe(true);
   });
 
   it('non_aggression+ prevents combat', () => {

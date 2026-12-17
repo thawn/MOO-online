@@ -168,6 +168,7 @@ describe('POST /api/import_game', () => {
     });
 
     const snapshot = exportRes.json();
+    snapshot.players[0].trade_revenue_base = 0.8;
 
     // Import it back
     const importRes = await app.inject({
@@ -179,6 +180,8 @@ describe('POST /api/import_game', () => {
     expect(importRes.statusCode).toBe(200);
     const body = importRes.json();
     expect(body).toEqual({ ok: true });
+    const reExported = await app.inject({ method: 'GET', url: '/api/export_game' });
+    expect(reExported.json().players[0].trade_revenue_base).toBe(0.8);
   });
 
   it('clears existing runtime data when importing', async () => {

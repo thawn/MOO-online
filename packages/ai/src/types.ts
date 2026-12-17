@@ -47,6 +47,7 @@ export interface AiDiplomaticState {
   standing: number;
   previousStanding?: number;
   treaty?: TreatyType;
+  tradeActive?: boolean;
   lastProposalTurn?: number;
   lastStandingImprovedTurn?: number;
 }
