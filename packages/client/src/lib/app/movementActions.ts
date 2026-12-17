@@ -213,9 +213,8 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
       ctx.deploymentSourceStarId = null;
       return;
     }
-    const fromStarId2 = ctx.changeAllForStarId;
     let changeAllIgnoreTreaty = false;
-    if (hasArmedShipsAtStar(ctx, fromStarId2)) {
+    {
       const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
       const nagOwners = enemyOwners
         .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
@@ -230,7 +229,7 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
         });
         if (!confirmed) return;
         changeAllIgnoreTreaty = true;
-      } else {
+      } else if (hasArmedShipsAtStar(ctx, ctx.changeAllForStarId)) {
         const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
         if (atPeaceOwners.length > 0) {
           const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
@@ -287,10 +286,9 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
     return;
   }
 
-  const sourceStarId2 = ctx.deploymentSourceStarId;
   let deployIgnoreTreaty = false;
-  if (hasArmedShipsAtStar(ctx, sourceStarId2)) {
-    const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId!);
+  {
+    const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
     const nagOwners = enemyOwners
       .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
       .filter((e) => e.protected);
@@ -304,7 +302,7 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
       });
       if (!confirmed) return;
       deployIgnoreTreaty = true;
-    } else {
+    } else if (hasArmedShipsAtStar(ctx, ctx.deploymentSourceStarId)) {
       const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
       if (atPeaceOwners.length > 0) {
         const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
