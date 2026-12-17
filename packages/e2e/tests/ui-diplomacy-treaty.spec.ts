@@ -1,0 +1,34 @@
+import { test, expect, seedTestGalaxy, viteBaseUrl, waitForReady } from './fixtures/api.js';
+
+test('a declined treaty upgrade leaves the existing pact visible', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].treaty = 'non_aggression';
+    body.diplomaticStates[0].lastProposalTurn = 0;
+    await route.fulfill({ response, json: body });
+  });
+  await page.route('**/api/offer_treaty', async (route) => {
+    await route.fulfill({
+      json: {
+        message: 'Mutual Defense Pact treaty offer declined.',
+        accepted: false,
+        treatyType: 'mutual_defense',
+        standingDelta: 0,
+      },
+    });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
+  await modal.locator('.treaty-row select').selectOption('mutual_defense');
+  await modal.getByRole('button', { name: 'Propose Treaty' }).click();
+  await expect(modal.getByText('Mutual Defense Pact offer declined.')).toBeVisible();
+  await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
+});
