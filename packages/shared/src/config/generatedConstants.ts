@@ -123,7 +123,7 @@ export const TREATY_BREAKING_PENALTY: Record<string, number> =   {
     "non_aggression": -15,
     "mutual_defense": -20,
     "alliance": -25,
-    "trade": 0
+    "trade": -5
   };
 
 /** Treaty formation bonus per treaty type, derived from treaty_config */

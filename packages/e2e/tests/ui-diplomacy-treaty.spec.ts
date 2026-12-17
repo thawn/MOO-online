@@ -67,7 +67,7 @@ test('trade and a non-aggression pact can be displayed and broken independently'
   });
   await page.route('**/api/break_treaty', async (route) => {
     expect(route.request().postDataJSON().treatyType).toBe('trade');
-    await route.fulfill({ json: { message: 'Treaty broken.', penalty: 0 } });
+    await route.fulfill({ json: { message: 'Treaty broken.', penalty: -5 } });
   });
   await page.goto(viteBaseUrl());
   await waitForReady(page);
@@ -76,7 +76,8 @@ test('trade and a non-aggression pact can be displayed and broken independently'
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
   await expect(modal.getByText('Active: Trade Agreement')).toBeVisible();
-  await modal.getByRole('button', { name: 'Break Trade Agreement' }).click();
+  await modal.getByRole('button', { name: 'Break Trade Agreement (-5 standing)' }).click();
+  await expect(modal.getByText('Treaty broken. Standing -5.')).toBeVisible();
   await expect(modal.getByText('Active: Trade Agreement')).toHaveCount(0);
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
 });

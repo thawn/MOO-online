@@ -621,6 +621,8 @@ nearest planet of its trade partner. Travel time uses the faster partner's
 researched FTL speed, and each planet's trade revenue is at least 2.5% of its
 normal income. Trade revenue is paid to both partners each turn and improves
 the recipient's standing toward the other partner using the credit-gift formula.
+Breaking a trade agreement costs the breaking player 5 standing, including when
+declaring war ends the agreement.
 
 ## Victory conditions
 

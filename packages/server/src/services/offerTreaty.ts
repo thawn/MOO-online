@@ -5,6 +5,7 @@ import {
   canOfferTreaty,
   treatyOfferAccepted,
   getTreatyFormationBonus,
+  getTreatyBreakingPenalty,
   TREATY_COOLDOWN_TURNS,
   type TreatyType,
 } from '@mooo/shared';
@@ -94,6 +95,13 @@ export async function offerTreaty(
     const warPenalty = -Math.max(0, Math.floor((oppStandingTowardPlayer + 50) / 2));
     if (warPenalty < 0) {
       await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, warPenalty);
+    }
+    if (existingTreaty?.tradeActive) {
+      await DiplomaticStatesRepo.modifyStanding(
+        currentPlayerId,
+        opponentId,
+        getTreatyBreakingPenalty('trade')
+      );
     }
   }
 

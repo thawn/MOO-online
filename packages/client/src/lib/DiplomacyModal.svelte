@@ -596,7 +596,8 @@
             <button
               class="action-btn break-btn"
               onclick={() => handleBreakTreatyAction(true)}
-              disabled={breakingTreaty}>Break Trade Agreement</button
+              disabled={breakingTreaty}
+              >Break Trade Agreement ({getTreatyBreakingPenalty('trade')} standing)</button
             >
           </div>
         {/if}

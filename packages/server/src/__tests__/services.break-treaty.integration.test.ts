@@ -77,6 +77,58 @@ describe('POST /api/break_treaty', () => {
     expect(afterStanding).toBeLessThan(beforeStanding);
   });
 
+  it.each([
+    { primary: false, explicit: false },
+    { primary: false, explicit: true },
+    { primary: true, explicit: true },
+  ])(
+    'charges five standing when breaking trade ($primary, $explicit)',
+    async ({ primary, explicit }) => {
+      if (primary) await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+      await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
+      const before = await DiplomaticStatesRepo.getStanding(1, 2);
+      const reverse = await DiplomaticStatesRepo.getStanding(2, 1);
+      const payload = {
+        currentPlayer: 1,
+        opponentId: 2,
+        ...(explicit ? { treatyType: 'trade' } : {}),
+      };
+      const res = await app.inject({ method: 'POST', url: '/api/break_treaty', payload });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().penalty).toBe(-5);
+      expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(before - 5);
+      expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(reverse);
+      if (primary) {
+        expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+          treatyType: 'non_aggression',
+          tradeActive: false,
+        });
+      } else {
+        expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
+      }
+      const retry = await app.inject({ method: 'POST', url: '/api/break_treaty', payload });
+      expect(retry.statusCode).toBe(400);
+      expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(before - 5);
+    }
+  );
+
+  it('charges the trade penalty in addition to the war declaration penalty', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+    await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'war' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().accepted).toBe(true);
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(-30);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'war',
+      tradeActive: false,
+    });
+  });
+
   it('rejects breaking a war treaty', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'war', 1, 1);
 

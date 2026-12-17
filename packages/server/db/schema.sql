@@ -165,7 +165,7 @@ INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_pe
   ('non_aggression', 10, -15, 7),
   ('mutual_defense', 30, -20, 10),
   ('alliance', 50, -25, 12),
-  ('trade', 0, 0, 2.5);
+  ('trade', 0, -5, 2.5);
 
 -- ── Schema versioning ──────────────────────────────────────────────────────────
 -- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect

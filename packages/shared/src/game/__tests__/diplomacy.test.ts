@@ -584,6 +584,7 @@ describe('getTreatyBreakingPenalty', () => {
     expect(getTreatyBreakingPenalty('non_aggression')).toBe(-15);
     expect(getTreatyBreakingPenalty('mutual_defense')).toBe(-20);
     expect(getTreatyBreakingPenalty('alliance')).toBe(-25);
+    expect(getTreatyBreakingPenalty('trade')).toBe(-5);
   });
 
   it('alliance penalty is worse than non_aggression', () => {
