@@ -381,6 +381,67 @@ describe('handleDeployToStar', () => {
     expect(ctx.deploymentSourceStarId).toBe(null);
   });
 
+  it.each([false, true])(
+    'confirms a protected deployment without armed ships (change all: %s)',
+    async (changeAll) => {
+      const ctx = makeCtx({
+        deploymentSourceStarId: 5,
+        changeAllForStarId: changeAll ? 5 : null,
+        exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+        diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
+        opponents: [makeOpponent()],
+      });
+
+      const action = handleDeployToStar(ctx, 10);
+      expect(ctx.confirmPending?.message).toContain('Romulan');
+      expect(ctx.confirmPending?.message).toContain('break the pact');
+      expect(MockGameApi.setDeploymentTarget).not.toHaveBeenCalled();
+      expect(MockGameApi.changeAllDeploymentTargets).not.toHaveBeenCalled();
+      ctx.confirmPending?.resolve(true);
+      await action;
+
+      if (changeAll) {
+        expect(MockGameApi.changeAllDeploymentTargets).toHaveBeenCalledWith({
+          currentPlayer: 1,
+          fromStarId: 5,
+          targetStarId: 10,
+          ignore_treaty: true,
+        });
+      } else {
+        expect(MockGameApi.setDeploymentTarget).toHaveBeenCalledWith({
+          currentPlayer: 1,
+          star_id: 5,
+          target_star_id: 10,
+          ignore_treaty: true,
+        });
+      }
+      expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
+    }
+  );
+
+  it.each([false, true])(
+    'does not change deployment or break a pact when canceled (change all: %s)',
+    async (changeAll) => {
+      const ctx = makeCtx({
+        deploymentSourceStarId: 5,
+        changeAllForStarId: changeAll ? 5 : null,
+        exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+        diplomaticStatesStore: [makeDipState({ treaty: 'alliance' })],
+      });
+
+      const action = handleDeployToStar(ctx, 10);
+      expect(ctx.confirmPending).not.toBeNull();
+      ctx.confirmPending?.resolve(false);
+      await action;
+
+      expect(MockGameApi.setDeploymentTarget).not.toHaveBeenCalled();
+      expect(MockGameApi.changeAllDeploymentTargets).not.toHaveBeenCalled();
+      expect(ctx.gameStoreLoad).not.toHaveBeenCalled();
+      expect(ctx.deploymentSourceStarId).toBe(5);
+      expect(ctx.changeAllForStarId).toBe(changeAll ? 5 : null);
+    }
+  );
+
   it('clears changeAll when destStarId is null', async () => {
     const ctx = makeCtx({
       deploymentSourceStarId: 5,
