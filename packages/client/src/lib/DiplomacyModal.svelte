@@ -284,6 +284,7 @@
     { value: 'non_aggression', label: 'Non-Aggression Pact', requiresState: [] },
     { value: 'mutual_defense', label: 'Mutual Defense Pact', requiresState: [] },
     { value: 'alliance', label: 'Alliance', requiresState: [] },
+    { value: 'trade', label: 'Trade Agreement', requiresState: [] },
   ];
 
   const availableTreaties = $derived(
@@ -557,6 +558,13 @@
               >Active: {treatyOptions.find((t) => t.value === diplomaticState.treaty)?.label ??
                 diplomaticState.treaty}</span
             >
+            {#if diplomaticState.treaty === 'trade'}
+              <span class="treaty-hint"
+                >Trade income for {opponent.name}: +{(
+                  diplomaticState.partnerTradeIncome ?? 0
+                ).toFixed(1)}/turn</span
+              >
+            {/if}
             {#if diplomaticState.treaty === 'war'}
               <span class="treaty-hint"
                 >War cannot be broken directly — offer a ceasefire or peace instead.</span
@@ -567,7 +575,11 @@
                 onclick={handleBreakTreatyAction}
                 disabled={breakingTreaty}
               >
-                {breakingTreaty ? 'Breaking...' : `Break Treaty (-${breakingPenalty} standing)`}
+                {breakingTreaty
+                  ? 'Breaking...'
+                  : breakingPenalty > 0
+                    ? `Break Treaty (-${breakingPenalty} standing)`
+                    : 'Break Treaty'}
               </button>
             {/if}
           </div>

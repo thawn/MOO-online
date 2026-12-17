@@ -253,6 +253,7 @@ export const TREATY_TYPES: readonly TreatyType[] = [
   'war',
   'ceasefire',
   'peace',
+  'trade',
   'non_aggression',
   'mutual_defense',
   'alliance',
@@ -266,6 +267,7 @@ export const TREATY_NAMES: Record<string, string> = {
   non_aggression: 'Non-Aggression Pact',
   mutual_defense: 'Mutual Defense Pact',
   alliance: 'Alliance',
+  trade: 'Trade Agreement',
 };
 
 /** Cooldown turns between treaty proposals for the same player pair. */
@@ -324,7 +326,7 @@ export function getTreatyThreshold(treatyType: TreatyType): number {
  * - War: always offerable (manual declaration)
  * - Ceasefire: only when currently at war
  * - Peace: only when currently at war or ceasefire
- * - Non-aggression, Mutual Defense, Alliance: freely offerable
+ * - Trade, Non-aggression, Mutual Defense, Alliance: freely offerable
  */
 export function canOfferTreaty(
   currentTreaty: TreatyType | undefined,
@@ -333,7 +335,7 @@ export function canOfferTreaty(
   if (requestedTreaty === 'war') return true;
   if (requestedTreaty === 'ceasefire') return currentTreaty === 'war';
   if (requestedTreaty === 'peace') return currentTreaty === 'war' || currentTreaty === 'ceasefire';
-  return true; // non_aggression, mutual_defense, alliance are freely offerable
+  return true; // trade, non_aggression, mutual_defense, alliance are freely offerable
 }
 
 /**
@@ -356,6 +358,7 @@ export function treatyAllowsCombat(treatyType: TreatyType | undefined): boolean 
   if (treatyType === 'war') return true;
   if (treatyType === 'ceasefire') return true;
   if (treatyType === 'peace') return true;
+  if (treatyType === 'trade') return true;
   // non_aggression, mutual_defense, alliance — no auto-combat
   return false;
 }

@@ -515,6 +515,38 @@ test.describe('credits — UI display gaps', () => {
     expect(await shipRows.count()).toBeGreaterThan(0);
   });
 
+  test('FinancesModal shows gross and per-planet trade income', async ({ request, page }) => {
+    const { planetId } = await getHomeworld(request);
+    await page.route('**/api/get_player_game_data', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.tradeIncomeByPlanet = { [planetId]: 7.5 };
+      await route.fulfill({ response, json: body });
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.locator('.credits-btn:not(.mobile-credits-btn)').click();
+
+    const modal = page.getByRole('dialog', { name: 'Empire Finances' });
+    await expect(modal).toBeVisible({ timeout: 5000 });
+    const incomeSection = modal.locator('.section').filter({ hasText: /Income \(\d+ planets\)/ });
+    await expect(incomeSection.locator('th').getByText('Trade')).toBeVisible();
+    await expect(incomeSection.getByText('+7.5')).toBeVisible();
+
+    const grossIncome = Number(
+      (
+        await modal
+          .locator('.summary-label')
+          .filter({ hasText: 'Income / turn' })
+          .locator('..')
+          .locator('.summary-value')
+          .textContent()
+      )?.replace('+', '')
+    );
+    expect(grossIncome).toBeGreaterThan(7.5);
+  });
+
   test('FinancesModal shows trade goods section', async ({ page }) => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);

@@ -168,6 +168,38 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
   });
 });
 
+describe('POST /api/offer_treaty — trade agreement', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+    await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await app.close();
+    currentPool.close();
+  });
+
+  it('accepts at neutral standing and improves both standings by 2.5', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'trade' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ accepted: true, treatyType: 'trade', standingDelta: 2.5 });
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('trade');
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(2.5);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(2.5);
+  });
+});
+
 // ================================================================
 // Positive treaty lifts cooldown
 // ================================================================

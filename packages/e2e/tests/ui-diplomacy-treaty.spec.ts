@@ -32,3 +32,22 @@ test('a declined treaty upgrade leaves the existing pact visible', async ({ requ
   await expect(modal.getByText('Mutual Defense Pact offer declined.')).toBeVisible();
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
 });
+
+test('a trade treaty shows the partner trade income', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].treaty = 'trade';
+    body.diplomaticStates[0].partnerTradeIncome = 4.5;
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(modal.getByText('Trade income for', { exact: false })).toContainText('+4.5/turn');
+});

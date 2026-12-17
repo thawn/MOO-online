@@ -91,6 +91,7 @@ const TREATY_HIERARCHY: readonly TreatyType[] = [
   'war',
   'ceasefire',
   'peace',
+  'trade',
   'non_aggression',
   'mutual_defense',
   'alliance',

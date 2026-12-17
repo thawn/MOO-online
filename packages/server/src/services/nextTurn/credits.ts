@@ -1,26 +1,47 @@
 import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
+import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { pool } from '../../db/connection.js';
 import {
   computeTotalCreditGeneration,
   computeTotalUpkeep,
   computeStarShipOutputs,
   computeEmergencyFunding,
+  computeTradeIncome,
 } from '@mooo/shared';
+import type { TradeIncome } from '@mooo/shared';
 import type { Player } from '@mooo/shared';
 import type { SharedConfig, PlayerTechData } from './types.js';
 
 /**
- * Process credits for all players: GDP generation, ship upkeep, emergency funding.
- * Returns a map of per-star PP consumed by emergency funding (keyed by player id then star id).
+ * Process credits for all players: GDP and trade income, upkeep, emergency funding.
  */
 export async function processCredits(
   players: Player[],
   sharedConfig: SharedConfig,
   playerTechData: Map<number, PlayerTechData>
-): Promise<Map<number, Map<number, number>>> {
+): Promise<{
+  playerPpConsumedForCredits: Map<number, Map<number, number>>;
+  tradeIncome: TradeIncome;
+  creditIncomeByPlayer: Map<number, number>;
+}> {
   const allPlanets = await PlanetsRepo.getAll();
   const playerPpConsumedForCredits = new Map<number, Map<number, number>>();
+  const creditIncomeByPlayer = new Map<number, number>();
+  const tradePairs = (await TreatiesRepo.getAll())
+    .filter((treaty) => treaty.treatyType === 'trade')
+    .map(({ player1Id, player2Id }) => ({ player1Id, player2Id }));
+  const techBonusesByPlayer = new Map(
+    players.map((player) => [player.id, playerTechData.get(player.id)!.techBonuses])
+  );
+  const tradeIncome = computeTradeIncome(
+    allPlanets,
+    players,
+    sharedConfig.stars,
+    tradePairs,
+    sharedConfig.planetSpecials,
+    techBonusesByPlayer
+  );
 
   for (const player of players) {
     const techBonusesCr = playerTechData.get(player.id)!.techBonuses;
@@ -33,6 +54,8 @@ export async function processCredits(
       sharedConfig.planetSpecials,
       techBonusesCr
     );
+    creditIncomeByPlayer.set(player.id, creditIncome);
+    const totalIncome = creditIncome + (tradeIncome.byPlayer.get(player.id) ?? 0);
 
     // Compute total upkeep for this player's ships
     const playerShips = await ShipsRepo.getByOwner(player.id);
@@ -59,7 +82,7 @@ export async function processCredits(
     );
 
     // Apply credits: add income, subtract upkeep
-    const netCredits = creditIncome - upkeepCost;
+    const netCredits = totalIncome - upkeepCost;
     await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
       netCredits,
       player.id,
@@ -95,5 +118,5 @@ export async function processCredits(
     }
   }
 
-  return playerPpConsumedForCredits;
+  return { playerPpConsumedForCredits, tradeIncome, creditIncomeByPlayer };
 }

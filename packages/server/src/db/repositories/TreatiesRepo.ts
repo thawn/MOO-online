@@ -17,6 +17,20 @@ function orderByPlayerIds(id1: number, id2: number): [number, number] {
 }
 
 export const TreatiesRepo = {
+  async getAll(): Promise<TreatyRecord[]> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn FROM player_treaties'
+    );
+    return rows.map((row) => ({
+      player1Id: row.player1_id as number,
+      player2Id: row.player2_id as number,
+      treatyType: row.treaty_type as TreatyType,
+      lastProposalTurn: row.last_proposal_turn as number,
+      lastStandingImprovedTurn: row.last_standing_improved_turn as number,
+      createdTurn: row.created_turn as number,
+    }));
+  },
+
   async getPlayerTreaty(playerId: number, opponentId: number): Promise<TreatyRecord | null> {
     const [p1, p2] = orderByPlayerIds(playerId, opponentId);
     const [rows] = await pool.execute<RowDataPacket[]>(

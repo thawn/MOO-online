@@ -483,6 +483,7 @@ export const ownedPlanets = derived(gameStore, ($g) => Object.values($g?.planets
 export const exploredPlanets = derived(gameStore, ($g) =>
   Object.values($g?.planets.explored ?? {})
 );
+export const tradeIncomeByPlanet = derived(gameStore, ($g) => $g?.tradeIncomeByPlanet ?? {});
 export const currentPlayerData = derived(gameStore, ($g) => {
   if (!$g) return null;
   const entries = Object.values($g.players.player);

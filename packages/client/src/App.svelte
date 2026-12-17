@@ -28,6 +28,7 @@
     spottedShips,
     fleets,
     diplomaticStates as diplomaticStatesStore,
+    tradeIncomeByPlanet,
     treatyBreakEvents as treatyBreakEventsStore,
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
@@ -338,6 +339,10 @@
   // Economy derived
   const allPlanetsForEconomy = $derived([...$ownedPlanets, ...$exploredPlanets]);
 
+  const tradeIncomePerTurn = $derived(
+    Object.values($tradeIncomeByPlanet).reduce((sum, income) => sum + income, 0)
+  );
+
   const creditsIncomePerTurn = $derived(
     computeCreditsIncomePerTurn(
       $currentPlayerData,
@@ -348,7 +353,7 @@
       $gameConfig.hullSizes,
       $gameConfig.shipComponents,
       $researchState
-    )
+    ) + tradeIncomePerTurn
   );
 
   /** Per-star PP consumed by emergency funding (from shared, matches server logic). */
@@ -1468,6 +1473,7 @@
       planets={$ownedPlanets}
       player={$currentPlayerData}
       planetSpecials={$gameConfig.planetSpecials}
+      tradeIncomeByPlanet={$tradeIncomeByPlanet}
       hullSizes={$gameConfig.hullSizes}
       shipComponents={$gameConfig.allShipComponents}
       currentPlayer={$currentPlayerId!}

@@ -473,6 +473,8 @@ export interface GameStateResponse {
     owned: Record<string, PlanetWithStats>;
     explored: Record<string, PlanetWithStats>;
   };
+  /** Current player's trade revenue per owned planet. */
+  tradeIncomeByPlanet?: Record<string, number>;
   players: {
     player: Record<string, Player>;
     opponents: Record<string, PlayerPublic>;
@@ -558,6 +560,8 @@ export interface DiplomaticState {
   activeTribute?: ActiveTribute;
   /** Active treaty with this opponent (if any). */
   treaty?: TreatyType;
+  /** Opponent's trade revenue per turn from this player. */
+  partnerTradeIncome?: number;
   /** Turn number of last treaty proposal (for cooldown tracking). */
   lastProposalTurn?: number;
 }
@@ -654,7 +658,7 @@ export interface TradeTechResponse {
 
 /** Treaty types in hierarchical order (low to high). */
 export type TreatyType =
-  'war' | 'ceasefire' | 'peace' | 'non_aggression' | 'mutual_defense' | 'alliance';
+  'war' | 'ceasefire' | 'peace' | 'trade' | 'non_aggression' | 'mutual_defense' | 'alliance';
 
 export interface OfferTreatyRequest {
   currentPlayer: number;

@@ -144,14 +144,17 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('terraform_pop_threshold', 0.8),
   ('terraform_base_pop', 8),
   ('treaty_cooldown_turns', 1),
-  ('treaty_sigmoid_steepness', 1.386);
+  ('treaty_sigmoid_steepness', 1.386),
+  ('trade_revenue_base', 0.5),
+  ('trade_revenue_decay', 0.5),
+  ('trade_revenue_minimum', 0.025);
 
 -- ── Treaty configuration ───────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS treaty_config (
   treaty_type VARCHAR(32) NOT NULL PRIMARY KEY,
   acceptance_threshold INTEGER NOT NULL,
   breaking_penalty INTEGER NOT NULL DEFAULT 0,
-  formation_bonus INTEGER NOT NULL DEFAULT 0
+  formation_bonus DOUBLE NOT NULL DEFAULT 0
 );
 
 INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_penalty, formation_bonus) VALUES
@@ -160,7 +163,8 @@ INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_pe
   ('peace', -20, -15, 7),
   ('non_aggression', 10, -15, 7),
   ('mutual_defense', 30, -20, 10),
-  ('alliance', 50, -25, 12);
+  ('alliance', 50, -25, 12),
+  ('trade', 0, 0, 2.5);
 
 -- ── Schema versioning ──────────────────────────────────────────────────────────
 -- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect
@@ -395,7 +399,7 @@ CREATE TABLE IF NOT EXISTS battle_results (
 
   -- ── Diplomatic treaties (runtime) ──────────────────────────────────────
   -- Symmetric treaty between two players. player1_id < player2_id always.
-  -- treaty_type: 'war', 'ceasefire', 'peace', 'non_aggression', 'mutual_defense', 'alliance'
+  -- treaty_type: 'war', 'ceasefire', 'peace', 'non_aggression', 'mutual_defense', 'alliance', 'trade'
   -- last_proposal_turn: turn number of the last proposal (for cooldown tracking).
   -- created_turn: turn number when the treaty was created.
 CREATE TABLE IF NOT EXISTS player_treaties (

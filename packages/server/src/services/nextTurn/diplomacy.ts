@@ -10,7 +10,9 @@ import {
   passiveDecay,
   computeVisibleShips,
   attackerLossStandingBonus,
+  standingDeltaFromCredits,
 } from '@mooo/shared';
+import type { TradeIncome } from '@mooo/shared';
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
@@ -33,7 +35,9 @@ export async function processDiplomacy(
   allPlanets: Planet[],
   shipsAfterMovement: Ship[],
   sharedConfig: SharedConfig,
-  currentPlayer: number
+  currentPlayer: number,
+  tradeIncome: TradeIncome,
+  creditIncomeByPlayer: Map<number, number>
 ): Promise<void> {
   // Snapshot current standing into previous_standing_score so next turn's AI
   // can compute the delta from this turn's diplomacy changes.
@@ -112,6 +116,16 @@ export async function processDiplomacy(
 
   // Delete expired tribute agreements
   await TributesRepo.deleteExpired();
+
+  // Trade revenue improves the recipient's standing toward the partner just like a credit gift.
+  for (const [recipientId, partnerIncomes] of tradeIncome.byPartner) {
+    for (const [partnerId, amount] of partnerIncomes) {
+      const delta = standingDeltaFromCredits(amount, creditIncomeByPlayer.get(recipientId) ?? 0);
+      if (delta <= 0) continue;
+      await DiplomaticStatesRepo.modifyStanding(recipientId, partnerId, delta);
+      await TreatiesRepo.setStandingImprovedTurn(partnerId, recipientId, turnNumber);
+    }
+  }
 
   // Passive decay for all players
   for (const player of players) {

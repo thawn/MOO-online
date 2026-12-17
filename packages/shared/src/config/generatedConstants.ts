@@ -101,6 +101,9 @@ export const TERRAFORM_POP_THRESHOLD = 0.8;
 export const TERRAFORM_BASE_POP = 8;
 export const TREATY_COOLDOWN_TURNS = 1;
 export const TREATY_SIGMOID_STEEPNESS = 1.386;
+export const TRADE_REVENUE_BASE = 0.5;
+export const TRADE_REVENUE_DECAY = 0.5;
+export const TRADE_REVENUE_MINIMUM = 0.025;
 
 /** Treaty acceptance threshold per treaty type, derived from treaty_config */
 export const TREATY_THRESHOLDS: Record<string, number> =   {
@@ -109,7 +112,8 @@ export const TREATY_THRESHOLDS: Record<string, number> =   {
     "peace": -20,
     "non_aggression": 10,
     "mutual_defense": 30,
-    "alliance": 50
+    "alliance": 50,
+    "trade": 0
   };
 
 /** Treaty breaking penalty per treaty type, derived from treaty_config */
@@ -119,7 +123,8 @@ export const TREATY_BREAKING_PENALTY: Record<string, number> =   {
     "peace": -15,
     "non_aggression": -15,
     "mutual_defense": -20,
-    "alliance": -25
+    "alliance": -25,
+    "trade": 0
   };
 
 /** Treaty formation bonus per treaty type, derived from treaty_config */
@@ -129,5 +134,6 @@ export const TREATY_FORMATION_BONUS: Record<string, number> =   {
     "peace": 7,
     "non_aggression": 7,
     "mutual_defense": 10,
-    "alliance": 12
+    "alliance": 12,
+    "trade": 2.5
   };
