@@ -34,6 +34,7 @@ import {
   ShipDesignsRepo,
   PlanetsRepo,
   PlayersRepo,
+  ShipBuildQueueRepo,
 } from './integrationFixtures.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
@@ -365,6 +366,42 @@ describe('NAG+ treaty enforcement', () => {
         expect(res.statusCode).toBe(200);
       }
       expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
+    });
+
+    describe('POST /api/repeat_queue_item', () => {
+      it('requires authorization when repeating an armed ship after the target changes', async () => {
+        const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
+        const [planet] = await PlanetsRepo.getByOwner(1);
+        await ShipBuildQueueRepo.enqueue(planet.id, design.id);
+        await StarsRepo.updateColumn(p1StarId, 'deployment_target_star_id', p2StarId);
+        const payload = { currentPlayer: 1, star_id: p1StarId };
+        const res = await app.inject({ method: 'POST', url: '/api/repeat_queue_item', payload });
+        expect(res.statusCode).toBe(409);
+        expect(await ShipBuildQueueRepo.getByPlanet(planet.id)).toHaveLength(1);
+        expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
+        const accepted = await app.inject({
+          method: 'POST',
+          url: '/api/repeat_queue_item',
+          payload: { ...payload, treaty_authorization: res.json().treaty_conflict },
+        });
+        expect(accepted.statusCode).toBe(200);
+        expect(await ShipBuildQueueRepo.getByPlanet(planet.id)).toHaveLength(2);
+        expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
+      });
+
+      it('repeats an unarmed ship without breaking the pact', async () => {
+        const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Scout')!;
+        const [planet] = await PlanetsRepo.getByOwner(1);
+        await ShipBuildQueueRepo.enqueue(planet.id, design.id);
+        await StarsRepo.updateColumn(p1StarId, 'deployment_target_star_id', p2StarId);
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/repeat_queue_item',
+          payload: { currentPlayer: 1, star_id: p1StarId },
+        });
+        expect(res.statusCode).toBe(200);
+        expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
+      });
     });
   });
 });

@@ -364,7 +364,7 @@ are blocked. This happens both at the turn level and at the API level.
 - Moving armed ships to a star system of a NAG+ partner
 - Intercepting a NAG+ partner's ship in transit
 - Sending troop pods to orbit a NAG+ partner's planet (invasion)
-- Queueing an armed FTL ship at a system whose deployment target belongs to a NAG+ partner
+- Queueing or repeating an armed FTL ship at a system whose deployment target belongs to a NAG+ partner
 
 ...the server rejects the action with `403` unless `ignore_treaty: true` is
 provided. When authorized, the action is carried out and the treaty is

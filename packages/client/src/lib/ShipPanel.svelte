@@ -12,6 +12,7 @@
     SliderKey,
     DiplomaticState,
     PlayerPublic,
+    TreatyAuthorization,
   } from '@mooo/shared';
   import {
     designHasFTL,
@@ -675,38 +676,42 @@
     loading = true;
     error = '';
     try {
-      while (true) {
-        try {
-          await api.buildShip(request);
-          break;
-        } catch (e) {
-          if (
-            !(e instanceof ApiError) ||
-            e.status !== 409 ||
-            !e.body ||
-            typeof e.body !== 'object' ||
-            !('treaty_conflict' in e.body) ||
-            !('message' in e.body) ||
-            typeof e.body.message !== 'string'
-          )
-            throw e;
-          const conflict = e.body.treaty_conflict as {
-            target_star_id: number;
-            opponent_ids: number[];
-          };
-          const confirmed = await new Promise<boolean>((resolve) => {
-            confirmPending = { message: (e.body as { message: string }).message, resolve };
-          });
-          if (!confirmed) return;
-          request.treaty_authorization = conflict;
-        }
-      }
+      if (!(await submitWithTreatyConfirmation(request, () => api.buildShip(request)))) return;
       await gameStore.load(currentPlayer);
       onbuildcomplete?.();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
       loading = false;
+    }
+  }
+
+  async function submitWithTreatyConfirmation(
+    request: { treaty_authorization?: TreatyAuthorization },
+    submit: () => Promise<unknown>
+  ): Promise<boolean> {
+    while (true) {
+      try {
+        await submit();
+        return true;
+      } catch (e) {
+        if (
+          !(e instanceof ApiError) ||
+          e.status !== 409 ||
+          !e.body ||
+          typeof e.body !== 'object' ||
+          !('treaty_conflict' in e.body) ||
+          !('message' in e.body) ||
+          typeof e.body.message !== 'string'
+        )
+          throw e;
+        const conflict = e.body.treaty_conflict as TreatyAuthorization;
+        const confirmed = await new Promise<boolean>((resolve) => {
+          confirmPending = { message: (e.body as { message: string }).message, resolve };
+        });
+        if (!confirmed) return false;
+        request.treaty_authorization = conflict;
+      }
     }
   }
 
@@ -725,13 +730,15 @@
   }
 
   async function handleRepeatQueueItem() {
+    const request: import('@mooo/shared').RepeatQueueItemRequest = {
+      currentPlayer,
+      star_id: starId,
+    };
     loading = true;
     error = '';
     try {
-      await api.repeatQueueItem({
-        currentPlayer,
-        star_id: starId,
-      });
+      if (!(await submitWithTreatyConfirmation(request, () => api.repeatQueueItem(request))))
+        return;
       await gameStore.load(currentPlayer);
       onbuildcomplete?.();
     } catch (e) {

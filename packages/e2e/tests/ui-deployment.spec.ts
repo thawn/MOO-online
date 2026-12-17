@@ -259,6 +259,31 @@ test.describe('UI: deployment target confirmation via map click', () => {
     await expect(page.locator('.queue-item')).toBeVisible();
     expect(requests).toHaveLength(3);
     expect(requests[2].treaty_authorization).toEqual(authorization);
+
+    const repeatRequests: Array<Record<string, unknown>> = [];
+    await page.route('**/api/repeat_queue_item', async (route) => {
+      const body = route.request().postDataJSON();
+      repeatRequests.push(body);
+      if (!body.treaty_authorization) {
+        await route.fulfill({
+          status: 409,
+          json: {
+            message: 'Repeating this armed ship will break the pact. Proceed?',
+            treaty_conflict: authorization,
+          },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.getByRole('button', { name: 'Repeat Previous' }).click();
+    await expect(page.locator('.confirm-modal')).toContainText('break the pact');
+    await page.locator('.confirm-modal button.secondary').click();
+    await expect(page.locator('.queue-item')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Repeat Previous' }).click();
+    await page.locator('.confirm-modal button.danger').click();
+    await expect(page.locator('.queue-item')).toHaveCount(2);
+    expect(repeatRequests[2].treaty_authorization).toEqual(authorization);
   });
 
   test('Clicking same star as origin clears deployment target', async ({ page, request }) => {
