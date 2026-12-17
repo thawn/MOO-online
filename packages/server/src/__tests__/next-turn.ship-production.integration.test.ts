@@ -569,49 +569,97 @@ describe('next_turn colony pod population deduction', () => {
   });
 
   it.each([
-    ['Colony Base', false],
-    ['Colony Ship', true],
-  ])('deducts population from all planets when buying a %s', async (name, dispatch) => {
-    for (const id of [planet1Id, planet2Id]) {
-      await PlanetsRepo.updateColumn(id, 'shipResources', 0);
-      await PlanetsRepo.updateColumn(id, 'researchResources', 100);
+    ['Colony Base', false, false],
+    ['Colony Ship', true, false],
+    ['Colony Base', false, true],
+  ])(
+    'deducts population when buying %s (dispatch %s, mixed output %s)',
+    async (name, dispatch, mixedOutput) => {
+      for (const id of [planet1Id, planet2Id]) {
+        await PlanetsRepo.updateColumn(id, 'shipResources', 0);
+        await PlanetsRepo.updateColumn(id, 'researchResources', 100);
+      }
+      if (mixedOutput) {
+        await PlanetsRepo.updateColumn(planet1Id, 'shipResources', 100);
+        await PlanetsRepo.updateColumn(planet1Id, 'researchResources', 0);
+      }
+      if (dispatch) {
+        const [target] = await StarsRepo.insertMany([
+          {
+            type: 'yellow',
+            name: 'Target',
+            x: 0.9,
+            y: 0.9,
+            deployment_target_star_id: null,
+            defend_only_owners: '',
+          },
+        ]);
+        await StarsRepo.updateColumn(starId, 'deployment_target_star_id', target.id);
+      }
+      const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === name)!;
+      const item = await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+      await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 100000);
+      const buy = await app.inject({
+        method: 'POST',
+        url: '/api/allocate_credits',
+        payload: { currentPlayer: 1, queue_item_id: item.id },
+      });
+      expect(buy.statusCode).toBe(200);
+      const turn = await app.inject({
+        method: 'POST',
+        url: '/api/next_turn',
+        payload: { currentPlayer: 1 },
+      });
+      expect(turn.statusCode, turn.body).toBe(200);
+      const ship = (await ShipsRepo.getByOwner(1)).find((s) => s.design_id === design.id);
+      expect(ship?.location_type).toBe(dispatch ? 'transit' : 'star');
+      expect((await PlanetsRepo.getById(planet1Id))!.population).toBeCloseTo(5.35 - 0.05, 4);
+      expect((await PlanetsRepo.getById(planet2Id))!.population).toBeCloseTo(2.14 - 0.05, 4);
     }
-    if (dispatch) {
-      const [target] = await StarsRepo.insertMany([
-        {
-          type: 'yellow',
-          name: 'Target',
-          x: 0.9,
-          y: 0.9,
-          deployment_target_star_id: null,
-          defend_only_owners: '',
-        },
-      ]);
-      await StarsRepo.updateColumn(starId, 'deployment_target_star_id', target.id);
-    }
-    const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === name)!;
-    const item = await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
-    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 100000);
-    const buy = await app.inject({
-      method: 'POST',
-      url: '/api/allocate_credits',
-      payload: { currentPlayer: 1, queue_item_id: item.id },
-    });
-    expect(buy.statusCode).toBe(200);
+  );
+
+  it('deducts population for each automatically deployed repeat ship', async () => {
+    const [target] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Target',
+        x: 0.9,
+        y: 0.9,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+    await StarsRepo.updateColumn(starId, 'deployment_target_star_id', target.id);
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 100);
+    await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 100);
+    await PlanetsRepo.updateColumn(planet1Id, 'industry', 1000);
+    const design = (await ShipDesignsRepo.getForPlayer(1)).find(
+      (d) => d.name === 'Interstellar Colonist Transport'
+    )!;
+    await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+    await ShipBuildQueueRepo.enqueueRepeat(planet1Id);
     const turn = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
       payload: { currentPlayer: 1 },
     });
-    expect(turn.statusCode, turn.body).toBe(200);
-    const ship = (await ShipsRepo.getByOwner(1)).find((s) => s.design_id === design.id);
-    expect(ship?.location_type).toBe(dispatch ? 'transit' : 'star');
-    expect((await PlanetsRepo.getById(planet1Id))!.population).toBeCloseTo(5.35 - 0.05, 4);
-    expect((await PlanetsRepo.getById(planet2Id))!.population).toBeCloseTo(2.14 - 0.05, 4);
+    expect(turn.statusCode).toBe(200);
+    const ships = (await ShipsRepo.getByOwner(1)).filter((s) => s.design_id === design.id);
+    expect(ships.length).toBeGreaterThan(1);
+    expect(ships.every((s) => s.location_type === 'transit')).toBe(true);
+    expect((await PlanetsRepo.getById(planet1Id))!.population).toBeCloseTo(
+      calculatePopulationGrowth(100, 0.07, 50) - ships.length * 0.05,
+      4
+    );
+    expect((await PlanetsRepo.getById(planet2Id))!.population).toBeCloseTo(
+      2.14 - ships.length * 0.05,
+      4
+    );
   });
 
   it('redistributes population cost when a planet cannot pay its share', async () => {
     await PlanetsRepo.updateColumn(planet2Id, 'population', 0.01);
+    await PlayersRepo.updateColumnForOwner(1, 1, 'colony_multiplier', 4);
     const design = await ShipDesignsRepo.create('Colony Base', 'medium', ['colony_base'], 1);
     const item = await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
     await ShipBuildQueueRepo.updateInvested(item.id, 100000);
@@ -621,7 +669,7 @@ describe('next_turn colony pod population deduction', () => {
       payload: { currentPlayer: 1 },
     });
     expect(turn.statusCode).toBe(200);
-    expect((await PlanetsRepo.getById(planet1Id))!.population).toBeCloseTo(5.35 - 0.0893, 4);
+    expect((await PlanetsRepo.getById(planet1Id))!.population).toBeCloseTo(5.35 - 0.3, 4);
     expect((await PlanetsRepo.getById(planet2Id))!.population).toBeCloseTo(0, 4);
   });
 
@@ -652,7 +700,9 @@ describe('next_turn colony pod population deduction', () => {
     expect(
       (await ShipsRepo.getByOwner(1)).find((s) => s.design_id === design.id)?.location_type
     ).toBe('transit');
-    expect((await PlanetsRepo.getById(planet1Id))!.troops).toBeCloseTo(1, 4);
+    const earth = (await PlanetsRepo.getById(planet1Id))!;
+    const mars = (await PlanetsRepo.getById(planet2Id))!;
+    expect(earth.troops + mars.troops).toBeCloseTo(2.535 + 0.214 - 1, 4);
   });
 
   it('applies colony_multiplier to population deduction', async () => {

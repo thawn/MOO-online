@@ -52,38 +52,36 @@ function computeInlineCompletedDesigns(
   return inline;
 }
 
-/** Create a ship for a completed design, deduct population/troops proportionally. */
+/** Create a ship for a completed design and deduct population and troops. */
 async function createCompletedShip(
   design: ShipDesign,
   player: Player,
   star: { id: number },
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
-  techBonuses: Record<string, number>,
   effectiveColonyMult: number,
+  dispatchTarget: number | null,
   planetContributions: Array<{
     id: number;
     population: number;
     troops: number;
-    contribution: number;
-  }>,
-  onTroopsDeducted: (amount: number) => void
+  }>
 ): Promise<void> {
   const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
   await ShipsRepo.insert({
     name: design.name,
     owner_id: player.id,
     design_id: design.id,
-    location_type: 'star',
+    location_type: dispatchTarget == null ? 'star' : 'transit',
     location_id: star.id,
-    dest_star_id: null,
+    dest_star_id: dispatchTarget,
     transit_progress: 0,
     origin_x: null,
     origin_y: null,
     hp,
     max_hp: hp,
     is_retreating: false,
-    dispatched_this_turn: 0,
+    dispatched_this_turn: dispatchTarget == null ? 0 : 1,
     is_blockading: false,
     fleet_id: null,
   });
@@ -92,15 +90,11 @@ async function createCompletedShip(
   if (popToDeduct > 0) {
     let remPop = popToDeduct;
     while (remPop > 0 && planetContributions.some((p) => p.population > 0)) {
-      const activeTotal = planetContributions.reduce(
-        (s, p) => s + (p.population > 0 ? p.contribution : 0),
-        0
-      );
-      if (activeTotal <= 0) break;
+      const activeCount = planetContributions.filter((p) => p.population > 0).length;
+      const share = remPop / activeCount;
       let didDeduct = false;
       for (const pc of planetContributions) {
         if (pc.population <= 0 || remPop <= 0) continue;
-        const share = (pc.contribution / activeTotal) * remPop;
         const deducted = Math.min(share, pc.population);
         if (deducted < Number.EPSILON) continue;
         pc.population = Math.max(0, pc.population - deducted);
@@ -130,9 +124,6 @@ async function createCompletedShip(
         didDeduct = true;
       }
       if (!didDeduct) break;
-    }
-    if (remT <= 0) {
-      onTroopsDeducted(troopsToDeduct);
     }
   }
 }
@@ -164,7 +155,6 @@ export async function processShipProduction(
         id: number;
         population: number;
         troops: number;
-        contribution: number;
       }> = [];
       let totalShipOutput = 0;
       for (const planet of starPlanets) {
@@ -180,7 +170,6 @@ export async function processShipProduction(
           id: planet.id,
           population: planet.population ?? 0,
           troops: planet.troops ?? 0,
-          contribution,
         });
       }
 
@@ -335,86 +324,31 @@ export async function processShipProduction(
         await ShipBuildQueueRepo.deleteById(item.id);
         const design = item.design ?? sharedConfig.allDesignsById.get(item.design_id);
         if (design) {
-          const isDispatched = canDispatch(design);
-          if (isDispatched) {
-            const hp = computeShipHP(
-              design.hull_size,
-              design.components,
-              sharedConfig.hullConfigs,
-              sharedConfig.componentConfigs
-            );
-            await ShipsRepo.insert({
-              name: design.name,
-              owner_id: player.id,
-              design_id: design.id,
-              location_type: 'transit',
-              location_id: starId,
-              dest_star_id: dispatchTarget,
-              transit_progress: 0,
-              origin_x: null,
-              origin_y: null,
-              hp,
-              max_hp: hp,
-              is_retreating: false,
-              dispatched_this_turn: 1,
-              is_blockading: false,
-              fleet_id: null,
-            });
-          } else {
-            await createCompletedShip(
-              design,
-              player,
-              starForShip,
-              sharedConfig.componentConfigs,
-              sharedConfig.hullConfigs,
-              techBonusesProd,
-              effectiveColonyMult,
-              planetContributions,
-              () => {}
-            );
-          }
-        }
-      }
-
-      // Create ships for inline repeat completions
-      for (const design of inlineCompletedDesigns) {
-        if (canDispatch(design)) {
-          const hp = computeShipHP(
-            design.hull_size,
-            design.components,
-            sharedConfig.hullConfigs,
-            sharedConfig.componentConfigs
-          );
-          await ShipsRepo.insert({
-            name: design.name,
-            owner_id: player.id,
-            design_id: design.id,
-            location_type: 'transit',
-            location_id: starId,
-            dest_star_id: dispatchTarget,
-            transit_progress: 0,
-            origin_x: null,
-            origin_y: null,
-            hp,
-            max_hp: hp,
-            is_retreating: false,
-            dispatched_this_turn: 1,
-            is_blockading: false,
-            fleet_id: null,
-          });
-        } else {
           await createCompletedShip(
             design,
             player,
             starForShip,
             sharedConfig.componentConfigs,
             sharedConfig.hullConfigs,
-            techBonusesProd,
             effectiveColonyMult,
-            planetContributions,
-            () => {}
+            canDispatch(design) ? dispatchTarget : null,
+            planetContributions
           );
         }
+      }
+
+      // Create ships for inline repeat completions
+      for (const design of inlineCompletedDesigns) {
+        await createCompletedShip(
+          design,
+          player,
+          starForShip,
+          sharedConfig.componentConfigs,
+          sharedConfig.hullConfigs,
+          effectiveColonyMult,
+          canDispatch(design) ? dispatchTarget : null,
+          planetContributions
+        );
       }
 
       // Persist synthetic spawns

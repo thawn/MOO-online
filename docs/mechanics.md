@@ -135,6 +135,11 @@ A planet is colonizable if:
 Colony pods are carried in the `colony_pod` ship component. Landing colonists
 transfers the pods' population to the planet and establishes ownership.
 
+Completing a colony base or a ship carrying colonists deducts its population
+cost equally from the player's populated planets in the system, including when
+the ship is bought with credits or automatically deployed. If a planet cannot
+pay its share, the remainder is shared among the other populated planets.
+
 If an armed player is blockading the star, colonization is blocked.
 
 ## Technology and research
