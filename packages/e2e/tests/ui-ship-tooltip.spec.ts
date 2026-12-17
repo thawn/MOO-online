@@ -7,7 +7,14 @@
  *  - Enemy detected ships at a star show a tooltip with ship names on hover
  */
 
-import { test, apiBaseUrl, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import {
+  test,
+  apiBaseUrl,
+  viteBaseUrl,
+  seedTestGalaxy,
+  seedWithTechs,
+  waitForReady,
+} from './fixtures/api.js';
 import { expect } from '@playwright/test';
 import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
@@ -99,5 +106,61 @@ test.describe('Ship hover tooltips', () => {
     await expect(tooltip).toBeVisible({ timeout: 2_000 });
     const text = await tooltip.textContent();
     expect(text!.trim()).toContain(scout!.name);
+  });
+
+  test('clicking an own transit ship shows its details without unavailable actions', async ({
+    page,
+    request,
+  }) => {
+    const state = await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+    ).json();
+    const ship = state.ships.own.find((s: { location_type: string }) => s.location_type === 'star');
+    const move = await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: ship.id, dest_star_id: STAR_WITHIN_RANGE },
+    });
+    expect(move.ok()).toBeTruthy();
+    await page.reload();
+    await waitForReady(page);
+
+    await page.getByRole('button', { name: `Select transit ship ${ship.name}` }).click();
+    const dialog = page.getByRole('dialog', { name: 'Ship details' });
+    await expect(dialog).toContainText(ship.name);
+    await expect(dialog).toContainText('In transit');
+    await expect(dialog).toContainText('Beta');
+    await expect(dialog).toContainText('ETA');
+    await expect(dialog.getByRole('button', { name: 'Redirect' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Intercept' })).toHaveCount(0);
+  });
+
+  test('transit details start redirect and intercept actions when researched', async ({
+    page,
+    request,
+  }) => {
+    await seedWithTechs(request, ['Remote Redirect', 'FTL Interception']);
+    const state = await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, { data: { currentPlayer: 1 } })
+    ).json();
+    const ship = state.ships.own.find((s: { location_type: string }) => s.location_type === 'star');
+    const move = await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: ship.id, dest_star_id: STAR_WITHIN_RANGE },
+    });
+    expect(move.ok()).toBeTruthy();
+    await page.reload();
+    await waitForReady(page);
+
+    const transitShip = page.getByRole('button', { name: `Select transit ship ${ship.name}` });
+    await transitShip.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Ship details' });
+    await dialog.getByRole('button', { name: 'Redirect' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('svg.move-mode')).toBeVisible();
+    await page.locator('.cancel-btn').click();
+
+    await transitShip.click();
+    await dialog.getByRole('button', { name: 'Intercept' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Select intercept target' })).toBeVisible();
   });
 });

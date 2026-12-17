@@ -32,6 +32,7 @@
   } from './stores/gameStore.js';
   import GameMap from './lib/GameMap.svelte';
   import DetectedShipWrapper from './lib/DetectedShipWrapper.svelte';
+  import DetectedShipModal from './lib/DetectedShipModal.svelte';
   import BattleModals from './lib/BattleModals.svelte';
   import PlayersModal from './lib/PlayersModal.svelte';
   import Toast from './lib/Toast.svelte';
@@ -79,7 +80,7 @@
   import * as navActions from './lib/app/navActions.js';
   import * as colonizationActions from './lib/app/colonizationActions.js';
   import { ensureSpeciesSelectionsLogic } from './lib/settings.js';
-  import { computeFleetTroops } from '@mooo/shared';
+  import { computeFleetTroops, designHasFTL, estimateEtaTurns } from '@mooo/shared';
   import type {
     PlanetWithStats,
     Ship,
@@ -123,6 +124,10 @@
   let diplomacyModalTreatyBreak = $state<import('@mooo/shared').TreatyBreakEvent | null>(null);
   let selectedBattle = $state<BattleReport | null>(null);
   let selectedEnemyShip = $state<Ship | null>(null);
+  let selectedTransitShipId = $state<number | null>(null);
+  const selectedTransitShip = $derived(
+    $ownShips.find((s) => s.id === selectedTransitShipId && s.location_type === 'transit') ?? null
+  );
   let techTreeCategory = $state<TechCategory | null>(null);
   let victoryDismissed = $state(false);
   let confirmPending = $state<{
@@ -968,6 +973,7 @@
     selectedShipId = shipId;
     const ship = $ownShips.find((s) => s.id === shipId);
     if (ship) {
+      if (ship.location_type === 'transit') selectedTransitShipId = ship.id;
       const allPlanets = [...$ownedPlanets, ...$exploredPlanets];
       const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
       const starId =
@@ -1488,6 +1494,38 @@
       opponents={$opponents}
       speciesFtlSpeeds={$gameConfig.speciesFtlSpeeds}
       onClose={() => (selectedEnemyShip = null)}
+    />
+  {/if}
+
+  {#if selectedTransitShip && $currentPlayerData}
+    {@const ship = selectedTransitShip}
+    {@const origin = $stars.find((s) => s.id === ship.location_id)}
+    {@const destination = $stars.find((s) => s.id === ship.dest_star_id)}
+    {@const design = ship.design ?? $gameConfig.shipDesigns.find((d) => d.id === ship.design_id)}
+    <DetectedShipModal
+      ship={{ ...ship, design }}
+      ownerName={$currentPlayerData.name}
+      ownerColor={$currentPlayerData.color}
+      starName={destination?.name}
+      etaTurns={origin && destination
+        ? estimateEtaTurns(ship, origin, destination, $currentPlayerData.ftl_speed)
+        : null}
+      isOwn={true}
+      onredirect={$currentPlayerData.can_redirect_ships === 1 && design && designHasFTL(design)
+        ? () => {
+            movementActions.handleMoveStart(_moveCtx, ship);
+            selectedTransitShipId = null;
+          }
+        : undefined}
+      onintercept={$currentPlayerData.can_intercept === 1
+        ? () => {
+            movementActions.handleInterceptStart(_moveCtx, ship.id);
+            selectedTransitShipId = null;
+          }
+        : undefined}
+      redirectDisabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
+      interceptDisabled={loading}
+      onclose={() => (selectedTransitShipId = null)}
     />
   {/if}
 
