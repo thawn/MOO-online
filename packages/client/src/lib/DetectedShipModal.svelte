@@ -8,6 +8,11 @@
     ownerColor,
     starName,
     etaTurns,
+    isOwn = false,
+    onredirect,
+    onintercept,
+    redirectDisabled = false,
+    interceptDisabled = false,
     onclose,
   }: {
     ship: Ship;
@@ -15,6 +20,11 @@
     ownerColor: string;
     starName?: string;
     etaTurns: number | null;
+    isOwn?: boolean;
+    onredirect?: () => void;
+    onintercept?: () => void;
+    redirectDisabled?: boolean;
+    interceptDisabled?: boolean;
     onclose: () => void;
   } = $props();
 
@@ -40,7 +50,7 @@
     class="modal"
     role="dialog"
     aria-modal="true"
-    aria-label="Detected ship details"
+    aria-label={isOwn ? 'Ship details' : 'Detected ship details'}
     tabindex="-1"
     onclick={(event) => event.stopPropagation()}
     onkeydown={(event) => event.stopPropagation()}
@@ -98,6 +108,16 @@
             <span class="comp-tag">{comp}</span>
           {/each}
         </div>
+      </div>
+    {/if}
+    {#if onredirect || onintercept}
+      <div class="modal-actions">
+        {#if onredirect}
+          <button onclick={onredirect} disabled={redirectDisabled}>Redirect</button>
+        {/if}
+        {#if onintercept}
+          <button onclick={onintercept} disabled={interceptDisabled}>Intercept</button>
+        {/if}
       </div>
     {/if}
   </div>
@@ -243,5 +263,25 @@
     border-radius: 3px;
     font-size: 0.72rem;
     font-family: monospace;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .modal-actions button {
+    background: #1c2a38;
+    border: 1px solid #388bfd;
+    border-radius: 4px;
+    color: #79c0ff;
+    cursor: pointer;
+    padding: 0.3rem 0.6rem;
+  }
+
+  .modal-actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 </style>
