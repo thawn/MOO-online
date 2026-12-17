@@ -636,7 +636,7 @@ describe('next_turn colony pod population deduction', () => {
     expect((await PlanetsRepo.getById(planet2Id))!.troops).toBeCloseTo(0.714 - 1 / 3, 4);
   });
 
-  it.each([
+  it.each<['colony_pod' | 'troop_pod', 'population' | 'troops', number, number]>([
     ['colony_pod', 'population', 0.1, 0],
     ['colony_pod', 'population', 0.1, 0.5],
     ['colony_pod', 'population', 0.1, 1],
@@ -644,7 +644,7 @@ describe('next_turn colony pod population deduction', () => {
     ['troop_pod', 'troops', 1, 0.5],
     ['troop_pod', 'troops', 1, 1],
   ])(
-    'splits %s cost with bought fraction %s',
+    'splits %s %s cost %s with bought fraction %s',
     async (component, resource, cost, boughtFraction) => {
       await PlanetsRepo.updateColumn(planet2Id, 'shipResources', 0);
       await PlanetsRepo.updateColumn(planet2Id, 'researchResources', 100);
