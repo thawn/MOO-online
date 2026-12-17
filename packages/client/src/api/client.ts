@@ -77,6 +77,16 @@ import type {
 
 const BASE = '/api';
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public body: unknown
+  ) {
+    super(message);
+  }
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: 'POST',
@@ -85,7 +95,13 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`${path} failed (${res.status}): ${text}`);
+    let response: unknown;
+    try {
+      response = JSON.parse(text);
+    } catch {
+      response = null;
+    }
+    throw new ApiError(`${path} failed (${res.status}): ${text}`, res.status, response);
   }
   return res.json() as Promise<T>;
 }

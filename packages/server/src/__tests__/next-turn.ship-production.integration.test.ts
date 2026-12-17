@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { calculatePopulationGrowth } from '@mooo/shared';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import {
   PlanetsRepo,
   PlayersRepo,
@@ -92,6 +93,64 @@ describe('next_turn ship production', () => {
 
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.length).toBeGreaterThan(0);
+  });
+
+  it('keeps armed ships at their origin if a pact protects the deployment target', async () => {
+    const [origin] = await PlanetsRepo.getByOwner(1);
+    const [target] = await PlanetsRepo.getByOwner(2);
+    const designs = await ShipDesignsRepo.getForPlayer(1);
+    const destroyer = designs.find((d) => d.name === 'Destroyer')!;
+    const scout = designs.find((d) => d.name === 'Scout')!;
+    const armed = await ShipBuildQueueRepo.enqueue(planetId, destroyer.id);
+    const unarmed = await ShipBuildQueueRepo.enqueue(planetId, scout.id);
+    await ShipBuildQueueRepo.updateInvested(armed.id, 100000);
+    await ShipBuildQueueRepo.updateInvested(unarmed.id, 100000);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_target_star_id', target.star_id);
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const ships = await ShipsRepo.getByOwner(1);
+    expect(ships.find((s) => s.design_id === destroyer.id)).toMatchObject({
+      location_type: 'star',
+      location_id: origin.star_id,
+      dest_star_id: null,
+    });
+    expect(ships.find((s) => s.design_id === scout.id)).toMatchObject({
+      location_type: 'transit',
+      location_id: origin.star_id,
+      dest_star_id: target.star_id,
+    });
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
+  });
+
+  it('keeps inline repeat ships at the origin if a pact was formed after queueing', async () => {
+    const [origin] = await PlanetsRepo.getByOwner(1);
+    const [target] = await PlanetsRepo.getByOwner(2);
+    const destroyer = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
+    await ShipBuildQueueRepo.enqueue(planetId, destroyer.id);
+    await ShipBuildQueueRepo.enqueueRepeat(planetId);
+    await PlanetsRepo.updateColumn(planetId, 'population', 100);
+    await PlanetsRepo.updateColumn(planetId, 'max_pop', 100);
+    await PlanetsRepo.updateColumn(planetId, 'industry', 1000);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_target_star_id', target.star_id);
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const ships = (await ShipsRepo.getByOwner(1)).filter((s) => s.design_id === destroyer.id);
+    expect(ships.length).toBeGreaterThan(1);
+    expect(ships.every((s) => s.location_type === 'star' && s.location_id === origin.star_id)).toBe(
+      true
+    );
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
   });
 
   it('resolves combat using player-created design components', async () => {

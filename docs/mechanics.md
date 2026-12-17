@@ -364,7 +364,7 @@ are blocked. This happens both at the turn level and at the API level.
 - Moving armed ships to a star system of a NAG+ partner
 - Intercepting a NAG+ partner's ship in transit
 - Sending troop pods to orbit a NAG+ partner's planet (invasion)
-- Setting a deployment target to a NAG+ partner's star system
+- Queueing an armed FTL ship at a system whose deployment target belongs to a NAG+ partner
 
 ...the server rejects the action with `403` unless `ignore_treaty: true` is
 provided. When authorized, the action is carried out and the treaty is
@@ -372,6 +372,10 @@ provided. When authorized, the action is carried out and the treaty is
 
 Unarmed ships (e.g. Scout without weapons) can move freely into a NAG+ partner's
 star system without breaking the pact.
+Setting or changing a deployment target does not break a treaty. If a target or
+treaty changes after a ship is queued, an armed ship that completes while the
+pact is active remains at its origin instead of deploying automatically. The
+same rule applies to ships produced by repeat queues.
 
 **UI behavior**: When a NAG+ partner's ships are detected at the same star system,
 the Ship Panel shows an "Attack" button. Clicking it breaks the treaty

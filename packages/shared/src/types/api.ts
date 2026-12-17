@@ -76,6 +76,7 @@ export interface BuildShipRequest {
   /** Star system where the ship will be built (queued on the first owned planet at this star). */
   star_id: number;
   design_id: number;
+  treaty_authorization?: { target_star_id: number; opponent_ids: number[] };
 }
 
 /** Add a repeat item to the build queue at a star system. */

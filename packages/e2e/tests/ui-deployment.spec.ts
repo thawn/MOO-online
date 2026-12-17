@@ -213,12 +213,52 @@ test.describe('UI: deployment target confirmation via map click', () => {
     const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
     });
+
     const stateAfter = await gsAfter.json();
     const homeworldStar = (stateAfter.stars as StarRow[]).find((s) => s.id === homeworldStarId);
     expect(homeworldStar?.deployment_target_star_id).toBe(destStarId);
 
     // UI should show the target confirmed
     await expect(page.locator('.deployment-target-btn')).toContainText('Change Deployment Target:');
+  });
+
+  test('confirms or cancels an armed ship build requiring a treaty override', async ({
+    page,
+    request,
+  }) => {
+    await openShipPanel(page, request);
+    const designIndex = await findDesignIndex(page, 'Destroyer');
+    expect(designIndex).toBeGreaterThanOrEqual(0);
+    await page.selectOption('#build-design-select', { index: designIndex });
+    const authorization = { target_star_id: 2, opponent_ids: [2] };
+    const requests: Array<Record<string, unknown>> = [];
+    await page.route('**/api/build_ship', async (route) => {
+      const body = route.request().postDataJSON();
+      requests.push(body);
+      if (!body.treaty_authorization) {
+        await route.fulfill({
+          status: 409,
+          json: {
+            message: 'Queueing this armed ship will break the pact. Proceed?',
+            treaty_conflict: authorization,
+          },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.locator('.build-btn').click();
+    await expect(page.locator('.confirm-modal')).toContainText('break the pact');
+    await page.locator('.confirm-modal button.secondary').click();
+    await expect(page.locator('.queue-item')).toHaveCount(0);
+    expect(requests).toHaveLength(1);
+
+    await page.locator('.build-btn').click();
+    await page.locator('.confirm-modal button.danger').click();
+    await expect(page.locator('.queue-item')).toBeVisible();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].treaty_authorization).toEqual(authorization);
   });
 
   test('Clicking same star as origin clears deployment target', async ({ page, request }) => {

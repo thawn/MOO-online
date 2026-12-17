@@ -6,7 +6,21 @@
 
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-import { canBreakTreaty, getTreatyBreakingPenalty } from '@mooo/shared';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
+import { canBreakTreaty, getTreatyBreakingPenalty, treatyAllowsCombat } from '@mooo/shared';
+
+export async function protectedOwnersAtStar(playerId: number, starId: number): Promise<number[]> {
+  const planets = await PlanetsRepo.getByStarId(starId);
+  const owners = [
+    ...new Set(
+      planets.map((p) => p.owner_id).filter((id): id is number => id != null && id !== playerId)
+    ),
+  ];
+  const treaties = await Promise.all(
+    owners.map((id) => TreatiesRepo.getPlayerTreaty(playerId, id))
+  );
+  return owners.filter((_, i) => treaties[i] && !treatyAllowsCombat(treaties[i]!.treatyType));
+}
 
 /**
  * Break a treaty with an opponent, applying the standing penalty.

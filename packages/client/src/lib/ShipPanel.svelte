@@ -24,11 +24,12 @@
     computePpBreakdown,
     SHIP_UPKEEP_CONFIG,
   } from '@mooo/shared';
-  import { api } from '../api/client.js';
+  import { api, ApiError } from '../api/client.js';
   import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
   import FleetSection from './FleetSection.svelte';
   import TransitSection from './TransitSection.svelte';
   import ProductionSection from './ProductionSection.svelte';
+  import ConfirmModal from './ConfirmModal.svelte';
   import { canCancelTransit as canCancelTransitUtil } from './shipPanelUtils.js';
 
   let {
@@ -104,6 +105,9 @@
 
   let error = $state('');
   let loading = $state(false);
+  let confirmPending = $state<{ message: string; resolve: (confirmed: boolean) => void } | null>(
+    null
+  );
 
   // Design selection
   let selectedDesignId = $state<number | null>(null);
@@ -663,14 +667,40 @@
 
   async function handleBuildShip() {
     if (selectedDesignId === null) return;
+    const request: import('@mooo/shared').BuildShipRequest = {
+      currentPlayer,
+      star_id: starId,
+      design_id: selectedDesignId,
+    };
     loading = true;
     error = '';
     try {
-      await api.buildShip({
-        currentPlayer,
-        star_id: starId,
-        design_id: selectedDesignId,
-      });
+      while (true) {
+        try {
+          await api.buildShip(request);
+          break;
+        } catch (e) {
+          if (
+            !(e instanceof ApiError) ||
+            e.status !== 409 ||
+            !e.body ||
+            typeof e.body !== 'object' ||
+            !('treaty_conflict' in e.body) ||
+            !('message' in e.body) ||
+            typeof e.body.message !== 'string'
+          )
+            throw e;
+          const conflict = e.body.treaty_conflict as {
+            target_star_id: number;
+            opponent_ids: number[];
+          };
+          const confirmed = await new Promise<boolean>((resolve) => {
+            confirmPending = { message: (e.body as { message: string }).message, resolve };
+          });
+          if (!confirmed) return;
+          request.treaty_authorization = conflict;
+        }
+      }
       await gameStore.load(currentPlayer);
       onbuildcomplete?.();
     } catch (e) {
@@ -1000,6 +1030,20 @@
       </div>
     {/if}
   </div>
+{/if}
+
+{#if confirmPending}
+  <ConfirmModal
+    message={confirmPending.message}
+    onConfirm={() => {
+      confirmPending?.resolve(true);
+      confirmPending = null;
+    }}
+    onCancel={() => {
+      confirmPending?.resolve(false);
+      confirmPending = null;
+    }}
+  />
 {/if}
 
 <style>
