@@ -365,7 +365,7 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `galaxy/generator.ts`            | `generateGalaxy()` — PNG → stars/planets/homeworlds                                                                  |
 | `galaxy/galaxyHelpers.ts`        | Pure galaxy generation helpers                                                                                       |
 | `galaxy/combatArena.ts`          | `generateCombatArena()` — single-star combat arena for testing                                                       |
-| `routes/gameStateHelper.ts`      | `buildGameStateResponse()` — constructs full API response from DB                                                    |
+| `services/gameState.ts`          | `buildGameStateResponse()` — constructs full API response from DB                                                    |
 | `routes/newGalaxy.ts`            | `POST /api/new_galaxy`                                                                                               |
 | `routes/gameData.ts`             | `POST /api/get_player_game_data`                                                                                     |
 | `routes/userInput.ts`            | `POST /api/store_user_input`                                                                                         |
