@@ -52,89 +52,92 @@ function computeInlineCompletedDesigns(
   return inline;
 }
 
-/** Create a ship for a completed design, deduct population/troops proportionally. */
+type PlanetContribution = {
+  id: number;
+  population: number;
+  troops: number;
+  contribution: number;
+};
+
+async function deductShipResource(
+  planets: PlanetContribution[],
+  resource: 'population' | 'troops',
+  amount: number,
+  boughtFraction: number
+): Promise<void> {
+  if (amount <= 0) return;
+  const totalProduction = planets.reduce((sum, p) => sum + Math.max(0, p.contribution), 0);
+  const productionWeights = planets.map((p) => Math.max(0, p.contribution));
+  const equalWeights = planets.map(() => 1);
+  for (const [portion, weights] of [
+    [amount * (1 - boughtFraction), totalProduction > 0 ? productionWeights : equalWeights],
+    [amount * boughtFraction, equalWeights],
+  ] as const) {
+    let remaining = portion;
+    while (remaining > Number.EPSILON) {
+      const active = planets.map((p, i) => (p[resource] > 0 ? i : -1)).filter((i) => i >= 0);
+      if (active.length === 0) break;
+      const totalWeight = active.reduce((sum, i) => sum + weights[i], 0);
+      const roundAmount = remaining;
+      let deductedThisRound = 0;
+      for (const i of active) {
+        const share =
+          roundAmount * (totalWeight > 0 ? weights[i] / totalWeight : 1 / active.length);
+        const deducted = Math.min(share, planets[i][resource]);
+        if (deducted < Number.EPSILON) continue;
+        planets[i][resource] = Math.max(0, planets[i][resource] - deducted);
+        deductedThisRound += deducted;
+        await PlanetsRepo.updateColumn(planets[i].id, resource, planets[i][resource]);
+      }
+      if (deductedThisRound < Number.EPSILON) break;
+      remaining = Math.max(0, remaining - deductedThisRound);
+    }
+  }
+}
+
+/** Create a ship for a completed design and deduct population and troops. */
 async function createCompletedShip(
   design: ShipDesign,
   player: Player,
   star: { id: number },
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
-  techBonuses: Record<string, number>,
   effectiveColonyMult: number,
-  planetContributions: Array<{
-    id: number;
-    population: number;
-    troops: number;
-    contribution: number;
-  }>,
-  onTroopsDeducted: (amount: number) => void
+  dispatchTarget: number | null,
+  planetContributions: PlanetContribution[],
+  boughtFraction: number
 ): Promise<void> {
   const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
   await ShipsRepo.insert({
     name: design.name,
     owner_id: player.id,
     design_id: design.id,
-    location_type: 'star',
+    location_type: dispatchTarget == null ? 'star' : 'transit',
     location_id: star.id,
-    dest_star_id: null,
+    dest_star_id: dispatchTarget,
     transit_progress: 0,
     origin_x: null,
     origin_y: null,
     hp,
     max_hp: hp,
     is_retreating: false,
-    dispatched_this_turn: 0,
+    dispatched_this_turn: dispatchTarget == null ? 0 : 1,
     is_blockading: false,
     fleet_id: null,
   });
 
-  const popToDeduct = designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult);
-  if (popToDeduct > 0) {
-    let remPop = popToDeduct;
-    while (remPop > 0 && planetContributions.some((p) => p.population > 0)) {
-      const activeTotal = planetContributions.reduce(
-        (s, p) => s + (p.population > 0 ? p.contribution : 0),
-        0
-      );
-      if (activeTotal <= 0) break;
-      let didDeduct = false;
-      for (const pc of planetContributions) {
-        if (pc.population <= 0 || remPop <= 0) continue;
-        const share = (pc.contribution / activeTotal) * remPop;
-        const deducted = Math.min(share, pc.population);
-        if (deducted < Number.EPSILON) continue;
-        pc.population = Math.max(0, pc.population - deducted);
-        remPop = Math.max(0, remPop - deducted);
-        await PlanetsRepo.updateColumn(pc.id, 'population', pc.population);
-        didDeduct = true;
-      }
-      if (!didDeduct) break;
-    }
-  }
-
-  const troopsToDeduct = designTroopShipTroopDeduction(design, componentConfigs);
-  if (troopsToDeduct > 0) {
-    let remT = troopsToDeduct;
-    while (remT > 0 && planetContributions.some((p) => p.troops > 0)) {
-      const activeTotal = planetContributions.reduce((s, p) => s + Math.max(0, p.troops), 0);
-      if (activeTotal <= 0) break;
-      let didDeduct = false;
-      for (const pc of planetContributions) {
-        if (pc.troops <= 0 || remT <= 0) continue;
-        const share = (Math.max(0, pc.troops) / activeTotal) * remT;
-        const deducted = Math.min(share, pc.troops);
-        if (deducted < Number.EPSILON) continue;
-        pc.troops = Math.max(0, pc.troops - deducted);
-        remT = Math.max(0, remT - deducted);
-        await PlanetsRepo.updateColumn(pc.id, 'troops', pc.troops);
-        didDeduct = true;
-      }
-      if (!didDeduct) break;
-    }
-    if (remT <= 0) {
-      onTroopsDeducted(troopsToDeduct);
-    }
-  }
+  await deductShipResource(
+    planetContributions,
+    'population',
+    designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult),
+    boughtFraction
+  );
+  await deductShipResource(
+    planetContributions,
+    'troops',
+    designTroopShipTroopDeduction(design, componentConfigs),
+    boughtFraction
+  );
 }
 
 /**
@@ -160,12 +163,7 @@ export async function processShipProduction(
 
     for (const [starId, starPlanets] of planetsByStar) {
       // Compute per-planet ship resource contribution
-      const planetContributions: Array<{
-        id: number;
-        population: number;
-        troops: number;
-        contribution: number;
-      }> = [];
+      const planetContributions: PlanetContribution[] = [];
       let totalShipOutput = 0;
       for (const planet of starPlanets) {
         const stats = calculatePlanetStats(
@@ -184,19 +182,8 @@ export async function processShipProduction(
         });
       }
 
-      // Convert credits_allocated to PP — ALWAYS run, regardless of ship PP
       const queue = await ShipBuildQueueRepo.getByStar(starId, player.id);
       const shipQueueItems = queue.filter((item) => !item.is_trade_goods && !item.is_repeat);
-      for (const item of shipQueueItems) {
-        if (item.credits_allocated > 0) {
-          const ppFromCredits = item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-          await ShipBuildQueueRepo.updateInvested(
-            item.id,
-            item.production_points_invested + ppFromCredits
-          );
-          await ShipBuildQueueRepo.updateCreditsAllocated(item.id, 0);
-        }
-      }
 
       if (totalShipOutput <= 0 && shipQueueItems.length === 0) continue;
 
@@ -259,24 +246,30 @@ export async function processShipProduction(
 
       if (shipQueueItems.length === 0) continue;
 
-      // Re-fetch queue after credits have been applied
-      const queueAfterCredits = await ShipBuildQueueRepo.getByStar(starId, player.id);
-      const shipQueueAfterCredits = queueAfterCredits.filter((item) => !item.is_trade_goods);
+      const shipQueueAfterCredits = queue.filter((item) => !item.is_trade_goods);
 
+      const boughtPointsByItem = new Map<number, number>();
       const enriched = shipQueueAfterCredits.map((item) => {
         const design = item.design ?? sharedConfig.allDesignsById.get(item.design_id);
         if (!design) return item;
+        const totalCost =
+          item.total_cost ??
+          computeShipCost(
+            design.hull_size,
+            design.components,
+            sharedConfig.hullConfigs,
+            sharedConfig.componentConfigs
+          );
+        const boughtPoints = Math.min(
+          item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO,
+          Math.max(0, totalCost - item.production_points_invested)
+        );
+        boughtPointsByItem.set(item.id, boughtPoints);
         return {
           ...item,
           design,
-          total_cost:
-            item.total_cost ??
-            computeShipCost(
-              design.hull_size,
-              design.components,
-              sharedConfig.hullConfigs,
-              sharedConfig.componentConfigs
-            ),
+          production_points_invested: item.production_points_invested + boughtPoints,
+          total_cost: totalCost,
         };
       });
 
@@ -302,7 +295,13 @@ export async function processShipProduction(
       const syntheticSpawns = result.updated.filter((u) => u.id < 0);
 
       for (const updated of realUpdated) {
-        await ShipBuildQueueRepo.updateInvested(updated.id, updated.production_points_invested);
+        await ShipBuildQueueRepo.updateInvested(
+          updated.id,
+          Math.max(
+            0,
+            updated.production_points_invested - (boughtPointsByItem.get(updated.id) ?? 0)
+          )
+        );
       }
 
       const updatedRealIds = new Set(realUpdated.map((u) => u.id));
@@ -335,86 +334,40 @@ export async function processShipProduction(
         await ShipBuildQueueRepo.deleteById(item.id);
         const design = item.design ?? sharedConfig.allDesignsById.get(item.design_id);
         if (design) {
-          const isDispatched = canDispatch(design);
-          if (isDispatched) {
-            const hp = computeShipHP(
-              design.hull_size,
-              design.components,
-              sharedConfig.hullConfigs,
-              sharedConfig.componentConfigs
-            );
-            await ShipsRepo.insert({
-              name: design.name,
-              owner_id: player.id,
-              design_id: design.id,
-              location_type: 'transit',
-              location_id: starId,
-              dest_star_id: dispatchTarget,
-              transit_progress: 0,
-              origin_x: null,
-              origin_y: null,
-              hp,
-              max_hp: hp,
-              is_retreating: false,
-              dispatched_this_turn: 1,
-              is_blockading: false,
-              fleet_id: null,
-            });
-          } else {
-            await createCompletedShip(
-              design,
-              player,
-              starForShip,
-              sharedConfig.componentConfigs,
-              sharedConfig.hullConfigs,
-              techBonusesProd,
-              effectiveColonyMult,
-              planetContributions,
-              () => {}
-            );
-          }
-        }
-      }
-
-      // Create ships for inline repeat completions
-      for (const design of inlineCompletedDesigns) {
-        if (canDispatch(design)) {
-          const hp = computeShipHP(
+          const cost = computeShipCost(
             design.hull_size,
             design.components,
             sharedConfig.hullConfigs,
             sharedConfig.componentConfigs
           );
-          await ShipsRepo.insert({
-            name: design.name,
-            owner_id: player.id,
-            design_id: design.id,
-            location_type: 'transit',
-            location_id: starId,
-            dest_star_id: dispatchTarget,
-            transit_progress: 0,
-            origin_x: null,
-            origin_y: null,
-            hp,
-            max_hp: hp,
-            is_retreating: false,
-            dispatched_this_turn: 1,
-            is_blockading: false,
-            fleet_id: null,
-          });
-        } else {
+          const boughtPoints = boughtPointsByItem.get(item.id) ?? 0;
           await createCompletedShip(
             design,
             player,
             starForShip,
             sharedConfig.componentConfigs,
             sharedConfig.hullConfigs,
-            techBonusesProd,
             effectiveColonyMult,
+            canDispatch(design) ? dispatchTarget : null,
             planetContributions,
-            () => {}
+            cost > 0 ? boughtPoints / cost : 0
           );
         }
+      }
+
+      // Create ships for inline repeat completions
+      for (const design of inlineCompletedDesigns) {
+        await createCompletedShip(
+          design,
+          player,
+          starForShip,
+          sharedConfig.componentConfigs,
+          sharedConfig.hullConfigs,
+          effectiveColonyMult,
+          canDispatch(design) ? dispatchTarget : null,
+          planetContributions,
+          0
+        );
       }
 
       // Persist synthetic spawns
