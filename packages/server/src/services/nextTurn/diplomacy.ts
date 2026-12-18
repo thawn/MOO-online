@@ -232,6 +232,41 @@ export async function processDiplomacy(
       await DiplomaticStatesRepo.ensureExists(player.id, opponentId);
     }
   }
+
+  // Ship-to-planet encounter-based diplomatic contact
+  const starToPlanetOwners = new Map<number, Set<number>>();
+  for (const p of allPlanets) {
+    if (p.owner_id == null) continue;
+    const owners = starToPlanetOwners.get(p.star_id) ?? new Set();
+    owners.add(p.owner_id);
+    starToPlanetOwners.set(p.star_id, owners);
+  }
+
+  for (const player of players) {
+    const ownShips = shipsAfterMovement.filter(
+      (s) => s.owner_id === player.id && s.location_type !== 'transit'
+    );
+    for (const ship of ownShips) {
+      let starId: number | undefined;
+      if (ship.location_type === 'star') {
+        starId = ship.location_id;
+      } else if (ship.location_type === 'planet') {
+        const locPlanet = planetsById.get(ship.location_id);
+        starId = locPlanet?.star_id;
+      }
+      if (starId == null) continue;
+
+      const planetOwners = starToPlanetOwners.get(starId);
+      if (!planetOwners) continue;
+
+      const combatPairs = combatPairsByPlayer.get(player.id);
+      for (const opponentId of planetOwners) {
+        if (opponentId === player.id) continue;
+        if (combatPairs?.has(opponentId)) continue;
+        await DiplomaticStatesRepo.ensureExists(player.id, opponentId);
+      }
+    }
+  }
 }
 
 /**
