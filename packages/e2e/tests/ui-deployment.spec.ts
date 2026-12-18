@@ -727,11 +727,19 @@ test.describe('UI: deployment target uses the selected star', () => {
     await page.locator('.deployment-target-btn').click();
     await expect(page.locator('.deployment-target-btn')).toContainText('Selecting target');
 
+    const deploymentResponse = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/set_deployment_target') &&
+        res.request().method() === 'POST' &&
+        res.ok()
+    );
     await page.evaluate(() => {
       document
         .querySelector('.star-group[data-star-id="1"]')
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
+    await deploymentResponse;
+    await expect(page.locator('.deployment-target-btn')).toContainText('Change Deployment Target');
 
     const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
