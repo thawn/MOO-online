@@ -51,6 +51,34 @@ describe('resolveTechEffects', () => {
     expect(resolved[0].effect).toBe('2x FTL speed (3kpc/turn)');
   });
 
+  it('resolves {{detection}} for set detection_range', () => {
+    const techs = [
+      makeTech({
+        operation: 'set',
+        target_column: 'detection_range',
+        target_value: '0.06',
+        effect: 'Detection range ({{detection}})',
+      }),
+    ];
+    const resolved = resolveTechEffects(techs, 100, speciesBase);
+    // 0.06 * 100 = 6 → 6kpc
+    expect(resolved[0].effect).toBe('Detection range (6kpc)');
+  });
+
+  it('resolves {{ship_detection}} for set ship_detection_range', () => {
+    const techs = [
+      makeTech({
+        operation: 'set',
+        target_column: 'ship_detection_range',
+        target_value: '0.015',
+        effect: 'Ship detection range ({{ship_detection}})',
+      }),
+    ];
+    const resolved = resolveTechEffects(techs, 100, speciesBase);
+    // 0.015 * 100 = 1.5 → rounds to 2
+    expect(resolved[0].effect).toBe('Ship detection range (2kpc)');
+  });
+
   it('resolves {{detection}} for multiply detection_range', () => {
     const techs = [
       makeTech({

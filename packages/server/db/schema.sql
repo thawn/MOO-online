@@ -602,13 +602,29 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
   ('Credit Economy V',   'Ultra-efficient credit generation.',   'industry', 10, 800, 'set', 'players', 'credits_per_gdp', '0.5',  '0.5 credits per GDP');
 
 -- ── Research: improves research output or unlocks new techs ──────────────────────
+-- Research output chain (multiply, cumulative: each level +20%)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Computing',            'Advanced data processing.',             'research',    1, 30, 'multiply', 'players', 'research',           '1.25', '+25% research output'),
-  ('Improved Laboratories',   'Better facilities for scientific research.', 'research', 1,  35, 'multiply', 'players', 'research_per_capita', '1.25', '+25% research per capita'),
-  ('Data Storage',         'Massive data processing arrays.',       'research',    2, 80, 'multiply', 'players', 'research',          '1.2',  '+20% research output'),
-  ('Advanced Laboratories',   'State-of-the-art research facilities.',      'research', 2,  80, 'multiply', 'players', 'research_per_capita', '1.30', '+30% research per capita'),
-  ('Quantum Computing',    'Breakthrough computational methods.',   'research',    3, 150,'multiply', 'players', 'research',            '1.3',  '+30% research output'),
-  ('Hyper Laboratories',      'Quantum-enhanced research complexes.',       'research', 3, 150, 'multiply', 'players', 'research_per_capita', '1.50', '+50% research per capita');
+  ('Computing',               'Advanced data processing. Cumulative research bonus.',          'research', 1,   30, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Data Storage',            'Massive data processing arrays. Cumulative research bonus.',    'research', 2,   80, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Quantum Computing',       'Breakthrough computational methods. Cumulative research bonus.', 'research', 3,  150, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Photonic Computing',      'Photonic logic circuits. Cumulative research bonus.',           'research', 4,  220, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Molecular Computing',     'Molecular-scale computation. Cumulative research bonus.',       'research', 5,  320, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Neural Networks',         'Neural network architectures. Cumulative research bonus.',      'research', 6,  450, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Quantum Networks',        'Distributed quantum networks. Cumulative research bonus.',      'research', 7,  600, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Dimensional Computing',   'Dimensional computation. Cumulative research bonus.',           'research', 8,  800, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)'),
+  ('Hyperdimensional Computing', 'Hyperdimensional computation. Cumulative research bonus.',    'research', 9, 1100, 'multiply', 'players', 'research', '1.2', '+20% research output (cumulative)');
+
+-- Research per capita chain (set, non-cumulative)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Improved Laboratories',    'Better facilities for scientific research.',        'research', 1,   35, 'set', 'players', 'research_per_capita', '1.25', '1.25 research per capita'),
+  ('Advanced Laboratories',    'State-of-the-art research facilities.',             'research', 2,   80, 'set', 'players', 'research_per_capita', '1.3',  '1.3 research per capita'),
+  ('Hyper Laboratories',       'Quantum-enhanced research complexes.',              'research', 3,  150, 'set', 'players', 'research_per_capita', '1.5',  '1.5 research per capita'),
+  ('Research Institutes',      'Dedicated planetwide research institutes.',        'research', 4,  230, 'set', 'players', 'research_per_capita', '1.75', '1.75 research per capita'),
+  ('Fusion Laboratories',      'Fusion-powered research complexes.',               'research', 5,  330, 'set', 'players', 'research_per_capita', '2.0',  '2.0 research per capita'),
+  ('Sentient Laboratories',    'Self-directed research facilities.',               'research', 6,  460, 'set', 'players', 'research_per_capita', '2.25', '2.25 research per capita'),
+  ('Metadimensional Labs',     'Metadimensional research complexes.',              'research', 7,  650, 'set', 'players', 'research_per_capita', '2.5',  '2.5 research per capita'),
+  ('Dimensional Laboratories', 'Dimensional research facilities.',                 'research', 8,  850, 'set', 'players', 'research_per_capita', '2.75', '2.75 research per capita'),
+  ('Transcendent Laboratories','Transcendent research complexes.',                 'research', 9, 1200, 'set', 'players', 'research_per_capita', '3.0',  '3.0 research per capita');
 
 -- ── Defense: reduces defense cost or unlocks new ship components ─────────────────
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
@@ -624,6 +640,25 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
   ('Plasma Rifles',         'Energy-powered infantry weapons.',        'defense', 3, 100, 'multiply', 'players', 'troop_attack', '1.33', '+33% ground attack'),
   ('Powered Armor',         'Infantry exoskeleton armor systems.',     'defense', 4, 200, 'multiply', 'players', 'troop_attack', '1.5',  '+50% ground attack'),
   ('Orbital Strike Support', 'Precision orbital bombardment support.', 'defense', 5, 400, 'multiply', 'players', 'troop_attack', '2.0',  '+100% ground attack');
+
+-- Sensor upgrades (in defense category) — Levels 1 through 10, alternating
+-- detection_range (planet sensors) and ship_detection_range (ship comms)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Long Range Sensors',   'Enhanced deep space detection.',        'defense',  1,   35, 'set', 'players', 'detection_range',      '0.06',  'Detection range ({{detection}})'),
+  ('Subpropulsion Comms',  'Intercept and decode signals.',         'defense',  2,   60, 'set', 'players', 'ship_detection_range', '0.015', 'Ship detection range ({{ship_detection}})'),
+  ('Deep Space Sensors',   'Expanded deep space sensor arrays.',    'defense',  3,  150, 'set', 'players', 'detection_range',      '0.08',  'Detection range ({{detection}})'),
+  ('Deep Space Comms',     'Long-range ship communication arrays.', 'defense',  4,  230, 'set', 'players', 'ship_detection_range', '0.02',  'Ship detection range ({{ship_detection}})'),
+  ('Gravimetric Sensors',  'Gravimetric anomaly detection.',        'defense',  5,  330, 'set', 'players', 'detection_range',      '0.11',  'Detection range ({{detection}})'),
+  ('Quantum Comms',        'Quantum-entangled communication links.', 'defense', 6,  460, 'set', 'players', 'ship_detection_range', '0.03',  'Ship detection range ({{ship_detection}})'),
+  ('Tachyon Sensors',      'Faster-than-light sensor sweeps.',      'defense',  7,  650, 'set', 'players', 'detection_range',      '0.15',  'Detection range ({{detection}})'),
+  ('Dark Matter Comms',    'Dark matter signal relay networks.',    'defense',  8,  850, 'set', 'players', 'ship_detection_range', '0.04',  'Ship detection range ({{ship_detection}})'),
+  ('Omniscient Sensors',   'Galaxy-spanning sensor coverage.',      'defense',  9, 1200, 'set', 'players', 'detection_range',      '0.2',   'Detection range ({{detection}})'),
+  ('Omniscient Comms',     'Galaxy-spanning communication coverage.','defense', 10, 1600, 'set', 'players', 'ship_detection_range', '0.06',  'Ship detection range ({{ship_detection}})');
+
+-- Fleet control upgrades (in defense category)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Remote Redirect',      'Redirect ships across sectors.',        'defense', 3, 120, 'set', 'players', 'can_redirect_ships', '1', 'Enable remote ship redirection'),
+  ('FTL Interception',     'Intercept enemy ships during FTL transit.', 'defense', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
 
 -- ── Planetology: improves population growth, reduces waste, or unlocks terraforming
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
@@ -656,17 +691,11 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
 -- Improved colonization techs (planetology, no prerequisites, double capacity each level)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Improved Colonization I',  'Enhanced colonization vessel capacity.',  'planetology', 1, 25,  'multiply', 'players', 'colony_multiplier', '2', '2x colonization capacity'),
-  ('Improved Colonization II', 'Enhanced colonization vessel capacity.',  'planetology', 2, 50, 'multiply', 'players', 'colony_multiplier', '2', '4x colonization capacity'),
-  ('Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 3, 100, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
-  ('Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 4, 200, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
+  ('Improved Colonization II', 'Enhanced colonization vessel capacity.',  'planetology', 3, 150, 'multiply', 'players', 'colony_multiplier', '2', '4x colonization capacity'),
+  ('Improved Colonization III','Enhanced colonization vessel capacity.',  'planetology', 5, 300, 'multiply', 'players', 'colony_multiplier', '2', '8x colonization capacity'),
+  ('Improved Colonization IV', 'Enhanced colonization vessel capacity.',  'planetology', 7, 600, 'multiply', 'players', 'colony_multiplier', '2', '16x colonization capacity');
 
--- ── Propulsion: improves ship range or detection, or unlocks new ship components ──
-INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Long Range Sensors',   'Enhanced deep space detection.',        'propulsion',   1, 35, 'multiply', 'players', 'detection_range',     '1.25', '+25% detection range ({{detection}})'),
-  ('Subpropulsion Comms',  'Intercept and decode signals.',         'propulsion',   2, 60, 'multiply', 'players', 'ship_detection_range','1.5',  '+50% ship detection range ({{ship_detection}})'),
-  ('Remote Redirect',      'Redirect ships across sectors.',        'propulsion',   3, 120,'set',      'players', 'can_redirect_ships',  '1',    'Enable remote ship redirection'),
-  ('FTL Interception', 'Intercept enemy ships during FTL transit.', 'propulsion', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
-
+-- ── Propulsion: improves ship range and speed ──
 -- Fuel tank chain (range) — Level 1 through 10
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Improved Fuel Tanks',    'Better fuel storage for extended range.',           'propulsion', 1,  25, 'set', 'players', 'max_ship_range', '0.15',  '+50% range ({{range}})'),
