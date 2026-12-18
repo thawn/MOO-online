@@ -1,5 +1,5 @@
 import type { AiGameState, AiAction } from './types.js';
-import { treatyAcceptanceProbability, TREATY_COOLDOWN_TURNS } from '@mooo/shared';
+import { treatyAcceptanceProbability, TREATY_COOLDOWN_TURNS, TREATY_HIERARCHY } from '@mooo/shared';
 import type { TreatyType } from '@mooo/shared';
 
 /**
@@ -97,16 +97,6 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
 
   return actions;
 }
-
-/** Treaty hierarchy from worst to best. */
-const TREATY_HIERARCHY: readonly TreatyType[] = [
-  'war',
-  'ceasefire',
-  'peace',
-  'non_aggression',
-  'mutual_defense',
-  'alliance',
-];
 
 /**
  * Get the ideal treaty type for a given standing level.

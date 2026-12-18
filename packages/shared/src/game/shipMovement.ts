@@ -35,22 +35,28 @@ export function starDistance(a: Star, b: Star): number {
  * correct after mid-flight redirects. At-star and at-planet ships resolve
  * to the star's coordinates.
  */
+function transitPositionAt(
+  ship: Ship,
+  originStar: Star | undefined,
+  destStar: Star | undefined
+): { x: number; y: number } | null {
+  if (!destStar) return null;
+  const ox = ship.origin_x ?? originStar?.x;
+  const oy = ship.origin_y ?? originStar?.y;
+  if (ox == null || oy == null) return null;
+  return {
+    x: ox + (destStar.x - ox) * ship.transit_progress,
+    y: oy + (destStar.y - oy) * ship.transit_progress,
+  };
+}
+
 export function shipPosition(
   ship: Ship,
   starsById: Map<number, Star>,
   planetsById: Map<number, Planet>
 ): { x: number; y: number } | null {
   if (ship.location_type === 'transit') {
-    const originStar = starsById.get(ship.location_id);
-    const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
-    if (!dest) return null;
-    const ox = ship.origin_x ?? originStar?.x;
-    const oy = ship.origin_y ?? originStar?.y;
-    if (ox == null || oy == null) return null;
-    return {
-      x: ox + (dest.x - ox) * ship.transit_progress,
-      y: oy + (dest.y - oy) * ship.transit_progress,
-    };
+    return transitShipPosition(ship, starsById);
   }
   if (ship.location_type === 'star') {
     const star = starsById.get(ship.location_id);
@@ -73,15 +79,8 @@ export function transitShipPosition(
 ): { x: number; y: number } | null {
   if (ship.location_type !== 'transit') return null;
   const originStar = starsById.get(ship.location_id);
-  const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
-  if (!dest) return null;
-  const ox = ship.origin_x ?? originStar?.x;
-  const oy = ship.origin_y ?? originStar?.y;
-  if (ox == null || oy == null) return null;
-  return {
-    x: ox + (dest.x - ox) * ship.transit_progress,
-    y: oy + (dest.y - oy) * ship.transit_progress,
-  };
+  const dest = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : undefined;
+  return transitPositionAt(ship, originStar, dest);
 }
 
 /**
@@ -106,9 +105,7 @@ export function estimateEtaTurns(
   if (ship.location_type !== 'transit' || ftlSpeed <= 0) return null;
   const ox = ship.origin_x ?? originStar.x;
   const oy = ship.origin_y ?? originStar.y;
-  const dx = destStar.x - ox;
-  const dy = destStar.y - oy;
-  const dist = Math.sqrt(dx * dx + dy * dy);
+  const dist = pointDistance(ox, oy, destStar.x, destStar.y);
   if (dist <= 0) return null;
   const remainingProgress = Math.max(0, 1 - ship.transit_progress);
   const progressPerTurn = ftlSpeed / dist;
@@ -138,9 +135,7 @@ export function advanceFTLShip(
 ): Ship {
   const ox = ship.origin_x ?? originStar.x;
   const oy = ship.origin_y ?? originStar.y;
-  const dx = destStar.x - ox;
-  const dy = destStar.y - oy;
-  const dist = Math.sqrt(dx * dx + dy * dy);
+  const dist = pointDistance(ox, oy, destStar.x, destStar.y);
   const progressPerTurn = dist > 0 ? ftlSpeed / dist : 1.0;
   const newProgress = ship.transit_progress + progressPerTurn;
 
@@ -242,16 +237,16 @@ export function redirectFTLTransit(
   if (ship.location_type !== 'transit') {
     throw new Error('Ship must be in transit to redirect');
   }
-  const ox = ship.origin_x ?? originStar.x;
-  const oy = ship.origin_y ?? originStar.y;
-  const curX = ox + ship.transit_progress * (currentDestStar.x - ox);
-  const curY = oy + ship.transit_progress * (currentDestStar.y - oy);
+  const currentPos = transitPositionAt(ship, originStar, currentDestStar) ?? {
+    x: originStar.x,
+    y: originStar.y,
+  };
   return {
     ...ship,
     dest_star_id: newDestStarId,
     transit_progress: 0,
-    origin_x: curX,
-    origin_y: curY,
+    origin_x: currentPos.x,
+    origin_y: currentPos.y,
   };
 }
 
@@ -279,18 +274,16 @@ export function computeReachableStars(
   const effectiveOwned = ownedStarIds.filter((id) => !exclusionSet.has(id));
   if (effectiveOwned.length === 0) return new Set<number>();
 
-  const ownedById = new Map(
-    effectiveOwned.map((id) => {
-      const star = allStars.find((s) => s.id === id);
-      return [id, star];
-    })
-  );
+  const starsById = new Map(allStars.map((s) => [s.id, s]));
+  const ownedStars = effectiveOwned
+    .map((id) => starsById.get(id))
+    .filter((star): star is Star => star !== undefined);
 
   const reachable = new Set<number>();
 
   for (const star of allStars) {
-    for (const ownedStar of ownedById.values()) {
-      if (ownedStar && starDistance(star, ownedStar) <= maxRange) {
+    for (const ownedStar of ownedStars) {
+      if (starDistance(star, ownedStar) <= maxRange) {
         reachable.add(star.id);
         break;
       }

@@ -3,44 +3,7 @@
  * Tests troop computation, ground combat resolution, and fleet troop capacity.
  */
 import { describe, expect, it } from 'vitest';
-import { computePlanetTroops, resolveGroundCombat, computeFleetTroops } from '../groundCombat.js';
-import { BASE_PLAYER, planet, player } from './fixtures.js';
-
-describe('computePlanetTroops', () => {
-  it('returns 0 when population is 0', () => {
-    const p = planet({ population: 0, owner_id: 1 });
-    const result = computePlanetTroops(p, BASE_PLAYER);
-    expect(result).toBe(0);
-  });
-
-  it('returns population * troop_factor when unowned planet has no owner', () => {
-    const p = planet({ population: 10, owner_id: null });
-    const result = computePlanetTroops(p, BASE_PLAYER);
-    expect(result).toBe(0);
-  });
-
-  it('computes troops as population * troop_factor', () => {
-    const p = planet({ population: 10, owner_id: 1 });
-    const plr = player({ troop_factor: 0.5 });
-    const result = computePlanetTroops(p, plr);
-    expect(result).toBe(5);
-  });
-
-  it('respects custom troop factor', () => {
-    const p = planet({ population: 20, owner_id: 1 });
-    const plr = player({ troop_factor: 0.75 });
-    const result = computePlanetTroops(p, plr);
-    expect(result).toBe(15);
-  });
-
-  it('floors at 0 when population is very small', () => {
-    const p = planet({ population: 0.01, owner_id: 1 });
-    const plr = player({ troop_factor: 0.5 });
-    const result = computePlanetTroops(p, plr);
-    expect(result).toBeGreaterThan(0);
-    expect(result).toBeLessThan(0.1);
-  });
-});
+import { resolveGroundCombat, computeFleetTroops } from '../groundCombat.js';
 
 describe('computeFleetTroops', () => {
   const componentConfigs = [
@@ -79,6 +42,26 @@ describe('computeFleetTroops', () => {
     const ships = [{ id: 1, design: undefined }];
     const result = computeFleetTroops(ships as any, componentConfigs);
     expect(result).toBe(0);
+  });
+
+  it('uses configured troops effects rather than hardcoded pod count', () => {
+    const customConfigs = [
+      ...componentConfigs.map((c) => ({ ...c, effects: { troops: 3 } })),
+      {
+        name: 'heavy_troop_pod',
+        effects: { troops: 5 },
+        id: 11,
+        slot_cost: 3,
+        production_cost: 80,
+        min_hull_size: null,
+        tech_name: null,
+      },
+    ];
+    const ships = [
+      { id: 1, design: { components: ['troop_pod', 'heavy_troop_pod'] } },
+      { id: 2, design: { components: ['troop_pod'] } },
+    ];
+    expect(computeFleetTroops(ships as any, customConfigs as any)).toBe(11);
   });
 });
 

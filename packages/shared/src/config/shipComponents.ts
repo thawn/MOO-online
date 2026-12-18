@@ -5,14 +5,8 @@
  * parameters so the DB is the single source of truth. No hardcoded constants.
  */
 
-import type {
-  HullSizeName,
-  ShipDesign,
-  ComponentEffects,
-  ShipHullSize,
-  ShipComponent,
-} from '../types/ship.js';
-import { HULL_ORDER as HULL_ORDER_GEN } from './generatedConstants.js';
+import type { ShipDesign, ComponentEffects, ShipHullSize, ShipComponent } from '../types/ship.js';
+import { HULL_ORDER } from './generatedConstants.js';
 
 // Re-export types for convenience
 export type { ShipHullSize, ShipComponent };
@@ -24,12 +18,9 @@ export function buildComponentMap(componentConfigs: ShipComponent[]): Map<string
 
 // ── Hull ordering ─────────────────────────────────────────────────────────────
 
-/** Hull size names ordered by schema insertion order (tiny -> gigantic) */
-export const HULL_ORDER: HullSizeName[] = HULL_ORDER_GEN as HullSizeName[];
-
 /** Returns a numeric rank for a hull size (0 = tiny, 5 = gigantic) */
 export function hullRank(hull: string): number {
-  return HULL_ORDER.indexOf(hull as HullSizeName);
+  return (HULL_ORDER as readonly string[]).indexOf(hull);
 }
 
 /** Returns true if `actual` hull is at least `minimum` hull size */
@@ -251,17 +242,37 @@ export function designColonyShipPopDeduction(
 }
 
 /**
+ * Compute total troop capacity carried by a list of components using
+ * configured `effects.troops` values.
+ */
+export function computeComponentsTroopCapacity(
+  components: string[],
+  componentConfigs: ShipComponent[]
+): number {
+  const compMap = buildComponentMap(componentConfigs);
+  return components.reduce((sum, componentName) => {
+    const effects = compMap.get(componentName)?.effects as ComponentEffects | undefined;
+    const troops = effects?.troops ?? (componentName === 'troop_pod' ? 1 : 0);
+    return sum + troops;
+  }, 0);
+}
+
+/**
+ * Compute total troops carried by a ship design.
+ */
+export function designTroopCapacity(design: ShipDesign, componentConfigs: ShipComponent[]): number {
+  return computeComponentsTroopCapacity(design.components, componentConfigs);
+}
+
+/**
  * Returns total troops to deduct from source planets when a troop ship
- * completes. Sums troop_pod troops values from component config.
+ * completes. Sums troop component effects values from component config.
  */
 export function designTroopShipTroopDeduction(
   design: ShipDesign,
   componentConfigs: ShipComponent[]
 ): number {
-  const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const podCount = design.components.filter((c) => c === 'troop_pod').length;
-  const troopValue = (compMap.get('troop_pod')?.effects as ComponentEffects)?.troops ?? 1;
-  return podCount * troopValue;
+  return designTroopCapacity(design, componentConfigs);
 }
 
 /**

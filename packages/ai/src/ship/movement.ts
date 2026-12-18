@@ -1,0 +1,351 @@
+import { isEnvironmentColonizable } from '@mooo/shared';
+import type { AiGameState, MoveShipAction } from '../types.js';
+import {
+  getStarsById,
+  getOwnedStarIds,
+  starDistance,
+  getHomeworldStarId,
+  getReachableStarIds,
+  getEnemyArmedStarIds,
+} from '../scoring.js';
+import { getExploredStarIds, findPlanetById, getShipStarId, sortNonFtlFirst } from '../helpers.js';
+import { getColonizableTargets, getInvasionTargets } from './targets.js';
+
+/**
+ * Determine ship movement actions for the AI.
+ */
+export function getMovementActions(state: AiGameState): MoveShipAction[] {
+  const actions: MoveShipAction[] = [];
+  const starsById = getStarsById(state);
+  const ownedStarIds = getOwnedStarIds(state);
+  const reachableStarIds = getReachableStarIds(state);
+  const exploredStarIds = getExploredStarIds(state);
+  const armedEnemyStarIds = getEnemyArmedStarIds(state);
+
+  // Track which ships have been assigned a task
+  const usedShipIds = new Set<number>();
+
+  // Get colonizable targets for colony ships
+  const targets = getColonizableTargets(state);
+  // Track which planets have been assigned to a ship this turn to avoid double-assigning
+  const assignedPlanetIds = new Set<number>();
+
+  // 1. Colony ships: send to star with best colonizable planet in reachable area
+  // Prefer non-FTL colony bases so they're used up first at the current star
+  const colonyShips = state.ships
+    .filter((s) => {
+      if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+      const design = s.design as { components: string[] } | undefined;
+      return design?.components.includes('colony_base');
+    })
+    .sort((a, b) => sortNonFtlFirst(a, b));
+
+  for (const ship of colonyShips) {
+    const shipStarId = getShipStarId(state, ship);
+    if (!shipStarId) continue;
+    const shipStar = starsById.get(shipStarId);
+    if (!shipStar) continue;
+
+    // Find best reachable, unassigned target. Sort by:
+    // 1. Prefer completely uncolonized stars (no AI planets)
+    // 2. Among those, pick nearest to minimize transit time
+    const reachableUnassigned = targets.filter(
+      (t) => reachableStarIds.has(t.starId) && !assignedPlanetIds.has(t.planetId)
+    );
+    // Sort: prefer unowned stars first, then by distance (nearest first)
+    reachableUnassigned.sort((a, b) => {
+      const aOwned = ownedStarIds.has(a.starId) ? 0 : 1;
+      const bOwned = ownedStarIds.has(b.starId) ? 0 : 1;
+      if (aOwned !== bOwned) return bOwned - aOwned;
+      const aDist = starDistance(shipStar, starsById.get(a.starId)!);
+      const bDist = starDistance(shipStar, starsById.get(b.starId)!);
+      return aDist - bDist;
+    });
+    const bestTarget = reachableUnassigned[0];
+
+    let destStarId: number | null = bestTarget?.starId ?? null;
+    let destPlanetId: number | null = null;
+
+    // If the target is at the same star, move directly to the planet
+    if (destStarId && destStarId === shipStarId) {
+      destPlanetId = bestTarget!.planetId;
+    }
+
+    // If no colonizable target, send to nearest unexplored star instead (skip armed enemy stars)
+    if (!destStarId) {
+      const unexploredReachable = state.stars.filter(
+        (s) =>
+          !exploredStarIds.has(s.id) && reachableStarIds.has(s.id) && !armedEnemyStarIds.has(s.id)
+      );
+      if (unexploredReachable.length > 0) {
+        // Sort by distance, pick nearest
+        unexploredReachable.sort((a, b) => starDistance(shipStar, a) - starDistance(shipStar, b));
+        destStarId = unexploredReachable[0].id;
+      }
+    }
+
+    if (destStarId) {
+      if (destPlanetId) {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destPlanetId,
+        });
+      } else {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destStarId,
+        });
+      }
+      if (bestTarget) assignedPlanetIds.add(bestTarget.planetId);
+      usedShipIds.add(ship.id);
+    }
+  }
+
+  // 2. Colonist transports: send to homeworld star if there are low-pop planets there
+  // Prefer non-FTL transports so they're used up first at the current star
+  const transportShips = state.ships
+    .filter((s) => {
+      if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+      const design = s.design as { components: string[] } | undefined;
+      return design?.components.includes('colony_pod');
+    })
+    .sort((a, b) => sortNonFtlFirst(a, b));
+
+  const homeworldStarId = getHomeworldStarId(state);
+  if (homeworldStarId) {
+    const lowPopOwnedPlanets = Object.values(state.planets).filter(
+      (p) => p.star_id === homeworldStarId && p.owner_id === state.player.id && p.population < 1
+    );
+
+    for (const ship of transportShips) {
+      if (lowPopOwnedPlanets.length === 0) break;
+      const shipStarId = getShipStarId(state, ship);
+
+      if (shipStarId && shipStarId !== homeworldStarId && reachableStarIds.has(homeworldStarId)) {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destStarId: homeworldStarId,
+        });
+        usedShipIds.add(ship.id);
+      } else if (shipStarId === homeworldStarId) {
+        usedShipIds.add(ship.id);
+      }
+    }
+  }
+
+  // 3. Troop transports: send to enemy-owned planets for invasion
+  // Prefer non-FTL troop transports so they're used up first at the current star
+  const troopTransports = state.ships
+    .filter((s) => {
+      if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+      const design = s.design as { components: string[] } | undefined;
+      return design?.components.includes('troop_pod');
+    })
+    .sort((a, b) => sortNonFtlFirst(a, b));
+
+  const invasionTargets = getInvasionTargets(state);
+  const assignedInvasionPlanets = new Set<number>();
+
+  for (const ship of troopTransports) {
+    const shipStarId = getShipStarId(state, ship);
+    if (!shipStarId) continue;
+    const shipStar = starsById.get(shipStarId);
+    if (!shipStar) continue;
+
+    // Find best reachable, unassigned invasion target
+    const reachableTargets = invasionTargets.filter(
+      (t) => reachableStarIds.has(t.starId) && !assignedInvasionPlanets.has(t.planetId)
+    );
+    // Sort by distance to ship, nearest first
+    reachableTargets.sort((a, b) => {
+      const aDist = starDistance(shipStar, starsById.get(a.starId)!);
+      const bDist = starDistance(shipStar, starsById.get(b.starId)!);
+      return aDist - bDist;
+    });
+    const bestTarget = reachableTargets[0];
+
+    if (bestTarget) {
+      const destStarId = bestTarget.starId;
+      if (destStarId === shipStarId) {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destPlanetId: bestTarget.planetId,
+        });
+      } else {
+        actions.push({
+          type: 'moveShip',
+          shipId: ship.id,
+          destStarId,
+        });
+      }
+      assignedInvasionPlanets.add(bestTarget.planetId);
+      usedShipIds.add(ship.id);
+    }
+  }
+
+  // 4. Warships: move toward enemy ships to engage, escort troop transports,
+  // and establish blockades at enemy systems
+  const warships = state.ships.filter((s) => {
+    if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+    const design = s.design as { components: string[] } | undefined;
+    return design?.components.some((c: string) => c.includes('weapon'));
+  });
+
+  // Build set of star IDs where troop transports are headed (escort priority)
+  const escortStarIds = new Set<number>();
+  for (const ship of state.ships) {
+    const design = ship.design as { components: string[] } | undefined;
+    if (design?.components.includes('troop_pod') && ship.location_type === 'transit') {
+      if (ship.dest_star_id != null) escortStarIds.add(ship.dest_star_id);
+    }
+  }
+
+  // Build set of star IDs where enemy ships are detected
+  const enemyStarIds = new Set<number>();
+  for (const eship of state.detectedEnemyShips) {
+    if (eship.location_type === 'star') {
+      enemyStarIds.add(eship.location_id);
+    } else if (eship.location_type === 'planet') {
+      const ep = findPlanetById(state, eship.location_id);
+      if (ep) enemyStarIds.add(ep.star_id);
+    }
+  }
+
+  for (const ship of warships) {
+    const shipStarId = getShipStarId(state, ship);
+    if (!shipStarId) continue;
+    const shipStar = starsById.get(shipStarId);
+    if (!shipStar) continue;
+
+    let bestDestStar: (typeof state.stars)[0] | null = null;
+    let bestDist = Infinity;
+
+    // Priority 1: escort — stars where troop transports are headed
+    for (const escortId of escortStarIds) {
+      if (escortId === shipStarId) continue;
+      if (!reachableStarIds.has(escortId)) continue;
+      const target = starsById.get(escortId);
+      if (!target) continue;
+      const dist = starDistance(shipStar, target);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestDestStar = target;
+      }
+    }
+
+    // Priority 2: engage — stars with detected enemy ships
+    if (!bestDestStar || bestDist > 10) {
+      for (const enId of enemyStarIds) {
+        if (enId === shipStarId) continue;
+        if (!reachableStarIds.has(enId)) continue;
+        const target = starsById.get(enId);
+        if (!target) continue;
+        const dist = starDistance(shipStar, target);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDestStar = target;
+        }
+      }
+    }
+
+    if (bestDestStar) {
+      actions.push({
+        type: 'moveShip',
+        shipId: ship.id,
+        destStarId: bestDestStar.id,
+      });
+      usedShipIds.add(ship.id);
+    }
+  }
+
+  // 5. Scouts: send to explore reachable unexplored stars, or
+  // to nearest unowned star with colonizable planets
+  const scouts = state.ships.filter((s) => {
+    if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+    const design = s.design as { components: string[] } | undefined;
+    return (
+      design?.components.includes('ftl_drive') &&
+      !design?.components.includes('colony_base') &&
+      !design?.components.includes('colony_pod') &&
+      !design?.components.includes('troop_pod')
+    );
+  });
+
+  // Stars the player already has ships at or owns
+  const playerStars = new Set<number>(ownedStarIds);
+  for (const ship of state.ships) {
+    if (ship.location_type === 'star') playerStars.add(ship.location_id);
+    if (ship.location_type === 'transit') {
+      if (ship.dest_star_id != null) playerStars.add(ship.dest_star_id);
+    }
+  }
+
+  for (const ship of scouts) {
+    const currentStarId =
+      ship.location_type === 'star'
+        ? ship.location_id
+        : ship.location_type === 'planet'
+          ? starsById.get(ship.location_id)?.id
+          : null;
+    if (!currentStarId) continue;
+    const currentStar = starsById.get(currentStarId);
+    if (!currentStar) continue;
+
+    // First priority: nearest unexplored star (skip armed enemy stars)
+    let bestDest: (typeof state.stars)[0] | null = null;
+    let bestDist = Infinity;
+    const unexploredReachable = state.stars.filter(
+      (s) =>
+        !exploredStarIds.has(s.id) && reachableStarIds.has(s.id) && !armedEnemyStarIds.has(s.id)
+    );
+    for (const star of unexploredReachable) {
+      const dist = starDistance(currentStar, star);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestDest = star;
+      }
+    }
+
+    // Second priority: nearest unowned star with colonizable planets that no other player ship is heading to (skip armed enemy stars)
+    if (!bestDest) {
+      const unownedReachable = state.stars.filter(
+        (s) =>
+          !ownedStarIds.has(s.id) &&
+          !playerStars.has(s.id) &&
+          reachableStarIds.has(s.id) &&
+          !armedEnemyStarIds.has(s.id)
+      );
+      for (const star of unownedReachable) {
+        // Check if this star has any colonizable planets
+        const hasColonizable = Object.values(state.exploredPlanets).some(
+          (p) =>
+            p.star_id === star.id &&
+            p.owner_id === null &&
+            isEnvironmentColonizable(p.environment, state.player)
+        );
+        if (!hasColonizable) continue;
+        const dist = starDistance(currentStar, star);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDest = star;
+        }
+      }
+    }
+
+    if (bestDest) {
+      actions.push({
+        type: 'moveShip',
+        shipId: ship.id,
+        destStarId: bestDest.id,
+      });
+      usedShipIds.add(ship.id);
+      playerStars.add(bestDest.id);
+    }
+  }
+
+  return actions;
+}

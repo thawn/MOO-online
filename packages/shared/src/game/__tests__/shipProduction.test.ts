@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { advanceBuildQueue, turnsToComplete, resetSyntheticIdCounter } from '../shipProduction.js';
+import { advanceBuildQueue } from '../shipProduction.js';
 import type { ShipBuildQueueItem, ShipDesign } from '../../types/ship.js';
 
 function makeDesign(overrides: Partial<ShipDesign> = {}): ShipDesign {
@@ -56,9 +56,7 @@ function findSyntheticSpawn(updated: ShipBuildQueueItem[]): ShipBuildQueueItem |
 }
 
 describe('advanceBuildQueue', () => {
-  beforeEach(() => {
-    resetSyntheticIdCounter();
-  });
+  beforeEach(() => {});
 
   it('returns unchanged queue when output is 0', () => {
     const item = makeQueueItem();
@@ -579,42 +577,5 @@ describe('advanceBuildQueue', () => {
     // 80 PP, cost 20, item1 completes (20 used), excess 60 -> 3 inline complete (60 used),
     // 0 left -> partial spawn at 0. Total: 4 completions.
     expect(completed).toHaveLength(4);
-  });
-});
-
-describe('turnsToComplete', () => {
-  it('returns infinity when shipResourceOutput is 0', () => {
-    const item = makeQueueItem({ total_cost: 100 });
-    expect(turnsToComplete(item, 0, [], [])).toBe(Infinity);
-  });
-
-  it('calculates correct remaining turns', () => {
-    const item = makeQueueItem({ total_cost: 100, production_points_invested: 40 });
-    expect(turnsToComplete(item, 30, [], [])).toBe(2);
-  });
-
-  it('returns 1 for last turn', () => {
-    const item = makeQueueItem({ total_cost: 100, production_points_invested: 90 });
-    expect(turnsToComplete(item, 50, [], [])).toBe(1);
-  });
-
-  it('returns infinity for repeat item (no design)', () => {
-    const item = makeQueueItem({
-      design: undefined,
-      design_id: 0,
-      is_repeat: 1,
-      total_cost: undefined,
-    });
-    expect(turnsToComplete(item, 50, [], [])).toBe(Infinity);
-  });
-
-  it('returns infinity for trade goods item (no design)', () => {
-    const item = makeQueueItem({
-      design: undefined,
-      design_id: 0,
-      is_trade_goods: 1,
-      total_cost: undefined,
-    });
-    expect(turnsToComplete(item, 50, [], [])).toBe(Infinity);
   });
 });

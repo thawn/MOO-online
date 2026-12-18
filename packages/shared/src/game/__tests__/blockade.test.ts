@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { isStarBlockadedBy, getBlockadingPlayerIds, isPlayerBlockadedAtStar } from '../blockade.js';
+import { getBlockadingPlayerIds, isPlayerBlockadedAtStar } from '../blockade.js';
 import type { Ship, ShipComponent, ShipDesign } from '../../types/ship.js';
 
 function makeDesign(components: string[]): ShipDesign {
@@ -70,59 +70,6 @@ const COMPONENT_CONFIGS: ShipComponent[] = [
     tech_name: null,
   },
 ];
-
-describe('isStarBlockadedBy', () => {
-  it('returns false when no ships at star', () => {
-    expect(isStarBlockadedBy([], 1, 1, COMPONENT_CONFIGS)).toBe(false);
-  });
-
-  it('returns false when player has armed ship but is_blockading is false', () => {
-    const ships = [makeShip(1, 1, 1, ['weapon_laser'], false)];
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(false);
-  });
-
-  it('returns false when player has is_blockading but ship is unarmed', () => {
-    const ships = [makeShip(1, 1, 1, ['ftl_drive'], true)];
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(false);
-  });
-
-  it('returns true when player has armed ship with is_blockading=true', () => {
-    const ships = [makeShip(1, 1, 1, ['weapon_laser'], true)];
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(true);
-  });
-
-  it('returns false when blockading ship is at a different star', () => {
-    const ships = [makeShip(1, 1, 2, ['weapon_laser'], true)];
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(false);
-  });
-
-  it('returns false when blockading ship is in transit', () => {
-    const ships = [makeShip(1, 1, 1, ['weapon_laser'], true, 'transit')];
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(false);
-  });
-
-  it('returns false when checking a different player owns the blockading ship', () => {
-    const ships = [makeShip(1, 2, 1, ['weapon_laser'], true)];
-    // Checking if player 1 is blockading — they are not
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(false);
-    // But player 2 is
-    expect(isStarBlockadedBy(ships, 1, 2, COMPONENT_CONFIGS)).toBe(true);
-  });
-
-  it('returns true with colony ship NOT counted (no attack)', () => {
-    const ships = [makeShip(1, 1, 1, ['colony_base'], true)];
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(false);
-  });
-
-  it('returns true if at least one of multiple ships is armed and blockading', () => {
-    const ships = [
-      makeShip(1, 1, 1, ['ftl_drive'], false), // unarmed, not blockading
-      makeShip(2, 1, 1, ['weapon_laser'], true), // armed, blockading
-      makeShip(3, 1, 1, ['weapon_laser'], false), // armed, not blockading
-    ];
-    expect(isStarBlockadedBy(ships, 1, 1, COMPONENT_CONFIGS)).toBe(true);
-  });
-});
 
 describe('getBlockadingPlayerIds', () => {
   it('returns empty set when no active blockades', () => {

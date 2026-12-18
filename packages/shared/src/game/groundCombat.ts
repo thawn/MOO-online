@@ -1,30 +1,18 @@
-import type { Planet } from '../types/planet.js';
-import type { Player } from '../types/player.js';
 import type { Ship, ShipComponent } from '../types/ship.js';
-import type { ComponentEffects } from '../types/ship.js';
+import { designTroopCapacity } from '../config/shipComponents.js';
 
-/**
- * Compute defending troops for a planet based on population and player's troop factor.
- * Returns 0 if the planet is unowned.
- */
-export function computePlanetTroops(planet: Planet, player: Player): number {
-  if (planet.owner_id === null) return 0;
-  return planet.population * player.troop_factor;
-}
+/** Shared fallback troop stats matching schema defaults when a player record is unavailable. */
+export const DEFAULT_TROOP_FACTOR = 0.5;
+export const DEFAULT_TROOP_ATTACK = 1.0;
 
 /**
  * Compute total troops carried by a fleet of ships.
- * Sum of troop_pod component counts across all ships in the fleet.
+ * Uses each design's configured troop component capacity.
  */
 export function computeFleetTroops(ships: Ship[], componentConfigs: ShipComponent[]): number {
-  const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const troopComp = compMap.get('troop_pod');
-  const troopValue = (troopComp?.effects as ComponentEffects | undefined)?.troops ?? 1;
-
   return ships.reduce((sum, ship) => {
-    const comps = ship.design?.components ?? [];
-    const podCount = comps.filter((c) => c === 'troop_pod').length;
-    return sum + podCount * troopValue;
+    if (!ship.design) return sum;
+    return sum + designTroopCapacity(ship.design, componentConfigs);
   }, 0);
 }
 
@@ -103,7 +91,6 @@ export function resolveGroundCombat(
       // Effective HP: boosted troops count 3x, unboosted count 1x
       const boostedEffectiveHP = boostedTroops * defenseMultiplier;
       const unboostedEffectiveHP = unboostedTroops;
-      const _totalEffectiveHP = boostedEffectiveHP + unboostedEffectiveHP;
       const lossFraction = Math.min(1, defLossRaw / def);
 
       // Apply loss proportionally to effective HP, then scale back

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { formatKpc, GALAXY_SCALE } from '../galaxyScale.js';
+import { formatKpc } from '../galaxyScale.js';
+import { GALAXY_SCALE } from '../generatedConstants.js';
 
 describe('galaxyScale', () => {
   it('default GALAXY_SCALE is 100', () => {

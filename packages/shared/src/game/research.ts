@@ -1,14 +1,4 @@
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
-import type { Player } from '../types/player.js';
-
-/**
- * Check if a category level is unlocked (the previous level has been researched).
- * Level 1 is always unlocked.
- */
-export function isLevelUnlocked(category: TechCategory, level: number, maxLevel: number): boolean {
-  if (level <= 1) return true;
-  return level <= maxLevel;
-}
 
 /**
  * Check if a category level is available for research (next level after max).
@@ -87,37 +77,4 @@ export function computeTechBonuses(researchedTechs: Tech[]): Record<string, numb
   }
 
   return bonuses;
-}
-
-/**
- * Apply tech bonuses to a player object, returning effective values.
- * Only modifies columns present in the bonus map.
- */
-export function applyTechBonuses(
-  player: Player,
-  bonuses: Record<string, number>
-): Record<string, number> {
-  const effective: Record<string, number> = {};
-  for (const [col, bonus] of Object.entries(bonuses)) {
-    const base = (player as unknown as Record<string, number>)[col];
-    if (base !== undefined) {
-      effective[col] = base * bonus;
-    }
-  }
-  return effective;
-}
-
-/**
- * Get the allocation percentage key for a research category.
- */
-export function getAllocationPctKey(category: TechCategory): string {
-  return `${category}_pct` as string;
-}
-
-/**
- * Validate allocation percentages sum to 100.
- */
-export function validateAllocation(allocation: Record<string, number>): boolean {
-  const sum = Object.values(allocation).reduce((a, b) => a + b, 0);
-  return Math.abs(sum - 100) < 0.01;
 }

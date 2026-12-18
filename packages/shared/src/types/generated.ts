@@ -3,6 +3,11 @@
 // Source of truth: packages/server/db/schema.sql
 /** Auto-generated: table name → column names. Used by repo query validation. */
 export const TABLE_COLUMNS: Record<string, string[]> = {
+    "explored_stars": [
+      "id",
+      "player_id",
+      "star_id"
+    ],
     "fleets": [
       "id",
       "name",
@@ -217,6 +222,11 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "target_value"
     ]
 };
+export interface ExploredStarsRow {
+  'id': number;
+  'player_id': number;
+  'star_id': number;
+}
 export interface FleetsRow {
   'id': number;
   'name': string;

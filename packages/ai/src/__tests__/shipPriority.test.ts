@@ -857,3 +857,82 @@ describe('getBuildActions — colony ships during war', () => {
     expect(colonyBuilds.length).toBe(0);
   });
 });
+
+describe('getBuildActions — homeworld colonist transport queue cap precedence', () => {
+  const colonistTransportDesign = {
+    id: 3,
+    name: 'Colonist Transport',
+    hull_size: 'tiny',
+    components: ['colony_pod'],
+    owner_id: 1,
+  };
+
+  function makeQueueItem(id: number, designId: number) {
+    return {
+      id,
+      planet_id: 1,
+      design_id: designId,
+      production_points_invested: 0,
+      position: id,
+      is_trade_goods: 0,
+      is_repeat: 0,
+      credits_allocated: 0,
+    };
+  }
+
+  function buildLowPopState(homeworldQueueItems: number) {
+    const queue = Array.from({ length: homeworldQueueItems }, (_, i) => makeQueueItem(i + 1, 99));
+    return buildState({
+      planets: {
+        '1': makePlanet({
+          id: 1,
+          star_id: 1,
+          name: 'Earth',
+          owner_id: 1,
+          population: 0,
+          industry: 999,
+        }),
+        '2': makePlanet({
+          id: 2,
+          star_id: 2,
+          name: 'Second',
+          owner_id: 1,
+          population: 5,
+          industry: 999,
+        }),
+      },
+      exploredPlanets: {},
+      shipDesigns: [colonistTransportDesign],
+      shipBuildQueues: homeworldQueueItems > 0 ? { '1': queue } : {},
+      spottedEnemyShips: [
+        {
+          id: 99,
+          owner_id: 2,
+          name: 'Spotted',
+          location_type: 'star',
+          location_id: 2,
+          star_id: 2,
+          transit_dest_x: null,
+          transit_dest_y: null,
+          transit_progress: 0,
+          design_name: 'Scout',
+          hull_size: 'tiny',
+        },
+      ],
+    });
+  }
+
+  it('builds at homeworld when its queue is below the cap (precedence regression)', () => {
+    const actions = getBuildActions(buildLowPopState(2));
+    const transportBuilds = actions.filter((a) => a.designId === colonistTransportDesign.id);
+    expect(transportBuilds.length).toBe(1);
+    expect(transportBuilds[0].starId).toBe(1);
+  });
+
+  it('falls back to another owned star when homeworld queue is full', () => {
+    const actions = getBuildActions(buildLowPopState(3));
+    const transportBuilds = actions.filter((a) => a.designId === colonistTransportDesign.id);
+    expect(transportBuilds.length).toBe(1);
+    expect(transportBuilds[0].starId).toBe(2);
+  });
+});

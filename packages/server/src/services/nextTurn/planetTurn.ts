@@ -85,7 +85,7 @@ export async function processResearch(
     const allocation = await PlayerResearchAllocationRepo.getPlayerAllocation(player.id);
     const progress = await PlayerResearchAllocationRepo.getPlayerProgress(player.id);
     const completedTechs: CompletedTechInfo[] = [];
-    const cats = TECH_CATEGORIES as TechCategory[];
+    const cats: readonly TechCategory[] = TECH_CATEGORIES;
 
     for (const cat of cats) {
       const targetLevel = currentLevels[cat];

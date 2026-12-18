@@ -284,7 +284,7 @@ export async function buildGameStateResponse(
     planetology: [],
     propulsion: [],
   };
-  for (const cat of TECH_CATEGORIES as TechCategory[]) {
+  for (const cat of TECH_CATEGORIES as readonly TechCategory[]) {
     const catTechs = visibleTechs.filter((t) => t.category === cat);
     const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
     categoryTechs[cat] = levels.map((lvl) => {

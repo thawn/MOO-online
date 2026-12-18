@@ -327,10 +327,6 @@ export interface CancelSendsResponse {
   cancelled_count: number;
 }
 
-export interface SetDeploymentTargetResponse {
-  message: string;
-}
-
 export interface LandColonistsResponse {
   message: string;
   /** Population added to the planet. */
@@ -544,6 +540,9 @@ export interface ActiveTribute {
   turnsRemaining: number;
 }
 
+/** Diplomatic war state derived from standing: war, alert, or peace. */
+export type WarState = 'peace' | 'alert' | 'war';
+
 /** Full diplomatic state between two players — replaces the flat string status. */
 export interface DiplomaticState {
   /** Opponent player ID. */
@@ -551,7 +550,7 @@ export interface DiplomaticState {
   /** Numeric diplomatic standing (-100 to 100). */
   standing: number;
   /** Derived state label. */
-  state: 'peace' | 'alert' | 'war';
+  state: WarState;
   /** Tech IDs already shared between this pair. */
   techsShared: number[];
   /** Tech IDs the opponent currently owns. */

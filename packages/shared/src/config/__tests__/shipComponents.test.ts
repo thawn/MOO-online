@@ -6,6 +6,7 @@ import {
   designColonyBasePop,
   designColonyShipPopDeduction,
   designTroopShipTroopDeduction,
+  designTroopCapacity,
   computeShipHP,
   computeShipAttack,
   computeShipShield,
@@ -348,6 +349,24 @@ describe('designTroopShipTroopDeduction', () => {
     expect(
       designTroopShipTroopDeduction(makeDesign(['colony_pod', 'weapon_laser']), componentConfigs)
     ).toBe(0);
+  });
+
+  it('uses configured troop effect values per component', () => {
+    const customConfigs = [
+      ...componentConfigs,
+      {
+        id: 99,
+        name: 'heavy_troop_pod',
+        slot_cost: 3,
+        production_cost: 80,
+        min_hull_size: 'small',
+        effects: { troops: 4 } as ComponentEffects,
+        tech_name: null,
+      },
+    ].map((c) => (c.name === 'troop_pod' ? { ...c, effects: { troops: 2 } } : c));
+    const design = makeDesign(['troop_pod', 'heavy_troop_pod', 'ftl_drive']);
+    expect(designTroopCapacity(design, customConfigs)).toBe(6);
+    expect(designTroopShipTroopDeduction(design, customConfigs)).toBe(6);
   });
 });
 

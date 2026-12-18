@@ -36,6 +36,7 @@ export const EMIT_TABLES = new Set([
   'stars',
   'ships',
   'ship_build_queue',
+  'explored_stars',
   'ship_designs',
   'ship_hull_sizes',
   'ship_components',

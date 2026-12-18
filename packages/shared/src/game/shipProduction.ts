@@ -57,11 +57,6 @@ function nextSyntheticId(): number {
   return --_syntheticIdCounter;
 }
 
-/** Reset synthetic ID counter (for deterministic testing). */
-export function resetSyntheticIdCounter(): void {
-  _syntheticIdCounter = -1;
-}
-
 /**
  * Advance all build queue items for one planet by the given ship resource output.
  *
@@ -314,29 +309,4 @@ function processRepeatSpawns(
     total_cost: totalCost,
   };
   return { inlineCompletions, partialSpawn: fallback };
-}
-
-/**
- * Compute how many turns remain to complete the first item in a build queue.
- *
- * @param item               Build queue item (must have design and total_cost).
- * @param shipResourceOutput Production points per turn.
- * @param hullConfigs        Hull configs loaded from DB.
- * @param componentConfigs   Component configs loaded from DB.
- * @returns Remaining turns, or Infinity when shipResourceOutput is 0.
- */
-export function turnsToComplete(
-  item: ShipBuildQueueItem,
-  shipResourceOutput: number,
-  hullConfigs: ShipHullSize[],
-  componentConfigs: ShipComponent[]
-): number {
-  if (shipResourceOutput <= 0) return Infinity;
-  if (!item.design) return Infinity;
-  const design = item.design;
-  const totalCost =
-    item.total_cost ??
-    computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs);
-  const remaining = totalCost - item.production_points_invested;
-  return Math.ceil(remaining / shipResourceOutput);
 }

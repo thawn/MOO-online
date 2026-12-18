@@ -1,48 +1,54 @@
-import type { TechCategory } from '@mooo/shared';
+import type { TechCategory, Tech } from '@mooo/shared';
 import { TECH_CATEGORIES, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetResearchAction } from './types.js';
 import { getReachableStarIds, getOwnedStarIds, isExpansionPhase } from './scoring.js';
-import { hasReachableColonizablePlanets, getExploredStarIds } from './helpers.js';
+import { normalizeAllocation } from './allocation.js';
 
-const CATEGORY_PRIORITY: Record<TechCategory, number> = {
-  propulsion: 3,
-  industry: 2,
-  research: 2,
-  defense: 1,
-  planetology: 0,
-};
+const CATEGORY_ORDER: readonly TechCategory[] = TECH_CATEGORIES;
 
-function hasHarshEnvironmentPlanets(state: AiGameState): boolean {
-  const reachableStarIds = getReachableStarIds(state);
-  const ownedStarIds = getOwnedStarIds(state);
-
-  for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    if (
-      planet.owner_id === null &&
-      reachableStarIds.has(planet.star_id) &&
-      !ownedStarIds.has(planet.star_id)
-    ) {
-      if (!isEnvironmentColonizable(planet.environment, state.player)) {
-        return true;
-      }
-    }
-  }
-  return false;
+interface ResearchContext {
+  reachableStarIds: Set<number>;
+  ownedStarIds: Set<number>;
+  expansionPhase: boolean;
+  hasHarshPlanets: boolean;
+  needsExtendedRange: boolean;
+  hasReachableColonizable: boolean;
 }
 
-function needsExtendedRange(state: AiGameState): boolean {
+function computeResearchContext(state: AiGameState): ResearchContext {
   const reachableStarIds = getReachableStarIds(state);
-  const _exploredStarIds = getExploredStarIds(state);
+  const ownedStarIds = getOwnedStarIds(state);
+  const expansionPhase = isExpansionPhase(state);
+
+  let hasHarshPlanets = false;
+  let hasReachableColonizable = false;
+  let needsExtendedRange = reachableStarIds.size < state.stars.length * 0.3;
 
   for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    if (planet.owner_id === null && !reachableStarIds.has(planet.star_id)) {
-      return true;
+    if (planet.owner_id !== null) continue;
+
+    if (!reachableStarIds.has(planet.star_id)) {
+      needsExtendedRange = true;
+      continue;
+    }
+
+    if (ownedStarIds.has(planet.star_id)) continue;
+
+    if (isEnvironmentColonizable(planet.environment, state.player)) {
+      hasReachableColonizable = true;
+    } else {
+      hasHarshPlanets = true;
     }
   }
-  if (reachableStarIds.size < state.stars.length * 0.3) {
-    return true;
-  }
-  return false;
+
+  return {
+    reachableStarIds,
+    ownedStarIds,
+    expansionPhase,
+    hasHarshPlanets,
+    needsExtendedRange,
+    hasReachableColonizable,
+  };
 }
 
 /**
@@ -51,7 +57,8 @@ function needsExtendedRange(state: AiGameState): boolean {
 function scoreCategory(
   state: AiGameState,
   category: TechCategory,
-  catTechs: Array<{ level: number; cost: number; techs: import('@mooo/shared').Tech[] }>
+  catTechs: Array<{ level: number; cost: number; techs: Tech[] }>,
+  ctx: ResearchContext
 ): number {
   const maxLevel = state.research.maxLevels[category];
   const targetLevel = maxLevel + 1;
@@ -59,7 +66,8 @@ function scoreCategory(
   const levelEntry = catTechs.find((e) => e.level === targetLevel);
   if (!levelEntry) return -Infinity;
 
-  let score = CATEGORY_PRIORITY[category] * 10;
+  // Derive base ordering from generated TECH_CATEGORIES order.
+  let score = Math.max(0, CATEGORY_ORDER.indexOf(category)) * 5;
 
   // Prefer lower cost levels
   score += Math.max(0, 100 - levelEntry.cost) * 0.2;
@@ -69,16 +77,16 @@ function scoreCategory(
 
   // Check if any tech in the level boosts key stats
   for (const tech of levelEntry.techs) {
-    if (tech.target_column === 'max_ship_range' && needsExtendedRange(state)) {
+    if (tech.target_column === 'max_ship_range' && ctx.needsExtendedRange) {
       score += 60;
     }
-    if (tech.target_column === 'ftl_speed' && needsExtendedRange(state)) {
+    if (tech.target_column === 'ftl_speed' && ctx.needsExtendedRange) {
       score += 30;
     }
     if (
       category === 'planetology' &&
       tech.target_column === 'colonizable_env' &&
-      hasHarshEnvironmentPlanets(state)
+      ctx.hasHarshPlanets
     ) {
       score += 50;
     }
@@ -92,7 +100,7 @@ function scoreCategory(
   return score;
 }
 
-function buildAllocation(state: AiGameState): Record<string, number> {
+function buildAllocation(state: AiGameState, ctx: ResearchContext): Record<string, number> {
   const allocation: Record<string, number> = {
     industry: 20,
     research: 20,
@@ -101,7 +109,7 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     propulsion: 20,
   };
 
-  if (!hasReachableColonizablePlanets(state)) {
+  if (!ctx.hasReachableColonizable) {
     allocation.propulsion = 35;
     allocation.industry = 15;
     allocation.research = 15;
@@ -109,23 +117,23 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     allocation.planetology = 10;
   }
 
-  if (isExpansionPhase(state)) {
+  if (ctx.expansionPhase) {
     allocation.defense = 5;
   } else {
     allocation.defense = Math.max(allocation.defense, 30);
   }
 
   // Boost propulsion when range is needed
-  if (needsExtendedRange(state)) {
+  if (ctx.needsExtendedRange) {
     allocation.propulsion = Math.max(allocation.propulsion, 35);
   }
 
   // Boost planetology when harsh planets are detected
-  if (hasHarshEnvironmentPlanets(state)) {
+  if (ctx.hasHarshPlanets) {
     allocation.planetology = Math.max(allocation.planetology, 30);
   }
 
-  if (hasReachableColonizablePlanets(state) && isExpansionPhase(state)) {
+  if (ctx.hasReachableColonizable && ctx.expansionPhase) {
     allocation.defense = 0;
     allocation.research = 20;
     allocation.planetology = 20;
@@ -134,28 +142,17 @@ function buildAllocation(state: AiGameState): Record<string, number> {
     return allocation;
   }
 
-  // Normalize
-  const sum = Object.values(allocation).reduce((a, b) => a + b, 0);
-  if (Math.abs(sum - 100) > 0.01) {
-    for (const cat of Object.keys(allocation)) {
-      allocation[cat] = (allocation[cat] / sum) * 100;
-    }
-  }
-
-  return allocation;
+  return normalizeAllocation(allocation);
 }
 
-function determineResearchFocus(state: AiGameState): TechCategory {
-  const ownedStarCount = getOwnedStarIds(state).size;
-  const _noDefense = isExpansionPhase(state) || ownedStarCount < 3;
-
+function determineResearchFocus(state: AiGameState, ctx: ResearchContext): TechCategory {
   const threatLevel = state.detectedEnemyShips.length > 0;
 
   if (threatLevel) {
     return 'defense';
   }
 
-  if (hasHarshEnvironmentPlanets(state)) {
+  if (ctx.hasHarshPlanets) {
     return 'planetology';
   }
 
@@ -164,9 +161,10 @@ function determineResearchFocus(state: AiGameState): TechCategory {
 
 export function getResearchActions(state: AiGameState): SetResearchAction[] {
   const actions: SetResearchAction[] = [];
+  const ctx = computeResearchContext(state);
 
-  const allocation = buildAllocation(state);
-  const focus = determineResearchFocus(state);
+  const allocation = buildAllocation(state, ctx);
+  const focus = determineResearchFocus(state, ctx);
 
   actions.push({
     type: 'setResearch',
@@ -176,13 +174,12 @@ export function getResearchActions(state: AiGameState): SetResearchAction[] {
   });
 
   // Select best category to advance next
-  const cats = TECH_CATEGORIES as TechCategory[];
   let bestScore = -Infinity;
   let bestCat: TechCategory | null = null;
 
-  for (const cat of cats) {
+  for (const cat of CATEGORY_ORDER) {
     const catTechs = state.research.categoryTechs[cat] ?? [];
-    const s = scoreCategory(state, cat, catTechs);
+    const s = scoreCategory(state, cat, catTechs, ctx);
     if (s > bestScore) {
       bestScore = s;
       bestCat = cat;

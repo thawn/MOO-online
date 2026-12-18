@@ -6,10 +6,11 @@ import type {
   ShipBuildQueueRow,
   FleetsRow,
 } from './generated.js';
+import type { HULL_ORDER } from '../config/generatedConstants.js';
 
 // ── Hull sizes ────────────────────────────────────────────────────────────────
 
-export type HullSizeName = 'tiny' | 'small' | 'medium' | 'large' | 'huge' | 'gigantic';
+export type HullSizeName = (typeof HULL_ORDER)[number];
 
 export interface ShipHullSize extends ShipHullSizesRow {
   name: HullSizeName;

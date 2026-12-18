@@ -5,23 +5,17 @@
  * assess invasion viability, fleet strength at stars, and suicide risk.
  */
 
-import type { PlayerPublic } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 import {
   computeFleetStrength,
   computeFleetCapacity,
+  computeFleetTroops,
+  computeThreatLevel as computeSharedThreatLevel,
   estimateInvasionFeasibility,
-  computeDiplomaticState,
+  DEFAULT_TROOP_FACTOR,
+  DEFAULT_TROOP_ATTACK,
 } from '@mooo/shared';
 import { findPlanetById, getEnemyArmedShipsAtStar } from './scoring.js';
-
-// Re-export from shared for backwards compatibility
-export { computeDiplomaticState };
-
-/** @deprecated Use computeDiplomaticState(standing) instead. */
-export function computeWarState(standing: number): 'peace' | 'alert' | 'war' {
-  return computeDiplomaticState(standing);
-}
 
 // ─── Fleet Strength Assessment ────────────────────────────────────────────
 
@@ -122,32 +116,14 @@ export function assessInvasionFeasibility(
 
   const starId = planet.star_id;
 
-  // Count ships at this star
   const aiShipsAtStar = state.ships.filter(
     (s) =>
       (s.location_type === 'star' && s.location_id === starId) ||
       (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId)
   );
 
-  // Count troop transport ships
-  const transportShips = aiShipsAtStar.filter((s) => {
-    const design = s.design as { components: string[] } | undefined;
-    return design?.components.includes('troop_pod');
-  });
-
-  const aiTroopPods = computeFleetCapacity(transportShips, state.shipComponents).troopPods;
-
-  // Compute actual troop count from transport designs
-  const troopShipDesigns = aiShipsAtStar.filter((s) => {
-    const design = s.design as { components: string[] } | undefined;
-    return design?.components.includes('troop_pod');
-  });
-
-  const aiTroopsAtStar = troopShipDesigns.reduce((sum, s) => {
-    const comps = s.design?.components ?? [];
-    const podCount = comps.filter((c) => c === 'troop_pod').length;
-    return sum + podCount;
-  }, 0);
+  const aiTroopPods = computeFleetCapacity(aiShipsAtStar, state.shipComponents).troopPods;
+  const aiTroopsAtStar = computeFleetTroops(aiShipsAtStar, state.shipComponents);
 
   // Enemy armed ships at this star
   const enemyArmed = getEnemyArmedShipsAtStar(state, starId);
@@ -157,41 +133,41 @@ export function assessInvasionFeasibility(
   });
 
   const isSuicidal = !aiArmed && enemyArmed.length > 0;
+  const requiresArmedEscort = enemyArmed.length > 0;
 
   // Enemy planet troops
   const defenderOwnerId = planet.owner_id;
   if (defenderOwnerId == null) {
+    const viable = !!aiArmed && !isSuicidal;
     return {
-      viable: !!aiArmed,
-      attackerWon: aiArmed,
-      attackerSurvivors: aiTroopsAtStar,
+      viable,
+      attackerWon: viable,
+      attackerSurvivors: viable ? aiTroopsAtStar : 0,
       defenderSurvivors: 0,
       rounds: 0,
       requiresReinforcements: false,
       aiTroopPodsAtStar: aiTroopPods,
       aiTroopsAtStar,
-      requiresArmedEscort: !!aiArmed,
+      requiresArmedEscort,
       isSuicidal,
     };
   }
 
-  // PlayerPublic only has id, name, color, species - can't access troop_factor
-  // Use a default calculation when defender is only public info
-  let effectiveTroops: number;
-  let defenderTroopAttack: number;
+  let defenderTroopFactor = DEFAULT_TROOP_FACTOR;
+  let defenderTroopAttack = DEFAULT_TROOP_ATTACK;
 
-  if (state.opponents[String(defenderOwnerId)]) {
-    const defender = state.opponents[String(defenderOwnerId)] as PlayerPublic & {
-      troop_factor?: number;
-      troop_attack?: number;
-    };
-    effectiveTroops = Math.ceil(planet.population * (defender.troop_factor ?? 0.5));
-    defenderTroopAttack = defender.troop_attack ?? 1.0;
-  } else {
-    effectiveTroops = Math.ceil(planet.population * state.player.troop_factor);
+  if (defenderOwnerId === state.player.id) {
+    defenderTroopFactor = state.player.troop_factor;
     defenderTroopAttack = state.player.troop_attack;
+  } else {
+    const defender = state.opponents[String(defenderOwnerId)];
+    if (defender) {
+      defenderTroopFactor = defender.troop_factor ?? DEFAULT_TROOP_FACTOR;
+      defenderTroopAttack = defender.troop_attack ?? DEFAULT_TROOP_ATTACK;
+    }
   }
 
+  const effectiveTroops = Math.ceil(planet.population * defenderTroopFactor);
   const planetDefense = planet.defense ?? 0;
 
   const estimate = estimateInvasionFeasibility(
@@ -201,8 +177,6 @@ export function assessInvasionFeasibility(
     defenderTroopAttack,
     planetDefense
   );
-
-  const requiresArmedEscort = aiArmed || enemyArmed.length > 0;
 
   return {
     viable: estimate.viable && !isSuicidal,
@@ -221,35 +195,9 @@ export function assessInvasionFeasibility(
 // ─── Threat Level ─────────────────────────────────────────────────────────
 
 export function computeThreatLevel(state: AiGameState): number {
-  let level = 0;
-
-  // War state = max threat
-  if (state.warState === 'war') return 1.0;
-  if (state.warState === 'alert') return 0.5;
-
-  // Count detected enemy ships
-  const enemyCount = state.detectedEnemyShips.length + state.spottedEnemyShips.length;
-  if (enemyCount > 0) {
-    // Base threat from enemy ships
-    level = Math.min(1, enemyCount / 5);
-
-    // Boost if enemy has armed ships
-    const enemyArmed = state.detectedEnemyShips.some((s) => {
-      const design = s.design as { components: string[] } | undefined;
-      return design?.components.some((c) => c.includes('weapon'));
-    });
-    if (enemyArmed) {
-      level = Math.min(1, level * 1.5);
-    }
-  }
-
-  return level;
-}
-
-export function hasThreat(state: AiGameState): boolean {
-  return state.warState === 'war' || state.warState === 'alert';
-}
-
-export function isAtWar(state: AiGameState): boolean {
-  return state.warState === 'war';
+  return computeSharedThreatLevel({
+    warState: state.warState,
+    detectedEnemyShips: state.detectedEnemyShips,
+    spottedEnemyShips: state.spottedEnemyShips,
+  });
 }

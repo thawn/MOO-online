@@ -192,7 +192,7 @@ The codegen pipeline (`packages/shared/scripts/`):
    `player.ts`, `star.ts`) extend the generated `*Row` interfaces and narrow nullable columns.
 2. `generate-constants.ts` — Reads seed `INSERT` statements from `schema.sql` and generates
    typed constants: `ENVIRONMENTS`, `ENVIRONMENT_TIERS`, `TERRAFORM_LEVEL_WORST_ENV`,
-   `POPULATION_FACTORS`, `TECH_CATEGORIES`, `HULL_ORDER`, galaxy config, and `TERRAFORM_POP_THRESHOLD`.
+   `POPULATION_FACTORS`, `TECH_CATEGORIES`, `HULL_ORDER`, `PLANET_SIZE_ORDER`, galaxy config, and `TERRAFORM_POP_THRESHOLD`.
 
 The manual type files (`planet.ts`, `player.ts`, `star.ts`) extend the generated `*Row` interfaces
 and narrow columns that are nullable in the schema but always populated at runtime (e.g.

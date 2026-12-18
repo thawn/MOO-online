@@ -4,17 +4,17 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  resolveCombat,
-  resolveLocationCombat,
   resolveCombatDetailed,
   resolveLocationCombatDetailed,
   resolveOrphanSurvivors,
+} from '../shipCombat.js';
+import {
   resolveLocationCombatWithDefense,
   getBestWeaponComponent,
   getBestArmorComponent,
   getBestShieldComponent,
   computeDefenseStats,
-} from '../shipCombat.js';
+} from '../planetaryDefense.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
 
 function makeDesign(components: string[] = []): ShipDesign {
@@ -135,73 +135,6 @@ const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
 // Deterministic RNG: always returns 0.5 (so attack = power * 1.0)
 const deterministicRng = () => 0.5;
 
-describe('resolveCombat', () => {
-  it('destroys ships with 0 HP', () => {
-    const attackers = [makeShip(1, 1, 10, ['weapon_laser'])]; // 2 attack
-    const defenders = [makeShip(2, 2, 5, [])]; // 0 attack, 5 hp
-    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
-    // defenders take ~2 dmg/round, die in 3 rounds; attackers take 0 dmg
-    expect(result.defenderSurvivors).toHaveLength(0);
-    expect(result.attackerSurvivors).toHaveLength(1);
-  });
-
-  it('ships with no weapons do 0 damage', () => {
-    const attackers = [makeShip(1, 1, 10, [])];
-    const defenders = [makeShip(2, 2, 10, [])];
-    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
-    // Neither side has weapons — combat ends after MAX_ROUNDS with both surviving
-    expect(result.attackerSurvivors).toHaveLength(1);
-    expect(result.defenderSurvivors).toHaveLength(1);
-  });
-
-  it('retreating ships survive combat', () => {
-    const attackers = [makeShip(1, 1, 10, ['weapon_laser'])];
-    const defenders = [makeShip(2, 2, 10, ['weapon_laser'], true)]; // is_retreating = true
-    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
-    // Defenders retreat before the first round — no combat occurs
-    expect(result.defenderSurvivors).toHaveLength(1);
-    expect(result.defenderRetreated).toBe(true);
-    expect(result.rounds).toHaveLength(0);
-  });
-
-  it('retreating ships that were already destroyed do not survive', () => {
-    // A ship at 0 HP that is_retreating should not be in survivors
-    const attackers = [makeShip(1, 1, 10, ['weapon_laser'])];
-    const defenders = [makeShip(2, 2, 0, [], true)]; // already dead + retreating
-    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
-    // Retreating check happens before round — ship retreats at 0 HP, but is dead
-    // Retreat path: removed from combat, then checked hp > 0 in survivor filter
-    const survivors = result.defenderSurvivors;
-    expect(survivors.every((s) => s.hp > 0)).toBe(true);
-  });
-
-  it('returns combat rounds log', () => {
-    const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser'])]; // 4 attack
-    const defenders = [makeShip(2, 2, 100, ['weapon_laser', 'weapon_laser'])]; // 4 attack
-    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
-    expect(result.rounds.length).toBeGreaterThan(0);
-    expect(result.rounds[0].attackerDamage).toBe(4);
-    expect(result.rounds[0].defenderDamage).toBe(4);
-  });
-
-  it('returns unarmed survivors from combat (surrender cleanup happens at location level)', () => {
-    // resolveCombat does NOT handle unarmed-survivor cleanup — that's done at
-    // the location level. It only runs combat rounds and returns surviving ships.
-    // Damage is split evenly across all defender ships.
-    // Attacker (4 atk, 50 hp) vs defender warship (2 atk, 10 hp) + transport (0 atk, 20 hp).
-    // Each round: attacker deals 4 dmg split over 2 ships = 2 each. Warship dies in 5 rounds.
-    // Transport survives because it has high enough HP to outlast.
-    const attackers = [makeShip(1, 1, 50, ['weapon_laser', 'weapon_laser'])];
-    const defenders = [makeShip(2, 2, 10, ['weapon_laser']), makeShip(3, 2, 50, [])];
-    const result = resolveCombat(attackers, defenders, TEST_COMPONENT_CONFIGS, deterministicRng);
-    // After warship dies round 5, attacker power (4) is focused on transport alone.
-    // Transport at 20-50hp will survive some rounds but eventually die. Let's check actual outcome.
-    // The point is: resolveCombat returns all surviving ships, unarmed included.
-    const totalSurvivors = result.attackerSurvivors.length + result.defenderSurvivors.length;
-    expect(totalSurvivors).toBeGreaterThan(0);
-  });
-});
-
 describe('resolveCombatDetailed', () => {
   it('combat log labels attacker damage and defender damage correctly', () => {
     // Attacker has weapons, defender does not — attacker should deal damage, defender should deal 0
@@ -272,108 +205,6 @@ describe('resolveCombatDetailed', () => {
     // Cleanup happens at the location level. Verify some ships survived.
     const totalSurvivors = result.attackerSurvivors.length + result.defenderSurvivors.length;
     expect(totalSurvivors).toBeGreaterThan(0);
-  });
-});
-
-describe('resolveLocationCombat', () => {
-  it('no combat when all ships have the same owner', () => {
-    const ships = [makeShip(1, 1, 10, ['weapon_laser']), makeShip(2, 1, 10, ['weapon_laser'])];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
-    expect(result).toHaveLength(2);
-  });
-
-  it('no combat when all ships are unarmed (different owners)', () => {
-    const ships = [
-      makeShip(1, 1, 10, []), // player 1, no weapons
-      makeShip(2, 2, 10, []), // player 2, no weapons
-    ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
-    // No combat — both survive
-    expect(result).toHaveLength(2);
-    expect(result.find((s) => s.owner_id === 1)).toBeDefined();
-    expect(result.find((s) => s.owner_id === 2)).toBeDefined();
-  });
-
-  it('armed vs unarmed: unarmed ships surrender with 100% chance', () => {
-    const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed
-      makeShip(2, 2, 10, []), // player 2, unarmed
-    ];
-    // rng always returns 0 → 0 < 1.0 (surrender_chance) → always surrenders
-    const alwaysSurrender = () => 0;
-    const result = resolveLocationCombat(
-      ships,
-      TEST_COMPONENT_CONFIGS,
-      { 2: 1.0 },
-      {},
-      alwaysSurrender
-    );
-    // Ship 2 surrenders to player 1 — now owned by player 1
-    expect(result).toHaveLength(2);
-    expect(result.every((s) => s.owner_id === 1)).toBe(true);
-  });
-
-  it('armed vs unarmed: unarmed ships are destroyed with 0% surrender chance', () => {
-    const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed
-      makeShip(2, 2, 10, []), // player 2, unarmed
-    ];
-    // surrender_chance = 0 → no surrender → destroyed
-    const neverSurrender = () => 0.5;
-    const result = resolveLocationCombat(
-      ships,
-      TEST_COMPONENT_CONFIGS,
-      { 2: 0.0 },
-      {},
-      neverSurrender
-    );
-    // Only player 1's ship survives
-    expect(result).toHaveLength(1);
-    expect(result[0].owner_id).toBe(1);
-  });
-
-  it('xeno_friendliness multiplies surrender chance', () => {
-    const ships = [
-      makeShip(1, 1, 100, ['weapon_laser']), // player 1, armed, xeno_friendliness=2
-      makeShip(2, 2, 10, []), // player 2, unarmed, base surrender=0.3
-    ];
-    // effective = min(1, 0.3 * 2.0) = 0.6; rng()=0.5 < 0.6 → surrenders
-    const rng05 = () => 0.5;
-    const result = resolveLocationCombat(
-      ships,
-      TEST_COMPONENT_CONFIGS,
-      { 2: 0.3 },
-      { 1: 2.0 },
-      rng05
-    );
-    expect(result).toHaveLength(2);
-    expect(result.every((s) => s.owner_id === 1)).toBe(true);
-  });
-
-  it('destroys unarmed transport when armed escorts are killed', () => {
-    // P1: strong armed warship (kills defender warship in round 1).
-    // P2: armed warship (dies round 1) + unarmed transport.
-    // After combat, P2's armed escort is dead and no armed opponent remains
-    // for surrender → transport is destroyed by post-combat cleanup.
-    const ships = [
-      makeShip(1, 1, 2, ['weapon_laser', 'weapon_laser']), // P1 warship, 4 atk, 2 hp
-      makeShip(2, 2, 1, ['weapon_laser']), // P2 warship, 2 atk, 1 hp — dies round 1
-      makeShip(3, 2, 10, []), // P2 transport, unarmed
-    ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
-    expect(result.filter((s) => s.owner_id === 1)).toHaveLength(0);
-    expect(result.filter((s) => s.owner_id === 2)).toHaveLength(0);
-  });
-
-  it('armed vs armed: resolves combat normally', () => {
-    const ships = [
-      makeShip(1, 1, 5, []), // player 1, no weapons, dies
-      makeShip(2, 2, 100, ['weapon_laser', 'weapon_laser']), // player 2, strong
-    ];
-    const result = resolveLocationCombat(ships, TEST_COMPONENT_CONFIGS, {}, {}, deterministicRng);
-    // Player 1's ship should be destroyed; player 2's should survive
-    const p2Ships = result.filter((s) => s.owner_id === 2);
-    expect(p2Ships).toHaveLength(1);
   });
 });
 
@@ -1318,10 +1149,13 @@ describe('shield damage reduction', () => {
     // HP 100 → after 20 rounds = 60.
     const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser'])];
     const defenders = [makeShip(2, 2, 100, ['shield_deflector', 'shield_deflector'])];
-    const result = resolveCombat(
+    const result = resolveCombatDetailed(
       attackers,
       defenders,
       EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
       deterministicRng
     );
     expect(result.defenderSurvivors[0].hp).toBe(60);
@@ -1331,10 +1165,13 @@ describe('shield damage reduction', () => {
     // Attacker: 1 laser = 2 attack; defender: phase shield = 10 shield.
     const attackers = [makeShip(1, 1, 100, ['weapon_laser'])];
     const defenders = [makeShip(2, 2, 100, ['shield_phase'])];
-    const result = resolveCombat(
+    const result = resolveCombatDetailed(
       attackers,
       defenders,
       EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
       deterministicRng
     );
     expect(result.defenderSurvivors[0].hp).toBe(100);
@@ -1346,10 +1183,13 @@ describe('shield damage reduction', () => {
       makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser', 'weapon_laser']),
     ];
     const defenders = [makeShip(2, 2, 100, ['shield_phase'])];
-    const result = resolveCombat(
+    const result = resolveCombatDetailed(
       attackers,
       defenders,
       EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
       deterministicRng
     );
     expect(result.defenderSurvivors[0].hp).toBe(100);
@@ -1447,7 +1287,12 @@ describe('resolveLocationCombat — stand-down mode', () => {
   it('stand-down ships defend in combat when attacked by aggressive ships', () => {
     const p1 = [makeShip(1, 1, 100, ['weapon_laser'], false, true)];
     const p2 = [makeShip(2, 2, 100, ['weapon_laser'], false, false)];
-    const survivors = resolveLocationCombat([...p1, ...p2], TEST_COMPONENT_CONFIGS);
+    const { survivors } = resolveLocationCombatDetailed(
+      [...p1, ...p2],
+      TEST_COMPONENT_CONFIGS,
+      'TestStar',
+      1
+    );
     // p2 is aggressive, p1 is stand-down → combat happens, both participate
     const p1Survivors = survivors.filter((s) => s.owner_id === 1);
     const p2Survivors = survivors.filter((s) => s.owner_id === 2);
@@ -1457,7 +1302,12 @@ describe('resolveLocationCombat — stand-down mode', () => {
   it('both on stand-down means no combat at all', () => {
     const p1 = [makeShip(1, 1, 100, ['weapon_laser'], false, true)];
     const p2 = [makeShip(2, 2, 100, ['weapon_laser'], false, true)];
-    const survivors = resolveLocationCombat([...p1, ...p2], TEST_COMPONENT_CONFIGS);
+    const { survivors } = resolveLocationCombatDetailed(
+      [...p1, ...p2],
+      TEST_COMPONENT_CONFIGS,
+      'TestStar',
+      1
+    );
     expect(survivors.length).toBe(2);
     expect(survivors[0].hp).toBe(100);
     expect(survivors[1].hp).toBe(100);
@@ -1466,7 +1316,12 @@ describe('resolveLocationCombat — stand-down mode', () => {
   it('stand-down ships defend when attacked by aggressive ships', () => {
     const p1Armed = [makeShip(1, 1, 200, ['weapon_laser'])];
     const p2StandDown = [makeShip(2, 2, 200, ['weapon_laser'], false, true)];
-    const survivors = resolveLocationCombat([...p1Armed, ...p2StandDown], TEST_COMPONENT_CONFIGS);
+    const { survivors } = resolveLocationCombatDetailed(
+      [...p1Armed, ...p2StandDown],
+      TEST_COMPONENT_CONFIGS,
+      'TestStar',
+      1
+    );
     // Both sides armed, p1 aggressive → regular combat, both sides fight
     expect(survivors.length).toBeGreaterThan(0);
   });

@@ -311,32 +311,33 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `types/planet.ts`               | `Planet`, `PlanetStats`, `PlanetWithStats`                                                                |
 | `types/player.ts`               | `Player`, `PlayerPublic`                                                                                  |
 | `types/star.ts`                 | `Star`                                                                                                    |
-| `types/tech.ts`                 | `Tech`, `TechCategory`, `TECH_CATEGORIES`, `CATEGORY_CONFIG`                                              |
+| `types/tech.ts`                 | `Tech`, `TechCategory`, `CATEGORY_CONFIG`                                                                 |
 | `types/ship.ts`                 | `Ship`, `ShipDesign`, `ShipBuildQueueItem`, `Fleet`, `BattleResult`, `GroundBattleResult`, `BattleReport` |
 | `types/api.ts`                  | Request/response types for all API endpoints, `GameStateResponse`, `ApiResearchState`                     |
 | `types/replay.ts`               | `GameSnapshot`, `ReplayFile` — game save/load serialization                                               |
 | `config/generatedConstants.ts`  | **Auto-generated** game constants — do not edit                                                           |
-| `config/shipComponents.ts`      | `HULL_ORDER`, ship validation, cost/HP/attack                                                             |
+| `config/shipComponents.ts`      | ship validation, cost/HP/attack, troop capacity helpers                                                   |
 | `config/userWritableColumns.ts` | `USER_WRITABLE_COLUMNS` — columns the client may write per table                                          |
-| `config/galaxyScale.ts`         | `GALAXY_SCALE`, `formatKpc()`                                                                             |
-| `config/planetSizeClasses.ts`   | `PLANET_SIZE_CLASS`, `getPlanetSizeClass()` — CSS class mapping for planet sizes                          |
+| `config/galaxyScale.ts`         | `formatKpc()`                                                                                             |
+| `config/planetSizeClasses.ts`   | `PLANET_SIZE_CLASS`, `getPlanetSizeClass()` — CSS class mapping derived from generated planet sizes       |
 | `game/planetStats.ts`           | `calculatePlanetStats()`, `calculateResearchOutput()`, `computeMinEcoPct()`, `effectiveMaxPop()`          |
 | `game/turnSimulation.ts`        | `applyTurnToPlanet()`, `applyTurnForPlayer()`                                                             |
 | `game/terraforming.ts`          | `ENVIRONMENTS`, `canTerraform()`, `applyTerraforming()`, `estimateTerraformingTurns()`                    |
 | `game/colonization.ts`          | `getEnvironmentTier()`, `isEnvironmentColonizable()`, `parseColonizableEnv()`                             |
-| `game/techCompletion.ts`        | `computeCompletionChance()`, `processTechCompletion()`                                                    |
-| `game/shipCombat.ts`            | `resolveCombat()`, `resolveLocationCombat()`                                                              |
+| `game/techCompletion.ts`        | `computeCompletionChance()`, `processCategoryLevelCompletion()`                                           |
+| `game/planetaryDefense.ts`      | `computeDefenseStats()`, `resolveLocationCombatWithDefense()`, best component helpers                     |
+| `game/shipCombat.ts`            | `resolveCombatDetailed()`, `resolveLocationCombatDetailed()`                                              |
 | `game/shipMovement.ts`          | `starDistance()`, `advanceFTLShip()`, `computeReachableStars()`                                           |
-| `game/shipProduction.ts`        | `advanceBuildQueue()`, `turnsToComplete()`                                                                |
+| `game/shipProduction.ts`        | `advanceBuildQueue()`                                                                                     |
 | `game/shipRepair.ts`            | `applyShipRepairs()` — restore damaged ships using production points                                      |
 | `game/research.ts`              | `computeTechBonuses()`, `arePrerequisitesMet()`, `computeVisibleTechIds()`                                |
 | `game/populationGrowth.ts`      | `calculatePopulationGrowth()`                                                                             |
 | `game/sliders.ts`               | `ensureSliderSum`, `applySliderChange`, `transferFocus`                                                   |
 | `game/userInputValidation.ts`   | `validateSliderValue()`, `validateLockedSliders()`                                                        |
 | `game/visibility.ts`            | `computeVisibleShips()`                                                                                   |
-| `game/blockade.ts`              | `isStarBlockadedBy()`, `getBlockadingPlayerIds()`, `isPlayerBlockadedAtStar()`                            |
+| `game/blockade.ts`              | `getBlockadingPlayerIds()`, `isPlayerBlockadedAtStar()`                                                   |
 | `game/fleet.ts`                 | `autoFleetName()`, `removeFromFleet()`                                                                    |
-| `game/groundCombat.ts`          | `resolveGroundCombat()`, `computePlanetTroops()`, `computeFleetTroops()`                                  |
+| `game/groundCombat.ts`          | `resolveGroundCombat()`, `computeFleetTroops()`, troop defaults                                           |
 | `game/interception.ts`          | `canIntercept()`, `isWithinInterceptRange()`, `resolveInterception()`                                     |
 | `game/resourceWaste.ts`         | `detectResourceWaste()` — detects wasted GDP/PP/research across the empire                                |
 | `game/resolveTechEffects.ts`    | `resolveTechEffects()` — resolves placeholder tokens in tech effect strings                               |

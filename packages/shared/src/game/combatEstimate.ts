@@ -7,11 +7,16 @@
  * These functions are pure — no side effects, no DB access.
  */
 
-import type { Ship, ShipComponent } from '../types/ship.js';
-import type { Player } from '../types/player.js';
-import { computeShipAttack } from '../config/shipComponents.js';
+import type { Ship, ShipComponent, ShipSpotted } from '../types/ship.js';
+import type { Star } from '../types/star.js';
+import type { WarState } from '../types/api.js';
+import {
+  computeShipAttack,
+  computeComponentsTroopCapacity,
+  designTroopCapacity,
+} from '../config/shipComponents.js';
 import { resolveGroundCombat } from './groundCombat.js';
-import { stateFromStanding } from './diplomacy.js';
+import { starDistance } from './shipMovement.js';
 
 /** Fixed RNG seed for deterministic planning. */
 const PLANNING_RNG = () => 0.75;
@@ -49,14 +54,15 @@ export interface FleetStrength {
   armedShips: number;
 }
 
-/** Compute troop capacity of a fleet of transport ships. */
+/** Compute transport capacity of a fleet of ships. */
 export function computeFleetCapacity(
   ships: Ship[],
-  _componentConfigs: ShipComponent[]
+  componentConfigs: ShipComponent[]
 ): FleetCapacity {
   let troopPods = 0;
   let colonyPods = 0;
   let transportCount = 0;
+  let troopCapacity = 0;
 
   for (const ship of ships) {
     const comps = ship.design?.components ?? [];
@@ -68,95 +74,20 @@ export function computeFleetCapacity(
     }
     troopPods += troopPodCount;
     colonyPods += colonyPodCount;
+    troopCapacity += ship.design
+      ? designTroopCapacity(ship.design, componentConfigs)
+      : computeComponentsTroopCapacity(comps, componentConfigs);
   }
 
-  return { troopPods, colonyPods, transportCount };
+  return { troopPods, colonyPods, transportCount, troopCapacity };
 }
 
 export interface FleetCapacity {
   troopPods: number;
   colonyPods: number;
   transportCount: number;
-}
-
-// ─── Simulated Combat ─────────────────────────────────────────────────────
-
-export interface SimulatedOutcome {
-  attackerWon: boolean;
-  attackerSurvivors: Ship[];
-  defenderSurvivors: Ship[];
-  rounds: CombatRoundSim[];
-  expectedAttackerLoss: number;
-  expectedDefenderLoss: number;
-}
-
-export interface CombatRoundSim {
-  round: number;
-  attackerDamageDealt: number;
-  defenderDamageDealt: number;
-}
-
-/**
- * Simulate space combat deterministically with rng => 0.75.
- * Uses the standard combat loop model from shipCombat.ts.
- */
-export function deterministicSpaceCombat(
-  attackers: Ship[],
-  defenders: Ship[],
-  componentConfigs: ShipComponent[],
-  maxRounds: number = 20
-): SimulatedOutcome {
-  let atk = attackers.map((s) => ({ ...s, hp: s.hp }));
-  let defn = defenders.map((s) => ({ ...s, hp: s.hp }));
-
-  const rounds: CombatRoundSim[] = [];
-
-  for (let round = 0; round < maxRounds; round++) {
-    const _retreatingAtk = atk.filter((s) => s.is_retreating);
-    const _retreatingDef = defn.filter((s) => s.is_retreating);
-    atk = atk.filter((s) => !s.is_retreating);
-    defn = defn.filter((s) => !s.is_retreating);
-
-    if (atk.length === 0 || defn.length === 0) break;
-
-    const atkPower = atk.reduce((sum, s) => {
-      return sum + computeShipDps(s, componentConfigs) * (0.5 + PLANNING_RNG());
-    }, 0);
-
-    const defPower = defn.reduce((sum, s) => {
-      return sum + computeShipDps(s, componentConfigs) * (0.5 + PLANNING_RNG());
-    }, 0);
-
-    const dmgPerAtk = atkPower / (atk.length > 0 ? atk.length : 1);
-    const dmgPerDef = defPower / (defn.length > 0 ? defn.length : 1);
-
-    atk = atk.map((s) => ({ ...s, hp: Math.max(0, s.hp - Math.floor(dmgPerDef)) }));
-    defn = defn.map((s) => ({ ...s, hp: Math.max(0, s.hp - Math.floor(dmgPerAtk)) }));
-
-    const _atkDestroyed = atk.filter((s) => s.hp <= 0);
-    const _defDestroyed = defn.filter((s) => s.hp <= 0);
-    atk = atk.filter((s) => s.hp > 0);
-    defn = defn.filter((s) => s.hp > 0);
-
-    rounds.push({
-      round: round + 1,
-      attackerDamageDealt: Math.floor(atkPower),
-      defenderDamageDealt: Math.floor(defPower),
-    });
-  }
-
-  const survivors = {
-    attackerSurvivors: [...atk, ...attackers.filter((s) => s.is_retreating && s.hp > 0)],
-    defenderSurvivors: [...defn, ...defenders.filter((s) => s.is_retreating && s.hp > 0)],
-  };
-
-  return {
-    attackerWon: defn.length === 0 && defenders.every((s) => s.is_retreating),
-    ...survivors,
-    rounds,
-    expectedAttackerLoss: attackers.length - survivors.attackerSurvivors.length,
-    expectedDefenderLoss: defenders.length - survivors.defenderSurvivors.length,
-  };
+  /** Total troops carried, using configured component effects. */
+  troopCapacity: number;
 }
 
 // ─── Invasion Estimation ──────────────────────────────────────────────────
@@ -203,72 +134,70 @@ export function estimateInvasionFeasibility(
   };
 }
 
-// ─── Convenience: Estimate required troops ────────────────────────────────
+// ─── Threat Estimation ────────────────────────────────────────────────────
 
-export interface TroopEstimate {
-  currentTroops: number;
-  estimatedResult: InvasionEstimate;
-  troopsNeeded: number;
-  isRisky: boolean;
+export interface ThreatEstimateInput {
+  warState: WarState;
+  detectedEnemyShips: Ship[];
+  spottedEnemyShips: ShipSpotted[];
+  /** Optional owned star IDs for proximity-weighted threat calculation. */
+  ownedStarIds?: Set<number>;
+  /** Optional star lookup used with ownedStarIds for proximity weighting. */
+  starsById?: Map<number, Star>;
+  /** Number of own ships, used to normalize proximity threat. */
+  ownShipCount?: number;
+  /** Distance at which enemy ship proximity threat reaches zero. Defaults to 20 map units. */
+  proximityRange?: number;
+}
+
+function shipHasWeapon(ship: Ship): boolean {
+  const design = ship.design as { components: string[] } | undefined;
+  return design?.components.some((c) => c.includes('weapon')) ?? false;
 }
 
 /**
- * Estimate how many attacking troops are needed to capture a planet.
- * Returns the current estimate plus whether reinforcement is needed.
+ * Compute a normalized threat level (0-1) from diplomatic state and detected
+ * enemy ships. War is max threat, alert is half, and peacetime threat scales
+ * with enemy ship count, armed enemies, and optional proximity to owned stars.
  */
-export function estimateRequiredTroops(
-  attackerTroops: number,
-  attackerPlayer: Player,
-  defenderPlayer: Player,
-  defenderPlanet: { population: number; defense: number },
-  troopFactorMultiplier: number = 1.0
-): TroopEstimate {
-  const defenderTroops =
-    defenderPlanet.population * defenderPlayer.troop_factor * troopFactorMultiplier;
-  const estimate = estimateInvasionFeasibility(
-    attackerTroops,
-    attackerPlayer.troop_attack,
-    defenderTroops,
-    defenderPlayer.troop_attack,
-    defenderPlanet.defense
-  );
+export function computeThreatLevel(input: ThreatEstimateInput): number {
+  if (input.warState === 'war') return 1.0;
+  if (input.warState === 'alert') return 0.5;
 
-  // Estimate troops needed: attacker needs about 3.5x defender effective strength
-  // (accounting for defense boost and home-field advantage)
-  const defenseMultiplier = 3;
-  const defenseBoostTroops = Math.min(defenderTroops, defenderPlanet.defense);
-  const unboostedTroops = defenderTroops - defenseBoostTroops;
-  const effectiveDefenderStrength =
-    defenseBoostTroops * defenseMultiplier * defenderPlayer.troop_attack * 1.25 +
-    unboostedTroops * defenderPlayer.troop_attack * 1.25;
-  const troopsNeeded = Math.ceil(
-    (effectiveDefenderStrength * 2.8) / (attackerPlayer.troop_attack * 1.0)
-  );
+  const { detectedEnemyShips, spottedEnemyShips } = input;
+  const enemyCount = detectedEnemyShips.length + spottedEnemyShips.length;
 
-  const isRisky = estimate.viable && estimate.attackerSurvivors < defenderTroops * 0.3;
+  let level = 0;
+  if (enemyCount > 0) {
+    level = Math.min(1, enemyCount / 5);
+    if (detectedEnemyShips.some(shipHasWeapon)) {
+      level = Math.min(1, level * 1.5);
+    }
+  }
 
-  return {
-    currentTroops: attackerTroops,
-    estimatedResult: estimate,
-    troopsNeeded: Math.max(troopsNeeded, defenderTroops + 1),
-    isRisky,
-  };
-}
+  if (input.ownedStarIds && input.starsById && input.ownedStarIds.size > 0) {
+    const proximityRange = input.proximityRange ?? 20;
+    let threatWeight = 0;
 
-// ─── Diplomatic State Computation ──────────────────────────────────────────
+    for (const ship of detectedEnemyShips) {
+      if (ship.location_type !== 'star') continue;
+      const shipStar = input.starsById.get(ship.location_id);
+      if (!shipStar) continue;
 
-/**
- * Diplomatic state derived purely from the standing score.
- * `war` = standing < -30, `alert` = standing < 0, `peace` = standing >= 0.
- * Combat affects standing via combatStandingPenalty; the state is no longer
- * derived from battle results.
- */
-export type WarState = 'peace' | 'alert' | 'war';
+      let closestDist = Infinity;
+      for (const ownedId of input.ownedStarIds) {
+        const ownedStar = input.starsById.get(ownedId);
+        if (!ownedStar) continue;
+        closestDist = Math.min(closestDist, starDistance(ownedStar, shipStar));
+      }
+      if (closestDist < Infinity) {
+        threatWeight += Math.max(0, 1 - closestDist / proximityRange);
+      }
+    }
 
-/**
- * Compute diplomatic state from a numeric standing score.
- * Deprecated battle-result variant removed — use stateFromStanding directly.
- */
-export function computeDiplomaticState(standing: number): WarState {
-  return stateFromStanding(standing);
+    const proximityThreat = Math.min(1, threatWeight / Math.max(1, input.ownShipCount ?? 1));
+    level = Math.max(level, proximityThreat);
+  }
+
+  return level;
 }

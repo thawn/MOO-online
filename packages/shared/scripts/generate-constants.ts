@@ -174,6 +174,7 @@ interface ParsedSchema {
   gameConfig: Array<{ key: string; value: number }>;
   techCategories: string[];
   shipHullSizes: Array<{ name: string; order: number }>;
+  planetSizes: string[];
   terraformLevels: Array<{ level: number; worstEnv: string }>;
   treatyConfig: Array<{
     treaty_type: string;
@@ -189,6 +190,7 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     gameConfig: [],
     techCategories: [],
     shipHullSizes: [],
+    planetSizes: [],
     terraformLevels: [],
     treatyConfig: [],
   };
@@ -255,6 +257,14 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     hullRows.forEach((row, i) => {
       result.shipHullSizes.push({ name: unquote(row[0]), order: i });
     });
+  }
+
+  // ── planet_sizes (ordered by schema insertion order) ──
+  const planetSizeRows = tableNameRowMap.get('planet_sizes');
+  if (planetSizeRows) {
+    for (const row of planetSizeRows) {
+      result.planetSizes.push(unquote(row[0]));
+    }
   }
 
   // ── terraform level -> worst env mapping from tech table ──
@@ -423,22 +433,40 @@ export function generateConstants(schema: ParsedSchema): string {
   // ── TECH_CATEGORIES ──
   lines.push(
     '/** Research categories derived from tech table DISTINCT category */',
-    'export const TECH_CATEGORIES: string[] = ' +
-      JSON.stringify(schema.techCategories, null, 2) +
-      ';',
+    'export const TECH_CATEGORIES = ' +
+      JSON.stringify(schema.techCategories, null, 2)
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ' as const;',
     ''
   );
 
   // ── HULL_ORDER ──
   lines.push(
     '/** Hull size names ordered by schema insertion order */',
-    'export const HULL_ORDER: string[] = ' +
+    'export const HULL_ORDER = ' +
       JSON.stringify(
         schema.shipHullSizes.map((h) => h.name),
         null,
         2
-      ) +
-      ';',
+      )
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ' as const;',
+    ''
+  );
+
+  // ── PLANET_SIZE_ORDER ──
+  lines.push(
+    '/** Planet size names ordered by schema insertion order */',
+    'export const PLANET_SIZE_ORDER = ' +
+      JSON.stringify(schema.planetSizes, null, 2)
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ' as const;',
     ''
   );
 
@@ -522,6 +550,7 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   console.log(`  game_config: ${parsed.gameConfig.length}`);
   console.log(`  tech_categories: ${parsed.techCategories.length}`);
   console.log(`  hull_sizes: ${parsed.shipHullSizes.length}`);
+  console.log(`  planet_sizes: ${parsed.planetSizes.length}`);
   console.log(`  terraform_levels: ${parsed.terraformLevels.length}`);
   console.log(`  treaty_config: ${parsed.treatyConfig.length}`);
 }

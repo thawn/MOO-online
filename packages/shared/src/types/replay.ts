@@ -8,6 +8,7 @@ import type {
   ShipDesignsRow,
   ShipBuildQueueRow,
   PlayerResearchAllocationRow,
+  ExploredStarsRow,
 } from './generated.js';
 
 /**
@@ -15,12 +16,7 @@ import type {
  */
 export const REPLAY_VERSION = 2;
 
-/** Raw DB row for explored_stars table */
-export interface ExploredStarsRow {
-  id: number;
-  player_id: number;
-  star_id: number;
-}
+export type { ExploredStarsRow };
 
 /** Raw DB row for player_techs table */
 export interface PlayerTechsRowPlain {

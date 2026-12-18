@@ -3,12 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AiGameState } from '../types.js';
-import {
-  estimateCreditIncome,
-  estimateShipUpkeepCost,
-  isCreditDeficient,
-  getEnemyStarIds,
-} from '../scoring.js';
+import { estimateCreditIncome, estimateShipUpkeepCost, isCreditDeficient } from '../scoring.js';
 
 function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}): AiGameState {
   return {
@@ -398,150 +393,49 @@ describe('isCreditDeficient', () => {
   });
 });
 
-describe('getEnemyStarIds', () => {
-  it('returns star IDs from detectedEnemyShips at star', () => {
-    const state = buildState({
-      detectedEnemyShips: [
-        {
-          id: 1,
-          name: 'Detected',
-          owner_id: 3,
-          design_id: 1,
-          location_type: 'star',
-          location_id: 2,
-          star_id: 2,
-          dest_star_id: null,
-          transit_progress: 0,
-          hp: 10,
-          max_hp: 10,
-          is_retreating: false,
-          is_stand_down: false,
-          is_blockading: false,
-          dispatched_this_turn: 0,
-          fleet_id: null,
-          origin_x: null,
-          origin_y: null,
-        },
-      ],
-    });
-    const ids = getEnemyStarIds(state);
-    expect(ids).toContain(2);
-  });
-
-  it('returns star ID from detected ship at planet (via planet star_id)', () => {
-    const state = buildState({
-      planets: {
-        '1': {
+describe('opponent star upkeep', () => {
+  it('uses opponent multiplier for stars with enemy-owned planets instead of neutral multiplier', () => {
+    const scoutDesign = {
+      id: 1,
+      name: 'Scout',
+      hull_size: 'tiny',
+      components: ['ftl_drive'],
+      owner_id: 2,
+    };
+    const baseShip = {
+      id: 1,
+      owner_id: 2,
+      name: 'Scout',
+      design_id: 1,
+      location_type: 'star' as const,
+      location_id: 3,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      is_stand_down: false,
+      is_blockading: false,
+      dispatched_this_turn: 0,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+      design: scoutDesign,
+    };
+    const neutralState = buildState({ ships: [{ ...baseShip }] });
+    const opponentState = buildState({
+      ships: [{ ...baseShip }],
+      exploredPlanets: {
+        '50': {
           ...buildState().planets['1'],
+          id: 50,
           star_id: 3,
-          owner_id: 2,
-          stats: buildState().planets['1'].stats,
+          owner_id: 3,
         },
       },
-      detectedEnemyShips: [
-        {
-          id: 1,
-          name: 'At Planet',
-          owner_id: 3,
-          design_id: 1,
-          location_type: 'planet',
-          location_id: 1,
-          star_id: null,
-          dest_star_id: null,
-          transit_progress: 0,
-          hp: 10,
-          max_hp: 10,
-          is_retreating: false,
-          is_stand_down: false,
-          is_blockading: false,
-          dispatched_this_turn: 0,
-          fleet_id: null,
-          origin_x: null,
-          origin_y: null,
-        },
-      ],
     });
-    const ids = getEnemyStarIds(state);
-    expect(ids).toContain(3);
-  });
-
-  it('returns dest_star_id from detected ship in transit', () => {
-    const state = buildState({
-      detectedEnemyShips: [
-        {
-          id: 1,
-          name: 'In Transit',
-          owner_id: 3,
-          design_id: 1,
-          location_type: 'transit',
-          location_id: 1,
-          star_id: null,
-          dest_star_id: 2,
-          transit_progress: 0.5,
-          hp: 10,
-          max_hp: 10,
-          is_retreating: false,
-          is_stand_down: false,
-          is_blockading: false,
-          dispatched_this_turn: 0,
-          fleet_id: null,
-          origin_x: null,
-          origin_y: null,
-        },
-      ],
-    });
-    const ids = getEnemyStarIds(state);
-    expect(ids).toContain(2);
-  });
-
-  it('returns star IDs from spottedEnemyShips at star', () => {
-    const state = buildState({
-      spottedEnemyShips: [
-        {
-          id: 1,
-          owner_id: 4,
-          name: 'Spotted',
-          location_type: 'star',
-          location_id: 2,
-          star_id: 2,
-          transit_dest_x: null,
-          transit_dest_y: null,
-          transit_progress: 0,
-          design_name: 'Unknown',
-          hull_size: 'tiny',
-        },
-      ],
-    });
-    const ids = getEnemyStarIds(state);
-    expect(ids).toContain(2);
-  });
-
-  it('excludes own ships from state.ships', () => {
-    const state = buildState({
-      ships: [
-        {
-          id: 1,
-          owner_id: 2,
-          name: 'Own',
-          design_id: 1,
-          location_type: 'star',
-          location_id: 1,
-          dest_star_id: null,
-          transit_progress: 0,
-          hp: 10,
-          max_hp: 10,
-          is_retreating: false,
-          is_stand_down: false,
-          is_blockading: false,
-          dispatched_this_turn: 0,
-          fleet_id: null,
-          origin_x: null,
-          origin_y: null,
-          design: { id: 1, name: 'Scout', hull_size: 'tiny', components: [], owner_id: 2 },
-        },
-      ],
-    });
-    const ids = getEnemyStarIds(state);
-    expect(ids.has(1)).toBe(false);
+    // tiny(50) + ftl(50) = 100 cost; base upkeep 5, neutral 1x, opponent 2x
+    expect(estimateShipUpkeepCost(neutralState)).toBeCloseTo(5);
+    expect(estimateShipUpkeepCost(opponentState)).toBeCloseTo(10);
   });
 });

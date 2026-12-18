@@ -2,10 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   assessStarSystemCombat,
   assessInvasionFeasibility,
-  computeWarState,
   computeThreatLevel,
-  hasThreat,
-  isAtWar,
 } from '../combatEstimate.js';
 import type { AiGameState } from '../types.js';
 import type { Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
@@ -350,7 +347,7 @@ describe('assessInvasionFeasibility', () => {
     const result = assessInvasionFeasibility(state, 1);
     expect(result.viable).toBe(true);
     expect(result.attackerWon).toBe(true);
-    expect(result.requiresArmedEscort).toBe(true);
+    expect(result.requiresArmedEscort).toBe(false);
     expect(result.isSuicidal).toBe(false);
   });
 
@@ -385,14 +382,60 @@ describe('assessInvasionFeasibility', () => {
     expect(result.viable).toBe(false);
   });
 
-  it('uses opponent troop_factor when opponent in state.opponents', () => {
+  it('uses actual opponent troop stats from state.opponents', () => {
+    const makeState = (troopFactor: number, troopAttack: number) =>
+      buildState({
+        planets: { '1': planetWithProps({ owner_id: 99, population: 10 }) },
+        ships: [
+          armedAiShip('star', 1),
+          makeShip('star', 1, {
+            owner_id: 2,
+            design: { components: ['weapon_laser', 'troop_pod', 'troop_pod'] },
+          }),
+        ],
+        opponents: {
+          '99': {
+            id: 99,
+            name: 'Enemy',
+            color: '#f00',
+            species: 'Alien',
+            troop_factor: troopFactor,
+            troop_attack: troopAttack,
+          },
+        },
+        shipComponents: [
+          { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
+          { id: 5, name: 'troop_pod', effects: { troops: 2 } },
+        ] as any,
+      });
+
+    const weakDefenders = assessInvasionFeasibility(makeState(0.1, 1), 1);
+    expect(weakDefenders.aiTroopsAtStar).toBe(4);
+    expect(weakDefenders.viable).toBe(true);
+
+    const strongDefenders = assessInvasionFeasibility(makeState(2.0, 2), 1);
+    expect(strongDefenders.viable).toBe(false);
+  });
+
+  it('sets requiresArmedEscort when enemy armed ships defend the star', () => {
     const state = buildState({
-      planets: { '1': planetWithProps({ owner_id: 99, population: 10 }) },
-      ships: [armedAiShip('star', 1), unarmedEnemyShip('star', 1)],
-      opponents: { '99': { id: 99, name: 'Enemy', color: '#f00', species: 'Alien' } as any },
+      planets: { '1': planetWithProps({ owner_id: 2 }) },
+      ships: [makeShip('star', 1, { owner_id: 2, design: { components: ['ftl_drive'] } })],
+      detectedEnemyShips: [armedEnemyShip('star', 1)],
     });
     const result = assessInvasionFeasibility(state, 1);
-    expect(result.viable).toBeDefined();
+    expect(result.requiresArmedEscort).toBe(true);
+  });
+
+  it('armed AI with no enemies does not require an escort', () => {
+    const state = buildState({
+      planets: { '1': planetWithProps({ owner_id: 99, population: 1 }) },
+      ships: [armedAiShip('star', 1)],
+      opponents: {},
+    });
+    const result = assessInvasionFeasibility(state, 1);
+    expect(result.requiresArmedEscort).toBe(false);
+    expect(result.isSuicidal).toBe(false);
   });
 
   it('calls estimateInvasionFeasibility with correct parameters', () => {
@@ -405,50 +448,6 @@ describe('assessInvasionFeasibility', () => {
     expect(result.attackerSurvivors).toBeGreaterThanOrEqual(0);
     expect(result.defenderSurvivors).toBeGreaterThanOrEqual(0);
     expect(result.requiresReinforcements).toBeDefined();
-  });
-});
-
-// ─── computeWarState ─────────────────────────────────────────────────────
-
-describe('computeWarState', () => {
-  it('returns war when standing < -30', () => {
-    const result = computeWarState(-35);
-    expect(result).toBe('war');
-  });
-
-  it('returns alert when standing is between -29 and -1', () => {
-    const result = computeWarState(-15);
-    expect(result).toBe('alert');
-  });
-
-  it('returns peace when standing >= 0', () => {
-    const result = computeWarState(0);
-    expect(result).toBe('peace');
-  });
-
-  it('returns peace at standing 50', () => {
-    const result = computeWarState(50);
-    expect(result).toBe('peace');
-  });
-
-  it('returns alert at standing -1', () => {
-    const result = computeWarState(-1);
-    expect(result).toBe('alert');
-  });
-
-  it('returns alert at standing -29', () => {
-    const result = computeWarState(-29);
-    expect(result).toBe('alert');
-  });
-
-  it('returns alert at standing -30 (boundary)', () => {
-    const result = computeWarState(-30);
-    expect(result).toBe('alert');
-  });
-
-  it('returns war at standing -31', () => {
-    const result = computeWarState(-31);
-    expect(result).toBe('war');
   });
 });
 
@@ -523,43 +522,5 @@ describe('computeThreatLevel', () => {
     const threat = computeThreatLevel(state);
     // 2 ships total → threat = min(1, 2/5) = 0.4 before boost
     expect(threat).toBeGreaterThan(0);
-  });
-});
-
-// ─── hasThreat ───────────────────────────────────────────────────────────
-
-describe('hasThreat', () => {
-  it('returns true when at war', () => {
-    const state = buildState({ warState: 'war' });
-    expect(hasThreat(state)).toBe(true);
-  });
-
-  it('returns true when in alert', () => {
-    const state = buildState({ warState: 'alert' });
-    expect(hasThreat(state)).toBe(true);
-  });
-
-  it('returns false when at peace', () => {
-    const state = buildState({ warState: 'peace' });
-    expect(hasThreat(state)).toBe(false);
-  });
-});
-
-// ─── isAtWar ─────────────────────────────────────────────────────────────
-
-describe('isAtWar', () => {
-  it('returns true when at war', () => {
-    const state = buildState({ warState: 'war' });
-    expect(isAtWar(state)).toBe(true);
-  });
-
-  it('returns false when in alert but not war', () => {
-    const state = buildState({ warState: 'alert' });
-    expect(isAtWar(state)).toBe(false);
-  });
-
-  it('returns false when at peace', () => {
-    const state = buildState({ warState: 'peace' });
-    expect(isAtWar(state)).toBe(false);
   });
 });
