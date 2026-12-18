@@ -1,7 +1,7 @@
 import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
-import { pool } from '../../db/connection.js';
+import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import {
   computeTotalCreditGeneration,
   computeTotalUpkeep,
@@ -83,13 +83,11 @@ export async function processCredits(
 
     // Apply credits: add income, subtract upkeep
     const netCredits = totalIncome - upkeepCost;
-    await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
-      netCredits,
-      player.id,
-    ]);
+    const balanceAfterNet = await PlayersRepo.adjustCredits(player.id, netCredits);
+    player.credits = balanceAfterNet;
 
     // If balance would go negative after net income, consume PP via emergency funding
-    const postNetBalance = player.credits + netCredits;
+    const postNetBalance = balanceAfterNet;
     if (postNetBalance < 0) {
       const planetsByStar = new Map<number, typeof planets>();
       for (const p of planets) {
@@ -108,10 +106,7 @@ export async function processCredits(
       const { creditsGenerated, starPpConsumed } = computeEmergencyFunding(shortfall, starOutputs);
 
       if (creditsGenerated > 0) {
-        await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
-          creditsGenerated,
-          player.id,
-        ]);
+        player.credits = await PlayersRepo.adjustCredits(player.id, creditsGenerated);
       }
 
       playerPpConsumedForCredits.set(player.id, starPpConsumed);

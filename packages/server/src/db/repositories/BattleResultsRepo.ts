@@ -51,8 +51,12 @@ export const BattleResultsRepo = {
     await pool.execute('DELETE FROM battle_results WHERE owner_id = ?', [playerId]);
   },
 
-  async deleteById(id: number): Promise<void> {
-    await pool.execute('DELETE FROM battle_results WHERE id = ?', [id]);
+  async deleteByIdForOwner(id: number, ownerId: number): Promise<number> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      'DELETE FROM battle_results WHERE id = ? AND owner_id = ?',
+      [id, ownerId]
+    );
+    return result.affectedRows;
   },
 
   async clearByTurn(turnNumber: number): Promise<void> {

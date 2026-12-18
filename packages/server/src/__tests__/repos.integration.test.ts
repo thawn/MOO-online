@@ -447,6 +447,27 @@ describe('PlanetsRepo', () => {
     expect(updated.population).toBeCloseTo(2);
     expect(updated.industry).toBeCloseTo(20);
   });
+
+  it('homeworld lookup uses exact species name and joined optimal environment', async () => {
+    currentPool._db
+      .prepare(
+        `INSERT INTO species (name, optimal_env, planet_size) VALUES
+         ('Oceanids', 'ocean', 'medium'),
+         ('A_B', 'desert', 'medium'),
+         ('AxB', 'ocean', 'medium')`
+      )
+      .run();
+
+    await PlanetsRepo.insertHomeworld(starId, 1, 'Oceanids', 'Ocean Home');
+    const [oceanHome] = await PlanetsRepo.getByStarId(starId);
+    expect(oceanHome.environment).toBe('ocean');
+    expect(oceanHome.max_pop).toBeCloseTo(8 * 1.1);
+
+    await currentPool.execute('DELETE FROM planets');
+    await PlanetsRepo.insertHomeworld(starId, 1, 'A_B', 'Wildcard Home');
+    const [wildcardHome] = await PlanetsRepo.getByStarId(starId);
+    expect(wildcardHome.environment).toBe('desert');
+  });
 });
 
 // ================================================================

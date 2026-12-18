@@ -19,6 +19,7 @@
     ownedStarPlanets,
     livePlanetSliders,
     stars,
+    starId,
     deploymentTargetStarId,
     emergencyFundingPp = 0,
     playerCredits = 0,
@@ -55,6 +56,7 @@
     ownedStarPlanets: PlanetWithStats[];
     livePlanetSliders: Record<number, Record<string, number>>;
     stars: Star[];
+    starId: number;
     deploymentTargetStarId: number | null;
     emergencyFundingPp?: number;
     playerCredits?: number;
@@ -121,17 +123,17 @@
 {#if stars && stars.length > 0}
   <button
     class="deployment-target-btn"
-    class:active={deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
+    class:active={deploymentSourceStarId !== null && deploymentSourceStarId === starId}
     onclick={() => {
-      if (deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id) {
+      if (deploymentSourceStarId !== null && deploymentSourceStarId === starId) {
         onDeploymentCancel();
       } else {
-        onDeploymentStart(stars[0].id);
+        onDeploymentStart(starId);
       }
     }}
     title="Set automatic deployment target for ships built at this star"
   >
-    {#if deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
+    {#if deploymentSourceStarId !== null && deploymentSourceStarId === starId}
       Selecting target…
     {:else if deploymentTargetStarId !== null}
       Change Deployment Target: {deploymentTargetStarName}
@@ -148,7 +150,7 @@
         if (isChangeAllMode) {
           onChangeAllCancel();
         } else {
-          onChangeAllStart(stars[0].id);
+          onChangeAllStart(starId);
         }
       }}
       title={`Change deployment targets for all {starsDeployingHere} star(s) deploying to this system`}

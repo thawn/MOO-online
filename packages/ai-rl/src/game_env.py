@@ -21,7 +21,7 @@ from .config import MAX_PLANETS
 
 
 # Import after config
-from .state_encoder import PLANET_FEAT_DIM
+from .state_encoder import ENEMY_FEAT_DIM, PLANET_FEAT_DIM, PLAYER_FEAT_DIM
 from .reward import compute_reward, compute_termination, compute_empire_strength
 
 
@@ -47,8 +47,8 @@ class GameEnv(gym.Env):
         # Player features: 21-dim dense
         # Planet features: MAX_PLANETS x PLANET_FEAT_DIM
         # Enemy summary: 3-dim dense
-        self.player_obs_dim = 21
-        self.enemy_obs_dim = 3
+        self.player_obs_dim = PLAYER_FEAT_DIM
+        self.enemy_obs_dim = ENEMY_FEAT_DIM
 
         self.observation_space = spaces.Tuple([
             spaces.Box(-5, 5, shape=(self.player_obs_dim,), dtype=np.float32),
@@ -185,10 +185,16 @@ def _to_ai_state(game_data: Dict) -> Dict:
     # game_data is always from the perspective of currentPlayer (player 1).
     # The 'player' key contains currentPlayer's data; 'opponents' has the rest.
     player_data = game_data.get('players', {}).get('player', {})
+    player_values = list(player_data.values()) if isinstance(player_data, dict) else []
+    current_player = (
+        player_values[0]
+        if len(player_values) == 1 and isinstance(player_values[0], dict)
+        else player_data
+    )
 
     return {
         'turn': game_data.get('turn', 0),
-        'player': {pid: v for pid, v in player_data.items()},
+        'player': current_player,
         'opponents': {str(k): v for k, v in game_data.get('players', {}).get('opponents', {}).items()},
         'stars': game_data.get('stars', []),
         'planets': planets,

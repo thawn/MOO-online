@@ -66,7 +66,7 @@ export const TributesRepo = {
     );
     return new Map(
       rows.map((r) => [
-        r.payer_id as number,
+        (r.payer_id as number) === playerId ? (r.recipient_id as number) : (r.payer_id as number),
         {
           payerId: r.payer_id as number,
           recipientId: r.recipient_id as number,

@@ -5,12 +5,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { RowDataPacket } from 'mysql2/promise';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 
-// -------------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// -------------------------------------------------------------------
 let currentPool: ReturnType<typeof createTestDb>;
 
 vi.mock('../db/connection.js', () => ({
@@ -25,10 +23,6 @@ vi.mock('../db/connection.js', () => ({
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
-
-// -------------------------------------------------------------------
-// GET /api/export_game
-// -------------------------------------------------------------------
 
 describe('GET /api/export_game', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
@@ -53,17 +47,26 @@ describe('GET /api/export_game', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
 
-    expect(body.version).toBe(1);
+    expect(body.version).toBe(2);
     expect(body.turn).toBeTypeOf('number');
-    expect(Array.isArray(body.stars)).toBe(true);
-    expect(Array.isArray(body.planets)).toBe(true);
-    expect(Array.isArray(body.ships)).toBe(true);
-    expect(Array.isArray(body.players)).toBe(true);
-    expect(Array.isArray(body.ship_designs)).toBe(true);
-    expect(Array.isArray(body.explored_stars)).toBe(true);
-    expect(Array.isArray(body.ship_build_queue)).toBe(true);
-    expect(Array.isArray(body.player_techs)).toBe(true);
-    expect(Array.isArray(body.player_research_allocation)).toBe(true);
+    for (const key of [
+      'players',
+      'stars',
+      'planets',
+      'ship_designs',
+      'fleets',
+      'ships',
+      'explored_stars',
+      'ship_build_queue',
+      'player_techs',
+      'player_research_allocation',
+      'player_treaties',
+      'player_diplomatic_states',
+      'player_tributes',
+      'battle_results',
+    ]) {
+      expect(Array.isArray(body[key]), key).toBe(true);
+    }
   });
 
   it('includes stars from the seeded game', async () => {
@@ -107,23 +110,15 @@ describe('GET /api/export_game', () => {
     });
 
     const body = res.json();
-
-    // Ships have owner_id (number)
     for (const ship of body.ships) {
       expect(ship.owner_id).toBeTypeOf('number');
     }
-
-    // Players have owner_id
     for (const player of body.players) {
       expect(player).toHaveProperty('id');
       expect(player).toHaveProperty('name');
     }
   });
 });
-
-// -------------------------------------------------------------------
-// POST /api/import_game
-// -------------------------------------------------------------------
 
 describe('POST /api/import_game', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
@@ -147,8 +142,7 @@ describe('POST /api/import_game', () => {
     });
 
     expect(res.statusCode).toBe(400);
-    const body = res.json();
-    expect(body.message).toContain('Invalid replay snapshot');
+    expect(res.json().message).toContain('Invalid replay snapshot');
   });
 
   it('rejects null body', async () => {
@@ -156,114 +150,142 @@ describe('POST /api/import_game', () => {
       method: 'POST',
       url: '/api/import_game',
     });
-
     expect(res.statusCode).toBe(400);
   });
 
-  it('imports a valid snapshot successfully', async () => {
-    // First export to get a valid snapshot
-    const exportRes = await app.inject({
-      method: 'GET',
-      url: '/api/export_game',
-    });
+  it('rejects snapshots with a different version', async () => {
+    const snapshot = (await app.inject({ method: 'GET', url: '/api/export_game' })).json();
+    snapshot.version = 1;
 
-    const snapshot = exportRes.json();
-    snapshot.players[0].trade_revenue_base = 0.8;
-
-    // Import it back
-    const importRes = await app.inject({
+    const res = await app.inject({
       method: 'POST',
       url: '/api/import_game',
       payload: snapshot,
     });
-
-    expect(importRes.statusCode).toBe(200);
-    const body = importRes.json();
-    expect(body).toEqual({ ok: true });
-    const reExported = await app.inject({ method: 'GET', url: '/api/export_game' });
-    expect(reExported.json().players[0].trade_revenue_base).toBe(0.8);
+    expect(res.statusCode).toBe(400);
   });
 
-  it('clears existing runtime data when importing', async () => {
-    const exportRes = await app.inject({
-      method: 'GET',
-      url: '/api/export_game',
-    });
-
-    const snapshot = exportRes.json();
-
-    // Modify the snapshot
-    const modified: Record<string, unknown> = { ...snapshot };
-    modified.players = (snapshot.players as any[]).map((p: any) => ({
-      ...p,
-      name: p.name ? `${p.name}-imported` : p.name,
-    }));
-
-    const importRes = await app.inject({
-      method: 'POST',
-      url: '/api/import_game',
-      payload: modified,
-    });
-
-    expect(importRes.statusCode).toBe(200);
-
-    // Verify data was updated by exporting again
-    const reExportRes = await app.inject({
-      method: 'GET',
-      url: '/api/export_game',
-    });
-
-    const reExported = reExportRes.json();
-    const importedPlayers = reExported.players as any[];
-    expect(importedPlayers.some((p: any) => p.name?.includes('-imported'))).toBe(true);
-  });
-
-  it('imports ships with transit data', async () => {
-    const exportRes = await app.inject({
-      method: 'GET',
-      url: '/api/export_game',
-    });
-
-    const snapshot = exportRes.json();
-    const modified: Record<string, unknown> = { ...snapshot };
-    modified.ships = (snapshot.ships as any[]).map((s: any) => ({
-      ...s,
-      is_blockading: Number(s.is_blockading),
-    }));
-
-    const importRes = await app.inject({
-      method: 'POST',
-      url: '/api/import_game',
-      payload: modified,
-    });
-
-    expect(importRes.statusCode).toBe(200);
-  });
-
-  it('imports research allocation data', async () => {
-    const exportRes = await app.inject({
-      method: 'GET',
-      url: '/api/export_game',
-    });
-
-    const snapshot = exportRes.json();
-    const modified: Record<string, unknown> = { ...snapshot };
-    modified.player_research_allocation = (snapshot.player_research_allocation as any[]).map(
-      (r: any) => ({
-        ...r,
-        ground_pct: Number(r.ground_pct ?? 0),
-        ground_progress: Number(r.ground_progress ?? 0),
-        current_ground_tech_id:
-          r.current_ground_tech_id !== undefined ? Number(r.current_ground_tech_id) : null,
-      })
+  it('round-trips every runtime table and field', async () => {
+    const [designRows] = await currentPool.execute<RowDataPacket[]>(
+      'SELECT id FROM ship_designs WHERE owner_id = 1 LIMIT 1'
+    );
+    const designId = Number(designRows[0].id);
+    await currentPool.execute(
+      `UPDATE players SET research_chance=0.33, troop_factor=0.7, troop_attack=2.2,
+         troop_regeneration=0.4, status='active', aggression_factor=1.7,
+         war_threshold_pp=1500, credits_per_gdp=0.25, credits=432.5 WHERE id=1`
+    );
+    await currentPool.execute(
+      "UPDATE stars SET system_focus='research', deployment_target_star_id=2, defend_only_owners='1,2' WHERE id=1"
+    );
+    await currentPool.execute('UPDATE planets SET troops=7 WHERE id=1');
+    await currentPool.execute("INSERT INTO fleets (id, owner_id, name) VALUES (5, 1, 'Fleet')");
+    await currentPool.execute(
+      `INSERT INTO ships (id, owner_id, design_id, name, location_type, location_id,
+         dest_star_id, transit_progress, origin_x, origin_y, hp, max_hp, is_retreating,
+         dispatched_this_turn, fleet_id, is_blockading)
+       VALUES (10, 1, ?, 'Ship', 'star', 1, NULL, 0, 0.1, 0.2, 10, 10, 0, 1, 5, 1)`,
+      [designId]
+    );
+    await currentPool.execute(
+      `INSERT INTO ship_build_queue (id, planet_id, design_id, production_points_invested,
+         position, is_trade_goods, is_repeat, credits_allocated)
+       VALUES (4, 1, ?, 5.5, 0, 0, 1, 12.5)`,
+      [designId]
+    );
+    await currentPool.execute(
+      'INSERT INTO explored_stars (id, player_id, star_id) VALUES (9, 1, 2)'
+    );
+    await currentPool.execute(
+      `INSERT INTO player_treaties (player1_id, player2_id, treaty_type, trade_active,
+         last_proposal_turn, last_standing_improved_turn, created_turn)
+       VALUES (1, 2, 'non_aggression', 1, 2, 3, 1)`
+    );
+    await currentPool.execute(
+      `INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score,
+         previous_standing_score, techs_shared)
+       VALUES (1, 2, 12.5, 10.0, '[1,2]')`
+    );
+    await currentPool.execute(
+      `INSERT INTO player_tributes (payer_id, recipient_id, amount_per_turn, duration,
+         turns_remaining, total_standing_delta, standing_turn_share,
+         standing_applied_so_far, created_turn)
+       VALUES (1, 2, 10, 3, 2, 5.0, 1.5, 2.0, 1)`
+    );
+    await currentPool.execute(
+      `INSERT INTO battle_results (id, turn_number, owner_id, json_blob)
+       VALUES (8, 1, 1, '{"test":true}')`
     );
 
+    const before = (await app.inject({ method: 'GET', url: '/api/export_game' })).json();
     const importRes = await app.inject({
       method: 'POST',
       url: '/api/import_game',
-      payload: modified,
+      payload: before,
     });
-
     expect(importRes.statusCode).toBe(200);
+    expect(importRes.json()).toEqual({ ok: true });
+
+    const after = (await app.inject({ method: 'GET', url: '/api/export_game' })).json();
+    expect(after).toEqual(before);
+  });
+
+  it('rolls back the whole import when a constraint fails', async () => {
+    const before = (await app.inject({ method: 'GET', url: '/api/export_game' })).json();
+
+    const broken = structuredClone(before);
+    broken.players[0].name = 'Changed';
+    broken.player_research_allocation = [
+      {
+        player_id: 1,
+        industry_pct: 20,
+        research_pct: 20,
+        defense_pct: 20,
+        planetology_pct: 20,
+        propulsion_pct: 20,
+        current_industry_tech_level: 0,
+        current_research_tech_level: 0,
+        current_defense_tech_level: 0,
+        current_planetology_tech_level: 0,
+        current_propulsion_tech_level: 0,
+        industry_progress: 0,
+        research_progress: 0,
+        defense_progress: 0,
+        planetology_progress: 0,
+        propulsion_progress: 0,
+        research_focus: 'industry',
+        locked_categories: '',
+      },
+      {
+        player_id: 1,
+        industry_pct: 20,
+        research_pct: 20,
+        defense_pct: 20,
+        planetology_pct: 20,
+        propulsion_pct: 20,
+        current_industry_tech_level: 0,
+        current_research_tech_level: 0,
+        current_defense_tech_level: 0,
+        current_planetology_tech_level: 0,
+        current_propulsion_tech_level: 0,
+        industry_progress: 0,
+        research_progress: 0,
+        defense_progress: 0,
+        planetology_progress: 0,
+        propulsion_progress: 0,
+        research_focus: 'industry',
+        locked_categories: '',
+      },
+    ];
+
+    const importRes = await app.inject({
+      method: 'POST',
+      url: '/api/import_game',
+      payload: broken,
+    });
+    expect(importRes.statusCode).toBeGreaterThanOrEqual(400);
+
+    const after = (await app.inject({ method: 'GET', url: '/api/export_game' })).json();
+    expect(after).toEqual(before);
   });
 });

@@ -1,4 +1,3 @@
-import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import {
@@ -11,6 +10,7 @@ import {
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
+import { loadDiplomaticPair } from './diplomacyGuards.js';
 
 const COOLDOWN = TREATY_COOLDOWN_TURNS;
 
@@ -19,23 +19,13 @@ export async function offerTreaty(
   opponentId: number,
   treatyType: TreatyType
 ): Promise<ServiceResult<{ accepted: boolean; treatyType: TreatyType; standingDelta: number }>> {
-  if (currentPlayerId === opponentId) {
-    return fail(400, 'Cannot form a treaty with yourself');
-  }
-
-  const player = await PlayersRepo.getById(currentPlayerId);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
-
-  if (opponent.status !== 'active') {
-    return fail(400, 'Cannot form a treaty with a defeated player');
-  }
+  const pair = await loadDiplomaticPair(currentPlayerId, opponentId, {
+    requireActiveOpponent: true,
+    selfMessage: 'Cannot form a treaty with yourself',
+    inactiveOpponentMessage: 'Cannot form a treaty with a defeated player',
+  });
+  if (!pair.ok) return pair;
+  const { player } = pair.data;
 
   const lastProposalTurn = await TreatiesRepo.getLastProposalTurn(currentPlayerId, opponentId);
   const lastStandingImprovedTurn = await TreatiesRepo.getStandingImprovedTurn(

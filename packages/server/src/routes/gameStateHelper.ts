@@ -150,6 +150,15 @@ export async function buildGameStateResponse(
   const exploredStarIdList = await ExploredStarsRepo.getByPlayer(currentPlayerId);
   const exploredStarIds = new Set<number>(exploredStarIdList);
 
+  // Alliances share all visibility, including explored stars and planets
+  for (const [allyId, treaty] of playerTreaties) {
+    if (!treatySharesAllVisibility(treaty.treatyType)) continue;
+    const allyStarIds = await ExploredStarsRepo.getByPlayer(allyId);
+    for (const starId of allyStarIds) {
+      exploredStarIds.add(starId);
+    }
+  }
+
   const exploredPlanets = allNonOwnedPlanets.filter((p) => exploredStarIds.has(p.star_id));
 
   const ownedWithStats: Record<string, PlanetWithStats> = {};
@@ -227,22 +236,6 @@ export async function buildGameStateResponse(
                   ? allyShip.location_id
                   : null,
           });
-
-          // For alliance, also expand explored planets/stars with ally's knowledge
-          if (treatySharesAllVisibility(treaty.treatyType)) {
-            const allyStarIds = await ExploredStarsRepo.getByPlayer(allyId);
-            for (const starId of allyStarIds) {
-              if (!exploredStarIds.has(starId)) {
-                exploredStarIds.add(starId);
-                // Add planets at this star to explored
-                for (const np of allNonOwnedPlanets) {
-                  if (np.star_id === starId && !exploredWithStats[np.id]) {
-                    // Will be added below
-                  }
-                }
-              }
-            }
-          }
         }
       }
     }

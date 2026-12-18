@@ -119,7 +119,7 @@ export const PlayersRepo = {
               additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
               detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
               surrender_chance, xeno_friendliness, trade_revenue_base
-              FROM species WHERE name LIKE ? LIMIT 1`,
+              FROM species WHERE name = ? LIMIT 1`,
         [name, color, selectedSpecies]
       );
       if (result.affectedRows === 0) {
@@ -143,6 +143,38 @@ export const PlayersRepo = {
       [value, id]
     );
     return result.affectedRows;
+  },
+
+  async adjustCredits(playerId: number, delta: number): Promise<number> {
+    await pool.execute<ResultSetHeader>('UPDATE players SET credits = credits + ? WHERE id = ?', [
+      delta,
+      playerId,
+    ]);
+    const [rows] = await pool.execute<RowDataPacket[]>('SELECT credits FROM players WHERE id = ?', [
+      playerId,
+    ]);
+    if (!rows[0]) throw new Error(`Player ${playerId} not found`);
+    return Number(rows[0].credits ?? 0);
+  },
+
+  async trySpendCredits(
+    playerId: number,
+    amount: number
+  ): Promise<{ ok: boolean; credits: number }> {
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error(`Invalid credit amount: ${amount}`);
+    }
+    const [result] = await pool.execute<ResultSetHeader>(
+      'UPDATE players SET credits = credits - ? WHERE id = ? AND credits >= ?',
+      [amount, playerId, amount]
+    );
+    const [rows] = await pool.execute<RowDataPacket[]>('SELECT credits FROM players WHERE id = ?', [
+      playerId,
+    ]);
+    return {
+      ok: result.affectedRows > 0,
+      credits: Number(rows[0]?.credits ?? 0),
+    };
   },
 
   /** Returns player data shaped for the API: own full record + opponents public info */

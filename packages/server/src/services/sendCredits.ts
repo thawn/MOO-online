@@ -12,6 +12,7 @@ import {
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
+import { loadDiplomaticPair } from './diplomacyGuards.js';
 
 /** Compute opponent's total credit income per turn from their planets. */
 async function computeOpponentIncome(
@@ -39,47 +40,25 @@ export async function sendCredits(
     return fail(400, 'Amount must be a positive integer');
   }
 
-  const player = await PlayersRepo.getById(currentPlayer);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
-
-  if (opponent.status !== 'active') {
-    return fail(400, 'Cannot send credits to a defeated player');
-  }
+  const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
+    requireActiveOpponent: true,
+    selfMessage: 'Cannot send credits to yourself',
+    inactiveOpponentMessage: 'Cannot send credits to a defeated player',
+  });
+  if (!pair.ok) return pair;
+  const { player, opponent } = pair.data;
 
   const maxAllowable = Math.floor(player.credits ?? 0);
   if (amount > maxAllowable) {
     return fail(400, `Maximum transfer is ${maxAllowable} credits (your full balance)`);
   }
 
-  if ((player.credits ?? 0) < amount) {
-    return fail(
-      400,
-      `Insufficient credits: need ${amount}, have ${(player.credits ?? 0).toFixed(1)}`
-    );
+  const spend = await PlayersRepo.trySpendCredits(currentPlayer, amount);
+  if (!spend.ok) {
+    return fail(400, `Insufficient credits: need ${amount}, have ${spend.credits.toFixed(1)}`);
   }
 
-  // Deduct from sender
-  await PlayersRepo.updateColumnForOwner(
-    currentPlayer,
-    currentPlayer,
-    'credits',
-    (player.credits ?? 0) - amount
-  );
-
-  // Add to recipient
-  await PlayersRepo.updateColumnForOwner(
-    opponentId,
-    opponentId,
-    'credits',
-    (opponent.credits ?? 0) + amount
-  );
+  await PlayersRepo.adjustCredits(opponentId, amount);
 
   // Update standing based on opponent's income per turn
   const opponentIncome = await computeOpponentIncome(opponentId, opponent);
@@ -87,6 +66,5 @@ export async function sendCredits(
   await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, delta);
   await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, (player.turn ?? 0) + 1);
 
-  const creditsRemaining = (player.credits ?? 0) - amount;
-  return ok({ creditsRemaining, standingDelta: delta });
+  return ok({ creditsRemaining: spend.credits, standingDelta: delta });
 }

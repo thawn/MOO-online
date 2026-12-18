@@ -54,7 +54,6 @@
 
   let expandedTransitShipIds = $state(new Set<number>());
   let expandedTransitFleetIds = $state(new Set<number>());
-  let cancellingTransitShipIds = $state(new Set<number>());
 
   const orbitingShipsByPlanet = $derived(
     (() => {
@@ -265,9 +264,8 @@
                     <button
                       class="cancel-dispatch-btn"
                       onclick={() => handleCancelTransitShip(ship)}
-                      disabled={loading || cancellingTransitShipIds.has(ship.id)}
-                      title="Cancel this ship's transit"
-                      >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button
+                      disabled={loading}
+                      title="Cancel this ship's transit">Cancel</button
                     >
                   {/if}
                 </div>
@@ -339,9 +337,8 @@
               <button
                 class="cancel-dispatch-btn"
                 onclick={() => handleCancelTransitShip(ship)}
-                disabled={loading || cancellingTransitShipIds.has(ship.id)}
-                title="Cancel this ship's transit"
-                >{cancellingTransitShipIds.has(ship.id) ? '...' : 'Cancel'}</button
+                disabled={loading}
+                title="Cancel this ship's transit">Cancel</button
               >
             {/if}
           </div>

@@ -3,7 +3,7 @@ import type { ScrapShipRequest, ScrapShipResponse } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { pool } from '../db/connection.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { computeShipCost } from '@mooo/shared';
 
 /** Credit refund: 20% of production cost when scrapping a ship. */
@@ -55,10 +55,7 @@ export async function scrapShipRoute(app: FastifyInstance) {
     await ShipsRepo.deleteById(ship_id);
 
     if (creditRefund > 0) {
-      await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
-        creditRefund,
-        currentPlayer,
-      ]);
+      await PlayersRepo.adjustCredits(currentPlayer, creditRefund);
     }
 
     const response: ScrapShipResponse = {

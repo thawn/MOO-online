@@ -712,3 +712,32 @@ test.describe('UI: Change All Deployment Targets', () => {
     await expect(page.locator('.change-all-btn')).toContainText('Change All Deployment Targets');
   });
 });
+
+test.describe('UI: deployment target uses the selected star', () => {
+  test.beforeEach(async ({ request, page }) => {
+    await seedFastTestGalaxy(request);
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+  });
+
+  test('sets deployment target on a non-homeworld owned star', async ({ page, request }) => {
+    await page.evaluate(() => (window as any).__selectStar(2));
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    await page.locator('.deployment-target-btn').click();
+    await expect(page.locator('.deployment-target-btn')).toContainText('Selecting target');
+
+    await page.evaluate(() => {
+      document
+        .querySelector('.star-group[data-star-id="1"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    const stateAfter = await gsAfter.json();
+    const star2 = (stateAfter.stars as StarRow[]).find((s) => s.id === 2);
+    expect(star2?.deployment_target_star_id).toBe(1);
+  });
+});

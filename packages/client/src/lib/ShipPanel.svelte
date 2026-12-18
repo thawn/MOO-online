@@ -356,17 +356,26 @@
       await gameStore.load(currentPlayer);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
     }
-    loading = false;
   }
 
   async function handleCancelTransitShip(ship: Ship) {
-    if (ship.dispatched_this_turn === 1) {
-      await api.cancelDispatchedShip({ currentPlayer, ship_id: ship.id });
-    } else {
-      await api.cancelShipTransit({ currentPlayer, ship_id: ship.id });
+    loading = true;
+    error = '';
+    try {
+      if (ship.dispatched_this_turn === 1) {
+        await api.cancelDispatchedShip({ currentPlayer, ship_id: ship.id });
+      } else {
+        await api.cancelShipTransit({ currentPlayer, ship_id: ship.id });
+      }
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
     }
-    await gameStore.load(currentPlayer);
   }
 
   async function handleCancelOrbitFleet(shipIds: number[]) {
@@ -377,8 +386,9 @@
       await gameStore.load(currentPlayer);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
     }
-    loading = false;
   }
 
   async function handleCancelOrbitShip(ship: Ship) {
@@ -386,11 +396,12 @@
     error = '';
     try {
       await api.cancelOrbit({ currentPlayer, ship_id: ship.id });
+      await gameStore.load(currentPlayer);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
     }
-    await gameStore.load(currentPlayer);
-    loading = false;
   }
 
   // ── Fleet operations ──────────────────────────────────────────────────────
@@ -409,7 +420,16 @@
   }
 
   async function handleFleetRename(fleetId: number, name: string) {
-    await api.fleetRename({ currentPlayer, fleet_id: fleetId, name });
+    loading = true;
+    error = '';
+    try {
+      await api.fleetRename({ currentPlayer, fleet_id: fleetId, name });
+      await gameStore.load(currentPlayer);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
   }
 
   // ── Drag system ──────────────────────────────────────────────────────────────────
@@ -1007,6 +1027,7 @@
           {ownedStarPlanets}
           {livePlanetSliders}
           {stars}
+          {starId}
           {deploymentTargetStarId}
           {emergencyFundingPp}
           {playerCredits}

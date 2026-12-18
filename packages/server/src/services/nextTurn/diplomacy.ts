@@ -68,20 +68,10 @@ export async function processDiplomacy(
       if (tribute.payerId !== player.id) continue;
 
       // Transfer credits from payer to recipient
-      await PlayersRepo.updateColumnForOwner(
-        tribute.payerId,
-        tribute.payerId,
-        'credits',
-        (player.credits ?? 0) - tribute.amountPerTurn
-      );
+      await PlayersRepo.adjustCredits(tribute.payerId, -tribute.amountPerTurn);
       const recipient = players.find((p) => p.id === tribute.recipientId);
       if (recipient) {
-        await PlayersRepo.updateColumnForOwner(
-          tribute.recipientId,
-          tribute.recipientId,
-          'credits',
-          (recipient.credits ?? 0) + tribute.amountPerTurn
-        );
+        await PlayersRepo.adjustCredits(tribute.recipientId, tribute.amountPerTurn);
       }
 
       // Apply per-turn standing delta (standingTurnShare from the record)

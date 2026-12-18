@@ -64,28 +64,19 @@ export async function allocateCreditsRoute(app: FastifyInstance) {
     // Credits needed: ceil(remainingPP / creditToPpRatio)
     const creditsNeeded = Math.ceil(remainingPP / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
 
-    // Check player has enough credits
-    const player = await PlayersRepo.getById(currentPlayer);
-    if (!player || (player.credits ?? 0) < creditsNeeded) {
+    const spend = await PlayersRepo.trySpendCredits(currentPlayer, creditsNeeded);
+    if (!spend.ok) {
       return reply.status(400).send({
-        message: `Insufficient credits: need ${creditsNeeded}, have ${(player?.credits ?? 0).toFixed(1)}`,
+        message: `Insufficient credits: need ${creditsNeeded}, have ${spend.credits.toFixed(1)}`,
       });
     }
-
-    // Deduct credits from player
-    await PlayersRepo.updateColumnForOwner(
-      currentPlayer,
-      currentPlayer,
-      'credits',
-      (player.credits ?? 0) - creditsNeeded
-    );
 
     // Set credits_allocated — next_turn will convert to PP and complete the ship
     await ShipBuildQueueRepo.updateCreditsAllocated(queue_item_id, creditsNeeded);
 
     const response: AllocateCreditsResponse = {
       message: `Ship bought for ${creditsNeeded} credits`,
-      credits_remaining: (player.credits ?? 0) - creditsNeeded,
+      credits_remaining: spend.credits,
     };
     return reply.send(response);
   });

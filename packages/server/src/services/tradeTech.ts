@@ -14,6 +14,7 @@ import {
 import type { ServiceResult } from './types.js';
 import type { PlayerMaxTechLevels } from '@mooo/shared';
 import { ok, fail } from './types.js';
+import { loadDiplomaticPair } from './diplomacyGuards.js';
 
 /** Compute opponent's total credit income per turn from their planets. */
 async function computeOpponentIncome(
@@ -69,19 +70,13 @@ export async function tradeTech(
     minCreditsNeeded?: number;
   }>
 > {
-  const player = await PlayersRepo.getById(currentPlayer);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
-
-  if (opponent.status !== 'active') {
-    return fail(400, 'Cannot trade tech with a defeated player');
-  }
+  const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
+    requireActiveOpponent: true,
+    selfMessage: 'Cannot trade tech with yourself',
+    inactiveOpponentMessage: 'Cannot trade tech with a defeated player',
+  });
+  if (!pair.ok) return pair;
+  const { opponent } = pair.data;
 
   // Check not at war (either direction)
   const [myStanding, oppStanding] = await Promise.all([
@@ -209,24 +204,14 @@ export async function tradeTech(
 
   // Transfer credits if any
   if (creditsSpent > 0) {
-    if ((player.credits ?? 0) < creditsSpent) {
+    const spend = await PlayersRepo.trySpendCredits(currentPlayer, creditsSpent);
+    if (!spend.ok) {
       return fail(
         400,
-        `Insufficient credits: need ${creditsSpent}, have ${(player.credits ?? 0).toFixed(1)}`
+        `Insufficient credits: need ${creditsSpent}, have ${spend.credits.toFixed(1)}`
       );
     }
-    await PlayersRepo.updateColumnForOwner(
-      currentPlayer,
-      currentPlayer,
-      'credits',
-      (player.credits ?? 0) - creditsSpent
-    );
-    await PlayersRepo.updateColumnForOwner(
-      opponentId,
-      opponentId,
-      'credits',
-      (opponent.credits ?? 0) + creditsSpent
-    );
+    await PlayersRepo.adjustCredits(opponentId, creditsSpent);
   }
 
   // Grant each player the other's tech

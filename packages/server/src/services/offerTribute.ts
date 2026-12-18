@@ -16,6 +16,7 @@ import {
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
+import { loadDiplomaticPair } from './diplomacyGuards.js';
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
@@ -61,19 +62,13 @@ export async function offerTribute(
     return fail(400, `Duration must be between ${MIN_DURATION} and ${MAX_DURATION} turns`);
   }
 
-  const player = await PlayersRepo.getById(currentPlayer);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
-
-  if (opponent.status !== 'active') {
-    return fail(400, 'Cannot offer tribute to a defeated player');
-  }
+  const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
+    requireActiveOpponent: true,
+    selfMessage: 'Cannot offer tribute to yourself',
+    inactiveOpponentMessage: 'Cannot offer tribute to a defeated player',
+  });
+  if (!pair.ok) return pair;
+  const { player, opponent } = pair.data;
 
   // No existing tribute for this pair (either direction)
   const existing = await TributesRepo.get(currentPlayer, opponentId);
@@ -146,15 +141,6 @@ export async function offerTribute(
     );
   }
 
-  // Payer must have enough credits for the first payment + any additional turns
-  const totalCost = amountPerTurn * duration;
-  if ((player.credits ?? 0) < totalCost) {
-    return fail(
-      400,
-      `Insufficient credits for full tribute: need ${totalCost}, have ${(player.credits ?? 0).toFixed(1)}`
-    );
-  }
-
   // Compute standing split
   const opponentIncome = await computeOpponentIncome(opponentId, opponent);
   const { totalDelta, immediateDelta, perTurnDelta } = computeTributeStandingSplit(
@@ -164,21 +150,18 @@ export async function offerTribute(
   );
   const perTurnRemainder = round1(totalDelta - immediateDelta - perTurnDelta * duration);
 
-  // Deduct total cost from payer
-  await PlayersRepo.updateColumnForOwner(
-    currentPlayer,
-    currentPlayer,
-    'credits',
-    (player.credits ?? 0) - totalCost
-  );
+  // Payer must have enough credits for the first payment + any additional turns
+  const totalCost = amountPerTurn * duration;
+  const spend = await PlayersRepo.trySpendCredits(currentPlayer, totalCost);
+  if (!spend.ok) {
+    return fail(
+      400,
+      `Insufficient credits for full tribute: need ${totalCost}, have ${spend.credits.toFixed(1)}`
+    );
+  }
 
   // Add first turn payment to recipient
-  await PlayersRepo.updateColumnForOwner(
-    opponentId,
-    opponentId,
-    'credits',
-    (opponent.credits ?? 0) + amountPerTurn
-  );
+  await PlayersRepo.adjustCredits(opponentId, amountPerTurn);
 
   // Apply immediate standing delta
   if (immediateDelta !== 0) {

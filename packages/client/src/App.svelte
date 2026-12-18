@@ -1429,6 +1429,7 @@
       detectedShips={$detectedShips}
       opponents={$opponents}
       stars={$stars}
+      diplomaticStates={$diplomaticStatesStore}
       onClose={() => (planetsOpen = false)}
       onSelectPlanet={(p: PlanetWithStats) => {
         navActions.handleSelectStar(_navCtx, p.star_id);

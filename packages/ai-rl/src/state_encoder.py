@@ -74,6 +74,15 @@ FOCUS_DIM = len(FOCUS_MAP)
 #  owned(1)]
 # Total = 5 + 12 + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM + 1
 PLANET_FEAT_BASE = 18  # 5 + 12 + 1
+PLAYER_FEAT_DIM = 21
+ENEMY_FEAT_DIM = 3
+PLANET_FEAT_DIM = (
+    PLANET_FEAT_BASE
+    + len(DEFAULT_ENV_ORDER)
+    + len(DEFAULT_SIZE_ORDER)
+    + len(DEFAULT_SPECIAL_ORDER)
+    + FOCUS_DIM
+)
 
 
 def _one_hot(value: str, mapping: Dict[str, int]) -> np.ndarray:
@@ -252,14 +261,13 @@ def encode_state(state: Dict) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
         num_planets: actual number of owned planets (for attention mask)
     """
     _ensure_init(state)
-    PLAYER_FEAT_DIM = len(encode_player_features(state))
     player_raw = encode_player_features(state)
     player_feats = _normalize_player_feats(player_raw)
 
     planets = list(state.get('planets', {}).values())
     num_planets = min(len(planets), MAX_PLANETS)
 
-    planet_feats = np.zeros((MAX_PLANETS, PLANET_FEAT_BASE + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM), dtype=np.float32)
+    planet_feats = np.zeros((MAX_PLANETS, PLANET_FEAT_DIM), dtype=np.float32)
     for i, p in enumerate(planets[:MAX_PLANETS]):
         planet_feats[i] = encode_planet(p, True)
 

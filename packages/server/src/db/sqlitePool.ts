@@ -137,6 +137,8 @@ export function createSqlitePool(filePath: string = ':memory:', seed = true): Sq
 
   // ── Pool object ──────────────────────────────────────────────────────────
 
+  let transactionActive = false;
+
   return {
     _db: db,
 
@@ -154,12 +156,30 @@ export function createSqlitePool(filePath: string = ':memory:', seed = true): Sq
 
     async getConnection() {
       return {
-        async beginTransaction() {},
+        async beginTransaction() {
+          if (transactionActive || db.inTransaction) {
+            throw new Error('SQLite transaction already active');
+          }
+          db.exec('BEGIN');
+          transactionActive = true;
+        },
         async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {
           return runSql(sql, params) as unknown as [T, FieldPacket[]];
         },
-        async commit() {},
-        async rollback() {},
+        async commit() {
+          if (!transactionActive) {
+            throw new Error('No active SQLite transaction to commit');
+          }
+          db.exec('COMMIT');
+          transactionActive = false;
+        },
+        async rollback() {
+          if (!transactionActive) {
+            throw new Error('No active SQLite transaction to rollback');
+          }
+          db.exec('ROLLBACK');
+          transactionActive = false;
+        },
         release() {},
       };
     },

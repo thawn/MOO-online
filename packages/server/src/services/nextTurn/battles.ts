@@ -187,7 +187,7 @@ export async function resolveAndPersistBattles(
             const obsId = await BattleResultsRepo.insert(
               turnNumber,
               currentPlayer,
-              jsonStr(battle)
+              jsonStr(observedBattle)
             );
             battlesWithRowId.push({
               ...observedBattle,

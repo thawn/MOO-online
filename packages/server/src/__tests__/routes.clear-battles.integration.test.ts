@@ -123,4 +123,16 @@ describe('POST /api/clear_battle', () => {
     const remaining = await BattleResultsRepo.getForPlayer(1);
     expect(remaining).toHaveLength(0);
   });
+
+  it('does not delete another player battle', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/clear_battle',
+      payload: { battleId: battleId, currentPlayer: 2 },
+    });
+    expect(res.statusCode).toBe(404);
+
+    const remaining = await BattleResultsRepo.getForPlayer(1);
+    expect(remaining).toHaveLength(1);
+  });
 });

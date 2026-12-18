@@ -18,6 +18,41 @@ export type PlanetInsert = Omit<
   | 'terraform_count'
 >;
 
+interface HomeworldSpeciesData {
+  optimal_env: string;
+  planet_size: string;
+  planet_special: string;
+  planet_start_pop: number;
+  planet_start_industry: number;
+  max_pop: number;
+}
+
+async function getHomeworldSpeciesData(species: string): Promise<HomeworldSpeciesData> {
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    `SELECT species.optimal_env, species.planet_size, species.planet_special,
+            species.planet_start_pop, species.planet_start_industry,
+            planet_sizes.population * planet_environments.population_factor AS max_pop
+     FROM species
+     JOIN planet_sizes ON planet_sizes.size = species.planet_size
+     JOIN planet_environments ON planet_environments.environment = species.optimal_env
+     WHERE species.name = ?
+     LIMIT 1`,
+    [species]
+  );
+  if (rows.length === 0) {
+    throw new Error(`No homeworld species data found for '${species}'`);
+  }
+  const row = rows[0];
+  return {
+    optimal_env: String(row.optimal_env),
+    planet_size: String(row.planet_size),
+    planet_special: String(row.planet_special),
+    planet_start_pop: Number(row.planet_start_pop),
+    planet_start_industry: Number(row.planet_start_industry),
+    max_pop: Number(row.max_pop),
+  };
+}
+
 export const PlanetsRepo = {
   async getAll(): Promise<Planet[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
@@ -226,22 +261,7 @@ export const PlanetsRepo = {
     species: string,
     homeworldName: string
   ): Promise<void> {
-    // Two-step approach: first fetch species/size/environment data, then update.
-    // Avoids MySQL-only UPDATE…JOIN syntax which silently fails on SQLite.
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT species.optimal_env, species.planet_size, species.planet_special,
-              species.planet_start_pop, species.planet_start_industry,
-              planet_sizes.population * planet_environments.population_factor AS max_pop
-       FROM species, planet_sizes, planet_environments
-       WHERE species.name LIKE ?
-         AND planet_sizes.size LIKE species.planet_size
-         AND planet_environments.id = 12`,
-      [species]
-    );
-    if (rows.length === 0) {
-      throw new Error(`updateHomeworld: no species data found for '${species}'`);
-    }
-    const s = rows[0];
+    const s = await getHomeworldSpeciesData(species);
     await pool.execute(
       `UPDATE planets
        SET star_id = ?, name = ?, environment = ?, size = ?, special = ?,
@@ -269,16 +289,21 @@ export const PlanetsRepo = {
     species: string,
     homeworldName: string
   ): Promise<void> {
+    const s = await getHomeworldSpeciesData(species);
     await pool.execute(
       `INSERT INTO planets (star_id, name, environment, size, special, max_pop, owner_id, population, industry)
-       SELECT ?, ?, species.optimal_env, species.planet_size, species.planet_special,
-              planet_sizes.population * planet_environments.population_factor,
-              ?, species.planet_start_pop, species.planet_start_industry
-       FROM species, planet_sizes, planet_environments
-       WHERE species.name LIKE ?
-         AND planet_sizes.size LIKE species.planet_size
-         AND planet_environments.id = 12`,
-      [starId, homeworldName, playerId, species]
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        starId,
+        homeworldName,
+        s.optimal_env,
+        s.planet_size,
+        s.planet_special,
+        s.max_pop,
+        playerId,
+        s.planet_start_pop,
+        s.planet_start_industry,
+      ]
     );
   },
 };

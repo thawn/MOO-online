@@ -8,8 +8,8 @@ import {
 } from '../replay.js';
 
 describe('replay types', () => {
-  it('REPLAY_VERSION equals 1', () => {
-    expect(REPLAY_VERSION).toBe(1);
+  it('REPLAY_VERSION equals 2', () => {
+    expect(REPLAY_VERSION).toBe(2);
   });
 
   it('creates a valid GameSnapshot with all required fields', () => {
@@ -21,23 +21,33 @@ describe('replay types', () => {
       ships: [],
       players: [],
       ship_designs: [],
+      fleets: [],
       explored_stars: [],
       ship_build_queue: [],
       player_techs: [],
       player_research_allocation: [],
+      player_treaties: [],
+      player_diplomatic_states: [],
+      player_tributes: [],
+      battle_results: [],
     };
 
-    expect(snapshot.version).toBe(1);
+    expect(snapshot.version).toBe(2);
     expect(snapshot.turn).toBe(0);
     expect(Array.isArray(snapshot.stars)).toBe(true);
     expect(Array.isArray(snapshot.planets)).toBe(true);
     expect(Array.isArray(snapshot.ships)).toBe(true);
     expect(Array.isArray(snapshot.players)).toBe(true);
     expect(Array.isArray(snapshot.ship_designs)).toBe(true);
+    expect(Array.isArray(snapshot.fleets)).toBe(true);
     expect(Array.isArray(snapshot.explored_stars)).toBe(true);
     expect(Array.isArray(snapshot.ship_build_queue)).toBe(true);
     expect(Array.isArray(snapshot.player_techs)).toBe(true);
     expect(Array.isArray(snapshot.player_research_allocation)).toBe(true);
+    expect(Array.isArray(snapshot.player_treaties)).toBe(true);
+    expect(Array.isArray(snapshot.player_diplomatic_states)).toBe(true);
+    expect(Array.isArray(snapshot.player_tributes)).toBe(true);
+    expect(Array.isArray(snapshot.battle_results)).toBe(true);
   });
 
   it('ReplayFile as array of GameSnapshots works correctly', () => {
@@ -49,10 +59,15 @@ describe('replay types', () => {
       ships: [],
       players: [],
       ship_designs: [],
+      fleets: [],
       explored_stars: [],
       ship_build_queue: [],
       player_techs: [],
       player_research_allocation: [],
+      player_treaties: [],
+      player_diplomatic_states: [],
+      player_tributes: [],
+      battle_results: [],
     };
 
     const snapshot1: GameSnapshot = {
@@ -69,13 +84,15 @@ describe('replay types', () => {
 
   it('ExploredStarsRow has correct fields', () => {
     const row: ExploredStarsRow = {
+      id: 3,
       player_id: 1,
       star_id: 5,
     };
 
+    expect(row.id).toBe(3);
     expect(row.player_id).toBe(1);
     expect(row.star_id).toBe(5);
-    expect(Object.keys(row)).toHaveLength(2);
+    expect(Object.keys(row)).toHaveLength(3);
     expect('player_id' in row).toBe(true);
     expect('star_id' in row).toBe(true);
   });

@@ -1,7 +1,7 @@
 import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
 import { ShipBuildQueueRepo } from '../../db/repositories/ShipBuildQueueRepo.js';
-import { pool } from '../../db/connection.js';
+import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import {
   calculatePlanetStats,
   calculateTroopCap,
@@ -238,10 +238,7 @@ export async function processShipProduction(
           }
         }
         remainingPoints -= tgResult.totalPpConsumed;
-        await pool.execute('UPDATE players SET credits = credits + ? WHERE id = ?', [
-          tgResult.creditsGenerated,
-          player.id,
-        ]);
+        await PlayersRepo.adjustCredits(player.id, tgResult.creditsGenerated);
       }
 
       if (shipQueueItems.length === 0) continue;
