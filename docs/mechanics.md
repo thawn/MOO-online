@@ -193,6 +193,24 @@ When a tech completes, its effect is applied:
 Some tech effect strings contain placeholder tokens (`{{range}}`, `{{speed}}`,
 etc.) that are resolved to human-readable kpc values when displayed.
 
+### Ship component techs
+
+Defense research unlocks ship components through level 10:
+
+- **Weapons**: Missile Systems (L2), Plasma Weapons (L3), Particle Weapons
+  (L5), Tachyon Weapons (L7), Antimatter Weapons (L9).
+- **Armor**: Improved Armor (L1), Advanced Armor (L4), Reinforced Armor (L6),
+  Quantum Armor (L8), Dark Matter Armor (L10). Each armor component adds
+  `hp_bonus` to ship HP.
+- **Shields**: Deflector Shields (L1), Barrier Shields (L4), Phase Shields
+  (L7), Quantum Shields (L10). Each shield component adds a flat `shield`
+  damage deduction applied to incoming damage every combat round. Multiple
+  shield components on a design stack.
+
+Weapons and armor component techs progress every level; shield techs appear at
+milestone levels 1, 4, 7, and 10. A component is usable in ship designs only
+after its unlocking tech has been researched.
+
 ## Ship production
 
 ### Build queue
@@ -322,7 +340,10 @@ Each round:
 1. Ships flagged `is_retreating` exit combat before the round (if not destroyed)
 2. Each ship rolls damage: `attack × random(0.5, 1.5)`
 3. Total damage from each fleet is spread evenly across opposing ships
-4. Ships with HP ≤ 0 are destroyed
+4. Each ship's shield level (sum of its shield components) is deducted from the
+   incoming damage: `hpLoss = max(0, floor(damagePerShip) − shield)`. Shields
+   recover every round and do not deplete.
+5. Ships with HP ≤ 0 are destroyed
 
 Combat continues until one side is eliminated or both sides retreat.
 
@@ -330,8 +351,10 @@ Combat continues until one side is eliminated or both sides retreat.
 
 A planet's defense installations participate in space combat at their star. Each
 unit of defense is equivalent to a fraction of a battleship (huge hull with
-standard combat components). Defense HP and attack are scaled linearly. If
-defense ships are destroyed, the planet's defense value is reduced proportionally.
+standard combat components). Defense uses the owner's best researched weapon,
+armor, and shield components, and its HP, attack, and shield are scaled
+linearly. If defense ships are destroyed, the planet's defense value is reduced
+proportionally.
 
 ### Armed vs unarmed encounters
 

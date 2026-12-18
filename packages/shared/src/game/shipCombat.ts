@@ -28,7 +28,11 @@ import type {
   ComponentEffects,
 } from '../types/ship.js';
 import type { ShipComponent, ShipHullSize } from '../types/ship.js';
-import { computeShipAttack, buildComponentMap } from '../config/shipComponents.js';
+import {
+  computeShipAttack,
+  computeShipShield,
+  buildComponentMap,
+} from '../config/shipComponents.js';
 
 const MAX_ROUNDS = 20;
 
@@ -38,6 +42,7 @@ const MAX_ROUNDS = 20;
 interface DefenseShip extends Ship {
   _defensePlanetId: number;
   _defenseScaledAttack: number;
+  _defenseScaledShield: number;
   _defenseOriginalHp: number;
 }
 
@@ -52,6 +57,9 @@ const BATTLESHIP_WEAPON_SLOTS = 8;
 
 /** Number of armor slots in the battleship reference design (4 × armor). */
 const BATTLESHIP_ARMOR_SLOTS = 4;
+
+/** Reference number of shield components for planetary defense stats. */
+const BATTLESHIP_SHIELD_SLOTS = 4;
 
 /** Default fallback weapon when no weapons are unlocked. */
 const FALLBACK_WEAPON = 'weapon_laser';
@@ -97,28 +105,94 @@ export function getBestWeaponComponent(
 }
 
 /**
- * Compute per-unit stats for planetary defense.  Uses the battleship hull as
- * reference but picks the best weapon the player has unlocked via their
- * defense tech.  Returns `{ hp, attack }` for one unit of defense.
+ * Find the best armor component available to a player given their researched
+ * tech names. Scans all components whose name starts with "armor_" and whose
+ * tech_name (if any) is among the researched tech names. Returns the one with
+ * the highest `effects.hp_bonus`, falling back to `armor_plating`.
+ */
+export function getBestArmorComponent(
+  componentConfigs: ShipComponent[],
+  researchedTechNames: string[]
+): ShipComponent | undefined {
+  const compMap = buildComponentMap(componentConfigs);
+  let best: ShipComponent | undefined;
+  let bestHp = 0;
+
+  for (const comp of componentConfigs) {
+    if (!comp.name.startsWith('armor_')) continue;
+    if (comp.tech_name != null && !researchedTechNames.includes(comp.tech_name)) {
+      continue;
+    }
+
+    const hpBonus = (comp.effects as ComponentEffects)?.hp_bonus ?? 0;
+    if (hpBonus > bestHp) {
+      best = comp;
+      bestHp = hpBonus;
+    }
+  }
+
+  if (!best) {
+    best = compMap.get(FALLBACK_ARMOR);
+  }
+
+  return best;
+}
+
+/**
+ * Find the best shield component available to a player given their researched
+ * tech names. Scans all components whose name starts with "shield_" and whose
+ * tech_name (if any) is among the researched tech names. Returns the one with
+ * the highest `effects.shield`, or undefined if none are available.
+ */
+export function getBestShieldComponent(
+  componentConfigs: ShipComponent[],
+  researchedTechNames: string[]
+): ShipComponent | undefined {
+  let best: ShipComponent | undefined;
+  let bestShield = 0;
+
+  for (const comp of componentConfigs) {
+    if (!comp.name.startsWith('shield_')) continue;
+    if (comp.tech_name != null && !researchedTechNames.includes(comp.tech_name)) {
+      continue;
+    }
+
+    const shield = (comp.effects as ComponentEffects)?.shield ?? 0;
+    if (shield > bestShield) {
+      best = comp;
+      bestShield = shield;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Compute per-unit stats for planetary defense. Uses the battleship hull as
+ * reference but picks the best weapon, armor, and shield the player has
+ * unlocked via their defense techs. Returns `{ hp, attack, shield }` for one
+ * unit of defense.
  */
 export function computeDefenseStats(
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[],
   researchedTechNames: string[]
-): { hp: number; attack: number } {
+): { hp: number; attack: number; shield: number } {
   const hull = hullConfigs.find((h) => h.name === BATTLESHIP_HULL);
-  if (!hull) return { hp: 220, attack: 16 };
+  if (!hull) return { hp: 220, attack: 16, shield: 0 };
 
-  const compMap = buildComponentMap(componentConfigs);
   const bestWeapon = getBestWeaponComponent(componentConfigs, researchedTechNames);
-  const armorComp = compMap.get(FALLBACK_ARMOR);
+  const armorComp = getBestArmorComponent(componentConfigs, researchedTechNames);
+  const shieldComp = getBestShieldComponent(componentConfigs, researchedTechNames);
 
   const attack =
     BATTLESHIP_WEAPON_SLOTS * ((bestWeapon?.effects as ComponentEffects | undefined)?.attack ?? 0);
   const hp =
     hull.base_hp +
     BATTLESHIP_ARMOR_SLOTS * ((armorComp?.effects as ComponentEffects | undefined)?.hp_bonus ?? 0);
-  return { hp, attack };
+  const shield =
+    BATTLESHIP_SHIELD_SLOTS * ((shieldComp?.effects as ComponentEffects | undefined)?.shield ?? 0);
+  return { hp, attack, shield };
 }
 
 /**
@@ -133,11 +207,12 @@ function createDefenseShip(
   planetOwnerId: number,
   defense: number,
   starId: number,
-  battleshipStats: { hp: number; attack: number },
+  battleshipStats: { hp: number; attack: number; shield: number },
   isStandDown: boolean
 ): DefenseShip {
   const hp = Math.round(defense * battleshipStats.hp * 100) / 100;
   const scaledAttack = Math.round(defense * battleshipStats.attack * 100) / 100;
+  const scaledShield = Math.round(defense * battleshipStats.shield * 100) / 100;
   return {
     id: -planetId,
     owner_id: planetOwnerId,
@@ -159,6 +234,7 @@ function createDefenseShip(
     design: undefined,
     _defensePlanetId: planetId,
     _defenseScaledAttack: scaledAttack,
+    _defenseScaledShield: scaledShield,
     _defenseOriginalHp: hp,
   };
 }
@@ -207,6 +283,11 @@ function resolveRound(
     return computeShipAttack(s.design?.components ?? [], componentConfigs);
   };
 
+  const getShield = (s: Ship | DefenseShip): number => {
+    if (isDefenseShip(s)) return s._defenseScaledShield;
+    return computeShipShield(s.design?.components ?? [], componentConfigs);
+  };
+
   const attackerPower = attackers.reduce((sum, s) => {
     return sum + getAttack(s) * (0.5 + rng());
   }, 0);
@@ -221,7 +302,11 @@ function resolveRound(
   ): (Ship | DefenseShip)[] => {
     if (fleet.length === 0 || totalDamage <= 0) return fleet;
     const dmgPerShip = totalDamage / fleet.length;
-    return fleet.map((s) => ({ ...s, hp: Math.max(0, s.hp - Math.floor(dmgPerShip)) }));
+    return fleet.map((s) => {
+      const shield = getShield(s);
+      const hpLoss = Math.max(0, Math.floor(dmgPerShip) - shield);
+      return { ...s, hp: Math.max(0, s.hp - hpLoss) };
+    });
   };
 
   const updatedDefenders = applyDamage(defenders, attackerPower);
@@ -913,7 +998,7 @@ export function resolveLocationCombatWithDefense(
   standDownOwners: Set<number> = new Set()
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
   // Pre-compute defense stats per owner so planets sharing an owner reuse the same stats
-  const statsCache = new Map<number, { hp: number; attack: number }>();
+  const statsCache = new Map<number, { hp: number; attack: number; shield: number }>();
   const getStatsForOwner = (ownerId: number) => {
     let stats = statsCache.get(ownerId);
     if (!stats) {

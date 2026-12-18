@@ -11,6 +11,7 @@
     computeShipCost,
     computeShipHP,
     computeShipAttack,
+    computeShipShield,
     computeFTLDriveSlots,
     computeFTLDriveCost,
     HULL_ORDER,
@@ -76,6 +77,7 @@
   let cost = $derived(computeShipCost(hullSize, components, hullSizes, allShipComponents));
   let hp = $derived(computeShipHP(hullSize, components, hullSizes, allShipComponents));
   let attack = $derived(computeShipAttack(components, allShipComponents));
+  let shield = $derived(computeShipShield(components, allShipComponents));
 
   let baseHullHp = $derived(selectedHull?.base_hp ?? 0);
   let armorBonus = $derived(hp - baseHullHp);
@@ -391,6 +393,11 @@
         <div class="stat-row">
           <span class="stat-label">Attack</span>
           <span class="stat-value">{attack}</span>
+        </div>
+
+        <div class="stat-row">
+          <span class="stat-label">Shield</span>
+          <span class="stat-value">{shield}</span>
         </div>
 
         <div class="stat-row">

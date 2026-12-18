@@ -25,6 +25,10 @@ export function resolveTechEffects(
       resolved = resolved.replace(/\{\{range\}\}/g, formatKpc(val, galaxyScale));
     } else if (tech.operation === 'set' && tech.target_column === 'ftl_speed') {
       resolved = resolved.replace(/\{\{speed\}\}/g, formatKpc(val, galaxyScale));
+    } else if (tech.operation === 'set' && tech.target_column === 'detection_range') {
+      resolved = resolved.replace(/\{\{detection\}\}/g, formatKpc(val, galaxyScale));
+    } else if (tech.operation === 'set' && tech.target_column === 'ship_detection_range') {
+      resolved = resolved.replace(/\{\{ship_detection\}\}/g, formatKpc(val, galaxyScale));
     } else if (tech.operation === 'multiply' && tech.target_column === 'detection_range') {
       resolved = resolved.replace(
         /\{\{detection\}\}/g,

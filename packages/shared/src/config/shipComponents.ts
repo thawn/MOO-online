@@ -140,9 +140,21 @@ export function computeShipHP(
  * Compute total attack power for a set of components.
  */
 export function computeShipAttack(components: string[], componentConfigs: ShipComponent[]): number {
-  const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
+  const compMap = buildComponentMap(componentConfigs);
   return components.reduce(
     (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.attack ?? 0),
+    0
+  );
+}
+
+/**
+ * Compute total shield level for a set of components.
+ * Each shield component adds its flat per-round damage reduction.
+ */
+export function computeShipShield(components: string[], componentConfigs: ShipComponent[]): number {
+  const compMap = buildComponentMap(componentConfigs);
+  return components.reduce(
+    (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.shield ?? 0),
     0
   );
 }
