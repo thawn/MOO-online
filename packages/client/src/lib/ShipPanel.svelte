@@ -16,21 +16,22 @@
   } from '@mooo/shared';
   import {
     designHasFTL,
-    computeShipCost,
     groupShipsByFleet,
     canAllShipsMove,
     isPlayerBlockadedAtStar,
     computeShipAttack,
-    treatyAllowsCombat,
     computePpBreakdown,
     SHIP_UPKEEP_CONFIG,
   } from '@mooo/shared';
-  import { api, ApiError } from '../api/client.js';
-  import { gameStore, currentPlayerId, queueShipUpdate } from '../stores/gameStore.js';
+  import { api } from '../api/client.js';
+  import { gameStore, queueShipUpdate } from '../stores/gameStore.js';
+  import { findProtectedTreaty, isDefendOnlyOwner } from './diplomacy.js';
+  import { requestConfirmation } from './confirmAction.js';
+  import { isTreatyConflictError, runGameAction } from './actions.js';
+  import { computeCreditsNeededForQueueItem, computeStarBuildQueueETA } from './economy.js';
   import FleetSection from './FleetSection.svelte';
   import TransitSection from './TransitSection.svelte';
   import ProductionSection from './ProductionSection.svelte';
-  import ConfirmModal from './ConfirmModal.svelte';
   import { canCancelTransit as canCancelTransitUtil } from './shipPanelUtils.js';
 
   let {
@@ -106,9 +107,33 @@
 
   let error = $state('');
   let loading = $state(false);
-  let confirmPending = $state<{ message: string; resolve: (confirmed: boolean) => void } | null>(
-    null
-  );
+  const actionStatus = {
+    get loading() {
+      return loading;
+    },
+    set loading(v: boolean) {
+      loading = v;
+    },
+    get error() {
+      return error;
+    },
+    set error(v: string) {
+      error = v;
+    },
+  };
+
+  async function runAction<T>(
+    call: () => Promise<T>,
+    onSuccess?: (result: T) => void | Promise<void>
+  ): Promise<T | undefined> {
+    return runGameAction({
+      call,
+      currentPlayer: () => currentPlayer,
+      reloadGame: gameStore.load,
+      status: actionStatus,
+      onSuccess,
+    });
+  }
 
   // Design selection
   let selectedDesignId = $state<number | null>(null);
@@ -168,10 +193,10 @@
   );
 
   const isDefendOnlyThisStar = $derived(
-    (() => {
-      const doOwners = stars.find((s) => s.id === starId)?.defend_only_owners ?? '';
-      return doOwners.split(',').filter(Boolean).map(Number).includes(currentPlayer);
-    })()
+    isDefendOnlyOwner(
+      stars.find((s) => s.id === starId),
+      currentPlayer
+    )
   );
 
   const isBlockadedByOpponent = $derived(
@@ -194,10 +219,6 @@
       )
   );
 
-  const atOpponentStar = $derived(
-    starPlanets.some((p) => p.owner_id !== null && p.owner_id !== currentPlayer)
-  );
-
   const shipsAtStarByFleet = $derived(groupShipsByFleet(shipsAtStarLevel, fleets));
 
   const planetsByIdMap = $derived(new Map(starPlanets.map((p) => [p.id, p])));
@@ -210,21 +231,18 @@
 
   // ── Attack button logic ─────────────────────────────────────────────
   /** Opponent ships in this star system that have a NAG+ treaty preventing combat. */
-  const nagAtStar = $derived(
-    (() => {
-      const result = new Map<number, DiplomaticState>();
-      for (const ds of diplomaticStates) {
-        if (!ds.treaty || treatyAllowsCombat(ds.treaty)) continue;
-        const hasShipAtStar = detectedShips.some(
-          (s) => s.owner_id === ds.opponentId && s.location_id === starId && !s.is_retreating
-        );
-        if (hasShipAtStar) {
-          result.set(ds.opponentId, ds);
-        }
-      }
-      return result;
-    })()
-  );
+  const nagAtStar = $derived.by(() => {
+    const result = new Map<number, DiplomaticState>();
+    for (const opponentId of new Set(detectedShips.map((s) => s.owner_id))) {
+      const protectedState = findProtectedTreaty(diplomaticStates, opponentId);
+      if (!protectedState) continue;
+      const hasShipAtStar = detectedShips.some(
+        (s) => s.owner_id === opponentId && s.location_id === starId && !s.is_retreating
+      );
+      if (hasShipAtStar) result.set(opponentId, protectedState);
+    }
+    return result;
+  });
 
   // ── Ship capability helpers ────────────────────────────────────────────────────────
 
@@ -252,81 +270,50 @@
   // ── Blockade & merge all ─────────────────────────────────────────────────────────
 
   async function handleToggleBlockade() {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.toggleBlockade({
         currentPlayer,
         star_id: starId,
         active: !isBlockadingThisStar,
       });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleToggleDefendOnly() {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.toggleDefendOnly({
         currentPlayer,
         star_id: starId,
         active: !isDefendOnlyThisStar,
       });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleCancelDispatched(ship: Ship) {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.cancelDispatchedShip({ currentPlayer, ship_id: ship.id });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleMergeAllAtStar() {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       const ftlShipIds = shipsAtStarLevel.filter((s) => canMoveShip(s)).map((s) => s.id);
       await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleMoveAllAtStar() {
     const ftlShipIds = shipsAtStarLevel.filter((s) => canMoveShip(s)).map((s) => s.id);
     if (ftlShipIds.length < 2) return;
-    loading = true;
-    error = '';
-    try {
-      await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
-      await gameStore.load(currentPlayer);
-      const firstShip = shipsAtStarLevel.filter((s) => canMoveShip(s))[0];
-      if (firstShip) onmovestart?.(firstShip);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    return runAction(
+      async () => {
+        await api.combineShips({ currentPlayer, ship_ids: ftlShipIds });
+      },
+      () => {
+        const firstShip = shipsAtStarLevel.filter((s) => canMoveShip(s))[0];
+        if (firstShip) onmovestart?.(firstShip);
+      }
+    );
   }
 
   const canMergeAllAtStar = $derived(
@@ -349,87 +336,45 @@
   // ── Transit cancellation ──────────────────────────────────────────────────
 
   async function handleCancelTransitFleet(fleetId: number) {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.cancelSends({ currentPlayer, type: 'transit', fleet_id: fleetId });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleCancelTransitShip(ship: Ship) {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       if (ship.dispatched_this_turn === 1) {
         await api.cancelDispatchedShip({ currentPlayer, ship_id: ship.id });
       } else {
         await api.cancelShipTransit({ currentPlayer, ship_id: ship.id });
       }
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleCancelOrbitFleet(shipIds: number[]) {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.cancelSends({ currentPlayer, type: 'orbit', ship_ids: shipIds });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleCancelOrbitShip(ship: Ship) {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.cancelOrbit({ currentPlayer, ship_id: ship.id });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   // ── Fleet operations ──────────────────────────────────────────────────────
 
   async function handleLeaveFleet(ship: Ship) {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.removeFromFleet({ currentPlayer, ship_id: ship.id });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   async function handleFleetRename(fleetId: number, name: string) {
-    loading = true;
-    error = '';
-    try {
+    return runAction(async () => {
       await api.fleetRename({ currentPlayer, fleet_id: fleetId, name });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    });
   }
 
   // ── Drag system ──────────────────────────────────────────────────────────────────
@@ -675,15 +620,12 @@
   );
 
   function creditsNeededForItem(item: ShipBuildQueueItem): number {
-    const totalPp =
-      item.total_cost ??
-      (item.design
-        ? computeShipCost(item.design.hull_size, item.design.components, hullSizes, shipComponents)
-        : 0);
-    const creditsAlready = item.credits_allocated ?? 0;
-    const ppFromCredits = creditsAlready * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-    const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
-    return Math.ceil(remaining / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
+    return computeCreditsNeededForQueueItem(
+      item,
+      item.design ?? designsById.get(item.design_id),
+      hullSizes,
+      shipComponents
+    );
   }
 
   async function handleBuildShip() {
@@ -715,20 +657,9 @@
         await submit();
         return true;
       } catch (e) {
-        if (
-          !(e instanceof ApiError) ||
-          e.status !== 409 ||
-          !e.body ||
-          typeof e.body !== 'object' ||
-          !('treaty_conflict' in e.body) ||
-          !('message' in e.body) ||
-          typeof e.body.message !== 'string'
-        )
-          throw e;
-        const conflict = e.body.treaty_conflict as TreatyAuthorization;
-        const confirmed = await new Promise<boolean>((resolve) => {
-          confirmPending = { message: (e.body as { message: string }).message, resolve };
-        });
+        if (!isTreatyConflictError(e)) throw e;
+        const conflict = e.body.treaty_conflict;
+        const confirmed = await requestConfirmation(e.body.message);
         if (!confirmed) return false;
         request.treaty_authorization = conflict;
       }
@@ -736,17 +667,14 @@
   }
 
   async function handleRemoveQueueItem(itemId: number) {
-    loading = true;
-    error = '';
-    try {
-      await api.removeBuildQueueItem({ currentPlayer, queue_item_id: itemId });
-      await gameStore.load(currentPlayer);
-      onbuildcomplete?.();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    return runAction(
+      async () => {
+        await api.removeBuildQueueItem({ currentPlayer, queue_item_id: itemId });
+      },
+      () => {
+        onbuildcomplete?.();
+      }
+    );
   }
 
   async function handleRepeatQueueItem() {
@@ -769,37 +697,31 @@
   }
 
   async function handleBuildTradeGoods() {
-    loading = true;
-    error = '';
-    try {
-      await api.buildTradeGoods({
-        currentPlayer,
-        star_id: starId,
-      });
-      await gameStore.load(currentPlayer);
-      onbuildcomplete?.();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    return runAction(
+      async () => {
+        await api.buildTradeGoods({
+          currentPlayer,
+          star_id: starId,
+        });
+      },
+      () => {
+        onbuildcomplete?.();
+      }
+    );
   }
 
   async function handleAllocateCredits(item: ShipBuildQueueItem) {
-    loading = true;
-    error = '';
-    try {
-      await api.allocateCredits({
-        currentPlayer,
-        queue_item_id: item.id,
-      });
-      await gameStore.load(currentPlayer);
-      onbuildcomplete?.();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
+    return runAction(
+      async () => {
+        await api.allocateCredits({
+          currentPlayer,
+          queue_item_id: item.id,
+        });
+      },
+      () => {
+        onbuildcomplete?.();
+      }
+    );
   }
 
   function handleDeploymentStart() {
@@ -841,54 +763,9 @@
     )
   );
 
-  const starBuildQueueETA = $derived((): number[] => {
-    if (starBuildQueue.length === 0) return [];
-    const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods && !item.is_repeat);
-    if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
-    if (!shipPp || shipPp <= 0)
-      return starBuildQueue.map((item) => (item.is_trade_goods ? Infinity : Infinity));
-
-    const shipEtas: number[] = [];
-    let turn = 0;
-    let pointsLeft = 0;
-    for (const item of shipQueue) {
-      const design = item.design ?? designsById.get(item.design_id);
-      const totalCost =
-        item.total_cost ??
-        (design
-          ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents)
-          : 0);
-      const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-      let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-      remaining = Math.max(0, remaining - pointsLeft);
-      if (remaining === 0) {
-        pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
-        shipEtas.push(turn);
-      } else {
-        const additionalTurns = Math.ceil(remaining / shipPp);
-        turn += additionalTurns;
-        const usedInFinalTurn = remaining % shipPp || shipPp;
-        pointsLeft = shipPp - usedInFinalTurn;
-        shipEtas.push(turn);
-      }
-    }
-
-    const result: number[] = [];
-    let shipIdx = 0;
-    let blocked = false;
-    for (const item of starBuildQueue) {
-      if (item.is_trade_goods || item.is_repeat) {
-        blocked = true;
-        result.push(Infinity);
-      } else if (blocked) {
-        result.push(Infinity);
-      } else {
-        result.push(shipEtas[shipIdx] ?? Infinity);
-        shipIdx++;
-      }
-    }
-    return result;
-  });
+  const starBuildQueueETA = $derived(
+    computeStarBuildQueueETA(starBuildQueue, shipPp, designsById, hullSizes, shipComponents)
+  );
 
   /** Called via callback to break treaty + deactivate defend-only for an opponent. */
   async function handleAttackNagOpponent() {
@@ -896,24 +773,19 @@
     if (firstOpponent == null) return;
     const ds = nagAtStar.get(firstOpponent);
     if (!ds) return;
-    // Break the treaty
-    loading = true;
-    error = '';
-    try {
-      await api.breakTreaty({
-        currentPlayer: currentPlayer,
-        opponentId: firstOpponent,
-      });
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
-    // Deactivate defend-only if active
-    if (isDefendOnlyThisStar) {
-      await handleToggleDefendOnly();
-    }
-    await gameStore.load(currentPlayer);
+    await runAction(
+      async () => {
+        await api.breakTreaty({
+          currentPlayer,
+          opponentId: firstOpponent,
+        });
+      },
+      async () => {
+        if (isDefendOnlyThisStar) {
+          await handleToggleDefendOnly();
+        }
+      }
+    );
   }
 </script>
 
@@ -1058,20 +930,6 @@
       </div>
     {/if}
   </div>
-{/if}
-
-{#if confirmPending}
-  <ConfirmModal
-    message={confirmPending.message}
-    onConfirm={() => {
-      confirmPending?.resolve(true);
-      confirmPending = null;
-    }}
-    onCancel={() => {
-      confirmPending?.resolve(false);
-      confirmPending = null;
-    }}
-  />
 {/if}
 
 <style>

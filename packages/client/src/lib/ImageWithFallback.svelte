@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Displays an image with automatic fall-back when the primary URL fails to load.
-   * Eliminates duplicate onerror handlers across App, PlanetPanel, StarPanel.
+   * Eliminates duplicate onerror handlers across App, PlanetPanel, StarSidebar.
    */
   let {
     src,

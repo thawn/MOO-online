@@ -1,0 +1,458 @@
+<script lang="ts">
+  import type {
+    PlanetWithStats,
+    Player,
+    PlayerPublic,
+    PlanetSpecialBonus,
+    ApiPlanetEnvironment,
+    ApiPlanetSize,
+    SliderKey,
+    Ship,
+  } from '@mooo/shared';
+  import {
+    calculatePlanetStats,
+    getEnvironmentTier,
+    getPlanetSizeClass,
+    isEnvironmentColonizable,
+  } from '@mooo/shared';
+  import ImageWithFallback from './ImageWithFallback.svelte';
+  import InlineRename from './InlineRename.svelte';
+  import PlanetPanel from './PlanetPanel.svelte';
+  import { opponentName } from './diplomacy.js';
+
+  interface Props {
+    planet: PlanetWithStats;
+    currentPlayerId: number;
+    currentPlayerData: Player | null;
+    playerColors: Record<number, string>;
+    opponents: PlayerPublic[];
+    planetSpecials: PlanetSpecialBonus[];
+    planetEnvironments: ApiPlanetEnvironment[];
+    planetSizes: ApiPlanetSize[];
+    techBonuses: Record<string, number>;
+    isActive: boolean;
+    loading: boolean;
+    colonyPodShips: Ship[];
+    landPodCounts: Record<number, number>;
+    invadeCounts: Record<number, number>;
+    troopPodShipsNotOnSelectedPlanet: Ship[];
+    troopPodShipsOnSelectedPlanet: Ship[];
+    enemyCombatPlanetIds: Set<number>;
+    colonyShip: Ship | null;
+    landColonistsMode?: 'always' | 'active';
+    isStandDown?: boolean;
+    highlightSlider?: SliderKey | null;
+    computedSelectedTroopCount: (planetId: number) => number;
+    onSelect: () => void;
+    onRename: (planetId: number, name: string) => void;
+    onLandColonists: (planetId: number) => void;
+    onLandTroops: (planetId: number) => void;
+    onColonize: (planetId: number, shipId: number) => void;
+    onLandPodCountChange: (planetId: number, count: number) => void;
+    onInvadeCountChange: (planetId: number, count: number) => void;
+    onSliderChange: (planetId: number, sliders: Record<SliderKey, number>) => void;
+  }
+
+  let {
+    planet: p,
+    currentPlayerId,
+    currentPlayerData,
+    playerColors,
+    opponents,
+    planetSpecials,
+    planetEnvironments,
+    planetSizes,
+    techBonuses,
+    isActive,
+    loading,
+    colonyPodShips,
+    landPodCounts,
+    invadeCounts,
+    troopPodShipsNotOnSelectedPlanet,
+    troopPodShipsOnSelectedPlanet,
+    enemyCombatPlanetIds,
+    colonyShip,
+    landColonistsMode = 'always',
+    isStandDown = false,
+    highlightSlider = null,
+    computedSelectedTroopCount,
+    onSelect,
+    onRename,
+    onLandColonists,
+    onLandTroops,
+    onColonize,
+    onLandPodCountChange,
+    onInvadeCountChange,
+    onSliderChange,
+  }: Props = $props();
+
+  const ownerColor = $derived(playerColors[p.owner_id ?? -1] ?? '#8b949e');
+  const stats = $derived(
+    currentPlayerData ? calculatePlanetStats(p, currentPlayerData, planetSpecials) : null
+  );
+  const isOwned = $derived(p.owner_id === currentPlayerId);
+  const isColonizable = $derived(
+    currentPlayerData !== null && isEnvironmentColonizable(p.environment, currentPlayerData)
+  );
+  const showLandColonists = $derived(
+    isOwned && colonyPodShips.length > 0 && (landColonistsMode === 'always' || isActive)
+  );
+  const landPodCount = $derived(landPodCounts[p.id] ?? 1);
+  const invadeCount = $derived(invadeCounts[p.id] ?? 1);
+</script>
+
+<div class="planet-entry" class:active={isActive} style="border-left-color: {ownerColor}">
+  <div
+    class="planet-entry-header"
+    onclick={onSelect}
+    role="button"
+    tabindex="0"
+    onkeydown={(e) => {
+      if (e.key === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        onSelect();
+      }
+    }}
+  >
+    <ImageWithFallback
+      className="planet-image {getPlanetSizeClass(p.size)}"
+      src="/images/planets/{p.environment}.jpg"
+      alt="{p.environment} {p.size} planet"
+      fallback="/images/planets/terran.jpg"
+    />
+    <div class="planet-entry-info">
+      <span class="planet-entry-name">
+        {#if isOwned}
+          <InlineRename value={p.name ?? ''} onSave={(n) => onRename(p.id, n)} />
+        {:else}
+          <span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>
+        {/if}
+      </span>
+      <div class="planet-entry-meta">
+        <span class="tag">{p.size}</span>
+        <span
+          class="tag env-{getEnvironmentTier(p.environment, currentPlayerData?.colonizable_env)}"
+          >{p.environment}</span
+        >
+        {#if p.special !== 'none'}
+          {#each p.special.split(',').map((s) => s.trim()) as sp}
+            <span
+              class="tag special"
+              title={planetSpecials.find((si) => si.special === sp)?.description ?? sp}>{sp}</span
+            >
+          {/each}
+        {/if}
+      </div>
+      <div class="planet-entry-stats">
+        <span class="mini-stat" title="Population / Max Pop"
+          >👤 {p.population.toFixed(1)} / {p.max_pop.toFixed(1)}</span
+        >
+        <span class="mini-stat" title="Industry">⚙️ {p.industry.toFixed(1)}</span>
+        <span class="mini-stat" title="Defense">🛡️ {p.defense.toFixed(1)}</span>
+        <span class="mini-stat" title="GDP">💰 {stats ? stats.current_gdp.toFixed(1) : '–'}</span>
+        <span class="mini-stat" title="Stationed Troops">🗡 {(p.troops ?? 0).toFixed(1)}</span>
+        {#if p.pollution > 0}
+          <span class="mini-stat warn" title="Pollution">☢️ {p.pollution.toFixed(2)}</span>
+        {/if}
+        {#if p.terraform_progress != null && p.terraform_progress > 0}
+          <span class="mini-stat" title="Terraforming in progress">🌱</span>
+        {/if}
+      </div>
+      {#if showLandColonists}
+        <div class="land-inline-row">
+          {#if colonyPodShips.length > 1}
+            <input
+              type="number"
+              class="land-count-input"
+              min="1"
+              max={colonyPodShips.length}
+              value={landPodCount}
+              onclick={(e) => e.stopPropagation()}
+              oninput={(e) => {
+                const v = Math.min(
+                  colonyPodShips.length,
+                  Math.max(1, Number((e.currentTarget as HTMLInputElement).value))
+                );
+                onLandPodCountChange(p.id, v);
+              }}
+              disabled={loading}
+              title={`Pods to land on ${p.name ?? ''}`}
+            />
+            <span class="land-count-label">pod{landPodCount > 1 ? 's' : ''}</span>
+          {/if}
+          <button
+            class="land-btn"
+            onclick={(e) => {
+              e.stopPropagation();
+              onLandColonists(p.id);
+            }}
+            disabled={loading}
+            title={`Land colonists from ${colonyPodShips.length} colony pod${colonyPodShips.length > 1 ? 's' : ''} onto ${p.name ?? ''}`}
+            >Land Colonists</button
+          >
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  {#if isActive}
+    {#if isOwned && currentPlayerData}
+      <div class="planet-detail" class:no-pointer={landColonistsMode === 'active'}>
+        <PlanetPanel
+          planet={p}
+          player={currentPlayerData}
+          {planetSpecials}
+          {planetEnvironments}
+          {planetSizes}
+          {techBonuses}
+          onsliderchange={(planetId, sliders) => onSliderChange(planetId, sliders)}
+          {highlightSlider}
+          {isStandDown}
+        />
+      </div>
+    {:else}
+      <div class="planet-detail unowned-detail" class:no-pointer={landColonistsMode === 'active'}>
+        {#if p.max_pop != null}
+          <p class="unowned-stat">Max Pop: {p.max_pop.toFixed(1)}</p>
+        {/if}
+        {#if p.owner_id === null}
+          <p class="unowned-label">Uncolonized</p>
+          {#if colonyShip !== null && isColonizable}
+            <button
+              class="primary colonize-btn"
+              onclick={(e) => {
+                e.stopPropagation();
+                onColonize(p.id, colonyShip.id);
+              }}
+              disabled={loading}
+              title="Use colony ship to colonize this planet"
+            >
+              Colonize
+            </button>
+          {:else if colonyShip !== null && !isColonizable}
+            <p class="unowned-label">Cannot colonize {p.environment} world</p>
+          {/if}
+        {:else}
+          <p class="unowned-label">
+            <span class="owner-dot" style="background: {ownerColor}"></span>
+            Owned by {opponentName(opponents, p.owner_id)}
+          </p>
+          {#if troopPodShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
+            <div class="invasion-row">
+              <div class="invasion-stats">
+                <span class="mini-stat inv-troops" title="Attacking troops from selected pods">
+                  {computedSelectedTroopCount(p.id).toFixed(1)} attacking
+                </span>
+                <span class="mini-stat inv-def" title="Defender's defending troops">
+                  vs {(p.troops ?? 0).toFixed(1)} defending
+                </span>
+              </div>
+              <div class="land-inline-row">
+                <input
+                  type="number"
+                  class="land-count-input"
+                  min="1"
+                  max={troopPodShipsNotOnSelectedPlanet.length}
+                  value={invadeCount}
+                  onclick={(e) => e.stopPropagation()}
+                  oninput={(e) => {
+                    const v = Math.min(
+                      troopPodShipsNotOnSelectedPlanet.length,
+                      Math.max(1, Number((e.currentTarget as HTMLInputElement).value))
+                    );
+                    onInvadeCountChange(p.id, v);
+                  }}
+                  title="Pods to land"
+                />
+                <span class="land-count-label">pod{invadeCount > 1 ? 's' : ''}</span>
+                <button
+                  class="primary invade-btn"
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    onLandTroops(p.id);
+                  }}
+                  disabled={loading}
+                  title="Send selected troop pods to orbit this planet for invasion next turn"
+                >
+                  Invade
+                </button>
+              </div>
+            </div>
+          {/if}
+          {#if troopPodShipsOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
+            <span
+              class="inv-ready"
+              title="Troop ships are orbiting — invasion will trigger next turn"
+            >
+              {troopPodShipsOnSelectedPlanet.length} pod{troopPodShipsOnSelectedPlanet.length > 1
+                ? 's'
+                : ''} orbiting (invade next turn)
+            </span>
+          {/if}
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .planet-entry {
+    border: 1px solid #30363d;
+    border-left: 3px solid #8b949e;
+    border-radius: 4px;
+    padding: 0.5rem;
+    margin-bottom: 0.5rem;
+    cursor: pointer;
+    background: #161b22;
+  }
+  .planet-entry:hover {
+    background: #1c2128;
+  }
+  .planet-entry.active {
+    background: #1f2937;
+  }
+  .planet-entry-header {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+  .planet-entry-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .planet-entry-name {
+    display: block;
+    font-weight: 600;
+    color: #e6edf3;
+    margin-bottom: 0.15rem;
+  }
+  .planet-entry-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-bottom: 0.25rem;
+  }
+  .planet-entry-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-size: 0.7rem;
+    color: #8b949e;
+  }
+  .tag {
+    background: #21262d;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.7rem;
+  }
+  .tag.special {
+    border-color: #d29922;
+    color: #d29922;
+  }
+  .tag.env-safe {
+    border-color: #3fb950;
+    color: #3fb950;
+  }
+  .tag.env-marginal {
+    border-color: #d29922;
+    color: #d29922;
+  }
+  .tag.env-harsh {
+    border-color: #f85149;
+    color: #f85149;
+  }
+  .mini-stat {
+    font-size: 0.7rem;
+    color: #8b949e;
+    white-space: nowrap;
+  }
+  .mini-stat.warn {
+    color: #d29922;
+  }
+  .land-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+  }
+  .land-count-input {
+    width: 3.2rem;
+    padding: 0.15rem 0.25rem;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    color: #c9d1d9;
+    font-size: 0.7rem;
+  }
+  .land-count-label {
+    font-size: 0.68rem;
+    color: #8b949e;
+  }
+  .land-btn,
+  .colonize-btn,
+  .invade-btn {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .land-btn {
+    background: #1f6feb;
+    border: 1px solid #388bfd;
+    color: #fff;
+  }
+  .land-btn:disabled,
+  .invade-btn:disabled,
+  .colonize-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .invade-btn {
+    background: #da3633;
+    border: 1px solid #f85149;
+    color: #fff;
+  }
+  .colonize-btn {
+    margin-top: 0.5rem;
+  }
+  .planet-detail {
+    padding-top: 0.5rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid #30363d;
+  }
+  .planet-detail.no-pointer {
+    cursor: default;
+  }
+  .unowned-detail {
+    padding: 0.5rem 0.75rem;
+  }
+  .unowned-stat,
+  .unowned-label {
+    color: #8b949e;
+    font-size: 0.8rem;
+    margin: 0.15rem 0;
+  }
+  .owner-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 0.35rem;
+    vertical-align: middle;
+  }
+  .invasion-row {
+    margin-top: 0.35rem;
+  }
+  .invasion-stats {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+  }
+  .inv-ready {
+    display: block;
+    margin-top: 0.4rem;
+    font-size: 0.72rem;
+    color: #79c0ff;
+  }
+</style>

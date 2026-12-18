@@ -228,14 +228,6 @@ export const api = {
     return post('/assign_to_fleet', data);
   },
 
-  clearBattles(currentPlayer: number): Promise<{ message: string }> {
-    return post('/clear_battles', { currentPlayer });
-  },
-
-  clearBattle(currentPlayer: number, battleId: number): Promise<{ message: string }> {
-    return post('/clear_battle', { currentPlayer, battleId });
-  },
-
   toggleBlockade(data: ToggleBlockadeRequest): Promise<ToggleBlockadeResponse> {
     return post('/toggle_blockade', data);
   },

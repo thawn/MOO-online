@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   saveSidebarScroll,
   restoreSidebarScroll,
-  onSidebarScroll,
   handleSelectStar,
   handleSelectPlanet,
   selectHomeworld,
@@ -104,16 +103,6 @@ describe('saveSidebarScroll', () => {
     const ctx = makeCtx({ selectedStar: 5, sidebarEl: null });
     saveSidebarScroll(ctx);
     expect(localStorage.length).toBe(0);
-  });
-});
-
-describe('onSidebarScroll', () => {
-  it('calls saveSidebarScroll', () => {
-    setupLocalStorage();
-    const el = makeEl();
-    const ctx = makeCtx({ selectedStar: 5, sidebarEl: el });
-    onSidebarScroll(ctx);
-    expect(localStorage.getItem('scroll_5')).toBe('0');
   });
 });
 

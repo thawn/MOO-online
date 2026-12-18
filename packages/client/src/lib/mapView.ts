@@ -251,36 +251,19 @@ export interface StarOwner {
   count: number;
 }
 
-export function starOwnerColors(
+export function computeStarOwners(
   planets: Array<{ owner_id: number | null }>,
   players: Record<number, string>
 ): StarOwner[] {
-  const counts = new Map<number, string>();
+  const counts = new Map<number, number>();
   for (const p of planets) {
     if (p.owner_id !== null && players[p.owner_id]) {
-      counts.set(p.owner_id, players[p.owner_id]);
+      counts.set(p.owner_id, (counts.get(p.owner_id) ?? 0) + 1);
     }
   }
   return [...counts.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([id, color]) => ({ id, color, count: 0 }));
-}
-
-/**
- * Recount planets per owner so each StarOwner gets an accurate count.
- * This is a no-op re-iterator that fills in the count on the returned array.
- */
-export function recountStarOwners(
-  owners: StarOwner[],
-  planets: Array<{ owner_id: number | null }>
-): StarOwner[] {
-  const countMap = new Map<number, number>();
-  for (const p of planets) {
-    if (p.owner_id !== null) {
-      countMap.set(p.owner_id, (countMap.get(p.owner_id) ?? 0) + 1);
-    }
-  }
-  return owners.map((o) => ({ ...o, count: countMap.get(o.id) ?? 0 }));
+    .map(([id, count]) => ({ id, color: players[id], count }));
 }
 
 /**

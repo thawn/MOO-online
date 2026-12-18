@@ -8,6 +8,7 @@
     Star,
   } from '@mooo/shared';
   import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import { computeQueueItemProgress } from './economy.js';
 
   let {
     designs,
@@ -67,7 +68,7 @@
     creditsNeededForItem: (item: ShipBuildQueueItem) => number;
     starShipOutput: number;
     systemCreditsPerTurn: number;
-    starBuildQueueETA: () => number[];
+    starBuildQueueETA: number[];
     handleBuildShip: () => void;
     handleRepeatQueueItem: () => void;
     handleBuildTradeGoods: () => void;
@@ -238,7 +239,7 @@
     </div>
     {#each starBuildQueue as item, idx (item.id)}
       {@const qDesign = item.design ?? (undefined as ShipDesign | undefined)}
-      {@const eta = starBuildQueueETA()[idx]}
+      {@const eta = starBuildQueueETA[idx]}
       {@const isGen = item.is_trade_goods}
       {@const isRepeat = item.is_repeat}
       <div
@@ -275,17 +276,9 @@
         {:else if isRepeat}
           <span class="queue-gen-info">Repeat</span>
         {:else}
+          {@const progress = computeQueueItemProgress(item, qDesign, hullSizes, shipComponents)}
           <span class="queue-progress">
-            {(
-              item.production_points_invested +
-              (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO
-            ).toFixed(0)}/{item.total_cost ??
-              computeShipCost(
-                qDesign?.hull_size ?? '',
-                qDesign?.components ?? [],
-                hullSizes,
-                shipComponents
-              )} PP · {eta === Infinity
+            {progress.progressPp.toFixed(0)}/{progress.totalPp} PP · {eta === Infinity
               ? '∞'
               : eta === 0
                 ? 'done'

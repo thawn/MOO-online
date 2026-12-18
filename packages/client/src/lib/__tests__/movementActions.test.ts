@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { get } from 'svelte/store';
+import { confirmPending, resolveConfirmation } from '../confirmAction.js';
 import {
   handleMoveStart,
   handleMoveCancel,
@@ -226,15 +228,14 @@ describe('handleMoveToStar', () => {
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
       gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
-      confirmPending: null,
     });
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
-        if (ctx.confirmPending) {
+        const pending = get(confirmPending);
+        if (pending) {
           clearInterval(check);
-          ctx.confirmPending.resolve(true);
-          ctx.confirmPending = null;
+          resolveConfirmation(true);
           resolve();
         }
       }, 10);
@@ -261,15 +262,14 @@ describe('handleMoveToStar', () => {
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
       gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
-      confirmPending: null,
     });
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
-        if (ctx.confirmPending) {
+        const pending = get(confirmPending);
+        if (pending) {
           clearInterval(check);
-          ctx.confirmPending.resolve(false);
-          ctx.confirmPending = null;
+          resolveConfirmation(false);
           resolve();
         }
       }, 10);
@@ -293,7 +293,7 @@ describe('handleMoveToStar', () => {
     });
     await handleMoveToStar(ctx, 10);
     expect(MockGameApi.moveShip).toHaveBeenCalled();
-    expect(ctx.confirmPending).toBe(null);
+    expect(get(confirmPending)).toBe(null);
   });
 });
 
@@ -389,7 +389,7 @@ describe('handleDeployToStar', () => {
         diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       });
       await handleDeployToStar(ctx, 10);
-      expect(ctx.confirmPending).toBeNull();
+      expect(get(confirmPending)).toBeNull();
       if (changeAll) {
         expect(MockGameApi.changeAllDeploymentTargets).toHaveBeenCalledWith({
           currentPlayer: 1,
@@ -529,15 +529,14 @@ describe('executeIntercept', () => {
       detectedShips: [target],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
-      confirmPending: null,
     });
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
-        if (ctx.confirmPending) {
+        const pending = get(confirmPending);
+        if (pending) {
           clearInterval(check);
-          ctx.confirmPending.resolve(true);
-          ctx.confirmPending = null;
+          resolveConfirmation(true);
           resolve();
         }
       }, 10);

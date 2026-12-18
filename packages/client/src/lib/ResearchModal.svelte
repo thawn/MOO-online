@@ -16,7 +16,8 @@
     accumulateTechProgress,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
-  import { gameStore, currentPlayerId } from '../stores/gameStore.js';
+  import Modal from './Modal.svelte';
+  import { runGameAction } from './actions.js';
 
   let {
     research,
@@ -69,24 +70,27 @@
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   async function saveAllocation() {
-    error = '';
-    try {
-      await api.storeResearch({
-        currentPlayer,
-        allocation: {
-          industry: effectiveAllocation.industry,
-          research: effectiveAllocation.research,
-          defense: effectiveAllocation.defense,
-          planetology: effectiveAllocation.planetology,
-          propulsion: effectiveAllocation.propulsion,
+    await runGameAction({
+      call: () =>
+        api.storeResearch({
+          currentPlayer,
+          allocation: {
+            industry: effectiveAllocation.industry,
+            research: effectiveAllocation.research,
+            defense: effectiveAllocation.defense,
+            planetology: effectiveAllocation.planetology,
+            propulsion: effectiveAllocation.propulsion,
+          },
+          research_focus: effectiveFocus,
+          locked_categories: serializeLockedCategories(effectiveLocked),
+        }),
+      currentPlayer: () => currentPlayer,
+      status: {
+        set error(v: string) {
+          error = v;
         },
-        research_focus: effectiveFocus,
-        locked_categories: serializeLockedCategories(effectiveLocked),
-      });
-      await gameStore.load(currentPlayer);
-    } catch (e) {
-      error = e instanceof Error ? e.message : 'Failed to save allocation';
-    }
+      },
+    });
   }
 
   function handleAllocationChange(changedCat: TechCategory, newValue: number, e: Event) {
@@ -174,108 +178,102 @@
   }
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="modal research-modal"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Research"
-    tabindex="-1"
-    onclick={(event) => event.stopPropagation()}
-    onkeydown={(event) => event.stopPropagation()}
-  >
-    <h2>Research</h2>
-
-    <div class="research-points">
-      Research Output: <span class="value"
-        >{(liveResearchPerTurn ?? research.researchPerTurn).toFixed(1)}/turn</span
-      >
-    </div>
-
-    {#if error}
-      <div class="error">{error}</div>
-    {/if}
-
-    <fieldset class="allocation">
-      <legend>Research Allocation</legend>
-      {#each TECH_CATEGORIES as cat}
-        <div class="alloc-row" class:highlight={highlightCategory === cat}>
-          <button
-            class="focus-label"
-            class:is-focus={effectiveFocus === cat}
-            onclick={() => handleFocusClick(cat)}
-            title="Click to set as focus (absorbs remainder)"
-            >{CATEGORY_LABELS[cat]}{effectiveFocus === cat ? '*' : ''}</button
-          >
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={effectiveAllocation[cat]}
-            oninput={(e: Event) => {
-              handleAllocationChange(cat, Number((e.target as HTMLInputElement).value), e);
-              error = '';
-            }}
-            class:locked-track={effectiveLocked.has(cat)}
-          />
-          <span class="pct">{effectiveAllocation[cat].toFixed(1)}%</span>
-          <button
-            class="lock-btn"
-            class:is-locked={effectiveLocked.has(cat)}
-            class:hidden={effectiveFocus === cat}
-            onclick={() => handleLockClick(cat)}
-            title={effectiveLocked.has(cat) ? 'Unlock slider' : 'Lock slider'}
-            aria-label={effectiveLocked.has(cat)
-              ? `Unlock ${CATEGORY_LABELS[cat]}`
-              : `Lock ${CATEGORY_LABELS[cat]}`}
-            aria-pressed={effectiveLocked.has(cat)}
-            >{effectiveLocked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button
-          >
-        </div>
-      {/each}
-    </fieldset>
-
-    <div class="active-techs">
-      <h3>Active Research</h3>
-      {#each TECH_CATEGORIES as cat}
-        <div class="tech-row">
-          <span class="cat-label">{CATEGORY_LABELS[cat]}</span>
-          <div class="tech-info">
-            {#if getLevelData(cat)}
-              {@const levelData = getLevelData(cat)!}
-              <span class="tech-name"
-                >Level {levelData.level}: {levelData.techs
-                  .map((t: { name: string }) => t.name)
-                  .join(', ')}</span
-              >
-              <span class="tech-meta">
-                Research progress: {research.progress[cat].toFixed(1)}/{levelData.cost} - Chance to complete
-                next turn: {formatChance(cat)}
-              </span>
-              <div class="progress-wrap">
-                <div
-                  class="progress-bar"
-                  style="width: {Math.min(
-                    (research.progress[cat] / levelData.cost) * 100,
-                    100
-                  ).toFixed(1)}%;"
-                ></div>
-              </div>
-              <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Info</button>
-            {:else}
-              <span class="no-tech">No project selected</span>
-              <button class="select available" onclick={() => onOpenTechTree(cat)}>Select</button>
-            {/if}
-          </div>
-        </div>
-      {/each}
-    </div>
-
-    <div class="modal-actions">
-      <button onclick={onClose}>Close</button>
-    </div>
+<Modal
+  title="Research"
+  ariaLabel="Research"
+  modalClass="research-modal"
+  {onClose}
+  showClose={false}
+>
+  <div class="research-points">
+    Research Output: <span class="value"
+      >{(liveResearchPerTurn ?? research.researchPerTurn).toFixed(1)}/turn</span
+    >
   </div>
-</div>
+
+  {#if error}
+    <div class="error">{error}</div>
+  {/if}
+
+  <fieldset class="allocation">
+    <legend>Research Allocation</legend>
+    {#each TECH_CATEGORIES as cat}
+      <div class="alloc-row" class:highlight={highlightCategory === cat}>
+        <button
+          class="focus-label"
+          class:is-focus={effectiveFocus === cat}
+          onclick={() => handleFocusClick(cat)}
+          title="Click to set as focus (absorbs remainder)"
+          >{CATEGORY_LABELS[cat]}{effectiveFocus === cat ? '*' : ''}</button
+        >
+        <input
+          type="range"
+          min="0"
+          max="100"
+          value={effectiveAllocation[cat]}
+          oninput={(e: Event) => {
+            handleAllocationChange(cat, Number((e.target as HTMLInputElement).value), e);
+            error = '';
+          }}
+          class:locked-track={effectiveLocked.has(cat)}
+        />
+        <span class="pct">{effectiveAllocation[cat].toFixed(1)}%</span>
+        <button
+          class="lock-btn"
+          class:is-locked={effectiveLocked.has(cat)}
+          class:hidden={effectiveFocus === cat}
+          onclick={() => handleLockClick(cat)}
+          title={effectiveLocked.has(cat) ? 'Unlock slider' : 'Lock slider'}
+          aria-label={effectiveLocked.has(cat)
+            ? `Unlock ${CATEGORY_LABELS[cat]}`
+            : `Lock ${CATEGORY_LABELS[cat]}`}
+          aria-pressed={effectiveLocked.has(cat)}
+          >{effectiveLocked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button
+        >
+      </div>
+    {/each}
+  </fieldset>
+
+  <div class="active-techs">
+    <h3>Active Research</h3>
+    {#each TECH_CATEGORIES as cat}
+      <div class="tech-row">
+        <span class="cat-label">{CATEGORY_LABELS[cat]}</span>
+        <div class="tech-info">
+          {#if getLevelData(cat)}
+            {@const levelData = getLevelData(cat)!}
+            <span class="tech-name"
+              >Level {levelData.level}: {levelData.techs
+                .map((t: { name: string }) => t.name)
+                .join(', ')}</span
+            >
+            <span class="tech-meta">
+              Research progress: {research.progress[cat].toFixed(1)}/{levelData.cost} - Chance to complete
+              next turn: {formatChance(cat)}
+            </span>
+            <div class="progress-wrap">
+              <div
+                class="progress-bar"
+                style="width: {Math.min(
+                  (research.progress[cat] / levelData.cost) * 100,
+                  100
+                ).toFixed(1)}%;"
+              ></div>
+            </div>
+            <button class="select ongoing" onclick={() => onOpenTechTree(cat)}>Info</button>
+          {:else}
+            <span class="no-tech">No project selected</span>
+            <button class="select available" onclick={() => onOpenTechTree(cat)}>Select</button>
+          {/if}
+        </div>
+      </div>
+    {/each}
+  </div>
+
+  <div class="modal-actions">
+    <button onclick={onClose}>Close</button>
+  </div>
+</Modal>
 
 <style>
   .modal-backdrop {

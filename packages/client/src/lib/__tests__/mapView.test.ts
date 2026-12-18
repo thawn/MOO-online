@@ -10,8 +10,7 @@ import {
   applyZoom,
   pixelToSvg,
   computeStarLabelPlacements,
-  starOwnerColors,
-  recountStarOwners,
+  computeStarOwners,
   getOwnerFractions,
   buildPieSegments,
   computeNameCharColors,
@@ -269,45 +268,44 @@ describe('computeStarLabelPlacements', () => {
   });
 });
 
-// ── starOwnerColors ───────────────────────────────────────────────────────────
+// ── computeStarOwners ────────────────────────────────────────────────────────
 
-describe('starOwnerColors', () => {
-  const PLAYERS: Record<number, string> = { 1: '#ff0000', 2: '#00ff00', 3: '#0000ff' };
+const PLAYERS: Record<number, string> = { 1: '#ff0000', 2: '#00ff00', 3: '#0000ff' };
 
+describe('computeStarOwners', () => {
   it('returns empty array when no planets have an owner', () => {
     const planets = [{ owner_id: null }, { owner_id: null }];
-    expect(starOwnerColors(planets, PLAYERS)).toEqual([]);
+    expect(computeStarOwners(planets, PLAYERS)).toEqual([]);
   });
 
-  it('returns a single entry for a star with one owner', () => {
+  it('returns a single entry with count for a star with one owner', () => {
     const planets = [{ owner_id: 1 }, { owner_id: null }];
-    const result = starOwnerColors(planets, PLAYERS);
-    expect(result).toEqual([{ id: 1, color: '#ff0000', count: 0 }]);
+    expect(computeStarOwners(planets, PLAYERS)).toEqual([{ id: 1, color: '#ff0000', count: 1 }]);
   });
 
-  it('returns two entries in ascending id order for two owners', () => {
+  it('returns two entries in ascending id order with counts', () => {
     const planets = [{ owner_id: 2 }, { owner_id: 1 }];
-    const result = starOwnerColors(planets, PLAYERS);
-    expect(result).toEqual([
-      { id: 1, color: '#ff0000', count: 0 },
-      { id: 2, color: '#00ff00', count: 0 },
+    expect(computeStarOwners(planets, PLAYERS)).toEqual([
+      { id: 1, color: '#ff0000', count: 1 },
+      { id: 2, color: '#00ff00', count: 1 },
     ]);
   });
 
-  it('deduplicates: two planets with the same owner produce one entry', () => {
-    const planets = [{ owner_id: 1 }, { owner_id: 1 }];
-    const result = starOwnerColors(planets, PLAYERS);
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe(1);
+  it('counts multiple planets per owner and deduplicates', () => {
+    const planets = [{ owner_id: 1 }, { owner_id: 1 }, { owner_id: 2 }];
+    const result = computeStarOwners(planets, PLAYERS);
+    expect(result).toEqual([
+      { id: 1, color: '#ff0000', count: 2 },
+      { id: 2, color: '#00ff00', count: 1 },
+    ]);
   });
 
   it('skips owner ids not present in the players map', () => {
-    const planets = [{ owner_id: 99 }];
-    expect(starOwnerColors(planets, PLAYERS)).toEqual([]);
+    expect(computeStarOwners([{ owner_id: 99 }], PLAYERS)).toEqual([]);
   });
 
   it('returns empty array for an empty planet list', () => {
-    expect(starOwnerColors([], PLAYERS)).toEqual([]);
+    expect(computeStarOwners([], PLAYERS)).toEqual([]);
   });
 });
 
@@ -400,30 +398,6 @@ describe('buildPieSegments', () => {
     expect(segs[1].color).toBe('#00ff00');
   });
 });
-
-// ── recountStarOwners ─────────────────────────────────────────────────────────
-
-describe('recountStarOwners', () => {
-  it('counts planets per owner: 2 vs 1', () => {
-    const owners = [
-      { id: 1, color: 'red', count: 0 },
-      { id: 2, color: 'green', count: 0 },
-    ];
-    const planets = [{ owner_id: 1 }, { owner_id: 1 }, { owner_id: 2 }];
-    const result = recountStarOwners(owners, planets);
-    expect(result[0].count).toBe(2);
-    expect(result[1].count).toBe(1);
-  });
-
-  it('ignores unowned planets', () => {
-    const owners = [{ id: 1, color: 'red', count: 0 }];
-    const planets = [{ owner_id: 1 }, { owner_id: null }];
-    const result = recountStarOwners(owners, planets);
-    expect(result[0].count).toBe(1);
-  });
-});
-
-// ── getOwnerFractions ─────────────────────────────────────────────────────────
 
 describe('getOwnerFractions', () => {
   it('returns [2/3, 1/3] for 2 vs 1 planets', () => {

@@ -9,7 +9,6 @@
     currentPlayerId: ownerId,
     canMove,
     isStranded = false,
-    atOpponentStar = false,
     loading = false,
     movingShipId = null,
     deploymentSourceStarId = null,
@@ -28,7 +27,6 @@
     currentPlayerId: number | null;
     canMove: (ship: Ship) => boolean;
     isStranded?: boolean;
-    atOpponentStar?: boolean;
     loading?: boolean;
     movingShipId?: number | null;
     deploymentSourceStarId?: number | null;

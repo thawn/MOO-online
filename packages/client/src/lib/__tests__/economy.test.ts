@@ -5,6 +5,10 @@ import {
   computeTradeGoodsIncome,
   computeEmergencyFundingPpByStarMap,
   computeLiveResearchPerTurn,
+  computeShipUpkeepDetails,
+  computeCreditsNeededForQueueItem,
+  computeQueueItemProgress,
+  computeStarBuildQueueETA,
 } from '../economy.js';
 import type {
   PlanetWithStats,
@@ -189,6 +193,21 @@ vi.mock('@mooo/shared', async (importOriginal) => {
       _planetSpecials: PlanetSpecialBonus[],
       _techBonuses: any
     ): number => 10,
+    computeShipUpkeep: (
+      _ship: Ship,
+      isOwnStar: boolean,
+      isNeutralStar: boolean,
+      isTransit: boolean
+    ): number => (isOwnStar ? 1 : isNeutralStar ? 2 : isTransit ? 3 : 4),
+    computeShipUpkeepFactor: (
+      isOwnStar: boolean,
+      isNeutralStar: boolean,
+      isTransit: boolean,
+      isBlockading: boolean
+    ) => ({
+      factor: isOwnStar ? 1 : isNeutralStar ? 2 : isTransit ? 1.5 : 1,
+      reason: isBlockading ? 'blockading' : 'test',
+    }),
   };
 });
 
@@ -510,5 +529,112 @@ describe('computeLiveResearchPerTurn', () => {
     const player = makePlayer();
     const result = computeLiveResearchPerTurn(player, [], {}, [], makeResearchState([]));
     expect(result).toBe(0);
+  });
+});
+
+// ── Upkeep details and queue helpers ────────────────────────────────────────
+
+describe('computeShipUpkeepDetails', () => {
+  const baseShip = {
+    id: 1,
+    owner_id: 1,
+    name: 'Scout',
+    location_type: 'star' as const,
+    location_id: 10,
+    dest_star_id: null,
+    origin_x: 0,
+    origin_y: 0,
+    transit_progress: 0,
+    dispatched_this_turn: 0,
+    hp: 10,
+    max_hp: 10,
+    fleet_id: null,
+    is_retreating: false,
+    is_blockading: false,
+    design_id: 1,
+    design: { id: 1, name: 'Scout', hull_size: 'tiny', components: [] },
+  } as unknown as Ship;
+
+  const ctx = {
+    ownedPlanetIds: new Set([20]),
+    ownedStarIds: new Set([10]),
+    opponentStarIds: new Set([30]),
+    starsById: new Map([
+      [10, { id: 10, name: 'Home' }],
+      [20, { id: 20, name: 'Dest' }],
+      [30, { id: 30, name: 'Enemy' }],
+    ]) as any,
+    planetsById: new Map([
+      [20, { id: 20, star_id: 10, name: 'Homeworld' }],
+      [21, { id: 21, star_id: 30, name: 'Enemy World' }],
+    ]) as any,
+    hullSizes: [] as any,
+    shipComponents: [] as any,
+  };
+
+  it('classifies owned star and labels location', () => {
+    const d = computeShipUpkeepDetails(baseShip, ctx);
+    expect(d.isOwnStar).toBe(true);
+    expect(d.isTransit).toBe(false);
+    expect(d.locationLabel).toBe('Home');
+    expect(d.upkeep).toBe(1);
+  });
+
+  it('classifies transit with destination label', () => {
+    const d = computeShipUpkeepDetails(
+      { ...baseShip, location_type: 'transit', location_id: 10, dest_star_id: 20 },
+      ctx
+    );
+    expect(d.isTransit).toBe(true);
+    expect(d.locationLabel).toBe('→ Dest');
+    expect(d.upkeep).toBe(3);
+  });
+
+  it('classifies neutral star', () => {
+    const d = computeShipUpkeepDetails({ ...baseShip, location_id: 99 }, ctx);
+    expect(d.isOwnStar).toBe(false);
+    expect(d.isNeutralStar).toBe(true);
+  });
+});
+
+describe('queue item progress and ETA helpers', () => {
+  const item = {
+    id: 1,
+    design_id: 1,
+    total_cost: 100,
+    production_points_invested: 40,
+    credits_allocated: 10,
+    is_trade_goods: false,
+    is_repeat: false,
+  } as unknown as ShipBuildQueueItem;
+
+  it('computes progress and credits needed from shared cost ratio', () => {
+    const progress = computeQueueItemProgress(item, undefined, [], []);
+    expect(progress.totalPp).toBe(100);
+    // 10 credits * 0.5 PP/credit = 5 PP from credits, 40 invested => 45
+    expect(progress.progressPp).toBe(45);
+    // remaining 55 PP / 0.5 = 110 credits
+    expect(computeCreditsNeededForQueueItem(item, undefined, [], [])).toBe(110);
+  });
+
+  it('computes per-item ETA and blocks items after trade goods/repeat', () => {
+    const queue = [
+      { ...item, id: 1, total_cost: 100, production_points_invested: 0, credits_allocated: 0 },
+      { ...item, id: 2, total_cost: 50, production_points_invested: 0, credits_allocated: 0 },
+      {
+        ...item,
+        id: 3,
+        total_cost: 50,
+        production_points_invested: 0,
+        credits_allocated: 0,
+        is_trade_goods: true,
+      },
+      { ...item, id: 4, total_cost: 50, production_points_invested: 0, credits_allocated: 0 },
+    ] as ShipBuildQueueItem[];
+    const eta = computeStarBuildQueueETA(queue, 60, new Map(), [], []);
+    expect(eta[0]).toBe(2);
+    expect(eta[1]).toBe(3);
+    expect(eta[2]).toBe(Infinity);
+    expect(eta[3]).toBe(Infinity);
   });
 });

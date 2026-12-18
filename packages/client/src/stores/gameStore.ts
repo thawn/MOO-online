@@ -108,6 +108,43 @@ function mergeBattleReadState(
   };
 }
 
+function updateDiplomaticState(
+  state: GameStateResponse,
+  opponentId: number,
+  updater: (diplomaticState: DiplomaticState) => DiplomaticState
+): GameStateResponse {
+  return {
+    ...state,
+    diplomaticStates: state.diplomaticStates.map((d) =>
+      d.opponentId === opponentId ? updater(d) : d
+    ),
+  };
+}
+
+function withStanding(d: DiplomaticState, delta: number): DiplomaticState {
+  const standing = clampStanding(d.standing + delta);
+  return { ...d, standing, state: stateFromStanding(standing) };
+}
+
+function updateCurrentPlayerCredits(
+  state: GameStateResponse,
+  updater: (credits: number) => number
+): GameStateResponse {
+  const playerKeys = Object.keys(state.players.player);
+  const currentPlayerId = playerKeys[0];
+  const playerObj = state.players.player[currentPlayerId] as import('@mooo/shared').Player;
+  return {
+    ...state,
+    players: {
+      ...state.players,
+      player: {
+        ...state.players.player,
+        [currentPlayerId]: { ...playerObj, credits: updater(playerObj.credits ?? 0) },
+      },
+    },
+  };
+}
+
 function createGameStore() {
   const { subscribe, set, update } = writable<GameStateResponse | null>(null);
 
@@ -226,79 +263,25 @@ function createGameStore() {
       });
     },
 
-    /**
-     * Mark all battles as read (or unread).
-     * @param read - Set to false to mark all unread (test use).
-     */
-    markAllBattlesRead(read = true) {
-      update((s) => {
-        if (!s) return null;
-        const battles = s.battles.map((b) => ({ ...b, read: read }));
-        return { ...s, battles };
-      });
-    },
-    rawSet(value: GameStateResponse | null) {
-      set(value);
-    },
-
-    /**
-     * Inject completed techs into research state for testing purposes.
-     * @param completedTechs - Techs to set as completed (e.g., from API response).
-     */
-    injectCompletedTechs(completedTechs: import('@mooo/shared').CompletedTechInfo[]) {
-      update((s) => {
-        if (!s) return null;
-        return {
-          ...s,
-          research: {
-            ...s.research,
-            completedTechs,
-          },
-        };
-      });
-    },
-
-    /**
-     * Update the standing for a specific opponent in the diplomatic states.
-     * Recomputes the derived state (peace/alert/war) from the new standing.
-     */
+    /** Update the standing for a specific opponent and recompute its state. */
     updateStanding(opponentId: number, delta: number) {
-      update((s) => {
-        if (!s) return null;
-        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          const newStanding = clampStanding(d.standing + delta);
-          return {
-            ...d,
-            standing: newStanding,
-            state: stateFromStanding(newStanding),
-          };
-        });
-        return { ...s, diplomaticStates };
-      });
+      update((s) =>
+        s ? updateDiplomaticState(s, opponentId, (d) => withStanding(d, delta)) : null
+      );
     },
 
-    /**
-     * Add a tech ID to the shared techs for a specific opponent.
-     */
+    /** Add a tech ID to the shared techs for a specific opponent. */
     addSharedTech(opponentId: number, techId: number) {
-      update((s) => {
-        if (!s) return null;
-        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          if (d.techsShared.includes(techId)) return d;
-          return {
-            ...d,
-            techsShared: [...d.techsShared, techId],
-          };
-        });
-        return { ...s, diplomaticStates };
-      });
+      update((s) =>
+        s
+          ? updateDiplomaticState(s, opponentId, (d) =>
+              d.techsShared.includes(techId) ? d : { ...d, techsShared: [...d.techsShared, techId] }
+            )
+          : null
+      );
     },
 
-    /**
-     * Apply a trade tech result to the local game state.
-     */
+    /** Apply a trade tech result to the local game state. */
     applyTradeResult(
       opponentId: number,
       result: import('@mooo/shared').TradeTechResponse,
@@ -306,131 +289,56 @@ function createGameStore() {
       techIdOffered: number
     ) {
       update((s) => {
-        if (!s) return null;
-        if (!result.accepted) return s;
-
-        // Update standing
-        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          const newStanding = clampStanding(d.standing + result.opponentStandingDelta);
-          return {
-            ...d,
-            standing: newStanding,
-            state: stateFromStanding(newStanding),
-            techsShared: [...d.techsShared, techIdWanted, techIdOffered],
+        if (!s || !result.accepted) return s;
+        let next = updateDiplomaticState(s, opponentId, (d) => ({
+          ...withStanding(d, result.opponentStandingDelta),
+          techsShared: [...d.techsShared, techIdWanted, techIdOffered],
+          opponentTechIds: [...new Set([...d.opponentTechIds, techIdOffered])],
+        }));
+        next = updateCurrentPlayerCredits(next, (credits) => credits - result.creditsSpent);
+        if (!next.research.researchedTechIds.includes(techIdWanted)) {
+          next = {
+            ...next,
+            research: {
+              ...next.research,
+              researchedTechIds: [...next.research.researchedTechIds, techIdWanted],
+              researchedTechNames: [...next.research.researchedTechNames, result.techRequested],
+            },
           };
-        });
-
-        // Update credits — find current player key
-        const playerKeys = Object.keys(s.players.player);
-        const currentPlayerId = playerKeys[0];
-        const playerObj = s.players.player[currentPlayerId] as import('@mooo/shared').Player;
-        const newPlayer = {
-          ...playerObj,
-          credits: (playerObj.credits ?? 0) - result.creditsSpent,
-        };
-
-        const players = {
-          ...s.players,
-          player: {
-            ...s.players.player,
-            [currentPlayerId]: newPlayer,
-          },
-        };
-
-        // Move offered tech to opponent's tech list locally
-        const opponentTechIds = new Set(
-          s.diplomaticStates.find((d: DiplomaticState) => d.opponentId === opponentId)
-            ?.opponentTechIds ?? []
-        );
-        const newOpponentTechIds = [...opponentTechIds, techIdOffered];
-
-        const newDiplos = diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          return { ...d, opponentTechIds: newOpponentTechIds };
-        });
-
-        return {
-          ...s,
-          players,
-          diplomaticStates: newDiplos,
-          research: s.research.researchedTechIds.includes(techIdWanted)
-            ? s.research
-            : {
-                ...s.research,
-                researchedTechIds: [...s.research.researchedTechIds, techIdWanted],
-                researchedTechNames: [...s.research.researchedTechNames, result.techRequested],
-              },
-        };
+        }
+        return next;
       });
     },
 
-    /**
-     * Apply an offer tribute result to the local game state.
-     */
+    /** Apply an offer tribute result to the local game state. */
     applyTributeResult(
       opponentId: number,
       delta: number,
       tribute: import('@mooo/shared').ActiveTribute
     ) {
-      update((s) => {
-        if (!s) return null;
-        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          const newStanding = clampStanding(d.standing + delta);
-          return {
-            ...d,
-            standing: newStanding,
-            state: stateFromStanding(newStanding),
-            activeTribute: tribute,
-          };
-        });
-        return { ...s, diplomaticStates };
-      });
+      update((s) =>
+        s
+          ? updateDiplomaticState(s, opponentId, (d) => ({
+              ...withStanding(d, delta),
+              activeTribute: tribute,
+            }))
+          : null
+      );
     },
 
-    /**
-     * Apply a break tribute result to the local game state.
-     */
+    /** Apply a break tribute result to the local game state. */
     applyBreakTribute(opponentId: number) {
-      update((s) => {
-        if (!s) return null;
-        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          return {
-            ...d,
-            activeTribute: undefined,
-          };
-        });
-        return { ...s, diplomaticStates };
-      });
+      update((s) =>
+        s ? updateDiplomaticState(s, opponentId, (d) => ({ ...d, activeTribute: undefined })) : null
+      );
     },
 
-    /**
-     * Update the current player's credits balance in the local game state.
-     */
+    /** Update the current player's credits balance in the local game state. */
     updateCredits(credits: number) {
-      update((s) => {
-        if (!s) return null;
-        const playerKeys = Object.keys(s.players.player);
-        const currentPlayerId = playerKeys[0];
-        const playerObj = s.players.player[currentPlayerId] as import('@mooo/shared').Player;
-        return {
-          ...s,
-          players: {
-            ...s.players,
-            player: {
-              ...s.players.player,
-              [currentPlayerId]: { ...playerObj, credits },
-            },
-          },
-        };
-      });
+      update((s) => (s ? updateCurrentPlayerCredits(s, () => credits) : null));
     },
 
-    /**
-     * Apply an offer treaty result to the local game state.
-     */
+    /** Apply an offer treaty result to the local game state. */
     applyOfferTreaty(
       opponentId: number,
       accepted: boolean,
@@ -438,52 +346,45 @@ function createGameStore() {
       delta: number,
       lastProposalTurn: number
     ) {
-      update((s) => {
-        if (!s) return null;
-        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          const newStanding = accepted ? clampStanding(d.standing + delta) : d.standing;
-          return {
-            ...d,
-            standing: newStanding,
-            state: accepted && treatyType === 'war' ? 'war' : stateFromStanding(newStanding),
-            treaty: accepted && treatyType !== 'trade' ? treatyType : d.treaty,
-            tradeActive:
-              accepted && treatyType === 'trade'
-                ? true
-                : accepted && treatyType === 'war'
-                  ? false
-                  : d.tradeActive,
-            lastProposalTurn,
-          };
-        });
-        return { ...s, diplomaticStates };
-      });
+      update((s) =>
+        s
+          ? updateDiplomaticState(s, opponentId, (d) => {
+              const next = accepted ? withStanding(d, delta) : d;
+              return {
+                ...next,
+                state: accepted && treatyType === 'war' ? 'war' : next.state,
+                treaty: accepted && treatyType !== 'trade' ? treatyType : d.treaty,
+                tradeActive:
+                  accepted && treatyType === 'trade'
+                    ? true
+                    : accepted && treatyType === 'war'
+                      ? false
+                      : d.tradeActive,
+                lastProposalTurn,
+              };
+            })
+          : null
+      );
     },
 
-    /**
-     * Apply a break treaty result to the local game state.
-     */
+    /** Apply a break treaty result to the local game state. */
     applyBreakTreaty(opponentId: number, treatyType?: 'trade') {
-      update((s) => {
-        if (!s) return null;
-        const diplomaticStates = s.diplomaticStates.map((d: DiplomaticState) => {
-          if (d.opponentId !== opponentId) return d;
-          return {
-            ...d,
-            treaty:
-              treatyType === 'trade'
-                ? d.treaty === 'trade'
-                  ? undefined
-                  : d.treaty
-                : d.tradeActive && d.treaty !== 'trade'
-                  ? 'trade'
-                  : undefined,
-            tradeActive: treatyType === 'trade' || d.treaty === 'trade' ? false : d.tradeActive,
-          };
-        });
-        return { ...s, diplomaticStates };
-      });
+      update((s) =>
+        s
+          ? updateDiplomaticState(s, opponentId, (d) => ({
+              ...d,
+              treaty:
+                treatyType === 'trade'
+                  ? d.treaty === 'trade'
+                    ? undefined
+                    : d.treaty
+                  : d.tradeActive && d.treaty !== 'trade'
+                    ? 'trade'
+                    : undefined,
+              tradeActive: treatyType === 'trade' || d.treaty === 'trade' ? false : d.tradeActive,
+            }))
+          : null
+      );
     },
   };
 }
@@ -877,25 +778,3 @@ export const replayStore = {
     _replayWritable.update((s) => ({ ...s, viewPlayerId: playerId }));
   },
 };
-
-/** Currently displayed snapshot (derived from replayStore + snapshots array). */
-export const currentSnapshot = derived(replayStore, ($r) =>
-  $r.active ? ($r.snapshots[$r.currentTurnIndex] ?? null) : null
-);
-
-/** Total number of turns in the replay. */
-export const replayTurnCount = derived(replayStore, ($r) => $r.snapshots.length - 1);
-
-// ── Debug helpers for E2E testing ──────────────────────────────────────────
-if (typeof window !== 'undefined') {
-  (window as any).__getDebugState = () => {
-    let state: any = null;
-    battles.subscribe((s: any) => {
-      state = s;
-    });
-    return { battles: state };
-  };
-  (window as any).__updateBattlesForTest = (battles: BattleReport[]) => {
-    gameStore.updateBattles(battles);
-  };
-}

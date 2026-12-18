@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { get } from 'svelte/store';
+import { confirmPending, resolveConfirmation } from '../confirmAction.js';
 import { handleLandColonists, handleLandTroops } from '../app/colonizationActions.js';
 import type { ColonizationCtx } from '../app/colonizationActions.js';
 import type { LocationType, DiplomaticState, Ship, PlayerPublic } from '@mooo/shared';
@@ -170,15 +172,14 @@ describe('handleLandTroops', () => {
       exploredPlanets: [{ id: 99, owner_id: 2, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
-      confirmPending: null,
     });
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
-        if (ctx.confirmPending) {
+        const pending = get(confirmPending);
+        if (pending) {
           clearInterval(check);
-          ctx.confirmPending.resolve(true);
-          ctx.confirmPending = null;
+          resolveConfirmation(true);
           resolve();
         }
       }, 10);
@@ -201,15 +202,14 @@ describe('handleLandTroops', () => {
       exploredPlanets: [{ id: 99, owner_id: 2, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
-      confirmPending: null,
     });
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
-        if (ctx.confirmPending) {
+        const pending = get(confirmPending);
+        if (pending) {
           clearInterval(check);
-          ctx.confirmPending.resolve(false);
-          ctx.confirmPending = null;
+          resolveConfirmation(false);
           resolve();
         }
       }, 10);
@@ -227,15 +227,14 @@ describe('handleLandTroops', () => {
       exploredPlanets: [{ id: 99, owner_id: 2, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: undefined })],
       opponents: [makeOpponent({ name: 'Klingon' })],
-      confirmPending: null,
     });
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
-        if (ctx.confirmPending) {
+        const pending = get(confirmPending);
+        if (pending) {
           clearInterval(check);
-          ctx.confirmPending.resolve(true);
-          ctx.confirmPending = null;
+          resolveConfirmation(true);
           resolve();
         }
       }, 10);
@@ -265,7 +264,7 @@ describe('handleLandTroops', () => {
       dest_planet_id: 99,
       ignore_treaty: false,
     });
-    expect(ctx.confirmPending).toBe(null);
+    expect(get(confirmPending)).toBe(null);
   });
 
   it('catches errors and sets ctx.error', async () => {
@@ -289,16 +288,15 @@ describe('handleLandTroops', () => {
       exploredPlanets: [{ id: 99, owner_id: 50, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ opponentId: 50, treaty: undefined })],
       opponents: [],
-      confirmPending: null,
     });
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
-        if (ctx.confirmPending) {
+        const pending = get(confirmPending);
+        if (pending) {
           clearInterval(check);
-          expect(ctx.confirmPending.message).toContain('Player 50');
-          ctx.confirmPending.resolve(false);
-          ctx.confirmPending = null;
+          expect(pending.message).toContain('Player 50');
+          resolveConfirmation(false);
           resolve();
         }
       }, 10);
@@ -316,6 +314,6 @@ describe('handleLandTroops', () => {
     });
     await handleLandTroops(ctx, 99);
     expect(MockGameApi.landTroops).toHaveBeenCalled();
-    expect(ctx.confirmPending).toBe(null);
+    expect(get(confirmPending)).toBe(null);
   });
 });

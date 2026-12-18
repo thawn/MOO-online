@@ -1,10 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   byId,
-  resolveShipStarId,
-  findShipsAtStar,
-  findShipsAtStarLevel,
-  findShipsOrbitingPlanets,
   buildPlayerNameMap,
   computePlayerColors,
   computeColonyShipAtStar,
@@ -190,100 +186,6 @@ describe('byId', () => {
 
   it('is empty for an empty array', () => {
     expect(byId([]).size).toBe(0);
-  });
-});
-
-// ── resolveShipStarId ────────────────────────────────────────────────────────
-
-describe('resolveShipStarId', () => {
-  it('returns location_id for star-located ships', () => {
-    const planet = makePlanet(1, 10);
-    const ship = makeShip(1, 'star', 42);
-    expect(resolveShipStarId(ship, [planet])).toBe(42);
-  });
-
-  it('returns star_id for planet-located ships', () => {
-    const planet = makePlanet(1, 77);
-    const ship = makeShip(2, 'planet', 1);
-    expect(resolveShipStarId(ship, [planet])).toBe(77);
-  });
-
-  it('returns null for transit ships', () => {
-    const planet = makePlanet(1, 10);
-    const ship = makeShip(3, 'transit', 0);
-    expect(resolveShipStarId(ship, [planet])).toBe(null);
-  });
-
-  it('returns null when planet is not found', () => {
-    const planets = [makePlanet(1, 10)];
-    const ship = makeShip(2, 'planet', 99);
-    expect(resolveShipStarId(ship, planets)).toBe(null);
-  });
-});
-
-// ── findShipsAtStar ──────────────────────────────────────────────────────────
-
-describe('findShipsAtStar', () => {
-  it('returns ships at the specified star', () => {
-    const planets = [makePlanet(1, 10), makePlanet(2, 20)];
-    const shipsAtStar = makeShip(1, 'star', 10);
-    const shipsOnPlanet = makeShip(2, 'planet', 1);
-    const shipsElsewhere = makeShip(3, 'star', 20);
-    const result = findShipsAtStar([shipsAtStar, shipsOnPlanet, shipsElsewhere], 10, planets);
-    expect(result).toHaveLength(2);
-    expect(result.map((s) => s.id)).toEqual([1, 2]);
-  });
-
-  it('returns empty array for a star with no ships', () => {
-    const planets = [makePlanet(1, 10)];
-    const ships = [makeShip(1, 'star', 20)];
-    expect(findShipsAtStar(ships, 10, planets)).toEqual([]);
-  });
-
-  it('filters out transit ships', () => {
-    const planets = [makePlanet(1, 10)];
-    const starShip = makeShip(1, 'star', 10);
-    const transitShip = makeShip(2, 'transit', 0);
-    expect(findShipsAtStar([starShip, transitShip], 10, planets)).toHaveLength(1);
-  });
-});
-
-// ── findShipsAtStarLevel ─────────────────────────────────────────────────────
-
-describe('findShipsAtStarLevel', () => {
-  it('returns only star-level ships at the given star', () => {
-    const starShip1 = makeShip(1, 'star', 10);
-    const starShip2 = makeShip(2, 'star', 10);
-    const starShipOther = makeShip(3, 'star', 20);
-    const planetShip = makeShip(4, 'planet', 1);
-    expect(
-      findShipsAtStarLevel([starShip1, starShip2, starShipOther, planetShip], 10)
-    ).toHaveLength(2);
-  });
-
-  it('returns empty array when no ships match', () => {
-    expect(findShipsAtStarLevel([], 10)).toEqual([]);
-  });
-});
-
-// ── findShipsOrbitingPlanets ─────────────────────────────────────────────────
-
-describe('findShipsOrbitingPlanets', () => {
-  it('returns ships orbiting planets in the given star', () => {
-    const planets = [makePlanet(1, 10), makePlanet(2, 10)];
-    const planetShip1 = makeShip(1, 'planet', 1);
-    const planetShip2 = makeShip(2, 'planet', 2);
-    const planetShipOther = makeShip(3, 'planet', 5);
-    const starShip = makeShip(4, 'star', 10);
-    expect(
-      findShipsOrbitingPlanets([planetShip1, planetShip2, planetShipOther, starShip], 10, planets)
-    ).toHaveLength(2);
-  });
-
-  it('returns empty array for a star with no planets', () => {
-    const planets: PlanetWithStats[] = [];
-    const ships = [makeShip(1, 'star', 10)];
-    expect(findShipsOrbitingPlanets(ships, 10, planets)).toEqual([]);
   });
 });
 

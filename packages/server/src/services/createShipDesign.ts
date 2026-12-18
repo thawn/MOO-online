@@ -22,7 +22,12 @@ export async function createShipDesign(
   const validation = validateShipDesign(hullSize, components, hullConfigs, componentConfigs);
   if (!validation.valid) return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
 
-  const design = await ShipDesignsRepo.create(name.trim(), hullSize, components, playerId);
+  const trimmedName = name.trim();
+  const existing = await ShipDesignsRepo.getForPlayer(playerId);
+  if (existing.some((d) => d.name.toLowerCase() === trimmedName.toLowerCase())) {
+    return fail(409, 'A design with this name already exists');
+  }
+  const design = await ShipDesignsRepo.create(trimmedName, hullSize, components, playerId);
   return ok({ design });
 }
 

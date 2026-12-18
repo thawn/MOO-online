@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalClose } from './modalClose.js';
   import type {
     Player,
     PlayerPublic,
@@ -383,7 +384,7 @@
   }
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onClose}>
+<div class="modal-backdrop" role="presentation" use:modalClose={{ onClose }}>
   <div
     class="modal"
     role="dialog"
@@ -391,9 +392,6 @@
     aria-label="Diplomacy"
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => {
-      if (e.key === 'Escape') onClose();
-    }}
   >
     <div class="modal-header">
       <h2>Diplomacy with {opponent.name}</h2>

@@ -6,28 +6,28 @@
     PlanetSpecialBonus,
     DiplomaticState,
     Star,
+    ApiPlanetEnvironment,
+    ApiPlanetSize,
+    Ship,
+    ShipDesign,
+    ShipComponent,
+    PlayerPublic,
   } from '@mooo/shared';
-  import {
-    ENVIRONMENTS,
-    SLIDER_KEYS,
-    getEnvironmentTier,
-    getPlanetSizeClass,
-    calculatePlanetStats,
-    isEnvironmentColonizable,
-    designHasColonyBase,
-    designColonyPodPop,
-    designHasTroopPods,
-    designHasFTL,
-    computeFleetTroops,
-    computeShipAttack,
-  } from '@mooo/shared';
-  import ImageWithFallback from './ImageWithFallback.svelte';
-  import InlineRename from './InlineRename.svelte';
-  import PlanetPanel from './PlanetPanel.svelte';
-  import ConfirmModal from './ConfirmModal.svelte';
+  import { ENVIRONMENTS, SLIDER_KEYS, computeFleetTroops } from '@mooo/shared';
+  import PlanetEntry from './PlanetEntry.svelte';
+  import Modal from './Modal.svelte';
   import { queuePlanetUpdate, gameStore } from '../stores/gameStore.js';
-  import { api } from '../api/client.js';
   import { filterAndSortPlanets } from './planetList.js';
+  import {
+    computeColonyPodShipsAtStar,
+    computeTroopPodShipsAtStar,
+    computeColonyShipAtStar,
+    computeEnemyCombatPlanetIds,
+  } from './lookups.js';
+  import { isDefendOnlyOwner } from './diplomacy.js';
+  import { FOCUS_LABELS } from './uiConstants.js';
+  import * as colonizationActions from './app/colonizationActions.js';
+  import { colonizePlanet } from './actions.js';
 
   let {
     planets,
@@ -53,39 +53,23 @@
     currentPlayerId: number;
     currentPlayerData: Player;
     planetSpecials: PlanetSpecialBonus[];
-    planetEnvironments: import('@mooo/shared').ApiPlanetEnvironment[];
-    planetSizes: import('@mooo/shared').ApiPlanetSize[];
+    planetEnvironments: ApiPlanetEnvironment[];
+    planetSizes: ApiPlanetSize[];
     techBonuses: Record<string, number>;
     playerColors: Record<number, string>;
-    shipDesigns: import('@mooo/shared').ShipDesign[];
-    shipComponents: import('@mooo/shared').ShipComponent[];
-    ownShips: import('@mooo/shared').Ship[];
-    detectedShips: import('@mooo/shared').Ship[];
+    shipDesigns: ShipDesign[];
+    shipComponents: ShipComponent[];
+    ownShips: Ship[];
+    detectedShips: Ship[];
     stars: Star[];
-    opponents: import('@mooo/shared').PlayerPublic[];
+    opponents: PlayerPublic[];
     diplomaticStates: DiplomaticState[];
     onClose: () => void;
     onSelectPlanet: (planet: PlanetWithStats) => void;
     onSliderChange: (planetId: number, sliders: Record<string, number>) => void;
   } = $props();
 
-  // War-state confirmation
-  let confirmPending = $state<{
-    message: string;
-    resolve: (confirmed: boolean) => void;
-  } | null>(null);
-
-  function checkWarState(opponentId: number): boolean {
-    const ds = diplomaticStates.find((d) => d.opponentId === opponentId);
-    return ds?.state === 'war';
-  }
-
-  function opponentName(opponentId: number): string {
-    const opp = opponents.find((o) => o.id === opponentId);
-    return opp ? opp.name : `Player ${opponentId}`;
-  }
-
-  // Filter state
+  const status = $state({ loading: false, error: '' });
   let searchQuery = $state('');
   let ownershipFilter = $state<'all' | 'mine' | 'unowned' | 'others'>('mine');
   let envFilter = $state<string>('all');
@@ -105,19 +89,9 @@
     | 'defenseOutput'
   >('name');
   let sortAsc = $state(true);
-
-  // Modal-local selected planet id (for expanding one planet's detail panel)
   let selectedPlanetId = $state<number | null>(null);
-
-  const PLANET_SIZES = ['tiny', 'small', 'medium', 'large', 'giant'] as const;
-
-  const FOCUS_LABELS: Record<string, string> = {
-    shipResources: 'Ships',
-    defenseResources: 'Defense',
-    industryResources: 'Industry',
-    ecoResources: 'ECO',
-    researchResources: 'Research',
-  };
+  let landPodCounts = $state<Record<number, number>>({});
+  let invadeCounts = $state<Record<number, number>>({});
 
   const SORT_LABELS: Record<string, string> = {
     name: 'Name',
@@ -137,7 +111,7 @@
     sortAsc = !sortAsc;
   }
 
-  const filteredPlanets = $derived(() =>
+  const filteredPlanets = $derived.by(() =>
     filterAndSortPlanets(
       planets,
       { currentPlayerId, currentPlayerData, planetSpecials, techBonuses },
@@ -156,49 +130,51 @@
     onSelectPlanet(p);
   }
 
-  // Derive colony pod ships at the same star as the selected (expanded) planet
   const selectedPlanetData = $derived(
     selectedPlanetId !== null ? (planets.find((p) => p.id === selectedPlanetId) ?? null) : null
   );
+  const selectedPlanetStarId = $derived(selectedPlanetData?.star_id ?? null);
 
   const colonyPodShipsAtSelectedStar = $derived(
-    (() => {
-      if (selectedPlanetData === null) return [];
-      const allPlanets = planets;
-      const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-      const designIds = new Map(shipDesigns.map((d) => [d.id, d]));
-      return ownShips
-        .filter((s) => {
-          if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
-          const shipStarId =
-            s.location_type === 'planet'
-              ? (planetsById.get(s.location_id)?.star_id ?? null)
-              : s.location_id;
-          if (shipStarId !== selectedPlanetData.star_id) return false;
-          const design = s.design ?? designIds.get(s.design_id);
-          return !!design && designColonyPodPop(design, shipComponents) > 0;
-        })
-        .sort((a, b) => {
-          const aDesign = a.design ?? designIds.get(a.design_id);
-          const bDesign = b.design ?? designIds.get(b.design_id);
-          return (
-            (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0)
-          );
-        });
-    })()
+    computeColonyPodShipsAtStar(
+      selectedPlanetStarId,
+      planets,
+      [],
+      ownShips,
+      shipDesigns,
+      shipComponents
+    )
   );
 
-  let landPodCounts = $state<Record<number, number>>({});
-
-  const isStandDownForSelectedStar = $derived(
-    (() => {
-      if (!selectedPlanetData) return false;
-      const starsByIdMap = new Map(stars.map((s) => [s.id, s]));
-      const star = starsByIdMap.get(selectedPlanetData.star_id);
-      const doOwners = star?.defend_only_owners ?? '';
-      return doOwners.split(',').filter(Boolean).map(Number).includes(currentPlayerId);
-    })()
+  const troopShipsAtSelectedStar = $derived(
+    computeTroopPodShipsAtStar(selectedPlanetStarId, planets, [], ownShips, shipDesigns)
   );
+
+  const troopShipsOnSelectedPlanet = $derived(
+    selectedPlanetData === null
+      ? []
+      : troopShipsAtSelectedStar.filter(
+          (s) => s.location_type === 'planet' && s.location_id === selectedPlanetData.id
+        )
+  );
+
+  const troopShipsNotOnSelectedPlanet = $derived(
+    troopShipsAtSelectedStar.filter((s) => s.location_type !== 'planet')
+  );
+
+  const enemyCombatPlanetIds = $derived(
+    computeEnemyCombatPlanetIds(planets, [], detectedShips, shipComponents)
+  );
+
+  const colonyShipAtSelectedStar = $derived(
+    computeColonyShipAtStar(selectedPlanetStarId, planets, [], ownShips)
+  );
+
+  const isStandDownForSelectedStar = $derived.by(() => {
+    if (!selectedPlanetData) return false;
+    const star = stars.find((s) => s.id === selectedPlanetData.star_id);
+    return isDefendOnlyOwner(star, currentPlayerId);
+  });
 
   $effect(() => {
     const max = colonyPodShipsAtSelectedStar.length;
@@ -213,452 +189,148 @@
     }
   });
 
-  async function handleLandColonists(planetId: number) {
-    const count = landPodCounts[planetId] ?? 1;
-    const shipIds = colonyPodShipsAtSelectedStar.slice(0, count).map((s) => s.id);
-    if (shipIds.length === 0) return;
-    try {
-      await api.landColonists({
-        currentPlayer: currentPlayerId,
-        planet_id: planetId,
-        ship_ids: shipIds,
-      });
-      await gameStore.load(currentPlayerId);
-    } catch {
-      /* ignore */
-    }
+  function colonizationCtx(): colonizationActions.ColonizationCtx {
+    return {
+      landPodCounts,
+      invadeCounts,
+      get loading() {
+        return status.loading;
+      },
+      set loading(v) {
+        status.loading = v;
+      },
+      get error() {
+        return status.error;
+      },
+      set error(v) {
+        status.error = v;
+      },
+      currentPlayerId,
+      ownedPlanets: planets,
+      exploredPlanets: [],
+      colonyPodShipsAtStar: colonyPodShipsAtSelectedStar,
+      troopPodShipsNotOnSelectedPlanet: troopShipsNotOnSelectedPlanet,
+      diplomaticStatesStore: diplomaticStates,
+      opponents,
+      gameStoreLoad: gameStore.load,
+    };
   }
 
-  // Derive troop pod ships at the same star as the selected (expanded) planet
-  const troopShipsAtSelectedStar = $derived(
-    (() => {
-      if (selectedPlanetData === null) return [];
-      const allPlanets = planets;
-      const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-      const designIds = new Map(shipDesigns.map((d) => [d.id, d]));
-      return ownShips
-        .filter((s) => {
-          if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
-          const shipStarId =
-            s.location_type === 'planet'
-              ? (s.star_id ?? planetsById.get(s.location_id)?.star_id)
-              : s.location_id;
-          if (shipStarId !== selectedPlanetData.star_id) return false;
-          const design = s.design ?? designIds.get(s.design_id);
-          return !!design && designHasTroopPods(design);
-        })
-        .sort((a, b) => {
-          const aDesign = a.design ?? designIds.get(a.design_id);
-          const bDesign = b.design ?? designIds.get(b.design_id);
-          return (
-            (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0)
-          );
-        });
-    })()
-  );
-
-  const troopShipsOnSelectedPlanet = $derived(
-    (() => {
-      if (selectedPlanetData === null) return [];
-      return troopShipsAtSelectedStar.filter(
-        (s) => s.location_type === 'planet' && s.location_id === selectedPlanetData.id
-      );
-    })()
-  );
-
-  const troopShipsNotOnSelectedPlanet = $derived(
-    (() => {
-      return troopShipsAtSelectedStar.filter((s) => s.location_type !== 'planet');
-    })()
-  );
-
-  /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */
-  const enemyCombatPlanetIds = $derived(
-    new Set<number>(
-      (() => {
-        const result = new Set<number>();
-        for (const s of detectedShips) {
-          if (s.location_type === 'transit' || !s.design) continue;
-          if (computeShipAttack(s.design.components, shipComponents) <= 0) continue;
-          if (s.location_type === 'planet') {
-            result.add(s.location_id);
-          } else if (s.location_type === 'star') {
-            for (const p of planets) {
-              if (p.star_id === s.location_id) result.add(p.id);
-            }
-          }
-        }
-        return result;
-      })()
-    )
-  );
-
-  const selectedPlanetTroopCount = $derived(
-    (() => {
-      return computeFleetTroops(troopShipsAtSelectedStar, shipComponents);
-    })()
-  );
-
-  let invadeCounts = $state<Record<number, number>>({});
-
-  const troopCompEffect = $derived(
-    (() => {
-      const comp = shipComponents.find((c) => c.name === 'troop_pod');
-      return (comp?.effects as { troops?: number } | undefined)?.troops ?? 1;
-    })()
-  );
+  async function handleLandColonists(planetId: number) {
+    await colonizationActions.handleLandColonists(colonizationCtx(), planetId);
+  }
 
   const computedSelectedTroopCount = (planetId: number): number => {
     const count = invadeCounts[planetId] ?? 1;
-    // Each ship has its own troop pod count; take the first N ships' pods
-    const available = troopShipsNotOnSelectedPlanet;
-    const selected = available.slice(0, count);
-    return computeFleetTroops(selected, shipComponents);
+    return computeFleetTroops(troopShipsNotOnSelectedPlanet.slice(0, count), shipComponents);
   };
 
   async function handleLandTroops(planetId: number) {
-    const targetPlanet = planets.find((p) => p.id === planetId);
-    if (targetPlanet?.owner_id != null && !checkWarState(targetPlanet.owner_id)) {
-      const confirmed = await new Promise<boolean>((resolve) => {
-        confirmPending = {
-          message: `You are not at war with ${opponentName(targetPlanet.owner_id!)}. Invading their planet will likely trigger hostilities and severely damage diplomatic relations. Proceed?`,
-          resolve,
-        };
-      });
-      if (!confirmed) return;
-    }
-    const count = invadeCounts[planetId] ?? 1;
-    if (count <= 0) return;
-    try {
-      const shipIds = troopShipsNotOnSelectedPlanet.slice(0, count).map((s) => s.id);
-      await api.landTroops({
-        currentPlayer: currentPlayerId,
-        ship_ids: shipIds,
-        dest_planet_id: planetId,
-      });
-      await gameStore.load(currentPlayerId);
-    } catch {
-      /* ignore */
-    }
+    await colonizationActions.handleLandTroops(colonizationCtx(), planetId);
   }
 
-  const colonyShipAtSelectedStar = $derived(() => {
-    if (selectedPlanetData === null) return null;
-    const allPlanets = planets;
-    const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
-    const candidates = ownShips
-      .filter((s) => {
-        if (!(s.location_type === 'star' || s.location_type === 'planet')) return false;
-        const shipStarId =
-          s.location_type === 'planet'
-            ? (planetsById.get(s.location_id)?.star_id ?? null)
-            : s.location_id;
-        if (!s.design || !designHasColonyBase(s.design)) return false;
-        return shipStarId === selectedPlanetData.star_id;
-      })
-      .sort((a, b) => (designHasFTL(a.design!) ? 1 : 0) - (designHasFTL(b.design!) ? 1 : 0));
-    return candidates[0] ?? null;
-  });
-
   async function handleColonize(planetId: number) {
-    const ship = colonyShipAtSelectedStar();
-    if (!ship) return;
-    try {
-      await api.colonize({ currentPlayer: currentPlayerId, ship_id: ship.id, planet_id: planetId });
-      await gameStore.load(currentPlayerId);
-    } catch {
-      /* ignore */
-    }
+    if (!colonyShipAtSelectedStar) return;
+    await colonizePlanet(status, currentPlayerId, planetId, colonyShipAtSelectedStar.id);
+  }
+
+  function setLandPodCount(planetId: number, count: number) {
+    landPodCounts = { ...landPodCounts, [planetId]: count };
+  }
+
+  function setInvadeCount(planetId: number, count: number) {
+    invadeCounts = { ...invadeCounts, [planetId]: count };
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<div class="modal-backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="modal planets-modal"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Planets"
-    tabindex="-1"
-    onclick={(event) => event.stopPropagation()}
-  >
-    <div class="modal-header">
-      <h2>Planets ({filteredPlanets().length})</h2>
-      <button class="close-btn" onclick={onClose} title="Close" aria-label="Close planets modal"
-        >&times;</button
-      >
-    </div>
-
-    <div class="filters">
-      <div class="filter-row">
-        <input
-          type="text"
-          class="search-input"
-          placeholder="Search by name..."
-          value={searchQuery}
-          oninput={(e: Event) => {
-            searchQuery = (e.target as HTMLInputElement).value;
-          }}
-        />
-        <select bind:value={ownershipFilter}>
-          <option value="all">All Ownership</option>
-          <option value="mine">Mine Only</option>
-          <option value="unowned">Unowned Only</option>
-          <option value="others">Others Only</option>
-        </select>
-        <select bind:value={envFilter}>
-          <option value="all">All Environments</option>
-          {#each ENVIRONMENTS as env}
-            <option value={env}>{env}</option>
-          {/each}
-        </select>
-        <select bind:value={sizeFilter}>
-          <option value="all">All Sizes</option>
-          {#each PLANET_SIZES as sz}
-            <option value={sz}>{sz}</option>
-          {/each}
-        </select>
-        <select bind:value={focusFilter}>
-          <option value="all">All Focus</option>
-          {#each SLIDER_KEYS as key}
-            <option value={key}>{FOCUS_LABELS[key]}</option>
-          {/each}
-        </select>
-        <select bind:value={sortKey}>
-          {#each Object.entries(SORT_LABELS) as [key, label]}
-            <option value={key}>{label}</option>
-          {/each}
-        </select>
-        <button class="sort-dir" onclick={toggleSort} title={sortAsc ? 'Descending' : 'Ascending'}>
-          {sortAsc ? '↑' : '↓'}
-        </button>
-      </div>
-    </div>
-
-    <div class="planet-list">
-      {#each filteredPlanets() as p (p.id)}
-        {@const pOwnerColor = playerColors[p.owner_id ?? -1] ?? '#8b949e'}
-        {@const isActive = selectedPlanetId === p.id}
-        {@const pStats = calculatePlanetStats(p, currentPlayerData, planetSpecials)}
-        <div class="planet-entry" class:active={isActive} style="border-left-color: {pOwnerColor}">
-          <div
-            class="planet-entry-header"
-            onclick={() => handlePlanetClick(p)}
-            role="button"
-            tabindex="0"
-          >
-            <ImageWithFallback
-              className="planet-image {getPlanetSizeClass(p.size)}"
-              src="/images/planets/{p.environment}.jpg"
-              alt="{p.environment} {p.size} planet"
-              fallback="/images/planets/terran.jpg"
-            />
-            <div class="planet-entry-info">
-              <span class="planet-entry-name"
-                >{#if p.owner_id === currentPlayerId}<InlineRename
-                    value={p.name ?? ''}
-                    onSave={(n) => queuePlanetUpdate(p.id, 'name', n)}
-                  />{:else}<span ondblclick={(e) => e.stopPropagation()} role="presentation"
-                    >{p.name}</span
-                  >{/if}</span
-              >
-              <div class="planet-entry-meta">
-                <span class="tag">{p.size}</span>
-                <span
-                  class="tag env-{getEnvironmentTier(
-                    p.environment,
-                    currentPlayerData.colonizable_env
-                  )}">{p.environment}</span
-                >
-                {#if p.special !== 'none'}
-                  {#each p.special.split(',').map((s) => s.trim()) as sp}
-                    <span
-                      class="tag special"
-                      title={planetSpecials.find((si) => si.special === sp)?.description ?? sp}
-                      >{sp}</span
-                    >
-                  {/each}
-                {/if}
-              </div>
-              <div class="planet-entry-stats">
-                <span class="mini-stat" title="Population / Max Pop"
-                  >👤 {p.population.toFixed(1)} / {p.max_pop.toFixed(1)}</span
-                >
-                <span class="mini-stat" title="Industry">⚙️ {p.industry.toFixed(1)}</span>
-                <span class="mini-stat" title="Defense">🛡️ {p.defense.toFixed(1)}</span>
-                <span class="mini-stat" title="GDP">💰 {pStats.current_gdp.toFixed(1)}</span>
-                <span class="mini-stat" title="Stationed Troops"
-                  >🗡 {(p.troops ?? 0).toFixed(1)}</span
-                >
-                {#if p.pollution > 0}
-                  <span class="mini-stat warn" title="Pollution">☢️ {p.pollution.toFixed(2)}</span>
-                {/if}
-                {#if p.terraform_progress != null && p.terraform_progress > 0}
-                  <span class="mini-stat" title="Terraforming in progress">🌱</span>
-                {/if}
-              </div>
-              {#if p.owner_id === currentPlayerId && isActive && colonyPodShipsAtSelectedStar.length > 0}
-                <div class="land-inline-row">
-                  {#if colonyPodShipsAtSelectedStar.length > 1}
-                    <input
-                      type="number"
-                      class="land-count-input"
-                      min="1"
-                      max={colonyPodShipsAtSelectedStar.length}
-                      value={landPodCounts[p.id] ?? 1}
-                      onclick={(e) => e.stopPropagation()}
-                      oninput={(e) => {
-                        const v = Math.min(
-                          colonyPodShipsAtSelectedStar.length,
-                          Math.max(1, Number((e.currentTarget as HTMLInputElement).value))
-                        );
-                        landPodCounts = { ...landPodCounts, [p.id]: v };
-                      }}
-                      title={`Pods to land on ${p.name ?? ''}`}
-                    />
-                    <span class="land-count-label"
-                      >pod{(landPodCounts[p.id] ?? 1) > 1 ? 's' : ''}</span
-                    >
-                  {/if}
-                  <button
-                    class="land-btn"
-                    onclick={(e) => {
-                      e.stopPropagation();
-                      handleLandColonists(p.id);
-                    }}
-                    title={`Land colonists from ${colonyPodShipsAtSelectedStar.length} colony pod${colonyPodShipsAtSelectedStar.length > 1 ? 's' : ''} onto ${p.name ?? ''}`}
-                    >Land Colonists</button
-                  >
-                </div>
-              {/if}
-            </div>
-          </div>
-          {#if isActive}
-            {#if p.owner_id === currentPlayerId}
-              <div class="planet-detail no-pointer">
-                <PlanetPanel
-                  planet={p}
-                  player={currentPlayerData}
-                  {planetSpecials}
-                  {planetEnvironments}
-                  {planetSizes}
-                  {techBonuses}
-                  onsliderchange={(planetId, sliders) => {
-                    onSliderChange(planetId, sliders);
-                  }}
-                  isStandDown={isStandDownForSelectedStar}
-                />
-              </div>
-            {:else}
-              <div class="planet-detail unowned-detail no-pointer">
-                {#if p.max_pop != null}
-                  <p class="unowned-stat">Max Pop: {p.max_pop.toFixed(1)}</p>
-                {/if}
-                {#if p.owner_id === null}
-                  <p class="unowned-label">Uncolonized</p>
-                  {@const isColonizable = isEnvironmentColonizable(
-                    p.environment,
-                    currentPlayerData
-                  )}
-                  {#if colonyShipAtSelectedStar() !== null && isColonizable}
-                    <button
-                      class="primary colonize-btn"
-                      onclick={(e) => {
-                        e.stopPropagation();
-                        handleColonize(p.id);
-                      }}
-                      title="Use colony ship to colonize this planet"
-                    >
-                      Colonize
-                    </button>
-                  {:else if colonyShipAtSelectedStar() !== null && !isColonizable}
-                    <p class="unowned-label">Cannot colonize {p.environment} world</p>
-                  {/if}
-                {:else}
-                  {@const owner = opponents.find((o) => o.id === p.owner_id)}
-                  <p class="unowned-label">
-                    <span class="owner-dot" style="background: {pOwnerColor}"></span>
-                    {owner ? `Owned by ${owner.name}` : `Owned by Player ${p.owner_id}`}
-                  </p>
-                  {#if troopShipsNotOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
-                    <div class="invasion-row">
-                      <div class="invasion-stats">
-                        <span
-                          class="mini-stat inv-troops"
-                          title="Attacking troops from selected pods"
-                        >
-                          {computedSelectedTroopCount(p.id).toFixed(1)} attacking
-                        </span>
-                        <span class="mini-stat inv-def" title="Defender's defending troops">
-                          vs {(p.troops ?? 0).toFixed(1)} defending
-                        </span>
-                      </div>
-                      <div class="land-inline-row">
-                        <input
-                          type="number"
-                          class="land-count-input"
-                          min="1"
-                          max={troopShipsNotOnSelectedPlanet.length}
-                          value={invadeCounts[p.id] ?? 1}
-                          onclick={(e) => e.stopPropagation()}
-                          oninput={(e) => {
-                            const v = Math.min(
-                              troopShipsNotOnSelectedPlanet.length,
-                              Math.max(1, Number((e.currentTarget as HTMLInputElement).value))
-                            );
-                            invadeCounts = { ...invadeCounts, [p.id]: v };
-                          }}
-                          title={`Pods to land`}
-                        />
-                        <span class="land-count-label"
-                          >pod{(invadeCounts[p.id] ?? 1) > 1 ? 's' : ''}</span
-                        >
-                        <button
-                          class="primary invade-btn"
-                          onclick={(e) => {
-                            e.stopPropagation();
-                            handleLandTroops(p.id);
-                          }}
-                          title="Send selected troop pods to orbit this planet for invasion next turn"
-                        >
-                          Invade
-                        </button>
-                      </div>
-                    </div>
-                  {/if}
-                  {#if troopShipsOnSelectedPlanet.length > 0 && !enemyCombatPlanetIds.has(p.id)}
-                    <span
-                      class="inv-ready"
-                      title="Troop ships are orbiting — invasion will trigger next turn"
-                    >
-                      {troopShipsOnSelectedPlanet.length} pod{troopShipsOnSelectedPlanet.length > 1
-                        ? 's'
-                        : ''} orbiting (invade next turn)
-                    </span>
-                  {/if}
-                {/if}
-              </div>
-            {/if}
-          {/if}
-        </div>
-      {/each}
+<Modal
+  title="Planets ({filteredPlanets.length})"
+  ariaLabel="Planets"
+  modalClass="planets-modal"
+  {onClose}
+>
+  <div class="filters">
+    <div class="filter-row">
+      <input
+        type="text"
+        class="search-input"
+        placeholder="Search by name..."
+        value={searchQuery}
+        oninput={(e: Event) => {
+          searchQuery = (e.target as HTMLInputElement).value;
+        }}
+      />
+      <select bind:value={ownershipFilter}>
+        <option value="all">All Ownership</option>
+        <option value="mine">Mine Only</option>
+        <option value="unowned">Unowned Only</option>
+        <option value="others">Others Only</option>
+      </select>
+      <select bind:value={envFilter}>
+        <option value="all">All Environments</option>
+        {#each ENVIRONMENTS as env}
+          <option value={env}>{env}</option>
+        {/each}
+      </select>
+      <select bind:value={sizeFilter}>
+        <option value="all">All Sizes</option>
+        {#each planetSizes as ps}
+          <option value={ps.size}>{ps.size}</option>
+        {/each}
+      </select>
+      <select bind:value={focusFilter}>
+        <option value="all">All Focus</option>
+        {#each SLIDER_KEYS as key}
+          <option value={key}>{FOCUS_LABELS[key]}</option>
+        {/each}
+      </select>
+      <select bind:value={sortKey}>
+        {#each Object.entries(SORT_LABELS) as [key, label]}
+          <option value={key}>{label}</option>
+        {/each}
+      </select>
+      <button class="sort-dir" onclick={toggleSort} title={sortAsc ? 'Descending' : 'Ascending'}>
+        {sortAsc ? '↑' : '↓'}
+      </button>
     </div>
   </div>
-</div>
 
-{#if confirmPending}
-  <ConfirmModal
-    message={confirmPending.message}
-    onConfirm={() => {
-      confirmPending?.resolve(true);
-      confirmPending = null;
-    }}
-    onCancel={() => {
-      confirmPending?.resolve(false);
-      confirmPending = null;
-    }}
-  />
-{/if}
+  <div class="planet-list">
+    {#each filteredPlanets as p (p.id)}
+      <PlanetEntry
+        planet={p}
+        {currentPlayerId}
+        {currentPlayerData}
+        {playerColors}
+        {opponents}
+        {planetSpecials}
+        {planetEnvironments}
+        {planetSizes}
+        {techBonuses}
+        isActive={selectedPlanetId === p.id}
+        loading={status.loading}
+        colonyPodShips={colonyPodShipsAtSelectedStar}
+        {landPodCounts}
+        {invadeCounts}
+        troopPodShipsNotOnSelectedPlanet={troopShipsNotOnSelectedPlanet}
+        troopPodShipsOnSelectedPlanet={troopShipsOnSelectedPlanet}
+        {enemyCombatPlanetIds}
+        colonyShip={colonyShipAtSelectedStar}
+        landColonistsMode="active"
+        isStandDown={isStandDownForSelectedStar}
+        {computedSelectedTroopCount}
+        onSelect={() => handlePlanetClick(p)}
+        onRename={(id, name) => queuePlanetUpdate(id, 'name', name)}
+        onLandColonists={handleLandColonists}
+        onLandTroops={handleLandTroops}
+        onColonize={(id) => handleColonize(id)}
+        onLandPodCountChange={setLandPodCount}
+        onInvadeCountChange={setInvadeCount}
+        {onSliderChange}
+      />
+    {/each}
+  </div>
+</Modal>
 
 <style>
   .modal-backdrop {

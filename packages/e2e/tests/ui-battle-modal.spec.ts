@@ -696,6 +696,16 @@ test.describe('UI: Battle results', () => {
   }) => {
     await prepareBattle(request);
 
+    await page.route('**/api/get_player_game_data', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.research = {
+        ...json.research,
+        completedTechs: [{ names: ['Test Tech'], level: 2, category: 'industry', lucky: false }],
+      };
+      await route.fulfill({ response, json });
+    });
+
     await page.goto(viteBaseUrl());
     await waitForReady(page);
     await page.waitForTimeout(500);
@@ -710,13 +720,6 @@ test.describe('UI: Battle results', () => {
       .isVisible()
       .catch(() => false);
     expect(listVisible || detailVisible).toBe(true);
-
-    // Inject a completed tech to simulate toasts (same turn as battle)
-    await page.evaluate(() => {
-      (window as any).__injectCompletedTechs([
-        { names: ['Test Tech'], level: 2, category: 'industry', lucky: false },
-      ]);
-    });
     await page.waitForTimeout(300);
 
     // Close the battle modal(s)
