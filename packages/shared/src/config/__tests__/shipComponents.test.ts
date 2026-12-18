@@ -8,6 +8,7 @@ import {
   designTroopShipTroopDeduction,
   computeShipHP,
   computeShipAttack,
+  computeShipShield,
   computeShipCost,
   computeFTLDriveCost,
   computeFTLDriveSlots,
@@ -86,6 +87,15 @@ const componentConfigs: ShipComponent[] = [
     min_hull_size: 'tiny',
     effects: { attack: 5 } as ComponentEffects,
     tech_name: null,
+  },
+  {
+    id: 7,
+    name: 'shield_deflector',
+    slot_cost: 2,
+    production_cost: 80,
+    min_hull_size: null,
+    effects: { shield: 2 } as ComponentEffects,
+    tech_name: 'Deflector Shields',
   },
 ];
 
@@ -235,6 +245,20 @@ describe('computeShipAttack', () => {
 
   it('sums multiple weapons', () => {
     expect(computeShipAttack(['weapon_laser', 'weapon_laser'], componentConfigs)).toBe(10);
+  });
+});
+
+describe('computeShipShield', () => {
+  it('returns 0 with no shield components', () => {
+    expect(computeShipShield(['ftl_drive'], componentConfigs)).toBe(0);
+  });
+
+  it('sums shield from shield components', () => {
+    expect(computeShipShield(['shield_deflector'], componentConfigs)).toBe(2);
+  });
+
+  it('stacks multiple shield components', () => {
+    expect(computeShipShield(['shield_deflector', 'shield_deflector'], componentConfigs)).toBe(4);
   });
 });
 

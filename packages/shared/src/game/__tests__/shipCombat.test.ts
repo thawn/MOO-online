@@ -11,6 +11,8 @@ import {
   resolveOrphanSurvivors,
   resolveLocationCombatWithDefense,
   getBestWeaponComponent,
+  getBestArmorComponent,
+  getBestShieldComponent,
   computeDefenseStats,
 } from '../shipCombat.js';
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
@@ -71,7 +73,7 @@ const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
   },
 ];
 
-/** Extended component configs including tech-locked weapons for defense-scaling tests */
+/** Extended component configs including tech-locked weapons, armor, and shields */
 const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
   ...TEST_COMPONENT_CONFIGS,
   {
@@ -91,6 +93,42 @@ const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
     min_hull_size: 'medium',
     effects: { attack: 8 },
     tech_name: 'Plasma Weapons',
+  },
+  {
+    id: 5,
+    name: 'armor_improved',
+    slot_cost: 2,
+    production_cost: 60,
+    min_hull_size: null,
+    effects: { hp_bonus: 40 },
+    tech_name: 'Improved Armor',
+  },
+  {
+    id: 6,
+    name: 'armor_dark_matter',
+    slot_cost: 2,
+    production_cost: 280,
+    min_hull_size: null,
+    effects: { hp_bonus: 150 },
+    tech_name: 'Dark Matter Armor',
+  },
+  {
+    id: 7,
+    name: 'shield_deflector',
+    slot_cost: 2,
+    production_cost: 80,
+    min_hull_size: null,
+    effects: { shield: 2 },
+    tech_name: 'Deflector Shields',
+  },
+  {
+    id: 8,
+    name: 'shield_phase',
+    slot_cost: 2,
+    production_cost: 220,
+    min_hull_size: null,
+    effects: { shield: 10 },
+    tech_name: 'Phase Shields',
   },
 ];
 
@@ -1203,8 +1241,118 @@ describe('computeDefenseStats', () => {
   it('computes correct stats with only weapon_laser available', () => {
     const stats = computeDefenseStats(TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS, []);
     // Huge hull: base_hp=220, + 4×20 armor = 300 HP
-    // 8× laser(atk=2) = 16 attack
-    expect(stats).toEqual({ hp: 300, attack: 16 });
+    // 8× laser(atk=2) = 16 attack, no shield
+    expect(stats).toEqual({ hp: 300, attack: 16, shield: 0 });
+  });
+
+  it('uses best researched weapon, armor, and shield', () => {
+    const stats = computeDefenseStats(TEST_HULL_CONFIGS, EXTENDED_COMPONENT_CONFIGS, [
+      'Missile Systems',
+      'Improved Armor',
+      'Deflector Shields',
+    ]);
+    // 8× missile(atk=4) = 32 attack
+    // 220 base + 4×40 improved armor = 380 HP
+    // 4×2 deflector shield = 8 shield
+    expect(stats).toEqual({ hp: 380, attack: 32, shield: 8 });
+  });
+
+  it('prefers highest-tier researched armor and shield', () => {
+    const stats = computeDefenseStats(TEST_HULL_CONFIGS, EXTENDED_COMPONENT_CONFIGS, [
+      'Improved Armor',
+      'Dark Matter Armor',
+      'Deflector Shields',
+      'Phase Shields',
+    ]);
+    expect(stats).toEqual({
+      hp: 220 + 4 * 150,
+      attack: 16,
+      shield: 4 * 10,
+    });
+  });
+});
+
+describe('getBestArmorComponent', () => {
+  it('falls back to armor_plating when no armor tech is researched', () => {
+    const armor = getBestArmorComponent(EXTENDED_COMPONENT_CONFIGS, []);
+    expect(armor?.name).toBe('armor_plating');
+  });
+
+  it('returns improved armor when researched', () => {
+    const armor = getBestArmorComponent(EXTENDED_COMPONENT_CONFIGS, ['Improved Armor']);
+    expect(armor?.name).toBe('armor_improved');
+  });
+
+  it('prefers highest hp_bonus when multiple armor techs are researched', () => {
+    const armor = getBestArmorComponent(EXTENDED_COMPONENT_CONFIGS, [
+      'Improved Armor',
+      'Dark Matter Armor',
+    ]);
+    expect(armor?.name).toBe('armor_dark_matter');
+  });
+});
+
+describe('getBestShieldComponent', () => {
+  it('returns undefined when no shield tech is researched', () => {
+    expect(getBestShieldComponent(EXTENDED_COMPONENT_CONFIGS, [])).toBeUndefined();
+  });
+
+  it('returns deflector shield when researched', () => {
+    const shield = getBestShieldComponent(EXTENDED_COMPONENT_CONFIGS, ['Deflector Shields']);
+    expect(shield?.name).toBe('shield_deflector');
+  });
+
+  it('prefers highest shield value when multiple shield techs are researched', () => {
+    const shield = getBestShieldComponent(EXTENDED_COMPONENT_CONFIGS, [
+      'Deflector Shields',
+      'Phase Shields',
+    ]);
+    expect(shield?.name).toBe('shield_phase');
+  });
+});
+
+describe('shield damage reduction', () => {
+  it('deducts shield level from incoming damage per ship each round', () => {
+    // Attacker: 3 lasers = 6 attack, deterministic roll = 1.0 → 6 damage per round.
+    // Defender: 1 ship with 2 deflector shields = 4 shield → 2 damage per round.
+    // HP 100 → after 20 rounds = 60.
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser'])];
+    const defenders = [makeShip(2, 2, 100, ['shield_deflector', 'shield_deflector'])];
+    const result = resolveCombat(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors[0].hp).toBe(60);
+  });
+
+  it('fully negates incoming damage when shield exceeds damage per ship', () => {
+    // Attacker: 1 laser = 2 attack; defender: phase shield = 10 shield.
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser'])];
+    const defenders = [makeShip(2, 2, 100, ['shield_phase'])];
+    const result = resolveCombat(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors[0].hp).toBe(100);
+  });
+
+  it('applies shields per round without depleting', () => {
+    // Attacker: 4 lasers = 8 attack; defender: phase shield = 10 → all 20 rounds negated.
+    const attackers = [
+      makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser', 'weapon_laser']),
+    ];
+    const defenders = [makeShip(2, 2, 100, ['shield_phase'])];
+    const result = resolveCombat(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors[0].hp).toBe(100);
   });
 });
 

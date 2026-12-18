@@ -544,10 +544,22 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
    ('weapon_laser',   2,  40, NULL,     '{"attack":2}'),
    ('armor_plating',  2,  40, NULL,     '{"hp_bonus":20}');
 
--- New ship components gated behind tech
+-- Ship components gated behind tech
 INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects, tech_name) VALUES
-  ('weapon_missile',         2, 55,  NULL,     '{"attack":4}',                   'Missile Systems'),
-  ('weapon_plasma',          2, 70,  'medium', '{"attack":8}',                   'Plasma Weapons');
+  ('weapon_missile',       2,  55, NULL,     '{"attack":4}',                    'Missile Systems'),
+  ('weapon_plasma',        2,  70, 'medium', '{"attack":8}',                    'Plasma Weapons'),
+  ('weapon_particle',      2,  90, 'medium', '{"attack":12}',                   'Particle Weapons'),
+  ('weapon_tachyon',       2, 115, 'large',  '{"attack":16}',                   'Tachyon Weapons'),
+  ('weapon_antimatter',    2, 145, 'large',  '{"attack":20}',                   'Antimatter Weapons'),
+  ('armor_improved',       2,  60, NULL,     '{"hp_bonus":40}',                 'Improved Armor'),
+  ('armor_advanced',       2,  90, NULL,     '{"hp_bonus":60}',                 'Advanced Armor'),
+  ('armor_reinforced',     2, 130, NULL,     '{"hp_bonus":80}',                 'Reinforced Armor'),
+  ('armor_quantum',        2, 190, NULL,     '{"hp_bonus":110}',                'Quantum Armor'),
+  ('armor_dark_matter',    2, 280, NULL,     '{"hp_bonus":150}',                'Dark Matter Armor'),
+  ('shield_deflector',     2,  80, NULL,     '{"shield":2}',                    'Deflector Shields'),
+  ('shield_barrier',       2, 140, NULL,     '{"shield":5}',                    'Barrier Shields'),
+  ('shield_phase',         2, 220, NULL,     '{"shield":10}',                   'Phase Shields'),
+  ('shield_quantum',       2, 320, NULL,     '{"shield":16}',                   'Quantum Shields');
 
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES
@@ -629,9 +641,27 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
 -- ── Defense: reduces defense cost or unlocks new ship components ─────────────────
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Orbital Defense',      'Basic satellite shield networks.',      'defense',     1, 25, 'multiply', 'players', 'defense_cost',       '0.8',  '-20% defense cost'),
-  ('Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost'),
-  ('Missile Systems',      'Guided missile weapon systems.',        'defense',     2, 90, 'unmask',   'ship_components', 'tech_name',  'weapon_missile',   'Unlock missile weapon component'),
-  ('Plasma Weapons',       'Directed energy plasma emitters.',      'defense',     3, 120,'unmask',   'ship_components', 'tech_name',  'weapon_plasma',   'Unlock plasma weapon component');
+  ('Shield Harmonics',     'Advanced shield modulation.',           'defense',     2, 70, 'multiply', 'players', 'defense_cost',      '0.85', '-15% defense cost');
+
+-- Ship component techs (defense category) — weapons and armor levels 1-10
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Improved Armor',       'Reinforced hull plating.',             'defense',  1,   45, 'unmask', 'ship_components', 'tech_name', 'armor_improved',    'Unlock improved armor component'),
+  ('Missile Systems',      'Guided missile weapon systems.',        'defense',  2,   90, 'unmask', 'ship_components', 'tech_name', 'weapon_missile',    'Unlock missile weapon component'),
+  ('Plasma Weapons',       'Directed energy plasma emitters.',      'defense',  3,  120, 'unmask', 'ship_components', 'tech_name', 'weapon_plasma',     'Unlock plasma weapon component'),
+  ('Advanced Armor',       'Advanced composite hull plating.',      'defense',  4,  200, 'unmask', 'ship_components', 'tech_name', 'armor_advanced',    'Unlock advanced armor component'),
+  ('Particle Weapons',     'Particle beam weapon systems.',         'defense',  5,  300, 'unmask', 'ship_components', 'tech_name', 'weapon_particle',   'Unlock particle weapon component'),
+  ('Reinforced Armor',     'Reinforced multi-layer hull plating.',  'defense',  6,  450, 'unmask', 'ship_components', 'tech_name', 'armor_reinforced',  'Unlock reinforced armor component'),
+  ('Tachyon Weapons',      'Faster-than-light tachyon beams.',      'defense',  7,  650, 'unmask', 'ship_components', 'tech_name', 'weapon_tachyon',    'Unlock tachyon weapon component'),
+  ('Quantum Armor',        'Quantum-stabilized hull plating.',      'defense',  8,  850, 'unmask', 'ship_components', 'tech_name', 'armor_quantum',     'Unlock quantum armor component'),
+  ('Antimatter Weapons',   'Antimatter annihilation beams.',        'defense',  9, 1200, 'unmask', 'ship_components', 'tech_name', 'weapon_antimatter', 'Unlock antimatter weapon component'),
+  ('Dark Matter Armor',    'Dark matter infused hull plating.',     'defense', 10, 1600, 'unmask', 'ship_components', 'tech_name', 'armor_dark_matter', 'Unlock dark matter armor component');
+
+-- Shield techs (defense category) — milestone levels 1, 4, 7, 10
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Deflector Shields',    'Basic energy deflector shielding.',     'defense',  1,   55, 'unmask', 'ship_components', 'tech_name', 'shield_deflector', 'Unlock deflector shield component'),
+  ('Barrier Shields',      'Layered energy barrier shielding.',     'defense',  4,  250, 'unmask', 'ship_components', 'tech_name', 'shield_barrier',   'Unlock barrier shield component'),
+  ('Phase Shields',        'Phased energy shielding.',              'defense',  7,  750, 'unmask', 'ship_components', 'tech_name', 'shield_phase',     'Unlock phase shield component'),
+  ('Quantum Shields',      'Quantum-enhanced shielding.',           'defense', 10, 1800, 'unmask', 'ship_components', 'tech_name', 'shield_quantum',   'Unlock quantum shield component');
 
 -- Ground weapons tech (in defense category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
