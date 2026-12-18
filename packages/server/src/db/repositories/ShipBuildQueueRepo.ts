@@ -1,5 +1,7 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
+import { withTransaction, type PoolWithTransactions } from '../transaction.js';
+import { SHIP_UPKEEP_CONFIG } from '@mooo/shared';
 import type { ShipBuildQueueItem, ShipDesign } from '@mooo/shared';
 
 /** Design_id sentinel for a trade-goods queue item. */
@@ -168,7 +170,7 @@ export const ShipBuildQueueRepo = {
   /** Set credits_allocated for a queue item and immediately consume them as bonus PP. */
   async applyCreditsToQueueItem(id: number, credits: number): Promise<number> {
     // Returns the PP added from the credit conversion
-    const ppFromCredits = credits * 0.5; // CREDIT_TO_PP_RATIO
+    const ppFromCredits = credits * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
     await pool.execute(
       `UPDATE ship_build_queue
        SET production_points_invested = production_points_invested + ?,
@@ -188,12 +190,14 @@ export const ShipBuildQueueRepo = {
   },
 
   async setPositions(orderedIds: number[]): Promise<void> {
-    for (let i = 0; i < orderedIds.length; i++) {
-      await pool.execute('UPDATE ship_build_queue SET position = ? WHERE id = ?', [
-        i,
-        orderedIds[i],
-      ]);
-    }
+    await withTransaction(pool as unknown as PoolWithTransactions, async () => {
+      for (let i = 0; i < orderedIds.length; i++) {
+        await pool.execute('UPDATE ship_build_queue SET position = ? WHERE id = ?', [
+          i,
+          orderedIds[i],
+        ]);
+      }
+    });
   },
 
   async deleteByPlanet(planet_id: number): Promise<void> {

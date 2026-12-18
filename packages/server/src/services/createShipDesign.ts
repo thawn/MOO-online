@@ -25,3 +25,16 @@ export async function createShipDesign(
   const design = await ShipDesignsRepo.create(name.trim(), hullSize, components, playerId);
   return ok({ design });
 }
+
+export async function deleteShipDesign(
+  playerId: number,
+  designId: number
+): Promise<ServiceResult<{ design_id: number }>> {
+  const design = await ShipDesignsRepo.getById(designId);
+  if (!design) return fail(404, 'Design not found or cannot be deleted');
+  if (design.owner_id !== playerId) {
+    return fail(404, 'Design not found or cannot be deleted');
+  }
+  await ShipDesignsRepo.deleteById(designId, playerId);
+  return ok({ design_id: designId });
+}

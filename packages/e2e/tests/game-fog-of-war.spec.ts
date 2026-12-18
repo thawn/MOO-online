@@ -274,18 +274,17 @@ test.describe('Ship visibility — spotted and detected', () => {
       data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
-    // Advance enough turns for ship to get within detection range
+    // Advance only until the ship enters detection range so later AI combat
+    // cannot change the state this UI assertion depends on.
+    let state1: any = null;
     for (let i = 0; i < 5; i++) {
       await nextTurn(request, 1);
       await nextTurn(request, 2);
+      state1 = await getGameState(request, 1);
+      if ((state1 as any).ships.detected.length > 0) break;
     }
 
-    const state1 = (await getGameState(request, 1)) as any;
-
-    if (state1.ships.detected.length === 0) {
-      // Ship may not have arrived or was destroyed
-      test.skip();
-    }
+    expect(state1.ships.detected.length).toBeGreaterThan(0);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);
@@ -316,16 +315,17 @@ test.describe('Ship visibility — spotted and detected', () => {
       data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
-    // Advance enough turns for ship to get within detection range
+    // Advance only until the ship enters detection range so later AI combat
+    // cannot change the state this UI assertion depends on.
+    let state1: any = null;
     for (let i = 0; i < 5; i++) {
       await nextTurn(request, 1);
       await nextTurn(request, 2);
+      state1 = await getGameState(request, 1);
+      if ((state1 as any).ships.detected.length > 0) break;
     }
 
-    const state1 = (await getGameState(request, 1)) as any;
-    if (state1.ships.detected.length === 0) {
-      test.skip();
-    }
+    expect(state1.ships.detected.length).toBeGreaterThan(0);
 
     // Clear any battles created by AI combat during turn loop so BattleModal won't block.
     await clearBattles(request, 1);
@@ -474,21 +474,22 @@ test.describe('Ship visibility — spotted and detected', () => {
       data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: STAR_WITHIN_RANGE },
     });
 
-    // Advance enough turns for ship to arrive
+    // Advance only until a stationary detected ship exists so later AI combat
+    // cannot remove the target this UI assertion depends on.
+    let state1: any = null;
+    let detectedStationary: any = null;
     for (let i = 0; i < 5; i++) {
       await nextTurn(request, 1);
       await nextTurn(request, 2);
+      state1 = await getGameState(request, 1);
+      detectedStationary = (state1 as any).ships.detected.find(
+        (s: any) => s.location_type === 'star' || s.location_type === 'planet'
+      );
+      if (detectedStationary) break;
     }
 
-    const state1 = (await getGameState(request, 1)) as any;
-
-    // Find a detected ship that's NOT in transit (at a star or planet)
-    const detectedStationary = state1.ships.detected.find(
-      (s: any) => s.location_type === 'star' || s.location_type === 'planet'
-    );
-    if (!detectedStationary) {
-      test.skip();
-    }
+    expect(detectedStationary).toBeTruthy();
+    await clearBattles(request, 1);
 
     await page.goto(viteBaseUrl());
     await waitForReady(page);

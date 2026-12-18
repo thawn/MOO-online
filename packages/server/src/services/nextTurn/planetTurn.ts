@@ -1,14 +1,13 @@
+import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { TechRepo } from '../../db/repositories/TechRepo.js';
 import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResearchAllocationRepo.js';
 import { PlayerTechsRepo } from '../../db/repositories/PlayerTechsRepo.js';
-import { pool } from '../../db/connection.js';
 import {
   applyTurnForPlayer,
   calculateResearchOutput,
   computeTechBonuses,
   TECH_CATEGORIES,
-  CATEGORY_CONFIG,
   processCategoryLevelCompletion,
 } from '@mooo/shared';
 import type { Player, CompletedTechInfo, TechCategory } from '@mooo/shared';
@@ -75,10 +74,7 @@ export async function processResearch(
     const researchBonus = techBonuses['research'] ?? 1;
     const effectiveResearch = productionResearch * researchBonus;
 
-    await pool.execute('UPDATE players SET research_points = research_points + ? WHERE id = ?', [
-      effectiveResearch,
-      player.id,
-    ]);
+    await PlayersRepo.addResearchPoints(player.id, effectiveResearch);
 
     await PlayerResearchAllocationRepo.ensureExists(player.id);
     const currentLevels = await PlayerResearchAllocationRepo.getCurrentTechLevels(player.id);
@@ -117,36 +113,23 @@ export async function processResearch(
 
         if (result.setUpdates) {
           for (const [col, val] of Object.entries(result.setUpdates)) {
-            await pool.execute(`UPDATE players SET ${col} = ? WHERE id = ?`, [
-              val as string,
-              player.id,
-            ]);
+            await PlayersRepo.updateColumnForOwner(player.id, player.id, col, val as string);
           }
         }
 
         for (const append of result.appendUpdates) {
-          await pool.execute(
-            `UPDATE players SET ${append.column} = JSON_ARRAY_APPEND(${append.column}, '$', ?) WHERE id = ?`,
-            [append.value, player.id]
-          );
+          await PlayersRepo.appendJsonColumn(player.id, append.column, append.value);
         }
 
         await PlayerTechsRepo.addTechsForLevel(player.id, levelTechs);
 
-        const cfg = CATEGORY_CONFIG[cat];
-        await pool.execute(
-          `UPDATE player_research_allocation SET ${cfg.currentKey} = 0 WHERE player_id = ?`,
-          [player.id]
-        );
+        await PlayerResearchAllocationRepo.setCurrentTechLevel(player.id, cat, 0);
 
         // Auto-select next level if available
         const maxAvailable = await TechRepo.getMaxLevelsByCategory();
         const catMax = maxAvailable[cat] ?? 0;
         if (targetLevel < catMax) {
-          await pool.execute(
-            `UPDATE player_research_allocation SET ${cfg.currentKey} = ? WHERE player_id = ?`,
-            [targetLevel + 1, player.id]
-          );
+          await PlayerResearchAllocationRepo.setCurrentTechLevel(player.id, cat, targetLevel + 1);
         }
       }
 

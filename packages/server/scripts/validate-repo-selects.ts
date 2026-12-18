@@ -10,7 +10,7 @@
 
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { resolve, dirname, join } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { TABLE_COLUMNS } from '@mooo/shared/types';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -71,19 +71,6 @@ function extractColumnConstants(source: string): Record<string, string[]> {
     result[constName] = cols;
   }
   return result;
-}
-
-/**
- * Resolve ${CONST_NAME} references in SQL columns part using column constants.
- * Returns resolved column string or null if contains unresolvable constants.
- */
-function _resolveColumns(
-  colsPart: string,
-  _columnConstants: Record<string, string[]>
-): string | null {
-  // Find ${CONST_NAME} patterns (these were ${SELECT_COLS} before being replaced by findSelectStatements)
-  // Since findSelectStatements replaces ${...} with ?, we need to check the original source
-  return colsPart;
 }
 
 /**
@@ -167,7 +154,7 @@ interface Violation {
   selected: string[];
 }
 
-function validateRepos(): Violation[] {
+export function validateRepos(): Violation[] {
   const violations: Violation[] = [];
 
   // Walk the repos directory
@@ -228,22 +215,24 @@ function getTsFiles(dir: string): string[] {
 
 // ── CLI entry point ──────────────────────────────────────────────────────────
 
-const violations = validateRepos();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const violations = validateRepos();
 
-if (violations.length === 0) {
-  console.log('✅ All repo SELECT queries include every column from schema');
-  process.exit(0);
+  if (violations.length === 0) {
+    console.log('✅ All repo SELECT queries include every column from schema');
+    process.exit(0);
+  }
+
+  console.error(`\n❌ Found ${violations.length} SELECT queries with missing columns:\n`);
+
+  for (const v of violations) {
+    const relPath = v.file.replace(process.cwd(), '.');
+    console.error(`${relPath}:${v.line}`);
+    console.error(`  Table: ${v.table}`);
+    console.error(`  Missing columns: ${v.missing.join(', ')}`);
+    console.error(`  Selected columns: ${v.selected.join(', ')}`);
+    console.error('');
+  }
+
+  process.exit(1);
 }
-
-console.error(`\n❌ Found ${violations.length} SELECT queries with missing columns:\n`);
-
-for (const v of violations) {
-  const relPath = v.file.replace(process.cwd(), '.');
-  console.error(`${relPath}:${v.line}`);
-  console.error(`  Table: ${v.table}`);
-  console.error(`  Missing columns: ${v.missing.join(', ')}`);
-  console.error(`  Selected columns: ${v.selected.join(', ')}`);
-  console.error('');
-}
-
-process.exit(1);

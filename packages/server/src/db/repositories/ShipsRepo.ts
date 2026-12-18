@@ -35,14 +35,6 @@ export const ShipsRepo = {
     return rows.map(parseShip);
   },
 
-  async getNotOwnedBy(owner_id: number): Promise<Ship[]> {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT ${SELECT_COLS} FROM ships WHERE owner_id != ?`,
-      [owner_id]
-    );
-    return rows.map(parseShip);
-  },
-
   async getById(id: number): Promise<Ship | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT ${SELECT_COLS} FROM ships WHERE id = ?`,
@@ -114,12 +106,6 @@ export const ShipsRepo = {
       ]
     );
     return result.affectedRows;
-  },
-
-  async updateMany(ships: Ship[]): Promise<void> {
-    for (const ship of ships) {
-      await ShipsRepo.update(ship);
-    }
   },
 
   async updateColumn(id: number, col: string, value: string | number | boolean): Promise<number> {

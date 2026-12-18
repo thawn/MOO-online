@@ -16,11 +16,10 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
-import { buildGameStateResponse } from './gameStateHelper.js';
+import { buildGameStateResponse } from '../services/gameState.js';
+import { resetRuntimeBeforeSeed, setStartingResearchLevels } from '../services/galaxySetup.js';
 import { computeShipHP } from '@mooo/shared';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { CATEGORY_CONFIG } from '@mooo/shared';
 
 export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
   app.post('/api/seed_war_test_galaxy', async (_request, reply) => {
@@ -28,43 +27,8 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
       return reply.status(404).send({ message: 'Seed endpoint only available during E2E testing' });
     }
 
-    // ── Clear runtime data ─────────────────────────────────────────────
-    const tables = [
-      'explored_stars',
-      'player_techs',
-      'player_research_allocation',
-      'ship_build_queue',
-      'ship_designs',
-      'ships',
-      'fleets',
-      'battle_results',
-      'planets',
-      'stars',
-      'players',
-      'player_treaties',
-      'player_tributes',
-    ];
-    for (const t of tables) {
-      await pool.execute(`DELETE FROM ${t}`);
-    }
-    const { resetAutoIncrement } = await import('../db/connection.js');
-    for (const t of [
-      'players',
-      'stars',
-      'planets',
-      'ships',
-      'ship_designs',
-      'ship_build_queue',
-      'fleets',
-      'player_research_allocation',
-      'player_treaties',
-    ]) {
-      await resetAutoIncrement(t);
-    }
-
-    // Clear standing entries so no previous contacts linger
-    await pool.execute('DELETE FROM player_diplomatic_states');
-    await resetAutoIncrement('player_diplomatic_states');
+    await resetRuntimeBeforeSeed();
+    if ('checkpoint' in pool) pool.checkpoint();
 
     // ── Players ────────────────────────────────────────────────────────
     await PlayersRepo.createPlayers(2);
@@ -254,15 +218,7 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
 
     // ── Research allocation: level 1 for each category ─────────────────
     for (const player of allPlayers) {
-      await PlayerResearchAllocationRepo.ensureExists(player.id);
-      const cats = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as const;
-      const setClauses = cats.map((c) => `${CATEGORY_CONFIG[c].currentKey} = ?`);
-      const values: number[] = cats.map(() => 1);
-      values.push(player.id);
-      await pool.execute(
-        `UPDATE player_research_allocation SET ${setClauses.join(', ')} WHERE player_id = ?`,
-        values
-      );
+      await setStartingResearchLevels(player.id);
     }
 
     // ── Resource allocation for production ─────────────────────────────

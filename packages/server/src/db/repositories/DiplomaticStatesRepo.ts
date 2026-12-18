@@ -1,5 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import { pool, resetAutoIncrement } from '../connection.js';
+import { pool } from '../connection.js';
 import { clampStanding } from '@mooo/shared';
 
 export interface StandingEntry {
@@ -124,7 +124,6 @@ export const DiplomaticStatesRepo = {
 
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_diplomatic_states');
-    await resetAutoIncrement('player_diplomatic_states');
   },
 
   async deleteForPlayer(playerId: number): Promise<void> {

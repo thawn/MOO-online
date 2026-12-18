@@ -15,7 +15,8 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
-import { buildGameStateResponse } from './gameStateHelper.js';
+import { buildGameStateResponse } from '../services/gameState.js';
+import { resetRuntimeBeforeSeed } from '../services/galaxySetup.js';
 import { computeShipHP } from '@mooo/shared';
 
 export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
@@ -24,36 +25,7 @@ export async function seedFastTestGalaxyRoute(app: FastifyInstance) {
       return reply.status(404).send({ message: 'Seed endpoint only available during E2E testing' });
     }
 
-    const tables = [
-      'explored_stars',
-      'player_techs',
-      'player_research_allocation',
-      'ship_build_queue',
-      'ship_designs',
-      'ships',
-      'fleets',
-      'battle_results',
-      'planets',
-      'stars',
-      'players',
-    ];
-    for (const t of tables) {
-      await pool.execute(`DELETE FROM ${t}`);
-    }
-
-    const { resetAutoIncrement } = await import('../db/connection.js');
-    for (const t of [
-      'players',
-      'stars',
-      'planets',
-      'ships',
-      'ship_designs',
-      'ship_build_queue',
-      'fleets',
-      'player_research_allocation',
-    ]) {
-      await resetAutoIncrement(t);
-    }
+    await resetRuntimeBeforeSeed();
     if ('checkpoint' in pool) pool.checkpoint();
 
     await PlayersRepo.createPlayers(2);

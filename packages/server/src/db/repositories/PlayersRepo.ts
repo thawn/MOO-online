@@ -1,27 +1,8 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import crypto from 'node:crypto';
 import { pool, resetAutoIncrement } from '../connection.js';
-import { parseColonizableEnv } from '@mooo/shared';
+import { parseColonizableEnv, PLAYER_COLORS } from '@mooo/shared';
 import type { Player, PlayerPublic } from '@mooo/shared';
-
-/**
- * matplotlib's Paired colormap (12 distinct colors).
- * Source: https://matplotlib.org/stable/users/explain/colors/colormaps.html
- */
-const PAIRED_COLORS = [
-  '#a6cee3',
-  '#1f78b4',
-  '#b2df8a',
-  '#33a02c',
-  '#fb9a99',
-  '#e31a1c',
-  '#fdbf6f',
-  '#ff7f00',
-  '#cab2d6',
-  '#6a3d9a',
-  '#ffff99',
-  '#b15928',
-];
 
 /**
  * Generate a deterministic color from a username using matplotlib's Paired palette.
@@ -29,51 +10,39 @@ const PAIRED_COLORS = [
  */
 function userColor(username: string): string {
   const hash = crypto.createHash('md5').update(username).digest('hex');
-  const index = parseInt(hash.slice(0, 2), 16) % PAIRED_COLORS.length;
-  return PAIRED_COLORS[index];
+  const index = parseInt(hash.slice(0, 2), 16) % PLAYER_COLORS.length;
+  return PLAYER_COLORS[index];
+}
+
+const SELECT_COLS = `id, name, color, species, homeworld_name, optimal_env,
+  gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
+  additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
+  detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base, aggression_factor, war_threshold_pp`;
+
+function mapPlayerRow(row: RowDataPacket): Player {
+  const playerRow = row as Omit<Player, 'colonizable_env' | 'terraform_level'> & {
+    colonizable_env: string;
+    terraform_level: string | number;
+  };
+  return {
+    ...playerRow,
+    colonizable_env: parseColonizableEnv(playerRow.colonizable_env),
+    terraform_level: Number(playerRow.terraform_level),
+  };
 }
 
 export const PlayersRepo = {
   async getAll(): Promise<Player[]> {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, color, species, homeworld_name, optimal_env,
-                    gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
-                    additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
-                    detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base, aggression_factor, war_threshold_pp
-              FROM players`
-    );
-    return rows.map((row) => {
-      const playerRow = row as Omit<Player, 'colonizable_env' | 'terraform_level'> & {
-        colonizable_env: string;
-        terraform_level: string | number;
-      };
-      return {
-        ...playerRow,
-        colonizable_env: parseColonizableEnv(playerRow.colonizable_env),
-        terraform_level: Number(playerRow.terraform_level),
-      };
-    });
+    const [rows] = await pool.execute<RowDataPacket[]>(`SELECT ${SELECT_COLS} FROM players`);
+    return rows.map(mapPlayerRow);
   },
 
   async getById(id: number): Promise<Player | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, name, color, species, homeworld_name, optimal_env,
-                    gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
-                    additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
-                    detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base, aggression_factor, war_threshold_pp
-              FROM players WHERE id = ?`,
+      `SELECT ${SELECT_COLS} FROM players WHERE id = ?`,
       [id]
     );
-    if (!rows[0]) return null;
-    const playerRow = rows[0] as Omit<Player, 'colonizable_env' | 'terraform_level'> & {
-      colonizable_env: string;
-      terraform_level: string | number;
-    };
-    return {
-      ...playerRow,
-      colonizable_env: parseColonizableEnv(playerRow.colonizable_env),
-      terraform_level: Number(playerRow.terraform_level),
-    };
+    return rows[0] ? mapPlayerRow(rows[0]) : null;
   },
 
   async getOpponents(playerId: number): Promise<PlayerPublic[]> {
@@ -143,6 +112,24 @@ export const PlayersRepo = {
       [value, id]
     );
     return result.affectedRows;
+  },
+
+  async addResearchPoints(playerId: number, amount: number): Promise<void> {
+    await pool.execute('UPDATE players SET research_points = research_points + ? WHERE id = ?', [
+      amount,
+      playerId,
+    ]);
+  },
+
+  async appendJsonColumn(playerId: number, column: string, value: string): Promise<void> {
+    await pool.execute(
+      `UPDATE players SET ${column} = JSON_ARRAY_APPEND(${column}, '$', ?) WHERE id = ?`,
+      [value, playerId]
+    );
+  },
+
+  async incrementTurnForAll(): Promise<void> {
+    await pool.execute('UPDATE players SET turn = turn + 1');
   },
 
   async adjustCredits(playerId: number, delta: number): Promise<number> {

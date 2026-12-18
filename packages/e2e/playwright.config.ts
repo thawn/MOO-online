@@ -11,7 +11,7 @@ export default defineConfig({
   timeout: 10_000,
 
   globalSetup: './tests/fixtures/setup.ts',
-  globalTeardown: './tests/fixtures/setup.ts',
+  globalTeardown: './tests/fixtures/teardown.ts',
 
   use: {
     baseURL: `http://127.0.0.1:${VITE_BASE}`,

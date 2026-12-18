@@ -1,34 +1,30 @@
 import type { FastifyInstance } from 'fastify';
 import type { StoreResearchRequest, StoreResearchResponse } from '@mooo/shared';
 import { storeResearch } from '../services/storeResearch.js';
-import { buildGameStateResponse } from './gameStateHelper.js';
+import { buildResearchResponse } from '../services/gameState.js';
+import {
+  sendServiceResult,
+  sendValidationError,
+  validateBody,
+  validatePositiveInt,
+} from './helpers.js';
 
 export async function storeResearchRoute(app: FastifyInstance) {
   app.post<{ Body: StoreResearchRequest }>('/api/store_research', async (request, reply) => {
-    if (!request.body || typeof request.body !== 'object') {
-      return reply.status(400).send({ message: 'Request body is required' });
-    }
-    const { currentPlayer, category, level, allocation, research_focus, locked_categories } =
-      request.body;
+    const body = validateBody(request.body);
+    if (!body.ok) return sendValidationError(reply, body);
+    const currentPlayer = validatePositiveInt(body.value.currentPlayer, 'currentPlayer');
+    if (!currentPlayer.ok) return sendValidationError(reply, currentPlayer);
 
-    if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
-      return reply.status(400).send({ message: 'currentPlayer is required' });
-    }
-
-    const result = await storeResearch(currentPlayer, {
-      allocation: allocation as Record<string, number> | undefined,
-      researchFocus: research_focus,
-      lockedCategories: locked_categories,
-      category,
-      level,
+    const result = await storeResearch(currentPlayer.value, {
+      allocation: body.value.allocation as Record<string, number> | undefined,
+      researchFocus: body.value.research_focus as string | undefined,
+      lockedCategories: body.value.locked_categories as string | undefined,
+      category: body.value.category as string | undefined,
+      level: body.value.level as number | null | undefined,
     });
-    if (!result.ok) return reply.status(result.status).send({ message: result.message });
-
-    const data = await buildGameStateResponse(currentPlayer);
-    const response: StoreResearchResponse = {
-      message: 'success',
-      research: data.research,
-    };
-    return reply.send(response);
+    if (!result.ok) return sendServiceResult(reply, result);
+    const research = await buildResearchResponse(currentPlayer.value);
+    return reply.send({ message: 'success', research } satisfies StoreResearchResponse);
   });
 }

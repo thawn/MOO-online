@@ -3,9 +3,10 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
-import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
+import { pool } from '../db/connection.js';
+import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
+import { loadConfigSnapshot } from './configSnapshot.js';
 import { ok, fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -24,11 +25,11 @@ export async function landColonists(
 
   const player = await PlayersRepo.getById(playerId);
   const playerTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
-  const allTechs = await TechRepo.getAll();
-  const techBonuses = computeTechBonuses(allTechs.filter((t) => playerTechs.includes(t.id)));
+  const config = await loadConfigSnapshot();
+  const techBonuses = computeTechBonuses(config.allTechs.filter((t) => playerTechs.includes(t.id)));
   const colonyMultiplier =
     (player?.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
-  const componentConfigs = await GameConfigRepo.getShipComponents();
+  const componentConfigs = config.componentConfigs;
 
   let popToAdd = 0;
   const shipsToDelete: number[] = [];
@@ -59,8 +60,10 @@ export async function landColonists(
   const effMaxPop = effectiveMaxPop(planet);
   const clampedPop = Math.min(newPop, effMaxPop);
 
-  await PlanetsRepo.update({ ...planet, population: clampedPop });
-  await ShipsRepo.deleteMany(shipsToDelete);
+  await withTransaction(pool as unknown as PoolWithTransactions, async () => {
+    await PlanetsRepo.update({ ...planet, population: clampedPop });
+    await ShipsRepo.deleteMany(shipsToDelete);
+  });
 
   return ok({ pop_added: clampedPop - (planet.population ?? 0) });
 }

@@ -1,8 +1,9 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import type { PlanetSpecialBonus, StarTypeConfig } from '@mooo/shared';
 import type { ShipHullSize, ShipComponent, ComponentEffects } from '@mooo/shared';
-import { GALAXY_SCALE } from '@mooo/shared';
 import { pool } from '../connection.js';
+import { TechRepo } from './TechRepo.js';
+import { PlayerTechsRepo } from './PlayerTechsRepo.js';
 import type {
   StarTypeData,
   StarTypesMap,
@@ -49,15 +50,18 @@ export const GameConfigRepo = {
   },
 
   async getPlanetSpecials(): Promise<PlanetSpecialData[]> {
-    const [rows] = await pool.execute<Array<PlanetSpecialData & RowDataPacket>>(
-      'SELECT special, bonus_factor, applied_to, prob_cutoff FROM planet_specials'
-    );
-    return rows;
+    const rows = await GameConfigRepo.getPlanetSpecialRows();
+    return rows as unknown as PlanetSpecialData[];
   },
 
   async getPlanetSpecialBonuses(): Promise<PlanetSpecialBonus[]> {
-    const [rows] = await pool.execute<Array<PlanetSpecialBonus & RowDataPacket>>(
-      `SELECT special, bonus_factor, applied_to, description
+    const rows = await GameConfigRepo.getPlanetSpecialRows();
+    return rows as unknown as PlanetSpecialBonus[];
+  },
+
+  async getPlanetSpecialRows(): Promise<Array<Record<string, unknown> & RowDataPacket>> {
+    const [rows] = await pool.execute<Array<Record<string, unknown> & RowDataPacket>>(
+      `SELECT special, bonus_factor, applied_to, prob_cutoff, description
         FROM planet_specials`
     );
     return rows;
@@ -107,12 +111,13 @@ export const GameConfigRepo = {
     }));
   },
 
-  async getGameConfig(key: string): Promise<number> {
+  async getGameConfig(key: string): Promise<number | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT value FROM game_config WHERE config_key = ?',
       [key]
     );
-    return ((rows[0] as Record<string, unknown> | undefined)?.value as number) ?? GALAXY_SCALE;
+    const value = (rows[0] as Record<string, unknown> | undefined)?.value;
+    return value === undefined || value === null ? null : Number(value);
   },
 
   async getSpeciesBaseValues(
@@ -132,8 +137,6 @@ export const GameConfigRepo = {
   /** Return ship components available to a player (excludes tech-gated ones they haven't researched) */
   async getShipComponentsForPlayer(playerId: number): Promise<ShipComponent[]> {
     const all = await GameConfigRepo.getShipComponents();
-    const { TechRepo } = await import('./TechRepo.js');
-    const { PlayerTechsRepo } = await import('./PlayerTechsRepo.js');
     const researchedTechIds = await PlayerTechsRepo.getPlayerTechs(playerId);
     const allTechs = await TechRepo.getAll();
     const researchedTechNames = allTechs

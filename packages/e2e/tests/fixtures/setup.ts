@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess, execSync } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
@@ -12,16 +12,14 @@ const API_BASE = 4000;
 const VITE_BASE = 4074;
 
 const children: ChildProcess[] = [];
+const PID_FILE = '/tmp/mooo-e2e-server-pids.json';
 
 export default async function globalSetup(): Promise<void> {
   // Kill any stale processes on our ports first
   try {
-    execSync(
-      'kill $(lsof -ti :4000 -ti :4001 -ti :4002 -ti :4003 -ti :4074 -ti :4075 -ti :4076 -ti :4077) 2>/dev/null || true',
-      {
-        stdio: 'ignore',
-      }
-    );
+    execSync('kill $(lsof -tiTCP:4000-4003,4074-4077 -sTCP:LISTEN) 2>/dev/null || true', {
+      stdio: 'ignore',
+    });
   } catch {
     /* ok */
   }
@@ -57,6 +55,7 @@ export default async function globalSetup(): Promise<void> {
 
     const apiServer = spawn('npm', ['run', 'dev', '-w', 'packages/server'], {
       cwd: ROOT_DIR,
+      detached: true,
       env: {
         ...process.env,
         PORT: String(apiPort),
@@ -71,6 +70,7 @@ export default async function globalSetup(): Promise<void> {
 
     const viteServer = spawn('npm', ['run', 'dev', '-w', 'packages/client'], {
       cwd: ROOT_DIR,
+      detached: true,
       env: {
         ...process.env,
         VITE_PORT: String(vitePort),
@@ -83,20 +83,12 @@ export default async function globalSetup(): Promise<void> {
     children.push(viteServer);
   }
 
+  writeFileSync(PID_FILE, JSON.stringify(children.map((c) => c.pid).filter(Boolean)));
+
   // Wait for all servers to be healthy
   for (let i = 0; i < NUM_WORKERS; i++) {
     await waitForHealth(API_BASE + i, '/api/health', 60000, 'API ' + (API_BASE + i));
     await waitForHealth(VITE_BASE + i, '/', 60000, 'Vite ' + (VITE_BASE + i));
-  }
-}
-
-export function globalTeardown(): void {
-  for (const child of children) {
-    try {
-      child.kill('SIGKILL');
-    } catch {
-      /* already dead */
-    }
   }
 }
 

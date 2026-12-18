@@ -1,5 +1,5 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
-import { pool, resetAutoIncrement } from '../connection.js';
+import { pool } from '../connection.js';
 
 interface BattleResultRow {
   id: number;
@@ -16,16 +16,6 @@ export const BattleResultsRepo = {
       [turnNumber, ownerId, jsonBlob]
     );
     return result.insertId;
-  },
-
-  async getByIds(ids: number[]): Promise<Map<number, string>> {
-    if (ids.length === 0) return new Map();
-    const placeholders = ids.map(() => '?').join(',');
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, json_blob FROM battle_results WHERE id IN (${placeholders})`,
-      ids
-    );
-    return new Map((rows as BattleResultRow[]).map((r) => [r.id, r.json_blob]));
   },
 
   async getAll(): Promise<BattleResultRow[]> {
@@ -57,14 +47,5 @@ export const BattleResultsRepo = {
       [id, ownerId]
     );
     return result.affectedRows;
-  },
-
-  async clearByTurn(turnNumber: number): Promise<void> {
-    await pool.execute('DELETE FROM battle_results WHERE turn_number <= ?', [turnNumber]);
-  },
-
-  async deleteAll(): Promise<void> {
-    await pool.execute('DELETE FROM battle_results');
-    await resetAutoIncrement('battle_results');
   },
 };

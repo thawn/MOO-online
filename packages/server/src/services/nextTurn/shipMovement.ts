@@ -1,3 +1,4 @@
+import { recordExplorationForAllPlayers } from '../exploration.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
 import { advanceFTLShip } from '@mooo/shared';
 import type { Player } from '@mooo/shared';
@@ -33,4 +34,5 @@ export async function advanceShipMovement(
   }
 
   await ShipsRepo.clearBlockadingForTransit();
+  await recordExplorationForAllPlayers(players.map((p) => p.id));
 }

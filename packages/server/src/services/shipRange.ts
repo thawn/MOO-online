@@ -1,12 +1,11 @@
 import { computeReachableStars, getBlockadingPlayerIds } from '@mooo/shared';
 import type { Star } from '@mooo/shared';
-import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
-import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { fail } from './types.js';
+import { loadConfigSnapshot } from './configSnapshot.js';
+import { enrichShips, loadShipViewContext } from './shipView.js';
 import type { ServiceResult } from './types.js';
 
 export interface ReachableStarOptions {
@@ -44,14 +43,9 @@ export async function computePlayerReachableStars(
   let excludedStarIds: Set<number> = new Set();
 
   if (excludeBlockaded) {
-    const componentConfigs = await GameConfigRepo.getShipComponents();
-    const allShips = await ShipsRepo.getAll();
-    const allDesigns = await ShipDesignsRepo.getAll();
-    const designsById = new Map(allDesigns.map((d) => [d.id, d]));
-    const enrichedShips = allShips.map((s) => ({
-      ...s,
-      design: designsById.get(s.design_id),
-    }));
+    const [config, view] = await Promise.all([loadConfigSnapshot(), loadShipViewContext()]);
+    const componentConfigs = config.componentConfigs;
+    const enrichedShips = enrichShips(view.ships, view.designsById, view.planetsById);
 
     for (const starId of ownedStarIds) {
       const blockaders = getBlockadingPlayerIds(enrichedShips, starId, componentConfigs);

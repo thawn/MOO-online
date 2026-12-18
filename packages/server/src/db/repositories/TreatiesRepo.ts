@@ -1,5 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import { pool, resetAutoIncrement } from '../connection.js';
+import { pool } from '../connection.js';
 import type { TreatyType } from '@mooo/shared';
 
 export interface TreatyRecord {
@@ -206,6 +206,5 @@ export const TreatiesRepo = {
 
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_treaties');
-    await resetAutoIncrement('player_treaties');
   },
 };

@@ -22,11 +22,8 @@ export type PlayerTechNames = Map<number, string[]>;
  * Returns the battles that occurred.
  */
 /** Map of (minId,maxId) → treatyType for active treaties. */
-export type TreatyMap = Map<string, TreatyType>;
-
-function treatyKey(id1: number, id2: number): string {
-  return id1 < id2 ? `${id1}:${id2}` : `${id2}:${id1}`;
-}
+import { treatyKey, type TreatyMap } from './treaties.js';
+export type { TreatyMap };
 
 /** Get the treaty type between two players, or undefined. */
 function getPairTreaty(treatyMap: TreatyMap, id1: number, id2: number): TreatyType | undefined {
@@ -82,7 +79,7 @@ export async function resolveSpaceCombat(
 
     const isStar = locationKey.startsWith('star:');
     const starId = Number(locationKey.split(':')[1]);
-    const star = stars.find((s) => s.id === starId);
+    const star = starsById.get(starId);
     const starName = star?.name ?? `Star ${starId}`;
 
     const planetsAtStar = isStar ? (planetByStar.get(starId) ?? []) : [];

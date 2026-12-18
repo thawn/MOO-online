@@ -1,34 +1,25 @@
 import type { FastifyInstance } from 'fastify';
 import type { DisbandFleetRequest, DisbandFleetResponse } from '@mooo/shared';
-import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
-import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
+import { disbandFleet } from '../services/fleet.js';
+import {
+  sendServiceResult,
+  sendValidationError,
+  validateBody,
+  validatePositiveInt,
+} from './helpers.js';
 
 export async function disbandFleetRoute(app: FastifyInstance) {
   app.post<{ Body: DisbandFleetRequest }>('/api/disband_fleet', async (request, reply) => {
-    if (!request.body || typeof request.body !== 'object') {
-      return reply.status(400).send({ message: 'Request body is required' });
-    }
-    const { currentPlayer, fleet_id } = request.body;
+    const body = validateBody(request.body);
+    if (!body.ok) return sendValidationError(reply, body);
+    const currentPlayer = validatePositiveInt(body.value.currentPlayer, 'currentPlayer');
+    if (!currentPlayer.ok) return sendValidationError(reply, currentPlayer);
+    const fleetId = validatePositiveInt(body.value.fleet_id, 'fleet_id');
+    if (!fleetId.ok) return sendValidationError(reply, fleetId);
 
-    if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
-      return reply.status(400).send({ message: 'currentPlayer is required' });
-    }
-    if (!Number.isInteger(fleet_id) || fleet_id <= 0) {
-      return reply.status(400).send({ message: 'fleet_id is required' });
-    }
-
-    const fleet = await FleetsRepo.getById(fleet_id);
-    if (!fleet) {
-      return reply.status(404).send({ message: 'Fleet not found' });
-    }
-    if (fleet.owner_id !== currentPlayer) {
-      return reply.status(403).send({ message: 'Fleet does not belong to the current player' });
-    }
-
-    await ShipsRepo.unassignFleetMany(fleet_id);
-    await FleetsRepo.deleteById(fleet_id);
-
-    const response: DisbandFleetResponse = { message: 'Fleet disbanded' };
-    return reply.send(response);
+    const result = await disbandFleet(currentPlayer.value, fleetId.value);
+    return sendServiceResult(reply, result, (): DisbandFleetResponse => ({
+      message: 'Fleet disbanded',
+    }));
   });
 }
