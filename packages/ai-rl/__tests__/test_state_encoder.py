@@ -82,6 +82,7 @@ def test_feature_dimensions_are_defined_and_consistent():
 def test_to_ai_state_unwraps_current_player():
     game_data = {
         'turn': 4,
+        'currentPlayer': 1,
         'players': {
             'player': {'1': {'gdp': 123, 'research_points': 45}},
             'opponents': {},
@@ -96,6 +97,23 @@ def test_to_ai_state_unwraps_current_player():
     assert state['player']['research_points'] == 45
 
 
+def test_to_ai_state_forwards_planet_config():
+    game_data = {
+        'players': {'player': {'1': {'gdp': 1}}, 'opponents': {}},
+        'planets': {'owned': {}, 'explored': {}},
+        'ships': {'own': [], 'detected': [], 'spotted': []},
+        'config': {
+            'planetEnvironments': [{'environment': 'terran'}],
+            'planetSizes': [{'size': 'medium'}],
+            'planetSpecials': [{'special': 'none'}],
+        },
+    }
+    state = _to_ai_state(game_data)
+    assert state['planetEnvironments'] == [{'environment': 'terran'}]
+    assert state['planetSizes'] == [{'size': 'medium'}]
+    assert state['planetSpecials'] == [{'special': 'none'}]
+
+
 def test_encode_state_uses_stable_dimensions_and_real_player_values():
     state = _sample_state()
     player_feats, planet_feats, enemy_feats, num_planets = encode_state(state)
@@ -107,3 +125,26 @@ def test_encode_state_uses_stable_dimensions_and_real_player_values():
 
     changed = encode_player_features(_sample_state(gdp=999.0, research_points=999.0))
     assert not np.array_equal(encode_player_features(state), changed)
+
+
+def test_encode_state_uses_configured_special_ordering():
+    from src.state_encoder import (
+        DEFAULT_ENV_ORDER,
+        DEFAULT_SIZE_ORDER,
+        _encoding_maps,
+    )
+
+    specials = list(reversed(['none', 'ultra-poor', 'poor', 'rich', 'ultra-rich',
+                              'inspiring', 'orion', 'hostile', 'fertile', 'gaia']))
+    state = _sample_state()
+    state['planetSpecials'] = [{'special': name} for name in specials]
+    _, _, special_order = _encoding_maps(state)
+    assert special_order == specials
+    assert 'inspiring' in special_order
+    assert 'artifacts' not in special_order
+
+    player_feats, planet_feats, enemy_feats, _ = encode_state(state)
+    assert player_feats.shape == (PLAYER_FEAT_DIM,)
+    assert planet_feats.shape == (MAX_PLANETS, PLANET_FEAT_DIM)
+    assert len(DEFAULT_ENV_ORDER) == 13
+    assert len(DEFAULT_SIZE_ORDER) == 5

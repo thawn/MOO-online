@@ -1,7 +1,6 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
 import { withTransaction, type PoolWithTransactions } from '../transaction.js';
-import { SHIP_UPKEEP_CONFIG } from '@mooo/shared';
 import type { ShipBuildQueueItem, ShipDesign } from '@mooo/shared';
 
 /** Design_id sentinel for a trade-goods queue item. */
@@ -18,22 +17,6 @@ export const ShipBuildQueueRepo = {
        WHERE q.planet_id = ?
        ORDER BY q.position`,
       [planet_id]
-    );
-    return rows.map(parseQueueItem);
-  },
-
-  async getByPlanets(planet_ids: number[]): Promise<ShipBuildQueueItem[]> {
-    if (planet_ids.length === 0) return [];
-    const placeholders = planet_ids.map(() => '?').join(', ');
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT q.id, q.planet_id, q.design_id, q.production_points_invested, q.position,
-              q.is_trade_goods, q.is_repeat, q.credits_allocated,
-              d.name AS design_name, d.hull_size, d.components, d.owner_id AS design_owner_id
-       FROM ship_build_queue q
-       LEFT OUTER JOIN ship_designs d ON d.id = q.design_id
-       WHERE q.planet_id IN (${placeholders})
-       ORDER BY q.planet_id, q.position`,
-      planet_ids
     );
     return rows.map(parseQueueItem);
   },
@@ -167,26 +150,8 @@ export const ShipBuildQueueRepo = {
     ]);
   },
 
-  /** Set credits_allocated for a queue item and immediately consume them as bonus PP. */
-  async applyCreditsToQueueItem(id: number, credits: number): Promise<number> {
-    // Returns the PP added from the credit conversion
-    const ppFromCredits = credits * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-    await pool.execute(
-      `UPDATE ship_build_queue
-       SET production_points_invested = production_points_invested + ?,
-           credits_allocated = credits_allocated + ?
-       WHERE id = ?`,
-      [ppFromCredits, credits, id]
-    );
-    return ppFromCredits;
-  },
-
   async deleteById(id: number): Promise<void> {
     await pool.execute('DELETE FROM ship_build_queue WHERE id = ?', [id]);
-  },
-
-  async updatePosition(id: number, position: number): Promise<void> {
-    await pool.execute('UPDATE ship_build_queue SET position = ? WHERE id = ?', [position, id]);
   },
 
   async setPositions(orderedIds: number[]): Promise<void> {
@@ -198,10 +163,6 @@ export const ShipBuildQueueRepo = {
         ]);
       }
     });
-  },
-
-  async deleteByPlanet(planet_id: number): Promise<void> {
-    await pool.execute('DELETE FROM ship_build_queue WHERE planet_id = ?', [planet_id]);
   },
 
   async deleteAll(): Promise<void> {

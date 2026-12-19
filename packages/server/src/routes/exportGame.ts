@@ -1,15 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db/connection.js';
-import { config } from '../config.js';
-import { REPLAY_VERSION, type GameSnapshot } from '@mooo/shared';
+import { REPLAY_VERSION, isValidGameSnapshot, type GameSnapshot } from '@mooo/shared';
+import { clearRuntimeTables } from '../db/resetRuntime.js';
 import { withTransaction } from '../db/transaction.js';
-import {
-  AUTO_INCREMENT_RUNTIME_TABLES,
-  RUNTIME_TABLE_COLUMNS,
-  RUNTIME_TABLES,
-  RUNTIME_TABLES_DELETE_ORDER,
-  type RuntimeTable,
-} from '../db/runtimeTables.js';
+import { RUNTIME_TABLE_COLUMNS, RUNTIME_TABLES, type RuntimeTable } from '../db/runtimeTables.js';
 
 export const REPLAY_SCHEMA_VERSION = REPLAY_VERSION;
 
@@ -77,25 +71,20 @@ export async function exportGameRoute(app: FastifyInstance) {
 
   // ── Import full game state ────────────────────────────────────────
   app.post('/api/import_game', async (request, reply) => {
-    const body = request.body as GameSnapshot;
+    const body = request.body;
 
-    if (!body || typeof body.version !== 'number' || body.version !== REPLAY_SCHEMA_VERSION) {
+    if (!isValidGameSnapshot(body) || body.version !== REPLAY_SCHEMA_VERSION) {
       return reply.status(400).send({ message: 'Invalid replay snapshot' });
     }
 
     await withTransaction(pool, async (conn) => {
-      for (const table of RUNTIME_TABLES_DELETE_ORDER) {
-        await conn.execute(`DELETE FROM ${table}`);
-        if (config.dbDriver === 'sqlite' && AUTO_INCREMENT_RUNTIME_TABLES.has(table)) {
-          await conn.execute('DELETE FROM sqlite_sequence WHERE name = ?', [table]);
-        }
-      }
+      await clearRuntimeTables(conn);
 
       for (const table of RUNTIME_TABLES) {
         const columns = RUNTIME_TABLE_COLUMNS[table];
         const placeholders = columns.map(() => '?').join(', ');
         const insertSql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders})`;
-        const rows = ((body as unknown as Record<string, unknown>)[table] ?? []) as Row[];
+        const rows = (body[table] ?? []) as unknown as Row[];
         for (const row of rows) {
           const values = columns.map((column) => row[column] ?? null);
           await conn.execute(insertSql, values);

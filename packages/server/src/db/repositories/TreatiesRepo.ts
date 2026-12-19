@@ -111,18 +111,6 @@ export const TreatiesRepo = {
     }
   },
 
-  async updateTreatyType(
-    player1Id: number,
-    player2Id: number,
-    treatyType: TreatyType
-  ): Promise<void> {
-    const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
-    await pool.execute(
-      'UPDATE player_treaties SET treaty_type = ?, trade_active = CASE WHEN ? = ? THEN 0 ELSE trade_active END WHERE player1_id = ? AND player2_id = ?',
-      [treatyType, treatyType, 'war', p1, p2]
-    );
-  },
-
   async setLastProposalTurn(player1Id: number, player2Id: number, turn: number): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
     const existing = await this.getPlayerTreaty(player1Id, player2Id);

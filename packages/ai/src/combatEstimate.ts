@@ -2,12 +2,11 @@
  * AI-specific combat estimation helpers.
  *
  * Wraps shared combatEstimate functions with full game state context to
- * assess invasion viability, fleet strength at stars, and suicide risk.
+ * assess invasion viability and suicide risk.
  */
 
 import type { AiGameState } from './types.js';
 import {
-  computeFleetStrength,
   computeFleetCapacity,
   computeFleetTroops,
   computeThreatLevel as computeSharedThreatLevel,
@@ -19,63 +18,10 @@ import { findPlanetById, getEnemyArmedShipsAtStar } from './scoring.js';
 
 // ─── Fleet Strength Assessment ────────────────────────────────────────────
 
-export interface FleetAssessment {
-  aiFleetStrength: ReturnType<typeof computeFleetStrength>;
-  enemyFleetStrength: ReturnType<typeof computeFleetStrength>;
-  aiIsArmed: boolean;
-  enemyIsArmed: boolean;
-  isSuicidal: boolean;
-  recommendedAction: 'retreat' | 'engage' | 'avoid';
-}
-
 /**
  * Assess the combat situation at a star system.
  * Returns viability, threat level, and suicide risk.
  */
-export function assessStarSystemCombat(state: AiGameState, starId: number): FleetAssessment {
-  const aiShipsAtStar = state.ships.filter(
-    (s) =>
-      (s.location_type === 'star' && s.location_id === starId) ||
-      (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId)
-  );
-
-  const enemyShipsAtStar = state.detectedEnemyShips.filter(
-    (s) =>
-      (s.location_type === 'star' && s.location_id === starId) ||
-      (s.location_type === 'planet' && findPlanetById(state, s.location_id)?.star_id === starId)
-  );
-
-  const aiStrength = computeFleetStrength(aiShipsAtStar, state.shipComponents);
-  const enemyStrength = computeFleetStrength(enemyShipsAtStar, state.shipComponents);
-
-  const aiIsArmed = aiStrength.armedCount > 0;
-  const enemyIsArmed = enemyStrength.armedCount > 0;
-
-  // Suicidal: enemy armed with more attack power than AI
-  const isSuicidal =
-    enemyIsArmed && (!aiIsArmed || enemyStrength.totalAttack > aiStrength.totalAttack * 1.5);
-
-  let recommendedAction: 'retreat' | 'engage' | 'avoid' = 'engage';
-  if (isSuicidal) {
-    recommendedAction = 'avoid';
-  } else if (
-    aiIsArmed &&
-    enemyIsArmed &&
-    aiStrength.totalAttack < enemyStrength.totalAttack * 0.4
-  ) {
-    recommendedAction = 'retreat';
-  }
-
-  return {
-    aiFleetStrength: aiStrength,
-    enemyFleetStrength: enemyStrength,
-    aiIsArmed,
-    enemyIsArmed,
-    isSuicidal,
-    recommendedAction,
-  };
-}
-
 // ─── Invasion Feasibility ─────────────────────────────────────────────────
 
 export interface InvasionAssessment {

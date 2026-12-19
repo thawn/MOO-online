@@ -17,11 +17,11 @@ import type {
 import type {
   ApiResearchState,
   PlanetSpecialBonus,
+  BattleReport,
+  PlanetEnvironmentConfig,
+  PlanetSizeConfig,
   StarTypeConfig,
-  BattleResult,
 } from '@mooo/shared';
-
-export type { BattleResult };
 
 export interface AiGameState {
   turn: number;
@@ -38,10 +38,12 @@ export interface AiGameState {
   shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
   hullSizes: ShipHullSize[];
   shipComponents: ShipComponent[];
+  planetEnvironments?: PlanetEnvironmentConfig[];
+  planetSizes?: PlanetSizeConfig[];
   planetSpecials: PlanetSpecialBonus[];
   starTypes: StarTypeConfig[];
   warState: WarState;
-  battleResults: BattleResult[];
+  battleResults: BattleReport[];
   lastTurnPlanetsLost: number;
   diplomaticStates: AiDiplomaticState[];
 }

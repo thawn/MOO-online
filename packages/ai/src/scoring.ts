@@ -3,7 +3,6 @@ import {
   starDistance as sharedStarDistance,
   computeReachableStars,
   getBlockadingPlayerIds,
-  computeTotalUpkeep,
 } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
@@ -154,63 +153,4 @@ export function getEnemyArmedStarIds(state: AiGameState): Set<number> {
   }
 
   return ids;
-}
-
-/**
- * Heuristic per-turn credit income estimate.
- * Sum of precomputed planetary GDP × the player's real credits_per_gdp rate.
- * Tech bonuses are intentionally omitted because the AI only needs a rough
- * deficiency signal, not an exact projection.
- */
-export function estimateCreditIncome(state: AiGameState): number {
-  let total = 0;
-  const creditsPerGdp = state.player.credits_per_gdp;
-  for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
-      total += p.stats.current_gdp * creditsPerGdp;
-    }
-  }
-  return total;
-}
-
-/**
- * Compute estimated per-turn ship upkeep cost using the shared upkeep model
- * with explicit ownership sets derived from AI state.
- */
-export function estimateShipUpkeepCost(state: AiGameState): number {
-  const ownedPlanetIds = new Set<number>();
-  const ownedStarIds = new Set<number>();
-  const opponentStarIds = new Set<number>();
-
-  for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
-      ownedPlanetIds.add(p.id);
-      ownedStarIds.add(p.star_id);
-    } else if (p.owner_id !== null) {
-      opponentStarIds.add(p.star_id);
-    }
-  }
-  for (const p of Object.values(state.exploredPlanets)) {
-    if (p.owner_id !== null && p.owner_id !== state.player.id) {
-      opponentStarIds.add(p.star_id);
-    }
-  }
-
-  return computeTotalUpkeep(
-    state.ships,
-    ownedPlanetIds,
-    ownedStarIds,
-    opponentStarIds,
-    state.hullSizes,
-    state.shipComponents
-  );
-}
-
-/**
- * Check if the player is credit-deficient (upkeep exceeds income).
- */
-export function isCreditDeficient(state: AiGameState): boolean {
-  const income = estimateCreditIncome(state);
-  const upkeep = estimateShipUpkeepCost(state);
-  return upkeep > income + (state.player.credits ?? 0);
 }

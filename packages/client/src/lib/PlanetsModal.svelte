@@ -6,8 +6,8 @@
     PlanetSpecialBonus,
     DiplomaticState,
     Star,
-    ApiPlanetEnvironment,
-    ApiPlanetSize,
+    PlanetEnvironmentConfig,
+    PlanetSizeConfig,
     Ship,
     ShipDesign,
     ShipComponent,
@@ -53,8 +53,8 @@
     currentPlayerId: number;
     currentPlayerData: Player;
     planetSpecials: PlanetSpecialBonus[];
-    planetEnvironments: ApiPlanetEnvironment[];
-    planetSizes: ApiPlanetSize[];
+    planetEnvironments: PlanetEnvironmentConfig[];
+    planetSizes: PlanetSizeConfig[];
     techBonuses: Record<string, number>;
     playerColors: Record<number, string>;
     shipDesigns: ShipDesign[];

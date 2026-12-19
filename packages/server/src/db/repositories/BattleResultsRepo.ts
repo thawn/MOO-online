@@ -1,12 +1,6 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import type { BattleResultsRow } from '@mooo/shared';
 import { pool } from '../connection.js';
-
-interface BattleResultRow {
-  id: number;
-  turn_number: number;
-  owner_id: number;
-  json_blob: string;
-}
 
 export const BattleResultsRepo = {
   /** Insert one battle row for a specific player (call once per involved player). */
@@ -18,19 +12,19 @@ export const BattleResultsRepo = {
     return result.insertId;
   },
 
-  async getAll(): Promise<BattleResultRow[]> {
+  async getAll(): Promise<BattleResultsRow[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT id, turn_number, owner_id, json_blob FROM battle_results ORDER BY id DESC'
     );
-    return rows as BattleResultRow[];
+    return rows as unknown as BattleResultsRow[];
   },
 
-  async getForPlayer(playerId: number): Promise<BattleResultRow[]> {
+  async getForPlayer(playerId: number): Promise<BattleResultsRow[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT id, turn_number, owner_id, json_blob FROM battle_results WHERE owner_id = ? ORDER BY id DESC',
       [playerId]
     );
-    return rows as BattleResultRow[];
+    return rows as unknown as BattleResultsRow[];
   },
 
   async clearAll(): Promise<void> {

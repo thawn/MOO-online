@@ -4,8 +4,8 @@
     Player,
     PlayerPublic,
     PlanetSpecialBonus,
-    ApiPlanetEnvironment,
-    ApiPlanetSize,
+    PlanetEnvironmentConfig,
+    PlanetSizeConfig,
     SliderKey,
     Ship,
   } from '@mooo/shared';
@@ -27,8 +27,8 @@
     playerColors: Record<number, string>;
     opponents: PlayerPublic[];
     planetSpecials: PlanetSpecialBonus[];
-    planetEnvironments: ApiPlanetEnvironment[];
-    planetSizes: ApiPlanetSize[];
+    planetEnvironments: PlanetEnvironmentConfig[];
+    planetSizes: PlanetSizeConfig[];
     techBonuses: Record<string, number>;
     isActive: boolean;
     loading: boolean;

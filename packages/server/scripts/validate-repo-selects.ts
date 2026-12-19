@@ -11,10 +11,19 @@
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { TABLE_COLUMNS } from '@mooo/shared/types';
+import { TABLE_COLUMNS } from '../../shared/src/types/generated.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPOS_DIR = resolve(__dirname, '../src/db/repositories');
+const NON_REPO_TABLES = new Set([
+  'planet_sizes',
+  'planet_environments',
+  'planet_specials',
+  'star_names',
+  'star_types',
+  'game_config',
+  'treaty_config',
+]);
 
 // ── SQL SELECT parser ────────────────────────────────────────────────────────
 
@@ -22,7 +31,10 @@ const REPOS_DIR = resolve(__dirname, '../src/db/repositories');
  * Find all SELECT statements in source code (template literals, string literals).
  * Returns { sql, line } for each.
  */
-function findSelectStatements(source: string): Array<{ sql: string; line: number }> {
+function findSelectStatements(
+  source: string,
+  columnConstants: Record<string, string[]>
+): Array<{ sql: string; line: number }> {
   const results: Array<{ sql: string; line: number }> = [];
 
   // Match template literals (backtick strings) — handles multi-line
@@ -39,8 +51,10 @@ function findSelectStatements(source: string): Array<{ sql: string; line: number
 
     const trimmed = inner.trim();
     if (/^SELECT\s/i.test(trimmed)) {
-      // Extract the actual SQL, removing ${...} template expressions
-      const sql = trimmed.replace(/\$\{[^}]*\}/g, '?');
+      // Resolve ${CONST} template expressions per statement.
+      const sql = trimmed.replace(/\$\{(\w+)\}/g, (_m, name) =>
+        columnConstants[name] ? columnConstants[name].join(', ') : '?'
+      );
       results.push({ sql, line });
     }
   }
@@ -81,11 +95,7 @@ function extractColumnConstants(source: string): Record<string, string[]> {
  * - Subqueries with aliased tables (SELECT f.id FROM fleets f)
  * - Multi-table FROM (cross joins)
  */
-function parseSelect(
-  source: string,
-  sql: string,
-  columnConstants: Record<string, string[]>
-): { table: string; columns: string[] } | null {
+function parseSelect(sql: string): { table: string; columns: string[] } | null {
   const trimmed = sql.trim();
 
   // Match SELECT <cols> FROM <table> — handle multi-line
@@ -114,18 +124,6 @@ function parseSelect(
   // Handle SELECT * — this is fine (selects all)
   if (/^\*\s*(AS\s+\w+\s*,?\s*)*$/i.test(colsPart)) {
     return { table, columns: ['*'] };
-  }
-
-  // Check for ? placeholders — means there was a ${CONST_NAME} that was replaced.
-  // Look in original source for the const reference to resolve it.
-  if (colsPart.includes('?')) {
-    // Find the template literal in source that contains this SQL snippet
-    // Look for ${CONST_NAME} in the source around the SQL
-    for (const [constName, cols] of Object.entries(columnConstants)) {
-      if (source.includes(`\${${constName}}`)) {
-        return { table, columns: cols };
-      }
-    }
   }
 
   // Parse column list — split on commas, trim, remove aliases
@@ -163,15 +161,18 @@ export function validateRepos(): Violation[] {
   for (const filePath of repoFiles) {
     const source = readFileSync(filePath, 'utf8');
     const columnConstants = extractColumnConstants(source);
-    const selects = findSelectStatements(source);
+    const selects = findSelectStatements(source, columnConstants);
 
     for (const { sql, line } of selects) {
-      const parsed = parseSelect(source, sql, columnConstants);
+      const parsed = parseSelect(sql);
       if (!parsed) continue;
 
       const { table, columns } = parsed;
       const expectedCols = TABLE_COLUMNS[table];
-      if (!expectedCols) continue; // Table not in our schema — skip
+      if (!expectedCols) {
+        if (NON_REPO_TABLES.has(table)) continue;
+        throw new Error(`${filePath}:${line}: unknown table ${table} in SELECT validation`);
+      }
 
       // SELECT * is fine — selects everything
       if (columns[0] === '*') continue;

@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  assessStarSystemCombat,
-  assessInvasionFeasibility,
-  computeThreatLevel,
-} from '../combatEstimate.js';
+import { assessInvasionFeasibility, computeThreatLevel } from '../combatEstimate.js';
 import type { AiGameState } from '../types.js';
 import type { Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
 
@@ -195,7 +191,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
       researchedTechIds: [],
       researchedTechNames: [],
       visibleTechs: [],
-      categoryTechs: {},
+      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],
     },
     shipDesigns: [],
@@ -216,107 +212,6 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ...overrides,
   } as AiGameState;
 }
-
-// ─── assessStarSystemCombat ──────────────────────────────────────────────
-
-describe('assessStarSystemCombat', () => {
-  it('returns engage when AI has stronger armed fleet', () => {
-    const state = buildState({
-      ships: [armedAiShip('star', 1)],
-      detectedEnemyShips: [armedEnemyShip('star', 1)],
-    });
-    const result = assessStarSystemCombat(state, 1);
-    expect(result.recommendedAction).toBe('engage');
-    expect(result.aiIsArmed).toBe(true);
-    expect(result.enemyIsArmed).toBe(true);
-    expect(result.isSuicidal).toBe(false);
-  });
-
-  it('returns avoid when enemy is much stronger (>> 1.5x attack)', () => {
-    const state = buildState({
-      ships: [
-        makeShip('star', 1, {
-          owner_id: 2,
-          design: { components: ['sensor_b'] },
-        }),
-      ],
-      detectedEnemyShips: [armedEnemyShip('star', 1)],
-    });
-    const result = assessStarSystemCombat(state, 1);
-    expect(result.recommendedAction).toBe('avoid');
-    expect(result.isSuicidal).toBe(true);
-  });
-
-  it('returns retreat when AI is weaker but both armed (< 0.4x attack)', () => {
-    const state = buildState({
-      ships: [
-        makeShip('star', 1, {
-          owner_id: 2,
-          design: { components: ['weapon_laser'] },
-        }),
-      ],
-      detectedEnemyShips: [
-        makeShip('star', 1, {
-          owner_id: 99,
-          design: { components: ['weapon_laser', 'weapon_laser', 'weapon_laser'] },
-        }),
-      ],
-    });
-    const result = assessStarSystemCombat(state, 1);
-    expect(result.recommendedAction).toBe('avoid');
-  });
-
-  it('returns engage when no ships at star', () => {
-    const state = buildState({
-      ships: [],
-      detectedEnemyShips: [],
-    });
-    const result = assessStarSystemCombat(state, 1);
-    expect(result.recommendedAction).toBe('engage');
-    expect(result.aiIsArmed).toBe(false);
-    expect(result.enemyIsArmed).toBe(false);
-  });
-
-  it('filters ships by planet location correctly', () => {
-    const stateWithPlanetShip = buildState({
-      planets: {
-        '1': planetWithProps({ star_id: 1, owner_id: 2 }),
-      },
-      ships: [
-        makeShip('planet', 1, {
-          owner_id: 2,
-          design: { components: ['weapon_laser'] },
-        }),
-      ],
-    });
-    const result = assessStarSystemCombat(stateWithPlanetShip, 1);
-    expect(result.aiIsArmed).toBe(true);
-  });
-
-  it('filters enemy ships by planet location', () => {
-    const state = buildState({
-      planets: {
-        '1': planetWithProps({ star_id: 1, owner_id: 2 }),
-      },
-      detectedEnemyShips: [
-        makeShip('planet', 1, {
-          owner_id: 99,
-          design: { components: ['weapon_laser'] },
-        }),
-      ],
-    });
-    const result = assessStarSystemCombat(state, 1);
-    expect(result.enemyIsArmed).toBe(true);
-  });
-
-  it('returns enemyIsArmed false when enemy has no weapons', () => {
-    const state = buildState({
-      detectedEnemyShips: [unarmedEnemyShip('star', 1)],
-    });
-    const result = assessStarSystemCombat(state, 1);
-    expect(result.enemyIsArmed).toBe(false);
-  });
-});
 
 // ─── assessInvasionFeasibility ──────────────────────────────────────────
 

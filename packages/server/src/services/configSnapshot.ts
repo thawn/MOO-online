@@ -1,7 +1,8 @@
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-import type { PlanetEnvironmentData, PlanetSizeData } from '../galaxy/galaxyHelpers.js';
 import type {
+  PlanetEnvironmentConfig,
+  PlanetSizeConfig,
   PlanetSpecialBonus,
   ShipComponent,
   ShipHullSize,
@@ -11,8 +12,8 @@ import type {
 
 export interface ConfigSnapshot {
   planetSpecials: PlanetSpecialBonus[];
-  planetEnvironments: PlanetEnvironmentData[];
-  planetSizes: PlanetSizeData[];
+  planetEnvironments: PlanetEnvironmentConfig[];
+  planetSizes: PlanetSizeConfig[];
   allTechs: Tech[];
   hullConfigs: ShipHullSize[];
   componentConfigs: ShipComponent[];
@@ -60,5 +61,3 @@ export async function loadConfigSnapshot(): Promise<ConfigSnapshot> {
     galaxyScale: galaxyScale ?? 100,
   };
 }
-
-export function invalidateConfigSnapshot(): void {}

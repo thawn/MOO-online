@@ -3,8 +3,9 @@
 Usage:
   python eval.py [--models models/checkpoint_epoch_50.pt] [--games 10]
 
-Loads the RL model, serves it on port 8080, then runs games against the
-heuristic AI by setting AI_STRATEGY=rl and driving the game server.
+Loads the RL model, serves it on port 8080, then drives an already-running
+game server configured with AI_STRATEGY=rl and AI_RL_URL pointing at the RL
+server.
 """
 
 import argparse
@@ -14,9 +15,8 @@ import sys
 import subprocess
 import time
 import urllib.request
-import urllib.error
 
-from .config import MODEL_DIR, GAME_SERVER_URL, TRUNCATION_TURNS
+from .config import MODEL_DIR, GAME_SERVER_URL, TRUNCATION_TURNS, DEFAULT_NUM_STARS
 
 
 def query_health(server_url, timeout=1):
@@ -24,7 +24,7 @@ def query_health(server_url, timeout=1):
         req = urllib.request.Request(f'{server_url}/api/health')
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read())['status'] == 'ok'
-    except:
+    except Exception:
         return False
 
 
@@ -36,19 +36,18 @@ def wait_for_server(url, max_wait=30):
     return False
 
 
-def start_games(server_url, num_games, player_id=2):
-    """Run multiple complete games and report stats."""
+def start_games(server_url, num_games, player_id=1):
+    """Run multiple complete games and report stats per game."""
     total_reward = 0
     total_turns = 0
     wins = 0
-    total = 0
+    completed = 0
 
     for g in range(num_games):
         try:
-            # Start new galaxy
             body = json.dumps({
                 'currentPlayer': player_id,
-                'num_stars': 50,
+                'num_stars': DEFAULT_NUM_STARS,
                 'num_players': 2,
             }).encode()
             req = urllib.request.Request(
@@ -57,12 +56,12 @@ def start_games(server_url, num_games, player_id=2):
                 headers={'Content-Type': 'application/json'},
                 method='POST',
             )
-            resp_data = None
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                resp_data = json.loads(resp.read())
+            with urllib.request.urlopen(req, timeout=30):
+                pass
 
             turn = 0
-            while turn < 200:
+            owned = {}
+            while turn < TRUNCATION_TURNS:
                 body = json.dumps({'currentPlayer': player_id}).encode()
                 req = urllib.request.Request(
                     f'{server_url}/api/next_turn',
@@ -74,16 +73,15 @@ def start_games(server_url, num_games, player_id=2):
                     data = json.loads(resp.read())
 
                 turn = data.get('turn', turn + 1)
-
-                # Check if player is wiped out
                 owned = data.get('planets', {}).get('owned', {})
                 if not owned:
                     break
-                total += 1
-                wins += len(owned) > 0
 
             total_reward += len(owned)
             total_turns += turn
+            completed += 1
+            if owned:
+                wins += 1
             print(f"  Game {g+1}: {len(owned)} planets, {turn} turns")
 
         except Exception as e:
@@ -93,7 +91,7 @@ def start_games(server_url, num_games, player_id=2):
         'games': num_games,
         'avg_planets': total_reward / max(1, num_games),
         'avg_turns': total_turns / max(1, num_games),
-        'win_rate': wins / max(1, total) if total > 0 else 0,
+        'win_rate': wins / completed if completed > 0 else 0,
     }
 
 
@@ -127,8 +125,6 @@ def main():
     env = os.environ.copy()
     env['RL_MODEL_CHECKPOINT'] = args.model
     env['AI_RL_PORT'] = str(args.rl_port)
-    env['AI_STRATEGY'] = 'rl'
-    env['AI_RL_URL'] = f'http://localhost:{args.rl_port}'
 
     proc = subprocess.Popen(
         [sys.executable, '-m', 'src.ml_server'],
@@ -146,6 +142,8 @@ def main():
 
     print(f"RL server ready at {rl_url}")
     print(f"Evaluating against game server at {args.server}")
+    print("Ensure the game server was started with "
+          f"AI_STRATEGY=rl and AI_RL_URL={rl_url}")
     print()
 
     try:

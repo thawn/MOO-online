@@ -67,9 +67,9 @@ All tests use [Vitest](https://vitest.dev/) with no DB or network dependencies.
 
 #### Codegen tests
 
-| File                                       | Subject                            | Tests |
-| ------------------------------------------ | ---------------------------------- | ----- |
-| `scripts/__tests__/generate-types.test.ts` | `generateTypes()` codegen pipeline | 21    |
+| File                                       | Subject                                                         | Tests |
+| ------------------------------------------ | --------------------------------------------------------------- | ----- |
+| `scripts/__tests__/generate-types.test.ts` | `generateTypes()` codegen pipeline and generated runtime tables | 27    |
 
 The codegen tests exercise `generateTypes()` against both the real `schema.sql` and
 arbitrary inline schemas. A single `beforeAll` call seeds a temporary SQLite file
@@ -127,7 +127,6 @@ SQLite pool via `testDb.ts`.
 | `stores/__tests__/gameStore.test.ts`        | Game state store, pending input queueing, selected-planet persistence | 25    |
 | `lib/__tests__/gamemap.integration.test.ts` | GameMap component rendering, star/planet interaction                  | 11    |
 | `lib/__tests__/mapView.test.ts`             | Pan/zoom math helpers, coordinate transforms, drag behavior           | 53    |
-| `lib/__tests__/planetSync.test.ts`          | Selected-planet sync across state updates                             | 6     |
 
 ### `packages/e2e` — Playwright end-to-end tests
 
@@ -155,12 +154,13 @@ The MySQL pool (`src/db/connection.ts`) is replaced at test time with an
 in-memory SQLite shim using
 [better-sqlite3](https://github.com/WiseLibs/better-sqlite3).
 
-`src/db/translateSchema.ts` contains `translateSchema()` — the single function
+`packages/shared/src/schema.ts` contains `translateSchema()` — the single function
 responsible for MySQL→SQLite DDL translation (strips DB management statements,
 rewrites `AUTO_INCREMENT`/`INSERT IGNORE INTO`). It is used by:
 
 - `src/db/sqlitePool.ts` — applies translation at startup for local dev and tests
-- `packages/shared/scripts/generate-types.ts` — applies translation when seeding the temporary DB for type codegen
+- `packages/shared/scripts/generate-types.ts` — uses the shared schema utility when seeding the temporary DB for type codegen
+- `packages/shared/scripts/__tests__/generate-constants.test.ts` — verifies column-name parsing and terraform mapping derivation
 
 `src/db/sqlitePool.ts` wraps `better-sqlite3` with a `mysql2/promise`-compatible
 interface (`pool.execute()` / `pool.getConnection()`). `src/__tests__/testDb.ts`

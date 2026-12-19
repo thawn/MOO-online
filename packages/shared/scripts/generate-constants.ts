@@ -7,12 +7,14 @@
  * Run via: tsx scripts/generate-constants.ts
  */
 
-import { readFileSync, writeFileSync } from 'fs';
+import { writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { readSchemaSql, SCHEMA_PATH } from '../src/schema.js';
+
+export { SCHEMA_PATH };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-export const SCHEMA_PATH = resolve(__dirname, '../../server/db/schema.sql');
 export const OUTPUT_PATH = resolve(__dirname, '../src/config/generatedConstants.ts');
 
 // ── SQL Parsers ────────────────────────────────────────────────────────────────
@@ -143,23 +145,32 @@ function extractInsert(sql: string, pos: number): { sql: string; endPos: number 
   };
 }
 
-/** Parse INSERT ... VALUES(...) into { table, columns?, rows } */
-function parseInsert(
-  sql: string
-): { table: string; columns: string[] | null; rows: string[][] } | null {
+type ParsedRow = Record<string, string>;
+
+/** Parse INSERT ... VALUES(...) into column-keyed row records. */
+function parseInsert(sql: string): { table: string; rows: ParsedRow[] } | null {
   const tableMatch = sql.match(/^\s*INSERT\s+(?:OR\s+)?(?:IGNORE\s+)?INTO\s+(\w+)/i);
   if (!tableMatch) return null;
   const table = tableMatch[1];
 
   const colMatch = sql.match(/\(\s*([^)]+)\s*\)\s*VALUES/is);
-  const columns = colMatch ? colMatch[1].split(',').map((c) => c.trim()) : null;
+  if (!colMatch) {
+    throw new Error(`INSERT INTO ${table} must specify a column list`);
+  }
+  const columns = colMatch[1].split(',').map((c) => c.trim());
 
-  // Find everything between VALUES and the end
   const valuesMatch = sql.match(/\bVALUES\s*([\s\S]*)$/i);
   if (!valuesMatch) return null;
-  const rows = parseValuesClause(valuesMatch[1]);
+  const rows = parseValuesClause(valuesMatch[1]).map((values) => {
+    if (values.length !== columns.length) {
+      throw new Error(
+        `INSERT INTO ${table} has ${values.length} values for ${columns.length} columns`
+      );
+    }
+    return Object.fromEntries(columns.map((column, i) => [column, values[i]]));
+  });
 
-  return { table, columns, rows };
+  return { table, rows };
 }
 
 // ── High-level schema parser ───────────────────────────────────────────────────
@@ -196,12 +207,11 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
   };
 
   let pos = 0;
-  const tableNameRowMap: Map<string, string[][]> = new Map();
+  const tableRows = new Map<string, ParsedRow[]>();
 
   while (pos < sql.length) {
     const insert = extractInsert(sql, pos);
     if (!insert) {
-      // Fast forward to next INSERT; if at same position, advance to avoid spin
       const nextInsert = sql.indexOf('INSERT', pos);
       if (nextInsert === -1 || nextInsert === pos) break;
       pos = nextInsert;
@@ -210,144 +220,85 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
 
     const parsed = parseInsert(insert.sql);
     if (parsed) {
-      const existing = tableNameRowMap.get(parsed.table) || [];
-      tableNameRowMap.set(parsed.table, existing.concat(parsed.rows));
+      const existing = tableRows.get(parsed.table) ?? [];
+      tableRows.set(parsed.table, existing.concat(parsed.rows));
     }
     pos = insert.endPos;
   }
 
   // ── planet_environments ──
-  const envRows = tableNameRowMap.get('planet_environments');
-  if (envRows) {
-    for (const row of envRows) {
-      result.planetEnvironments.push({
-        environment: unquote(row[0]),
-        population_factor: parseFloat(unquote(row[1])),
-        tier: unquote(row[2]),
-        terraform_order: parseInt(unquote(row[3]), 10),
-      });
-    }
-    result.planetEnvironments.sort((a, b) => a.terraform_order - b.terraform_order);
+  for (const row of tableRows.get('planet_environments') ?? []) {
+    result.planetEnvironments.push({
+      environment: unquote(row.environment),
+      population_factor: parseFloat(unquote(row.population_factor)),
+      tier: unquote(row.tier),
+      terraform_order: parseInt(unquote(row.terraform_order), 10),
+    });
   }
+  result.planetEnvironments.sort((a, b) => a.terraform_order - b.terraform_order);
 
   // ── game_config ──
-  const gcRows = tableNameRowMap.get('game_config');
-  if (gcRows) {
-    for (const row of gcRows) {
-      result.gameConfig.push({
-        key: unquote(row[0]),
-        value: parseFloat(unquote(row[1])),
-      });
-    }
-  }
-
-  // ── tech categories (distinct values) ──
-  const techRows = tableNameRowMap.get('tech');
-  if (techRows) {
-    const categorySet = new Set<string>();
-    for (const row of techRows) {
-      categorySet.add(unquote(row[2])); // category is column 3 (0-index: 2, INSERT omits auto-increment id)
-    }
-    result.techCategories = [...categorySet];
-  }
-
-  // ── ship_hull_sizes (ordered by id, which is insertion order) ──
-  const hullRows = tableNameRowMap.get('ship_hull_sizes');
-  if (hullRows) {
-    hullRows.forEach((row, i) => {
-      result.shipHullSizes.push({ name: unquote(row[0]), order: i });
+  for (const row of tableRows.get('game_config') ?? []) {
+    result.gameConfig.push({
+      key: unquote(row.config_key),
+      value: parseFloat(unquote(row.value)),
     });
   }
 
+  // ── tech categories (distinct values, in schema order) ──
+  const techRows = tableRows.get('tech') ?? [];
+  const categorySet = new Set<string>();
+  for (const row of techRows) {
+    categorySet.add(unquote(row.category));
+  }
+  result.techCategories = [...categorySet];
+
+  // ── ship_hull_sizes (ordered by id, which is insertion order) ──
+  const hullRows = tableRows.get('ship_hull_sizes') ?? [];
+  hullRows.forEach((row, i) => {
+    result.shipHullSizes.push({ name: unquote(row.name), order: i });
+  });
+
   // ── planet_sizes (ordered by schema insertion order) ──
-  const planetSizeRows = tableNameRowMap.get('planet_sizes');
-  if (planetSizeRows) {
-    for (const row of planetSizeRows) {
-      result.planetSizes.push(unquote(row[0]));
+  for (const row of tableRows.get('planet_sizes') ?? []) {
+    result.planetSizes.push(unquote(row.size));
+  }
+
+  // ── terraform level -> worst environment mapping ──
+  // Colony tech rows unlock an environment at a given tech level. Terraforming
+  // tech rows use the same tech level (but store the terraform level in
+  // target_value), so join the two seed tables by tech level.
+  const colonyEnvByLevel = new Map<number, string>();
+  for (const row of techRows) {
+    if (unquote(row.target_column) === 'colonizable_env') {
+      const level = parseInt(unquote(row.level), 10);
+      colonyEnvByLevel.set(level, unquote(row.target_value));
     }
   }
 
-  // ── terraform level -> worst env mapping from tech table ──
-  if (techRows) {
-    for (const row of techRows) {
-      const targetColumn = unquote(row[7]); // target_column is column index 7
-      if (targetColumn === 'terraform_level') {
-        const level = parseInt(unquote(row[8]), 10); // target_value is column 8
-        // The worst environment that can be terraformed at this level
-        // is determined by which colony tech unlocks at this terraform level.
-        // For terraforming techs (set operation on terraform_level), the
-        // worst terraformable env is the one that the PREVIOUS terraform level
-        // couldn't handle. We need to cross-reference with colony base techs.
-        // Simpler: terraform_level N means we can terraform up to the env
-        // unlocked by colony tech at the same level.
-        result.terraformLevels.push({ level: Math.max(1, level), worstEnv: '' });
-      }
-    }
+  const terraformRows = techRows
+    .filter((row) => unquote(row.target_column) === 'terraform_level')
+    .map((row) => ({
+      level: parseInt(unquote(row.target_value), 10),
+      techLevel: parseInt(unquote(row.level), 10),
+    }))
+    .filter((row) => Number.isFinite(row.level) && row.level >= 0);
 
-    // Build the mapping: terraform level -> worst terraformable environment
-    // Level 1 -> minimal, 2 -> barren, etc. from the terraforming and colony tech chain
-    // Read from terraforming techs (target_column=terraform_level)
-    const tfTechs: Array<{ level: number; techId: number; name: string }> = [];
-    for (const row of techRows) {
-      const targetColumn = unquote(row[7]);
-      if (targetColumn === 'terraform_level') {
-        tfTechs.push({
-          level: parseInt(unquote(row[8]), 10),
-          techId: parseInt(unquote(row[0]), 10),
-          name: unquote(row[1]),
-        });
-      }
-    }
-
-    // Read colony techs to find which environment each terraform level unlocks
-    const colonyTechs: Map<number, string> = new Map();
-    for (const row of techRows) {
-      const targetColumn = unquote(row[7]);
-      if (targetColumn === 'colonizable_env') {
-        const env = unquote(row[8]);
-        const techId = parseInt(unquote(row[0]), 10);
-        colonyTechs.set(techId, env);
-      }
-    }
-
-    // Terraform level mapping (from the terraforming tech chain):
-    // tfTechs sorted by level give us the mapping. The "worst terraformable"
-    // for level N is the environment that becomes newly terraformable at level N.
-    // Level 0 can't terraform anything. Level 1 can terraform minimal+. etc.
-    result.terraformLevels = [{ level: 0, worstEnv: '' }];
-    tfTechs.sort((a, b) => a.level - b.level);
-
-    for (const tf of tfTechs) {
-      // The colony tech with the same terraform level unlocks the environment
-      // For level N: check colony techs that were researched before this terraforming tech
-      // Actually simpler: from the INSERT data, terraform_level X corresponds
-      // to a specific environment based on the colony tech chain
-      const envMap: Record<number, string> = {
-        1: 'minimal',
-        2: 'barren',
-        3: 'tundra',
-        4: 'dead',
-        5: 'inferno',
-        6: 'toxic',
-        7: 'radiated',
-      };
-      if (envMap[tf.level] && tf.level <= 7) {
-        result.terraformLevels.push({ level: tf.level, worstEnv: envMap[tf.level] });
-      }
-    }
+  const maxTerraformLevel = Math.max(0, ...terraformRows.map((row) => row.level));
+  const worstEnvByLevel = Array<string>(maxTerraformLevel + 1).fill('');
+  for (const row of terraformRows) {
+    worstEnvByLevel[row.level] = colonyEnvByLevel.get(row.techLevel) ?? '';
   }
+  result.terraformLevels = worstEnvByLevel.map((worstEnv, level) => ({ level, worstEnv }));
 
   // ── treaty_config ──
-  const treatyRows = tableNameRowMap.get('treaty_config');
-  if (treatyRows) {
-    for (const row of treatyRows) {
-      result.treatyConfig.push({
-        treaty_type: unquote(row[0]),
-        acceptance_threshold: parseFloat(unquote(row[1])),
-        breaking_penalty: parseInt(unquote(row[2]), 10),
-        formation_bonus: parseFloat(unquote(row[3])),
-      });
-    }
+  for (const row of tableRows.get('treaty_config') ?? []) {
+    result.treatyConfig.push({
+      treaty_type: unquote(row.treaty_type),
+      acceptance_threshold: parseFloat(unquote(row.acceptance_threshold)),
+      breaking_penalty: parseInt(unquote(row.breaking_penalty), 10),
+      formation_bonus: parseFloat(unquote(row.formation_bonus)),
+    });
   }
 
   return result;
@@ -398,9 +349,10 @@ export function generateConstants(schema: ParsedSchema): string {
   );
 
   // ── TERRAFORM_LEVEL_WORST_ENV ──
-  const tfArray = Array(9).fill('') as string[];
+  const maxTerraformLevel = Math.max(0, ...schema.terraformLevels.map((tl) => tl.level));
+  const tfArray = Array<string>(maxTerraformLevel + 1).fill('');
   for (const tl of schema.terraformLevels) {
-    if (tl.level >= 0 && tl.level <= 8) {
+    if (tl.level >= 0) {
       tfArray[tl.level] = tl.worstEnv;
     }
   }
@@ -540,7 +492,7 @@ export function generateConstants(schema: ParsedSchema): string {
 // ── CLI entry point ────────────────────────────────────────────────────────────
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const schemaSql = readFileSync(SCHEMA_PATH, 'utf8');
+  const schemaSql = readSchemaSql();
   const parsed = parseSchemaForConstants(schemaSql);
   const output = generateConstants(parsed);
   writeFileSync(OUTPUT_PATH, output, 'utf8');

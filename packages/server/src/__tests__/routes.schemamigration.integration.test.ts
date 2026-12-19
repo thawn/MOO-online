@@ -1,11 +1,11 @@
 /**
  * Integration tests for schema migration — verifies that the dev database is
  * NOT reset on server restart when schema.sql hasn't changed, and that
- * resetDb always preserves the schema_versions hash so subsequent restarts
+ * resetDb always preserves the schema_state hash so subsequent restarts
  * don't trigger an unnecessary reset.
  */
 
-import { describe, it, expect, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { createSqlitePool } from '../db/sqlitePool.js';
 import * as resetDbModule from '../db/resetDatabase.js';
 
-const { ensureSchema, resetDb, computeSchemaHash, resetDbCount } = resetDbModule;
+const { ensureSchema, resetDb, computeSchemaHash } = resetDbModule;
 
 describe('ensureSchema preserves database across restarts', () => {
   const dbDir = mkdtempSync(join(tmpdir(), 'mooo-schema-test-'));
@@ -22,20 +22,12 @@ describe('ensureSchema preserves database across restarts', () => {
     rmSync(dbDir, { recursive: true, force: true });
   });
 
-  beforeEach(() => {
-    // Reset call counter between test cases so each test starts from 0.
-    resetDbCount.count = 0;
-  });
-
   it('ensures hash is stored on first run and skips reset on restart', async () => {
     const dbPath = join(dbDir, 'test-first.db');
 
     // --- First run ---
     const pool1 = createSqlitePool(dbPath);
-    await ensureSchema(pool1);
-
-    // First run must have called resetDb once (no prior hash).
-    expect(resetDbCount.count).toBe(1);
+    expect(await ensureSchema(pool1)).toBe(true);
 
     // Insert a marker to verify data survives restart
     await pool1.execute('INSERT INTO players (id, name, color, species) VALUES (?, ?, ?, ?)', [
@@ -52,7 +44,7 @@ describe('ensureSchema preserves database across restarts', () => {
 
     // Verify schema_hash stored as 64-char hex.
     const hashRow = (await pool1.execute(
-      'SELECT schema_hash FROM schema_versions WHERE version_order = 1'
+      'SELECT schema_hash FROM schema_state WHERE id = 1'
     )) as unknown as { schema_hash: string }[][];
     expect(hashRow[0].length).toBe(1);
     expect(hashRow[0][0].schema_hash.length).toBe(64);
@@ -60,12 +52,8 @@ describe('ensureSchema preserves database across restarts', () => {
     pool1.close();
 
     // --- Second run (restart) ---
-    resetDbCount.count = 0;
     const pool2 = createSqlitePool(dbPath);
-    await ensureSchema(pool2);
-
-    // Must NOT have called resetDb — hash matched.
-    expect(resetDbCount.count).toBe(0);
+    expect(await ensureSchema(pool2)).toBe(false);
 
     // Marker row must survive (proves DB was never reset).
     const afterRestart = (await pool2.execute(
@@ -94,16 +82,13 @@ describe('ensureSchema preserves database across restarts', () => {
     // Simulate schema.sql change by corrupting the stored hash.
     const corruptDb = new Database(dbPath);
     corruptDb
-      .prepare('UPDATE schema_versions SET schema_hash = ?')
+      .prepare('UPDATE schema_state SET schema_hash = ?')
       .run('0000000000000000000000000000000000000000000000000000000000000000');
     corruptDb.close();
 
     // Second run — hash mismatch should trigger reset.
-    resetDbCount.count = 0;
     const pool2 = createSqlitePool(dbPath);
-    await ensureSchema(pool2);
-
-    expect(resetDbCount.count).toBe(1);
+    expect(await ensureSchema(pool2)).toBe(true);
 
     // Marker should be gone.
     const afterReset = (await pool2.execute(
@@ -125,7 +110,7 @@ describe('ensureSchema preserves database across restarts', () => {
 
     // Directly query the hash — should match.
     const hashCheck = (await pool.execute(
-      'SELECT schema_hash FROM schema_versions WHERE version_order = 1'
+      'SELECT schema_hash FROM schema_state WHERE id = 1'
     )) as unknown as { schema_hash: string }[][];
     expect(hashCheck[0][0].schema_hash).toBe(expectedHash);
 
@@ -137,7 +122,7 @@ describe('ensureSchema preserves database across restarts', () => {
 
     // Hash must still be stored after resetDb.
     const hashAfterReset = (await pool2.execute(
-      'SELECT schema_hash FROM schema_versions WHERE version_order = 1'
+      'SELECT schema_hash FROM schema_state WHERE id = 1'
     )) as unknown as { schema_hash: string }[][];
     expect(hashAfterReset[0][0].schema_hash).toBe(expectedHash);
 
@@ -166,11 +151,8 @@ describe('ensureSchema preserves database across restarts', () => {
     pool2.close();
 
     // Server restart: ensureSchema must NOT reset.
-    resetDbCount.count = 0;
     const pool3 = createSqlitePool(dbPath);
-    await ensureSchema(pool3);
-
-    expect(resetDbCount.count).toBe(0);
+    expect(await ensureSchema(pool3)).toBe(false);
 
     // Gameplay data must survive.
     const playerCheck = (await pool3.execute(
@@ -179,5 +161,14 @@ describe('ensureSchema preserves database across restarts', () => {
     expect(playerCheck[0][0].name).toBe('TestPlayer');
 
     pool3.close();
+  });
+
+  it('propagates real database errors instead of treating them as a fresh DB', async () => {
+    const fakePool = {
+      async execute() {
+        throw new Error('disk I/O error');
+      },
+    };
+    await expect(ensureSchema(fakePool as never)).rejects.toThrow(/disk I\/O error/);
   });
 });

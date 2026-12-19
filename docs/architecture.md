@@ -48,16 +48,16 @@ Zero-dependency TypeScript library shared between server and client.
 
 Fastify HTTP server. Depends on `@mooo/shared` for game logic and types.
 
-| Layer              | Path                        | Purpose                                                                                             |
-| ------------------ | --------------------------- | --------------------------------------------------------------------------------------------------- |
-| Routes             | `src/routes/`               | `POST`/`GET /api/*` endpoints (31 routes)                                                           |
-| Services           | `src/services/`             | Game-mutating logic (colonize, move, build, sliders, etc.)                                          |
-| Repositories       | `src/db/repositories/`      | CRUD via SQLite (default) or MySQL (13 repos)                                                       |
-| Galaxy generator   | `src/galaxy/`               | Procedural star/planet generation, combat arena                                                     |
-| AI integration     | `src/ai/`                   | `AiStrategy` interface (`HeuristicStrategy`, `RlStrategy`)                                          |
-| DB connection      | `src/db/connection.ts`      | Shared pool — SQLite or MySQL, chosen by `DB_DRIVER`                                                |
-| Schema translation | `src/db/translateSchema.ts` | `translateSchema()` — MySQL→SQLite DDL rewriting, shared with codegen                               |
-| SQLite pool shim   | `src/db/sqlitePool.ts`      | `better-sqlite3` wrapper with `mysql2`-compatible interface; applies `translateSchema()` at startup |
+| Layer              | Path                   | Purpose                                                                                               |
+| ------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| Routes             | `src/routes/`          | `POST`/`GET /api/*` endpoints (46 routes)                                                             |
+| Services           | `src/services/`        | Game-mutating logic (colonize, move, build, sliders, etc.)                                            |
+| Repositories       | `src/db/repositories/` | CRUD via SQLite (default) or MySQL (16 repos)                                                         |
+| Galaxy generator   | `src/galaxy/`          | Procedural star/planet generation, combat arena                                                       |
+| AI integration     | `src/ai/`              | `AiStrategy` interface (`HeuristicStrategy`, `RlStrategy`)                                            |
+| DB connection      | `src/db/connection.ts` | Shared pool — SQLite or MySQL, chosen by `DB_DRIVER`                                                  |
+| Schema translation | `@mooo/shared/schema`  | `SCHEMA_PATH`, schema loading, DDL stripping/splitting, MySQL→SQLite translation, shared with codegen |
+| SQLite pool shim   | `src/db/sqlitePool.ts` | `better-sqlite3` wrapper with `mysql2`-compatible interface; applies `translateSchema()` at startup   |
 
 #### API endpoints
 
@@ -83,7 +83,6 @@ input buffering with turn/selection sentinel validation.
 | `App.svelte`                    | Root component — header, map, sidebar, modals, state wiring, end-turn flow                       |
 | `lib/GameMap.svelte`            | SVG galaxy map with pan/zoom                                                                     |
 | `lib/PlanetPanel.svelte`        | Planet detail; calls `calculatePlanetStats()`, `applySliderChange()`, `transferFocus()` directly |
-| `lib/StarPanel.svelte`          | Star system detail panel                                                                         |
 | `lib/ShipPanel.svelte`          | Ship design, build queue, movement, colonization                                                 |
 | `lib/PlayerInfo.svelte`         | Player status bar                                                                                |
 | `lib/ResearchModal.svelte`      | Research progress and category allocation modal                                                  |
@@ -101,24 +100,24 @@ input buffering with turn/selection sentinel validation.
 | `lib/ImageWithFallback.svelte`  | Image with fallback error handling                                                               |
 | `lib/Toast.svelte`              | Toast notification component                                                                     |
 | `lib/mapView.ts`                | Pan/zoom state machine for SVG galaxy map                                                        |
-| `lib/planetSync.ts`             | `syncSelectedPlanet()` — keeps selected planet in sync after state updates                       |
 | `api/client.ts`                 | HTTP client wrapping all REST endpoints                                                          |
 | `stores/gameStore.ts`           | Svelte stores + pending-input queue (`localStorage` persistence)                                 |
 
 ### `@mooo/ai`
 
 Pure TypeScript heuristic AI — no server or DB dependencies. Plugged into the
-server via the `AiStrategy` interface (`HeuristicStrategy`). Four independent
+server via the `AiStrategy` interface (`HeuristicStrategy`). Five independent
 strategies run in sequence:
 
-| Module                | Purpose                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------- |
-| `types.ts`            | `AiGameState` (fog-of-war-limited state snapshot), `AiAction` union (10 action types) |
-| `scoring.ts`          | Distance, adjacency, and aggregate helper functions                                   |
-| `planetStrategy.ts`   | `getPlanetSliderActions()` — grid-search slider allocation optimizer per planet       |
-| `researchStrategy.ts` | `getResearchActions()` — tech scoring, allocation, focus selection                    |
-| `shipStrategy.ts`     | `getShipActions()` — design creation, build queue, movement, colonization             |
-| `index.ts`            | `runAITurn(state) → AiAction[]` — orchestrates all strategies                         |
+| Module                 | Purpose                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `types.ts`             | `AiGameState` (fog-of-war-limited state snapshot), `AiAction` union (10 action types) |
+| `scoring.ts`           | Distance, adjacency, and aggregate helper functions                                   |
+| `planetStrategy.ts`    | `getPlanetSliderActions()` — grid-search slider allocation optimizer per planet       |
+| `researchStrategy.ts`  | `getResearchActions()` — tech scoring, allocation, focus selection                    |
+| `shipStrategy.ts`      | `getShipActions()` — design creation, build queue, movement, colonization             |
+| `diplomacyStrategy.ts` | `getDiplomacyActions()` — treaties, trade, tribute, and tech sharing                  |
+| `index.ts`             | `runAITurn(state) → AiAction[]` — orchestrates all strategies                         |
 
 ### `@mooo/ai-rl`
 
@@ -131,7 +130,7 @@ ships fall through to the heuristic strategy.
 | ------------------- | ----------------------------------------------------------------------------------------------------- |
 | `state_encoder.py`  | `AiGameState` JSON → fixed-size tensor (per-planet features, player aggregates, enemy summary)        |
 | `model.py`          | `SliderModel` — transformer encoder over planet tokens, outputs per-planet slider logits + value head |
-| `action_decoder.py` | Model logits → `AiAction[]` JSON (simplex projection, slider sum=100)                                 |
+| `config.py`         | Shared hyperparameters, slider keys, dimensions, truncation/GAE/PPO settings                          |
 | `action_decoder.py` | Model logits → `AiAction[]` JSON (simplex projection, slider sum=100)                                 |
 | `reward.py`         | Shaped reward: empire strength delta + expansion bonus − pollution penalty                            |
 | `ml_server.py`      | Flask HTTP server, `POST /api/ai_turn` endpoint                                                       |
@@ -154,7 +153,7 @@ Fastify routes  (thin layer — validate, delegate to services)
   │    → RlStrategy: POST http://localhost:8080/api/ai_turn
   │  buildGameStateResponse()     (assembles response, calls calculatePlanetStats)
   ▼
-Repositories  (13 repos, CRUD for stars/planets/players/ships/tech/etc.)
+Repositories  (16 repos, CRUD for stars/planets/players/ships/tech/etc.)
   ▼
 SQLite (default, mooo.db) or MySQL (DB_DRIVER=mysql)
 ```
@@ -186,13 +185,14 @@ automatically as a pre-build step (`npm run codegen -w packages/shared` runs bef
 
 The codegen pipeline (`packages/shared/scripts/`):
 
-1. `generate-types.ts` — Reads `packages/server/db/schema.sql`, applies `translateSchema()`,
-   seeds a temporary SQLite DB, introspects via [`@rmp135/sql-ts`](https://github.com/rmp135/sql-ts)
-   and emits `*Row` interfaces with `'required'` optionality. Manual type files (`planet.ts`,
-   `player.ts`, `star.ts`) extend the generated `*Row` interfaces and narrow nullable columns.
-2. `generate-constants.ts` — Reads seed `INSERT` statements from `schema.sql` and generates
-   typed constants: `ENVIRONMENTS`, `ENVIRONMENT_TIERS`, `TERRAFORM_LEVEL_WORST_ENV`,
-   `POPULATION_FACTORS`, `TECH_CATEGORIES`, `HULL_ORDER`, `PLANET_SIZE_ORDER`, galaxy config, and `TERRAFORM_POP_THRESHOLD`.
+1. `generate-types.ts` — Loads `packages/server/db/schema.sql` through the shared schema utility,
+   applies `translateSchema()`, seeds a temporary SQLite DB, introspects via
+   [`@rmp135/sql-ts`](https://github.com/rmp135/sql-ts), and emits `*Row` interfaces plus
+   `TABLE_COLUMNS` for all runtime/config tables. Manual type files (`planet.ts`, `player.ts`,
+   `star.ts`, `config.ts`) extend or reuse shared/generated row shapes.
+2. `generate-constants.ts` — Parses seed `INSERT` statements by column name and generates
+   typed constants, including the terraform-level mapping derived from schema tech rows: `ENVIRONMENTS`, `ENVIRONMENT_TIERS`, `TERRAFORM_LEVEL_WORST_ENV`,
+   `POPULATION_FACTORS`, `TECH_CATEGORIES`, `HULL_ORDER`, `PLANET_SIZE_ORDER`, galaxy config, `TREATY_THRESHOLDS`, treaty penalties/bonuses, and `TERRAFORM_POP_THRESHOLD`.
 
 The manual type files (`planet.ts`, `player.ts`, `star.ts`) extend the generated `*Row` interfaces
 and narrow columns that are nullable in the schema but always populated at runtime (e.g.

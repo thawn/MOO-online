@@ -1,4 +1,5 @@
 export * from './generated.js';
+export * from './config.js';
 export * from './planet.js';
 export * from './star.js';
 export * from './player.js';

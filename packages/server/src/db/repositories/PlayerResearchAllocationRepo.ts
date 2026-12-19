@@ -9,9 +9,7 @@ import type {
 } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
 
-type ResearchAllocRow = PlayerResearchAllocationRow;
-
-function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
+function rowToAllocation(row: PlayerResearchAllocationRow): ResearchAlloc {
   return {
     industry: row.industry_pct,
     research: row.research_pct,
@@ -23,7 +21,7 @@ function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
   };
 }
 
-function rowToProgress(row: ResearchAllocRow): PlayerResearchProgress {
+function rowToProgress(row: PlayerResearchAllocationRow): PlayerResearchProgress {
   return {
     industry: row.industry_progress ?? 0,
     research: row.research_progress ?? 0,
@@ -50,7 +48,7 @@ export const PlayerResearchAllocationRepo = {
         lockedCategories: '',
       };
     }
-    return rowToAllocation(rows[0] as unknown as ResearchAllocRow);
+    return rowToAllocation(rows[0] as unknown as PlayerResearchAllocationRow);
   },
 
   async getPlayerProgress(playerId: number): Promise<PlayerResearchProgress> {
@@ -61,7 +59,7 @@ export const PlayerResearchAllocationRepo = {
     if (!rows[0]) {
       return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
     }
-    return rowToProgress(rows[0] as unknown as ResearchAllocRow);
+    return rowToProgress(rows[0] as unknown as PlayerResearchAllocationRow);
   },
 
   async ensureExists(playerId: number): Promise<void> {
@@ -102,7 +100,7 @@ export const PlayerResearchAllocationRepo = {
     if (!rows[0]) {
       return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
     }
-    const row = rows[0] as unknown as ResearchAllocRow;
+    const row = rows[0] as unknown as PlayerResearchAllocationRow;
     return {
       industry: row.current_industry_tech_level,
       research: row.current_research_tech_level,

@@ -26,7 +26,7 @@ export const ShipDesignsRepo = {
   /** Get default designs from the static config table (no owner_id) */
   async getDefaultDesigns(): Promise<{ name: string; hull_size: string; components: string[] }[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT name, hull_size, components FROM default_ship_designs`
+      `SELECT id, name, hull_size, components FROM default_ship_designs`
     );
     return rows.map((row) => {
       const r = row as unknown as Record<string, unknown>;

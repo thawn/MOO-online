@@ -1,57 +1,49 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import type { PlanetSpecialBonus, StarTypeConfig } from '@mooo/shared';
+import type {
+  PlanetEnvironmentConfig,
+  PlanetSizeConfig,
+  PlanetSpecialBonus,
+  PlanetSpecialConfig,
+  StarTypeConfig,
+} from '@mooo/shared';
 import type { ShipHullSize, ShipComponent, ComponentEffects } from '@mooo/shared';
 import { pool } from '../connection.js';
 import { TechRepo } from './TechRepo.js';
 import { PlayerTechsRepo } from './PlayerTechsRepo.js';
-import type {
-  StarTypeData,
-  StarTypesMap,
-  PlanetEnvironmentData,
-  PlanetSizeData,
-  PlanetSpecialData,
-} from '../../galaxy/galaxyHelpers.js';
+import type { StarTypesMap } from '../../galaxy/galaxyHelpers.js';
 
-type StarTypeRow = { type: string } & StarTypeData & RowDataPacket;
+type StarTypeRow = StarTypeConfig & RowDataPacket;
 
 export const GameConfigRepo = {
   async getStarTypes(): Promise<StarTypesMap> {
     const [rows] = await pool.execute<StarTypeRow[]>(
-      `SELECT type, prob, prob_old, prob_young, gdp_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus
+      `SELECT type, prob, prob_old, prob_young, gdp_bonus, pop_growth_bonus,
+              research_bonus, environment_bonus, size_bonus, description
         FROM star_types`
     );
     return rows.reduce<StarTypesMap>((acc, row) => {
-      acc[row.type] = {
-        prob: row.prob,
-        prob_old: row.prob_old,
-        prob_young: row.prob_young,
-        gdp_bonus: row.gdp_bonus,
-        pop_growth_bonus: row.pop_growth_bonus,
-        research_bonus: row.research_bonus,
-        environment_bonus: row.environment_bonus,
-        size_bonus: row.size_bonus,
-      };
+      acc[row.type] = row;
       return acc;
     }, {});
   },
 
-  async getPlanetEnvironments(): Promise<PlanetEnvironmentData[]> {
-    const [rows] = await pool.execute<Array<PlanetEnvironmentData & RowDataPacket>>(
+  async getPlanetEnvironments(): Promise<PlanetEnvironmentConfig[]> {
+    const [rows] = await pool.execute<Array<PlanetEnvironmentConfig & RowDataPacket>>(
       'SELECT environment, population_factor FROM planet_environments ORDER BY id'
     );
     return rows;
   },
 
-  async getPlanetSizes(): Promise<PlanetSizeData[]> {
-    const [rows] = await pool.execute<Array<PlanetSizeData & RowDataPacket>>(
+  async getPlanetSizes(): Promise<PlanetSizeConfig[]> {
+    const [rows] = await pool.execute<Array<PlanetSizeConfig & RowDataPacket>>(
       'SELECT size, population FROM planet_sizes ORDER BY id'
     );
     return rows;
   },
 
-  async getPlanetSpecials(): Promise<PlanetSpecialData[]> {
+  async getPlanetSpecials(): Promise<PlanetSpecialConfig[]> {
     const rows = await GameConfigRepo.getPlanetSpecialRows();
-    return rows as unknown as PlanetSpecialData[];
+    return rows as unknown as PlanetSpecialConfig[];
   },
 
   async getPlanetSpecialBonuses(): Promise<PlanetSpecialBonus[]> {
@@ -69,7 +61,8 @@ export const GameConfigRepo = {
 
   async getStarTypeConfigs(): Promise<StarTypeConfig[]> {
     const [rows] = await pool.execute<Array<StarTypeConfig & RowDataPacket>>(
-      `SELECT type, gdp_bonus, pop_growth_bonus, research_bonus, environment_bonus, size_bonus, description
+      `SELECT type, prob, prob_old, prob_young, gdp_bonus, pop_growth_bonus,
+              research_bonus, environment_bonus, size_bonus, description
         FROM star_types`
     );
     return rows;

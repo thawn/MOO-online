@@ -7,7 +7,7 @@
  * Run via: tsx scripts/generate-types.ts
  */
 
-import { readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { writeFileSync, unlinkSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
@@ -15,7 +15,7 @@ import { join } from 'path';
 import Database from 'better-sqlite3';
 import { Client, type Config } from '@rmp135/sql-ts';
 import knex from 'knex';
-import { translateSchema } from '../../server/src/db/translateSchema.js';
+import { readSchemaSql, SCHEMA_PATH, translateSchema } from '../src/schema.js';
 import {
   parseSchemaForConstants,
   generateConstants,
@@ -24,7 +24,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-export const SCHEMA_PATH = resolve(__dirname, '../../server/db/schema.sql');
+export { SCHEMA_PATH };
 export const OUTPUT_PATH = resolve(__dirname, '../src/types/generated.ts');
 
 // Tables to emit — skip pure lookup/seed tables
@@ -38,12 +38,16 @@ export const EMIT_TABLES = new Set([
   'ship_build_queue',
   'explored_stars',
   'ship_designs',
+  'default_ship_designs',
   'ship_hull_sizes',
   'ship_components',
   'fleets',
   'player_techs',
   'player_research_allocation',
   'player_treaties',
+  'player_diplomatic_states',
+  'player_tributes',
+  'battle_results',
 ]);
 
 /**
@@ -162,7 +166,7 @@ export async function generateTypes(
 // Only run when executed directly (not when imported by tests).
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const schemaSql = readFileSync(SCHEMA_PATH, 'utf8');
+  const schemaSql = readSchemaSql();
 
   // Generate TypeScript interfaces from schema DDL
   const { source: typeOutput, tableColumns } = await generateTypes(schemaSql);

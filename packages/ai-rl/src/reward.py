@@ -5,10 +5,19 @@ Components:
   - Empire growth: population, industry, tech progress
   - Expansion: new planets colonized
   - Military: ship count and health
-  - Relative: normalized against total opponent strength
+  - Penalties: pollution and critically polluted planets
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any
+
+
+def _num(value: Any, default: float = 0.0) -> float:
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def compute_empire_strength(state: Dict[str, Any]) -> float:
@@ -18,37 +27,26 @@ def compute_empire_strength(state: Dict[str, Any]) -> float:
     ships = state.get('ships', [])
     research = state.get('research', {})
 
-    # Population weight
-    total_pop = sum(p.get('population', 0) for p in planets.values())
+    total_pop = sum(_num(p.get('population')) for p in planets.values())
     pop_score = total_pop * 1.0
 
-    # Industry weight
-    total_industry = sum(p.get('industry', 0) for p in planets.values())
+    total_industry = sum(_num(p.get('industry')) for p in planets.values())
     ind_score = total_industry * 0.3
 
-    # Defense weight
-    total_defense = sum(p.get('defense', 0) for p in planets.values())
+    total_defense = sum(_num(p.get('defense')) for p in planets.values())
     def_score = total_defense * 0.01
 
-    # Planet count
-    planet_count = len(planets)
-    planet_score = planet_count * 5.0
+    planet_score = len(planets) * 5.0
 
-    # Tech progress
     tech_count = len(research.get('researchedTechIds', []))
     tech_score = tech_count * 3.0
 
-    # Research points banked
-    rp = player.get('research_points', 0)
-    rp_score = rp * 0.05
-
-    # Ship strength
-    total_ship_hp = sum(s.get('hp', 0) for s in ships)
+    rp_score = _num(player.get('research_points')) * 0.05
+    total_ship_hp = sum(_num(s.get('hp')) for s in ships)
     ship_score = total_ship_hp * 0.1
 
-    # GDP-weighted: planets producing more is better
     total_gdp = sum(
-        p.get('stats', {}).get('current_gdp', 0)
+        _num(p.get('stats', {}).get('current_gdp'))
         for p in planets.values()
     )
     gdp_score = total_gdp * 0.05
@@ -75,7 +73,7 @@ def compute_reward(
 
     # Pollution penalty
     total_pollution = sum(
-        p.get('pollution', 0) for p in curr_state.get('planets', {}).values()
+        _num(p.get('pollution')) for p in curr_state.get('planets', {}).values()
     )
     pollution_penalty = total_pollution * 0.1
 
@@ -88,7 +86,7 @@ def compute_reward(
     # Critically polluted planet penalty
     critical_count = 0
     for p in curr_state.get('planets', {}).values():
-        effective_max = p.get('max_pop', 1) - p.get('pollution', 0) / 10
+        effective_max = _num(p.get('max_pop'), 1) - _num(p.get('pollution')) / 10
         if effective_max < 0.1:
             critical_count += 1
     critical_penalty = critical_count * 3.0
@@ -97,11 +95,6 @@ def compute_reward(
 
 
 def compute_termination(state: Dict[str, Any]) -> bool:
-    """Check if the game is over (no planets left or too many turns)."""
-    from .config import TRUNCATION_TURNS
-
+    """Check if the game is over because the player has no planets left."""
     planets = state.get('planets', {})
-    turn = state.get('turn', 0)
-    if not planets or turn >= TRUNCATION_TURNS:
-        return True
-    return False
+    return not planets

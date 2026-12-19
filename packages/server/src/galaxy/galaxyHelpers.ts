@@ -3,37 +3,17 @@
  * Extracted from generator.ts so they can be unit-tested.
  */
 
-// ---- Star type data ----
+import type {
+  PlanetEnvironmentConfig,
+  PlanetSizeConfig,
+  PlanetSpecialConfig,
+  StarTypeConfig,
+} from '@mooo/shared/types';
 
-export interface StarTypeData {
-  prob: number;
-  prob_old: number;
-  prob_young: number;
-  gdp_bonus: number;
-  pop_growth_bonus: number;
-  research_bonus: number;
-  environment_bonus: number;
-  size_bonus: number;
-}
+// ---- Galaxy config types ----
 
-export type StarTypesMap = Record<string, StarTypeData>;
-
-export interface PlanetEnvironmentData {
-  environment: string;
-  population_factor: number;
-}
-
-export interface PlanetSizeData {
-  size: string;
-  population: number;
-}
-
-export interface PlanetSpecialData {
-  special: string;
-  bonus_factor: number;
-  applied_to: string;
-  prob_cutoff: number;
-}
+export type StarTypesMap = Record<string, StarTypeConfig>;
+export type { PlanetEnvironmentConfig, PlanetSizeConfig, PlanetSpecialConfig, StarTypeConfig };
 
 // ---- Pure helpers ----
 
@@ -129,8 +109,8 @@ export function getRandomPlanetProps(
   starType: string,
   planetNo: number,
   starTypes: StarTypesMap,
-  planetEnvironments: PlanetEnvironmentData[],
-  planetSizes: PlanetSizeData[]
+  planetEnvironments: PlanetEnvironmentConfig[],
+  planetSizes: PlanetSizeConfig[]
 ): {
   environment: string;
   size: string;
@@ -162,9 +142,9 @@ const FERTILE_MAX_ENV = 'minimal';
 export function assignRandomSpecials(
   starType: string,
   environment: string,
-  planetSizes: PlanetSizeData[],
-  planetEnvironments: PlanetEnvironmentData[],
-  planetSpecials: PlanetSpecialData[],
+  planetSizes: PlanetSizeConfig[],
+  planetEnvironments: PlanetEnvironmentConfig[],
+  planetSpecials: PlanetSpecialConfig[],
   starTypes: StarTypesMap
 ): string {
   const st = starTypes[starType];

@@ -69,21 +69,3 @@ export async function loadShipViewContext(): Promise<ShipViewContext> {
     starsById: new Map(stars.map((s) => [s.id, s])),
   };
 }
-
-export async function loadShipsWithDesigns(playerId?: number): Promise<{
-  ships: EnrichedShip[];
-  designsById: Map<number, ShipDesign>;
-  planetsById: Map<number, Planet>;
-  starsById: Map<number, Star>;
-}> {
-  const context = await loadShipViewContext();
-  return {
-    ships: enrichShips(context.ships, context.designsById, context.planetsById, {
-      starsById: context.starsById,
-      playerId,
-    }),
-    designsById: context.designsById,
-    planetsById: context.planetsById,
-    starsById: context.starsById,
-  };
-}

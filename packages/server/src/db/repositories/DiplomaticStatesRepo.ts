@@ -125,8 +125,4 @@ export const DiplomaticStatesRepo = {
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_diplomatic_states');
   },
-
-  async deleteForPlayer(playerId: number): Promise<void> {
-    await pool.execute('DELETE FROM player_diplomatic_states WHERE player_id = ?', [playerId]);
-  },
 };

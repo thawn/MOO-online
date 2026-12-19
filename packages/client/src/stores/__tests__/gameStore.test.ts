@@ -156,7 +156,7 @@ function makeGameState(
       maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       researchedTechIds: [],
       visibleTechs: [],
-      categoryTechs: {},
+      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],
     },
     config: {

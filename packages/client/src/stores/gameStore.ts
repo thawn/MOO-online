@@ -8,7 +8,12 @@ import type {
   StoreUserInputRequest,
   TreatyBreakEvent,
 } from '@mooo/shared';
-import { clampStanding, groupShipsByFleet, stateFromStanding } from '@mooo/shared';
+import {
+  clampStanding,
+  isValidGameSnapshot,
+  stateFromStanding,
+  validateReplayFile,
+} from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
@@ -231,6 +236,9 @@ function createGameStore() {
      * @returns Promise that resolves when store is updated with snapshot state.
      */
     async loadSnapshot(snapshot: GameSnapshot, currentPlayerId: number) {
+      if (!isValidGameSnapshot(snapshot)) {
+        throw new Error('Invalid replay snapshot');
+      }
       clearPendingInput();
       await api.importGame(snapshot);
       const data = await api.getPlayerGameData(currentPlayerId);
@@ -437,11 +445,6 @@ export const spottedShips = derived(gameStore, ($g) => $g?.ships.spotted ?? []);
 
 export const fleets = derived(gameStore, ($g) => $g?.config?.fleets ?? []);
 
-/** Ships grouped by fleet_id for the current player. Ships without fleet_id are grouped under null. */
-export const shipsByFleet = derived([ownShips, fleets], ([$ships, $fleets]) =>
-  groupShipsByFleet($ships, $fleets)
-);
-
 // ---- Research derived store ----
 
 const emptyResearch: ApiResearchState = {
@@ -462,7 +465,7 @@ const emptyResearch: ApiResearchState = {
   researchedTechIds: [],
   researchedTechNames: [],
   visibleTechs: [],
-  categoryTechs: {},
+  categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
   completedTechs: [],
 };
 export const researchState = derived(
@@ -748,8 +751,9 @@ export const replayStore = {
   ..._replayWritable,
   /** Load a replay file (array of snapshots) and activate replay mode. */
   loadSnapshots(snapshots: GameSnapshot[]) {
+    const validated = validateReplayFile(snapshots);
     _replayWritable.set({
-      snapshots,
+      snapshots: validated,
       currentTurnIndex: 0,
       active: true,
       viewPlayerId: 1,

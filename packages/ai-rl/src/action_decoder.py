@@ -3,7 +3,7 @@
 import numpy as np
 from typing import Dict, Any, List
 
-from .config import SLIDER_BUCKETS
+from .config import SLIDER_KEYS
 
 
 def project_simplex(vec: np.ndarray) -> np.ndarray:
@@ -45,31 +45,18 @@ def decode_slider_logits(logits: np.ndarray, state_planets: Dict) -> List[Dict[s
             slider_values[idx] += diff
 
         planet = state_planets[pid]
-        current = np.array([
-            planet.get('shipResources', 0),
-            planet.get('defenseResources', 0),
-            planet.get('industryResources', 0),
-            planet.get('ecoResources', 0),
-            planet.get('researchResources', 0),
-        ], dtype=float)
+        current = np.array([planet.get(key, 0) for key in SLIDER_KEYS], dtype=float)
         if np.abs(slider_values - current).max() < 1.0:
             continue
 
         focus_idx = int(np.argmax(slider_values))
-        focus_keys = ['shipResources', 'defenseResources', 'industryResources',
-                       'ecoResources', 'researchResources']
-        focus = focus_keys[focus_idx]
-
-        actions.append({
+        action = {
             'type': 'setPlanetSliders',
             'planetId': int(pid),
-            'shipResources': int(slider_values[0]),
-            'defenseResources': int(slider_values[1]),
-            'industryResources': int(slider_values[2]),
-            'ecoResources': int(slider_values[3]),
-            'researchResources': int(slider_values[4]),
-            'focus': focus,
-        })
+            **{key: int(slider_values[i]) for i, key in enumerate(SLIDER_KEYS)},
+            'focus': SLIDER_KEYS[focus_idx],
+        }
+        actions.append(action)
 
     return actions
 

@@ -110,11 +110,4 @@ export const TributesRepo = {
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_tributes');
   },
-
-  async deleteForPlayer(playerId: number): Promise<void> {
-    await pool.execute('DELETE FROM player_tributes WHERE payer_id = ? OR recipient_id = ?', [
-      playerId,
-      playerId,
-    ]);
-  },
 };

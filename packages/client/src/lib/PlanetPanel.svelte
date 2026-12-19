@@ -5,8 +5,8 @@
     Player,
     PlanetSpecialBonus,
     UserWritableTable,
-    ApiPlanetEnvironment,
-    ApiPlanetSize,
+    PlanetEnvironmentConfig,
+    PlanetSizeConfig,
   } from '@mooo/shared';
   import {
     calculatePlanetStats,
@@ -46,8 +46,8 @@
     planet: PlanetWithStats;
     player: Player;
     planetSpecials: PlanetSpecialBonus[];
-    planetEnvironments: ApiPlanetEnvironment[];
-    planetSizes: ApiPlanetSize[];
+    planetEnvironments: PlanetEnvironmentConfig[];
+    planetSizes: PlanetSizeConfig[];
     techBonuses: Record<string, number>;
     /** Called whenever slider values change, with the planet id and current slider state. */
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;

@@ -1,28 +1,23 @@
 import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type mysql from 'mysql2/promise';
 import type { RowDataPacket } from 'mysql2/promise';
+import { readSchemaSql, splitSqlStatements, translateSchema } from '@mooo/shared/schema';
 import type { SqlitePool } from './sqlitePool.js';
-import { translateSchema } from './translateSchema.js';
 import { config } from '../config.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const SCHEMA_PATH = resolve(__dirname, '../../db/schema.sql');
-
-const SCHEMA_VERSION_ORDER = 1;
-
-/**
- * Count of how many times resetDb has been invoked since the counter was last
- * reset.  Exposed solely for tests to assert that unnecessary resets do not
- * occur.  Mutation is via `{ count }` object so it works across ESM import
- * boundaries (which make bare `let` bindings read-only via namespace import).
- */
-export const resetDbCount = { count: 0 };
-
 type TableNameRow = { name: string } & RowDataPacket;
+
+const SCHEMA_STATE_ID = 1;
+
+function isMissingTableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = 'code' in err ? String(err.code) : '';
+  const message = 'message' in err ? String(err.message) : String(err);
+  return (
+    code === 'ER_NO_SUCH_TABLE' || /no such table/i.test(message) || /doesn't exist/i.test(message)
+  );
+}
 
 /** Drop all tables and execute schema.sql seed statements against a MySQL pool. */
 async function resetMysql(pool: mysql.Pool): Promise<void> {
@@ -34,9 +29,7 @@ async function resetMysql(pool: mysql.Pool): Promise<void> {
     await pool.query(`DROP TABLE IF EXISTS \`${table_name}\``);
   }
 
-  const schemaSql = readFileSync(SCHEMA_PATH, 'utf8');
-  const statements = splitStatements(schemaSql);
-  for (const stmt of statements) {
+  for (const stmt of splitSqlStatements(readSchemaSql())) {
     try {
       await pool.query(stmt);
     } catch (err) {
@@ -56,9 +49,7 @@ async function resetSqlite(pool: SqlitePool): Promise<void> {
     await pool.execute(`DROP TABLE IF EXISTS \`${name}\``);
   }
 
-  const schemaSql = readFileSync(SCHEMA_PATH, 'utf8');
-  const statements = translateSchema(schemaSql);
-  for (const stmt of statements) {
+  for (const stmt of translateSchema(readSchemaSql())) {
     try {
       db.exec(stmt);
     } catch (err) {
@@ -67,109 +58,37 @@ async function resetSqlite(pool: SqlitePool): Promise<void> {
   }
 }
 
-/**
- * Split raw MySQL SQL into individual statements (semicolons).
- * Strips DB management lines (DROP/CREATE DATABASE, CREATE USER, GRANT, USE)
- * and SQL comments, like translateSchema does for SQLite.
- */
-function splitStatements(mysqlSql: string): string[] {
-  return mysqlSql
-    .split('\n')
-    .filter((line) => {
-      if (/^\s*--/.test(line)) return false;
-      if (/^\s*(DROP\s+DATABASE|CREATE\s+DATABASE|CREATE\s+USER|GRANT\s+ALL|USE\s+\w)/i.test(line))
-        return false;
-      return true;
-    })
-    .join('\n')
-    .split(';')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-/**
- * Compute a stable SHA-256 hash of the current schema.sql file.
- * Uses the raw file contents — translateSchema() is deterministic so the
- * same raw file always yields the same translated output.
- */
+/** Compute a stable SHA-256 hash of the current schema.sql file. */
 export function computeSchemaHash(): string {
-  const raw = readFileSync(SCHEMA_PATH, 'utf8');
-  return createHash('sha256').update(raw).digest('hex');
+  return createHash('sha256').update(readSchemaSql()).digest('hex');
 }
 
-/**
- * Look up the stored schema hash in schema_versions for both MySQL and SQLite.
- * Returns null if the table doesn't exist or the row is absent
- * (i.e. a fresh database).
- */
 async function getStoredSchemaHash(pool: SqlitePool | mysql.Pool): Promise<string | null> {
   try {
-    if (config.dbDriver === 'mysql') {
-      const [rows] = await (pool as mysql.Pool).query<RowDataPacket[]>(
-        `SELECT schema_hash FROM schema_versions WHERE version_order = ?`,
-        [SCHEMA_VERSION_ORDER]
-      );
-      return rows.length > 0 ? String(rows[0].schema_hash) : null;
-    } else {
-      const sqlitePool = pool as SqlitePool;
-      const [rows] = await sqlitePool.execute<RowDataPacket[]>(
-        `SELECT schema_hash FROM schema_versions WHERE version_order = ?`,
-        [SCHEMA_VERSION_ORDER]
-      );
-      return rows.length > 0 ? String(rows[0].schema_hash) : null;
-    }
-  } catch {
-    // schema_versions table doesn't exist yet (brand new DB) — treat as no hash stored
-    return null;
-  }
-}
-
-/**
- * Store the current schema hash in schema_versions so future restarts can
- * detect whether the schema has changed.
- */
-async function storeSchemaHash(pool: SqlitePool | mysql.Pool, hash: string): Promise<void> {
-  const hashStr = String(hash);
-  if (config.dbDriver === 'mysql') {
-    const mysqlPool = pool as mysql.Pool;
-    const conn = await mysqlPool.getConnection();
-    try {
-      await conn.beginTransaction();
-      await conn.execute(
-        `INSERT INTO schema_versions (version_order, schema_hash) VALUES (?, ?)
-         ON DUPLICATE KEY UPDATE schema_hash = ?`,
-        [SCHEMA_VERSION_ORDER, hashStr, hashStr]
-      );
-      await conn.commit();
-    } catch {
-      await conn.rollback();
-      throw new Error(`Failed to store schema hash: ${hashStr}`);
-    } finally {
-      conn.release();
-    }
-  } else {
-    const sqlitePool = pool as SqlitePool;
-    // INSERT OR IGNORE + separate UPDATE is portable SQLite (no ON CONFLICT UPDATE in raw better-sqlite3 without RETURNING)
-    await sqlitePool.execute(
-      `INSERT OR IGNORE INTO schema_versions (version_order, schema_hash) VALUES (?, ?)`,
-      [SCHEMA_VERSION_ORDER, hashStr]
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT schema_hash FROM schema_state WHERE id = ?',
+      [SCHEMA_STATE_ID]
     );
-    await sqlitePool.execute(`UPDATE schema_versions SET schema_hash = ? WHERE version_order = ?`, [
-      hashStr,
-      SCHEMA_VERSION_ORDER,
-    ]);
+    return Array.isArray(rows) && rows.length > 0 ? String(rows[0].schema_hash) : null;
+  } catch (err) {
+    if (isMissingTableError(err)) return null;
+    throw err;
   }
 }
 
+async function storeSchemaHash(pool: SqlitePool | mysql.Pool, hash: string): Promise<void> {
+  await pool.execute('DELETE FROM schema_state');
+  await pool.execute('INSERT INTO schema_state (id, schema_hash) VALUES (?, ?)', [
+    SCHEMA_STATE_ID,
+    hash,
+  ]);
+}
+
 /**
- * Drop all tables and recreate them from schema.sql.
- *
- * Designed to be called when starting a new galaxy to get a completely
- * clean slate. Also works for tests that use an in-memory database.
+ * Drop all tables and recreate them from schema.sql, then record the schema hash.
  * Works for both MySQL and SQLite drivers.
  */
 export async function resetDb(pool: SqlitePool | mysql.Pool): Promise<void> {
-  resetDbCount.count++;
   if (config.dbDriver === 'mysql') {
     await resetMysql(pool as mysql.Pool);
   } else {
@@ -181,27 +100,23 @@ export async function resetDb(pool: SqlitePool | mysql.Pool): Promise<void> {
 /**
  * Ensure the database schema matches schema.sql.
  *
- * On startup this is called instead of the unconditional resetDb().
- * If the stored schema hash matches the current file, nothing happens
- * and all existing game data is preserved.  If the hash differs or is
- * absent (fresh database / schema change), a full reset is performed and
- * the new hash is recorded.
- *
- * Works for both MySQL and SQLite drivers.
+ * If the stored hash matches, existing data is preserved. Otherwise the database
+ * is fully reset from schema.sql and the new hash is recorded. Returns whether a
+ * reset occurred.
  */
-export async function ensureSchema(pool: SqlitePool | mysql.Pool): Promise<void> {
+export async function ensureSchema(pool: SqlitePool | mysql.Pool): Promise<boolean> {
   const currentHash = computeSchemaHash();
   const storedHash = await getStoredSchemaHash(pool);
 
-  if (storedHash !== currentHash) {
-    console.log(
-      `[ensureSchema] hash mismatch: stored=${storedHash?.substring(0, 16)}..., current=${currentHash?.substring(0, 16)}... — resetting database`
-    );
-  } else {
+  if (storedHash === currentHash) {
     console.log(`[ensureSchema] hash matches — skipping reset`);
-    return;
+    return false;
   }
 
+  console.log(
+    `[ensureSchema] hash mismatch: stored=${storedHash?.substring(0, 16)}..., current=${currentHash.substring(0, 16)}... — resetting database`
+  );
   await resetDb(pool);
   console.log(`[ensureSchema] stored new hash (via resetDb)`);
+  return true;
 }

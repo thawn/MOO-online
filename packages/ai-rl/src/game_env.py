@@ -10,14 +10,13 @@ every step.  The external API is used only for eval.
 
 import json
 import os
-import time
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from .config import MAX_PLANETS
+from .config import MAX_PLANETS, DEFAULT_NUM_STARS, TRUNCATION_TURNS, SLIDER_KEYS
 
 
 # Import after config
@@ -90,7 +89,7 @@ class GameEnv(gym.Env):
         reward = compute_reward(self.prev_state, curr_state)
 
         terminated = compute_termination(curr_state)
-        truncated = curr_state.get('turn', 0) >= 200
+        truncated = curr_state.get('turn', 0) >= TRUNCATION_TURNS
 
         self.prev_state = curr_state
         return self._observe(), reward, terminated, truncated, {
@@ -104,11 +103,11 @@ class GameEnv(gym.Env):
 
 
 def _start_new_game(server_url: str, num_players: int = 2) -> Dict[str, Any]:
-    """POST /api/new_galaxy, return AiGameState for player 2."""
+    """POST /api/new_galaxy, return AiGameState for player 1."""
     import urllib.request
     body = json.dumps({
         'currentPlayer': 1,
-        'num_stars': 50,
+        'num_stars': DEFAULT_NUM_STARS,
         'num_players': num_players,
     }).encode()
     req = urllib.request.Request(
@@ -131,13 +130,7 @@ def _apply_and_advance_turn(server_url: str, player_id: int, actions: list) -> D
     for a in actions:
         if a.get('type') == 'setPlanetSliders':
             pid = str(a['planetId'])
-            planet_updates[pid] = {
-                'shipResources': a['shipResources'],
-                'defenseResources': a['defenseResources'],
-                'industryResources': a['industryResources'],
-                'ecoResources': a['ecoResources'],
-                'researchResources': a['researchResources'],
-            }
+            planet_updates[pid] = {key: a[key] for key in SLIDER_KEYS}
             if a.get('focus'):
                 planet_updates[pid]['focus'] = a['focus']
 
@@ -169,8 +162,8 @@ def _apply_and_advance_turn(server_url: str, player_id: int, actions: list) -> D
 
 def _decode_action(action: np.ndarray, state: Dict) -> list:
     """Convert action tensor to AiAction[]."""
-    from .action_decoder import decode_slider_logits
-    return decode_slider_logits(action[:len(state.get('planets', {}))], state.get('planets', {}))
+    from .action_decoder import decode_actions
+    return decode_actions(action[:len(state.get('planets', {}))], state.get('planets', {}))
 
 
 def _to_ai_state(game_data: Dict) -> Dict:
@@ -182,16 +175,23 @@ def _to_ai_state(game_data: Dict) -> Dict:
     for pid, p in game_data.get('planets', {}).get('explored', {}).items():
         explored[pid] = p
 
-    # game_data is always from the perspective of currentPlayer (player 1).
-    # The 'player' key contains currentPlayer's data; 'opponents' has the rest.
+    # The 'player' key contains currentPlayer's data keyed by player ID.
     player_data = game_data.get('players', {}).get('player', {})
-    player_values = list(player_data.values()) if isinstance(player_data, dict) else []
-    current_player = (
-        player_values[0]
-        if len(player_values) == 1 and isinstance(player_values[0], dict)
-        else player_data
-    )
+    if not isinstance(player_data, dict) or not player_data:
+        raise ValueError("Game state is missing current player data")
+    current_id = game_data.get('currentPlayer')
+    if current_id is not None and str(current_id) in player_data:
+        current_player = player_data[str(current_id)]
+    elif len(player_data) == 1:
+        current_player = next(iter(player_data.values()))
+    else:
+        raise ValueError(
+            f"Cannot determine current player from keys {list(player_data)}"
+        )
+    if not isinstance(current_player, dict):
+        raise ValueError("Current player data is not an object")
 
+    config = game_data.get('config', {})
     return {
         'turn': game_data.get('turn', 0),
         'player': current_player,
@@ -203,10 +203,12 @@ def _to_ai_state(game_data: Dict) -> Dict:
         'detectedEnemyShips': game_data.get('ships', {}).get('detected', []),
         'spottedEnemyShips': game_data.get('ships', {}).get('spotted', []),
         'research': game_data.get('research', {}),
-        'shipDesigns': game_data.get('config', {}).get('shipDesigns', []),
-        'shipBuildQueues': game_data.get('config', {}).get('shipBuildQueues', {}),
-        'hullSizes': game_data.get('config', {}).get('hullSizes', []),
-        'shipComponents': game_data.get('config', {}).get('shipComponents', []),
-        'planetSpecials': game_data.get('config', {}).get('planetSpecials', []),
-        'starTypes': game_data.get('config', {}).get('starTypes', []),
+        'shipDesigns': config.get('shipDesigns', []),
+        'shipBuildQueues': config.get('shipBuildQueues', {}),
+        'hullSizes': config.get('hullSizes', []),
+        'shipComponents': config.get('shipComponents', []),
+        'planetEnvironments': config.get('planetEnvironments', []),
+        'planetSizes': config.get('planetSizes', []),
+        'planetSpecials': config.get('planetSpecials', []),
+        'starTypes': config.get('starTypes', []),
     }

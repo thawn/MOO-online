@@ -363,7 +363,7 @@ export async function buildResearchStateForPlayer(
     researchedTechIds,
     researchedTechNames,
     visibleTechs,
-    categoryTechs: categoryTechs as unknown as Record<string, CategoryLevelTechs[]>,
+    categoryTechs,
     completedTechs,
   };
 }

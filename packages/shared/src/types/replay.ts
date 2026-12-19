@@ -1,13 +1,17 @@
 import type {
+  BattleResultsRow,
   FleetsRow,
   PlanetsRow,
   PlayersRow,
+  PlayerDiplomaticStatesRow,
+  PlayerResearchAllocationRow,
+  PlayerTechsRow,
   PlayerTreatiesRow,
+  PlayerTributesRow,
   StarsRow,
   ShipsRow,
   ShipDesignsRow,
   ShipBuildQueueRow,
-  PlayerResearchAllocationRow,
   ExploredStarsRow,
 } from './generated.js';
 
@@ -16,47 +20,12 @@ import type {
  */
 export const REPLAY_VERSION = 2;
 
-export type { ExploredStarsRow };
-
-/** Raw DB row for player_techs table */
-export interface PlayerTechsRowPlain {
-  player_id: number;
-  tech_id: number;
-}
-
-export interface PlayerDiplomaticStatesRow {
-  player_id: number;
-  opponent_id: number;
-  standing_score: number;
-  previous_standing_score: number;
-  techs_shared: string;
-}
-
-export interface PlayerTributesRow {
-  payer_id: number;
-  recipient_id: number;
-  amount_per_turn: number;
-  duration: number;
-  turns_remaining: number;
-  total_standing_delta: number;
-  standing_turn_share: number;
-  standing_applied_so_far: number;
-  created_turn: number;
-}
-
-export interface BattleResultsRow {
-  id: number;
-  turn_number: number;
-  owner_id: number;
-  json_blob: string;
-}
-
 /**
  * Complete snapshot of all runtime game state at a given turn.
  * Serializable to JSON, importable back into the DB.
  */
 export interface GameSnapshot {
-  version: number;
+  version: typeof REPLAY_VERSION;
   turn: number;
   players: PlayersRow[];
   stars: StarsRow[];
@@ -66,7 +35,7 @@ export interface GameSnapshot {
   ships: ShipsRow[];
   explored_stars: ExploredStarsRow[];
   ship_build_queue: ShipBuildQueueRow[];
-  player_techs: PlayerTechsRowPlain[];
+  player_techs: PlayerTechsRow[];
   player_research_allocation: PlayerResearchAllocationRow[];
   player_treaties: PlayerTreatiesRow[];
   player_diplomatic_states: PlayerDiplomaticStatesRow[];
@@ -74,8 +43,54 @@ export interface GameSnapshot {
   battle_results: BattleResultsRow[];
 }
 
+export const REPLAY_TABLES = [
+  'players',
+  'stars',
+  'planets',
+  'ship_designs',
+  'fleets',
+  'ships',
+  'explored_stars',
+  'ship_build_queue',
+  'player_techs',
+  'player_research_allocation',
+  'player_treaties',
+  'player_diplomatic_states',
+  'player_tributes',
+  'battle_results',
+] as const satisfies readonly (keyof Omit<GameSnapshot, 'version' | 'turn'>)[];
+
 /**
  * A replay file is an array of snapshots, one per turn.
  * Turn 0 is the initial state right after galaxy generation.
  */
 export type ReplayFile = GameSnapshot[];
+
+export function isValidGameSnapshot(value: unknown): value is GameSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const snapshot = value as Record<string, unknown>;
+  if (snapshot.version !== REPLAY_VERSION) return false;
+  if (typeof snapshot.turn !== 'number' || !Number.isFinite(snapshot.turn)) return false;
+  for (const table of REPLAY_TABLES) {
+    if (!Array.isArray(snapshot[table])) return false;
+  }
+  return true;
+}
+
+export function validateReplayFile(value: unknown): ReplayFile {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error('Replay file must contain at least one snapshot');
+  }
+  for (let i = 0; i < value.length; i++) {
+    if (!isValidGameSnapshot(value[i])) {
+      throw new Error(
+        `Invalid replay snapshot at turn index ${i} (expected version ${REPLAY_VERSION})`
+      );
+    }
+  }
+  return value as ReplayFile;
+}
+
+export function parseReplayFile(text: string): ReplayFile {
+  return validateReplayFile(JSON.parse(text));
+}

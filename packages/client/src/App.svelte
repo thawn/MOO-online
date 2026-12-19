@@ -81,7 +81,12 @@
   import * as navActions from './lib/app/navActions.js';
   import * as colonizationActions from './lib/app/colonizationActions.js';
   import { ensureSpeciesSelectionsLogic } from './lib/settings.js';
-  import { computeFleetTroops, designHasFTL, estimateEtaTurns } from '@mooo/shared';
+  import {
+    computeFleetTroops,
+    designHasFTL,
+    estimateEtaTurns,
+    parseReplayFile,
+  } from '@mooo/shared';
   import type {
     PlanetWithStats,
     Ship,
@@ -756,7 +761,7 @@
     if (!file) return;
     try {
       const text = await file.text();
-      const snapshots = JSON.parse(text);
+      const snapshots = parseReplayFile(text);
       // First load the game state, then activate replay
       const firstPlayerId = snapshots[0]?.players?.[0]?.id ?? 1;
       settingsOpen = false;

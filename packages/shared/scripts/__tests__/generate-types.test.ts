@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { readFileSync } from 'fs';
+import { readSchemaSql } from '../../src/schema.js';
 import { generateTypes, EMIT_TABLES } from '../generate-types.js';
 
 // Read the real schema once for all tests
-const SCHEMA_SQL = readFileSync(new URL('../../../server/db/schema.sql', import.meta.url), 'utf8');
+const SCHEMA_SQL = readSchemaSql();
 
 // Run generateTypes once and share the result across the suite — it spins up
 // a temp SQLite DB so we don't want to repeat the work per test.
@@ -195,6 +195,28 @@ describe('generateTypes', () => {
     it('has correct column count for stars', () => {
       expect(tableColumns['stars'].length).toBe(8);
       expect(tableColumns['stars']).toContain('defend_only_owners');
+    });
+
+    it('emits runtime and default design tables', () => {
+      for (const table of [
+        'player_diplomatic_states',
+        'player_tributes',
+        'battle_results',
+        'default_ship_designs',
+      ]) {
+        expect(tableColumns).toHaveProperty(table);
+      }
+      expect(output).toContain('export interface BattleResultsRow {');
+      expect(output).toContain('export interface PlayerDiplomaticStatesRow {');
+      expect(output).toContain('export interface PlayerTributesRow {');
+    });
+
+    it('includes species description and economy columns', () => {
+      expect(tableColumns['species']).toContain('description');
+      expect(tableColumns['species']).toContain('credits');
+      expect(tableColumns['species']).toContain('credits_per_gdp');
+      expect(tableColumns['players']).toContain('credits');
+      expect(tableColumns['players']).toContain('credits_per_gdp');
     });
   });
 

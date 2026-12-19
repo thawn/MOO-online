@@ -295,9 +295,11 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 
 ### Testing endpoints
 
-| Method | Path                    | Description                                             |
-| ------ | ----------------------- | ------------------------------------------------------- |
-| `POST` | `/api/seed_test_galaxy` | Seed a deterministic test galaxy (only when `E2E=true`) |
+| Method | Path                         | Description                                             |
+| ------ | ---------------------------- | ------------------------------------------------------- |
+| `POST` | `/api/seed_test_galaxy`      | Seed a deterministic test galaxy (only when `E2E=true`) |
+| `POST` | `/api/seed_fast_test_galaxy` | Seed a small fast-test galaxy (only when `E2E=true`)    |
+| `POST` | `/api/seed_war_test_galaxy`  | Seed a war-test galaxy (only when `E2E=true`)           |
 
 Validation functions live in `packages/shared/` and are reused in both server and client.
 
@@ -305,51 +307,53 @@ Validation functions live in `packages/shared/` and are reused in both server an
 
 ### `packages/shared/src/`
 
-| File                            | Purpose                                                                                                   |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `types/generated.ts`            | **Auto-generated** DB row types — do not edit                                                             |
-| `types/planet.ts`               | `Planet`, `PlanetStats`, `PlanetWithStats`                                                                |
-| `types/player.ts`               | `Player`, `PlayerPublic`                                                                                  |
-| `types/star.ts`                 | `Star`                                                                                                    |
-| `types/tech.ts`                 | `Tech`, `TechCategory`, `CATEGORY_CONFIG`                                                                 |
-| `types/ship.ts`                 | `Ship`, `ShipDesign`, `ShipBuildQueueItem`, `Fleet`, `BattleResult`, `GroundBattleResult`, `BattleReport` |
-| `types/api.ts`                  | Request/response types for all API endpoints, `GameStateResponse`, `ApiResearchState`                     |
-| `types/replay.ts`               | `GameSnapshot`, `ReplayFile` — game save/load serialization                                               |
-| `config/generatedConstants.ts`  | **Auto-generated** game constants — do not edit                                                           |
-| `config/shipComponents.ts`      | ship validation, cost/HP/attack, troop capacity helpers                                                   |
-| `config/userWritableColumns.ts` | `USER_WRITABLE_COLUMNS` — columns the client may write per table                                          |
-| `config/galaxyScale.ts`         | `formatKpc()`                                                                                             |
-| `config/planetSizeClasses.ts`   | `PLANET_SIZE_CLASS`, `getPlanetSizeClass()` — CSS class mapping derived from generated planet sizes       |
-| `game/planetStats.ts`           | `calculatePlanetStats()`, `calculateResearchOutput()`, `computeMinEcoPct()`, `effectiveMaxPop()`          |
-| `game/turnSimulation.ts`        | `applyTurnToPlanet()`, `applyTurnForPlayer()`                                                             |
-| `game/terraforming.ts`          | `ENVIRONMENTS`, `canTerraform()`, `applyTerraforming()`, `estimateTerraformingTurns()`                    |
-| `game/colonization.ts`          | `getEnvironmentTier()`, `isEnvironmentColonizable()`, `parseColonizableEnv()`                             |
-| `game/techCompletion.ts`        | `computeCompletionChance()`, `processCategoryLevelCompletion()`                                           |
-| `game/planetaryDefense.ts`      | `computeDefenseStats()`, `resolveLocationCombatWithDefense()`, best component helpers                     |
-| `game/shipCombat.ts`            | `resolveCombatDetailed()`, `resolveLocationCombatDetailed()`                                              |
-| `game/shipMovement.ts`          | `starDistance()`, `advanceFTLShip()`, `computeReachableStars()`                                           |
-| `game/shipProduction.ts`        | `advanceBuildQueue()`                                                                                     |
-| `game/shipRepair.ts`            | `applyShipRepairs()` — restore damaged ships using production points                                      |
-| `game/research.ts`              | `computeTechBonuses()`, `arePrerequisitesMet()`, `computeVisibleTechIds()`                                |
-| `game/populationGrowth.ts`      | `calculatePopulationGrowth()`                                                                             |
-| `game/sliders.ts`               | `ensureSliderSum`, `applySliderChange`, `transferFocus`                                                   |
-| `game/userInputValidation.ts`   | `validateSliderValue()`, `validateLockedSliders()`                                                        |
-| `game/visibility.ts`            | `computeVisibleShips()`                                                                                   |
-| `game/blockade.ts`              | `getBlockadingPlayerIds()`, `isPlayerBlockadedAtStar()`                                                   |
-| `game/fleet.ts`                 | `autoFleetName()`, `removeFromFleet()`                                                                    |
-| `game/groundCombat.ts`          | `resolveGroundCombat()`, `computeFleetTroops()`, troop defaults                                           |
-| `game/interception.ts`          | `canIntercept()`, `isWithinInterceptRange()`, `resolveInterception()`                                     |
-| `game/resourceWaste.ts`         | `detectResourceWaste()` — detects wasted GDP/PP/research across the empire                                |
-| `game/resolveTechEffects.ts`    | `resolveTechEffects()` — resolves placeholder tokens in tech effect strings                               |
-| `game/shipGrouping.ts`          | `groupShipsByFleet()`, `buildShipMenuEntries()`, `canAllShipsMove()`                                      |
+| File                                                                  | Purpose                                                                                                   |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `types/generated.ts`                                                  | **Auto-generated** DB row types — do not edit                                                             |
+| `types/planet.ts`                                                     | `Planet`, `PlanetStats`, `PlanetWithStats`                                                                |
+| `types/player.ts`                                                     | `Player`, `PlayerPublic`                                                                                  |
+| `types/star.ts`                                                       | `Star`                                                                                                    |
+| `types/tech.ts`                                                       | `Tech`, `TechCategory`, `CATEGORY_CONFIG`                                                                 |
+| `types/ship.ts`                                                       | `Ship`, `ShipDesign`, `ShipBuildQueueItem`, `Fleet`, `BattleResult`, `GroundBattleResult`, `BattleReport` |
+| `types/api.ts`                                                        | Request/response types for all API endpoints, `GameStateResponse`, `ApiResearchState`                     |
+| `types/replay.ts` (plus shared replay validation/version enforcement) | `GameSnapshot`, `ReplayFile` — game save/load serialization                                               |
+| `config/generatedConstants.ts`                                        | **Auto-generated** game constants — do not edit                                                           |
+| `config/shipComponents.ts`                                            | ship validation, cost/HP/attack, troop capacity helpers                                                   |
+| `config/userWritableColumns.ts`                                       | `USER_WRITABLE_COLUMNS` — columns the client may write per table                                          |
+| `config/galaxyScale.ts`                                               | `formatKpc()`                                                                                             |
+| `config/planetSizeClasses.ts`                                         | `PLANET_SIZE_CLASS`, `getPlanetSizeClass()` — CSS class mapping derived from generated planet sizes       |
+| `game/planetStats.ts`                                                 | `calculatePlanetStats()`, `calculateResearchOutput()`, `computeMinEcoPct()`, `effectiveMaxPop()`          |
+| `game/turnSimulation.ts`                                              | `applyTurnToPlanet()`, `applyTurnForPlayer()`                                                             |
+| `game/terraforming.ts`                                                | `ENVIRONMENTS`, `canTerraform()`, `applyTerraforming()`, `estimateTerraformingTurns()`                    |
+| `game/colonization.ts`                                                | `getEnvironmentTier()`, `isEnvironmentColonizable()`, `parseColonizableEnv()`                             |
+| `game/techCompletion.ts`                                              | `computeCompletionChance()`, `processCategoryLevelCompletion()`                                           |
+| `game/planetaryDefense.ts`                                            | `computeDefenseStats()`, `resolveLocationCombatWithDefense()`, best component helpers                     |
+| `game/shipCombat.ts`                                                  | `resolveCombatDetailed()`, `resolveLocationCombatDetailed()`                                              |
+| `game/shipMovement.ts`                                                | `starDistance()`, `advanceFTLShip()`, `computeReachableStars()`                                           |
+| `game/shipProduction.ts`                                              | `advanceBuildQueue()`                                                                                     |
+| `game/shipRepair.ts`                                                  | `applyShipRepairs()` — restore damaged ships using production points                                      |
+| `game/research.ts`                                                    | `computeTechBonuses()`, `arePrerequisitesMet()`, `computeVisibleTechIds()`                                |
+| `game/populationGrowth.ts`                                            | `calculatePopulationGrowth()`                                                                             |
+| `game/sliders.ts`                                                     | `ensureSliderSum`, `applySliderChange`, `transferFocus`                                                   |
+| `game/userInputValidation.ts`                                         | `validateSliderValue()`, `validateLockedSliders()`                                                        |
+| `game/visibility.ts`                                                  | `computeVisibleShips()`                                                                                   |
+| `game/blockade.ts`                                                    | `getBlockadingPlayerIds()`, `isPlayerBlockadedAtStar()`                                                   |
+| `game/fleet.ts`                                                       | `autoFleetName()`, `removeFromFleet()`                                                                    |
+| `game/groundCombat.ts`                                                | `resolveGroundCombat()`, `computeFleetTroops()`, troop defaults                                           |
+| `game/interception.ts`                                                | `canIntercept()`, `isWithinInterceptRange()`, `resolveInterception()`                                     |
+| `game/resourceWaste.ts`                                               | `detectResourceWaste()` — detects wasted GDP/PP/research across the empire                                |
+| `game/resolveTechEffects.ts`                                          | `resolveTechEffects()` — resolves placeholder tokens in tech effect strings                               |
+| `game/shipGrouping.ts`                                                | `groupShipsByFleet()`, `buildShipMenuEntries()`, `canAllShipsMove()`                                      |
 
 ### `packages/shared/scripts/`
 
-| File                               | Purpose                                               |
-| ---------------------------------- | ----------------------------------------------------- |
-| `generate-types.ts`                | schema.sql DDL → `types/generated.ts`                 |
-| `generate-constants.ts`            | schema.sql seed data → `config/generatedConstants.ts` |
-| `__tests__/generate-types.test.ts` | Tests for type generation script                      |
+| File                               | Purpose                                                                             |
+| ---------------------------------- | ----------------------------------------------------------------------------------- |
+| `generate-types.ts`                | schema.sql DDL → `types/generated.ts` (includes runtime tables)                     |
+| `generate-constants.ts`            | schema.sql seed rows → `config/generatedConstants.ts`                               |
+| `src/schema.ts`                    | Shared `SCHEMA_PATH`, schema loading, statement splitting, MySQL→SQLite translation |
+| `generate-constants.ts`            | schema.sql seed data → `config/generatedConstants.ts`                               |
+| `__tests__/generate-types.test.ts` | Tests for type generation script                                                    |
 
 ### `packages/server/src/`
 
@@ -357,11 +361,10 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `index.ts`                       | Server entry point — Fastify app setup, route registration, CORS                                                     |
 | `config.ts`                      | Server configuration (port, host, DB driver, SQLite file)                                                            |
-| `db/translateSchema.ts`          | MySQL→SQLite DDL translation                                                                                         |
 | `db/connection.ts`               | SQLite/MySQL pool (chosen by `DB_DRIVER`)                                                                            |
 | `db/resetDatabase.ts`            | `resetDb()` — drop all tables and recreate from schema.sql                                                           |
 | `db/sqlitePool.ts`               | SQLite pool adapter compatible with mysql2/promise interface                                                         |
-| `db/repositories/*.ts`           | CRUD repos (13 repos; SQL must be SQLite+MySQL portable)                                                             |
+| `db/repositories/*.ts`           | CRUD repos (16 repos; SQL must be SQLite+MySQL portable)                                                             |
 | `galaxy/generator.ts`            | `generateGalaxy()` — PNG → stars/planets/homeworlds                                                                  |
 | `galaxy/galaxyHelpers.ts`        | Pure galaxy generation helpers                                                                                       |
 | `galaxy/combatArena.ts`          | `generateCombatArena()` — single-star combat arena for testing                                                       |
@@ -416,7 +419,6 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `lib/PlanetPanel.svelte`        | Planet detail; imports prediction functions from shared                                          |
 | `lib/GameMap.svelte`            | SVG galaxy map with pan/zoom                                                                     |
 | `lib/ShipPanel.svelte`          | Ship design, build queue, movement, colonization                                                 |
-| `lib/StarPanel.svelte`          | Star system detail panel                                                                         |
 | `lib/PlayerInfo.svelte`         | Player status bar                                                                                |
 | `lib/BattleModal.svelte`        | Single battle result modal                                                                       |
 | `lib/BattleReportsModal.svelte` | List of battle reports modal                                                                     |
@@ -431,7 +433,6 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `lib/VictoryScreen.svelte`      | Victory/defeat end-of-game overlay                                                               |
 | `lib/Toast.svelte`              | Toast notification component                                                                     |
 | `lib/mapView.ts`                | Pan/zoom state machine for SVG galaxy map                                                        |
-| `lib/planetSync.ts`             | `syncSelectedPlanet()` — keeps selected planet in sync after store updates                       |
 | `stores/gameStore.ts`           | Svelte stores + pending-input queue (localStorage persistence)                                   |
 
 ### `packages/ai/src/`

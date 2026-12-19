@@ -21,7 +21,7 @@ The strategy is selected per-player by the `AI_STRATEGY` environment variable:
 
 | Value                 | Strategy      | Description                                                                                                    |
 | --------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| `heuristic` (default) | `@mooo/ai`    | Scoring-based deterministic AI — sees the full state, scores possible actions, picks the best                  |
+| `heuristic` (default) | `@mooo/ai`    | Scoring-based deterministic AI — sees the fog-of-war-limited AI state, scores possible actions, picks the best |
 | `rl`                  | `@mooo/ai-rl` | RL agent via HTTP — transformer model outputs planet slider allocations, then heuristic handles research/ships |
 
 ### Deterministic heuristic (`@mooo/ai`)

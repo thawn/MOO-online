@@ -25,6 +25,7 @@ async function loadSharedConfig(): Promise<SharedConfigType> {
   return {
     planetSpecials: config.planetSpecials,
     planetEnvironments: config.planetEnvironments,
+    planetSizes: config.planetSizes,
     allTechs: config.allTechs,
     hullConfigs: config.hullConfigs,
     componentConfigs: config.componentConfigs,

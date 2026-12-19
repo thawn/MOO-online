@@ -20,12 +20,14 @@ import {
   getCategoryLevelCost,
   stateFromStanding,
   getTreatyBreakingPenalty,
+  TECH_CATEGORIES,
 } from '@mooo/shared';
 import type {
   Player,
   Planet,
   BattleReport,
   Tech,
+  TechCategory,
   TreatyBreakEvent,
   TreatyBreakReason,
 } from '@mooo/shared';
@@ -113,15 +115,24 @@ async function buildAiGameState(
   const visibleTechList = sharedConfig.allTechs.filter((t) => visibleIds.has(t.id));
 
   // Build category techs grouped by level
-  const aiCategoryTechs: Record<string, Array<{ level: number; cost: number; techs: Tech[] }>> = {};
-  for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
+  const aiCategoryTechs: Record<
+    TechCategory,
+    Array<{ level: number; cost: number; techs: Tech[] }>
+  > = {
+    industry: [],
+    research: [],
+    defense: [],
+    planetology: [],
+    propulsion: [],
+  };
+  for (const cat of TECH_CATEGORIES) {
     const catTechs = visibleTechList.filter((t) => t.category === cat);
     const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
     aiCategoryTechs[cat] = levels.map((lvl) => {
       const lvlTechs = catTechs.filter((t) => t.level === lvl);
       return {
         level: lvl,
-        cost: getCategoryLevelCost(sharedConfig.allTechs, cat as any, lvl),
+        cost: getCategoryLevelCost(sharedConfig.allTechs, cat, lvl),
         techs: lvlTechs,
       };
     });
@@ -209,10 +220,12 @@ async function buildAiGameState(
     shipBuildQueues: aiBuildQueues,
     hullSizes: aiHullSizes,
     shipComponents: aiComponents,
+    planetEnvironments: sharedConfig.planetEnvironments,
+    planetSizes: sharedConfig.planetSizes,
     planetSpecials: sharedConfig.planetSpecials,
     starTypes: sharedConfig.starTypes,
     warState: aiWarStateResolved,
-    battleResults: aiBattleResults as any,
+    battleResults: aiBattleResults,
     lastTurnPlanetsLost,
     diplomaticStates: await buildDiplomaticStates(aiPlayer.id),
   };

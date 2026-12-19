@@ -266,15 +266,6 @@ export const TREATY_TYPES: readonly TreatyType[] = [
 ];
 
 /** Human-readable names for treaty types. */
-export const TREATY_NAMES: Record<string, string> = {
-  war: 'War',
-  ceasefire: 'Ceasefire',
-  peace: 'Peace',
-  non_aggression: 'Non-Aggression Pact',
-  mutual_defense: 'Mutual Defense Pact',
-  alliance: 'Alliance',
-  trade: 'Trade Agreement',
-};
 
 /** Cooldown turns between treaty proposals for the same player pair. */
 export { TREATY_COOLDOWN_TURNS } from '../config/generatedConstants.js';

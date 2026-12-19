@@ -21,15 +21,6 @@ export function validatePositiveInt(
   return { ok: true, value: value as number };
 }
 
-export function validateOptionalPositiveInt(
-  value: unknown,
-  label: string,
-  message = `${label} is required`
-): ValidationResult<number | undefined> {
-  if (value === undefined) return { ok: true, value: undefined };
-  return validatePositiveInt(value, label, message);
-}
-
 export function validatePositiveIntArray(
   value: unknown,
   label: string,

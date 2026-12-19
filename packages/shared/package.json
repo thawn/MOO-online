@@ -19,6 +19,10 @@
     "./game": {
       "types": "./dist/game/index.d.ts",
       "import": "./dist/game/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js"
     }
   },
   "scripts": {

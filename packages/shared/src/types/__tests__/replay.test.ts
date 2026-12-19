@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   REPLAY_VERSION,
+  isValidGameSnapshot,
+  parseReplayFile,
   type GameSnapshot,
   type ReplayFile,
-  type ExploredStarsRow,
-  type PlayerTechsRowPlain,
 } from '../replay.js';
+import type { ExploredStarsRow, PlayerTechsRow } from '../generated.js';
 
 describe('replay types', () => {
   it('REPLAY_VERSION equals 2', () => {
@@ -97,8 +98,8 @@ describe('replay types', () => {
     expect('star_id' in row).toBe(true);
   });
 
-  it('PlayerTechsRowPlain has correct fields', () => {
-    const row: PlayerTechsRowPlain = {
+  it('PlayerTechsRow has correct fields', () => {
+    const row: PlayerTechsRow = {
       player_id: 2,
       tech_id: 10,
     };
@@ -108,5 +109,55 @@ describe('replay types', () => {
     expect(Object.keys(row)).toHaveLength(2);
     expect('player_id' in row).toBe(true);
     expect('tech_id' in row).toBe(true);
+  });
+
+  it('isValidGameSnapshot enforces version and table arrays', () => {
+    const snapshot: GameSnapshot = {
+      version: REPLAY_VERSION,
+      turn: 0,
+      stars: [],
+      planets: [],
+      ships: [],
+      players: [],
+      ship_designs: [],
+      fleets: [],
+      explored_stars: [],
+      ship_build_queue: [],
+      player_techs: [],
+      player_research_allocation: [],
+      player_treaties: [],
+      player_diplomatic_states: [],
+      player_tributes: [],
+      battle_results: [],
+    };
+    expect(isValidGameSnapshot(snapshot)).toBe(true);
+    expect(isValidGameSnapshot({ ...snapshot, version: REPLAY_VERSION + 1 })).toBe(false);
+    expect(isValidGameSnapshot({ ...snapshot, planets: undefined })).toBe(false);
+  });
+
+  it('parseReplayFile rejects wrong versions and malformed snapshots', () => {
+    const snapshot = {
+      version: REPLAY_VERSION,
+      turn: 0,
+      stars: [],
+      planets: [],
+      ships: [],
+      players: [],
+      ship_designs: [],
+      fleets: [],
+      explored_stars: [],
+      ship_build_queue: [],
+      player_techs: [],
+      player_research_allocation: [],
+      player_treaties: [],
+      player_diplomatic_states: [],
+      player_tributes: [],
+      battle_results: [],
+    };
+    expect(parseReplayFile(JSON.stringify([snapshot]))).toHaveLength(1);
+    expect(() => parseReplayFile(JSON.stringify([{ ...snapshot, version: 1 }]))).toThrow(
+      /expected version/
+    );
+    expect(() => parseReplayFile('[]')).toThrow(/at least one snapshot/);
   });
 });

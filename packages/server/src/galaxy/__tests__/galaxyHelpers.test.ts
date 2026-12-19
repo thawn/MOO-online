@@ -10,13 +10,14 @@ import {
   samplePlanetCount,
   isValidGalaxyAge,
   type StarTypesMap,
-  type PlanetEnvironmentData,
-  type PlanetSizeData,
-  type PlanetSpecialData,
+  type PlanetEnvironmentConfig,
+  type PlanetSizeConfig,
+  type PlanetSpecialConfig,
 } from '../galaxyHelpers.js';
 
 const TEST_STAR_TYPES: StarTypesMap = {
   'red-dwarf': {
+    type: 'red-dwarf',
     prob: 28,
     prob_old: 30,
     prob_young: 15,
@@ -27,6 +28,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
     size_bonus: -10,
   },
   red: {
+    type: 'red',
     prob: 25,
     prob_old: 27,
     prob_young: 20,
@@ -37,6 +39,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
     size_bonus: -5,
   },
   orange: {
+    type: 'orange',
     prob: 20,
     prob_old: 22,
     prob_young: 18,
@@ -47,6 +50,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
     size_bonus: 0,
   },
   yellow: {
+    type: 'yellow',
     prob: 17,
     prob_old: 17,
     prob_young: 15,
@@ -57,6 +61,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
     size_bonus: 5,
   },
   white: {
+    type: 'white',
     prob: 15,
     prob_old: 10,
     prob_young: 20,
@@ -67,6 +72,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
     size_bonus: 10,
   },
   blue: {
+    type: 'blue',
     prob: 10,
     prob_old: 5,
     prob_young: 15,
@@ -77,6 +83,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
     size_bonus: 15,
   },
   neutron: {
+    type: 'neutron',
     prob: 3,
     prob_old: 5,
     prob_young: 2,
@@ -87,6 +94,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
     size_bonus: -25,
   },
   blackhole: {
+    type: 'blackhole',
     prob: 2,
     prob_old: 4,
     prob_young: 1,
@@ -98,7 +106,7 @@ const TEST_STAR_TYPES: StarTypesMap = {
   },
 };
 
-const TEST_PLANET_ENVIRONMENTS: PlanetEnvironmentData[] = [
+const TEST_PLANET_ENVIRONMENTS: PlanetEnvironmentConfig[] = [
   { environment: 'radiated', population_factor: 0.1 },
   { environment: 'toxic', population_factor: 0.2 },
   { environment: 'inferno', population_factor: 0.3 },
@@ -114,7 +122,7 @@ const TEST_PLANET_ENVIRONMENTS: PlanetEnvironmentData[] = [
   { environment: 'gaia', population_factor: 1.5 },
 ];
 
-const TEST_PLANET_SIZES: PlanetSizeData[] = [
+const TEST_PLANET_SIZES: PlanetSizeConfig[] = [
   { size: 'tiny', population: 6 },
   { size: 'small', population: 7 },
   { size: 'medium', population: 8 },
@@ -122,7 +130,7 @@ const TEST_PLANET_SIZES: PlanetSizeData[] = [
   { size: 'huge', population: 10 },
 ];
 
-const TEST_PLANET_SPECIALS: PlanetSpecialData[] = [
+const TEST_PLANET_SPECIALS: PlanetSpecialConfig[] = [
   { special: 'ultra-poor', bonus_factor: 0.33, applied_to: 'gdp', prob_cutoff: 3 },
   { special: 'poor', bonus_factor: 0.66, applied_to: 'gdp', prob_cutoff: 6 },
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp', prob_cutoff: 93 },
@@ -228,6 +236,7 @@ describe('getWeightedProbability', () => {
   it('uses provided star type data instead of the module constant', () => {
     const customStarTypes: StarTypesMap = {
       blue: {
+        type: 'blue',
         prob: 1,
         prob_old: 1,
         prob_young: 1,
@@ -372,6 +381,7 @@ describe('getRandomPlanetProps', () => {
   it('uses provided star type bonuses when injected', () => {
     const customStarTypes: StarTypesMap = {
       custom: {
+        type: 'custom',
         prob: 1,
         prob_old: 1,
         prob_young: 1,
@@ -469,6 +479,7 @@ describe('assignRandomSpecials', () => {
   it('uses provided star type bonuses when injected', () => {
     const customStarTypes: StarTypesMap = {
       custom: {
+        type: 'custom',
         prob: 1,
         prob_old: 1,
         prob_young: 1,
