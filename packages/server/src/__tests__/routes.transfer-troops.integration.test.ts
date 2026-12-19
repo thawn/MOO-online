@@ -1,5 +1,5 @@
 /**
- * Integration tests for refilling interstellar troop ships via
+ * Integration tests for loading troops onto interstellar troop ships via
  * POST /api/transfer_troops, and for interstellar troop ships surviving
  * invasion as empty hulls.
  */
@@ -134,7 +134,7 @@ describe('POST /api/transfer_troops', () => {
     await currentPool.close();
   });
 
-  it('refills an empty interstellar troop ship and consumes the regular transport', async () => {
+  it('loads troops onto an empty interstellar troop ship and consumes the regular transport', async () => {
     const targetId = await insertShip({ name: 'Target', design_id: interDesignId, troops: 0 });
     const donorId = await insertShip({ name: 'Donor', design_id: regularDesignId, troops: 1 });
 

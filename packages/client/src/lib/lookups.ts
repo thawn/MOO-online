@@ -152,10 +152,10 @@ export function isShipEmpty(ship: Ship): boolean {
 
 /**
  * IDs of loaded regular in-system troop transports at the same star that can
- * refill the target interstellar troop ship. Returns [] if target cannot be
- * refilled (not an interstellar troop ship, or already full).
+ * load troops onto the target interstellar troop ship. Returns [] if target
+ * cannot load troops (not an interstellar troop ship, or already full).
  */
-export function computeRefillDonorIds(
+export function computeLoadTroopsDonorIds(
   targetShip: Ship,
   shipsAtStar: Ship[],
   designsById: Map<number, ShipDesign>,

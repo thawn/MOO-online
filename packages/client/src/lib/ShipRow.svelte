@@ -19,8 +19,8 @@
     deploymentSourceStarId = null,
     selectedShipId = null,
     isFleetMember = false,
-    canRefill = false,
-    onRefill,
+    canLoadTroops = false,
+    onLoadTroops,
     shipDraggedId = null,
     shipDragOverId = null,
     handleMoveCancel,
@@ -39,8 +39,8 @@
     deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
     isFleetMember?: boolean;
-    canRefill?: boolean;
-    onRefill?: () => void;
+    canLoadTroops?: boolean;
+    onLoadTroops?: () => void;
     shipDraggedId?: number | null;
     shipDragOverId?: number | null;
     handleMoveCancel: () => void;
@@ -121,12 +121,13 @@
         </span>
       {/if}
 
-      {#if canRefill && onRefill}
+      {#if canLoadTroops && onLoadTroops}
         <button
-          class="refill-btn"
-          onclick={onRefill}
+          class="load-troops-btn"
+          onclick={onLoadTroops}
           disabled={loading}
-          title="Refill from a loaded in-system troop transport at this star">Refill</button
+          title="Load troops from a loaded in-system troop transport at this star"
+          >Load Troops</button
         >
       {/if}
 
@@ -233,7 +234,7 @@
     color: #d29922;
   }
 
-  .refill-btn {
+  .load-troops-btn {
     background: #1f3d5a;
     border: 1px solid #1f6feb;
     border-radius: 3px;
@@ -245,11 +246,11 @@
     white-space: nowrap;
   }
 
-  .refill-btn:hover:not(:disabled) {
+  .load-troops-btn:hover:not(:disabled) {
     background: #1f4f80;
   }
 
-  .refill-btn:disabled {
+  .load-troops-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
   }

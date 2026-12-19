@@ -36,7 +36,7 @@
   import { startShipMove } from '../stores/shipMoveState.js';
   import ProductionSection from './ProductionSection.svelte';
   import { canCancelTransit as canCancelTransitUtil } from './shipPanelUtils.js';
-  import { computeRefillDonorIds } from './lookups.js';
+  import { computeLoadTroopsDonorIds } from './lookups.js';
 
   let {
     ships,
@@ -769,18 +769,18 @@
     computeStarBuildQueueETA(starBuildQueue, shipPp, designsById, hullSizes, shipComponents)
   );
 
-  /** IDs of loaded regular in-system troop transports at this star that can refill a ship. */
-  function refillDonorIdsFor(targetShip: Ship): number[] {
+  /** IDs of loaded regular in-system troop transports at this star that can load troops onto a ship. */
+  function loadTroopsDonorIdsFor(targetShip: Ship): number[] {
     if (targetShip.owner_id !== currentPlayer) return [];
-    return computeRefillDonorIds(targetShip, shipsAtStar, designsById, shipComponents);
+    return computeLoadTroopsDonorIds(targetShip, shipsAtStar, designsById, shipComponents);
   }
 
-  function canRefillShip(ship: Ship): boolean {
-    return refillDonorIdsFor(ship).length > 0;
+  function canLoadTroops(ship: Ship): boolean {
+    return loadTroopsDonorIdsFor(ship).length > 0;
   }
 
-  async function handleRefillShip(ship: Ship) {
-    const donorIds = refillDonorIdsFor(ship);
+  async function handleLoadTroops(ship: Ship) {
+    const donorIds = loadTroopsDonorIdsFor(ship);
     if (donorIds.length === 0) return;
     await runAction(() =>
       api.transferTroops({
@@ -864,8 +864,8 @@
         {shipsAtStarByFleet}
         {designsById}
         {shipComponents}
-        {canRefillShip}
-        {handleRefillShip}
+        {canLoadTroops}
+        {handleLoadTroops}
         {canMergeAllAtStar}
         {canMoveAllAtStar}
         {isBlockadingThisStar}

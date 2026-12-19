@@ -384,13 +384,13 @@ export interface LandTroopsResponse {
   ship_ids: number[];
 }
 
-// ---- Transfer troops (refill interstellar troop ship) types ----
+// ---- Transfer troops (load troops onto interstellar troop ship) types ----
 
 export interface TransferTroopsRequest {
   currentPlayer: number;
-  /** Empty or partially loaded interstellar troop ship to refill. */
+  /** Empty or partially loaded interstellar troop ship to load troops onto. */
   target_ship_id: number;
-  /** Loaded regular (non-FTL) in-system troop transports used to refill. */
+  /** Loaded regular (non-FTL) in-system troop transports used to load troops. */
   donor_ship_ids: number[];
 }
 

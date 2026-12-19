@@ -169,7 +169,7 @@ export async function resolveInvasion(
       }
 
       // Deploy troops: regular in-system transports are consumed; interstellar
-      // troop ships survive as empty hulls at star level that can be refilled
+      // troop ships survive as empty hulls at star level that can load troops
       // later. Returning them here also keeps orphan cleanup from treating
       // them as abandoned at planet orbit.
       for (const entry of attackerEntries) {

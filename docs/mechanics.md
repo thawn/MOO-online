@@ -520,11 +520,12 @@ combat resolves during the turn advance:
   consumed). Defender's troops are reduced to surviving count. Planet ownership
   and defense remain intact.
 
-### Refilling troop transports
+### Loading troops onto transports
 
-An empty interstellar troop ship can be refilled with loaded regular in-system
-troop transports (troop pods without an `ftl_drive`) located in the same star
-system via `POST /api/transfer_troops`. Troops are transferred until the
+An empty interstellar troop ship can be loaded with troops from loaded regular
+in-system troop transports (troop pods without an `ftl_drive`) located in the
+same star system via `POST /api/transfer_troops` (the **Load Troops** ship
+action). Troops are transferred until the
 interstellar ship reaches its design capacity; donor transports drained to 0
 troops are consumed. Empty ships can still move, but cannot invade.
 

@@ -12,8 +12,8 @@
     shipsAtStarByFleet,
     designsById,
     shipComponents = [],
-    canRefillShip,
-    handleRefillShip,
+    canLoadTroops,
+    handleLoadTroops,
     canMergeAllAtStar = false,
     canMoveAllAtStar = false,
     isBlockadingThisStar = false,
@@ -42,8 +42,8 @@
     shipsAtStarByFleet: { fleets: { fleet: Fleet; ships: Ship[] }[]; soloShips: Ship[] };
     designsById: Map<number, ShipDesign>;
     shipComponents?: ShipComponent[];
-    canRefillShip?: (ship: Ship) => boolean;
-    handleRefillShip?: (ship: Ship) => void;
+    canLoadTroops?: (ship: Ship) => boolean;
+    handleLoadTroops?: (ship: Ship) => void;
     canMergeAllAtStar?: boolean;
     canMoveAllAtStar?: boolean;
     isBlockadingThisStar?: boolean;
@@ -223,8 +223,8 @@
             {deploymentSourceStarId}
             {selectedShipId}
             isFleetMember={true}
-            canRefill={canRefillShip?.(ship) ?? false}
-            onRefill={handleRefillShip ? () => handleRefillShip(ship) : undefined}
+            canLoadTroops={canLoadTroops?.(ship) ?? false}
+            onLoadTroops={handleLoadTroops ? () => handleLoadTroops(ship) : undefined}
             shipDraggedId={dragState.shipDraggedId}
             shipDragOverId={dragState.shipDragOverId}
             handleMoveCancel={onmovecancel ?? (() => {})}
@@ -247,8 +247,8 @@
       {movingShipId}
       {deploymentSourceStarId}
       {selectedShipId}
-      canRefill={canRefillShip?.(ship) ?? false}
-      onRefill={handleRefillShip ? () => handleRefillShip(ship) : undefined}
+      canLoadTroops={canLoadTroops?.(ship) ?? false}
+      onLoadTroops={handleLoadTroops ? () => handleLoadTroops(ship) : undefined}
       shipDraggedId={dragState.shipDraggedId}
       shipDragOverId={dragState.shipDragOverId}
       handleMoveCancel={onmovecancel ?? (() => {})}

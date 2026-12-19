@@ -43,7 +43,7 @@ export async function transferTroops(
     return fail(403, `Ship ${targetShipId} does not belong to player ${currentPlayer}`);
   }
   if (target.location_type === 'transit') {
-    return fail(400, `Ship ${targetShipId} is in transit and cannot be refilled`);
+    return fail(400, `Ship ${targetShipId} is in transit and cannot load troops`);
   }
 
   const targetDesign: ShipDesign | undefined = view.designsById.get(target.design_id);

@@ -7,7 +7,7 @@ import {
   computeColonyPodShipsAtStar,
   computeTroopPodShipsAtStar,
   computeEnemyCombatPlanetIds,
-  computeRefillDonorIds,
+  computeLoadTroopsDonorIds,
 } from '../lookups.js';
 import type { Ship, PlanetWithStats, Player, PlayerPublic, ShipComponent } from '@mooo/shared';
 
@@ -367,9 +367,9 @@ describe('computeTroopPodShipsAtStar', () => {
   });
 });
 
-// ── computeRefillDonorIds ────────────────────────────────────────────────────
+// ── computeLoadTroopsDonorIds ────────────────────────────────────────────────────
 
-describe('computeRefillDonorIds', () => {
+describe('computeLoadTroopsDonorIds', () => {
   const components = [makeComponent('troop_pod', { troops: 1 })];
 
   function makeDesign(id: number, componentsList: string[]) {
@@ -387,7 +387,7 @@ describe('computeRefillDonorIds', () => {
     const donor = makeShip(2, 'star', 10, { design_id: 2, troops: 1 });
     const ftlDonor = makeShip(3, 'star', 10, { design_id: 3, troops: 1 });
     const emptyDonor = makeShip(4, 'star', 10, { design_id: 4, troops: 0 });
-    const result = computeRefillDonorIds(
+    const result = computeLoadTroopsDonorIds(
       target,
       [target, donor, ftlDonor, emptyDonor],
       designs,
@@ -403,7 +403,7 @@ describe('computeRefillDonorIds', () => {
     ]);
     const target = makeShip(1, 'star', 10, { design_id: 1, troops: 1 });
     const donor = makeShip(2, 'star', 10, { design_id: 2, troops: 1 });
-    expect(computeRefillDonorIds(target, [target, donor], designs, components)).toEqual([]);
+    expect(computeLoadTroopsDonorIds(target, [target, donor], designs, components)).toEqual([]);
   });
 
   it('returns empty when target is not an interstellar troop ship', () => {
@@ -413,7 +413,7 @@ describe('computeRefillDonorIds', () => {
     ]);
     const target = makeShip(1, 'star', 10, { design_id: 1, troops: 0 });
     const donor = makeShip(2, 'star', 10, { design_id: 2, troops: 1 });
-    expect(computeRefillDonorIds(target, [target, donor], designs, components)).toEqual([]);
+    expect(computeLoadTroopsDonorIds(target, [target, donor], designs, components)).toEqual([]);
   });
 
   it('ignores donor ships owned by another player', () => {
@@ -423,7 +423,7 @@ describe('computeRefillDonorIds', () => {
     ]);
     const target = makeShip(1, 'star', 10, { design_id: 1, troops: 0 });
     const donor = makeShip(2, 'star', 10, { design_id: 2, owner_id: 2, troops: 1 });
-    expect(computeRefillDonorIds(target, [target, donor], designs, components)).toEqual([]);
+    expect(computeLoadTroopsDonorIds(target, [target, donor], designs, components)).toEqual([]);
   });
 });
 
