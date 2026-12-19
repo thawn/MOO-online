@@ -22,7 +22,7 @@ test('a declined treaty upgrade leaves the existing pact visible', async ({ requ
 
   await page.goto(viteBaseUrl());
   await waitForReady(page);
-  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
@@ -46,7 +46,7 @@ test('a trade treaty shows the partner trade income', async ({ request, page }) 
 
   await page.goto(viteBaseUrl());
   await waitForReady(page);
-  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
@@ -71,7 +71,7 @@ test('trade and a non-aggression pact can be displayed and broken independently'
   });
   await page.goto(viteBaseUrl());
   await waitForReady(page);
-  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();

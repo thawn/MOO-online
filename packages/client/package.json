@@ -11,6 +11,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@lucide/svelte": "^1.94.0",
     "@mooo/shared": "*",
     "svelte": "^5.0.0"
   },

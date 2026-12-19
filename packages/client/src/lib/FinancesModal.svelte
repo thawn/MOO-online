@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ArrowRight } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import type {
     Ship,
     ShipHullSize,
@@ -319,7 +321,10 @@
                 >
               </td>
               <td class="num">
-                <span class="location-badge {badgeClass(su.locationType)}">{su.locationLabel}</span>
+                <span class="location-badge {badgeClass(su.locationType)}"
+                  >{#if su.isTransit}<Icon icon={ArrowRight} size="1em" />{/if}
+                  {su.locationLabel}</span
+                >
               </td>
               <td class="num upkeep-cred">-{su.upkeep.toFixed(1)}</td>
             </tr>

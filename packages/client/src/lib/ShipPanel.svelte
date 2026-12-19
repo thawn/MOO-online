@@ -29,6 +29,8 @@
   import { requestConfirmation } from './confirmAction.js';
   import { isTreatyConflictError, runGameAction } from './actions.js';
   import { computeCreditsNeededForQueueItem, computeStarBuildQueueETA } from './economy.js';
+  import { Shield, Swords, TriangleExclamationPoint } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import FleetSection from './FleetSection.svelte';
   import TransitSection from './TransitSection.svelte';
   import { startShipMove } from '../stores/shipMoveState.js';
@@ -825,7 +827,11 @@
             ? 'Deactivate defend only — ships will engage in combat'
             : 'Activate defend only — ships will defend but not initiate combat'}
         >
-          {isDefendOnlyThisStar ? '🛡 End Defend Only' : '⚔ Activate Defend Only'}
+          {#if isDefendOnlyThisStar}
+            <Icon icon={Shield} size="1em" /> End Defend Only
+          {:else}
+            <Icon icon={Swords} size="1em" /> Activate Defend Only
+          {/if}
         </button>
       </div>
     {/if}
@@ -837,7 +843,9 @@
           disabled={loading}
           title="Break treaty and attack opponent ships in this system"
         >
-          ⚠ Attack {nagAtStar.size > 1 ? 'Opponents' : 'Opponent'}
+          <Icon icon={TriangleExclamationPoint} size="1em" /> Attack {nagAtStar.size > 1
+            ? 'Opponents'
+            : 'Opponent'}
         </button>
       </div>
     {/if}
@@ -846,7 +854,8 @@
     {/if}
     {#if isBlockadedByOpponent}
       <div class="blockade-warning">
-        ⚠ This system is under enemy blockade — FTL departure blocked
+        <Icon icon={TriangleExclamationPoint} size="1em" /> This system is under enemy blockade — FTL
+        departure blocked
       </div>
     {/if}
 
@@ -1021,7 +1030,17 @@
     cursor: not-allowed;
   }
 
+  .defend-only-btn,
+  .attack-nag-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
   .blockade-warning {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
     margin-bottom: 0.4rem;
     padding: 0.3rem 0.5rem;
     background: rgba(248, 81, 73, 0.1);

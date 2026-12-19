@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { modalClose } from './modalClose.js';
 
   interface Props {
@@ -51,7 +53,9 @@
         {/if}
         {@render header?.()}
         {#if showClose}
-          <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+          <button class="close-btn" onclick={onClose} aria-label="Close"
+            ><Icon icon={X} size="1em" /></button
+          >
         {/if}
       </div>
     {/if}

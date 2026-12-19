@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Ship, ShipDesign, ShipComponent } from '@mooo/shared';
   import { designHasTroopPods, shipLoadedTroops, shipTroopCapacity } from '@mooo/shared';
+  import { GripVertical } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
   import { queueShipUpdate } from '../stores/gameStore.js';
   import { startShipMove } from '../stores/shipMoveState.js';
@@ -79,7 +81,7 @@
       onkeydown={(e: KeyboardEvent) => {
         e.stopPropagation();
         e.preventDefault();
-      }}>⠿</span
+      }}><Icon icon={GripVertical} size="1em" /></span
     >
   {/if}
   <div class="ship-info">

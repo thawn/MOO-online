@@ -14,6 +14,8 @@
     PlayerPublic,
   } from '@mooo/shared';
   import { ENVIRONMENTS, SLIDER_KEYS, computeFleetTroops } from '@mooo/shared';
+  import { ArrowDown, ArrowUp } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import PlanetEntry from './PlanetEntry.svelte';
   import Modal from './Modal.svelte';
   import { queuePlanetUpdate, gameStore } from '../stores/gameStore.js';
@@ -295,7 +297,7 @@
         {/each}
       </select>
       <button class="sort-dir" onclick={toggleSort} title={sortAsc ? 'Descending' : 'Ascending'}>
-        {sortAsc ? '↑' : '↓'}
+        <Icon icon={sortAsc ? ArrowUp : ArrowDown} size="1em" />
       </button>
     </div>
   </div>

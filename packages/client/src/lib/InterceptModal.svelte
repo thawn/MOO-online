@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Ship, PlayerPublic } from '@mooo/shared';
+  import { X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
 
   interface Props {
     interceptTargets: Ship[];
@@ -33,7 +35,9 @@
   >
     <div class="modal-header">
       <h2>Intercept Target</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+      <button class="close-btn" onclick={onClose} aria-label="Close"
+        ><Icon icon={X} size="1em" /></button
+      >
     </div>
     <p class="intercept-hint">Select an enemy ship in transit to intercept:</p>
     {#each interceptTargets as target}

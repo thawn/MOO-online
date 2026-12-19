@@ -414,8 +414,9 @@ test.describe('Next-turn projections', () => {
       await expect(nextTurn).toBeVisible({ timeout: 1000 });
 
       const text = await nextTurn.textContent();
-      // Should start with '→' and contain a number
-      expect(text).toMatch(/→\s*\d+(\.\d+)?/);
+      // Should start with an arrow icon and contain a number
+      await expect(nextTurn.locator('svg')).toHaveCount(1);
+      expect(text?.trim()).toMatch(/\d+(\.\d+)?/);
     }
   });
 

@@ -586,7 +586,7 @@ describe('computeShipUpkeepDetails', () => {
       ctx
     );
     expect(d.isTransit).toBe(true);
-    expect(d.locationLabel).toBe('→ Dest');
+    expect(d.locationLabel).toBe('Dest');
     expect(d.upkeep).toBe(3);
   });
 

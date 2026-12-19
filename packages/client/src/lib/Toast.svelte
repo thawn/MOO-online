@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Star } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
+
   let { message }: { message: string } = $props();
   let exiting = $state(false);
 
@@ -11,7 +14,7 @@
 </script>
 
 <div class="toast" class:exiting>
-  <span class="icon">★</span>
+  <span class="icon"><Icon icon={Star} size="1em" /></span>
   <span class="text">{message}</span>
 </div>
 
@@ -39,6 +42,10 @@
     font-size: 0.7rem;
     flex-shrink: 0;
     color: #d29922;
+  }
+
+  .icon :global(.app-icon) {
+    fill: currentColor;
   }
 
   .text {

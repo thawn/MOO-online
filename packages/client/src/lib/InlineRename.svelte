@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Pencil } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
+
   let {
     value,
     onSave,
@@ -56,7 +59,8 @@
     />
   {:else}
     <span class="rename-display">{value}</span>
-    <span class="rename-hint" title="Double-click to rename">✎</span>
+    <span class="rename-hint" title="Double-click to rename"><Icon icon={Pencil} size="1em" /></span
+    >
   {/if}
 </span>
 

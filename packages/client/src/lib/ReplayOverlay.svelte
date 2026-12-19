@@ -1,5 +1,7 @@
 <script lang="ts">
   import { get } from 'svelte/store';
+  import { ChevronLeft, ChevronRight, Pause, Play, SkipBack, SkipForward } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { gameStore, replayStore } from '../stores/gameStore.js';
 
   const currentTurnIndex = $derived($replayStore.currentTurnIndex);
@@ -81,16 +83,22 @@
       </select>
     </div>
 
-    <button class="btn" aria-label="First turn" onclick={() => loadTurn(0)}>&#9664;&#9664;</button>
-    <button class="btn" aria-label="Previous turn" onclick={() => step(-1)}>&#9664;</button>
+    <button class="btn" aria-label="First turn" onclick={() => loadTurn(0)}
+      ><Icon icon={SkipBack} size="1em" /></button
+    >
+    <button class="btn" aria-label="Previous turn" onclick={() => step(-1)}
+      ><Icon icon={ChevronLeft} size="1em" /></button
+    >
 
     <button class="btn play-btn" aria-label={isPlaying ? 'Pause' : 'Play'} onclick={togglePlay}>
-      {isPlaying ? '⏸' : '▶'}
+      <Icon icon={isPlaying ? Pause : Play} size="1em" />
     </button>
 
-    <button class="btn" aria-label="Next turn" onclick={() => step(1)}>&#9654;</button>
+    <button class="btn" aria-label="Next turn" onclick={() => step(1)}
+      ><Icon icon={ChevronRight} size="1em" /></button
+    >
     <button class="btn" aria-label="Last turn" onclick={() => loadTurn(maxTurn)}
-      >&#9654;&#9654;</button
+      ><Icon icon={SkipForward} size="1em" /></button
     >
 
     <span class="turn-label">T{currentTurn} / {maxTurn}</span>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ArrowRight, TriangleExclamationPoint, X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { modalClose } from './modalClose.js';
   import type {
     Player,
@@ -395,12 +397,14 @@
   >
     <div class="modal-header">
       <h2>Diplomacy with {opponent.name}</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+      <button class="close-btn" onclick={onClose} aria-label="Close"
+        ><Icon icon={X} size="1em" /></button
+      >
     </div>
 
     {#if treatyBreakEvent}
       <div class="treaty-broken-banner">
-        <span class="banner-icon">⚠</span>
+        <span class="banner-icon"><Icon icon={TriangleExclamationPoint} size="1em" /></span>
         <div class="banner-content">
           <span class="banner-text">
             <strong>{treatyBreakEvent.breakerName}</strong> has broken the
@@ -410,7 +414,8 @@
             Standing: {treatyBreakEvent.standingBeforeBreak > 0
               ? '+'
               : ''}{treatyBreakEvent.standingBeforeBreak}
-            → {treatyBreakEvent.standingAfterBreak > 0
+            <Icon icon={ArrowRight} size="1em" />
+            {treatyBreakEvent.standingAfterBreak > 0
               ? '+'
               : ''}{treatyBreakEvent.standingAfterBreak}
           </span>

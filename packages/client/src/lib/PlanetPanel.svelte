@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ArrowRight, Lock, LockOpen, Shield } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { SLIDER_LABELS } from './uiConstants.js';
   import type {
     PlanetWithStats,
@@ -305,46 +307,60 @@
     <div class="stat">
       <span class="label">Population</span>
       <span class="value">{planet.population.toFixed(1)} / {effectiveMaxPop.toFixed(1)}</span>
-      <span class="next-turn">→ {nextTurnPlanet.population.toFixed(1)}</span>
+      <span class="next-turn"
+        ><Icon icon={ArrowRight} size="1em" /> {nextTurnPlanet.population.toFixed(1)}</span
+      >
     </div>
     <div class="stat">
       <span class="label">Industry</span>
       <span class="value"
         >{planet.industry.toFixed(1)} / {projectedStats.max_industry.toFixed(1)}</span
       >
-      <span class="next-turn">→ {nextTurnPlanet.industry.toFixed(1)}</span>
+      <span class="next-turn"
+        ><Icon icon={ArrowRight} size="1em" /> {nextTurnPlanet.industry.toFixed(1)}</span
+      >
     </div>
     <div class="stat">
       <span class="label">GDP</span>
       <span class="value">{projectedStats.current_gdp.toFixed(1)}</span>
-      <span class="next-turn">→ {nextTurnStats.current_gdp.toFixed(1)}</span>
+      <span class="next-turn"
+        ><Icon icon={ArrowRight} size="1em" /> {nextTurnStats.current_gdp.toFixed(1)}</span
+      >
     </div>
     <div class="stat">
       <span class="label">Defense</span>
       <span class="value">{planet.defense.toFixed(1)}</span>
-      <span class="next-turn">→ {nextTurnPlanet.defense.toFixed(1)}</span>
+      <span class="next-turn"
+        ><Icon icon={ArrowRight} size="1em" /> {nextTurnPlanet.defense.toFixed(1)}</span
+      >
     </div>
     {#if planet.defense > 0 && isStandDown}
-      <div class="pd-standdown-warning">🛡 Defend only active — PD will not initiate combat</div>
+      <div class="pd-standdown-warning">
+        <Icon icon={Shield} size="1em" /> Defend only active — PD will not initiate combat
+      </div>
     {/if}
     <div class="stat">
       <span class="label">Troops</span>
       <span class="value">{currentTroops.toFixed(1)} / {troopCap.toFixed(1)}</span>
-      <span class="next-turn">→ {nextTurnTroops.toFixed(1)}</span>
+      <span class="next-turn"
+        ><Icon icon={ArrowRight} size="1em" /> {nextTurnTroops.toFixed(1)}</span
+      >
     </div>
     {#if planet.pollution > 0 || nextTurnPlanet.pollution > 0}
       <div class="stat warn">
         <span class="label">Pollution</span>
         <span class="value">{planet.pollution.toFixed(2)}</span>
         <span class="next-turn" class:warn={nextTurnPlanet.pollution > planet.pollution}
-          >→ {nextTurnPlanet.pollution.toFixed(2)}</span
+          ><Icon icon={ArrowRight} size="1em" /> {nextTurnPlanet.pollution.toFixed(2)}</span
         >
       </div>
     {/if}
     {#if isTerraforming}
       <div class="stat terraforming">
         <span class="label">Terraforming</span>
-        <span class="value">{planet.environment} → {nextEnv}</span>
+        <span class="value"
+          >{planet.environment} <Icon icon={ArrowRight} size="1em" /> {nextEnv}</span
+        >
         <span class="next-turn progress"
           >{planet.terraform_progress.toFixed(0)} / {tfCost}
           {#if tfRemainingTurns > 0 && tfRemainingTurns <= 100}
@@ -396,7 +412,10 @@
             ? `Unlock ${SLIDER_LABELS[key]}`
             : `Lock ${SLIDER_LABELS[key]}`}
           aria-pressed={effectiveLocked.has(key)}
-          >{effectiveLocked.has(key) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button
+          >{#if effectiveLocked.has(key)}<Icon icon={Lock} size="1em" />{:else}<Icon
+              icon={LockOpen}
+              size="1em"
+            />{/if}</button
         >
       </div>
     {/each}
@@ -442,6 +461,9 @@
   }
 
   .pd-standdown-warning {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
     grid-column: 1 / -1;
     margin-bottom: 0.4rem;
     padding: 0.3rem 0.5rem;
@@ -468,6 +490,9 @@
   }
 
   .next-turn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
     font-size: 0.72rem;
     color: #6e7681;
   }

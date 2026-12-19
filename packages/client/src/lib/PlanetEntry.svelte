@@ -15,6 +15,8 @@
     getPlanetSizeClass,
     isEnvironmentColonizable,
   } from '@mooo/shared';
+  import { Coins, Factory, Radiation, Shield, Sprout, Sword, User } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import ImageWithFallback from './ImageWithFallback.svelte';
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
@@ -145,17 +147,29 @@
       </div>
       <div class="planet-entry-stats">
         <span class="mini-stat" title="Population / Max Pop"
-          >👤 {p.population.toFixed(1)} / {p.max_pop.toFixed(1)}</span
+          ><Icon icon={User} size="1em" /> {p.population.toFixed(1)} / {p.max_pop.toFixed(1)}</span
         >
-        <span class="mini-stat" title="Industry">⚙️ {p.industry.toFixed(1)}</span>
-        <span class="mini-stat" title="Defense">🛡️ {p.defense.toFixed(1)}</span>
-        <span class="mini-stat" title="GDP">💰 {stats ? stats.current_gdp.toFixed(1) : '–'}</span>
-        <span class="mini-stat" title="Stationed Troops">🗡 {(p.troops ?? 0).toFixed(1)}</span>
+        <span class="mini-stat" title="Industry"
+          ><Icon icon={Factory} size="1em" /> {p.industry.toFixed(1)}</span
+        >
+        <span class="mini-stat" title="Defense"
+          ><Icon icon={Shield} size="1em" /> {p.defense.toFixed(1)}</span
+        >
+        <span class="mini-stat" title="GDP"
+          ><Icon icon={Coins} size="1em" /> {stats ? stats.current_gdp.toFixed(1) : '–'}</span
+        >
+        <span class="mini-stat" title="Stationed Troops"
+          ><Icon icon={Sword} size="1em" /> {(p.troops ?? 0).toFixed(1)}</span
+        >
         {#if p.pollution > 0}
-          <span class="mini-stat warn" title="Pollution">☢️ {p.pollution.toFixed(2)}</span>
+          <span class="mini-stat warn" title="Pollution"
+            ><Icon icon={Radiation} size="1em" /> {p.pollution.toFixed(2)}</span
+          >
         {/if}
         {#if p.terraform_progress != null && p.terraform_progress > 0}
-          <span class="mini-stat" title="Terraforming in progress">🌱</span>
+          <span class="mini-stat" title="Terraforming in progress"
+            ><Icon icon={Sprout} size="1em" /></span
+          >
         {/if}
       </div>
       {#if showLandColonists}
@@ -363,6 +377,9 @@
     color: #f85149;
   }
   .mini-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
     font-size: 0.7rem;
     color: #8b949e;
     white-space: nowrap;

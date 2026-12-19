@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Ship, ShipDesign, Fleet, Star, PlanetWithStats, ShipComponent } from '@mooo/shared';
   import { groupShipsByFleet, designHasTroopPods, computeFleetTroops } from '@mooo/shared';
+  import { ArrowRight, ChevronDown, ChevronRight, Target } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
   import TransitShipRow from './TransitShipRow.svelte';
   import { queueShipUpdate, currentPlayerId } from '../stores/gameStore.js';
@@ -101,7 +103,9 @@
       {@const showDesign = showShip ? designsById.get(showShip.design_id) : undefined}
       <div class="fleet-group fleet-group-orbiting">
         <div class="fleet-header fleet-header-orbiting">
-          <span class="orbiting-planet" title="Target planet">⊕ {group.planet.name}</span>
+          <span class="orbiting-planet" title="Target planet"
+            ><Icon icon={Target} size="1em" /> {group.planet.name}</span
+          >
           <span class="fleet-meta">
             {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp}
             · {troopCount} pod{troopCount !== 1 ? 's' : ''}
@@ -174,15 +178,16 @@
             toggleTransitFleetExpanded(group.fleet.id);
           }}
         >
-          <span class="expand-icon">{isFleetExpanded ? '▾' : '▸'}</span>
+          <span class="expand-icon"
+            ><Icon icon={isFleetExpanded ? ChevronDown : ChevronRight} size="1em" /></span
+          >
           <span class="fleet-name-transit">{group.fleet.name}</span>
           <span class="fleet-meta">
             {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalFleetHp}/{totalFleetMaxHp}
           </span>
           <span class="transit-dest"
-            >→ {destStarId != null
-              ? (starsById.get(destStarId)?.name ?? `#${destStarId}`)
-              : '?'}</span
+            ><Icon icon={ArrowRight} size="1em" />
+            {destStarId != null ? (starsById.get(destStarId)?.name ?? `#${destStarId}`) : '?'}</span
           >
           {#if canRedirect && group.ships.some((s) => canCancelTransit(s) && canMove(s))}
             <button
@@ -218,9 +223,9 @@
               expanded={shipExpanded}
               selected={selectedShipId === ship.id}
               currentPlayerId={currentPlayer}
-              destLabel="→ {shipDestStar != null
+              destLabel={shipDestStar != null
                 ? (starsById.get(shipDestStar)?.name ?? `#${shipDestStar}`)
-                : '?'}"
+                : '?'}
               {loading}
               {canRedirect}
               {canIntercept}
@@ -247,7 +252,7 @@
         expanded={isExpanded}
         selected={selectedShipId === ship.id}
         currentPlayerId={currentPlayer}
-        destLabel="→ {destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}"
+        destLabel={destStar != null ? (starsById.get(destStar)?.name ?? `#${destStar}`) : '?'}
         {loading}
         {canRedirect}
         {canIntercept}
@@ -429,6 +434,9 @@
   }
 
   .orbiting-planet {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
     font-family: monospace;
     font-size: 0.85rem;
     white-space: nowrap;

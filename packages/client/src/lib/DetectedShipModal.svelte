@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Ship, ShipDesign } from '@mooo/shared';
+  import { ArrowRight, X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { modalClose } from './modalClose.js';
 
   let {
@@ -36,7 +38,7 @@
 
   const locationText = $derived(() => {
     if (ship.location_type === 'transit') {
-      return `In transit${starName ? ` → ${starName}` : ''}`;
+      return 'In transit';
     }
     if (starName) {
       return starName;
@@ -60,7 +62,9 @@
         <span class="owner-dot" style="background: {ownerColor}"></span>
         <span class="ship-name">{ship.name}</span>
       </div>
-      <button class="close-btn" onclick={onclose} aria-label="Close">&times;</button>
+      <button class="close-btn" onclick={onclose} aria-label="Close"
+        ><Icon icon={X} size="1em" /></button
+      >
     </div>
 
     <div class="detail-row">
@@ -90,7 +94,13 @@
 
     <div class="detail-row">
       <span class="label">Location</span>
-      <span class="value">{locationText()}</span>
+      <span class="value">
+        {#if ship.location_type === 'transit' && starName}
+          In transit <Icon icon={ArrowRight} size="1em" /> {starName}
+        {:else}
+          {locationText()}
+        {/if}
+      </span>
     </div>
 
     {#if ship.location_type === 'transit' && etaTurns != null}

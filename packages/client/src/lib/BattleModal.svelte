@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { BattleResult, BattleReport, BattleRoundLog } from '@mooo/shared';
+  import { ArrowRight, ChevronLeft, ChevronRight, X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { gameStore } from '../stores/gameStore.js';
 
   let {
@@ -177,7 +179,7 @@
           markRead();
           onclose();
         }}
-        aria-label="Close">&times;</button
+        aria-label="Close"><Icon icon={X} size="1em" /></button
       >
     </div>
 
@@ -244,8 +246,9 @@
           <div class="surrendered-label">Surrendered Ships</div>
           {#each spaceBattle.surrenderedShips as s}
             <div class="surrendered-entry">
-              <span>{s.shipName}</span> &rarr; {playerNames[s.newOwnerId] ??
-                `Player ${s.newOwnerId}`}
+              <span>{s.shipName}</span>
+              <Icon icon={ArrowRight} size="0.9em" />
+              {playerNames[s.newOwnerId] ?? `Player ${s.newOwnerId}`}
             </div>
           {/each}
         </div>
@@ -365,7 +368,7 @@
           disabled={isFirst}
           onclick={goPrev}
           title="Previous battle (←)"
-          aria-label="Previous battle (←)">&#8249; Prev</button
+          aria-label="Previous battle (←)"><Icon icon={ChevronLeft} size="1em" /> Prev</button
         >
         <button
           class="close-btn-action"
@@ -379,7 +382,7 @@
           disabled={isLast}
           onclick={goNext}
           title="Next battle (→)"
-          aria-label="Next battle (→)">Next &#8250;</button
+          aria-label="Next battle (→)">Next <Icon icon={ChevronRight} size="1em" /></button
         >
       {:else}
         <button

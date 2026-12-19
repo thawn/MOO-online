@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Ship, ShipDesign, Fleet, ShipComponent } from '@mooo/shared';
   import { canAllShipsMove, designHasFTL } from '@mooo/shared';
+  import { ChevronDown, ChevronRight, GripVertical, Shield, ShieldOff } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
   import ShipRow from './ShipRow.svelte';
   import { currentPlayerId } from '../stores/gameStore.js';
@@ -98,13 +100,14 @@
           ? 'Activate defend — prevent opponents from colonizing or leaving this system'
           : 'Activate blockade — prevent opponents from colonizing or leaving this system'}
     >
+      <Icon icon={isBlockadingThisStar ? ShieldOff : Shield} size="1em" />
       {isBlockadingThisStar
         ? isOwnStar
-          ? '⊘ End Defend'
-          : '⊘ End Blockade'
+          ? 'End Defend'
+          : 'End Blockade'
         : isOwnStar
-          ? '⊗ Activate Defend'
-          : '⊗ Activate Blockade'}
+          ? 'Activate Defend'
+          : 'Activate Blockade'}
     </button>
   </div>
 {/if}
@@ -176,9 +179,11 @@
           onkeydown={(e: KeyboardEvent) => {
             e.stopPropagation();
             e.preventDefault();
-          }}>⠿</span
+          }}><Icon icon={GripVertical} size="1em" /></span
         >
-        <span class="expand-icon">{isExpanded ? '▾' : '▸'}</span>
+        <span class="expand-icon"
+          ><Icon icon={isExpanded ? ChevronDown : ChevronRight} size="1em" /></span
+        >
         <InlineRename
           value={group.fleet.name}
           onSave={(n) => handleFleetRename(group.fleet.id, n)}
@@ -371,6 +376,10 @@
   }
 
   .blockade-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
     background: #1a1a2e;
     border: 1px solid #6e7681;
     border-radius: 3px;
