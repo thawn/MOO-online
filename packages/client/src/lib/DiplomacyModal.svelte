@@ -19,6 +19,7 @@
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
+  import { getDiplomaticStatus } from './diplomacy.js';
 
   let {
     player,
@@ -53,7 +54,7 @@
   const maxTribute = $derived(Math.max(1, Math.floor(creditsIncomePerTurn)));
   const stand = $derived(diplomaticState.standing);
   const barWidth = $derived(`${Math.max(5, Math.min(95, (stand + 100) * 0.5))}%`);
-  const stateClass = $derived(diplomaticState.state);
+  const diploStatus = $derived(getDiplomaticStatus(diplomaticState));
   const unsharedTechs = $derived(
     researchedTechs.filter(
       (t) =>
@@ -372,12 +373,6 @@
     }
   }
 
-  function getStateLabel(s: string) {
-    if (s === 'war') return 'At War';
-    if (s === 'alert') return 'Tension';
-    return 'Peace';
-  }
-
   function getStateColor(s: number) {
     if (s >= 30) return '#3fb950';
     if (s >= 0) return '#58a6ff';
@@ -434,7 +429,7 @@
 
     <div class="standing-section">
       <div class="standing-label">
-        <span class="state-badge {stateClass}">{getStateLabel(stateClass)}</span>
+        <span class="state-badge {diploStatus.cssClass}">{diploStatus.label}</span>
         <span class="standing-number">{stand}</span>
       </div>
       <div class="standing-bar">

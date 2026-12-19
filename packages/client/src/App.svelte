@@ -192,6 +192,9 @@
   // Turn tracking
   let prevTurn = $state(0);
 
+  // Signature of the research-completion toasts already handled (auto-open / battle close)
+  let lastToastSignature = '';
+
   // ── Derived State ────────────────────────────────────────────────────────────
   const diplomacyModalState = $derived.by(() => {
     const opp = diplomacyModalOpponent;
@@ -648,9 +651,7 @@
   });
 
   $effect(() => {
-    if ($toasts.length > 0) {
-      researchOpen = true;
-    }
+    maybeAutoOpenResearch();
   });
 
   // Reset livePlanetSliders when the turn advances so that ship production
@@ -723,10 +724,22 @@
     }
   }
 
+  function maybeAutoOpenResearch() {
+    const signature = $toasts.map((t) => `${t.id}:${t.message}`).join('\n');
+    if (!signature) {
+      lastToastSignature = '';
+      return;
+    }
+    if (signature !== lastToastSignature) {
+      lastToastSignature = signature;
+      researchOpen = true;
+    }
+  }
+
   function closeBattlesList() {
     battlesListOpen = false;
-    if (selectedBattle === null && $toasts.length > 0) {
-      researchOpen = true;
+    if (selectedBattle === null) {
+      maybeAutoOpenResearch();
     }
   }
 

@@ -1,5 +1,46 @@
-import type { DiplomaticState, PlayerPublic, Star } from '@mooo/shared';
-import { stateFromStanding, treatyAllowsCombat } from '@mooo/shared';
+import type { DiplomaticState, PlayerPublic, Star, TreatyType } from '@mooo/shared';
+import { stateFromStanding, treatyAllowsCombat, TREATY_TYPES } from '@mooo/shared';
+
+const TREATY_STATUS_LABELS: Record<TreatyType, string> = {
+  war: 'At War',
+  ceasefire: 'Ceasefire',
+  peace: 'Peace',
+  trade: 'Trade Agreement',
+  non_aggression: 'Non-Aggression Pact',
+  mutual_defense: 'Mutual Defense Pact',
+  alliance: 'Alliance',
+};
+
+export interface DiplomaticStatus {
+  label: string;
+  cssClass: 'war' | 'alert' | 'peace';
+}
+
+/** Highest active treaty between the pair (war dominates; trade is independent). */
+export function getHighestActiveTreaty(
+  state: Pick<DiplomaticState, 'treaty' | 'tradeActive'>
+): TreatyType | undefined {
+  if (state.treaty === 'war') return 'war';
+  const active: TreatyType[] = [];
+  if (state.treaty) active.push(state.treaty);
+  if (state.tradeActive) active.push('trade');
+  if (active.length === 0) return undefined;
+  return active.reduce((best, treaty) =>
+    TREATY_TYPES.indexOf(treaty) > TREATY_TYPES.indexOf(best) ? treaty : best
+  );
+}
+
+/** Status badge label/tone: highest active treaty, else standing-derived state. */
+export function getDiplomaticStatus(ds: DiplomaticState): DiplomaticStatus {
+  const treaty = getHighestActiveTreaty(ds);
+  if (treaty) {
+    const cssClass = treaty === 'war' ? 'war' : treaty === 'ceasefire' ? 'alert' : 'peace';
+    return { label: TREATY_STATUS_LABELS[treaty], cssClass };
+  }
+  if (ds.state === 'war') return { label: 'At War', cssClass: 'war' };
+  if (ds.state === 'alert') return { label: 'Tension', cssClass: 'alert' };
+  return { label: 'Peace', cssClass: 'peace' };
+}
 
 export function findDiplomaticState(
   states: readonly DiplomaticState[],

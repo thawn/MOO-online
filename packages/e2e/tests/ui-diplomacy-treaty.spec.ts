@@ -26,6 +26,7 @@ test('a declined treaty upgrade leaves the existing pact visible', async ({ requ
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(modal.locator('.state-badge')).toHaveText('Non-Aggression Pact');
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
   await modal.locator('.treaty-row select').selectOption('mutual_defense');
   await modal.getByRole('button', { name: 'Propose Treaty' }).click();
@@ -51,6 +52,33 @@ test('a trade treaty shows the partner trade income', async ({ request, page }) 
 
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
   await expect(modal.getByText('Trade income for', { exact: false })).toContainText('+4.5/turn');
+});
+
+test('status badge shows highest active treaty over standing-derived state', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].standing = -15;
+    body.diplomaticStates[0].state = 'alert';
+    body.diplomaticStates[0].treaty = 'alliance';
+    body.diplomaticStates[0].tradeActive = true;
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(modal.locator('.state-badge')).toHaveText('Alliance');
+  await expect(modal.locator('.state-badge')).toHaveClass(/peace/);
+  await expect(modal.getByText('Active: Alliance')).toBeVisible();
+  await expect(modal.getByText('Active: Trade Agreement')).toBeVisible();
 });
 
 test('trade and a non-aggression pact can be displayed and broken independently', async ({

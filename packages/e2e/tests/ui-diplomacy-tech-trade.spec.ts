@@ -66,3 +66,43 @@ test('disables trading when all visible opponent technologies are already known'
   await expect(section.locator('select').first().locator('option')).toHaveCount(1);
   await expect(section.getByRole('button', { name: 'Trade', exact: true })).toBeDisabled();
 });
+
+test('sending credits does not reopen research modal when tech completed this turn', async ({
+  request,
+  page,
+}) => {
+  await seedWithOpts(request, {
+    grant_techs: { '1': ['Computing'], '2': ['Computing'] },
+  });
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.research = {
+      ...json.research,
+      completedTechs: [
+        { names: ['Mass Production', 'Atomation'], level: 1, category: 'industry', lucky: false },
+      ],
+    };
+    await route.fulfill({ response, json });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+
+  const research = page.getByRole('dialog', { name: 'Research' });
+  await expect(research).toBeVisible({ timeout: 10_000 });
+  await research.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(research).toBeHidden();
+
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+
+  const diplomacy = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(diplomacy).toBeVisible();
+  await diplomacy.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(diplomacy.getByText('Credits sent!', { exact: false })).toBeVisible();
+
+  await page.waitForTimeout(300);
+  await expect(diplomacy).toBeVisible();
+  await expect(research).toBeHidden();
+});
