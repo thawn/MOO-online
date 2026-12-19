@@ -112,6 +112,7 @@ export const TREATY_COOLDOWN_TURNS = 1;
 export const TREATY_SIGMOID_STEEPNESS = 1.386;
 export const TRADE_REVENUE_DECAY = 0.5;
 export const TRADE_REVENUE_MINIMUM = 0.025;
+export const COLONY_PRODUCTION_MIN_POP = 0.1;
 
 /** Treaty acceptance threshold per treaty type, derived from treaty_config */
 export const TREATY_THRESHOLDS: Record<string, number> =   {

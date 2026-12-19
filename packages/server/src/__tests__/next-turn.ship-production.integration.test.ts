@@ -794,8 +794,73 @@ describe('next_turn colony pod population deduction', () => {
       payload: { currentPlayer: 1 },
     });
     expect(turn.statusCode).toBe(200);
-    expect((await PlanetsRepo.getById(planet1Id))!.population).toBeCloseTo(5.35 - 0.3, 4);
-    expect((await PlanetsRepo.getById(planet2Id))!.population).toBeCloseTo(0, 4);
+    expect((await PlanetsRepo.getById(planet1Id))!.population).toBeCloseTo(5.35 - 0.4, 4);
+    expect((await PlanetsRepo.getById(planet2Id))!.population).toBeCloseTo(0.1, 4);
+  });
+
+  it('holds colony pod production until planet population covers cost plus reserve', async () => {
+    await PlayersRepo.updateColumnForOwner(1, 1, 'colony_multiplier', 4);
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 0.3);
+    await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 20);
+    await PlanetsRepo.updateColumn(planet2Id, 'population', 0);
+    await PlanetsRepo.updateColumn(planet2Id, 'max_pop', 20);
+    const design = await ShipDesignsRepo.create('Held colony pod', 'tiny', ['colony_pod'], 1);
+    const item = await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+    await ShipBuildQueueRepo.updateInvested(item.id, 80);
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(first.statusCode).toBe(200);
+    expect((await ShipsRepo.getByOwner(1)).some((s) => s.design_id === design.id)).toBe(false);
+    expect((await ShipBuildQueueRepo.getById(item.id))?.production_points_invested).toBeCloseTo(
+      80,
+      4
+    );
+
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 0.5);
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(second.statusCode).toBe(200);
+    expect((await ShipsRepo.getByOwner(1)).some((s) => s.design_id === design.id)).toBe(true);
+    const earth = (await PlanetsRepo.getById(planet1Id))!;
+    const mars = (await PlanetsRepo.getById(planet2Id))!;
+    expect(mars.population).toBeCloseTo(0.1, 4);
+    expect(earth.population).toBeCloseTo(0.535 - 0.4 + 0.007, 4);
+    expect(earth.population).toBeGreaterThanOrEqual(0.1);
+  });
+
+  it('reserves 0.1 population on each planet when checking availability', async () => {
+    await PlayersRepo.updateColumnForOwner(1, 1, 'colony_multiplier', 4);
+    await PlanetsRepo.updateColumn(planet1Id, 'population', 0.25);
+    await PlanetsRepo.updateColumn(planet1Id, 'max_pop', 20);
+    await PlanetsRepo.updateColumn(planet2Id, 'population', 0.25);
+    await PlanetsRepo.updateColumn(planet2Id, 'max_pop', 20);
+    const design = await ShipDesignsRepo.create(
+      'Per-planet reserve pod',
+      'tiny',
+      ['colony_pod'],
+      1
+    );
+    const item = await ShipBuildQueueRepo.enqueue(planet1Id, design.id);
+    await ShipBuildQueueRepo.updateInvested(item.id, 80);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((await ShipsRepo.getByOwner(1)).some((s) => s.design_id === design.id)).toBe(false);
+    expect((await ShipBuildQueueRepo.getById(item.id))?.production_points_invested).toBeCloseTo(
+      80,
+      4
+    );
   });
 
   it('deducts troops for a dispatched transport', async () => {

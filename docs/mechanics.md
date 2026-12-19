@@ -142,6 +142,13 @@ with credits is shared equally. Troop ships follow the same rule for troops.
 Any unpaid share is redistributed to planets with the required resource; if no
 planet is producing ships at completion, the cost is shared equally.
 
+Each planet keeps a reserve of `COLONY_PRODUCTION_MIN_POP` (0.1) population:
+usable population is `max(0, population - 0.1)` per planet, and population
+deduction never reduces a planet below the reserve. If a pop-consuming design
+reaches full production cost while available population is insufficient, its
+production is held until enough population is available; the held ship's
+excess production points flow to the next queue item.
+
 If an armed player is blockading the star, colonization is blocked.
 
 ## Technology and research

@@ -15,6 +15,7 @@ import {
   advanceBuildQueue,
   applyShipRepairs,
   SHIP_UPKEEP_CONFIG,
+  COLONY_PRODUCTION_MIN_POP,
 } from '@mooo/shared';
 import type {
   ShipBuildQueueItem,
@@ -59,11 +60,18 @@ type PlanetContribution = {
   contribution: number;
 };
 
+type ResourceRule = {
+  resource: 'population' | 'troops';
+  reserve: number;
+  required: (design: ShipDesign) => number;
+};
+
 async function deductShipResource(
   planets: PlanetContribution[],
   resource: 'population' | 'troops',
   amount: number,
-  boughtFraction: number
+  boughtFraction: number,
+  reserve: number = 0
 ): Promise<void> {
   if (amount <= 0) return;
   const totalProduction = planets.reduce((sum, p) => sum + Math.max(0, p.contribution), 0);
@@ -75,7 +83,9 @@ async function deductShipResource(
   ] as const) {
     let remaining = portion;
     while (remaining > Number.EPSILON) {
-      const active = planets.map((p, i) => (p[resource] > 0 ? i : -1)).filter((i) => i >= 0);
+      const active = planets
+        .map((p, i) => (p[resource] - reserve > Number.EPSILON ? i : -1))
+        .filter((i) => i >= 0);
       if (active.length === 0) break;
       const totalWeight = active.reduce((sum, i) => sum + weights[i], 0);
       const roundAmount = remaining;
@@ -83,9 +93,10 @@ async function deductShipResource(
       for (const i of active) {
         const share =
           roundAmount * (totalWeight > 0 ? weights[i] / totalWeight : 1 / active.length);
-        const deducted = Math.min(share, planets[i][resource]);
+        const available = Math.max(0, planets[i][resource] - reserve);
+        const deducted = Math.min(share, available);
         if (deducted < Number.EPSILON) continue;
-        planets[i][resource] = Math.max(0, planets[i][resource] - deducted);
+        planets[i][resource] = Math.max(reserve, planets[i][resource] - deducted);
         deductedThisRound += deducted;
         await PlanetsRepo.updateColumn(planets[i].id, resource, planets[i][resource]);
       }
@@ -95,14 +106,14 @@ async function deductShipResource(
   }
 }
 
-/** Create a ship for a completed design and deduct population and troops. */
+/** Create a ship for a completed design and deduct its ship resources. */
 async function createCompletedShip(
   design: ShipDesign,
   player: Player,
   star: { id: number },
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
-  effectiveColonyMult: number,
+  resourceRules: ResourceRule[],
   dispatchTarget: number | null,
   planetContributions: PlanetContribution[],
   boughtFraction: number
@@ -126,18 +137,15 @@ async function createCompletedShip(
     fleet_id: null,
   });
 
-  await deductShipResource(
-    planetContributions,
-    'population',
-    designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult),
-    boughtFraction
-  );
-  await deductShipResource(
-    planetContributions,
-    'troops',
-    designTroopShipTroopDeduction(design, componentConfigs),
-    boughtFraction
-  );
+  for (const rule of resourceRules) {
+    await deductShipResource(
+      planetContributions,
+      rule.resource,
+      rule.required(design),
+      boughtFraction,
+      rule.reserve
+    );
+  }
 }
 
 /**
@@ -270,7 +278,32 @@ export async function processShipProduction(
         };
       });
 
-      let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+      const effectiveColonyMult =
+        (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+      const resourceRules: ResourceRule[] = [
+        {
+          resource: 'population',
+          reserve: COLONY_PRODUCTION_MIN_POP,
+          required: (design) =>
+            designColonyShipPopDeduction(
+              design,
+              sharedConfig.componentConfigs,
+              effectiveColonyMult
+            ),
+        },
+        {
+          resource: 'troops',
+          reserve: 0,
+          required: (design) =>
+            designTroopShipTroopDeduction(design, sharedConfig.componentConfigs),
+        },
+      ];
+      const availableByRule = resourceRules.map((rule) =>
+        planetContributions.reduce(
+          (sum, p) => sum + Math.max(0, p[rule.resource] - rule.reserve),
+          0
+        )
+      );
 
       const result = advanceBuildQueue(
         enriched,
@@ -279,11 +312,15 @@ export async function processShipProduction(
         sharedConfig.componentConfigs,
         (item) => {
           const design = item.design!;
-          const troopsNeeded = designTroopShipTroopDeduction(design, sharedConfig.componentConfigs);
-          if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
-            return false;
+          const neededByRule = resourceRules.map((rule) => rule.required(design));
+          for (let i = 0; i < resourceRules.length; i++) {
+            if (neededByRule[i] > 0 && availableByRule[i] < neededByRule[i]) {
+              return false;
+            }
           }
-          troopsAvailable -= troopsNeeded;
+          for (let i = 0; i < resourceRules.length; i++) {
+            availableByRule[i] -= neededByRule[i];
+          }
           return true;
         }
       );
@@ -312,8 +349,6 @@ export async function processShipProduction(
       );
 
       const starForShip = sharedConfig.stars.find((s) => s.id === starId) ?? sharedConfig.stars[0];
-      const effectiveColonyMult =
-        (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
 
       const originStar = sharedConfig.starsById.get(starId);
       const dispatchTarget = originStar?.deployment_target_star_id ?? null;
@@ -344,7 +379,7 @@ export async function processShipProduction(
             starForShip,
             sharedConfig.componentConfigs,
             sharedConfig.hullConfigs,
-            effectiveColonyMult,
+            resourceRules,
             canDispatch(design) ? dispatchTarget : null,
             planetContributions,
             cost > 0 ? boughtPoints / cost : 0
@@ -360,7 +395,7 @@ export async function processShipProduction(
           starForShip,
           sharedConfig.componentConfigs,
           sharedConfig.hullConfigs,
-          effectiveColonyMult,
+          resourceRules,
           canDispatch(design) ? dispatchTarget : null,
           planetContributions,
           0
