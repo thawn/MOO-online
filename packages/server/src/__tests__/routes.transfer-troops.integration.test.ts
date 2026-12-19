@@ -452,6 +452,23 @@ describe('invasion troop ship survival', () => {
     const earth = (await PlanetsRepo.getByOwner(1))[0];
     const p2Designs = await ShipDesignsRepo.getForPlayer(2);
     const ftlDesign = p2Designs.find((d) => d.name === 'Interstellar Troop Transport')!;
+    const p1WarshipDesign = await ShipDesignsRepo.create('Warship', 'tiny', ['weapon_laser'], 1);
+
+    await ShipsRepo.insert({
+      name: 'P1 Guard',
+      owner_id: 1,
+      design_id: p1WarshipDesign.id,
+      location_type: 'star',
+      location_id: earth.star_id,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+    });
 
     const emptyShip = await ShipsRepo.insert({
       name: 'Empty Orbiter',

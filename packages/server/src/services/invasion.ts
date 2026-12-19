@@ -198,11 +198,16 @@ export async function resolveInvasion(
 /**
  * Only loaded troop ships orbiting an enemy planet are about to invade.
  * Every other planet-orbiting ship returns to star level.
+ *
+ * With `emptyTroopShipsOnly`, only empty troop ships are returned. This is
+ * used before orphan cleanup so legacy empty transports left at planet orbit
+ * by older saves are not surrendered or destroyed as orphans.
  */
 export async function returnNonInvadingOrbitShips(
   allPlanets: Planet[],
   allDesignsById: Map<number, ShipDesign>,
-  componentConfigs: ShipComponent[]
+  componentConfigs: ShipComponent[],
+  options: { emptyTroopShipsOnly?: boolean } = {}
 ): Promise<void> {
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
   const ships = await ShipsRepo.getAll();
@@ -211,13 +216,18 @@ export async function returnNonInvadingOrbitShips(
     const planet = planetsById.get(ship.location_id);
     if (!planet) continue;
     const design = allDesignsById.get(ship.design_id);
-    const aboutToInvade =
-      !!design &&
-      designHasTroopPods(design) &&
-      planet.owner_id != null &&
-      planet.owner_id !== ship.owner_id &&
-      shipLoadedTroops({ ...ship, design }, componentConfigs) > 0;
-    if (aboutToInvade) continue;
+    const isTroopShip = !!design && designHasTroopPods(design);
+    const loadedTroops = design ? shipLoadedTroops({ ...ship, design }, componentConfigs) : 0;
+    if (options.emptyTroopShipsOnly) {
+      if (!isTroopShip || loadedTroops > 0) continue;
+    } else {
+      const aboutToInvade =
+        isTroopShip &&
+        planet.owner_id != null &&
+        planet.owner_id !== ship.owner_id &&
+        loadedTroops > 0;
+      if (aboutToInvade) continue;
+    }
     await ShipsRepo.update({
       ...ship,
       location_type: 'star',

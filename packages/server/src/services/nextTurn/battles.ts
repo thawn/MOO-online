@@ -199,6 +199,15 @@ export async function resolveAndPersistBattles(
   );
   allBattles.push(...groundBattles);
 
+  await withTransaction(pool as unknown as PoolWithTransactions, () =>
+    returnNonInvadingOrbitShips(
+      allPlanets,
+      sharedConfig.allDesignsById,
+      sharedConfig.componentConfigs,
+      { emptyTroopShipsOnly: true }
+    )
+  );
+
   const orphanBattles = await withTransaction(pool as unknown as PoolWithTransactions, () =>
     resolveOrphanCleanup(
       allPlanets,
