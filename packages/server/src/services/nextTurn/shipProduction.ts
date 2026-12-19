@@ -15,6 +15,7 @@ import {
   advanceBuildQueue,
   applyShipRepairs,
   SHIP_UPKEEP_CONFIG,
+  COLONY_PRODUCTION_MIN_POP,
 } from '@mooo/shared';
 import type {
   ShipBuildQueueItem,
@@ -63,7 +64,8 @@ async function deductShipResource(
   planets: PlanetContribution[],
   resource: 'population' | 'troops',
   amount: number,
-  boughtFraction: number
+  boughtFraction: number,
+  reserve: number = 0
 ): Promise<void> {
   if (amount <= 0) return;
   const totalProduction = planets.reduce((sum, p) => sum + Math.max(0, p.contribution), 0);
@@ -75,7 +77,9 @@ async function deductShipResource(
   ] as const) {
     let remaining = portion;
     while (remaining > Number.EPSILON) {
-      const active = planets.map((p, i) => (p[resource] > 0 ? i : -1)).filter((i) => i >= 0);
+      const active = planets
+        .map((p, i) => (p[resource] - reserve > Number.EPSILON ? i : -1))
+        .filter((i) => i >= 0);
       if (active.length === 0) break;
       const totalWeight = active.reduce((sum, i) => sum + weights[i], 0);
       const roundAmount = remaining;
@@ -83,9 +87,10 @@ async function deductShipResource(
       for (const i of active) {
         const share =
           roundAmount * (totalWeight > 0 ? weights[i] / totalWeight : 1 / active.length);
-        const deducted = Math.min(share, planets[i][resource]);
+        const available = Math.max(0, planets[i][resource] - reserve);
+        const deducted = Math.min(share, available);
         if (deducted < Number.EPSILON) continue;
-        planets[i][resource] = Math.max(0, planets[i][resource] - deducted);
+        planets[i][resource] = Math.max(reserve, planets[i][resource] - deducted);
         deductedThisRound += deducted;
         await PlanetsRepo.updateColumn(planets[i].id, resource, planets[i][resource]);
       }
@@ -130,7 +135,8 @@ async function createCompletedShip(
     planetContributions,
     'population',
     designColonyShipPopDeduction(design, componentConfigs, effectiveColonyMult),
-    boughtFraction
+    boughtFraction,
+    COLONY_PRODUCTION_MIN_POP
   );
   await deductShipResource(
     planetContributions,
@@ -271,6 +277,12 @@ export async function processShipProduction(
       });
 
       let troopsAvailable = planetContributions.reduce((s, p) => s + p.troops, 0);
+      let populationAvailable = planetContributions.reduce(
+        (s, p) => s + Math.max(0, p.population - COLONY_PRODUCTION_MIN_POP),
+        0
+      );
+      const effectiveColonyMult =
+        (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
 
       const result = advanceBuildQueue(
         enriched,
@@ -283,7 +295,16 @@ export async function processShipProduction(
           if (troopsNeeded > 0 && troopsAvailable < troopsNeeded) {
             return false;
           }
+          const populationNeeded = designColonyShipPopDeduction(
+            design,
+            sharedConfig.componentConfigs,
+            effectiveColonyMult
+          );
+          if (populationNeeded > 0 && populationAvailable < populationNeeded) {
+            return false;
+          }
           troopsAvailable -= troopsNeeded;
+          populationAvailable -= populationNeeded;
           return true;
         }
       );
@@ -312,8 +333,6 @@ export async function processShipProduction(
       );
 
       const starForShip = sharedConfig.stars.find((s) => s.id === starId) ?? sharedConfig.stars[0];
-      const effectiveColonyMult =
-        (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
 
       const originStar = sharedConfig.starsById.get(starId);
       const dispatchTarget = originStar?.deployment_target_star_id ?? null;
