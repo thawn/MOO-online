@@ -1,7 +1,6 @@
 import { DiplomaticStatesRepo } from '../../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../../db/repositories/TreatiesRepo.js';
 import {
-  attackerLossStandingBonus,
   combatStandingPenalty,
   computePlayerPpLost,
   jointAttackBonus,
@@ -60,8 +59,31 @@ function battlePlanetLossExtra(
 export async function applyCombatPenalties(
   allBattles: (BattleResult | GroundBattleResult)[],
   players: Player[],
-  treatyMap: Map<string, TreatyType>
+  treatyMap: Map<string, TreatyType>,
+  creditIncomeByPlayer: Map<number, number>,
+  turnNumber: number
 ): Promise<void> {
+  const surrenderedPpByPair = new Map<
+    string,
+    { giverId: number; recipientId: number; totalPp: number }
+  >();
+
+  for (const battle of allBattles) {
+    if ('battleType' in battle) continue;
+    for (const ship of battle.surrenderedShips ?? []) {
+      if (ship.previousOwnerId === ship.newOwnerId) continue;
+      if (ship.previousOwnerId <= 0 || ship.newOwnerId <= 0) continue;
+      const key = `${ship.previousOwnerId}:${ship.newOwnerId}`;
+      const entry = surrenderedPpByPair.get(key) ?? {
+        giverId: ship.previousOwnerId,
+        recipientId: ship.newOwnerId,
+        totalPp: 0,
+      };
+      entry.totalPp += ship.ppCost;
+      surrenderedPpByPair.set(key, entry);
+    }
+  }
+
   for (const battle of allBattles) {
     const atkId = battle.attackerOwnerId;
     const defId = battle.defenderOwnerId;
@@ -81,29 +103,27 @@ export async function applyCombatPenalties(
     }
 
     const isGround = 'battleType' in battle && battle.battleType === 'ground';
-    const isClearAttack =
-      isGround ||
-      ('isClearAttack' in battle && battle.isClearAttack) ||
-      ('interceptingPlayerId' in battle && battle.interceptingPlayerId != null);
-    const attackerLost = isGround
-      ? !battle.attackerWon
-      : ((battle as BattleResult).winnerOwnerId ?? atkId) !== atkId;
-    if (isClearAttack && attackerLost) {
-      const bonus = attackerLossStandingBonus(atkPpLost);
-      if (bonus > 0) {
-        await DiplomaticStatesRepo.modifyStanding(defId, atkId, bonus * warPenaltyMultiplier);
-      }
-    }
+    const isRealCombat = isGround || battle.rounds.length > 0;
 
-    for (const thirdParty of players) {
-      if (thirdParty.id === atkId || thirdParty.id === defId) continue;
-      const [thirdToDef, defToThird] = await Promise.all([
-        DiplomaticStatesRepo.getStanding(thirdParty.id, defId),
-        DiplomaticStatesRepo.getStanding(defId, thirdParty.id),
-      ]);
-      if (thirdToDef < -30 || defToThird < -30) {
-        await DiplomaticStatesRepo.modifyStanding(atkId, thirdParty.id, jointAttackBonus());
+    if (isRealCombat) {
+      for (const thirdParty of players) {
+        if (thirdParty.id === atkId || thirdParty.id === defId) continue;
+        const [thirdToDef, defToThird] = await Promise.all([
+          DiplomaticStatesRepo.getStanding(thirdParty.id, defId),
+          DiplomaticStatesRepo.getStanding(defId, thirdParty.id),
+        ]);
+        if (thirdToDef < -30 || defToThird < -30) {
+          await DiplomaticStatesRepo.modifyStanding(atkId, thirdParty.id, jointAttackBonus());
+        }
       }
     }
+  }
+
+  for (const { giverId, recipientId, totalPp } of surrenderedPpByPair.values()) {
+    const recipientIncome = creditIncomeByPlayer.get(recipientId) ?? 0;
+    const delta = standingDeltaFromCredits(totalPp, recipientIncome);
+    if (delta <= 0) continue;
+    await DiplomaticStatesRepo.modifyStanding(recipientId, giverId, delta);
+    await TreatiesRepo.setStandingImprovedTurn(giverId, recipientId, turnNumber);
   }
 }

@@ -128,14 +128,6 @@ export function jointAttackBonus(): number {
   return 3;
 }
 
-/**
- * Standing bonus for the defender when the attacker loses a clear-attack battle.
- * Scales with the attacker's PP loss using the same formula as combatStandingPenalty.
- */
-export function attackerLossStandingBonus(attackerPpLost: number): number {
-  return combatStandingPenalty(attackerPpLost);
-}
-
 /** Passive decay toward 0 — 1% per turn. */
 export function passiveDecay(standing: number): number {
   return round1(standing * 0.99);
@@ -222,13 +214,12 @@ function computeSpacePpLost(battle: BattleResult, playerId: number): number {
 
   if (battle.rounds.length === 0) {
     // Surrender encounter — no combat rounds.
-    // The loser (not the winner) lost ships.
+    // Surrendered ships are treated as a gift, not a loss; only destroyed unarmed ships count.
     if (battle.winnerOwnerId === null || battle.winnerOwnerId === playerId) {
       return 0;
     }
-    const lostShips =
-      (battle.surrenderedShips?.length ?? 0) + (battle.destroyedUnarmedShips?.length ?? 0);
-    return lostShips * 100;
+    const destroyedShips = battle.destroyedUnarmedShips?.length ?? 0;
+    return destroyedShips * 100;
   }
 
   // Regular armed-vs-armed combat.

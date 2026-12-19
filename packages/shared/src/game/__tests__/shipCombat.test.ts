@@ -73,6 +73,11 @@ const TEST_COMPONENT_CONFIGS: ShipComponent[] = [
   },
 ];
 
+/** Hull configs for computing ship production cost in surrender tests */
+const SURRENDER_HULL_CONFIGS: ShipHullSize[] = [
+  { id: 1, name: 'small', slots: 4, base_cost: 50, base_hp: 10 },
+];
+
 /** Extended component configs including tech-locked weapons, armor, and shields */
 const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
   ...TEST_COMPONENT_CONFIGS,
@@ -352,10 +357,37 @@ describe('resolveLocationCombatDetailed', () => {
     expect(battles).toHaveLength(1);
     expect(battles[0].surrenderedShips).toHaveLength(1);
     expect(battles[0].surrenderedShips![0].newOwnerId).toBe(1);
+    expect(battles[0].isClearAttack).toBe(false);
     expect(battles[0].winnerOwnerId).toBe(1);
     // Both ships survive — ship 2 now owned by player 1
     expect(survivors).toHaveLength(2);
     expect(survivors.every((s) => s.owner_id === 1)).toBe(true);
+  });
+
+  it('records previous owner and PP cost for surrendered ships', () => {
+    const ships = [
+      makeShip(1, 1, 100, ['weapon_laser']),
+      makeShip(2, 2, 10, []),
+      makeShip(3, 2, 10, ['armor_plating']),
+    ];
+    const alwaysSurrender = () => 0;
+    const { battles } = resolveLocationCombatDetailed(
+      ships,
+      TEST_COMPONENT_CONFIGS,
+      'Sol',
+      1,
+      { 2: 1.0 },
+      {},
+      alwaysSurrender,
+      SURRENDER_HULL_CONFIGS
+    );
+    expect(battles).toHaveLength(1);
+    const surrendered = battles[0].surrenderedShips!;
+    expect(surrendered).toHaveLength(2);
+    expect(surrendered[0].previousOwnerId).toBe(2);
+    expect(surrendered[0].newOwnerId).toBe(1);
+    expect(surrendered[0].ppCost).toBe(50);
+    expect(surrendered[1].ppCost).toBe(90);
   });
 
   it('destroyed when no surrender', () => {
@@ -587,12 +619,15 @@ describe('resolveOrphanSurvivors merges with existing battles', () => {
       {},
       'Sol',
       1,
-      alwaysSurrender
+      alwaysSurrender,
+      SURRENDER_HULL_CONFIGS
     );
 
     expect(battles).toHaveLength(1);
     expect(battles[0].surrenderedShips).toHaveLength(1);
     expect(battles[0].surrenderedShips![0].shipId).toBe(3);
+    expect(battles[0].surrenderedShips![0].previousOwnerId).toBe(2);
+    expect(battles[0].surrenderedShips![0].ppCost).toBe(50);
     expect(battles[0].star_id).toBe(1);
   });
 });

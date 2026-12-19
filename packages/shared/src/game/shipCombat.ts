@@ -20,8 +20,8 @@
  */
 
 import type { Ship, CombatRound, BattleResult, BattleRoundLog } from '../types/ship.js';
-import type { ShipComponent } from '../types/ship.js';
-import { computeShipAttack, computeShipShield } from '../config/shipComponents.js';
+import type { ShipComponent, ShipHullSize } from '../types/ship.js';
+import { computeShipAttack, computeShipShield, computeShipCost } from '../config/shipComponents.js';
 
 const MAX_ROUNDS = 20;
 
@@ -109,10 +109,18 @@ function resolveSurrenderEncounter(
   xenoFriendliness: Record<number, number>,
   starName: string,
   starId: number | null,
-  rng: () => number
+  rng: () => number,
+  componentConfigs: ShipComponent[],
+  hullConfigs: ShipHullSize[]
 ): { battle: BattleResult; capturedShips: Ship[] } {
   const surrendered: Ship[] = [];
-  const surrenderLog: { shipId: number; shipName: string; newOwnerId: number }[] = [];
+  const surrenderLog: {
+    shipId: number;
+    shipName: string;
+    previousOwnerId: number;
+    newOwnerId: number;
+    ppCost: number;
+  }[] = [];
   const destroyedUnarmed: { shipId: number; shipName: string }[] = [];
   const armedOwnerId = armedFleet[0]?.owner_id ?? 0;
   const armedXeno = xenoFriendliness[armedOwnerId] ?? 1.0;
@@ -127,7 +135,21 @@ function resolveSurrenderEncounter(
     if (rng() < effectiveChance) {
       const captured = { ...ship, owner_id: armedOwnerId };
       surrendered.push(captured);
-      surrenderLog.push({ shipId: ship.id, shipName: ship.name, newOwnerId: armedOwnerId });
+      const ppCost = ship.design
+        ? computeShipCost(
+            ship.design.hull_size,
+            ship.design.components,
+            hullConfigs,
+            componentConfigs
+          )
+        : 0;
+      surrenderLog.push({
+        shipId: ship.id,
+        shipName: ship.name,
+        previousOwnerId: ship.owner_id,
+        newOwnerId: armedOwnerId,
+        ppCost,
+      });
     } else {
       destroyedUnarmed.push({ shipId: ship.id, shipName: ship.name });
     }
@@ -153,7 +175,7 @@ function resolveSurrenderEncounter(
     defenderRetreated: false,
     winnerOwnerId: armedOwnerId,
     interceptingPlayerId: null,
-    isClearAttack: true,
+    isClearAttack: false,
     surrenderedShips: surrenderLog,
     destroyedUnarmedShips: destroyedUnarmed.length > 0 ? destroyedUnarmed : undefined,
   };
@@ -334,6 +356,7 @@ function runSurvivorPassCore(
   survivors: Map<number, Ship[]>,
   ownerIds: number[],
   componentConfigs: ShipComponent[],
+  hullConfigs: ShipHullSize[],
   surrenderChances: Record<number, number>,
   xenoFriendliness: Record<number, number>,
   starName: string,
@@ -374,7 +397,9 @@ function runSurvivorPassCore(
         xenoFriendliness,
         starName,
         starId,
-        rng
+        rng,
+        componentConfigs,
+        hullConfigs
       );
 
       mergeOrPushBattle(battles, battle);
@@ -389,6 +414,7 @@ function runSurvivorPassCore(
 
 interface LocationCombatOpts {
   componentConfigs: ShipComponent[];
+  hullConfigs: ShipHullSize[];
   surrenderChances: Record<number, number>;
   xenoFriendliness: Record<number, number>;
   rng: () => number;
@@ -431,10 +457,12 @@ export function resolveLocationCombatDetailed(
   starId: number,
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  hullConfigs: ShipHullSize[] = []
 ): { survivors: Ship[]; battles: BattleResult[] } {
   return resolveLocationCombatCore(ships, {
     componentConfigs,
+    hullConfigs,
     surrenderChances,
     xenoFriendliness,
     rng,
@@ -447,7 +475,15 @@ function resolveLocationCombatCore(
   ships: Ship[],
   opts: LocationCombatOpts
 ): { survivors: Ship[]; battles: BattleResult[] } {
-  const { componentConfigs, surrenderChances, xenoFriendliness, rng, starName, starId } = opts;
+  const {
+    componentConfigs,
+    hullConfigs,
+    surrenderChances,
+    xenoFriendliness,
+    rng,
+    starName,
+    starId,
+  } = opts;
 
   const byOwner = new Map<number, Ship[]>();
   for (const ship of ships) {
@@ -508,7 +544,9 @@ function resolveLocationCombatCore(
             xenoFriendliness,
             starName,
             starId,
-            rng
+            rng,
+            componentConfigs,
+            hullConfigs
           );
           mergeOrPushBattle(battles, battle);
           survivors.set(ownerIds[i], [...atkFleet, ...capturedShips]);
@@ -540,7 +578,9 @@ function resolveLocationCombatCore(
             xenoFriendliness,
             starName,
             starId,
-            rng
+            rng,
+            componentConfigs,
+            hullConfigs
           );
           mergeOrPushBattle(battles, battle);
           survivors.set(ownerIds[j], [...defFleet, ...capturedShips]);
@@ -569,6 +609,7 @@ function resolveLocationCombatCore(
     survivors,
     ownerIds,
     componentConfigs,
+    hullConfigs,
     surrenderChances,
     xenoFriendliness,
     starName,
@@ -596,7 +637,8 @@ export function resolveOrphanSurvivors(
   xenoFriendliness: Record<number, number>,
   starName: string,
   starId: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  hullConfigs: ShipHullSize[] = []
 ): { battles: BattleResult[]; survivors: Ship[] } {
   if (orphanShips.length === 0) return { battles: [], survivors: [] };
   if (armedOpponents.length === 0) return { battles: [], survivors: [] };
@@ -625,7 +667,9 @@ export function resolveOrphanSurvivors(
         xenoFriendliness,
         starName,
         starId,
-        rng
+        rng,
+        componentConfigs,
+        hullConfigs
       );
       battles.push(battle);
       survivors.push(...capturedShips);

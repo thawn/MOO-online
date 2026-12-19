@@ -261,7 +261,8 @@ export function resolveLocationCombatWithDefense(
       starId,
       surrenderChances,
       xenoFriendliness,
-      rng
+      rng,
+      hullConfigs
     );
     return {
       survivors: result.survivors,
@@ -278,7 +279,8 @@ export function resolveLocationCombatWithDefense(
     starId,
     surrenderChances,
     xenoFriendliness,
-    rng
+    rng,
+    hullConfigs
   );
 
   const realSurvivors: Ship[] = [];

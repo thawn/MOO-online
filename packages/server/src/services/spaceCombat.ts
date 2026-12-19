@@ -220,7 +220,9 @@ export async function resolveSpaceCombat(
           starName,
           starId,
           surrenderChances,
-          xenoFriendliness
+          xenoFriendliness,
+          undefined,
+          hullConfigs
         );
         survivorList = result.survivors as typeof enrichedForCombat;
         battles = result.battles;

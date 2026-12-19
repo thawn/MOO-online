@@ -427,7 +427,7 @@ describe('Armed vs unarmed standing penalty', () => {
     expect(p2StandingTowardP1).toBe(0);
   });
 
-  it('unarmed ship surrenders to armed fleet: only loser penalized', async () => {
+  it('unarmed ship surrenders to armed fleet: treated as gift, no loss penalty', async () => {
     await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
 
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
@@ -480,10 +480,10 @@ describe('Armed vs unarmed standing penalty', () => {
     const p1StandingTowardP2 = await getPlayerStanding(1, 2);
     const p2StandingTowardP1 = await getPlayerStanding(2, 1);
 
-    // P1 sees P2's standing toward P1 (penalized: P2 lost ships)
-    // P2 sees P1's standing toward P2 (0: P1 had no losses)
-    expect(p1StandingTowardP2).toBeLessThan(0);
-    expect(p2StandingTowardP1).toBe(0);
+    // P1 sees P2's standing toward P1 (unchanged: surrendered ship is not a loss)
+    // P2 sees P1's standing toward P2 (positive: captured ship counts as a gift)
+    expect(p1StandingTowardP2).toBe(0);
+    expect(p2StandingTowardP1).toBeGreaterThan(0);
   });
 });
 

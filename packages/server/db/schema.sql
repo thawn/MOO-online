@@ -589,12 +589,12 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
 
 -- Factory costs (industry category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Mass Production',       'Industrial scale manufacturing.',         'industry',    1, 30, 'set', 'players', 'industry_cost',     '8',  '8 Production Points per Factory'),
-  ('Factory Optimization',  'Advanced factory management techniques.', 'industry',    3, 100, 'set', 'players', 'industry_cost',     '7',  '7 Production Points per Factory'),
-  ('Factory Efficiency',    'Highly efficient factory designs.',       'industry',    5, 200,'set', 'players', 'industry_cost',     '6',  '6 Production Points per Factory'),
-  ('Industrial Automation', 'Automated production lines.',             'industry',    7, 400,'set', 'players', 'industry_cost',     '5',  '5 Production Points per Factory'),
-  ('Factory Singularity',   'Maximum factory efficiency.',             'industry',    9, 700,'set', 'players', 'industry_cost',     '4',  '4 Production Points per Factory'),
-  ('Factory Singularity II','Ultra-efficient factory designs.',        'industry',   11, 1200,'set', 'players', 'industry_cost',     '3',  '3 Production Points per Factory');
+  ('Mass Production',       'Industrial scale manufacturing.',         'industry',    1, 30, 'set', 'players', 'industry_cost',     '8',  '8 PP factory build cost'),
+  ('Factory Optimization',  'Advanced factory management techniques.', 'industry',    3, 100, 'set', 'players', 'industry_cost',     '7',  '7 PP factory build cost'),
+  ('Factory Efficiency',    'Highly efficient factory designs.',       'industry',    5, 200,'set', 'players', 'industry_cost',     '6',  '6 PP factory build cost'),
+  ('Industrial Automation', 'Automated production lines.',             'industry',    7, 400,'set', 'players', 'industry_cost',     '5',  '5 PP factory build cost'),
+  ('Factory Singularity',   'Maximum factory efficiency.',             'industry',    9, 700,'set', 'players', 'industry_cost',     '4',  '4 PP factory build cost'),
+  ('Factory Singularity II','Ultra-efficient factory designs.',        'industry',   11, 1200,'set', 'players', 'industry_cost',     '3',  '3 PP factory build cost');
 
 
 -- Factory techs (industry category)
