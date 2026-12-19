@@ -14,6 +14,7 @@ import {
   resolveGroundCombat,
   designHasTroopPods,
   designHasFTL,
+  shipLoadedTroops,
   resolveOrphanSurvivors,
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -168,8 +169,9 @@ export async function resolveInvasion(
       }
 
       // Deploy troops: regular in-system transports are consumed; interstellar
-      // troop ships survive as empty hulls at the star level that can be
-      // refilled later.
+      // troop ships survive as empty hulls at star level that can be refilled
+      // later. Returning them here also keeps orphan cleanup from treating
+      // them as abandoned at planet orbit.
       for (const entry of attackerEntries) {
         const entryDesign = allDesignsById.get(entry.designId);
         if (entryDesign && designHasFTL(entryDesign)) {
@@ -191,6 +193,37 @@ export async function resolveInvasion(
   }
 
   return groundBattles;
+}
+
+/**
+ * Only loaded troop ships orbiting an enemy planet are about to invade.
+ * Every other planet-orbiting ship returns to star level.
+ */
+export async function returnNonInvadingOrbitShips(
+  allPlanets: Planet[],
+  allDesignsById: Map<number, ShipDesign>,
+  componentConfigs: ShipComponent[]
+): Promise<void> {
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+  const ships = await ShipsRepo.getAll();
+  for (const ship of ships) {
+    if (ship.location_type !== 'planet') continue;
+    const planet = planetsById.get(ship.location_id);
+    if (!planet) continue;
+    const design = allDesignsById.get(ship.design_id);
+    const aboutToInvade =
+      !!design &&
+      designHasTroopPods(design) &&
+      planet.owner_id != null &&
+      planet.owner_id !== ship.owner_id &&
+      shipLoadedTroops({ ...ship, design }, componentConfigs) > 0;
+    if (aboutToInvade) continue;
+    await ShipsRepo.update({
+      ...ship,
+      location_type: 'star',
+      location_id: planet.star_id,
+    });
+  }
 }
 
 /**

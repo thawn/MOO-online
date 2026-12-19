@@ -1,6 +1,6 @@
 import { BattleResultsRepo } from '../../db/repositories/BattleResultsRepo.js';
 import { resolveSpaceCombat } from '../spaceCombat.js';
-import { resolveInvasion, resolveOrphanCleanup } from '../invasion.js';
+import { resolveInvasion, resolveOrphanCleanup, returnNonInvadingOrbitShips } from '../invasion.js';
 import { canDetectStar } from '@mooo/shared';
 import { pool } from '../../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../../db/transaction.js';
@@ -210,6 +210,14 @@ export async function resolveAndPersistBattles(
     )
   );
   mergeOrphanBattles(allBattles, orphanBattles);
+
+  await withTransaction(pool as unknown as PoolWithTransactions, () =>
+    returnNonInvadingOrbitShips(
+      allPlanets,
+      sharedConfig.allDesignsById,
+      sharedConfig.componentConfigs
+    )
+  );
 
   const filteredBattles = allBattles.filter(isMeaningfulBattle);
   const battlesWithRowId: (BattleResult | GroundBattleResult)[] = [];

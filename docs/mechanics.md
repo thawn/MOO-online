@@ -528,6 +528,10 @@ system via `POST /api/transfer_troops`. Troops are transferred until the
 interstellar ship reaches its design capacity; donor transports drained to 0
 troops are consumed. Empty ships can still move, but cannot invade.
 
+Only loaded troop ships orbiting an enemy planet (about to invade next turn)
+remain at planet orbit. After combat and orphan cleanup, all other
+planet-orbiting ships return to star level in the same system.
+
 ### Invasion and blockades
 
 If the attacker's player is blockaded at the target star, invasion cannot proceed.

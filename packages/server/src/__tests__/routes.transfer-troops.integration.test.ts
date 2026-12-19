@@ -448,6 +448,74 @@ describe('invasion troop ship survival', () => {
     expect(updatedEarth?.owner_id).toBe(1);
   });
 
+  it('returns empty ships orbiting a planet to star level', async () => {
+    const earth = (await PlanetsRepo.getByOwner(1))[0];
+    const p2Designs = await ShipDesignsRepo.getForPlayer(2);
+    const ftlDesign = p2Designs.find((d) => d.name === 'Interstellar Troop Transport')!;
+
+    const emptyShip = await ShipsRepo.insert({
+      name: 'Empty Orbiter',
+      owner_id: 2,
+      design_id: ftlDesign.id,
+      location_type: 'planet',
+      location_id: earth.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      troops: 0,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 2 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const returned = await ShipsRepo.getById(emptyShip.id);
+    expect(returned?.location_type).toBe('star');
+    expect(returned?.location_id).toBe(earth.star_id);
+  });
+
+  it('returns loaded troop ships orbiting own planets to star level', async () => {
+    const newEden = (await PlanetsRepo.getByOwner(2))[0];
+    const p2Designs = await ShipDesignsRepo.getForPlayer(2);
+    const ftlDesign = p2Designs.find((d) => d.name === 'Interstellar Troop Transport')!;
+
+    const ownOrbitShip = await ShipsRepo.insert({
+      name: 'Own Orbit Trooper',
+      owner_id: 2,
+      design_id: ftlDesign.id,
+      location_type: 'planet',
+      location_id: newEden.id,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: null,
+      troops: 1,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 2 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const returned = await ShipsRepo.getById(ownOrbitShip.id);
+    expect(returned?.location_type).toBe('star');
+    expect(returned?.location_id).toBe(newEden.star_id);
+  });
+
   it('does not invade with an empty interstellar troop ship', async () => {
     const earth = (await PlanetsRepo.getByOwner(1))[0];
     await PlanetsRepo.update({
