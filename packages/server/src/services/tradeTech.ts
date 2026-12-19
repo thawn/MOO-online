@@ -2,55 +2,17 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
-import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import {
   computeTradeStandingDelta,
   computeMeanNextLevelCost,
   standingDeltaFromCredits,
-  computeTechBonuses,
-  computeTotalCreditGeneration,
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
-import type { PlayerMaxTechLevels } from '@mooo/shared';
 import { ok, fail } from './types.js';
-
-/** Compute opponent's total credit income per turn from their planets. */
-async function computeOpponentIncome(
-  opponentId: number,
-  opponent: import('@mooo/shared').Player
-): Promise<number> {
-  const [planets, planetSpecials, opponentTechIds, allTechs] = await Promise.all([
-    PlanetsRepo.getByOwner(opponentId),
-    GameConfigRepo.getPlanetSpecialBonuses(),
-    PlayerTechsRepo.getPlayerTechs(opponentId),
-    TechRepo.getAll(),
-  ]);
-  if (planets.length === 0) return 0;
-  const opponentTechs = allTechs.filter((t) => opponentTechIds.includes(t.id));
-  const techBonuses = computeTechBonuses(opponentTechs);
-  return computeTotalCreditGeneration(planets, opponent, planetSpecials, techBonuses);
-}
-
-/** Compute opponent max tech levels per category from their tech IDs. */
-async function computeOpponentMaxLevels(
-  opponentId: number,
-  allTechs: import('@mooo/shared').Tech[]
-): Promise<PlayerMaxTechLevels> {
-  const opponentTechIds = await PlayerTechsRepo.getPlayerTechs(opponentId);
-  const opponentTechs = allTechs.filter((t) => opponentTechIds.includes(t.id));
-  const maxLevels: PlayerMaxTechLevels = {
-    industry: 0,
-    research: 0,
-    defense: 0,
-    planetology: 0,
-    propulsion: 0,
-  };
-  for (const t of opponentTechs) {
-    maxLevels[t.category] = Math.max(maxLevels[t.category], t.level);
-  }
-  return maxLevels;
-}
+import { loadDiplomaticPair } from './diplomacyGuards.js';
+import { computeOpponentIncome, computeOpponentMaxLevels } from './playerStats.js';
+import { pool } from '../db/connection.js';
+import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 
 export async function tradeTech(
   currentPlayer: number,
@@ -69,19 +31,13 @@ export async function tradeTech(
     minCreditsNeeded?: number;
   }>
 > {
-  const player = await PlayersRepo.getById(currentPlayer);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
-
-  if (opponent.status !== 'active') {
-    return fail(400, 'Cannot trade tech with a defeated player');
-  }
+  const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
+    requireActiveOpponent: true,
+    selfMessage: 'Cannot trade tech with yourself',
+    inactiveOpponentMessage: 'Cannot trade tech with a defeated player',
+  });
+  if (!pair.ok) return pair;
+  const { opponent } = pair.data;
 
   // Check not at war (either direction)
   const [myStanding, oppStanding] = await Promise.all([
@@ -205,42 +161,6 @@ export async function tradeTech(
     });
   }
 
-  // Trade accepted — execute
-
-  // Transfer credits if any
-  if (creditsSpent > 0) {
-    if ((player.credits ?? 0) < creditsSpent) {
-      return fail(
-        400,
-        `Insufficient credits: need ${creditsSpent}, have ${(player.credits ?? 0).toFixed(1)}`
-      );
-    }
-    await PlayersRepo.updateColumnForOwner(
-      currentPlayer,
-      currentPlayer,
-      'credits',
-      (player.credits ?? 0) - creditsSpent
-    );
-    await PlayersRepo.updateColumnForOwner(
-      opponentId,
-      opponentId,
-      'credits',
-      (opponent.credits ?? 0) + creditsSpent
-    );
-  }
-
-  // Grant each player the other's tech
-  await PlayerTechsRepo.addTech(currentPlayer, techIdWanted);
-  await PlayerTechsRepo.addTech(opponentId, techIdOffered);
-
-  // Mark both as shared
-  await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdWanted);
-  await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdOffered);
-
-  // Apply standing delta for initiator
-  await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, effectiveDelta);
-
-  // Compute and apply opponent's standing delta (from opponent's perspective)
   const playerMaxLevels = await computeOpponentMaxLevels(currentPlayer, allTechs);
   const playerMeanCost = computeMeanNextLevelCost(allTechs, playerMaxLevels);
   const oppTradeDelta = computeTradeStandingDelta(
@@ -250,8 +170,35 @@ export async function tradeTech(
     playerMeanCost
   );
   const opponentEffectiveDelta = Math.max(0, oppTradeDelta);
-  if (opponentEffectiveDelta > 0) {
-    await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, opponentEffectiveDelta);
+
+  const execution = await withTransaction(
+    pool as unknown as PoolWithTransactions,
+    async (): Promise<{ ok: true } | { ok: false; credits: number }> => {
+      if (creditsSpent > 0) {
+        const spend = await PlayersRepo.trySpendCredits(currentPlayer, creditsSpent);
+        if (!spend.ok) return { ok: false, credits: spend.credits };
+        await PlayersRepo.adjustCredits(opponentId, creditsSpent);
+      }
+      await PlayerTechsRepo.addTech(currentPlayer, techIdWanted);
+      await PlayerTechsRepo.addTech(opponentId, techIdOffered);
+      await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdWanted);
+      await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdOffered);
+      await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, effectiveDelta);
+      if (opponentEffectiveDelta > 0) {
+        await DiplomaticStatesRepo.modifyStanding(
+          opponentId,
+          currentPlayer,
+          opponentEffectiveDelta
+        );
+      }
+      return { ok: true };
+    }
+  );
+  if (!execution.ok) {
+    return fail(
+      400,
+      `Insufficient credits: need ${creditsSpent}, have ${execution.credits.toFixed(1)}`
+    );
   }
 
   return ok({

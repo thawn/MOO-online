@@ -14,8 +14,7 @@
   import {
     computeStarLabelPlacements,
     deriveVh,
-    starOwnerColors,
-    recountStarOwners,
+    computeStarOwners,
     getOwnerFractions,
     buildPieSegments,
     computeNameCharColors,
@@ -403,6 +402,26 @@
   }
 </script>
 
+{#snippet transitRouteLine(group, color: string, opacity: number)}
+  {@const firstShip = group.ships[0]}
+  {@const routeOriginStar = starsById[firstShip.location_id]}
+  {@const routeDestStar = firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
+  {@const lineOx = firstShip.origin_x ?? routeOriginStar?.x ?? 0}
+  {@const lineOy = firstShip.origin_y ?? routeOriginStar?.y ?? 0}
+  {#if routeDestStar}
+    <line
+      x1={lineOx * 1000}
+      y1={lineOy * 1000}
+      x2={routeDestStar.x * 1000}
+      y2={routeDestStar.y * 1000}
+      stroke={color}
+      stroke-width="0.8"
+      stroke-dasharray="4 3"
+      {opacity}
+    />
+  {/if}
+{/snippet}
+
 <div class="map-container">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <svg
@@ -510,44 +529,11 @@
 
     <!-- Transit route lines -->
     {#each ownTransitGroups as group}
-      {@const firstShip = group.ships[0]}
-      {@const routeOriginStar = starsById[firstShip.location_id]}
-      {@const routeDestStar =
-        firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
-      {@const lineOx = firstShip.origin_x ?? routeOriginStar?.x ?? 0}
-      {@const lineOy = firstShip.origin_y ?? routeOriginStar?.y ?? 0}
-      {#if routeDestStar}
-        <line
-          x1={lineOx * 1000}
-          y1={lineOy * 1000}
-          x2={routeDestStar.x * 1000}
-          y2={routeDestStar.y * 1000}
-          stroke="#00ffcc"
-          stroke-width="0.8"
-          stroke-dasharray="4 3"
-          opacity="0.45"
-        />
-      {/if}
+      {@render transitRouteLine(group, '#00ffcc', 0.45)}
     {/each}
     {#each detectedTransitGroups as group}
       {@const firstShip = group.ships[0]}
-      {@const routeOriginStar = starsById[firstShip.location_id]}
-      {@const routeDestStar =
-        firstShip.dest_star_id != null ? starsById[firstShip.dest_star_id] : null}
-      {@const lineOx = firstShip.origin_x ?? routeOriginStar?.x ?? 0}
-      {@const lineOy = firstShip.origin_y ?? routeOriginStar?.y ?? 0}
-      {#if routeDestStar}
-        <line
-          x1={lineOx * 1000}
-          y1={lineOy * 1000}
-          x2={routeDestStar.x * 1000}
-          y2={routeDestStar.y * 1000}
-          stroke={playerColors[firstShip.owner_id] ?? '#ff8800'}
-          stroke-width="0.8"
-          stroke-dasharray="4 3"
-          opacity="0.4"
-        />
-      {/if}
+      {@render transitRouteLine(group, playerColors[firstShip.owner_id] ?? '#ff8800', 0.4)}
     {/each}
 
     <!-- Deployment route lines -->
@@ -570,8 +556,7 @@
       {@const cy = star.y * 1000}
       {@const color = starColor(star.type)}
       {@const planets = planetsByStar[star.id] ?? []}
-      {@const rawOwners = starOwnerColors(planets, playerColors)}
-      {@const owners = recountStarOwners(rawOwners, planets)}
+      {@const owners = computeStarOwners(planets, playerColors)}
       {@const hasOwned = owners.length > 0}
       {@const label = labelPlacements[star.id] ?? { x: cx + 8, y: cy + 4, textAnchor: 'start' }}
       {@const ownerFractions = hasOwned ? getOwnerFractions(owners) : []}

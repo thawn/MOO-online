@@ -17,6 +17,7 @@ import {
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { treatyAllowsCombat } from '@mooo/shared';
+import { hasArmedDefenderAtStar } from './combatGuards.js';
 import type { BattleResult, GroundBattleResult, TreatyType } from '@mooo/shared';
 
 /**
@@ -32,10 +33,15 @@ export async function resolveInvasion(
   allDesignsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
   techBonuses: Map<number, Record<string, number>>,
-  treatyMap: Map<string, TreatyType> = new Map()
+  treatyMap: Map<string, TreatyType> = new Map(),
+  preloadedShips?: Ship[]
 ): Promise<GroundBattleResult[]> {
-  const invasionShips = await ShipsRepo.getAll();
+  const invasionShips = preloadedShips ?? (await ShipsRepo.getAll());
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+  const enrichedAllShips = invasionShips.map((s) => ({
+    ...s,
+    design: allDesignsById.get(s.design_id),
+  }));
   const defeatedPlanetIds = new Map<number, number>();
 
   const shipsByPlanet = new Map<number, Array<{ ship: Ship; designId: number }>>();
@@ -79,28 +85,23 @@ export async function resolveInvasion(
         continue; // NAG+ treaty prevents invasion
       }
 
-      const enrichedAllShips = invasionShips.map((s) => ({
-        ...s,
-        design: allDesignsById.get(s.design_id),
-      }));
       if (
         isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)
       ) {
         continue;
       }
 
-      const shipsInStarSystem = invasionShips.filter((s) => {
-        if (s.owner_id !== planet.owner_id) return false;
-        if (s.location_type === 'transit') return false;
-        if (s.location_type === 'planet' && s.location_id !== planet.id) return false;
-        if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
-        return true;
-      });
-      const defenderHasArmedShips = shipsInStarSystem.some((s) => {
-        const d = allDesignsById.get(s.design_id);
-        return d != null && computeShipAttack(d.components, componentConfigs) > 0;
-      });
-      if (defenderHasArmedShips) continue;
+      if (
+        hasArmedDefenderAtStar(
+          invasionShips,
+          allDesignsById,
+          componentConfigs,
+          planet,
+          planet.owner_id
+        )
+      ) {
+        continue;
+      }
 
       const attackingShips = attackerEntries.map((e) => ({
         ...e.ship,

@@ -21,15 +21,8 @@
  */
 
 import Database from 'better-sqlite3';
-import { readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { QueryResult, FieldPacket } from 'mysql2/promise';
-import { translateSchema } from './translateSchema.js';
-
-// ── Schema path ───────────────────────────────────────────────────────────────
-
-const SCHEMA_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '../../db/schema.sql');
+import { readSchemaSql, translateSchema } from '@mooo/shared/schema';
 
 // ── Type shims ───────────────────────────────────────────────────────────────
 
@@ -79,8 +72,7 @@ export function createSqlitePool(filePath: string = ':memory:', seed = true): Sq
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = OFF');
 
-  const mysqlSql = readFileSync(SCHEMA_PATH, 'utf8');
-  const statements = translateSchema(mysqlSql);
+  const statements = translateSchema(readSchemaSql());
 
   // Split into DDL (CREATE TABLE) and DML (INSERT) so we can skip seed when !seed
   for (const stmt of statements) {
@@ -137,6 +129,8 @@ export function createSqlitePool(filePath: string = ':memory:', seed = true): Sq
 
   // ── Pool object ──────────────────────────────────────────────────────────
 
+  let transactionActive = false;
+
   return {
     _db: db,
 
@@ -154,12 +148,30 @@ export function createSqlitePool(filePath: string = ':memory:', seed = true): Sq
 
     async getConnection() {
       return {
-        async beginTransaction() {},
+        async beginTransaction() {
+          if (transactionActive || db.inTransaction) {
+            throw new Error('SQLite transaction already active');
+          }
+          db.exec('BEGIN');
+          transactionActive = true;
+        },
         async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {
           return runSql(sql, params) as unknown as [T, FieldPacket[]];
         },
-        async commit() {},
-        async rollback() {},
+        async commit() {
+          if (!transactionActive) {
+            throw new Error('No active SQLite transaction to commit');
+          }
+          db.exec('COMMIT');
+          transactionActive = false;
+        },
+        async rollback() {
+          if (!transactionActive) {
+            throw new Error('No active SQLite transaction to rollback');
+          }
+          db.exec('ROLLBACK');
+          transactionActive = false;
+        },
         release() {},
       };
     },

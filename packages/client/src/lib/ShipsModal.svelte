@@ -8,10 +8,10 @@
     Player,
     ShipDesign,
   } from '@mooo/shared';
-  import { computeShipUpkeep } from '@mooo/shared';
+  import { computeShipUpkeepDetails } from './economy.js';
   import { api } from '../api/client.js';
-  import { gameStore, currentPlayerId } from '../stores/gameStore.js';
   import ShipDesignModal from './ShipDesignModal.svelte';
+  import { modalClose } from './modalClose.js';
   import { filterAndSortShips, toggleSort } from './shipList.js';
   import type { ShipSortKey } from './shipList.js';
 
@@ -100,31 +100,18 @@
     return planet?.star_id ?? null;
   };
 
-  const getShipUpkeep = (ship: Ship): number => {
-    if (!ship.design) return 0;
-    const isOwnStar =
-      ship.location_type === 'planet'
-        ? ownedPlanetIds.has(ship.location_id)
-        : ship.location_type === 'star'
-          ? ownedStarIds.has(ship.location_id)
-          : false;
-    const isTransit = ship.location_type === 'transit';
-    const isNeutralStar =
-      !isTransit && ship.location_type === 'star'
-        ? !ownedStarIds.has(ship.location_id) && !opponentStarIds.has(ship.location_id)
-        : !isTransit && ship.location_type === 'planet'
-          ? !ownedPlanetIds.has(ship.location_id)
-          : false;
-    return computeShipUpkeep(
-      { ...ship, design: ship.design },
-      isOwnStar,
-      isNeutralStar,
-      isTransit,
-      ship.is_blockading,
-      hullSizes,
-      shipComponents
-    );
-  };
+  const upkeepContext = $derived({
+    ownedPlanetIds,
+    ownedStarIds,
+    opponentStarIds,
+    starsById,
+    planetsById,
+    hullSizes,
+    shipComponents,
+  });
+
+  const getShipUpkeep = (ship: Ship): number =>
+    computeShipUpkeepDetails(ship, upkeepContext).upkeep;
 
   const totalUpkeep = $derived(ships.reduce((sum, s) => sum + getShipUpkeep(s), 0));
   const netCredits = $derived((player?.credits ?? 0) - totalUpkeep);
@@ -168,7 +155,7 @@
     onBack={() => (showingDesigns = false)}
   />
 {:else}
-  <div class="modal-backdrop" role="presentation" onclick={onClose}>
+  <div class="modal-backdrop" role="presentation" use:modalClose={{ onClose }}>
     <div
       class="modal"
       role="dialog"
@@ -176,9 +163,6 @@
       aria-label="Ships"
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
     >
       <div class="modal-header">
         <h2>Ships ({sortedShips.length})</h2>

@@ -31,8 +31,4 @@ export { getPlanetSliderActions } from './planetStrategy.js';
 export { getResearchActions } from './researchStrategy.js';
 export { getShipActions } from './shipStrategy.js';
 export { getDiplomacyActions } from './diplomacyStrategy.js';
-export {
-  computeWarState,
-  assessInvasionFeasibility,
-  computeThreatLevel,
-} from './combatEstimate.js';
+export { assessInvasionFeasibility, computeThreatLevel } from './combatEstimate.js';

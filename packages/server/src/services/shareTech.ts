@@ -1,4 +1,3 @@
-import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
@@ -7,25 +6,20 @@ import { standingDeltaFromTech, computeMeanNextLevelCost } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import type { PlayerMaxTechLevels } from '@mooo/shared';
 import { ok, fail } from './types.js';
+import { loadDiplomaticPair } from './diplomacyGuards.js';
 
 export async function shareTech(
   currentPlayer: number,
   opponentId: number,
   techId: number
 ): Promise<ServiceResult<{ techName: string; standingDelta: number }>> {
-  const player = await PlayersRepo.getById(currentPlayer);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
-
-  if (opponent.status !== 'active') {
-    return fail(400, 'Cannot share tech with a defeated player');
-  }
+  const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
+    requireActiveOpponent: true,
+    selfMessage: 'Cannot share tech with yourself',
+    inactiveOpponentMessage: 'Cannot share tech with a defeated player',
+  });
+  if (!pair.ok) return pair;
+  const { player } = pair.data;
 
   // Verify the tech exists
   const tech = await TechRepo.getById(techId);

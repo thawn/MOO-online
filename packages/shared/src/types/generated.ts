@@ -3,6 +3,23 @@
 // Source of truth: packages/server/db/schema.sql
 /** Auto-generated: table name → column names. Used by repo query validation. */
 export const TABLE_COLUMNS: Record<string, string[]> = {
+    "battle_results": [
+      "id",
+      "json_blob",
+      "owner_id",
+      "turn_number"
+    ],
+    "default_ship_designs": [
+      "components",
+      "hull_size",
+      "id",
+      "name"
+    ],
+    "explored_stars": [
+      "id",
+      "player_id",
+      "star_id"
+    ],
     "fleets": [
       "id",
       "name",
@@ -31,6 +48,13 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "terraform_count",
       "terraform_progress",
       "troops"
+    ],
+    "player_diplomatic_states": [
+      "opponent_id",
+      "player_id",
+      "previous_standing_score",
+      "standing_score",
+      "techs_shared"
     ],
     "player_research_allocation": [
       "current_defense_tech_level",
@@ -64,6 +88,17 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "player2_id",
       "trade_active",
       "treaty_type"
+    ],
+    "player_tributes": [
+      "amount_per_turn",
+      "created_turn",
+      "duration",
+      "payer_id",
+      "recipient_id",
+      "standing_applied_so_far",
+      "standing_turn_share",
+      "total_standing_delta",
+      "turns_remaining"
     ],
     "players": [
       "additional_pop_cost",
@@ -217,6 +252,23 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "target_value"
     ]
 };
+export interface BattleResultsRow {
+  'id': number;
+  'json_blob': string;
+  'owner_id': number;
+  'turn_number': number;
+}
+export interface DefaultShipDesignsRow {
+  'components': string;
+  'hull_size': string;
+  'id': number;
+  'name': string;
+}
+export interface ExploredStarsRow {
+  'id': number;
+  'player_id': number;
+  'star_id': number;
+}
 export interface FleetsRow {
   'id': number;
   'name': string;
@@ -250,7 +302,13 @@ export interface PlanetsRow {
   'terraform_progress': number | null;
   'troops': number | null;
 }
-
+export interface PlayerDiplomaticStatesRow {
+  'opponent_id': number;
+  'player_id': number;
+  'previous_standing_score': number;
+  'standing_score': number;
+  'techs_shared': string;
+}
 export interface PlayerResearchAllocationRow {
   'current_defense_tech_level': number;
   'current_industry_tech_level': number;
@@ -284,7 +342,17 @@ export interface PlayerTreatiesRow {
   'trade_active': number;
   'treaty_type': string;
 }
-
+export interface PlayerTributesRow {
+  'amount_per_turn': number;
+  'created_turn': number;
+  'duration': number;
+  'payer_id': number;
+  'recipient_id': number;
+  'standing_applied_so_far': number;
+  'standing_turn_share': number;
+  'total_standing_delta': number;
+  'turns_remaining': number;
+}
 export interface PlayersRow {
   'additional_pop_cost': number;
   'aggression_factor': number;

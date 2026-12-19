@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    pool: 'forks',
     globals: false,
     include: ['src/**/*.test.ts'],
     exclude: ['node_modules', 'dist'],

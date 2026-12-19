@@ -122,26 +122,3 @@ export function processCategoryLevelCompletion(
     appendUpdates: [],
   };
 }
-
-/**
- * Backward-compatible wrapper for single-tech completion (used in legacy tests).
- */
-export function processTechCompletion(
-  tech: Tech,
-  currentProgress: number,
-  effectiveResearch: number,
-  allocationPct: number,
-  sigmaFraction: number,
-  rng = Math.random
-): TechCompletionResult {
-  return processCategoryLevelCompletion(
-    [tech],
-    tech.level,
-    tech.cost,
-    currentProgress,
-    effectiveResearch,
-    allocationPct,
-    sigmaFraction,
-    rng
-  );
-}

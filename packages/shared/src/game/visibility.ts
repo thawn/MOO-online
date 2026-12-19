@@ -21,9 +21,6 @@ export interface VisibilityResult {
   spotted: ShipSpotted[];
 }
 
-/** Re-export for visibility consumers */
-export { shipPosition };
-
 /**
  * Compute which enemy ships are visible to a given player.
  *

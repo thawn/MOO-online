@@ -1,40 +1,35 @@
 import type { FastifyInstance } from 'fastify';
 import type { TradeTechRequest, TradeTechResponse } from '@mooo/shared';
 import { tradeTech } from '../services/tradeTech.js';
+import {
+  sendServiceResult,
+  sendValidationError,
+  validateBody,
+  validatePositiveInt,
+} from './helpers.js';
 
 export async function tradeTechRoute(app: FastifyInstance) {
   app.post<{ Body: TradeTechRequest }>('/api/trade_tech', async (request, reply) => {
-    if (!request.body || typeof request.body !== 'object') {
-      return reply.status(400).send({ message: 'Request body is required' });
-    }
-    const { currentPlayer, opponentId, techIdWanted, techIdOffered, creditAmount } = request.body;
-
-    if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
-      return reply.status(400).send({ message: 'currentPlayer is required' });
-    }
-    if (!Number.isInteger(opponentId) || opponentId <= 0) {
-      return reply.status(400).send({ message: 'opponentId is required' });
-    }
-    if (!Number.isInteger(techIdWanted) || techIdWanted <= 0) {
-      return reply.status(400).send({ message: 'techIdWanted is required' });
-    }
-    if (!Number.isInteger(techIdOffered) || techIdOffered <= 0) {
-      return reply.status(400).send({ message: 'techIdOffered is required' });
-    }
-
-    const creditAmt = creditAmount ?? 0;
+    const body = validateBody(request.body);
+    if (!body.ok) return sendValidationError(reply, body);
+    const currentPlayer = validatePositiveInt(body.value.currentPlayer, 'currentPlayer');
+    if (!currentPlayer.ok) return sendValidationError(reply, currentPlayer);
+    const opponentId = validatePositiveInt(body.value.opponentId, 'opponentId');
+    if (!opponentId.ok) return sendValidationError(reply, opponentId);
+    const techIdWanted = validatePositiveInt(body.value.techIdWanted, 'techIdWanted');
+    if (!techIdWanted.ok) return sendValidationError(reply, techIdWanted);
+    const techIdOffered = validatePositiveInt(body.value.techIdOffered, 'techIdOffered');
+    if (!techIdOffered.ok) return sendValidationError(reply, techIdOffered);
+    const creditAmt = Number(body.value.creditAmount ?? 0);
 
     const result = await tradeTech(
-      currentPlayer,
-      opponentId,
-      techIdWanted,
-      techIdOffered,
+      currentPlayer.value,
+      opponentId.value,
+      techIdWanted.value,
+      techIdOffered.value,
       creditAmt
     );
-
-    if (!result.ok) {
-      return reply.status(result.status).send({ message: result.message });
-    }
+    if (!result.ok) return sendServiceResult(reply, result);
 
     const response: TradeTechResponse = {
       message: result.data.accepted

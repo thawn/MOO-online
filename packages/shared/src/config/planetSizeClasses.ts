@@ -1,14 +1,12 @@
+import { PLANET_SIZE_ORDER } from './generatedConstants.js';
+
 /**
- * CSS class names for planet size-based image sizing.
- * These values are applied to planet image elements to control their display size.
+ * CSS class names for planet size-based image sizing, derived from schema
+ * planet_sizes insertion order.
  */
-export const PLANET_SIZE_CLASS: Record<string, string> = {
-  tiny: 'planet-image-tiny',
-  small: 'planet-image-small',
-  medium: 'planet-image-medium',
-  large: 'planet-image-large',
-  huge: 'planet-image-huge',
-};
+export const PLANET_SIZE_CLASS: Record<string, string> = Object.fromEntries(
+  PLANET_SIZE_ORDER.map((size) => [size, `planet-image-${size}`])
+);
 
 /**
  * Get the CSS class for a planet size, with a fallback for unknown sizes.

@@ -16,7 +16,9 @@
     computeFTLDriveCost,
     HULL_ORDER,
   } from '@mooo/shared';
-  import { api } from '../api/client.js';
+  import { api, ApiError } from '../api/client.js';
+  import { requestConfirmation } from './confirmAction.js';
+  import { modalClose } from './modalClose.js';
 
   let {
     currentPlayer,
@@ -198,17 +200,17 @@
       resetForm();
       onDesignSaved();
     } catch (err) {
-      if (err instanceof Error) {
-        const msg = err.message;
-        if (msg.includes('UNIQUE') || msg.includes('duplicate') || msg.includes('already exists')) {
-          error = 'A design with this name already exists';
-        } else if (msg.includes('Invalid ship design')) {
-          error = msg.replace('Invalid ship design: ', '');
-        } else {
-          error = msg;
-        }
+      if (err instanceof ApiError) {
+        const bodyMessage =
+          err.body && typeof err.body === 'object' && 'message' in err.body
+            ? String((err.body as { message: unknown }).message)
+            : err.message;
+        error =
+          err.status === 409
+            ? 'A design with this name already exists'
+            : bodyMessage.replace(/^Invalid ship design:\s*/, '');
       } else {
-        error = 'Failed to save design';
+        error = err instanceof Error ? err.message : 'Failed to save design';
       }
     } finally {
       isLoading = false;
@@ -217,7 +219,8 @@
 
   async function deleteCurrentDesign() {
     if (editingDesignId == null) return;
-    if (!confirm(`Delete design "${name}"? This cannot be undone.`)) return;
+    const confirmed = await requestConfirmation(`Delete design "${name}"? This cannot be undone.`);
+    if (!confirmed) return;
     error = '';
     isLoading = true;
     try {
@@ -225,20 +228,23 @@
       resetForm();
       onDesignSaved();
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Failed to delete design';
+      if (
+        err instanceof ApiError &&
+        err.body &&
+        typeof err.body === 'object' &&
+        'message' in err.body
+      ) {
+        error = String((err.body as { message: unknown }).message);
+      } else {
+        error = err instanceof Error ? err.message : 'Failed to delete design';
+      }
     } finally {
       isLoading = false;
     }
   }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  }
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onClose} onkeydown={handleKeydown}>
+<div class="modal-backdrop" role="presentation" use:modalClose={{ onClose }}>
   <div
     class="modal"
     role="dialog"

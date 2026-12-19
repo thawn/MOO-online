@@ -2,7 +2,7 @@
  * Integration tests for the GameMap owner-colour rendering pipeline.
  *
  * These tests exercise the full data flow used by GameMap.svelte:
- *   planets + players  →  starOwnerColors  →  recountStarOwners
+ *   planets + players  →  computeStarOwners  →  recountStarOwners
  *                       →  getOwnerFractions  →  buildPieSegments
  *                       →  computeNameCharColors
  *
@@ -11,12 +11,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-  starOwnerColors,
-  recountStarOwners,
-  getOwnerFractions,
-  buildPieSegments,
-} from '../mapView.js';
+import { computeStarOwners, getOwnerFractions, buildPieSegments } from '../mapView.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -29,7 +24,7 @@ function makePlayerColors(entries: Array<[number, string]>): Record<number, stri
 describe('GameMap rendering pipeline — uncolonized system', () => {
   it('produces no owner colours when all planets are unowned', () => {
     const planets = [{ owner_id: null }, { owner_id: null }];
-    const owners = starOwnerColors(planets, makePlayerColors([[1, '#ff0000']]));
+    const owners = computeStarOwners(planets, makePlayerColors([[1, '#ff0000']]));
     expect(owners).toEqual([]);
     const segs = buildPieSegments([], 10);
     expect(segs).toEqual([]);
@@ -43,8 +38,7 @@ describe('GameMap rendering pipeline — single owner', () => {
 
   it('produces exactly one owner entry with count', () => {
     const planets = [{ owner_id: 7 }, { owner_id: null }];
-    const rawOwners = starOwnerColors(planets, playerColors);
-    const owners = recountStarOwners(rawOwners, planets);
+    const owners = computeStarOwners(planets, playerColors);
     expect(owners).toEqual([{ id: 7, color: '#1a2b3c', count: 1 }]);
   });
 
@@ -76,8 +70,7 @@ describe('GameMap rendering pipeline — two owners equal split', () => {
 
   it('produces two owner entries sorted by id with counts', () => {
     const planets = [{ owner_id: 2 }, { owner_id: 1 }];
-    const rawOwners = starOwnerColors(planets, playerColors);
-    const owners = recountStarOwners(rawOwners, planets);
+    const owners = computeStarOwners(planets, playerColors);
     expect(owners).toEqual([
       { id: 1, color: '#ff0000', count: 1 },
       { id: 2, color: '#00ff00', count: 1 },
@@ -124,8 +117,7 @@ describe('GameMap rendering pipeline — three owners equal split', () => {
 
   it('produces three pie segments', () => {
     const planets = [{ owner_id: 1 }, { owner_id: 2 }, { owner_id: 3 }];
-    const rawOwners = starOwnerColors(planets, playerColors);
-    const owners = recountStarOwners(rawOwners, planets);
+    const owners = computeStarOwners(planets, playerColors);
     const fractions = getOwnerFractions(owners);
     const segs = buildPieSegments(
       owners.map((o, i) => ({ color: o.color, fraction: fractions[i] })),
@@ -173,8 +165,7 @@ describe('GameMap rendering pipeline — proportional ownership', () => {
 
   it('pie chart reflects 2:1 planet ratio', () => {
     const planets = [{ owner_id: 1 }, { owner_id: 1 }, { owner_id: 2 }];
-    const rawOwners = starOwnerColors(planets, playerColors);
-    const owners = recountStarOwners(rawOwners, planets);
+    const owners = computeStarOwners(planets, playerColors);
     expect(owners[0].count).toBe(2);
     expect(owners[1].count).toBe(1);
     const fractions = getOwnerFractions(owners);

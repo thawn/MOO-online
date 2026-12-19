@@ -30,5 +30,5 @@ Fastify HTTP server — repositories, galaxy generator, and route helpers.
 :maxdepth: 1
 :caption: Routes
 
-../../_api/server/routes/gameStateHelper
+../../_api/server/services/gameState
 ```

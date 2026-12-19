@@ -9,15 +9,13 @@
     PlanetSpecialBonus,
     ShipBuildQueueItem,
   } from '@mooo/shared';
+  import { computeCreditGeneration } from '@mooo/shared';
+  import Modal from './Modal.svelte';
   import {
-    computeShipUpkeep,
-    computeShipUpkeepFactor,
-    computeCreditGeneration,
-    computeEmergencyFunding,
-    computeStarShipOutputs,
-    computePpBreakdown,
-    applyShipRepairs,
-  } from '@mooo/shared';
+    computeShipUpkeepDetails,
+    computeEmergencyFundingDetails,
+    computeTradeGoodsBreakdown,
+  } from './economy.js';
   let {
     ships,
     stars = [],
@@ -92,166 +90,51 @@
   const totalIncome = $derived(totalPlanetIncome + totalTradeIncome + totalTradeGoodsCredits);
 
   // Per-ship upkeep
-  interface ShipUpkeep {
-    ship: Ship;
-    upkeep: number;
-    location: string;
-    locationType: string;
-    factor: number;
-    reason: string;
-  }
-
-  const shipUpkeeps = $derived(
-    ships
+  const shipUpkeeps = $derived.by(() => {
+    const ctx = {
+      ownedPlanetIds,
+      ownedStarIds,
+      opponentStarIds,
+      starsById,
+      planetsById,
+      hullSizes,
+      shipComponents,
+    };
+    return ships
       .filter((s) => s.owner_id === currentPlayer)
-      .map((s): ShipUpkeep => {
-        if (!s.design) {
-          return {
-            ship: s,
-            upkeep: 0,
-            location: '?',
-            locationType: s.location_type,
-            factor: 1,
-            reason: 'unknown',
-          };
-        }
-        const isOwnStar =
-          s.location_type === 'planet'
-            ? ownedPlanetIds.has(s.location_id)
-            : s.location_type === 'star'
-              ? ownedStarIds.has(s.location_id)
-              : false;
-        const isTransit = s.location_type === 'transit';
-        const isNeutralStar =
-          !isTransit && s.location_type === 'star'
-            ? !ownedStarIds.has(s.location_id) && !opponentStarIds.has(s.location_id)
-            : !isTransit && s.location_type === 'planet'
-              ? !ownedPlanetIds.has(s.location_id)
-              : false;
-        const upk = computeShipUpkeep(
-          { ...s, design: s.design },
-          isOwnStar,
-          isNeutralStar,
-          isTransit,
-          s.is_blockading,
-          hullSizes,
-          shipComponents
-        );
-        const { factor, reason } = computeShipUpkeepFactor(
-          isOwnStar,
-          isNeutralStar,
-          isTransit,
-          s.is_blockading
-        );
-        let loc = '?';
-        if (s.location_type === 'transit') {
-          const dest = starsById.get(s.dest_star_id ?? 0);
-          loc = `→ ${dest?.name ?? '?'}`;
-        } else if (s.location_type === 'planet') {
-          const pl = planetsById.get(s.location_id);
-          loc = pl?.name ?? '?';
-        } else {
-          const st = starsById.get(s.location_id);
-          loc = st?.name ?? '?';
-        }
-        return {
-          ship: s,
-          upkeep: upk,
-          location: loc,
-          locationType: s.location_type,
-          factor,
-          reason,
-        };
-      })
-      .sort((a, b) => b.upkeep - a.upkeep)
-  );
+      .map((s) => computeShipUpkeepDetails(s, ctx))
+      .sort((a, b) => b.upkeep - a.upkeep);
+  });
 
   const totalUpkeep = $derived(shipUpkeeps.reduce((s, sh) => s + sh.upkeep, 0));
   const netCredits = $derived(totalIncome - totalUpkeep);
   const balance = $derived(player?.credits ?? 0);
 
-  const emergencyFundingData = $derived.by(() => {
-    const postNetBalance = balance + totalPlanetIncome + totalTradeIncome - totalUpkeep;
-    if (postNetBalance >= 0)
-      return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
-    if (!player) return { creditsGenerated: 0, starPpConsumed: new Map<number, number>() };
-    const owned = planets.filter((p) => p.owner_id === currentPlayer);
-    const planetsByStar = new Map<number, PlanetWithStats[]>();
-    for (const p of owned) {
-      const group = planetsByStar.get(p.star_id) ?? [];
-      group.push(p);
-      planetsByStar.set(p.star_id, group);
-    }
-    const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonuses, planetSpecials);
-    return computeEmergencyFunding(-postNetBalance, starOutputs);
-  });
+  const emergencyFundingData = $derived.by(() =>
+    computeEmergencyFundingDetails(
+      player,
+      totalPlanetIncome + totalTradeIncome - totalUpkeep,
+      planets.filter((p) => p.owner_id === currentPlayer),
+      planetSpecials,
+      techBonuses
+    )
+  );
 
   const emergencyFunding = $derived(emergencyFundingData.creditsGenerated);
 
-  interface TradeGoodsStar {
-    starId: number;
-    pp: number;
-    credits: number;
-  }
-
-  const tradeGoodsIncome = $derived.by(() => {
-    const ps: PlanetSpecialBonus[] = planetSpecials ?? [];
-    if (!player) return [];
-    const shipBuildQueuesMap: Record<string, ShipBuildQueueItem[]> = shipBuildQueues ?? {};
-    const owned = planets.filter((p) => p.owner_id === currentPlayer);
-    const planetsByStar = new Map<number, PlanetWithStats[]>();
-    for (const p of owned) {
-      const group = planetsByStar.get(p.star_id) ?? [];
-      group.push(p);
-      planetsByStar.set(p.star_id, group);
-    }
-    const starOutputs = computeStarShipOutputs(planetsByStar, player, techBonuses, ps);
-    const starOutputMap = new Map(starOutputs.map((s) => [s.starId, s.pp]));
-
-    const damagedShipsByStar = new Map<number, Ship[]>();
-    for (const s of ships) {
-      if (s.owner_id !== currentPlayer) continue;
-      if (s.hp >= s.max_hp) continue;
-      if (!s.design) continue;
-      let starId: number | null = null;
-      if (s.location_type === 'star') {
-        starId = s.location_id;
-      } else if (s.location_type === 'planet') {
-        const pl = planetsById.get(s.location_id);
-        if (pl) starId = pl.star_id;
-      }
-      if (starId !== null && ownedStarIds.has(starId)) {
-        const group = damagedShipsByStar.get(starId) ?? [];
-        group.push(s);
-        damagedShipsByStar.set(starId, group);
-      }
-    }
-
-    const result: TradeGoodsStar[] = [];
-    for (const { starId } of starOutputs) {
-      const queueItems = shipBuildQueuesMap[String(starId)] ?? [];
-      const tgCount = queueItems.filter((item) => item.is_trade_goods).length;
-      if (tgCount === 0) continue;
-
-      const totalPp = starOutputMap.get(starId) ?? 0;
-      const emergencyPp = emergencyFundingData.starPpConsumed.get(starId) ?? 0;
-
-      const damagedShips = damagedShipsByStar.get(starId) ?? [];
-      const ppAfterEmergency = Math.max(0, totalPp - emergencyPp);
-      const repairResult =
-        damagedShips.length > 0
-          ? applyShipRepairs(damagedShips, ppAfterEmergency, hullSizes, shipComponents)
-          : { pointsUsed: 0 };
-
-      const ppAfterRepair = Math.max(0, ppAfterEmergency - repairResult.pointsUsed);
-
-      const breakdown = computePpBreakdown(ppAfterRepair, 0, tgCount);
-      if (breakdown.tradeGoodsCredits > 0) {
-        result.push({ starId, pp: ppAfterRepair, credits: breakdown.tradeGoodsCredits });
-      }
-    }
-    return result;
-  });
+  const tradeGoodsIncome = $derived.by(() =>
+    computeTradeGoodsBreakdown(
+      player,
+      planets.filter((p) => p.owner_id === currentPlayer),
+      ships.filter((s) => s.owner_id === currentPlayer),
+      shipBuildQueues ?? {},
+      planetSpecials,
+      hullSizes,
+      shipComponents,
+      techBonuses,
+      emergencyFundingData.starPpConsumed
+    )
+  );
 
   const totalTradeGoodsCredits = $derived(tradeGoodsIncome.reduce((s, t) => s + t.credits, 0));
 
@@ -279,185 +162,173 @@
   }
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="modal"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Empire Finances"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => {
-      if (e.key === 'Escape') onClose();
-    }}
-  >
-    <div class="modal-header">
-      <h2>Empire Finances</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+<Modal
+  title="Empire Finances"
+  ariaLabel="Empire Finances"
+  {onClose}
+  width="min(900px, calc(100vw - 2rem))"
+>
+  <!-- Summary bar -->
+  <div class="summary-card">
+    <div class="summary-item">
+      <div class="summary-label">Balance</div>
+      <div class="summary-value summary-coin">{balance.toFixed(1)}</div>
     </div>
-
-    <!-- Summary bar -->
-    <div class="summary-card">
-      <div class="summary-item">
-        <div class="summary-label">Balance</div>
-        <div class="summary-value summary-coin">{balance.toFixed(1)}</div>
-      </div>
-      <div class="summary-divider"></div>
-      <div class="summary-item">
-        <div class="summary-label">Income / turn</div>
-        <div class="summary-value income">+{totalIncome.toFixed(1)}</div>
-      </div>
-      <div class="summary-divider"></div>
-      <div class="summary-item">
-        <div class="summary-label">Spending / turn</div>
-        <div class="summary-value spending">-{totalUpkeep.toFixed(1)}</div>
-      </div>
-      <div class="summary-divider"></div>
-      <div class="summary-item">
-        <div class="summary-label">Net</div>
-        <div
-          class="summary-value net {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}"
-        >
-          {netCredits >= 0 ? '+' : ''}{netCredits.toFixed(1)}
-        </div>
-      </div>
-      <div class="summary-divider"></div>
-      <div class="summary-item">
-        <div class="summary-label">Emergency Funding</div>
-        <div class="summary-value emergency {emergencyFunding > 0 ? 'active' : ''}">
-          {emergencyFunding > 0 ? (+emergencyFunding).toFixed(1) : '—'}
-        </div>
-      </div>
-      <div class="summary-divider"></div>
-      <div class="summary-item">
-        <div class="summary-label">Adjusted</div>
-        <div
-          class="summary-value adjusted {adjustedNet < 0
-            ? 'negative'
-            : adjustedNet > 0
-              ? 'positive'
-              : ''}"
-        >
-          {adjustedNet >= 0 ? '+' : ''}{adjustedNet.toFixed(1)}
-        </div>
+    <div class="summary-divider"></div>
+    <div class="summary-item">
+      <div class="summary-label">Income / turn</div>
+      <div class="summary-value income">+{totalIncome.toFixed(1)}</div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-item">
+      <div class="summary-label">Spending / turn</div>
+      <div class="summary-value spending">-{totalUpkeep.toFixed(1)}</div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-item">
+      <div class="summary-label">Net</div>
+      <div
+        class="summary-value net {netCredits < 0 ? 'negative' : netCredits > 0 ? 'positive' : ''}"
+      >
+        {netCredits >= 0 ? '+' : ''}{netCredits.toFixed(1)}
       </div>
     </div>
-
-    <!-- Planet overview -->
-    <div class="section">
-      <div class="section-header">
-        <h3>Income ({gdpBreakdown.total} planets)</h3>
-        <div class="planet-stats">
-          <span class="stat-tag high">≥10 GDP: {gdpBreakdown.high}</span>
-          <span class="stat-tag med">3-9 GDP: {gdpBreakdown.med}</span>
-          <span class="stat-tag low">≤2 GDP: {gdpBreakdown.low}</span>
-        </div>
+    <div class="summary-divider"></div>
+    <div class="summary-item">
+      <div class="summary-label">Emergency Funding</div>
+      <div class="summary-value emergency {emergencyFunding > 0 ? 'active' : ''}">
+        {emergencyFunding > 0 ? (+emergencyFunding).toFixed(1) : '—'}
       </div>
-      {#if planetIncomes.length === 0}
-        <div class="empty-message">No planets generating income.</div>
-      {:else}
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Planet</th>
-              <th class="num">Star</th>
-              <th class="num">GDP</th>
-              <th class="num">Planet Credits</th>
-              <th class="num">Trade</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each planetIncomes as p (p.planet.id)}
-              <tr>
-                <td>
-                  <span class="planet-name {p.planet.name == 'Homeworld' ? 'homeworld' : ''}">
-                    {p.planet.name}
-                  </span>
-                </td>
-                <td class="num">{starsById.get(p.planet.star_id)?.name ?? p.planet.star_id}</td>
-                <td class="num">{p.gdp.toFixed(1)}</td>
-                <td class="num income-cred">+{p.credits.toFixed(1)}</td>
-                <td class="num income-cred">+{p.tradeIncome.toFixed(1)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
     </div>
-
-    <!-- Trade Goods Income -->
-    <div class="section">
-      <div class="section-header">
-        <h3>Trade Goods ({tradeGoodsIncome.length} stars)</h3>
+    <div class="summary-divider"></div>
+    <div class="summary-item">
+      <div class="summary-label">Adjusted</div>
+      <div
+        class="summary-value adjusted {adjustedNet < 0
+          ? 'negative'
+          : adjustedNet > 0
+            ? 'positive'
+            : ''}"
+      >
+        {adjustedNet >= 0 ? '+' : ''}{adjustedNet.toFixed(1)}
       </div>
-      {#if tradeGoodsIncome.length === 0}
-        <div class="empty-message">No trade goods generating income.</div>
-      {:else}
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Star</th>
-              <th class="num">Available PP</th>
-              <th class="num">Credits</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each tradeGoodsIncome as t (t.starId)}
-              <tr>
-                <td>{starsById.get(t.starId)?.name ?? t.starId}</td>
-                <td class="num">{t.pp.toFixed(1)}</td>
-                <td class="num income-cred">+{t.credits.toFixed(1)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
-    </div>
-
-    <!-- Ship upkeep -->
-    <div class="section">
-      <div class="section-header">
-        <h3>Spending ({shipUpkeeps.length} ships)</h3>
-      </div>
-      {#if shipUpkeeps.length === 0}
-        <div class="empty-message">No ships requiring upkeep.</div>
-      {:else}
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Ship</th>
-              <th class="num">Hull</th>
-              <th class="num">Factor</th>
-              <th class="num">Location</th>
-              <th class="num">Upkeep</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each shipUpkeeps as su (su.ship.id)}
-              <tr>
-                <td class="ship-name">{su.ship.name}</td>
-                <td class="num">
-                  <span class="hull-tag {su.ship.design?.hull_size}"
-                    >{su.ship.design?.hull_size ?? '?'}</span
-                  >
-                </td>
-                <td class="num">
-                  <span class="factor-badge" title={su.reason}
-                    >{su.factor.toFixed(1)}x ({su.reason})</span
-                  >
-                </td>
-                <td class="num">
-                  <span class="location-badge {badgeClass(su.locationType)}">{su.location}</span>
-                </td>
-                <td class="num upkeep-cred">-{su.upkeep.toFixed(1)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
     </div>
   </div>
-</div>
+
+  <!-- Planet overview -->
+  <div class="section">
+    <div class="section-header">
+      <h3>Income ({gdpBreakdown.total} planets)</h3>
+      <div class="planet-stats">
+        <span class="stat-tag high">≥10 GDP: {gdpBreakdown.high}</span>
+        <span class="stat-tag med">3-9 GDP: {gdpBreakdown.med}</span>
+        <span class="stat-tag low">≤2 GDP: {gdpBreakdown.low}</span>
+      </div>
+    </div>
+    {#if planetIncomes.length === 0}
+      <div class="empty-message">No planets generating income.</div>
+    {:else}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Planet</th>
+            <th class="num">Star</th>
+            <th class="num">GDP</th>
+            <th class="num">Planet Credits</th>
+            <th class="num">Trade</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each planetIncomes as p (p.planet.id)}
+            <tr>
+              <td>
+                <span class="planet-name {p.planet.name == 'Homeworld' ? 'homeworld' : ''}">
+                  {p.planet.name}
+                </span>
+              </td>
+              <td class="num">{starsById.get(p.planet.star_id)?.name ?? p.planet.star_id}</td>
+              <td class="num">{p.gdp.toFixed(1)}</td>
+              <td class="num income-cred">+{p.credits.toFixed(1)}</td>
+              <td class="num income-cred">+{p.tradeIncome.toFixed(1)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  </div>
+
+  <!-- Trade Goods Income -->
+  <div class="section">
+    <div class="section-header">
+      <h3>Trade Goods ({tradeGoodsIncome.length} stars)</h3>
+    </div>
+    {#if tradeGoodsIncome.length === 0}
+      <div class="empty-message">No trade goods generating income.</div>
+    {:else}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Star</th>
+            <th class="num">Available PP</th>
+            <th class="num">Credits</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each tradeGoodsIncome as t (t.starId)}
+            <tr>
+              <td>{starsById.get(t.starId)?.name ?? t.starId}</td>
+              <td class="num">{t.pp.toFixed(1)}</td>
+              <td class="num income-cred">+{t.credits.toFixed(1)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  </div>
+
+  <!-- Ship upkeep -->
+  <div class="section">
+    <div class="section-header">
+      <h3>Spending ({shipUpkeeps.length} ships)</h3>
+    </div>
+    {#if shipUpkeeps.length === 0}
+      <div class="empty-message">No ships requiring upkeep.</div>
+    {:else}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Ship</th>
+            <th class="num">Hull</th>
+            <th class="num">Factor</th>
+            <th class="num">Location</th>
+            <th class="num">Upkeep</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each shipUpkeeps as su (su.ship.id)}
+            <tr>
+              <td class="ship-name">{su.ship.name}</td>
+              <td class="num">
+                <span class="hull-tag {su.ship.design?.hull_size}"
+                  >{su.ship.design?.hull_size ?? '?'}</span
+                >
+              </td>
+              <td class="num">
+                <span class="factor-badge" title={su.reason}
+                  >{su.factor.toFixed(1)}x ({su.reason})</span
+                >
+              </td>
+              <td class="num">
+                <span class="location-badge {badgeClass(su.locationType)}">{su.locationLabel}</span>
+              </td>
+              <td class="num upkeep-cred">-{su.upkeep.toFixed(1)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  </div>
+</Modal>
 
 <style>
   .modal-backdrop {

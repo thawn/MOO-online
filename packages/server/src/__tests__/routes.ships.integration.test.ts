@@ -18,6 +18,7 @@ import {
   ShipBuildQueueRepo,
   StarsRepo,
 } from './integrationFixtures.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 
 // ----------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
@@ -449,6 +450,7 @@ describe('GET /api/get_player_game_data includes ships', () => {
       origin_y: null,
     });
 
+    await ExploredStarsRepo.markExplored(1, [remoteStar.id]);
     const res = await app.inject({
       method: 'POST',
       url: '/api/get_player_game_data',

@@ -1,5 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import { pool, resetAutoIncrement } from '../connection.js';
+import { pool } from '../connection.js';
 
 export interface TributeRecord {
   payerId: number;
@@ -66,7 +66,7 @@ export const TributesRepo = {
     );
     return new Map(
       rows.map((r) => [
-        r.payer_id as number,
+        (r.payer_id as number) === playerId ? (r.recipient_id as number) : (r.payer_id as number),
         {
           payerId: r.payer_id as number,
           recipientId: r.recipient_id as number,
@@ -109,13 +109,5 @@ export const TributesRepo = {
 
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_tributes');
-    await resetAutoIncrement('player_tributes');
-  },
-
-  async deleteForPlayer(playerId: number): Promise<void> {
-    await pool.execute('DELETE FROM player_tributes WHERE payer_id = ? OR recipient_id = ?', [
-      playerId,
-      playerId,
-    ]);
   },
 };

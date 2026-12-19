@@ -2,18 +2,13 @@
  * Tests for combatEstimate.ts — deterministic combat estimation utilities.
  *
  * Coverage targets: computeShipDps, computeFleetStrength, computeFleetCapacity,
- * deterministicSpaceCombat, estimateInvasionFeasibility, estimateRequiredTroops.
+ * estimateInvasionFeasibility.
  */
 
 import { describe, expect, it } from 'vitest';
 import { computeShipDps, computeFleetStrength, computeFleetCapacity } from '../combatEstimate';
-import { deterministicSpaceCombat } from '../combatEstimate';
 import { estimateInvasionFeasibility } from '../combatEstimate';
-import { estimateRequiredTroops } from '../combatEstimate';
-import { computeDiplomaticState } from '../combatEstimate';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship';
-import type { Player } from '../../types/player';
-import { BASE_PLAYER } from './fixtures';
 
 // ─── Local fixtures ───────────────────────────────────────────────────────
 
@@ -156,13 +151,24 @@ describe('computeFleetStrength', () => {
 describe('computeFleetCapacity', () => {
   it('returns zero capacity for empty ships', () => {
     const capacity = computeFleetCapacity([], []);
-    expect(capacity).toEqual({ troopPods: 0, colonyPods: 0, transportCount: 0 });
+    expect(capacity).toEqual({ troopPods: 0, colonyPods: 0, transportCount: 0, troopCapacity: 0 });
   });
 
   it('counts troop pods per ship', () => {
     const troopsOnly = makeShip({ design: makeDesign(['troop_pod']) });
     const capacity = computeFleetCapacity([troopsOnly], TEST_CONFIGS);
     expect(capacity.troopPods).toBe(1);
+    expect(capacity.troopCapacity).toBe(1);
+  });
+
+  it('uses configured troop effects for troop capacity', () => {
+    const troop = makeShip({ design: makeDesign(['troop_pod', 'troop_pod']) });
+    const customConfigs = TEST_CONFIGS.map((c) =>
+      c.name === 'troop_pod' ? { ...c, effects: { troops: 4 } } : c
+    );
+    const capacity = computeFleetCapacity([troop], customConfigs);
+    expect(capacity.troopPods).toBe(2);
+    expect(capacity.troopCapacity).toBe(8);
   });
 
   it('counts colony pods per ship', () => {
@@ -192,71 +198,7 @@ describe('computeFleetCapacity', () => {
   it('handles ships with no design', () => {
     const noDesign = makeShip({ design: undefined });
     const capacity = computeFleetCapacity([noDesign], []);
-    expect(capacity).toEqual({ troopPods: 0, colonyPods: 0, transportCount: 0 });
-  });
-});
-
-// ─── deterministicSpaceCombat ─────────────────────────────────────────────
-
-describe('deterministicSpaceCombat', () => {
-  it('is deterministic — same inputs produce same outcome', () => {
-    const atk1 = [makeShip({ hp: 100, design: makeDesign(['weapon_laser']) })];
-    const atk2 = [makeShip({ hp: 100, design: makeDesign(['weapon_laser']) })];
-    const def = [makeShip({ hp: 100 })];
-    const result1 = deterministicSpaceCombat(atk1, def, TEST_CONFIGS);
-    const result2 = deterministicSpaceCombat(atk2, def, TEST_CONFIGS);
-    expect(result1.attackerWon).toBe(result2.attackerWon);
-    expect(result1.rounds.length).toBe(result2.rounds.length);
-  });
-
-  it('returns attackerWon false when no attackers', () => {
-    const def = [makeShip({ hp: 100 })];
-    const result = deterministicSpaceCombat([], def, TEST_CONFIGS);
-    expect(result.attackerWon).toBe(false);
-    expect(result.rounds.length).toBe(0);
-  });
-
-  it('returns attackerWon true and 0 defender survivors when defenders are empty', () => {
-    const atk = [makeShip({ hp: 100 })];
-    const result = deterministicSpaceCombat(atk, [], TEST_CONFIGS);
-    expect(result.attackerWon).toBe(true);
-    expect(result.defenderSurvivors.length).toBe(0);
-  });
-
-  it('simulates combat rounds with damage', () => {
-    const atk = [makeShip({ hp: 100, design: makeDesign(['weapon_laser']) })];
-    const def = [makeShip({ hp: 100 })];
-    const result = deterministicSpaceCombat(atk, def, TEST_CONFIGS);
-    expect(result.rounds.length).toBeGreaterThan(0);
-    for (const round of result.rounds) {
-      expect(round.round).toBeGreaterThan(0);
-      expect(round.attackerDamageDealt).toBeGreaterThanOrEqual(0);
-      expect(round.defenderDamageDealt).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  it('limits to maxRounds', () => {
-    const atk = [makeShip({ hp: 10000 })];
-    const def = [makeShip({ hp: 10000 })];
-    const result = deterministicSpaceCombat(atk, def, [], 5);
-    expect(result.rounds.length).toBeLessThanOrEqual(5);
-  });
-
-  it('handles retreating ships correctly', () => {
-    const retreating = makeShip({ hp: 100, is_retreating: true });
-    const fighting = makeShip({ hp: 100, design: makeDesign(['weapon_laser']) });
-    const def = [makeShip({ hp: 100 })];
-    const result = deterministicSpaceCombat([retreating, fighting], def, TEST_CONFIGS);
-    const retSurvivors = result.attackerSurvivors.filter((s) => s.is_retreating);
-    expect(retSurvivors.length).toBeGreaterThan(0);
-  });
-
-  it('sets expectedLoss counts', () => {
-    const atk = [makeShip({ hp: 100 })];
-    const def = [makeShip({ hp: 100 })];
-    const result = deterministicSpaceCombat(atk, def, [], 1);
-    expect(result.expectedAttackerLoss).toBeGreaterThanOrEqual(0);
-    expect(result.expectedDefenderLoss).toBeGreaterThanOrEqual(0);
+    expect(capacity).toEqual({ troopPods: 0, colonyPods: 0, transportCount: 0, troopCapacity: 0 });
   });
 });
 
@@ -312,151 +254,5 @@ describe('estimateInvasionFeasibility', () => {
     const r2 = estimateInvasionFeasibility(50, 5, 20, 3, 10);
     expect(r1.viable).toBe(r2.viable);
     expect(r1.attackerSurvivors).toBe(r2.attackerSurvivors);
-  });
-});
-
-// ─── estimateRequiredTroops ──────────────────────────────────────────────
-
-describe('estimateRequiredTroops', () => {
-  const mockAttacker: Player = {
-    ...BASE_PLAYER,
-    id: 'test-atk',
-    name: 'Attacker',
-    troop_factor: 10,
-    troop_attack: 10,
-  } as unknown as Player;
-
-  const mockDefender: Player = {
-    ...BASE_PLAYER,
-    id: 'test-def',
-    name: 'Defender',
-    troop_factor: 10,
-    troop_attack: 2,
-  } as unknown as Player;
-
-  it('calculates troops needed based on defender strength', () => {
-    const result = estimateRequiredTroops(
-      10,
-      { ...mockAttacker, troop_attack: 10 } as Player,
-      { ...mockDefender, troop_attack: 2, troop_factor: 5 } as Player,
-      { population: 10, defense: 5 },
-      1.0
-    );
-    expect(result.troopsNeeded).toBeGreaterThan(0);
-  });
-
-  it('returns isRisky when victory but low survivors', () => {
-    const result = estimateRequiredTroops(
-      55,
-      { ...mockAttacker, troop_attack: 10 } as Player,
-      { ...mockDefender, troop_attack: 2, troop_factor: 5 } as Player,
-      { population: 10, defense: 0 },
-      1.0
-    );
-    if (result.estimatedResult.viable && result.estimatedResult.attackerSurvivors < 50 * 0.3) {
-      expect(result.isRisky).toBe(true);
-    }
-  });
-
-  it('caps troopsNeeded at least defenderTroops + 1', () => {
-    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, {
-      population: 10,
-      defense: 0,
-    });
-    const defenderTroops = 10 * mockDefender.troop_factor * 1.0;
-    expect(result.troopsNeeded).toBeGreaterThanOrEqual(defenderTroops + 1);
-  });
-
-  it('uses troopFactorMultiplier when provided', () => {
-    const r1 = estimateRequiredTroops(
-      5,
-      mockAttacker,
-      mockDefender,
-      { population: 10, defense: 0 },
-      1.0
-    );
-    const r2 = estimateRequiredTroops(
-      5,
-      mockAttacker,
-      mockDefender,
-      { population: 10, defense: 0 },
-      2.0
-    );
-    expect(r2.troopsNeeded).toBeGreaterThanOrEqual(r1.troopsNeeded);
-  });
-
-  it('returns currentTroops equal to input', () => {
-    const result = estimateRequiredTroops(42, mockAttacker, mockDefender, {
-      population: 10,
-      defense: 0,
-    });
-    expect(result.currentTroops).toBe(42);
-  });
-
-  it('includes estimatedResult with full InvasionEstimate shape', () => {
-    const result = estimateRequiredTroops(10, mockAttacker, mockDefender, {
-      population: 10,
-      defense: 0,
-    });
-    expect(result.estimatedResult).toHaveProperty('viable');
-    expect(result.estimatedResult).toHaveProperty('attackerWon');
-    expect(result.estimatedResult).toHaveProperty('attackerSurvivors');
-    expect(result.estimatedResult).toHaveProperty('defenderSurvivors');
-    expect(result.estimatedResult).toHaveProperty('rounds');
-    expect(result.estimatedResult).toHaveProperty('requiresReinforcements');
-  });
-
-  it('does not return troopsNeeded less than 1', () => {
-    const result = estimateRequiredTroops(
-      1,
-      { ...mockAttacker, troop_attack: 100 } as Player,
-      { ...mockDefender, troop_attack: 0.1, troop_factor: 0.1 } as Player,
-      { population: 1, defense: 0 }
-    );
-    expect(result.troopsNeeded).toBeGreaterThanOrEqual(1);
-  });
-});
-
-// ─── computeDiplomaticState ──────────────────────────────────────────────
-
-describe('computeDiplomaticState', () => {
-  it('returns war when standing < -30', () => {
-    expect(computeDiplomaticState(-35)).toBe('war');
-  });
-
-  it('returns alert when standing is between -29 and -1', () => {
-    expect(computeDiplomaticState(-15)).toBe('alert');
-  });
-
-  it('returns peace when standing >= 0', () => {
-    expect(computeDiplomaticState(0)).toBe('peace');
-    expect(computeDiplomaticState(50)).toBe('peace');
-  });
-
-  it('returns alert at standing -1', () => {
-    expect(computeDiplomaticState(-1)).toBe('alert');
-  });
-
-  it('returns alert at standing -29', () => {
-    expect(computeDiplomaticState(-29)).toBe('alert');
-  });
-
-  it('returns alert at standing -30 (boundary)', () => {
-    expect(computeDiplomaticState(-30)).toBe('alert');
-  });
-
-  it('returns war at standing -31', () => {
-    expect(computeDiplomaticState(-31)).toBe('war');
-  });
-
-  it('is deterministic', () => {
-    const r1 = computeDiplomaticState(-15);
-    const r2 = computeDiplomaticState(-15);
-    expect(r1).toBe(r2);
-  });
-
-  it('returns valid DiplomaticState type values only', () => {
-    const result = computeDiplomaticState(0);
-    expect(['peace', 'alert', 'war']).toContain(result);
   });
 });

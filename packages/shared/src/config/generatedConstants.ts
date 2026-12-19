@@ -69,23 +69,32 @@ export const POPULATION_FACTORS: Record<string, number> =   {
   };
 
 /** Research categories derived from tech table DISTINCT category */
-export const TECH_CATEGORIES: string[] = [
-  "industry",
-  "research",
-  "defense",
-  "planetology",
-  "propulsion"
-];
+export const TECH_CATEGORIES =   [
+    "industry",
+    "research",
+    "defense",
+    "planetology",
+    "propulsion"
+  ] as const;
 
 /** Hull size names ordered by schema insertion order */
-export const HULL_ORDER: string[] = [
-  "tiny",
-  "small",
-  "medium",
-  "large",
-  "huge",
-  "gigantic"
-];
+export const HULL_ORDER =   [
+    "tiny",
+    "small",
+    "medium",
+    "large",
+    "huge",
+    "gigantic"
+  ] as const;
+
+/** Planet size names ordered by schema insertion order */
+export const PLANET_SIZE_ORDER =   [
+    "tiny",
+    "small",
+    "medium",
+    "large",
+    "huge"
+  ] as const;
 
 /** Galaxy generation and game config derived from game_config table */
 export const GALAXY_SCALE = 100;

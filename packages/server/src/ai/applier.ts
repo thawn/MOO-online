@@ -9,17 +9,27 @@ import { setPlanetSliders } from '../services/setPlanetSliders.js';
 import { setEmpireFocus } from '../services/setEmpireFocus.js';
 import { offerTreaty } from '../services/offerTreaty.js';
 import { breakTreaty } from '../services/breakTreaty.js';
+import type { ServiceResult } from '../services/types.js';
+
+function reportFailure(playerId: number, action: AiAction, result: ServiceResult<unknown>): void {
+  if (!result.ok) {
+    console.warn(
+      `[ai] player ${playerId} action ${action.type} failed (${result.status}): ${result.message}`
+    );
+  }
+}
 
 /**
  * Apply a single AI action by delegating to the same service functions
- * used by the HTTP API routes. Failures are silently ignored so a
- * misbehaving AI never blocks a turn.
+ * used by the HTTP API routes. Failed results are logged so a misbehaving
+ * AI is visible without blocking the turn.
  */
 export async function applyAiAction(playerId: number, action: AiAction): Promise<void> {
   try {
+    let result: ServiceResult<unknown>;
     switch (action.type) {
       case 'setPlanetSliders':
-        await setPlanetSliders(playerId, action.planetId, {
+        result = await setPlanetSliders(playerId, action.planetId, {
           shipResources: action.shipResources,
           defenseResources: action.defenseResources,
           industryResources: action.industryResources,
@@ -29,11 +39,11 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
         break;
 
       case 'setEmpireFocus':
-        await setEmpireFocus(playerId, action.empireFocus);
+        result = await setEmpireFocus(playerId, action.empireFocus);
         break;
 
       case 'setResearch':
-        await storeResearch(playerId, {
+        result = await storeResearch(playerId, {
           allocation: action.allocation as Record<string, number> | undefined,
           researchFocus: action.researchFocus,
           category: action.category,
@@ -42,15 +52,15 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
         break;
 
       case 'createShipDesign':
-        await createShipDesign(playerId, action.name, action.hullSize, action.components);
+        result = await createShipDesign(playerId, action.name, action.hullSize, action.components);
         break;
 
       case 'buildShip':
-        await buildShip(playerId, action.starId, action.designId);
+        result = await buildShip(playerId, action.starId, action.designId);
         break;
 
       case 'moveShip':
-        await moveShip(
+        result = await moveShip(
           playerId,
           action.shipId,
           action.destStarId ?? null,
@@ -59,23 +69,25 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
         break;
 
       case 'colonize':
-        await colonize(playerId, action.shipId, action.planetId);
+        result = await colonize(playerId, action.shipId, action.planetId);
         break;
 
       case 'landColonists':
-        await landColonists(playerId, action.planetId, action.shipIds);
+        result = await landColonists(playerId, action.planetId, action.shipIds);
         break;
 
       case 'offerTreaty':
-        await offerTreaty(playerId, action.opponentId, action.treatyType);
+        result = await offerTreaty(playerId, action.opponentId, action.treatyType);
         break;
 
       case 'breakTreaty':
-        await breakTreaty(playerId, action.opponentId);
+        result = await breakTreaty(playerId, action.opponentId);
         break;
     }
-  } catch {
-    // Silently swallow unexpected errors so AI failures never block a turn.
+    reportFailure(playerId, action, result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[ai] player ${playerId} action ${action.type} threw: ${message}`);
   }
 }
 

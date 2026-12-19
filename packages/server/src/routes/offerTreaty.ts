@@ -1,16 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { OfferTreatyRequest, OfferTreatyResponse, TreatyType } from '@mooo/shared';
+import { TREATY_TYPES } from '@mooo/shared';
 import { offerTreaty } from '../services/offerTreaty.js';
-
-const VALID_TREATY_TYPES: readonly TreatyType[] = [
-  'war',
-  'ceasefire',
-  'peace',
-  'non_aggression',
-  'mutual_defense',
-  'alliance',
-  'trade',
-];
 
 export async function offerTreatyRoute(app: FastifyInstance) {
   app.post<{ Body: OfferTreatyRequest }>('/api/offer_treaty', async (request, reply) => {
@@ -26,9 +17,9 @@ export async function offerTreatyRoute(app: FastifyInstance) {
     if (!Number.isInteger(opponentId) || opponentId <= 0) {
       return reply.status(400).send({ message: 'Valid opponentId is required' });
     }
-    if (typeof treatyType !== 'string' || !VALID_TREATY_TYPES.includes(treatyType as TreatyType)) {
+    if (typeof treatyType !== 'string' || !TREATY_TYPES.includes(treatyType as TreatyType)) {
       return reply.status(400).send({
-        message: `Invalid treatyType. Must be one of: ${VALID_TREATY_TYPES.join(', ')}`,
+        message: `Invalid treatyType. Must be one of: ${TREATY_TYPES.join(', ')}`,
       });
     }
 

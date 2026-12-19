@@ -9,9 +9,12 @@ import type {
   ShipMenuEntry,
   BattleReport,
 } from '@mooo/shared';
-import { computeShipAttack, treatyAllowsCombat } from '@mooo/shared';
+import { computeShipAttack } from '@mooo/shared';
 import { computeShipMenuEntries } from '../shipMenu.js';
 import { api as gameApi } from '../../api/client.js';
+import { findProtectedTreaty, isAtWar, opponentName } from '../diplomacy.js';
+import { requestConfirmation } from '../confirmAction.js';
+import { colonizePlanet, runGameAction } from '../actions.js';
 
 export interface MovementCtx {
   /* Reactive state (setter/getter access via object) */
@@ -25,7 +28,6 @@ export interface MovementCtx {
   interceptTargetShipId: number | null;
   loading: boolean;
   error: string;
-  confirmPending: { message: string; resolve: (confirmed: boolean) => void } | null;
 
   /* Store values */
   currentPlayerId: number;
@@ -54,27 +56,6 @@ export interface MovementCtx {
 }
 
 /* ---- helpers (used by move, deploy, intercept) ---- */
-
-function checkWarState(ctx: MovementCtx, opponentId: number): boolean {
-  const ds = ctx.diplomaticStatesStore.find((d) => d.opponentId === opponentId);
-  return ds?.state === 'war';
-}
-
-/**
- * Check if there's a NAG+ treaty (non_aggression, mutual_defense, alliance)
- * that prevents combat with the given opponent.
- */
-function hasProtectedTreaty(ctx: MovementCtx, opponentId: number): { ds: DiplomaticState } | null {
-  const ds = ctx.diplomaticStatesStore.find((d) => d.opponentId === opponentId);
-  if (!ds || !ds.treaty) return null;
-  if (!treatyAllowsCombat(ds.treaty)) return { ds };
-  return null;
-}
-
-function opponentName(ctx: MovementCtx, opponentId: number): string {
-  const opp = ctx.opponents.find((o) => o.id === opponentId);
-  return opp ? opp.name : `Player ${opponentId}`;
-}
 
 function getEnemyOwnersAtStar(ctx: MovementCtx, starId: number): number[] {
   return [
@@ -126,28 +107,22 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
     const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
     // Check for NAG+ treaty first
     const nagOwners = enemyOwners
-      .map((oid) => ({ id: oid, protected: hasProtectedTreaty(ctx, oid) }))
+      .map((oid) => ({ id: oid, protected: findProtectedTreaty(ctx.diplomaticStatesStore, oid) }))
       .filter((e) => e.protected);
     if (nagOwners.length > 0) {
-      const oppNames = nagOwners.map((e) => opponentName(ctx, e.id)).join(', ');
-      const confirmed = await new Promise<boolean>((resolve) => {
-        ctx.confirmPending = {
-          message: `You have a Non-Aggression Pact with ${oppNames}. Moving armed ships into their star system will break the pact and initiate hostilities. Proceed?`,
-          resolve,
-        };
-      });
+      const oppNames = nagOwners.map((e) => opponentName(ctx.opponents, e.id)).join(', ');
+      const confirmed = await requestConfirmation(
+        `You have a Non-Aggression Pact with ${oppNames}. Moving armed ships into their star system will break the pact and initiate hostilities. Proceed?`
+      );
       if (!confirmed) return;
       ignoreTreaty = true;
     } else {
-      const atPeaceOwners = enemyOwners.filter((oid) => !checkWarState(ctx, oid));
+      const atPeaceOwners = enemyOwners.filter((oid) => !isAtWar(ctx.diplomaticStatesStore, oid));
       if (atPeaceOwners.length > 0) {
-        const oppNames = atPeaceOwners.map((oid) => opponentName(ctx, oid)).join(', ');
-        const confirmed = await new Promise<boolean>((resolve) => {
-          ctx.confirmPending = {
-            message: `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`,
-            resolve,
-          };
-        });
+        const oppNames = atPeaceOwners.map((oid) => opponentName(ctx.opponents, oid)).join(', ');
+        const confirmed = await requestConfirmation(
+          `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`
+        );
         if (!confirmed) return;
       }
     }
@@ -155,21 +130,18 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
   const shipId = ctx.movingShipId;
   ctx.movingShipId = null;
   ctx.hoverDestStar = null;
-  ctx.loading = true;
-  ctx.error = '';
-  try {
-    await gameApi.moveShip({
-      currentPlayer: ctx.currentPlayerId,
-      ship_id: shipId,
-      dest_star_id: destStarId,
-      ignore_treaty: ignoreTreaty,
-    });
-    await ctx.gameStoreLoad(ctx.currentPlayerId);
-  } catch (e) {
-    ctx.error = e instanceof Error ? e.message : String(e);
-  } finally {
-    ctx.loading = false;
-  }
+  await runGameAction({
+    call: () =>
+      gameApi.moveShip({
+        currentPlayer: ctx.currentPlayerId,
+        ship_id: shipId,
+        dest_star_id: destStarId,
+        ignore_treaty: ignoreTreaty,
+      }),
+    currentPlayer: () => ctx.currentPlayerId,
+    reloadGame: ctx.gameStoreLoad,
+    status: ctx,
+  });
 }
 
 /* ---- deployment ---- */
@@ -204,20 +176,16 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
     ctx.changeAllForStarId = null;
     ctx.deploymentSourceStarId = null;
     ctx.hoverDestStar = null;
-    ctx.loading = true;
-    ctx.error = '';
-    try {
-      await gameApi.changeAllDeploymentTargets({
-        currentPlayer: ctx.currentPlayerId,
-        fromStarId,
-        targetStarId: destStarId,
-      });
-      await ctx.gameStoreLoad(ctx.currentPlayerId);
-    } catch (e) {
-      ctx.error = e instanceof Error ? e.message : String(e);
-    } finally {
-      ctx.loading = false;
-    }
+    await runGameAction({
+      call: () =>
+        gameApi.changeAllDeploymentTargets({
+          currentPlayer: ctx.currentPlayerId,
+          fromStarId,
+          targetStarId: destStarId,
+        }),
+      currentPlayer: () => ctx.currentPlayerId,
+      status: ctx,
+    });
     return;
   }
 
@@ -225,40 +193,33 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
     const sourceStarId = ctx.deploymentSourceStarId;
     ctx.deploymentSourceStarId = null;
     ctx.hoverDestStar = null;
-    ctx.loading = true;
-    ctx.error = '';
-    try {
-      await gameApi.setDeploymentTarget({
-        currentPlayer: ctx.currentPlayerId,
-        star_id: sourceStarId,
-        target_star_id: null,
-      });
-      await ctx.gameStoreLoad(ctx.currentPlayerId);
-    } catch (e) {
-      ctx.error = e instanceof Error ? e.message : String(e);
-    } finally {
-      ctx.loading = false;
-    }
+    await runGameAction({
+      call: () =>
+        gameApi.setDeploymentTarget({
+          currentPlayer: ctx.currentPlayerId,
+          star_id: sourceStarId,
+          target_star_id: null,
+        }),
+      currentPlayer: () => ctx.currentPlayerId,
+      status: ctx,
+    });
     return;
   }
 
   const sourceStarId = ctx.deploymentSourceStarId;
   ctx.deploymentSourceStarId = null;
   ctx.hoverDestStar = null;
-  ctx.loading = true;
-  ctx.error = '';
-  try {
-    await gameApi.setDeploymentTarget({
-      currentPlayer: ctx.currentPlayerId,
-      star_id: sourceStarId,
-      target_star_id: destStarId,
-    });
-    await ctx.gameStoreLoad(ctx.currentPlayerId);
-  } catch (e) {
-    ctx.error = e instanceof Error ? e.message : String(e);
-  } finally {
-    ctx.loading = false;
-  }
+  await runGameAction({
+    call: () =>
+      gameApi.setDeploymentTarget({
+        currentPlayer: ctx.currentPlayerId,
+        star_id: sourceStarId,
+        target_star_id: destStarId,
+      }),
+    currentPlayer: () => ctx.currentPlayerId,
+    reloadGame: ctx.gameStoreLoad,
+    status: ctx,
+  });
 }
 
 /* ---- right-click ships ---- */
@@ -297,68 +258,50 @@ async function executeIntercept(ctx: MovementCtx) {
 
   const targetShip = ctx.detectedShips.find((s) => s.id === targetId);
   let interceptIgnoreTreaty = false;
-  if (targetShip && hasProtectedTreaty(ctx, targetShip.owner_id)) {
+  if (targetShip && findProtectedTreaty(ctx.diplomaticStatesStore, targetShip.owner_id)) {
     ctx.interceptingShipId = null;
     ctx.interceptTargetShipId = null;
-    const confirmed = await new Promise<boolean>((resolve) => {
-      ctx.confirmPending = {
-        message: `You have a Non-Aggression Pact with ${opponentName(ctx, targetShip.owner_id)}. Intercepting their ship will break the pact and initiate hostilities. Proceed?`,
-        resolve,
-      };
-    });
+    const confirmed = await requestConfirmation(
+      `You have a Non-Aggression Pact with ${opponentName(ctx.opponents, targetShip.owner_id)}. Intercepting their ship will break the pact and initiate hostilities. Proceed?`
+    );
     if (!confirmed) return;
     interceptIgnoreTreaty = true;
-  } else if (targetShip && !checkWarState(ctx, targetShip.owner_id)) {
+  } else if (targetShip && !isAtWar(ctx.diplomaticStatesStore, targetShip.owner_id)) {
     ctx.interceptingShipId = null;
     ctx.interceptTargetShipId = null;
-    const confirmed = await new Promise<boolean>((resolve) => {
-      ctx.confirmPending = {
-        message: `You are not at war with ${opponentName(ctx, targetShip.owner_id)}. Intercepting their ship will likely trigger hostilities and damage diplomatic relations. Proceed?`,
-        resolve,
-      };
-    });
+    const confirmed = await requestConfirmation(
+      `You are not at war with ${opponentName(ctx.opponents, targetShip.owner_id)}. Intercepting their ship will likely trigger hostilities and damage diplomatic relations. Proceed?`
+    );
     if (!confirmed) return;
   }
 
   if (ctx.loading) return;
-  ctx.loading = true;
   try {
-    const res = await gameApi.intercept({
-      currentPlayer: ctx.currentPlayerId,
-      ship_id: interceptorId,
-      target_ship_id: targetId,
-      ignore_treaty: interceptIgnoreTreaty,
+    await runGameAction({
+      call: () =>
+        gameApi.intercept({
+          currentPlayer: ctx.currentPlayerId,
+          ship_id: interceptorId,
+          target_ship_id: targetId,
+          ignore_treaty: interceptIgnoreTreaty,
+        }),
+      currentPlayer: () => ctx.currentPlayerId,
+      reloadGame: ctx.gameStoreLoad,
+      status: ctx,
+      onSuccess: (res) => {
+        if (res.battle) ctx.onOpenBattle(res.battle);
+      },
     });
-    await ctx.gameStoreLoad(ctx.currentPlayerId);
-    if (res.battle) {
-      ctx.onOpenBattle(res.battle);
-    }
-  } catch (e) {
-    ctx.error = (e as Error).message;
   } finally {
     ctx.interceptingShipId = null;
     ctx.interceptTargetShipId = null;
-    ctx.loading = false;
   }
 }
 
 /* ---- colonize ---- */
 
 async function handleColonize(ctx: MovementCtx, planetId: number, shipId: number) {
-  ctx.loading = true;
-  ctx.error = '';
-  try {
-    await gameApi.colonize({
-      currentPlayer: ctx.currentPlayerId,
-      ship_id: shipId,
-      planet_id: planetId,
-    });
-    await ctx.gameStoreLoad(ctx.currentPlayerId);
-  } catch (e) {
-    ctx.error = e instanceof Error ? e.message : String(e);
-  } finally {
-    ctx.loading = false;
-  }
+  await colonizePlanet(ctx, ctx.currentPlayerId, planetId, shipId, ctx.gameStoreLoad);
 }
 
 /* ---- export ---- */

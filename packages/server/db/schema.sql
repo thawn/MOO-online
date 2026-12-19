@@ -167,11 +167,11 @@ INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_pe
   ('alliance', 50, -25, 12),
   ('trade', 0, -5, 2.5);
 
--- ── Schema versioning ──────────────────────────────────────────────────────────
--- Stores a SHA-256 hash of schema.sql so that ensureSchema() can detect
--- whether the database schema needs to be migrated on startup.
-CREATE TABLE IF NOT EXISTS schema_versions (
-  version_order INT NOT NULL PRIMARY KEY,
+-- ── Schema state ───────────────────────────────────────────────────────────────
+-- Stores a SHA-256 hash of schema.sql. ensureSchema() resets the database from
+-- schema.sql whenever the hash changes (there is no incremental migration).
+CREATE TABLE IF NOT EXISTS schema_state (
+  id INT NOT NULL PRIMARY KEY,
   schema_hash TEXT NOT NULL
 );
 

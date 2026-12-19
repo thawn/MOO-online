@@ -32,29 +32,29 @@ All tests use [Vitest](https://vitest.dev/) with no DB or network dependencies.
 
 #### Game logic tests
 
-| File                                             | Subject                                                                                                                                        | Tests |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `src/game/__tests__/blockade.test.ts`            | `isStarBlockadedBy`, `isPlayerBlockadedAtStar`, `getBlockadingPlayerIds`                                                                       | 15    |
-| `src/game/__tests__/colonization.test.ts`        | `isEnvironmentColonizable`, `parseColonizableEnv`, environment tier checks                                                                     | 13    |
-| `src/game/__tests__/credits.test.ts`             | `computeCreditGeneration`, `computeTotalUpkeep`, `computeEmergencyFunding`, `computeAutoTradeGoodsStars`, `computePpBreakdown`, trade goods PP | 53    |
-| `src/game/__tests__/fleet.test.ts`               | `autoFleetName`                                                                                                                                | 6     |
-| `src/game/__tests__/groundCombat.test.ts`        | `resolveGroundCombat`, `computePlanetTroops`, `computeFleetTroops`                                                                             | 17    |
-| `src/game/__tests__/interception.test.ts`        | `canIntercept`, `isWithinInterceptRange`, `resolveInterception`, transit position                                                              | 10    |
-| `src/game/__tests__/planetStats.test.ts`         | `calculatePlanetStats()`, GDP, research, defense, stats computation                                                                            | 42    |
-| `src/game/__tests__/populationGrowth.test.ts`    | `calculatePopulationGrowth()` logistic growth model                                                                                            | 13    |
-| `src/game/__tests__/research.test.ts`            | `computeTechBonuses`, `arePrerequisitesMet`, `computeVisibleTechIds`                                                                           | 36    |
-| `src/game/__tests__/resolveTechEffects.test.ts`  | `resolveTechEffects()` placeholder token resolution                                                                                            | 9     |
-| `src/game/__tests__/resourceWaste.test.ts`       | `detectResourceWaste()` wasted GDP/PP/research detection                                                                                       | 15    |
-| `src/game/__tests__/shipCombat.test.ts`          | `resolveCombat`, `resolveLocationCombat`, surrender, planetary defense, detailed battle reports                                                | 44    |
-| `src/game/__tests__/shipMovement.test.ts`        | `starDistance`, `advanceFTLShip`, `computeReachableStars`, transit redirect, ETA                                                               | 25    |
-| `src/game/__tests__/shipProduction.test.ts`      | `advanceBuildQueue`, repeat chains, `turnsToComplete`, trade goods                                                                             | 40    |
-| `src/game/__tests__/shipRepair.test.ts`          | `applyShipRepairs()` PP-based ship repair                                                                                                      | 14    |
-| `src/game/__tests__/sliders.test.ts`             | `ensureSliderSum`, `applySliderChange`, `transferFocus`, locked sliders, research allocation                                                   | 42    |
-| `src/game/__tests__/techCompletion.test.ts`      | `computeCompletionChance`, `processTechCompletion`                                                                                             | 38    |
-| `src/game/__tests__/terraforming.test.ts`        | `canTerraform`, `applyTerraforming`, `estimateTerraformingTurns`, environment tiers                                                            | 36    |
-| `src/game/__tests__/turnSimulation.test.ts`      | `applyTurnToPlanet`, `applyTurnForPlayer`, full turn simulation                                                                                | 74    |
-| `src/game/__tests__/userInputValidation.test.ts` | `validateSliderValue`, `validateLockedSliders`                                                                                                 | 15    |
-| `src/game/__tests__/visibility.test.ts`          | `computeVisibleShips`, `canDetectStar`, detection/spotting ranges                                                                              | 20    |
+| File                                             | Subject                                                                                                          | Tests |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----- |
+| `src/game/__tests__/blockade.test.ts`            | `isPlayerBlockadedAtStar`, `getBlockadingPlayerIds`                                                              | 15    |
+| `src/game/__tests__/colonization.test.ts`        | `isEnvironmentColonizable`, `parseColonizableEnv`, environment tier checks                                       | 13    |
+| `src/game/__tests__/credits.test.ts`             | `computeCreditGeneration`, `computeTotalUpkeep`, `computeEmergencyFunding`, `computePpBreakdown`, trade goods PP | 53    |
+| `src/game/__tests__/fleet.test.ts`               | `autoFleetName`                                                                                                  | 6     |
+| `src/game/__tests__/groundCombat.test.ts`        | `resolveGroundCombat`, `computeFleetTroops`                                                                      | 17    |
+| `src/game/__tests__/interception.test.ts`        | `canIntercept`, `isWithinInterceptRange`, `resolveInterception`, transit position                                | 10    |
+| `src/game/__tests__/planetStats.test.ts`         | `calculatePlanetStats()`, GDP, research, defense, stats computation                                              | 42    |
+| `src/game/__tests__/populationGrowth.test.ts`    | `calculatePopulationGrowth()` logistic growth model                                                              | 13    |
+| `src/game/__tests__/research.test.ts`            | `computeTechBonuses`, `arePrerequisitesMet`, `computeVisibleTechIds`                                             | 36    |
+| `src/game/__tests__/resolveTechEffects.test.ts`  | `resolveTechEffects()` placeholder token resolution                                                              | 9     |
+| `src/game/__tests__/resourceWaste.test.ts`       | `detectResourceWaste()` wasted GDP/PP/research detection                                                         | 15    |
+| `src/game/__tests__/shipCombat.test.ts`          | `resolveCombatDetailed`, `resolveLocationCombatDetailed`, surrender, planetary defense, detailed battle reports  | 44    |
+| `src/game/__tests__/shipMovement.test.ts`        | `starDistance`, `advanceFTLShip`, `computeReachableStars`, transit redirect, ETA                                 | 25    |
+| `src/game/__tests__/shipProduction.test.ts`      | `advanceBuildQueue`, repeat chains, trade goods                                                                  | 40    |
+| `src/game/__tests__/shipRepair.test.ts`          | `applyShipRepairs()` PP-based ship repair                                                                        | 14    |
+| `src/game/__tests__/sliders.test.ts`             | `ensureSliderSum`, `applySliderChange`, `transferFocus`, locked sliders, research allocation                     | 42    |
+| `src/game/__tests__/techCompletion.test.ts`      | `computeCompletionChance`, `processCategoryLevelCompletion`                                                      | 38    |
+| `src/game/__tests__/terraforming.test.ts`        | `canTerraform`, `applyTerraforming`, `estimateTerraformingTurns`, environment tiers                              | 36    |
+| `src/game/__tests__/turnSimulation.test.ts`      | `applyTurnToPlanet`, `applyTurnForPlayer`, full turn simulation                                                  | 74    |
+| `src/game/__tests__/userInputValidation.test.ts` | `validateSliderValue`, `validateLockedSliders`                                                                   | 15    |
+| `src/game/__tests__/visibility.test.ts`          | `computeVisibleShips`, `canDetectStar`, detection/spotting ranges                                                | 20    |
 
 #### Config tests
 
@@ -67,9 +67,9 @@ All tests use [Vitest](https://vitest.dev/) with no DB or network dependencies.
 
 #### Codegen tests
 
-| File                                       | Subject                            | Tests |
-| ------------------------------------------ | ---------------------------------- | ----- |
-| `scripts/__tests__/generate-types.test.ts` | `generateTypes()` codegen pipeline | 21    |
+| File                                       | Subject                                                         | Tests |
+| ------------------------------------------ | --------------------------------------------------------------- | ----- |
+| `scripts/__tests__/generate-types.test.ts` | `generateTypes()` codegen pipeline and generated runtime tables | 27    |
 
 The codegen tests exercise `generateTypes()` against both the real `schema.sql` and
 arbitrary inline schemas. A single `beforeAll` call seeds a temporary SQLite file
@@ -127,7 +127,6 @@ SQLite pool via `testDb.ts`.
 | `stores/__tests__/gameStore.test.ts`        | Game state store, pending input queueing, selected-planet persistence | 25    |
 | `lib/__tests__/gamemap.integration.test.ts` | GameMap component rendering, star/planet interaction                  | 11    |
 | `lib/__tests__/mapView.test.ts`             | Pan/zoom math helpers, coordinate transforms, drag behavior           | 53    |
-| `lib/__tests__/planetSync.test.ts`          | Selected-planet sync across state updates                             | 6     |
 
 ### `packages/e2e` — Playwright end-to-end tests
 
@@ -155,12 +154,13 @@ The MySQL pool (`src/db/connection.ts`) is replaced at test time with an
 in-memory SQLite shim using
 [better-sqlite3](https://github.com/WiseLibs/better-sqlite3).
 
-`src/db/translateSchema.ts` contains `translateSchema()` — the single function
+`packages/shared/src/schema.ts` contains `translateSchema()` — the single function
 responsible for MySQL→SQLite DDL translation (strips DB management statements,
 rewrites `AUTO_INCREMENT`/`INSERT IGNORE INTO`). It is used by:
 
 - `src/db/sqlitePool.ts` — applies translation at startup for local dev and tests
-- `packages/shared/scripts/generate-types.ts` — applies translation when seeding the temporary DB for type codegen
+- `packages/shared/scripts/generate-types.ts` — uses the shared schema utility when seeding the temporary DB for type codegen
+- `packages/shared/scripts/__tests__/generate-constants.test.ts` — verifies column-name parsing and terraform mapping derivation
 
 `src/db/sqlitePool.ts` wraps `better-sqlite3` with a `mysql2/promise`-compatible
 interface (`pool.execute()` / `pool.getConnection()`). `src/__tests__/testDb.ts`

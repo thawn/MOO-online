@@ -10,7 +10,7 @@
  */
 
 import type { BattleResult, GroundBattleResult } from '../types/ship.js';
-import type { TreatyType } from '../types/api.js';
+import type { TreatyType, WarState } from '../types/api.js';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
 import { getCategoryLevelCost, getMaxLevelForCategory } from './research.js';
 import {
@@ -32,7 +32,7 @@ export function clampStanding(value: number): number {
 }
 
 /** Derive the diplomatic state label from a numeric standing score. */
-export function stateFromStanding(standing: number): 'peace' | 'alert' | 'war' {
+export function stateFromStanding(standing: number): WarState {
   if (standing >= 0) return 'peace';
   if (standing >= -30) return 'alert';
   return 'war';
@@ -69,7 +69,7 @@ export function computeMeanNextLevelCost(
   allTechs: Tech[],
   opponentMaxLevels: PlayerMaxTechLevels
 ): number {
-  const categories = TECH_CATEGORIES as TechCategory[];
+  const categories: readonly TechCategory[] = TECH_CATEGORIES;
   let sum = 0;
   let count = 0;
 
@@ -248,27 +248,24 @@ function computeGroundPpLost(battle: GroundBattleResult, playerId: number): numb
 
 // ── Treaty types ───────────────────────────────────────────────────────────
 
-/** All valid treaty type values in hierarchical order. */
-export const TREATY_TYPES: readonly TreatyType[] = [
+/** Treaty hierarchy from worst to best, excluding independent trade agreements. */
+export const TREATY_HIERARCHY: readonly TreatyType[] = [
   'war',
   'ceasefire',
   'peace',
-  'trade',
   'non_aggression',
   'mutual_defense',
   'alliance',
 ] as const;
 
+/** All valid treaty type values in hierarchical order, including trade. */
+export const TREATY_TYPES: readonly TreatyType[] = [
+  ...TREATY_HIERARCHY.slice(0, 3),
+  'trade',
+  ...TREATY_HIERARCHY.slice(3),
+];
+
 /** Human-readable names for treaty types. */
-export const TREATY_NAMES: Record<string, string> = {
-  war: 'War',
-  ceasefire: 'Ceasefire',
-  peace: 'Peace',
-  non_aggression: 'Non-Aggression Pact',
-  mutual_defense: 'Mutual Defense Pact',
-  alliance: 'Alliance',
-  trade: 'Trade Agreement',
-};
 
 /** Cooldown turns between treaty proposals for the same player pair. */
 export { TREATY_COOLDOWN_TURNS } from '../config/generatedConstants.js';
@@ -284,11 +281,7 @@ export { TREATY_BREAKING_PENALTY } from '../config/generatedConstants.js';
  * Uses a sigmoid curve: 1 / (1 + exp(-k * (standing - threshold))).
  * At the threshold the probability is 50%.
  */
-export function treatyAcceptanceProbability(
-  standing: number,
-  treatyType: TreatyType,
-  _rng: () => number = Math.random
-): number {
+export function treatyAcceptanceProbability(standing: number, treatyType: TreatyType): number {
   const threshold = TREATY_THRESHOLDS[treatyType];
   const z = TREATY_SIGMOID_STEEPNESS * (standing - threshold);
   const prob = 1 / (1 + Math.exp(-z));

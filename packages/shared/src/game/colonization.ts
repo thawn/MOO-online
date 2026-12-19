@@ -2,7 +2,7 @@ import type { Player } from '../types/player.js';
 import { ENVIRONMENT_TIERS } from '../config/generatedConstants.js';
 
 /** Environment tiers for UI color-coding. */
-export type EnvironmentTier = 'safe' | 'marginal' | 'harsh';
+export type EnvironmentTier = (typeof ENVIRONMENT_TIERS)[string];
 
 /** Returns the tier for a given environment. If colonizableEnv includes the environment, returns 'safe'. */
 export function getEnvironmentTier(env: string, colonizableEnv?: string[]): EnvironmentTier {

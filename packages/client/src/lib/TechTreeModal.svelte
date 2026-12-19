@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Tech, CategoryLevelTechs, ApiResearchState, TechCategory } from '@mooo/shared';
   import { api } from '../api/client.js';
-  import { gameStore, currentPlayerId } from '../stores/gameStore.js';
+  import { gameStore } from '../stores/gameStore.js';
+  import Modal from './Modal.svelte';
+  import { runGameAction } from './actions.js';
 
   let { research, currentPlayer, category, onClose = (() => {}) as () => void } = $props();
 
@@ -24,19 +26,22 @@
     return level > maxLevel + 1;
   }
 
-  async function handleSelectLevel(level: number, cost: number) {
-    error = '';
-    try {
-      await api.storeResearch({
-        currentPlayer,
-        category,
-        level,
-      });
-      await gameStore.load(currentPlayer);
-      onClose();
-    } catch (e) {
-      error = e instanceof Error ? e.message : 'Failed to select level';
-    }
+  async function handleSelectLevel(level: number, _cost: number) {
+    await runGameAction({
+      call: () =>
+        api.storeResearch({
+          currentPlayer,
+          category,
+          level,
+        }),
+      currentPlayer: () => currentPlayer,
+      status: {
+        set error(v: string) {
+          error = v;
+        },
+      },
+      onSuccess: () => onClose(),
+    });
   }
 
   const categoryColors: Record<TechCategory, string> = {
@@ -48,103 +53,102 @@
   };
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="modal tech-tree-modal"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Technology Tree"
-    tabindex="-1"
-    onclick={(event) => event.stopPropagation()}
-    onkeydown={(event) => event.stopPropagation()}
-  >
+<Modal
+  ariaLabel="Technology Tree"
+  modalClass="tech-tree-modal"
+  {onClose}
+  showClose={false}
+  width="min(760px, calc(100vw - 2rem))"
+  zIndex={1100}
+>
+  {#snippet header()}
     <h2>
       <span class="cat-color" style="color: {categoryColors[category as TechCategory]}">●</span>
       {category.charAt(0).toUpperCase() + category.slice(1)}
       <button class="close-btn" onclick={onClose}>✕</button>
     </h2>
+  {/snippet}
 
-    {#if error}
-      <div class="error">{error}</div>
-    {/if}
+  {#if error}
+    <div class="error">{error}</div>
+  {/if}
 
-    <div class="tech-levels">
-      {#each categoryTechLevels as levelData}
-        {@const lvl = levelData.level}
-        <div class="level-section">
-          <h3>Level {lvl}</h3>
-          {#if isLevelResearched(lvl)}
-            <button class="tech-card level-row researched" disabled>
-              <span class="tech-title"
-                >Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
-              >
-              <span class="tech-status">✓ Researched</span>
-            </button>
-            <div class="tech-grid">
-              {#each levelData.techs as tech}
-                <div class="tech-card researched">
-                  <span class="tech-title">{tech.name}</span>
-                  <span class="tech-effect">{tech.effect}</span>
-                </div>
-              {/each}
-            </div>
-          {:else if isLevelAvailable(lvl)}
-            <button
-              class="tech-card level-row available"
-              onclick={() => handleSelectLevel(lvl, levelData.cost)}
+  <div class="tech-levels">
+    {#each categoryTechLevels as levelData}
+      {@const lvl = levelData.level}
+      <div class="level-section">
+        <h3>Level {lvl}</h3>
+        {#if isLevelResearched(lvl)}
+          <button class="tech-card level-row researched" disabled>
+            <span class="tech-title"
+              >Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
             >
-              <span class="tech-title"
-                >Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
-              >
-              <span class="tech-cost"
-                >{levelData.cost} research points (all {levelData.techs.length} techs)</span
-              >
-            </button>
-            <div class="tech-grid">
-              {#each levelData.techs as tech}
-                <div class="tech-card available-details">
-                  <span class="tech-title">{tech.name}</span>
-                  <span class="tech-effect">{tech.effect}</span>
-                  {#if tech.description && tech.description !== 'none'}
-                    <span class="tech-desc">{tech.description}</span>
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          {:else if isLevelLocked(lvl)}
-            <div class="tech-card level-row locked">
-              <span class="tech-title">Level {lvl}</span>
-              <span class="tech-lock">🔒</span>
-              <span class="tech-prereqs">Requires: Level {lvl - 1} researched</span>
-            </div>
-          {:else}
-            <div class="tech-card level-row in-progress">
-              <span class="tech-title">Level {lvl}</span>
-              <span class="tech-status"
-                >🔄 In Progress — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
-              >
-              <span class="tech-cost"
-                >{research.progress[category].toFixed(1)}/{levelData.cost} points</span
-              >
-            </div>
-            <div class="tech-grid">
-              {#each levelData.techs as tech}
-                <div class="tech-card in-progress-tech">
-                  <span class="tech-title">{tech.name}</span>
-                  <span class="tech-effect">{tech.effect}</span>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/each}
-    </div>
-
-    {#if categoryTechLevels.length === 0}
-      <div class="no-techs">No technologies visible in this category yet.</div>
-    {/if}
+            <span class="tech-status">✓ Researched</span>
+          </button>
+          <div class="tech-grid">
+            {#each levelData.techs as tech}
+              <div class="tech-card researched">
+                <span class="tech-title">{tech.name}</span>
+                <span class="tech-effect">{tech.effect}</span>
+              </div>
+            {/each}
+          </div>
+        {:else if isLevelAvailable(lvl)}
+          <button
+            class="tech-card level-row available"
+            onclick={() => handleSelectLevel(lvl, levelData.cost)}
+          >
+            <span class="tech-title"
+              >Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
+            >
+            <span class="tech-cost"
+              >{levelData.cost} research points (all {levelData.techs.length} techs)</span
+            >
+          </button>
+          <div class="tech-grid">
+            {#each levelData.techs as tech}
+              <div class="tech-card available-details">
+                <span class="tech-title">{tech.name}</span>
+                <span class="tech-effect">{tech.effect}</span>
+                {#if tech.description && tech.description !== 'none'}
+                  <span class="tech-desc">{tech.description}</span>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {:else if isLevelLocked(lvl)}
+          <div class="tech-card level-row locked">
+            <span class="tech-title">Level {lvl}</span>
+            <span class="tech-lock">🔒</span>
+            <span class="tech-prereqs">Requires: Level {lvl - 1} researched</span>
+          </div>
+        {:else}
+          <div class="tech-card level-row in-progress">
+            <span class="tech-title">Level {lvl}</span>
+            <span class="tech-status"
+              >🔄 In Progress — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
+            >
+            <span class="tech-cost"
+              >{research.progress[category].toFixed(1)}/{levelData.cost} points</span
+            >
+          </div>
+          <div class="tech-grid">
+            {#each levelData.techs as tech}
+              <div class="tech-card in-progress-tech">
+                <span class="tech-title">{tech.name}</span>
+                <span class="tech-effect">{tech.effect}</span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/each}
   </div>
-</div>
+
+  {#if categoryTechLevels.length === 0}
+    <div class="no-techs">No technologies visible in this category yet.</div>
+  {/if}
+</Modal>
 
 <style>
   .modal-backdrop {

@@ -7,7 +7,6 @@ import { BattleResultsRepo } from '../../db/repositories/BattleResultsRepo.js';
 import { ExploredStarsRepo } from '../../db/repositories/ExploredStarsRepo.js';
 import { PlayerTechsRepo } from '../../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResearchAllocationRepo.js';
-import { GameConfigRepo } from '../../db/repositories/GameConfigRepo.js';
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { resolveStrategy } from '../../ai/strategies.js';
@@ -18,20 +17,24 @@ import {
   computeTechBonuses,
   computeVisibleShips,
   computeVisibleTechIds,
+  getCategoryLevelCost,
   stateFromStanding,
   getTreatyBreakingPenalty,
+  TECH_CATEGORIES,
 } from '@mooo/shared';
 import type {
   Player,
   Planet,
   BattleReport,
-  ShipDesign,
   Tech,
+  TechCategory,
   TreatyBreakEvent,
   TreatyBreakReason,
 } from '@mooo/shared';
 import type { AiGameState, AiAction } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
+import { enrichShips } from '../shipView.js';
+import { recordExplorationForPlayer } from '../exploration.js';
 
 /**
  * Build the AI game state snapshot for a single AI player.
@@ -56,18 +59,10 @@ async function buildAiGameState(
   const aiShips = await ShipsRepo.getByOwner(aiPlayer.id);
   const allShips = await ShipsRepo.getAll();
 
-  // Compute stars visible to this AI player from owned planets + ship positions
-  const aiVisibleStarIds = new Set<number>(aiPlanets.map((p) => p.star_id));
-  for (const ship of aiShips) {
-    if (ship.location_type === 'star') aiVisibleStarIds.add(ship.location_id);
-    else if (ship.location_type === 'planet') {
-      const planet = allPlanets.find((pl) => pl.id === ship.location_id);
-      if (planet) aiVisibleStarIds.add(planet.star_id);
-    } else if (ship.location_type === 'transit') {
-      aiVisibleStarIds.add(ship.location_id);
-    }
-  }
-  await ExploredStarsRepo.markExplored(aiPlayer.id, [...aiVisibleStarIds]);
+  await recordExplorationForPlayer(aiPlayer.id, {
+    planets: allPlanets,
+    ships: allShips,
+  });
 
   const exploredStarIds = await ExploredStarsRepo.getByPlayer(aiPlayer.id);
 
@@ -86,15 +81,14 @@ async function buildAiGameState(
 
   const opponents = await PlayersRepo.getOpponents(aiPlayer.id);
 
-  const [aiDesigns, aiPlayerTechsArr, aiHullSizes, aiComponents, aiCurrentLevels, aiProgress] =
-    await Promise.all([
-      ShipDesignsRepo.getForPlayer(aiPlayer.id),
-      PlayerTechsRepo.getPlayerTechs(aiPlayer.id),
-      GameConfigRepo.getHullSizes(),
-      GameConfigRepo.getShipComponents(),
-      PlayerResearchAllocationRepo.getCurrentTechLevels(aiPlayer.id),
-      PlayerResearchAllocationRepo.getPlayerProgress(aiPlayer.id),
-    ]);
+  const [aiDesigns, aiPlayerTechsArr, aiCurrentLevels, aiProgress] = await Promise.all([
+    ShipDesignsRepo.getForPlayer(aiPlayer.id),
+    PlayerTechsRepo.getPlayerTechs(aiPlayer.id),
+    PlayerResearchAllocationRepo.getCurrentTechLevels(aiPlayer.id),
+    PlayerResearchAllocationRepo.getPlayerProgress(aiPlayer.id),
+  ]);
+  const aiHullSizes = sharedConfig.hullConfigs;
+  const aiComponents = sharedConfig.componentConfigs;
   const aiAllocation = await PlayerResearchAllocationRepo.getPlayerAllocation(aiPlayer.id);
   const aiPlayerTechs = playerTechData.get(aiPlayer.id)?.techIds ?? aiPlayerTechsArr;
 
@@ -121,13 +115,26 @@ async function buildAiGameState(
   const visibleTechList = sharedConfig.allTechs.filter((t) => visibleIds.has(t.id));
 
   // Build category techs grouped by level
-  const aiCategoryTechs: Record<string, Array<{ level: number; cost: number; techs: Tech[] }>> = {};
-  for (const cat of ['industry', 'research', 'defense', 'planetology', 'propulsion']) {
+  const aiCategoryTechs: Record<
+    TechCategory,
+    Array<{ level: number; cost: number; techs: Tech[] }>
+  > = {
+    industry: [],
+    research: [],
+    defense: [],
+    planetology: [],
+    propulsion: [],
+  };
+  for (const cat of TECH_CATEGORIES) {
     const catTechs = visibleTechList.filter((t) => t.category === cat);
     const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
     aiCategoryTechs[cat] = levels.map((lvl) => {
       const lvlTechs = catTechs.filter((t) => t.level === lvl);
-      return { level: lvl, cost: lvlTechs.reduce((s, t) => s + t.cost, 0), techs: lvlTechs };
+      return {
+        level: lvl,
+        cost: getCategoryLevelCost(sharedConfig.allTechs, cat, lvl),
+        techs: lvlTechs,
+      };
     });
   }
 
@@ -168,20 +175,9 @@ async function buildAiGameState(
   })();
   const aiWarStateResolved = await aiWarState;
 
-  const designsById = new Map<number, ShipDesign | undefined>(
-    allShips.map((s) => [s.id, aiDesigns.find((d: ShipDesign) => d.id === s.design_id)])
-  );
   const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
-  const enrichedAll = allShips.map((s) => ({
-    ...s,
-    design: designsById.get(s.id),
-    star_id:
-      s.location_type === 'planet'
-        ? (allPlanetsById.get(s.location_id)?.star_id ?? null)
-        : s.location_type === 'star'
-          ? s.location_id
-          : null,
-  }));
+  const enrichedAll = enrichShips(allShips, sharedConfig.allDesignsById, allPlanetsById);
+  const aiDesignsById = new Map(aiDesigns.map((d) => [d.id, d]));
   const vis = computeVisibleShips(
     aiPlayer.id,
     enrichedAll,
@@ -201,7 +197,7 @@ async function buildAiGameState(
     exploredPlanets: aiExploredMap,
     ships: aiShips.map((s) => ({
       ...s,
-      design: aiDesigns.find((d: ShipDesign) => d.id === s.design_id),
+      design: aiDesignsById.get(s.design_id),
     })),
     detectedEnemyShips: vis.detected,
     spottedEnemyShips: vis.spotted,
@@ -224,10 +220,12 @@ async function buildAiGameState(
     shipBuildQueues: aiBuildQueues,
     hullSizes: aiHullSizes,
     shipComponents: aiComponents,
+    planetEnvironments: sharedConfig.planetEnvironments,
+    planetSizes: sharedConfig.planetSizes,
     planetSpecials: sharedConfig.planetSpecials,
     starTypes: sharedConfig.starTypes,
     warState: aiWarStateResolved,
-    battleResults: aiBattleResults as any,
+    battleResults: aiBattleResults,
     lastTurnPlanetsLost,
     diplomaticStates: await buildDiplomaticStates(aiPlayer.id),
   };

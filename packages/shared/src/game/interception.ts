@@ -21,9 +21,6 @@ export function canIntercept(ship: Ship, componentConfigs: ShipComponent[]): boo
   return computeShipAttack(ship.design.components, componentConfigs) > 0;
 }
 
-/** Re-export for consumers that need it */
-export { transitShipPosition };
-
 /**
  * Check if an interceptor ship is within detection range of a transit target.
  */

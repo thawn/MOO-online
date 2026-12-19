@@ -1,7 +1,7 @@
 import type { TechRow } from '../types/generated.js';
-import { TECH_CATEGORIES as TECH_CATEGORIES_GEN } from '../config/generatedConstants.js';
+import type { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
-export type TechCategory = 'industry' | 'research' | 'defense' | 'planetology' | 'propulsion';
+export type TechCategory = (typeof TECH_CATEGORIES)[number];
 export type TechOperation = 'multiply' | 'set' | 'append' | 'unmask';
 
 export interface Tech extends Omit<TechRow, 'category' | 'operation' | 'target_value'> {
@@ -10,43 +10,23 @@ export interface Tech extends Omit<TechRow, 'category' | 'operation' | 'target_v
   target_value: string | null;
 }
 
-export interface PlayerResearchAllocation {
-  industry: number;
-  research: number;
-  defense: number;
-  planetology: number;
-  propulsion: number;
+/** Per-category numeric values keyed by research category. */
+export type TechCategoryNumberMap = Record<TechCategory, number>;
+
+export type PlayerResearchAllocation = TechCategoryNumberMap & {
   /** Focus category - absorbs remainder when other sliders change. */
   focus: TechCategory;
   /** Comma-separated locked category names (same format as planet lockedSliders). */
   lockedCategories: string;
-}
+};
 
-export interface PlayerResearchProgress {
-  industry: number;
-  research: number;
-  defense: number;
-  planetology: number;
-  propulsion: number;
-}
+export type PlayerResearchProgress = TechCategoryNumberMap;
 
 /** Per-category current research target level (0 = nothing being researched). */
-export interface PlayerCurrentTechLevels {
-  industry: number;
-  research: number;
-  defense: number;
-  planetology: number;
-  propulsion: number;
-}
+export type PlayerCurrentTechLevels = TechCategoryNumberMap;
 
 /** Per-category max researched level for a player. */
-export interface PlayerMaxTechLevels {
-  industry: number;
-  research: number;
-  defense: number;
-  planetology: number;
-  propulsion: number;
-}
+export type PlayerMaxTechLevels = TechCategoryNumberMap;
 
 /** Techs available at a given category level. */
 export interface CategoryLevelTechs {
@@ -71,9 +51,6 @@ export interface ResearchState {
   /** Techs grouped by category for tree display. */
   categoryTechs: Record<TechCategory, CategoryLevelTechs[]>;
 }
-
-/** Research categories - runtime array derived from schema tech table */
-export const TECH_CATEGORIES = TECH_CATEGORIES_GEN as TechCategory[];
 
 /**
  * Maps each research category to its DB column names in

@@ -1,12 +1,6 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
-import { pool, resetAutoIncrement } from '../connection.js';
-
-interface BattleResultRow {
-  id: number;
-  turn_number: number;
-  owner_id: number;
-  json_blob: string;
-}
+import type { BattleResultsRow } from '@mooo/shared';
+import { pool } from '../connection.js';
 
 export const BattleResultsRepo = {
   /** Insert one battle row for a specific player (call once per involved player). */
@@ -18,29 +12,19 @@ export const BattleResultsRepo = {
     return result.insertId;
   },
 
-  async getByIds(ids: number[]): Promise<Map<number, string>> {
-    if (ids.length === 0) return new Map();
-    const placeholders = ids.map(() => '?').join(',');
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, json_blob FROM battle_results WHERE id IN (${placeholders})`,
-      ids
-    );
-    return new Map((rows as BattleResultRow[]).map((r) => [r.id, r.json_blob]));
-  },
-
-  async getAll(): Promise<BattleResultRow[]> {
+  async getAll(): Promise<BattleResultsRow[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT id, turn_number, owner_id, json_blob FROM battle_results ORDER BY id DESC'
     );
-    return rows as BattleResultRow[];
+    return rows as unknown as BattleResultsRow[];
   },
 
-  async getForPlayer(playerId: number): Promise<BattleResultRow[]> {
+  async getForPlayer(playerId: number): Promise<BattleResultsRow[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
       'SELECT id, turn_number, owner_id, json_blob FROM battle_results WHERE owner_id = ? ORDER BY id DESC',
       [playerId]
     );
-    return rows as BattleResultRow[];
+    return rows as unknown as BattleResultsRow[];
   },
 
   async clearAll(): Promise<void> {
@@ -51,16 +35,11 @@ export const BattleResultsRepo = {
     await pool.execute('DELETE FROM battle_results WHERE owner_id = ?', [playerId]);
   },
 
-  async deleteById(id: number): Promise<void> {
-    await pool.execute('DELETE FROM battle_results WHERE id = ?', [id]);
-  },
-
-  async clearByTurn(turnNumber: number): Promise<void> {
-    await pool.execute('DELETE FROM battle_results WHERE turn_number <= ?', [turnNumber]);
-  },
-
-  async deleteAll(): Promise<void> {
-    await pool.execute('DELETE FROM battle_results');
-    await resetAutoIncrement('battle_results');
+  async deleteByIdForOwner(id: number, ownerId: number): Promise<number> {
+    const [result] = await pool.execute<ResultSetHeader>(
+      'DELETE FROM battle_results WHERE id = ? AND owner_id = ?',
+      [id, ownerId]
+    );
+    return result.affectedRows;
   },
 };

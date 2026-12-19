@@ -447,6 +447,27 @@ describe('PlanetsRepo', () => {
     expect(updated.population).toBeCloseTo(2);
     expect(updated.industry).toBeCloseTo(20);
   });
+
+  it('homeworld lookup uses exact species name and joined optimal environment', async () => {
+    currentPool._db
+      .prepare(
+        `INSERT INTO species (name, optimal_env, planet_size) VALUES
+         ('Oceanids', 'ocean', 'medium'),
+         ('A_B', 'desert', 'medium'),
+         ('AxB', 'ocean', 'medium')`
+      )
+      .run();
+
+    await PlanetsRepo.insertHomeworld(starId, 1, 'Oceanids', 'Ocean Home');
+    const [oceanHome] = await PlanetsRepo.getByStarId(starId);
+    expect(oceanHome.environment).toBe('ocean');
+    expect(oceanHome.max_pop).toBeCloseTo(8 * 1.1);
+
+    await currentPool.execute('DELETE FROM planets');
+    await PlanetsRepo.insertHomeworld(starId, 1, 'A_B', 'Wildcard Home');
+    const [wildcardHome] = await PlanetsRepo.getByStarId(starId);
+    expect(wildcardHome.environment).toBe('desert');
+  });
 });
 
 // ================================================================
@@ -484,16 +505,25 @@ describe('PlayersRepo', () => {
     expect(player.ftl_speed).toBeCloseTo(0.1234, 6);
   });
 
+  it('createPlayers copies species economy stats', async () => {
+    currentPool._db
+      .prepare(`UPDATE species SET credits_per_gdp = 0.37, credits = 1450 WHERE name = 'Human'`)
+      .run();
+    const [player] = await PlayersRepo.createPlayers(1);
+    expect(player.credits_per_gdp).toBeCloseTo(0.37, 6);
+    expect(player.credits).toBe(1450);
+  });
+
   it('createPlayers uses explicitly provided species names', async () => {
     currentPool._db
       .prepare(
         `INSERT OR IGNORE INTO species
-           (name, description, homeworld_name, optimal_env,
+           (name, homeworld_name, optimal_env,
             gdp, research, industry_per_capita, pop_growth, waste,
             industry_cost, additional_pop_cost, waste_cost, defense_cost,
             planet_size, planet_special, planet_start_pop, planet_start_industry)
          VALUES
-           ('Klackon', 'Test species', 'Klak', 'arid',
+           ('Klackon', 'Klak', 'arid',
             1.1, 0.8, 9, 0.09, 1.2, 10, 200, 0.5, 1000, 'small', 'none', 2, 20)`
       )
       .run();
@@ -559,12 +589,12 @@ describe('PlayersRepo', () => {
     currentPool._db
       .prepare(
         `INSERT OR IGNORE INTO species
-           (name, description, homeworld_name, optimal_env,
+           (name, homeworld_name, optimal_env,
             gdp, research, industry_per_capita, pop_growth, waste,
             industry_cost, additional_pop_cost, waste_cost, defense_cost,
             planet_size, planet_special, planet_start_pop, planet_start_industry)
          VALUES
-           ('Human', 'Duplicate row', 'Earth', 'terran',
+           ('Human', 'Earth', 'terran',
             1, 1, 10, 0.07, 1, 10, 200, 0.5, 1000, 'medium', 'none', 2, 20)`
       )
       .run();

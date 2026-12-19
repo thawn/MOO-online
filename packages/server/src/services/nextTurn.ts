@@ -1,12 +1,11 @@
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { TechRepo } from '../db/repositories/TechRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
-import { pool } from '../db/connection.js';
 import { computeTechBonuses } from '@mooo/shared';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { loadConfigSnapshot } from './configSnapshot.js';
 import type { Player, CompletedTechInfo, BattleResult, GroundBattleResult } from '@mooo/shared';
 import type { SharedConfig as SharedConfigType, PlayerTechData } from './nextTurn/types.js';
 import { runAiTurns } from './nextTurn/ai.js';
@@ -21,30 +20,20 @@ import { processDiplomacy } from './nextTurn/diplomacy.js';
  * Load shared config data once before the turn pipeline.
  */
 async function loadSharedConfig(): Promise<SharedConfigType> {
-  const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
-  const planetEnvironments = await GameConfigRepo.getPlanetEnvironments();
-  const allTechs = await TechRepo.getAll();
-  const [hullConfigs, componentConfigs, starTypes] = await Promise.all([
-    GameConfigRepo.getHullSizes(),
-    GameConfigRepo.getShipComponents(),
-    GameConfigRepo.getStarTypeConfigs(),
-  ]);
-  const stars = await StarsRepo.getAll();
-  const starsById = new Map(stars.map((s) => [s.id, s]));
-  const allDesigns = await ShipDesignsRepo.getAll();
-  const allDesignsById = new Map(allDesigns.map((d) => [d.id, d]));
-
+  const config = await loadConfigSnapshot();
+  const [stars, allDesigns] = await Promise.all([StarsRepo.getAll(), ShipDesignsRepo.getAll()]);
   return {
-    planetSpecials,
-    planetEnvironments,
-    allTechs,
-    hullConfigs,
-    componentConfigs,
-    starTypes,
+    planetSpecials: config.planetSpecials,
+    planetEnvironments: config.planetEnvironments,
+    planetSizes: config.planetSizes,
+    allTechs: config.allTechs,
+    hullConfigs: config.hullConfigs,
+    componentConfigs: config.componentConfigs,
+    starTypes: config.starTypes,
     stars,
-    starsById,
+    starsById: new Map(stars.map((s) => [s.id, s])),
     allDesigns,
-    allDesignsById,
+    allDesignsById: new Map(allDesigns.map((d) => [d.id, d])),
   };
 }
 
@@ -55,7 +44,6 @@ async function loadPlayerTechData(
   players: Player[],
   allTechs: import('@mooo/shared').Tech[]
 ): Promise<Map<number, PlayerTechData>> {
-  const { PlayerTechsRepo } = await import('../db/repositories/PlayerTechsRepo.js');
   const playerTechData = new Map<number, PlayerTechData>();
 
   await Promise.all(
@@ -161,7 +149,7 @@ export async function executeNextTurn(currentPlayer: number): Promise<{
   );
 
   // Increment turn counter for all players
-  await pool.execute('UPDATE players SET turn = turn + 1');
+  await PlayersRepo.incrementTurnForAll();
 
   return {
     playerCompletedTechs,

@@ -10,7 +10,6 @@
     designsById,
     canMergeAllAtStar = false,
     canMoveAllAtStar = false,
-    atOpponentStar = false,
     isBlockadingThisStar = false,
     isOwnStar = false,
     hasArmedShipsAtStar = false,
@@ -39,7 +38,6 @@
     designsById: Map<number, ShipDesign>;
     canMergeAllAtStar?: boolean;
     canMoveAllAtStar?: boolean;
-    atOpponentStar?: boolean;
     isBlockadingThisStar?: boolean;
     isOwnStar?: boolean;
     hasArmedShipsAtStar?: boolean;

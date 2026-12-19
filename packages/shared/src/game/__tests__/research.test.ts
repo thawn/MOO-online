@@ -1,12 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isLevelUnlocked,
   isLevelAvailable,
   computeVisibleTechIds,
   computeTechBonuses,
-  applyTechBonuses,
-  validateAllocation,
-  getAllocationPctKey,
   getCategoryLevelCost,
   getMaxLevelForCategory,
 } from '../research.js';
@@ -18,7 +14,6 @@ import {
   ensureAllocationSum,
 } from '../sliders.js';
 import type { Tech, PlayerMaxTechLevels } from '../../types/tech.js';
-import type { Player } from '../../types/player.js';
 
 function makeTech(overrides: Partial<Tech>): Tech {
   return {
@@ -40,65 +35,6 @@ function makeTech(overrides: Partial<Tech>): Tech {
 function makeMaxLevels(overrides: Partial<PlayerMaxTechLevels>): PlayerMaxTechLevels {
   return { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1, ...overrides };
 }
-
-const basePlayer: Player = {
-  id: 1,
-  name: 'P1',
-  color: '#fff',
-  species: 'Human',
-  homeworld_name: 'Earth',
-  optimal_env: 'terran',
-  gdp: 1,
-  research: 1,
-  research_per_capita: 1,
-  research_chance: 0.1,
-  industry_per_capita: 10,
-  pop_growth: 0.07,
-  waste: 1,
-  additional_pop_cost: 200,
-  industry_cost: 10,
-  waste_cost: 0.5,
-  defense_cost: 1000,
-  can_redirect_ships: 0,
-  can_intercept: 0,
-  detection_range: 0.05,
-  ship_detection_range: 0.01,
-  ftl_speed: 0.01,
-  max_ship_range: 0.1,
-  empire_focus: 'shipResources',
-  colonizable_env: ['terran'],
-  terraform_level: 0,
-  research_points: 0,
-  colony_multiplier: 1,
-  turn: 0,
-  status: 'active',
-  surrender_chance: 0.2,
-  xeno_friendliness: 1.0,
-  troop_factor: 0.5,
-  troop_attack: 1.0,
-  troop_regeneration: 0.1,
-  credits: 0,
-  credits_per_gdp: 0.2,
-  trade_revenue_base: 0.5,
-  aggression_factor: 1.0,
-  war_threshold_pp: 1000,
-};
-
-describe('isLevelUnlocked', () => {
-  it('level 1 is always unlocked', () => {
-    expect(isLevelUnlocked('industry', 1, 0)).toBe(true);
-    expect(isLevelUnlocked('industry', 1, 1)).toBe(true);
-  });
-
-  it('level is unlocked if max equals or exceeds it', () => {
-    expect(isLevelUnlocked('industry', 2, 2)).toBe(true);
-    expect(isLevelUnlocked('industry', 2, 3)).toBe(true);
-  });
-
-  it('level is not unlocked if max is less', () => {
-    expect(isLevelUnlocked('industry', 3, 1)).toBe(false);
-  });
-});
 
 describe('isLevelAvailable', () => {
   it('next level after max is available', () => {
@@ -200,21 +136,6 @@ describe('computeTechBonuses', () => {
   });
 });
 
-describe('applyTechBonuses', () => {
-  it('applies bonuses to player stats', () => {
-    const bonuses = { industry_per_capita: 1.15 };
-    const effective = applyTechBonuses(basePlayer, bonuses);
-    expect(effective.industry_per_capita).toBeCloseTo(11.5);
-  });
-
-  it('applies multiple bonuses', () => {
-    const bonuses = { research: 1.5, detection_range: 1.25 };
-    const effective = applyTechBonuses(basePlayer, bonuses);
-    expect(effective.research).toBeCloseTo(1.5);
-    expect(effective.detection_range).toBeCloseTo(0.0625);
-  });
-});
-
 describe('computeVisibleTechIds', () => {
   it('shows level-1 techs when all categories at level 1', () => {
     const techs = [
@@ -256,38 +177,6 @@ describe('computeVisibleTechIds', () => {
     const visible = computeVisibleTechIds(techs, maxLevels);
     expect(visible.has(1)).toBe(true);
     expect(visible.has(2)).toBe(false); // defense level 4, max is 1, 4 > 1+2
-  });
-});
-
-describe('validateAllocation', () => {
-  it('accepts valid allocation', () => {
-    expect(
-      validateAllocation({
-        industry: 20,
-        research: 20,
-        defense: 20,
-        planetology: 20,
-        propulsion: 20,
-      })
-    ).toBe(true);
-  });
-
-  it('rejects allocation not summing to 100', () => {
-    expect(
-      validateAllocation({ industry: 100, research: 0, defense: 0, planetology: 0, propulsion: 0 })
-    ).toBe(true);
-  });
-
-  it('rejects allocation summing to 110', () => {
-    expect(
-      validateAllocation({
-        industry: 50,
-        research: 30,
-        defense: 10,
-        planetology: 10,
-        propulsion: 10,
-      })
-    ).toBe(false);
   });
 });
 
@@ -457,39 +346,5 @@ describe('ensureAllocationSum', () => {
         lockedCategories: '',
       })
     ).not.toThrow();
-  });
-});
-
-describe('validateAllocation', () => {
-  it('returns true when sum is 100', () => {
-    expect(validateAllocation({ industry: 100 })).toBe(true);
-  });
-
-  it('returns false when sum is not 100', () => {
-    expect(validateAllocation({ industry: 50 })).toBe(false);
-  });
-
-  it('tolerates tiny floating point difference', () => {
-    expect(validateAllocation({ industry: 33.34, research: 33.33, defense: 33.33 })).toBe(true);
-  });
-});
-
-describe('getAllocationPctKey', () => {
-  it('returns the key for a category', () => {
-    expect(getAllocationPctKey('industry')).toBe('industry_pct');
-    expect(getAllocationPctKey('research')).toBe('research_pct');
-  });
-});
-
-describe('applyTechBonuses', () => {
-  it('applies bonuses to player values', () => {
-    const p: Player = { ...basePlayer, gdp: 2 };
-    const effective = applyTechBonuses(p, { gdp: 1.5 });
-    expect(effective.gdp).toBe(3);
-  });
-
-  it('returns empty for unknown column', () => {
-    const effective = applyTechBonuses(basePlayer, { nonexistent: 2 });
-    expect(Object.keys(effective)).toHaveLength(0);
   });
 });

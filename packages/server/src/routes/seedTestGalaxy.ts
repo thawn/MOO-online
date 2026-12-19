@@ -14,11 +14,11 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
-import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
-import { buildGameStateResponse } from './gameStateHelper.js';
-import { computeShipHP, CATEGORY_CONFIG } from '@mooo/shared';
+import { buildGameStateResponse } from '../services/gameState.js';
+import { resetRuntimeBeforeSeed, setStartingResearchLevels } from '../services/galaxySetup.js';
+import { grantTechsToPlayers } from '../services/techEffects.js';
+import { computeShipHP } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
@@ -31,36 +31,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
 
     // ── Nuke and recreate runtime tables for complete isolation ──────
     // Foreign key order: drop children first, then parents
-    const tables = [
-      'explored_stars',
-      'player_techs',
-      'player_research_allocation',
-      'ship_build_queue',
-      'ship_designs',
-      'ships',
-      'fleets',
-      'battle_results',
-      'planets',
-      'stars',
-      'players',
-    ];
-    for (const t of tables) {
-      await pool.execute(`DELETE FROM ${t}`);
-    }
-    // Reset auto-increment counters so IDs are predictable
-    const { resetAutoIncrement } = await import('../db/connection.js');
-    for (const t of [
-      'players',
-      'stars',
-      'planets',
-      'ships',
-      'ship_designs',
-      'ship_build_queue',
-      'fleets',
-      'player_research_allocation',
-    ]) {
-      await resetAutoIncrement(t);
-    }
+    await resetRuntimeBeforeSeed();
     if ('checkpoint' in pool) pool.checkpoint();
 
     // ── Players ─────────────────────────────────────────────────────
@@ -72,56 +43,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
 
     const grantTechs = body.grant_techs as Record<string, string[]> | undefined;
     if (grantTechs && typeof grantTechs === 'object') {
-      const techs = await TechRepo.getAll();
-      const techMapByName = new Map(techs.map((t) => [t.name, t]));
-      for (const [pidStr, techNames] of Object.entries(grantTechs)) {
-        const pid = Number(pidStr);
-        if (!Number.isInteger(pid) || !Array.isArray(techNames)) continue;
-        for (const techName of techNames) {
-          const tech = techMapByName.get(techName);
-          if (!tech) continue;
-          await PlayerTechsRepo.addTech(pid, tech.id);
-
-          // Apply tech effect immediately
-          if (tech.operation === 'set' && tech.target_table === 'players' && tech.target_column) {
-            await pool.execute(`UPDATE players SET ${tech.target_column} = ? WHERE id = ?`, [
-              tech.target_value,
-              pid,
-            ]);
-          }
-
-          // Apply append operation (e.g., colony base techs adding to colonizable_env)
-          if (
-            tech.operation === 'append' &&
-            tech.target_table === 'players' &&
-            tech.target_column
-          ) {
-            await pool.execute(
-              `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
-              [tech.target_value, pid]
-            );
-          }
-
-          // Apply multiply operation (e.g., waste reduction techs)
-          if (
-            tech.operation === 'multiply' &&
-            tech.target_table === 'players' &&
-            tech.target_column &&
-            tech.target_value
-          ) {
-            const factor = parseFloat(tech.target_value);
-            const current = await pool.execute(
-              `SELECT ${tech.target_column} as val FROM players WHERE id = ?`,
-              [pid]
-            );
-            const base = (current[0] as Array<{ val: number }>)?.[0]?.val ?? 1;
-            await pool.execute(`UPDATE players SET ${tech.target_column} = ? WHERE id = ?`, [
-              base * factor,
-              pid,
-            ]);
-          }
-        }
-      }
+      await grantTechsToPlayers(grantTechs);
     }
 
     // ── Stars ───────────────────────────────────────────────────────
@@ -587,26 +509,13 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     }
 
     for (const player of allPlayers) {
-      await PlayerResearchAllocationRepo.ensureExists(player.id);
-
-      // Only auto-select level 1 for categories NOT touched by grant_techs
-      const cats: TechCategory[] = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
-      const currentLevels: (number | null)[] = cats.map((c) =>
-        grantedCategories.has(c) ? null : 1
+      await setStartingResearchLevels(
+        player.id,
+        (['industry', 'research', 'defense', 'planetology', 'propulsion'] as TechCategory[]).filter(
+          (category) => !grantedCategories.has(category)
+        ),
+        1
       );
-      const setClauses = cats
-        .filter((_, i) => currentLevels[i] !== null)
-        .map((c) => `${CATEGORY_CONFIG[c].currentKey} = ?`);
-      const values: (number | null)[] = cats
-        .filter((_, i) => currentLevels[i] !== null)
-        .map((_, i) => currentLevels[i] ?? 0);
-      if (setClauses.length > 0) {
-        values.push(player.id);
-        await pool.execute(
-          `UPDATE player_research_allocation SET ${setClauses.join(', ')} WHERE player_id = ?`,
-          values
-        );
-      }
     }
 
     const data = await buildGameStateResponse(1);

@@ -1,4 +1,11 @@
-import type { Star, PlanetWithStats, Player, PlayerPublic, TreatyType } from '@mooo/shared';
+import type {
+  Star,
+  PlanetWithStats,
+  Player,
+  PlayerPublic,
+  TreatyType,
+  WarState,
+} from '@mooo/shared';
 import type {
   Ship,
   ShipSpotted,
@@ -10,14 +17,11 @@ import type {
 import type {
   ApiResearchState,
   PlanetSpecialBonus,
+  BattleReport,
+  PlanetEnvironmentConfig,
+  PlanetSizeConfig,
   StarTypeConfig,
-  BattleResult,
 } from '@mooo/shared';
-
-/** War state computed from battle results — not to be confused with the full DiplomaticState API type. */
-export type WarState = 'peace' | 'alert' | 'war';
-
-export type { BattleResult };
 
 export interface AiGameState {
   turn: number;
@@ -34,10 +38,12 @@ export interface AiGameState {
   shipBuildQueues: Record<string, ShipBuildQueueItem[]>;
   hullSizes: ShipHullSize[];
   shipComponents: ShipComponent[];
+  planetEnvironments?: PlanetEnvironmentConfig[];
+  planetSizes?: PlanetSizeConfig[];
   planetSpecials: PlanetSpecialBonus[];
   starTypes: StarTypeConfig[];
   warState: WarState;
-  battleResults: BattleResult[];
+  battleResults: BattleReport[];
   lastTurnPlanetsLost: number;
   diplomaticStates: AiDiplomaticState[];
 }

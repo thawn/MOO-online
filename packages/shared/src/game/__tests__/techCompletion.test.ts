@@ -3,7 +3,6 @@ import {
   computeCompletionChance,
   simulateTechCompletion,
   accumulateTechProgress,
-  processTechCompletion,
   processCategoryLevelCompletion,
 } from '../techCompletion.js';
 import type { Tech } from '../../types/tech.js';
@@ -124,126 +123,6 @@ describe('accumulateTechProgress', () => {
     progress = accumulateTechProgress(progress, 10, 20);
     progress = accumulateTechProgress(progress, 10, 20);
     expect(progress).toBe(4);
-  });
-});
-
-describe('processTechCompletion (single tech, backward compat)', () => {
-  const makeTech = (overrides: Partial<Tech> = {}): Tech => ({
-    id: 1,
-    name: 'Test Tech',
-    description: '',
-    category: 'industry',
-    level: 1,
-    cost: 100,
-    operation: 'multiply',
-    target_table: 'players',
-    target_column: 'gdp',
-    target_value: '1.2',
-    effect: '+20% GDP',
-    ...overrides,
-  });
-
-  it('can complete even when progress is below cost (early completion)', () => {
-    const result = processTechCompletion(makeTech(), 50, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.progress).toBe(0);
-    expect(result.completedTechNames).toEqual(['Test Tech']);
-  });
-
-  it('can fail even when progress exceeds cost', () => {
-    const result = processTechCompletion(makeTech(), 200, 0, 100, 0.1, () => 1);
-    expect(result.completed).toBe(false);
-  });
-
-  it('completes when progress exceeds cost and rng succeeds', () => {
-    const tech = makeTech({
-      operation: 'set',
-      target_column: 'detection_range',
-      target_value: '0.1',
-    });
-    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.progress).toBe(0);
-    expect(result.completedTechNames).toEqual(['Test Tech']);
-    expect(result.setUpdates).toEqual({ detection_range: '0.1' });
-  });
-
-  it('respects rng failure even when progress is very high', () => {
-    const result = processTechCompletion(makeTech(), 500, 0, 100, 0.1, () => 1);
-    expect(result.completed).toBe(false);
-  });
-
-  it('accumulates progress then resets on completion', () => {
-    const result = processTechCompletion(makeTech(), 90, 10, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.progress).toBe(0);
-  });
-
-  it('handles set operation completion correctly', () => {
-    const tech = makeTech({
-      operation: 'set',
-      target_column: 'max_ship_range',
-      target_value: '0.15',
-    });
-    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.setUpdates).toEqual({ max_ship_range: '0.15' });
-    expect(result.appendUpdates).toEqual([]);
-  });
-
-  it('handles append operation completion correctly', () => {
-    const tech = makeTech({
-      operation: 'append',
-      target_column: 'research_points',
-      target_value: '5',
-    });
-    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.appendUpdates).toEqual([{ column: 'research_points', value: '5' }]);
-    expect(result.setUpdates).toBeNull();
-  });
-
-  it('resets progress to 0 on completion', () => {
-    const result = processTechCompletion(makeTech(), 200, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.progress).toBe(0);
-  });
-
-  it('returns accumulated progress on non-completion', () => {
-    const result = processTechCompletion(makeTech(), 50, 10, 50, 0.1, () => 1);
-    expect(result.completed).toBe(false);
-    expect(result.progress).toBe(55);
-  });
-
-  it('completes multiply operation with null updates', () => {
-    const result = processTechCompletion(makeTech(), 200, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.setUpdates).toBeNull();
-    expect(result.appendUpdates).toEqual([]);
-  });
-
-  it('completes unmask operation as no-op', () => {
-    const tech = makeTech({
-      operation: 'unmask',
-      target_column: 'tech_name',
-      target_value: 'weapon_missile',
-    });
-    const result = processTechCompletion(tech, 200, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.setUpdates).toBeNull();
-    expect(result.appendUpdates).toEqual([]);
-  });
-
-  it('returns completionChance in result on completion', () => {
-    const result = processTechCompletion(makeTech(), 100, 0, 100, 0.1, () => 0);
-    expect(result.completed).toBe(true);
-    expect(result.completionChance).toBe(0.5);
-  });
-
-  it('returns completionChance 0 on non-completion', () => {
-    const result = processTechCompletion(makeTech(), 100, 0, 100, 0.1, () => 1);
-    expect(result.completed).toBe(false);
-    expect(result.completionChance).toBe(0);
   });
 });
 

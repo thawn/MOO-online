@@ -16,27 +16,23 @@ Training flow:
 
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.tensorboard import SummaryWriter
 import numpy as np
 
 from .config import (
-    EMBED_DIM, HIDDEN_DIM, NUM_HEADS, NUM_LAYERS, MAX_PLANETS,
-    LEARNING_RATE, BATCH_SIZE, GAMES_PER_EPOCH, MAX_EPOCHS,
-    GAMMA, ENTROPY_COEFF, VALUE_COEFF, MAX_GRAD_NORM, MODEL_DIR,
-    TRAINING_WORKERS, TRAINING_BASE_PORT,
+    LEARNING_RATE, GAMES_PER_EPOCH, MAX_EPOCHS,
+    GAMMA, GAE_LAMBDA, PPO_CLIP, ENTROPY_COEFF, VALUE_COEFF, MAX_GRAD_NORM,
+    MODEL_DIR, TRAINING_WORKERS, TRAINING_BASE_PORT,
 )
-from .state_encoder import encode_state, PLANET_FEAT_DIM
-from .action_decoder import decode_actions
+from .state_encoder import PLANET_FEAT_DIM
 from .model import SliderModel
 
 
@@ -57,10 +53,6 @@ class PPOAgent:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         torch.save({'model_state_dict': self.model.state_dict()}, path)
 
-    def load(self, path):
-        ckpt = torch.load(path, map_location='cpu', weights_only=True)
-        self.model.load_state_dict(ckpt['model_state_dict'])
-
 
 def _wait_for_health(url: str, timeout: float = 30.0) -> bool:
     """Poll /api/health until it responds or timeout."""
@@ -80,7 +72,7 @@ def _wait_for_health(url: str, timeout: float = 30.0) -> bool:
 def start_servers(workers: int, base_port: int):
     """Launch N Fastify server subprocesses, each with its own DB.
 
-    Returns (processes, urls) after all servers pass health check.
+    Returns (processes, urls, db_dir) after all servers pass health check.
     """
     ai_rl_pkg = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     packages_dir = os.path.dirname(ai_rl_pkg)
@@ -127,6 +119,7 @@ def start_servers(workers: int, base_port: int):
             stdout=subprocess.DEVNULL,
             stderr=err_fh,
         )
+        err_fh.close()
         processes.append(proc)
 
     # Wait for all to become healthy
@@ -167,7 +160,7 @@ def cleanup_dbs(db_dir: str):
 
 
 def _play_one_game(agent, server_url: str, device: str):
-    """Play a single game and return its trajectory."""
+    """Play a single game and return its trajectory and bootstrap value."""
     from .game_env import GameEnv
     env = GameEnv(server_url=server_url)
 
@@ -179,39 +172,55 @@ def _play_one_game(agent, server_url: str, device: str):
     episode_rewards = []
     episode_values = []
     episode_num_p = []
-
+    episode_log_probs = []
+    episode_done_flags = []
     terminated = False
-    while not terminated:
+    truncated = False
+
+    while not (terminated or truncated):
         episode_states.append(planet_feats.copy())
         episode_num_p.append(num_planets)
 
         logits, value = agent.act(planet_feats, num_planets, device)
-
         logits_np = logits[0].detach().cpu().numpy()
+
         actions = []
+        action_log_prob = 0.0
         for i in range(num_planets):
-            probs = np.exp(logits_np[i])
-            probs = np.maximum(probs, 0)
-            probs /= probs.sum()
+            row = logits_np[i]
+            shifted = row - np.max(row)
+            exp = np.exp(shifted)
+            probs = exp / np.sum(exp)
             actions.append(probs)
-        actions_np = np.array(actions)
+            log_probs = shifted - np.log(np.sum(exp))
+            action_log_prob += float(np.sum(probs * log_probs))
+        actions_np = np.array(actions, dtype=np.float32)
 
         episode_actions.append(actions_np)
         episode_values.append(value.item())
+        episode_log_probs.append(action_log_prob)
 
         try:
             next_obs, reward, terminated, truncated, info = env.step(actions_np)
         except Exception:
             terminated = True
+            truncated = False
             reward = -5.0
             next_obs = (obs[0], planet_feats, enemy_feats, num_planets)
 
         episode_rewards.append(reward)
+        episode_done_flags.append(1.0 if terminated else 0.0)
         planet_feats = next_obs[1]
         num_planets = next_obs[3]
 
+    bootstrap_value = 0.0
+    if truncated and not terminated:
+        _, final_value = agent.act(planet_feats, num_planets, device)
+        bootstrap_value = final_value.item()
+
     return (episode_states, episode_actions, episode_rewards,
-            episode_values, episode_num_p)
+            episode_values, episode_num_p, episode_log_probs,
+            episode_done_flags, bootstrap_value)
 
 
 def collect_trajectories_parallel(agent, server_urls, num_games, device):
@@ -230,33 +239,40 @@ def collect_trajectories_parallel(agent, server_urls, num_games, device):
     all_rewards = [None] * max_games
     all_values = [None] * max_games
     all_num_p = [None] * max_games
+    all_log_probs = [None] * max_games
+    all_done_flags = [None] * max_games
+    all_bootstrap = [None] * max_games
 
     with ThreadPoolExecutor(max_workers=max_games) as executor:
         futures = {executor.submit(worker, i): i for i in range(max_games)}
         for future in as_completed(futures):
             idx = futures[future]
-            states, actions, rewards, values, num_p = future.result()
+            (states, actions, rewards, values, num_p, log_probs,
+             done_flags, bootstrap) = future.result()
             all_states[idx] = states
             all_actions[idx] = actions
             all_rewards[idx] = rewards
             all_values[idx] = values
             all_num_p[idx] = num_p
+            all_log_probs[idx] = log_probs
+            all_done_flags[idx] = done_flags
+            all_bootstrap[idx] = bootstrap
 
-    return all_states, all_actions, all_rewards, all_values, all_num_p
+    return (all_states, all_actions, all_rewards, all_values,
+            all_num_p, all_log_probs, all_done_flags, all_bootstrap)
 
 
-def compute_gae(rewards, values, gamma, lambda_, done_flags):
-    """Compute Generalized Advantage Estimation."""
+def compute_gae(rewards, values, gamma, lambda_, done_flags, bootstrap_value=0.0):
+    """Compute Generalized Advantage Estimation with truncation bootstrap."""
     advantages = []
     Returns = []
     gae = 0
     for t in reversed(range(len(rewards))):
         if t == len(rewards) - 1:
-            next_value = 0
-            next_non_terminal = 1 - done_flags[t]
+            next_value = bootstrap_value
         else:
             next_value = values[t + 1]
-            next_non_terminal = 1 - done_flags[t]
+        next_non_terminal = 1 - done_flags[t]
 
         delta = rewards[t] + gamma * next_value * next_non_terminal - values[t]
         gae = delta + gamma * lambda_ * next_non_terminal * gae
@@ -266,46 +282,56 @@ def compute_gae(rewards, values, gamma, lambda_, done_flags):
     return np.array(advantages), np.array(Returns)
 
 
-def train_step(agent, states, actions, advantages, returns, num_planets_list, device='cpu'):
-    """Single PPO training step with clipped policy gradient.
+def train_step(agent, states, actions, advantages, returns, num_planets_list,
+               old_log_probs, device='cpu', ppo_epochs=4):
+    """Run clipped PPO epochs over the collected trajectories."""
+    total_policy_loss = 0.0
+    total_value_loss = 0.0
+    total_entropy = 0.0
 
-    Expects flat lists (one entry per timestep across all episodes).
-    """
-    agent.optimizer.zero_grad()
+    for _ in range(ppo_epochs):
+        agent.optimizer.zero_grad()
+        epoch_policy_loss = 0.0
+        epoch_value_loss = 0.0
+        epoch_entropy = 0.0
 
-    total_policy_loss = 0
-    total_value_loss = 0
-    total_entropy = 0
+        for t in range(len(states)):
+            planet_feats = states[t]
+            n_p = num_planets_list[t]
+            action_probs = actions[t][:n_p]
+            action_t = torch.tensor(action_probs, dtype=torch.float32, device=device)
 
-    for t in range(len(states)):
-        planet_feats = states[t]
-        n_p = num_planets_list[t]
-        action_probs = actions[t][:n_p]
+            logits, value = agent.act(planet_feats, n_p, device)
+            logits = logits[0, :n_p]
+            log_probs = torch.log_softmax(logits, dim=-1)
+            new_log_prob = torch.sum(log_probs * action_t) if n_p > 0 else torch.tensor(0.0, device=device)
+            old_log_prob = torch.tensor(old_log_probs[t], dtype=torch.float32, device=device)
+            ratio = torch.exp(new_log_prob - old_log_prob)
+            entropy = torch.sum(-torch.softmax(logits, dim=-1) * log_probs, dim=-1).mean() if n_p > 0 else torch.tensor(0.0, device=device)
 
-        logits, value = agent.act(planet_feats, n_p, device)
-        logits = logits[0, :n_p]
+            adv = torch.tensor(advantages[t], dtype=torch.float32, device=device)
+            ret = torch.tensor(returns[t], dtype=torch.float32, device=device)
 
-        log_probs = torch.log_softmax(logits, dim=-1)
-        action_log_probs = torch.sum(log_probs * torch.tensor(action_probs, dtype=torch.float32).to(device))
-        entropy = torch.sum(-torch.softmax(logits, dim=-1) * torch.log_softmax(logits, dim=-1), dim=-1).mean()
+            surrogate1 = ratio * adv
+            surrogate2 = torch.clamp(ratio, 1.0 - PPO_CLIP, 1.0 + PPO_CLIP) * adv
+            policy_loss = -torch.min(surrogate1, surrogate2)
+            value_loss = F.mse_loss(value.squeeze(), ret)
 
-        adv = torch.tensor(advantages[t], dtype=torch.float32, device=device)
-        ret = torch.tensor(returns[t], dtype=torch.float32, device=device)
+            loss = policy_loss + VALUE_COEFF * value_loss - ENTROPY_COEFF * entropy
+            loss.backward()
 
-        policy_loss = -(action_log_probs * adv).mean()
-        value_loss = F.mse_loss(value.squeeze(), ret)
+            epoch_policy_loss += policy_loss.item()
+            epoch_value_loss += value_loss.item()
+            epoch_entropy += entropy.item()
 
-        loss = policy_loss + VALUE_COEFF * value_loss - ENTROPY_COEFF * entropy
-        loss.backward()
+        torch.nn.utils.clip_grad_norm_(agent.model.parameters(), MAX_GRAD_NORM)
+        agent.optimizer.step()
+        total_policy_loss += epoch_policy_loss
+        total_value_loss += epoch_value_loss
+        total_entropy += epoch_entropy
 
-        total_policy_loss += policy_loss.item()
-        total_value_loss += value_loss.item()
-        total_entropy += entropy.item()
-
-    torch.nn.utils.clip_grad_norm_(agent.model.parameters(), MAX_GRAD_NORM)
-    agent.optimizer.step()
-
-    return total_policy_loss, total_value_loss, total_entropy
+    denom = max(1, len(states) * ppo_epochs)
+    return total_policy_loss / denom, total_value_loss / denom, total_entropy / denom
 
 
 def main():
@@ -328,7 +354,8 @@ def main():
             start = time.time()
 
             # Collect trajectories across parallel servers
-            states, actions, rewards, values, num_p_list = collect_trajectories_parallel(
+            (states, actions, rewards, values, num_p_list, log_probs,
+             done_flags, bootstrap_values) = collect_trajectories_parallel(
                 agent, server_urls, GAMES_PER_EPOCH, device
             )
 
@@ -338,13 +365,12 @@ def main():
             flat_advantages = []
             flat_returns = []
             flat_num_p = []
-
-            dones = []
+            flat_log_probs = []
 
             for ep_i in range(len(rewards)):
                 advs, returns = compute_gae(
-                    rewards[ep_i], values[ep_i], GAMMA,
-                    0.95, [0] * (len(rewards[ep_i]) - 1) + [1]
+                    rewards[ep_i], values[ep_i], GAMMA, GAE_LAMBDA,
+                    done_flags[ep_i], bootstrap_values[ep_i],
                 )
                 for t in range(len(rewards[ep_i])):
                     flat_states.append(states[ep_i][t])
@@ -352,7 +378,7 @@ def main():
                     flat_advantages.append(advs[t])
                     flat_returns.append(returns[t])
                     flat_num_p.append(num_p_list[ep_i][t])
-                    dones.append(1 if t == len(rewards[ep_i]) - 1 else 0)
+                    flat_log_probs.append(log_probs[ep_i][t])
 
             # Normalize advantages
             adv_arr = np.array(flat_advantages)
@@ -363,8 +389,10 @@ def main():
             # Train
             p_loss, v_loss, entropy = train_step(
                 agent, flat_states, flat_actions,
-                flat_advantages, flat_returns, flat_num_p, device
+                flat_advantages, flat_returns, flat_num_p,
+                flat_log_probs, device,
             )
+            agent.scheduler.step()
 
             elapsed = time.time() - start
             avg_reward = np.mean([sum(r) for r in rewards]) if rewards else 0
@@ -384,14 +412,13 @@ def main():
             if (epoch + 1) % 10 == 0:
                 agent.save(os.path.join(MODEL_DIR, f'checkpoint_epoch_{epoch+1}.pt'))
 
+        agent.save(os.path.join(MODEL_DIR, 'final_model.pt'))
+        print("Training complete.")
     finally:
         print("Stopping servers and cleaning up...")
         stop_servers(server_processes)
         cleanup_dbs(db_dir)
-
-    agent.save(os.path.join(MODEL_DIR, 'final_model.pt'))
-    writer.close()
-    print("Training complete.")
+        writer.close()
 
 
 if __name__ == '__main__':

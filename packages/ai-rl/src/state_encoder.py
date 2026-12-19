@@ -3,77 +3,63 @@
 import numpy as np
 from typing import Dict, Any, Tuple
 
-from .config import EMBED_DIM, MAX_PLANETS
+from .config import MAX_PLANETS, SLIDER_KEYS
 
-# One-hot encoding maps — derived dynamically from game state config at init time.
-# These are the correct values matching schema.sql planet_environments, planet_sizes, planet_specials.
-
-# Base environment ordering from schema.sql planet_environments (terraform_order)
+# Fallback ordering matching schema.sql. Actual ordering is taken from the
+# game config forwarded in the state when available.
 DEFAULT_ENV_ORDER = [
     'radiated', 'toxic', 'inferno', 'dead', 'tundra', 'barren', 'minimal',
     'desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia',
 ]
 DEFAULT_SIZE_ORDER = ['tiny', 'small', 'medium', 'large', 'huge']
 DEFAULT_SPECIAL_ORDER = ['none', 'ultra-poor', 'poor', 'rich', 'ultra-rich',
-                         'artifacts', 'orion', 'hostile', 'fertile', 'gaia']
+                         'inspiring', 'orion', 'hostile', 'fertile', 'gaia']
 
-ENV_MAP: Dict[str, int] = {}
-ENV_DIM = 0
-SIZE_MAP: Dict[str, int] = {}
-SIZE_DIM = 0
-SPECIAL_SET: set = set()
-SPECIAL_DIM = 0
-SPECIAL_ORDER: list = []
-
-def _ensure_init(state: Dict):
-    """Ensure encoding maps are initialized from game state config or defaults."""
-    global ENV_MAP, ENV_DIM, SIZE_MAP, SIZE_DIM, SPECIAL_SET, SPECIAL_DIM, SPECIAL_ORDER
-
-    if ENV_MAP:  # already initialized
-        return
-
-    # Try to derive from game state config
-    envs = state.get('planetEnvironments', [])
-    if envs and isinstance(envs, list):
-        env_names = [e['environment'] for e in envs]
-        ENV_MAP = {name: i for i, name in enumerate(env_names)}
-    else:
-        ENV_MAP = {name: i for i, name in enumerate(DEFAULT_ENV_ORDER)}
-    ENV_DIM = len(ENV_MAP)
-
-    sizes = state.get('planetSizes', [])
-    if sizes and isinstance(sizes, list):
-        size_names = [s['size'] for s in sizes]
-        SIZE_MAP = {name: i for i, name in enumerate(size_names)}
-    else:
-        SIZE_MAP = {name: i for i, name in enumerate(DEFAULT_SIZE_ORDER)}
-    SIZE_DIM = len(SIZE_MAP)
-
-    specials = state.get('planetSpecials', [])
-    if specials and isinstance(specials, list):
-        special_names = [s['special'] for s in specials]
-        SPECIAL_SET = set(special_names)
-        SPECIAL_ORDER = list(SPECIAL_SET)
-    else:
-        SPECIAL_SET = set(DEFAULT_SPECIAL_ORDER)
-        SPECIAL_ORDER = list(DEFAULT_SPECIAL_ORDER)
-    SPECIAL_DIM = len(SPECIAL_SET)
-
-FOCUS_MAP = {
-    'shipResources': 0, 'defenseResources': 1, 'industryResources': 2,
-    'ecoResources': 3, 'researchResources': 4,
-}
+FOCUS_MAP = {key: i for i, key in enumerate(SLIDER_KEYS)}
 FOCUS_DIM = len(FOCUS_MAP)
 
-# Planet feature vector dimension (dynamic, computed after _ensure_init):
-# [shipR, defR, indR, ecoR, resR,
-#  pop/max_pop, ind/max_ind, def/1000, pollution/max_pop,
-#  max_pop_indicator, gdp/pop, useable_ind/max_ind, max_ind_indicator,
-#  clean_eco, bonus_ind, bonus_res, bonus_pop,
-#  env_one_hot, size_one_hot, special_bits, focus_one_hot,
-#  owned(1)]
-# Total = 5 + 12 + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM + 1
-PLANET_FEAT_BASE = 18  # 5 + 12 + 1
+ENV_DIM = len(DEFAULT_ENV_ORDER)
+SIZE_DIM = len(DEFAULT_SIZE_ORDER)
+SPECIAL_DIM = len(DEFAULT_SPECIAL_ORDER)
+
+# Planet feature vector dimension:
+# [5 sliders, 12 derived metrics, env one-hot, size one-hot,
+#  special bits, focus one-hot, owned]
+PLANET_FEAT_BASE = 18
+PLAYER_FEAT_DIM = 21
+ENEMY_FEAT_DIM = 3
+PLANET_FEAT_DIM = (
+    PLANET_FEAT_BASE
+    + ENV_DIM
+    + SIZE_DIM
+    + SPECIAL_DIM
+    + FOCUS_DIM
+)
+
+
+def _config_names(state: Dict, key: str, field: str, fallback: list) -> list:
+    rows = state.get(key, [])
+    if rows and isinstance(rows, list):
+        names = [row[field] for row in rows]
+    else:
+        names = list(fallback)
+    if len(names) != len(fallback):
+        raise ValueError(
+            f"Unexpected {key} length {len(names)}; expected {len(fallback)} "
+            f"to match feature dimension {PLANET_FEAT_DIM}"
+        )
+    return names
+
+
+def _encoding_maps(state: Dict) -> Tuple[Dict[str, int], Dict[str, int], list]:
+    env_order = _config_names(state, 'planetEnvironments', 'environment', DEFAULT_ENV_ORDER)
+    size_order = _config_names(state, 'planetSizes', 'size', DEFAULT_SIZE_ORDER)
+    special_order = _config_names(state, 'planetSpecials', 'special', DEFAULT_SPECIAL_ORDER)
+    return (
+        {name: i for i, name in enumerate(env_order)},
+        {name: i for i, name in enumerate(size_order)},
+        special_order,
+    )
 
 
 def _one_hot(value: str, mapping: Dict[str, int]) -> np.ndarray:
@@ -84,10 +70,10 @@ def _one_hot(value: str, mapping: Dict[str, int]) -> np.ndarray:
     return vec
 
 
-def _special_bits(special: str) -> np.ndarray:
+def _special_bits(special: str, special_order: list) -> np.ndarray:
     specials = [s.strip() for s in special.split(',') if s.strip()]
-    bits = np.zeros(SPECIAL_DIM, dtype=np.float32)
-    for i, s in enumerate(SPECIAL_ORDER):
+    bits = np.zeros(len(special_order), dtype=np.float32)
+    for i, s in enumerate(special_order):
         if s in specials:
             bits[i] = 1.0
     return bits
@@ -147,7 +133,13 @@ def _normalize_player_feats(feats: np.ndarray) -> np.ndarray:
     return np.clip(np.log1p(np.abs(feats)), -5, 5) * np.sign(feats)
 
 
-def encode_planet(p: Dict, owned: bool) -> np.ndarray:
+def encode_planet(
+    p: Dict,
+    owned: bool,
+    env_map: Dict[str, int],
+    size_map: Dict[str, int],
+    special_order: list,
+) -> np.ndarray:
     """Encode a single planet into a feature vector."""
     stats = p.get('stats', {})
 
@@ -171,9 +163,9 @@ def encode_planet(p: Dict, owned: bool) -> np.ndarray:
     bonus_res = _safe(stats.get('bonus', {}).get('research'), 1)
     bonus_pop = _safe(stats.get('bonus', {}).get('pop_growth'), 0.07)
 
-    env_oh = _one_hot(p.get('environment', 'barren'), ENV_MAP)
-    size_oh = _one_hot(p.get('size', 'medium'), SIZE_MAP)
-    spec_bits = _special_bits(p.get('special', 'none'))
+    env_oh = _one_hot(p.get('environment', 'barren'), env_map)
+    size_oh = _one_hot(p.get('size', 'medium'), size_map)
+    spec_bits = _special_bits(p.get('special', 'none'), special_order)
     focus_oh = _one_hot(p.get('focus', 'industryResources'), FOCUS_MAP)
 
     feats = np.concatenate([
@@ -182,12 +174,12 @@ def encode_planet(p: Dict, owned: bool) -> np.ndarray:
          _safe(industry, 0) / max(1, max_ind),
          _safe(defense, 0) / max(1, 1000),
          _safe(pollution, 0) / max(1, max_pop),
-         1.0,  # max_pop indicator
+         _safe(p.get('max_pop'), 0) / 100.0,
          _safe(current_gdp, 0) / max(1, pop * 100),
          _safe(useable_ind, 0) / max(1, max_ind),
-         1.0,  # max_ind indicator
+         _safe(stats.get('max_industry'), 0) / 100.0,
          _safe(clean_eco, 0) / max(1, current_gdp) if current_gdp else 0,
-          bonus_gdp, bonus_res, bonus_pop],
+         bonus_gdp, bonus_res, bonus_pop],
         env_oh,
         size_oh,
         spec_bits,
@@ -251,17 +243,16 @@ def encode_state(state: Dict) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
         enemy_feats: (ENEMY_FEAT_DIM,) enemy summary
         num_planets: actual number of owned planets (for attention mask)
     """
-    _ensure_init(state)
-    PLAYER_FEAT_DIM = len(encode_player_features(state))
+    env_map, size_map, special_order = _encoding_maps(state)
     player_raw = encode_player_features(state)
     player_feats = _normalize_player_feats(player_raw)
 
     planets = list(state.get('planets', {}).values())
     num_planets = min(len(planets), MAX_PLANETS)
 
-    planet_feats = np.zeros((MAX_PLANETS, PLANET_FEAT_BASE + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM), dtype=np.float32)
+    planet_feats = np.zeros((MAX_PLANETS, PLANET_FEAT_DIM), dtype=np.float32)
     for i, p in enumerate(planets[:MAX_PLANETS]):
-        planet_feats[i] = encode_planet(p, True)
+        planet_feats[i] = encode_planet(p, True, env_map, size_map, special_order)
 
     enemy_feats = encode_enemy_summary(state)
 

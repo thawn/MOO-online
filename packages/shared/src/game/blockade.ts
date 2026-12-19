@@ -21,33 +21,6 @@ import type { ShipComponent } from '../types/ship.js';
 import { computeShipAttack } from '../config/shipComponents.js';
 
 /**
- * Returns true if the given player is actively blockading the specified star.
- *
- * A blockade is active when the player has at least one armed ship
- * (attack > 0) at the star that has is_blockading set to true.
- *
- * @param ships          All ships in the game (or at minimum those at this star).
- * @param starId         The star system to check.
- * @param byPlayerId     The player who may be imposing the blockade.
- * @param componentConfigs Ship component config (needed to compute attack).
- */
-export function isStarBlockadedBy(
-  ships: Ship[],
-  starId: number,
-  byPlayerId: number,
-  componentConfigs: ShipComponent[]
-): boolean {
-  return ships.some(
-    (s) =>
-      s.owner_id === byPlayerId &&
-      s.location_type === 'star' &&
-      s.location_id === starId &&
-      s.is_blockading &&
-      computeShipAttack(s.design?.components ?? [], componentConfigs) > 0
-  );
-}
-
-/**
  * Returns the set of player IDs that are currently blockading the given star.
  * A player is blockading if they have ≥1 active blockading armed ship there.
  *

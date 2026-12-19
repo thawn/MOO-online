@@ -8,14 +8,14 @@ import {
   treatyAllowsCombat,
 } from '@mooo/shared';
 import { computePlayerReachableStars } from './shipRange.js';
+import { recordExplorationForPlayer } from './exploration.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
-import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
-import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { breakTreatyWithOpponent } from './treatyEnforcement.js';
+import { loadConfigSnapshot } from './configSnapshot.js';
+import { enrichShips, loadShipViewContext } from './shipView.js';
 import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -29,24 +29,23 @@ export async function moveShip(
   if (destStarId == null && destPlanetId == null)
     return fail(400, 'Either dest_star_id or dest_planet_id is required');
 
-  const ship = await ShipsRepo.getById(shipId);
+  const [config, view] = await Promise.all([loadConfigSnapshot(), loadShipViewContext()]);
+  const ship = view.ships.find((s) => s.id === shipId);
   if (!ship) return fail(404, `Ship ${shipId} not found`);
   if (ship.owner_id !== playerId)
     return fail(403, `Ship ${shipId} does not belong to player ${playerId}`);
 
-  const design = await ShipDesignsRepo.getById(ship.design_id);
+  const design = view.designsById.get(ship.design_id);
+  const allStars = [...view.starsById.values()];
+  const designsById = view.designsById;
 
   // Gather fleet ships for all-or-nothing moves
-  const fleetShipIds: number[] = [];
-  if (ship.fleet_id != null) {
-    const fleetShips = await ShipsRepo.getByFleetId(ship.fleet_id);
-    fleetShipIds.push(...fleetShips.map((fs) => fs.id));
-  }
+  const fleetShips =
+    ship.fleet_id != null ? view.ships.filter((s) => s.fleet_id === ship.fleet_id) : [];
 
   if (destStarId != null) {
     if (!design || !designHasFTL(design)) return fail(400, 'Ship does not have an FTL drive');
 
-    const allStars = await StarsRepo.getAll();
     const destStar = allStars.find((s) => s.id === destStarId);
     if (!destStar) return fail(404, `Star ${destStarId} not found`);
 
@@ -66,19 +65,10 @@ export async function moveShip(
 
     // Enforce treaty: check for NAG+ pacts with armed ships heading into enemy stars
     {
-      const componentConfigs = await GameConfigRepo.getShipComponents();
-      const allDesigns = await ShipDesignsRepo.getAll();
-      const designsById = new Map(allDesigns.map((d) => [d.id, d]));
-      // Check if any moving ship (lead + fleet) is armed
+      const componentConfigs = config.componentConfigs;
       const shipsToCheck =
-        fleetShipIds.length > 0
-          ? await Promise.all(
-              fleetShipIds.map(async (fid) => {
-                const fs = await ShipsRepo.getById(fid);
-                if (!fs) return null;
-                return { ship: fs, design: designsById.get(fs.design_id) };
-              })
-            )
+        fleetShips.length > 0
+          ? fleetShips.map((fs) => ({ ship: fs, design: designsById.get(fs.design_id) }))
           : [{ ship, design: designsById.get(ship.design_id) }];
       const hasArmed = shipsToCheck.some(
         (s) => s?.design && computeShipAttack(s.design.components, componentConfigs) > 0
@@ -123,11 +113,8 @@ export async function moveShip(
       if (!currentDestStar) return fail(400, 'Ship current destination star not found');
       updated = redirectFTLTransit(ship, originStar, currentDestStar, destStarId);
     } else if (ship.location_type === 'star') {
-      const componentConfigs = await GameConfigRepo.getShipComponents();
-      const allShips = await ShipsRepo.getAll();
-      const allDesigns = await ShipDesignsRepo.getAll();
-      const designsById = new Map(allDesigns.map((d) => [d.id, d]));
-      const enrichedShips = allShips.map((s) => ({ ...s, design: designsById.get(s.design_id) }));
+      const componentConfigs = config.componentConfigs;
+      const enrichedShips = enrichShips(view.ships, designsById, view.planetsById);
       if (isPlayerBlockadedAtStar(enrichedShips, ship.location_id, playerId, componentConfigs))
         return fail(403, 'Cannot depart — this star system is under enemy blockade');
       const originStar = allStars.find((s) => s.id === ship.location_id);
@@ -140,10 +127,8 @@ export async function moveShip(
     await ShipsRepo.update(updated);
 
     // Move fleet followers
-    for (const followId of fleetShipIds) {
-      if (followId === shipId) continue;
-      const followShip = await ShipsRepo.getById(followId);
-      if (!followShip) continue;
+    for (const followShip of fleetShips) {
+      if (followShip.id === shipId) continue;
 
       let followUpdated;
       if (followShip.location_type === 'transit') {
@@ -194,5 +179,6 @@ export async function moveShip(
     await ShipsRepo.update(updated);
   }
 
+  await recordExplorationForPlayer(playerId);
   return { ok: true, data: undefined };
 }

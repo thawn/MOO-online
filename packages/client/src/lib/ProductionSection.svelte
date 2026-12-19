@@ -8,6 +8,7 @@
     Star,
   } from '@mooo/shared';
   import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import { computeQueueItemProgress } from './economy.js';
 
   let {
     designs,
@@ -19,6 +20,7 @@
     ownedStarPlanets,
     livePlanetSliders,
     stars,
+    starId,
     deploymentTargetStarId,
     emergencyFundingPp = 0,
     playerCredits = 0,
@@ -55,6 +57,7 @@
     ownedStarPlanets: PlanetWithStats[];
     livePlanetSliders: Record<number, Record<string, number>>;
     stars: Star[];
+    starId: number;
     deploymentTargetStarId: number | null;
     emergencyFundingPp?: number;
     playerCredits?: number;
@@ -65,7 +68,7 @@
     creditsNeededForItem: (item: ShipBuildQueueItem) => number;
     starShipOutput: number;
     systemCreditsPerTurn: number;
-    starBuildQueueETA: () => number[];
+    starBuildQueueETA: number[];
     handleBuildShip: () => void;
     handleRepeatQueueItem: () => void;
     handleBuildTradeGoods: () => void;
@@ -121,17 +124,17 @@
 {#if stars && stars.length > 0}
   <button
     class="deployment-target-btn"
-    class:active={deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
+    class:active={deploymentSourceStarId !== null && deploymentSourceStarId === starId}
     onclick={() => {
-      if (deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id) {
+      if (deploymentSourceStarId !== null && deploymentSourceStarId === starId) {
         onDeploymentCancel();
       } else {
-        onDeploymentStart(stars[0].id);
+        onDeploymentStart(starId);
       }
     }}
     title="Set automatic deployment target for ships built at this star"
   >
-    {#if deploymentSourceStarId !== null && deploymentSourceStarId === stars[0].id}
+    {#if deploymentSourceStarId !== null && deploymentSourceStarId === starId}
       Selecting target…
     {:else if deploymentTargetStarId !== null}
       Change Deployment Target: {deploymentTargetStarName}
@@ -148,7 +151,7 @@
         if (isChangeAllMode) {
           onChangeAllCancel();
         } else {
-          onChangeAllStart(stars[0].id);
+          onChangeAllStart(starId);
         }
       }}
       title={`Change deployment targets for all {starsDeployingHere} star(s) deploying to this system`}
@@ -236,7 +239,7 @@
     </div>
     {#each starBuildQueue as item, idx (item.id)}
       {@const qDesign = item.design ?? (undefined as ShipDesign | undefined)}
-      {@const eta = starBuildQueueETA()[idx]}
+      {@const eta = starBuildQueueETA[idx]}
       {@const isGen = item.is_trade_goods}
       {@const isRepeat = item.is_repeat}
       <div
@@ -273,17 +276,9 @@
         {:else if isRepeat}
           <span class="queue-gen-info">Repeat</span>
         {:else}
+          {@const progress = computeQueueItemProgress(item, qDesign, hullSizes, shipComponents)}
           <span class="queue-progress">
-            {(
-              item.production_points_invested +
-              (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO
-            ).toFixed(0)}/{item.total_cost ??
-              computeShipCost(
-                qDesign?.hull_size ?? '',
-                qDesign?.components ?? [],
-                hullSizes,
-                shipComponents
-              )} PP · {eta === Infinity
+            {progress.progressPp.toFixed(0)}/{progress.totalPp} PP · {eta === Infinity
               ? '∞'
               : eta === 0
                 ? 'done'

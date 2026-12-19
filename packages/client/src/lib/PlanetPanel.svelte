@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { SLIDER_LABELS } from './uiConstants.js';
   import type {
     PlanetWithStats,
     Player,
     PlanetSpecialBonus,
     UserWritableTable,
-    ApiPlanetEnvironment,
-    ApiPlanetSize,
+    PlanetEnvironmentConfig,
+    PlanetSizeConfig,
   } from '@mooo/shared';
   import {
     calculatePlanetStats,
@@ -45,8 +46,8 @@
     planet: PlanetWithStats;
     player: Player;
     planetSpecials: PlanetSpecialBonus[];
-    planetEnvironments: ApiPlanetEnvironment[];
-    planetSizes: ApiPlanetSize[];
+    planetEnvironments: PlanetEnvironmentConfig[];
+    planetSizes: PlanetSizeConfig[];
     techBonuses: Record<string, number>;
     /** Called whenever slider values change, with the planet id and current slider state. */
     onsliderchange?: (planetId: number, sliders: Record<SliderKey, number>) => void;
@@ -55,14 +56,6 @@
     /** True when the player has issued a defend-only order at this star system. */
     isStandDown?: boolean;
   } = $props();
-
-  const SLIDER_LABELS: Record<SliderKey, string> = {
-    shipResources: 'Ships',
-    defenseResources: 'Defense',
-    industryResources: 'Industry',
-    ecoResources: 'Ecology',
-    researchResources: 'Research',
-  };
 
   /**
    * Build the local editable slider state for a specific planet.

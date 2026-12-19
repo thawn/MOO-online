@@ -1,18 +1,16 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { get } from 'svelte/store';
   import { gameStore, replayStore } from '../stores/gameStore.js';
 
-  // Use standard Svelte 5 auto-subscription — $replayStore gives us the whole store value
-  let intervalId: ReturnType<typeof setInterval> | null = null;
-
-  // $: reactive declarations that auto-subscribe to $replayStore
-  $: currentTurnIndex = $replayStore.currentTurnIndex;
-  $: maxTurn = $replayStore.snapshots.length > 0 ? $replayStore.snapshots.length - 1 : 0;
-  $: isPlaying = $replayStore.playing;
-  $: viewPlayerId = $replayStore.viewPlayerId;
-  $: speed = $replayStore.speed;
-  $: currentTurn = currentTurnIndex + 1;
-  $: playerRows = $replayStore.snapshots[0]?.players ?? [];
+  const currentTurnIndex = $derived($replayStore.currentTurnIndex);
+  const maxTurn = $derived(
+    $replayStore.snapshots.length > 0 ? $replayStore.snapshots.length - 1 : 0
+  );
+  const isPlaying = $derived($replayStore.playing);
+  const viewPlayerId = $derived($replayStore.viewPlayerId);
+  const speed = $derived($replayStore.speed);
+  const currentTurn = $derived(currentTurnIndex + 1);
+  const playerRows = $derived($replayStore.snapshots[0]?.players ?? []);
 
   async function loadTurn(idx: number) {
     const snapshot = $replayStore.snapshots[idx];
@@ -38,29 +36,21 @@
     }
   }
 
-  // Subscribe for autoplay interval
-  {
-    const { subscribe } = replayStore;
-    subscribe((s: any) => {
-      if (s.playing) {
-        if (intervalId) clearInterval(intervalId);
-        intervalId = setInterval(() => {
-          const nextIdx = $replayStore.currentTurnIndex + 1;
-          if (nextIdx >= $replayStore.snapshots.length) {
-            replayStore.setPlaying(false);
-            if (intervalId) clearInterval(intervalId);
-            intervalId = null;
-            return;
-          }
-          replayStore.goTo(nextIdx);
-          loadTurn(nextIdx);
-        }, 1000 / $replayStore.speed);
-      } else if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
+  $effect(() => {
+    if (!$replayStore.playing) return;
+    const delay = 1000 / $replayStore.speed;
+    const intervalId = setInterval(() => {
+      const state = get(replayStore);
+      const nextIdx = state.currentTurnIndex + 1;
+      if (nextIdx >= state.snapshots.length) {
+        replayStore.setPlaying(false);
+        return;
       }
-    });
-  }
+      replayStore.goTo(nextIdx);
+      loadTurn(nextIdx);
+    }, delay);
+    return () => clearInterval(intervalId);
+  });
 
   function onSpeedChange(e: Event) {
     const target = e.target as HTMLSelectElement;
@@ -73,10 +63,6 @@
     replayStore.setViewPlayer(pid);
     loadTurn(currentTurnIndex);
   }
-
-  onDestroy(() => {
-    if (intervalId) clearInterval(intervalId);
-  });
 </script>
 
 <div class="replay-overlay" role="toolbar" aria-label="Replay controls">

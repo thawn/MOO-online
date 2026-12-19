@@ -1,28 +1,19 @@
-import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { canBreakTreaty, getTreatyBreakingPenalty } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
+import { loadDiplomaticPair } from './diplomacyGuards.js';
 
 export async function breakTreaty(
   currentPlayerId: number,
   opponentId: number,
   treatyType?: 'trade'
 ): Promise<ServiceResult<{ penalty: number }>> {
-  if (currentPlayerId === opponentId) {
-    return fail(400, 'Cannot break a treaty with yourself');
-  }
-
-  const player = await PlayersRepo.getById(currentPlayerId);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
+  const pair = await loadDiplomaticPair(currentPlayerId, opponentId, {
+    selfMessage: 'Cannot break a treaty with yourself',
+  });
+  if (!pair.ok) return pair;
 
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
   if (!existingTreaty) {

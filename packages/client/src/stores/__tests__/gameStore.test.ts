@@ -156,7 +156,7 @@ function makeGameState(
       maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
       researchedTechIds: [],
       visibleTechs: [],
-      categoryTechs: {},
+      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],
     },
     config: {
@@ -430,9 +430,10 @@ describe('getSelectedPlanetForStar', () => {
 });
 
 describe('battle read state preservation', () => {
-  beforeEach(() => {
-    gameStore.rawSet(null);
+  beforeEach(async () => {
     vi.clearAllMocks();
+    api.getPlayerGameData.mockResolvedValueOnce(makeGameState({}));
+    await gameStore.load(1);
   });
 
   function makeBattle(dbRowId: number, starName = 'Alpha') {
@@ -474,7 +475,7 @@ describe('battle read state preservation', () => {
     gameStore.markBattleRead(1);
     const before = get(gameStore)?.battles;
     expect(before?.[0].read).toBe(true);
-    expect(before?.[1].read).toBe(undefined);
+    expect(before?.[1].read).toBe(false);
 
     // Reload — should preserve read state
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
@@ -528,7 +529,7 @@ describe('battle read state preservation', () => {
     );
     await gameStore.load(1);
 
-    gameStore.markAllBattlesRead();
+    [1, 2, 3].forEach((id) => gameStore.markBattleRead(id));
     expect(get(gameStore)?.battles?.every((b) => b.read === true)).toBe(true);
 
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(

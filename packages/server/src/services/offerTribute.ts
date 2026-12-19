@@ -4,10 +4,7 @@ import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
-import { TechRepo } from '../db/repositories/TechRepo.js';
-import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
-import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import {
   computeTributeStandingSplit,
   computeTechBonuses,
@@ -16,29 +13,15 @@ import {
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
-
-function round1(n: number): number {
-  return Math.round(n * 10) / 10;
-}
+import { loadDiplomaticPair } from './diplomacyGuards.js';
+import { loadConfigSnapshot } from './configSnapshot.js';
+import { loadShipViewContext } from './shipView.js';
+import { pool } from '../db/connection.js';
+import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
+import { computeOpponentIncome, round1 } from './playerStats.js';
 
 const MAX_DURATION = 10;
 const MIN_DURATION = 1;
-
-async function computeOpponentIncome(
-  opponentId: number,
-  opponent: import('@mooo/shared').Player
-): Promise<number> {
-  const [planets, planetSpecials, opponentTechIds, allTechs] = await Promise.all([
-    PlanetsRepo.getByOwner(opponentId),
-    GameConfigRepo.getPlanetSpecialBonuses(),
-    PlayerTechsRepo.getPlayerTechs(opponentId),
-    TechRepo.getAll(),
-  ]);
-  if (planets.length === 0) return 0;
-  const opponentTechs = allTechs.filter((t) => opponentTechIds.includes(t.id));
-  const techBonuses = computeTechBonuses(opponentTechs);
-  return computeTotalCreditGeneration(planets, opponent, planetSpecials, techBonuses);
-}
 
 export async function offerTribute(
   currentPlayer: number,
@@ -61,19 +44,13 @@ export async function offerTribute(
     return fail(400, `Duration must be between ${MIN_DURATION} and ${MAX_DURATION} turns`);
   }
 
-  const player = await PlayersRepo.getById(currentPlayer);
-  if (!player) {
-    return fail(404, 'Player not found');
-  }
-
-  const opponent = await PlayersRepo.getById(opponentId);
-  if (!opponent) {
-    return fail(404, 'Opponent not found');
-  }
-
-  if (opponent.status !== 'active') {
-    return fail(400, 'Cannot offer tribute to a defeated player');
-  }
+  const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
+    requireActiveOpponent: true,
+    selfMessage: 'Cannot offer tribute to yourself',
+    inactiveOpponentMessage: 'Cannot offer tribute to a defeated player',
+  });
+  if (!pair.ok) return pair;
+  const { player, opponent } = pair.data;
 
   // No existing tribute for this pair (either direction)
   const existing = await TributesRepo.get(currentPlayer, opponentId);
@@ -86,27 +63,19 @@ export async function offerTribute(
   }
 
   // Cap: amount per turn <= 100% of net credits income (credit generation - ship upkeep)
-  const [
-    playerPlanets,
-    allPlanets,
-    playerShips,
-    allDesigns,
-    hullConfigs,
-    componentConfigs,
-    playerTechIds,
-    allTechs,
-    planetSpecials,
-  ] = await Promise.all([
+  const config = await loadConfigSnapshot();
+  const view = await loadShipViewContext();
+  const [playerPlanets, allPlanets, playerShips, playerTechIds] = await Promise.all([
     PlanetsRepo.getByOwner(currentPlayer),
     PlanetsRepo.getAll(),
     ShipsRepo.getByOwner(currentPlayer),
-    ShipDesignsRepo.getAll(),
-    GameConfigRepo.getHullSizes(),
-    GameConfigRepo.getShipComponents(),
     PlayerTechsRepo.getPlayerTechs(currentPlayer),
-    TechRepo.getAll(),
-    GameConfigRepo.getPlanetSpecialBonuses(),
   ]);
+  const allDesigns = view.designs;
+  const hullConfigs = config.hullConfigs;
+  const componentConfigs = config.componentConfigs;
+  const allTechs = config.allTechs;
+  const planetSpecials = config.planetSpecials;
   const playerTechs = allTechs.filter((t) => playerTechIds.includes(t.id));
   const techBonuses = computeTechBonuses(playerTechs);
   const creditIncome = computeTotalCreditGeneration(
@@ -146,17 +115,8 @@ export async function offerTribute(
     );
   }
 
-  // Payer must have enough credits for the first payment + any additional turns
-  const totalCost = amountPerTurn * duration;
-  if ((player.credits ?? 0) < totalCost) {
-    return fail(
-      400,
-      `Insufficient credits for full tribute: need ${totalCost}, have ${(player.credits ?? 0).toFixed(1)}`
-    );
-  }
-
   // Compute standing split
-  const opponentIncome = await computeOpponentIncome(opponentId, opponent);
+  const opponentIncome = await computeOpponentIncome(opponentId, opponent, config);
   const { totalDelta, immediateDelta, perTurnDelta } = computeTributeStandingSplit(
     amountPerTurn,
     duration,
@@ -164,41 +124,34 @@ export async function offerTribute(
   );
   const perTurnRemainder = round1(totalDelta - immediateDelta - perTurnDelta * duration);
 
-  // Deduct total cost from payer
-  await PlayersRepo.updateColumnForOwner(
-    currentPlayer,
-    currentPlayer,
-    'credits',
-    (player.credits ?? 0) - totalCost
-  );
-
-  // Add first turn payment to recipient
-  await PlayersRepo.updateColumnForOwner(
-    opponentId,
-    opponentId,
-    'credits',
-    (opponent.credits ?? 0) + amountPerTurn
-  );
-
-  // Apply immediate standing delta
-  if (immediateDelta !== 0) {
-    await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, immediateDelta);
-  }
-
+  const totalCost = amountPerTurn * duration;
   const createdTurn = (player.turn ?? 0) + 1;
-  await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, createdTurn);
-
-  // Create tribute record
-  await TributesRepo.create(
-    currentPlayer,
-    opponentId,
-    amountPerTurn,
-    duration,
-    totalDelta,
-    perTurnDelta,
-    immediateDelta,
-    createdTurn
-  );
+  const outcome = await withTransaction(pool as unknown as PoolWithTransactions, async () => {
+    const spend = await PlayersRepo.trySpendCredits(currentPlayer, totalCost);
+    if (!spend.ok) return spend;
+    await PlayersRepo.adjustCredits(opponentId, amountPerTurn);
+    if (immediateDelta !== 0) {
+      await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayer, immediateDelta);
+    }
+    await TreatiesRepo.setStandingImprovedTurn(currentPlayer, opponentId, createdTurn);
+    await TributesRepo.create(
+      currentPlayer,
+      opponentId,
+      amountPerTurn,
+      duration,
+      totalDelta,
+      perTurnDelta,
+      immediateDelta,
+      createdTurn
+    );
+    return spend;
+  });
+  if (!outcome.ok) {
+    return fail(
+      400,
+      `Insufficient credits for full tribute: need ${totalCost}, have ${outcome.credits.toFixed(1)}`
+    );
+  }
 
   return ok({
     immediateStandingDelta: immediateDelta,

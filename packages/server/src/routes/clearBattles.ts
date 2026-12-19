@@ -33,7 +33,10 @@ export async function clearBattlesRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
     }
 
-    await BattleResultsRepo.deleteById(battleId);
+    const deleted = await BattleResultsRepo.deleteByIdForOwner(battleId, currentPlayer);
+    if (deleted === 0) {
+      return reply.status(404).send({ message: 'Battle not found' });
+    }
     return reply.send({ message: 'success' });
   });
 }

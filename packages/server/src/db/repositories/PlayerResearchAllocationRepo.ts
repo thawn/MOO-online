@@ -1,6 +1,7 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../connection.js';
 import type {
+  PlayerResearchAllocationRow,
   PlayerResearchAllocation as ResearchAlloc,
   PlayerResearchProgress,
   PlayerCurrentTechLevels,
@@ -8,28 +9,7 @@ import type {
 } from '@mooo/shared';
 import { CATEGORY_CONFIG } from '@mooo/shared';
 
-interface ResearchAllocRow {
-  player_id: number;
-  industry_pct: number;
-  research_pct: number;
-  defense_pct: number;
-  planetology_pct: number;
-  propulsion_pct: number;
-  current_industry_tech_level: number;
-  current_research_tech_level: number;
-  current_defense_tech_level: number;
-  current_planetology_tech_level: number;
-  current_propulsion_tech_level: number;
-  industry_progress: number;
-  research_progress: number;
-  defense_progress: number;
-  planetology_progress: number;
-  propulsion_progress: number;
-  research_focus: string;
-  locked_categories: string;
-}
-
-function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
+function rowToAllocation(row: PlayerResearchAllocationRow): ResearchAlloc {
   return {
     industry: row.industry_pct,
     research: row.research_pct,
@@ -41,7 +21,7 @@ function rowToAllocation(row: ResearchAllocRow): ResearchAlloc {
   };
 }
 
-function rowToProgress(row: ResearchAllocRow): PlayerResearchProgress {
+function rowToProgress(row: PlayerResearchAllocationRow): PlayerResearchProgress {
   return {
     industry: row.industry_progress ?? 0,
     research: row.research_progress ?? 0,
@@ -68,7 +48,7 @@ export const PlayerResearchAllocationRepo = {
         lockedCategories: '',
       };
     }
-    return rowToAllocation(rows[0] as unknown as ResearchAllocRow);
+    return rowToAllocation(rows[0] as unknown as PlayerResearchAllocationRow);
   },
 
   async getPlayerProgress(playerId: number): Promise<PlayerResearchProgress> {
@@ -79,7 +59,7 @@ export const PlayerResearchAllocationRepo = {
     if (!rows[0]) {
       return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
     }
-    return rowToProgress(rows[0] as unknown as ResearchAllocRow);
+    return rowToProgress(rows[0] as unknown as PlayerResearchAllocationRow);
   },
 
   async ensureExists(playerId: number): Promise<void> {
@@ -120,7 +100,7 @@ export const PlayerResearchAllocationRepo = {
     if (!rows[0]) {
       return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
     }
-    const row = rows[0] as unknown as ResearchAllocRow;
+    const row = rows[0] as unknown as PlayerResearchAllocationRow;
     return {
       industry: row.current_industry_tech_level,
       research: row.current_research_tech_level,

@@ -5,7 +5,7 @@
     "src/db/repositories/PlayersRepo.ts",
     "src/galaxy/galaxyHelpers.ts",
     "src/galaxy/generator.ts",
-    "src/routes/gameStateHelper.ts"
+    "src/services/gameState.ts"
   ],
   "entryPointStrategy": "expand",
   "tsconfig": "tsconfig.json",

@@ -164,7 +164,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
       researchedTechIds: [],
       researchedTechNames: [],
       visibleTechs: [],
-      categoryTechs: {},
+      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
       completedTechs: [],
     },
     shipDesigns: [],

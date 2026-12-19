@@ -49,10 +49,6 @@ async function restoreSidebarScroll(ctx: NavCtx) {
   }
 }
 
-function onSidebarScroll(ctx: NavCtx) {
-  saveSidebarScroll(ctx);
-}
-
 /* ---- navigation ---- */
 
 async function handleSelectStar(ctx: NavCtx, starId: number) {
@@ -122,7 +118,6 @@ async function setEmpireFocus(ctx: NavCtx, focus: string) {
 export {
   saveSidebarScroll,
   restoreSidebarScroll,
-  onSidebarScroll,
   handleSelectStar,
   handleSelectPlanet,
   selectHomeworld,

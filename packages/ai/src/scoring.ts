@@ -3,7 +3,6 @@ import {
   starDistance as sharedStarDistance,
   computeReachableStars,
   getBlockadingPlayerIds,
-  computeShipUpkeep,
 } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 
@@ -23,11 +22,6 @@ export function getStarsById(state: AiGameState): Map<number, Star> {
   return new Map(state.stars.map((s) => [s.id, s]));
 }
 
-/** Get adjacent (within range) stars to a given star */
-export function getAdjacentStars(star: Star, allStars: Star[], range: number): Star[] {
-  return allStars.filter((s) => s.id !== star.id && sharedStarDistance(star, s) <= range);
-}
-
 /** Get the player's owned star IDs */
 export function getOwnedStarIds(state: AiGameState): Set<number> {
   const ids = new Set<number>();
@@ -35,20 +29,6 @@ export function getOwnedStarIds(state: AiGameState): Set<number> {
     ids.add(p.star_id);
   }
   return ids;
-}
-
-/** Get explored but unowned planet info */
-export function getUnownedPlanetsAt(
-  state: AiGameState,
-  starId: number
-): Record<string, PlanetWithStats> {
-  const result: Record<string, PlanetWithStats> = {};
-  for (const [id, p] of Object.entries(state.exploredPlanets)) {
-    if (p.star_id === starId) {
-      result[id] = p;
-    }
-  }
-  return result;
 }
 
 /** Get build queue for a star */
@@ -59,21 +39,6 @@ export function getBuildQueueForStar(state: AiGameState, starId: number) {
 /** Check if a design already exists by name */
 export function designExists(state: AiGameState, name: string): boolean {
   return state.shipDesigns.some((d) => d.name === name);
-}
-
-/** Get ships at a given star (not in transit, not at a planet) */
-export function getShipsAtStar(state: AiGameState, starId: number): Ship[] {
-  return state.ships.filter((s) => s.location_type === 'star' && s.location_id === starId);
-}
-
-/** Get ships at a given planet */
-export function getShipsAtPlanet(state: AiGameState, planetId: number): Ship[] {
-  return state.ships.filter((s) => s.location_type === 'planet' && s.location_id === planetId);
-}
-
-/** Get in-transit ships */
-export function getTransitShips(state: AiGameState): Ship[] {
-  return state.ships.filter((s) => s.location_type === 'transit');
 }
 
 /** Get the player's homeworld by matching homeworld_name */
@@ -111,44 +76,6 @@ export function getReachableStarIds(state: AiGameState): Set<number> {
     state.player.max_ship_range,
     excludedStarIds
   );
-}
-
-/** Total population across owned planets */
-export function getTotalPopulation(state: AiGameState): number {
-  let total = 0;
-  for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
-      total += p.population;
-    }
-  }
-  return total;
-}
-
-/** Total industry across owned planets */
-export function getTotalIndustry(state: AiGameState): number {
-  let total = 0;
-  for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
-      total += p.industry;
-    }
-  }
-  return total;
-}
-
-/** Count of owned planets */
-export function getOwnedPlanetCount(state: AiGameState): number {
-  let count = 0;
-  for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
-      count++;
-    }
-  }
-  return count;
-}
-
-/** Get the player's detection range */
-export function getDetectionRange(state: AiGameState): number {
-  return state.player.detection_range;
 }
 
 /**
@@ -199,53 +126,6 @@ export function getEnemyArmedShipsAtStar(state: AiGameState, starId: number): Sh
 }
 
 /**
- * Get the star IDs of spotted enemy ships.
- */
-export function getSpottedEnemyStarIds(state: AiGameState): Set<number> {
-  const ids = new Set<number>();
-  for (const spotted of state.spottedEnemyShips) {
-    if (spotted.location_type === 'star') {
-      ids.add(spotted.location_id);
-    }
-  }
-  return ids;
-}
-
-/**
- * Count total detected enemy ships (detected + spotted).
- */
-export function getDetectedEnemyShipCount(state: AiGameState): number {
-  return state.detectedEnemyShips.length + state.spottedEnemyShips.length;
-}
-
-/**
- * Get the star IDs where enemy ships are detected or spotted.
- */
-export function getEnemyStarIds(state: AiGameState): Set<number> {
-  const ids = new Set<number>();
-
-  for (const ship of state.detectedEnemyShips) {
-    if (ship.location_type === 'star') {
-      ids.add(ship.location_id);
-    } else if (ship.location_type === 'planet') {
-      const planet = findPlanetById(state, ship.location_id);
-      if (planet) ids.add(planet.star_id);
-    } else if (ship.location_type === 'transit' && ship.dest_star_id != null) {
-      ids.add(ship.dest_star_id);
-    }
-  }
-
-  for (const spotted of state.spottedEnemyShips) {
-    if (spotted.location_type === 'star') {
-      ids.add(spotted.location_id);
-    }
-    // Spotted planet ships don't expose star_id, skip
-  }
-
-  return ids;
-}
-
-/**
  * Get the star IDs where enemy armed ships are detected.
  */
 export function getEnemyArmedStarIds(state: AiGameState): Set<number> {
@@ -273,69 +153,4 @@ export function getEnemyArmedStarIds(state: AiGameState): Set<number> {
   }
 
   return ids;
-}
-
-/**
- * Compute an estimate of per-turn credit income for the player.
- * Sum of GDP × credits_per_gdp across owned planets (no tech bonuses applied
- * here since the AI doesn't need high precision for this heuristic).
- */
-export function estimateCreditIncome(state: AiGameState): number {
-  let total = 0;
-  const creditsPerGdp = state.player.credits_per_gdp ?? 0.5;
-  for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
-      total += p.stats.current_gdp * creditsPerGdp;
-    }
-  }
-  return total;
-}
-
-/**
- * Compute estimated per-turn ship upkeep cost using shared logic.
- */
-export function estimateShipUpkeepCost(state: AiGameState): number {
-  let total = 0;
-  const ownedStarIds = getOwnedStarIds(state);
-  const ownedPlanetIds = new Set<number>();
-  for (const p of Object.values(state.planets)) {
-    if (p.owner_id === state.player.id) {
-      ownedPlanetIds.add(p.id);
-    }
-  }
-  for (const ship of state.ships) {
-    let isOwnStar = false;
-    let isNeutralStar = false;
-    let isTransit = ship.location_type === 'transit';
-
-    if (ship.location_type === 'planet') {
-      isOwnStar = ownedPlanetIds.has(ship.location_id);
-      isNeutralStar = !isOwnStar;
-    } else if (ship.location_type === 'star') {
-      isOwnStar = ownedStarIds.has(ship.location_id);
-      if (!isOwnStar) {
-        isNeutralStar = true;
-      }
-    }
-
-    total += computeShipUpkeep(
-      ship as any,
-      isOwnStar,
-      isNeutralStar,
-      isTransit,
-      ship.is_blockading,
-      state.hullSizes,
-      state.shipComponents
-    );
-  }
-  return total;
-}
-
-/**
- * Check if the player is credit-deficient (upkeep exceeds income).
- */
-export function isCreditDeficient(state: AiGameState): boolean {
-  const income = estimateCreditIncome(state);
-  const upkeep = estimateShipUpkeepCost(state);
-  return upkeep > income + (state.player.credits ?? 0);
 }

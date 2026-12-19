@@ -526,32 +526,27 @@ describe('treatyAcceptanceProbability', () => {
   });
 
   it('returns 50% at threshold', () => {
-    const prob = treatyAcceptanceProbability(10, 'non_aggression', () => 0.5);
+    const prob = treatyAcceptanceProbability(10, 'non_aggression');
     expect(prob).toBeGreaterThanOrEqual(0.49);
     expect(prob).toBeLessThanOrEqual(0.51);
-    expect(treatyAcceptanceProbability(0, 'trade', () => 0.5)).toBe(0.5);
+    expect(treatyAcceptanceProbability(0, 'trade')).toBe(0.5);
   });
 
   it('returns probability near 1.0 when standing is well above threshold', () => {
-    const prob = treatyAcceptanceProbability(100, 'non_aggression', () => 0.5);
+    const prob = treatyAcceptanceProbability(100, 'non_aggression');
     expect(prob).toBeGreaterThan(0.95);
   });
 
   it('returns probability near 0.0 when standing is well below threshold', () => {
-    const prob = treatyAcceptanceProbability(-100, 'non_aggression', () => 0.5);
+    const prob = treatyAcceptanceProbability(-100, 'non_aggression');
     expect(prob).toBeLessThanOrEqual(0.02);
   });
 
   it('clamps probability to [0.01, 0.99]', () => {
-    const high = treatyAcceptanceProbability(200, 'non_aggression', () => 0.5);
+    const high = treatyAcceptanceProbability(200, 'non_aggression');
     expect(high).toBeLessThanOrEqual(0.99);
-    const low = treatyAcceptanceProbability(-200, 'non_aggression', () => 0.5);
+    const low = treatyAcceptanceProbability(-200, 'non_aggression');
     expect(low).toBeGreaterThanOrEqual(0.01);
-  });
-
-  it('uses provided rng function', () => {
-    const prob = treatyAcceptanceProbability(10, 'non_aggression', () => 0.5);
-    expect(typeof prob).toBe('number');
   });
 });
 

@@ -1,53 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import type { Ship, ShipDesign } from '@mooo/shared';
 import type { AiGameState } from '../types.js';
 import {
   getStarsById,
-  getAdjacentStars,
   getOwnedStarIds,
-  getUnownedPlanetsAt,
   getBuildQueueForStar,
   designExists,
-  getShipsAtStar,
-  getShipsAtPlanet,
-  getTransitShips,
   getHomeworld,
   getHomeworldStarId,
   getReachableStarIds,
-  getTotalPopulation,
-  getTotalIndustry,
-  getOwnedPlanetCount,
-  getDetectionRange,
 } from '../scoring.js';
-
-function makeShip(
-  locType: 'star' | 'planet' | 'transit',
-  locId: number,
-  overrides: Partial<Ship> = {}
-): Ship {
-  const base: ShipDesign = {
-    id: 1,
-    name: 'Test',
-    hull_size: 'tiny',
-    components: ['ftl_drive'],
-    owner_id: 2,
-  };
-  return {
-    id: 100,
-    owner_id: 2,
-    name: 'TestShip',
-    design_id: 1,
-    location_type: locType,
-    location_id: locId,
-    dest_star_id: null,
-    transit_progress: 0,
-    is_blockading: false,
-    is_retreating: false,
-    dispatched_this_turn: 0,
-    design: base,
-    ...overrides,
-  } as Ship;
-}
 
 function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}): AiGameState {
   return {
@@ -196,101 +157,6 @@ describe('getStarsById', () => {
   });
 });
 
-describe('getAdjacentStars', () => {
-  it('returns stars within range', () => {
-    const star = {
-      id: 1,
-      type: 'yellow',
-      name: 'A',
-      x: 0.1,
-      y: 0.1,
-      system_focus: null,
-      deployment_target_star_id: null,
-      defend_only_owners: '',
-    };
-    const all = [
-      star,
-      {
-        id: 2,
-        type: 'blue',
-        name: 'B',
-        x: 0.12,
-        y: 0.1,
-        system_focus: null,
-        deployment_target_star_id: null,
-        defend_only_owners: '',
-      },
-      {
-        id: 3,
-        type: 'red',
-        name: 'C',
-        x: 0.9,
-        y: 0.9,
-        system_focus: null,
-        deployment_target_star_id: null,
-        defend_only_owners: '',
-      },
-    ];
-    const adjacent = getAdjacentStars(star, all, 0.1);
-    expect(adjacent.map((s) => s.id)).toEqual([2]);
-  });
-
-  it('excludes the source star itself', () => {
-    const star = {
-      id: 1,
-      type: 'yellow',
-      name: 'A',
-      x: 0,
-      y: 0,
-      system_focus: null,
-      deployment_target_star_id: null,
-      defend_only_owners: '',
-    };
-    const all = [
-      star,
-      {
-        id: 2,
-        type: 'blue',
-        name: 'B',
-        x: 0.001,
-        y: 0,
-        system_focus: null,
-        deployment_target_star_id: null,
-        defend_only_owners: '',
-      },
-    ];
-    const adjacent = getAdjacentStars(star, all, 1);
-    expect(adjacent.every((s) => s.id !== 1)).toBe(true);
-  });
-
-  it('returns empty when no stars in range', () => {
-    const star = {
-      id: 1,
-      type: 'yellow',
-      name: 'A',
-      x: 0,
-      y: 0,
-      system_focus: null,
-      deployment_target_star_id: null,
-      defend_only_owners: '',
-    };
-    const all = [
-      star,
-      {
-        id: 2,
-        type: 'blue',
-        name: 'B',
-        x: 1,
-        y: 1,
-        system_focus: null,
-        deployment_target_star_id: null,
-        defend_only_owners: '',
-      },
-    ];
-    expect(getAdjacentStars(star, all, 0.001)).toEqual([]);
-  });
-});
-
 describe('getOwnedStarIds', () => {
   it('returns star ids of owned planets', () => {
     const state = buildState();
@@ -321,52 +187,6 @@ describe('getOwnedStarIds', () => {
     const ids = getOwnedStarIds(state);
     expect(ids.has(1)).toBe(true);
     expect(ids.has(2)).toBe(true);
-  });
-});
-
-describe('getUnownedPlanetsAt', () => {
-  it('returns unowned planets at a given star', () => {
-    const unowned = {
-      id: 10,
-      star_id: 3,
-      name: 'Wild',
-      environment: 'desert',
-      size: 'medium',
-      special: 'none',
-      max_pop: 8,
-      owner_id: null,
-      industry: 0,
-      population: 0,
-      defense: 0,
-      troops: 0,
-      pollution: 0,
-      focus: 'industryResources',
-      lockedSliders: '',
-      shipResources: 0,
-      defenseResources: 0,
-      industryResources: 100,
-      ecoResources: 0,
-      researchResources: 0,
-      terraform_progress: 0,
-      terraform_count: 0,
-      stats: {
-        useable_industry: 0,
-        max_industry: 0,
-        current_gdp: 0,
-        clean_eco_cost: 0,
-        bonus: { industry: 0, research: 0, pop_growth: 0, gdp: 0 },
-      },
-    };
-    const state = buildState({
-      exploredPlanets: { '10': unowned },
-    });
-    const result = getUnownedPlanetsAt(state, 3);
-    expect(result['10'].id).toBe(10);
-  });
-
-  it('returns empty when no unowned planets at star', () => {
-    const state = buildState();
-    expect(Object.keys(getUnownedPlanetsAt(state, 3))).toEqual([]);
   });
 });
 
@@ -410,53 +230,6 @@ describe('designExists', () => {
   it('returns false when no matching design', () => {
     const state = buildState();
     expect(designExists(state, 'Scout')).toBe(false);
-  });
-});
-
-describe('getShipsAtStar', () => {
-  it('returns ships at a given star', () => {
-    const state = buildState({
-      ships: [makeShip('star', 1, { id: 1 }), makeShip('star', 2, { id: 2 })],
-    });
-    expect(getShipsAtStar(state, 1).length).toBe(1);
-    expect(getShipsAtStar(state, 2).length).toBe(1);
-  });
-
-  it('excludes ships at planets', () => {
-    const state = buildState({
-      ships: [makeShip('planet', 1, { id: 1 })],
-    });
-    expect(getShipsAtStar(state, 1).length).toBe(0);
-  });
-});
-
-describe('getShipsAtPlanet', () => {
-  it('returns ships at a given planet', () => {
-    const state = buildState({
-      ships: [makeShip('planet', 1, { id: 1 })],
-    });
-    expect(getShipsAtPlanet(state, 1).length).toBe(1);
-  });
-
-  it('excludes ships at stars', () => {
-    const state = buildState({
-      ships: [makeShip('star', 1, { id: 1 })],
-    });
-    expect(getShipsAtPlanet(state, 1).length).toBe(0);
-  });
-});
-
-describe('getTransitShips', () => {
-  it('returns only transit ships', () => {
-    const state = buildState({
-      ships: [makeShip('star', 1, { id: 1 }), makeShip('transit', 2, { id: 2 })],
-    });
-    expect(getTransitShips(state).length).toBe(1);
-    expect(getTransitShips(state)[0].id).toBe(2);
-  });
-
-  it('returns empty when no transit ships', () => {
-    expect(getTransitShips(buildState())).toEqual([]);
   });
 });
 
@@ -509,83 +282,5 @@ describe('getReachableStarIds', () => {
     const reachable = getReachableStarIds(state);
     expect(reachable.has(2)).toBe(true);
     expect(reachable.has(3)).toBe(false);
-  });
-});
-
-describe('getTotalPopulation', () => {
-  it('sums population of owned planets', () => {
-    const state = buildState({
-      planets: {
-        '1': { ...buildState().planets['1'], owner_id: 2, population: 5 },
-        '2': { ...buildState().planets['1'], id: 2, owner_id: 2, population: 3 },
-      },
-    });
-    expect(getTotalPopulation(state)).toBe(8);
-  });
-
-  it('excludes unowned planets', () => {
-    const state = buildState({
-      planets: {
-        '1': { ...buildState().planets['1'], owner_id: 2, population: 5 },
-        '2': { ...buildState().planets['1'], id: 2, owner_id: 99, population: 10 },
-      },
-    });
-    expect(getTotalPopulation(state)).toBe(5);
-  });
-
-  it('returns 0 when no planets', () => {
-    const state = buildState({ planets: {} });
-    expect(getTotalPopulation(state)).toBe(0);
-  });
-});
-
-describe('getTotalIndustry', () => {
-  it('sums industry of owned planets', () => {
-    const state = buildState({
-      planets: {
-        '1': { ...buildState().planets['1'], owner_id: 2, industry: 50 },
-        '2': { ...buildState().planets['1'], id: 2, owner_id: 2, industry: 30 },
-      },
-    });
-    expect(getTotalIndustry(state)).toBe(80);
-  });
-
-  it('returns 0 when no owned planets', () => {
-    expect(getTotalIndustry(buildState({ planets: {} }))).toBe(0);
-  });
-});
-
-describe('getOwnedPlanetCount', () => {
-  it('counts planets by player', () => {
-    const state = buildState({
-      planets: {
-        '1': { ...buildState().planets['1'], owner_id: 2 },
-        '2': { ...buildState().planets['1'], id: 2, owner_id: 2 },
-      },
-    });
-    expect(getOwnedPlanetCount(state)).toBe(2);
-  });
-
-  it('excludes planets owned by other players', () => {
-    const state = buildState({
-      planets: {
-        '1': { ...buildState().planets['1'], owner_id: 99 },
-      },
-    });
-    expect(getOwnedPlanetCount(state)).toBe(0);
-  });
-});
-
-describe('getDetectionRange', () => {
-  it('returns the player detection range', () => {
-    const state = buildState();
-    expect(getDetectionRange(state)).toBe(0.05);
-  });
-
-  it('reflects updated detection range', () => {
-    const state = buildState({
-      player: { ...buildState().player, detection_range: 0.15 },
-    });
-    expect(getDetectionRange(state)).toBe(0.15);
   });
 });

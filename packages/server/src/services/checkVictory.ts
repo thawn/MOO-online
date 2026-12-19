@@ -1,5 +1,6 @@
 import { pool } from '../db/connection.js';
-import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
+import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
+import { loadTreatyMap } from './treaties.js';
 import type { RowDataPacket } from 'mysql2/promise';
 
 interface VictoryResult {
@@ -74,14 +75,14 @@ export async function checkVictory(): Promise<VictoryResult> {
   let victoryType: 'conquest' | 'diplomacy' | null = null;
 
   // Check diplomacy victory first (takes priority)
+  const treatyMap = await loadTreatyMap();
   for (const player of players) {
     const opponentIds = players.filter((p) => p.id !== player.id).map((p) => p.id);
-    const treaties = await TreatiesRepo.getPlayerTreaties(player.id);
-
     const hasAllianceWithAll = opponentIds.every(
-      (oid) => treaties.get(oid)?.treatyType === 'alliance'
+      (oid) =>
+        treatyMap.get(player.id < oid ? `${player.id}:${oid}` : `${oid}:${player.id}`) ===
+        'alliance'
     );
-
     if (hasAllianceWithAll) {
       winnerId = player.id;
       winnerName = player.name;
@@ -98,10 +99,7 @@ export async function checkVictory(): Promise<VictoryResult> {
   }
 
   // Update player statuses in DB
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-
+  await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     for (const player of players) {
       let newStatus: string;
       if (player.id === winnerId) {
@@ -111,20 +109,11 @@ export async function checkVictory(): Promise<VictoryResult> {
       } else {
         newStatus = 'active';
       }
-
-      // Only write if changed (avoid unnecessary writes)
       if (player.status !== newStatus) {
-        await conn.execute('UPDATE players SET status = ? WHERE id = ?', [newStatus, player.id]);
+        await pool.execute('UPDATE players SET status = ? WHERE id = ?', [newStatus, player.id]);
       }
     }
-
-    await conn.commit();
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
-  }
+  });
 
   const gameOver = winnerId !== null;
 

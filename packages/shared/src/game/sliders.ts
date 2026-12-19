@@ -293,7 +293,7 @@ export function computeSliderMax(
 // ================================================================
 
 import type { PlayerResearchAllocation, TechCategory } from '../types/tech.js';
-import { TECH_CATEGORIES } from '../types/tech.js';
+import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
 /**
  * Validate that the five research allocation sliders sum to exactly 100.

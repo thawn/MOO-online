@@ -204,5 +204,7 @@ describe('AI-vs-AI battle visibility', () => {
     );
     expect(aiVsAi.length).toBe(1);
     expect((aiVsAi[0] as any).dbRowId).toBeDefined();
+    expect((aiVsAi[0] as any).observed).toBe(true);
+    expect((aiVsAi[0] as any).partialObservation).toBeTypeOf('boolean');
   });
 });

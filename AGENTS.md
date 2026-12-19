@@ -35,7 +35,7 @@ Generated/ignored: `packages/*/dist/`, `docs/_api/`, `docs/_build/`.
 1. Define it in schema.sql (table column or seed INSERT)
 2. `npm run codegen -w packages/shared` generates:
    - `packages/shared/src/types/generated.ts` — raw DB row types (`scripts/generate-types.ts`)
-   - `packages/shared/src/config/generatedConstants.ts` — constants (ENVIRONMENTS, ENVIRONMENT_TIERS, TERRAFORM_LEVEL_WORST_ENV, POPULATION_FACTORS, TECH_CATEGORIES, HULL_ORDER, galaxy config, TERRAFORM_POP_THRESHOLD) (`scripts/generate-constants.ts`)
+   - `packages/shared/src/config/generatedConstants.ts` — constants derived from schema (ENVIRONMENTS, ENVIRONMENT_TIERS, TERRAFORM_LEVEL_WORST_ENV, POPULATION_FACTORS, TECH_CATEGORIES, HULL_ORDER, PLANET_SIZE_ORDER, galaxy config, treaty thresholds/penalties/bonuses, TERRAFORM_POP_THRESHOLD) (`scripts/generate-constants.ts`)
 3. Import from generated files — never duplicate
 
 SQLite is default (creates `mooo.db`). For MySQL, set `DB_DRIVER=mysql`. All SQL in repos must be SQLite+MySQL compatible.
@@ -71,14 +71,14 @@ Tests use Vitest. E2E uses Playwright. Add tests for new features and bug fixes.
 ### Test locations
 
 - **Shared unit:** `src/game/__tests__/` — use `planet()`/`player()` from `fixtures.ts`
-- **Shared config:** `src/config/__tests__/` — ship components, user writable columns, galaxy scale, planet size classes
-- **Codegen:** `scripts/__tests__/generate-types.test.ts` — inline schemas, no DB
-- **AI:** `src/__tests__/` — runAITurn, scoring, ship priority
+- **Shared config/types:** `src/config/__tests__/` and `src/types/__tests__/replay.test.ts` — ship components, user writable columns, galaxy scale, planet size classes, replay validation
+- **Codegen:** `scripts/__tests__/generate-types.test.ts` and `generate-constants.test.ts` — inline schemas, no DB
+- **AI:** `src/__tests__/` — runAITurn, scoring, combat estimates, diplomacy/planet/ship strategies
 - **Server integration:** `src/__tests__/` — in-memory SQLite via `testDb.ts`
 - **Server galaxy:** `src/galaxy/__tests__/` — generator and helpers
-- **Client:** `src/lib/__tests__/` — mapView, planetSync, gamemap integration
+- **Client:** `src/lib/__tests__/` — actions, confirmations, diplomacy, economy, lookups, mapView, ship categories, star interaction, waste warnings, gamemap integration
 - **Client store:** `src/stores/__tests__/gameStore.test.ts`
-- **RL:** `packages/ai-rl/__tests__/test_training_pipeline.py` — training pipeline smoke test
+- **RL:** `packages/ai-rl/__tests__/test_training_pipeline.py`, `test_state_encoder.py`, `test_rl_semantics.py` — pipeline smoke, config-driven encoding, reward/truncation/eval semantics
 
 ### E2E
 

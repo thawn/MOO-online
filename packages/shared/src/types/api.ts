@@ -2,6 +2,7 @@ import type { PlanetWithStats } from './planet.js';
 import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
+import type { PlanetEnvironmentConfig, PlanetSizeConfig, StarTypeConfig } from './config.js';
 import type {
   Ship,
   ShipSpotted,
@@ -12,35 +13,7 @@ import type {
   Fleet,
   BattleReport,
 } from './ship.js';
-import type {
-  Tech,
-  PlayerResearchAllocation,
-  PlayerCurrentTechLevels,
-  PlayerMaxTechLevels,
-  PlayerResearchProgress,
-  ResearchState,
-  CategoryLevelTechs,
-} from './tech.js';
-
-export interface ApiPlanetEnvironment {
-  environment: string;
-  population_factor: number;
-}
-
-export interface ApiPlanetSize {
-  size: string;
-  population: number;
-}
-
-export interface StarTypeConfig {
-  type: string;
-  gdp_bonus: number;
-  pop_growth_bonus: number;
-  research_bonus: number;
-  environment_bonus: number;
-  size_bonus: number;
-  description: string;
-}
+import type { ResearchState } from './tech.js';
 
 // ---- Request types ----
 
@@ -176,9 +149,11 @@ export interface SetDeploymentTargetRequest {
   target_star_id?: number | null;
 }
 
-export interface SetDeploymentTargetResponse {
+export interface MessageResponse {
   message: string;
 }
+
+export type SetDeploymentTargetResponse = MessageResponse;
 
 export interface ChangeAllDeploymentTargetsRequest {
   currentPlayer: number;
@@ -186,9 +161,7 @@ export interface ChangeAllDeploymentTargetsRequest {
   targetStarId: number;
 }
 
-export interface ChangeAllDeploymentTargetsResponse {
-  message: string;
-}
+export type ChangeAllDeploymentTargetsResponse = MessageResponse;
 
 export interface LandColonistsRequest {
   currentPlayer: number;
@@ -327,10 +300,6 @@ export interface CancelSendsResponse {
   cancelled_count: number;
 }
 
-export interface SetDeploymentTargetResponse {
-  message: string;
-}
-
 export interface LandColonistsResponse {
   message: string;
   /** Population added to the planet. */
@@ -422,23 +391,9 @@ export interface CompletedTechInfo {
   lucky: boolean;
 }
 
-export interface ApiResearchState {
-  points: number;
+export interface ApiResearchState extends ResearchState {
   /** Total research output this empire produces per turn (before allocation split). */
   researchPerTurn: number;
-  allocation: PlayerResearchAllocation;
-  progress: PlayerResearchProgress;
-  /** Target level being researched per category (0 = none). */
-  currentLevels: PlayerCurrentTechLevels;
-  /** Max level already researched per category. */
-  maxLevels: PlayerMaxTechLevels;
-  researchedTechIds: number[];
-  /** Names of researched techs, used for ship component unlock checks. */
-  researchedTechNames: string[];
-  /** All techs visible to the player (given their current levels). */
-  visibleTechs: Tech[];
-  /** Techs grouped by category and level for tree display. */
-  categoryTechs: Record<string, CategoryLevelTechs[]>;
   /** Tech completions this turn — used for toast notifications. Cleared on next game state refresh. */
   completedTechs: CompletedTechInfo[];
 }
@@ -509,9 +464,9 @@ export interface GameStateResponse {
     /** Player's fleets — named groups of ships that move together. */
     fleets: Fleet[];
     /** Environment → population_factor mapping (used for terraforming projections). */
-    planetEnvironments: ApiPlanetEnvironment[];
+    planetEnvironments: PlanetEnvironmentConfig[];
     /** Size → population base mapping (used for terraforming max_pop recalc). */
-    planetSizes: ApiPlanetSize[];
+    planetSizes: PlanetSizeConfig[];
     /** Tech-derived multiply bonuses (e.g. { waste: 0.75, waste_cost: 0.7 }). */
     techBonuses: Record<string, number>;
     galaxyScale: number;
@@ -544,6 +499,9 @@ export interface ActiveTribute {
   turnsRemaining: number;
 }
 
+/** Diplomatic war state derived from standing: war, alert, or peace. */
+export type WarState = 'peace' | 'alert' | 'war';
+
 /** Full diplomatic state between two players — replaces the flat string status. */
 export interface DiplomaticState {
   /** Opponent player ID. */
@@ -551,7 +509,7 @@ export interface DiplomaticState {
   /** Numeric diplomatic standing (-100 to 100). */
   standing: number;
   /** Derived state label. */
-  state: 'peace' | 'alert' | 'war';
+  state: WarState;
   /** Tech IDs already shared between this pair. */
   techsShared: number[];
   /** Tech IDs the opponent currently owns. */

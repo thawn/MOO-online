@@ -741,29 +741,24 @@ test.describe('Research completion toasts & auto-open', () => {
     page,
   }) => {
     test.setTimeout(15_000);
-    // Use seedFastTestGalaxy for a quick galaxy setup.
     await seedFastTestGalaxy(request);
 
-    // Navigate to the page
+    await page.route('**/api/get_player_game_data', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.research = {
+        ...json.research,
+        completedTechs: [
+          { names: ['Mass Production', 'Atomation'], level: 1, category: 'industry', lucky: false },
+        ],
+      };
+      await route.fulfill({ response, json });
+    });
+
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // Inject completed techs directly into the game store via the test hook.
-    // This deterministically triggers the toast without relying on probabilistic
-    // server-side research completion.
-    await page.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const store = (window as any).__gameStore as any;
-      store.injectCompletedTechs([
-        { names: ['Mass Production', 'Atomation'], level: 1, category: 'industry', lucky: false },
-      ]);
-    });
-
-    // Verify toast appears
     await expect(page.locator('.toast')).toHaveCount(1, { timeout: 5_000 });
-
-    // Allow Svelte's $effect to react to the toast store and open the
-    // research modal. Use a short explicit wait before the dialog assertion.
     await page.waitForTimeout(500);
     await expect(page.getByRole('dialog', { name: 'Research' })).toBeVisible({ timeout: 10_000 });
   });

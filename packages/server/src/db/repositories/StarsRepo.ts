@@ -56,8 +56,4 @@ export const StarsRepo = {
     );
     return result.affectedRows;
   },
-
-  async clearAllDefendOnly(): Promise<void> {
-    await pool.execute(`UPDATE stars SET defend_only_owners = ''`);
-  },
 };

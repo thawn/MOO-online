@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Player, BattleReport } from '@mooo/shared';
+  import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
 
   interface Props {
     loading: boolean;
@@ -21,14 +22,6 @@
     onToggleMenu: () => void;
   }
 
-  const FOCUS_LABELS: Record<string, string> = {
-    industryResources: 'Industry',
-    ecoResources: 'Ecology',
-    researchResources: 'Research',
-    shipResources: 'Ships',
-    defenseResources: 'Defense',
-  };
-
   let {
     loading,
     turn,
@@ -48,34 +41,44 @@
     onSetEmpireFocus,
     onToggleMenu,
   }: Props = $props();
+
+  const unreadBattleCount = $derived(battles.filter((b) => !b.read).length);
 </script>
+
+{#snippet creditsButton(extraClass: string)}
+  <button
+    class="credits-btn {extraClass}"
+    onclick={() => onOpenFinances()}
+    disabled={loading}
+    title="Empire Finances"
+  >
+    <span class="coin-icon">&#x1F4B0;</span>
+    <span
+      class="credits-value {(() => {
+        const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
+        return b < 0 ? 'emergency-active' : '';
+      })()}">{currentPlayerData ? (currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span
+    >
+    <span
+      class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}"
+    >
+      {creditsIncomePerTurn >= 0 ? '▲' : '▼'}
+      {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
+    </span>
+  </button>
+{/snippet}
+
+{#snippet endTurnButton(extraClass: string)}
+  <button class="primary {extraClass}" onclick={onEndTurn} disabled={loading}>
+    End Turn ({turn})
+  </button>
+{/snippet}
 
 <header>
   <h1>Master of Orion Online</h1>
   <div class="header-controls">
-    <button
-      class="credits-btn mobile-credits-btn"
-      onclick={() => onOpenFinances()}
-      disabled={loading}
-      title="Empire Finances"
-    >
-      <span class="coin-icon">&#x1F4B0;</span>
-      <span
-        class="credits-value {(() => {
-          const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
-          return b < 0 ? 'emergency-active' : '';
-        })()}">{currentPlayerData ? (currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span
-      >
-      <span
-        class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}"
-      >
-        {creditsIncomePerTurn >= 0 ? '▲' : '▼'}
-        {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
-      </span>
-    </button>
-    <button class="primary mobile-end-turn" onclick={onEndTurn} disabled={loading}>
-      End Turn ({turn})
-    </button>
+    {@render creditsButton('mobile-credits-btn')}
+    {@render endTurnButton('mobile-end-turn')}
     <div class="buttons">
       <button
         onclick={() => onToggleSettings(true)}
@@ -102,8 +105,8 @@
       </button>
       <button class="battles-btn {battles.length > 0 ? 'has-battles' : ''}" onclick={onOpenBattles}>
         Battles
-        {#if battles.some((b) => !b.read)}
-          <span class="battle-count">{battles.filter((b) => !b.read).length}</span>
+        {#if unreadBattleCount > 0}
+          <span class="battle-count">{unreadBattleCount}</span>
         {/if}
       </button>
       <span class="empire-focus-header-btn">
@@ -119,36 +122,13 @@
           disabled={loading || empireFocusSaving}
           onchange={(e) => onSetEmpireFocus((e.target as HTMLSelectElement).value)}
         >
-          <option value="industryResources">Industry</option>
-          <option value="ecoResources">Ecology</option>
-          <option value="researchResources">Research</option>
-          <option value="shipResources">Ships</option>
-          <option value="defenseResources">Defense</option>
+          {#each EMPIRE_FOCUS_OPTIONS as option}
+            <option value={option.value}>{option.label}</option>
+          {/each}
         </select>
       </span>
-      <button
-        class="credits-btn"
-        onclick={() => onOpenFinances()}
-        disabled={loading}
-        title="Empire Finances"
-      >
-        <span class="coin-icon">&#x1F4B0;</span>
-        <span
-          class="credits-value {(() => {
-            const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
-            return b < 0 ? 'emergency-active' : '';
-          })()}">{currentPlayerData ? (currentPlayerData.credits ?? 0).toFixed(1) : '0.0'}</span
-        >
-        <span
-          class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}"
-        >
-          {creditsIncomePerTurn >= 0 ? '▲' : '▼'}
-          {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
-        </span>
-      </button>
-      <button class="primary" onclick={onEndTurn} disabled={loading}>
-        End Turn ({turn})
-      </button>
+      {@render creditsButton('')}
+      {@render endTurnButton('')}
     </div>
     <button
       class="hamburger-btn"
@@ -211,8 +191,8 @@
           }}
         >
           Battles
-          {#if battles.some((b) => !b.read)}
-            <span class="battle-count">{battles.filter((b) => !b.read).length}</span>
+          {#if unreadBattleCount > 0}
+            <span class="battle-count">{unreadBattleCount}</span>
           {/if}
         </button>
         <button

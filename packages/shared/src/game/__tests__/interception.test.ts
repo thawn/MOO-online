@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  canIntercept,
-  transitShipPosition,
-  isWithinInterceptRange,
-  resolveInterception,
-} from '../interception.js';
+import { canIntercept, isWithinInterceptRange, resolveInterception } from '../interception.js';
+import { transitShipPosition } from '../shipMovement.js';
 import type { Ship, ShipComponent, Star, ShipDesign } from '../../types';
 
 const STARS: Star[] = [

@@ -22,4 +22,6 @@ export interface PlayerPublic {
   name: string;
   color: string;
   species: string;
+  troop_factor?: number;
+  troop_attack?: number;
 }

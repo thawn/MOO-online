@@ -318,3 +318,51 @@ test.describe('War-state confirmation warnings', () => {
     await expect(page.locator('.inv-ready')).toBeHidden({ timeout: 2_000 });
   });
 });
+
+test.describe('PlanetsModal war-state confirmation', () => {
+  test('does not show not-at-war confirmation when already at war', async ({ request, page }) => {
+    const galaxy = (await seedWarTestGalaxy(request)) as any;
+    const explored = galaxy.planets.explored as Record<string, PlanetRow>;
+    const p2PlanetKey = Object.keys(explored).find((id) => explored[id].owner_id === 2)!;
+    const p2PlanetName = explored[p2PlanetKey].name;
+
+    let accepted = false;
+    for (let i = 0; i < 20 && !accepted; i++) {
+      const warRes = await request.post(`${apiBaseUrl()}/api/offer_treaty`, {
+        data: { currentPlayer: 1, opponentId: 2, treatyType: 'war' },
+      });
+      expect(warRes.status()).toBe(200);
+      accepted = (await warRes.json()).accepted === true;
+    }
+    expect(accepted).toBe(true);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await reloadGameState(page, 1);
+
+    await page.locator('header').getByRole('button', { name: 'Planets' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Planets' });
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+    await dialog
+      .locator('select')
+      .first()
+      .evaluate((el) => {
+        const sel = el as HTMLSelectElement;
+        sel.value = 'all';
+        sel.dispatchEvent(new Event('input', { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    await page.waitForTimeout(200);
+
+    const entry = dialog.locator('.planet-entry').filter({ hasText: p2PlanetName }).first();
+    await entry.locator('.planet-entry-header').click();
+    await page.waitForTimeout(300);
+
+    const [landRes] = await Promise.all([
+      page.waitForResponse(new RegExp('/api/land_troops')),
+      dialog.locator('.invade-btn').click(),
+    ]);
+    expect(landRes.status()).toBe(200);
+    await expectNoConfirmModal(page);
+  });
+});

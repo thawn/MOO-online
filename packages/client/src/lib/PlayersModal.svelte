@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Player, PlayerPublic, DiplomaticState } from '@mooo/shared';
   import PlayerInfo from './PlayerInfo.svelte';
+  import Modal from './Modal.svelte';
 
   let {
     player,
@@ -17,26 +18,9 @@
   } = $props();
 </script>
 
-<div class="modal-backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="modal"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Players"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => {
-      if (e.key === 'Escape') onClose();
-    }}
-  >
-    <div class="modal-header">
-      <h2>Players</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
-    </div>
-
-    <PlayerInfo {player} {opponents} {diplomaticStates} showFocusHint={true} {onOpenDiplomacy} />
-  </div>
-</div>
+<Modal title="Players" ariaLabel="Players" {onClose}>
+  <PlayerInfo {player} {opponents} {diplomaticStates} showFocusHint={true} {onOpenDiplomacy} />
+</Modal>
 
 <style>
   .modal-backdrop {
