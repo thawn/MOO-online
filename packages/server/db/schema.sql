@@ -319,7 +319,9 @@ CREATE TABLE IF NOT EXISTS ships (
   is_retreating INT NOT NULL DEFAULT 0,
   dispatched_this_turn INT NOT NULL DEFAULT 0,
   fleet_id INT NULL DEFAULT NULL,
-  is_blockading INT NOT NULL DEFAULT 0
+  is_blockading INT NOT NULL DEFAULT 0,
+  -- troops carried while loaded; NULL means full capacity, 0 means empty
+  troops INT DEFAULT NULL
 );
 
 -- ── Explored stars (runtime) ──────────────────────────────────────────────────

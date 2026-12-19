@@ -59,6 +59,8 @@ import type {
   ChangeAllDeploymentTargetsRequest,
   ChangeAllDeploymentTargetsResponse,
   LandTroopsResponse,
+  TransferTroopsRequest,
+  TransferTroopsResponse,
   SendCreditsRequest,
   SendCreditsResponse,
   ShareTechRequest,
@@ -247,6 +249,10 @@ export const api = {
     ignore_treaty?: boolean;
   }): Promise<LandTroopsResponse> {
     return post('/land_troops', data);
+  },
+
+  transferTroops(data: TransferTroopsRequest): Promise<TransferTroopsResponse> {
+    return post('/transfer_troops', data);
   },
 
   scrapShip(data: ScrapShipRequest): Promise<ScrapShipResponse> {

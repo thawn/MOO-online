@@ -272,6 +272,34 @@ describe('POST /api/land_troops', () => {
     expect(updated?.location_id).toBe(enemyPlanetId);
   });
 
+  it('rejects empty troop ships', async () => {
+    const troopDesign = await ShipDesignsRepo.create('Troop Transport', 'tiny', ['troop_pod'], 1);
+    const ship = await ShipsRepo.insert({
+      name: 'Empty Transport',
+      owner_id: 1,
+      design_id: troopDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+      troops: 0,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_troops',
+      payload: { currentPlayer: 1, dest_planet_id: enemyPlanetId, ship_ids: [ship.id] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/empty/i);
+  });
+
   it('skips ships in transit', async () => {
     const troopDesign = await ShipDesignsRepo.create('Troop Transport', 'tiny', ['troop_pod'], 1);
     const [star2] = await StarsRepo.insertMany([

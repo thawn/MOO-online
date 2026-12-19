@@ -384,6 +384,25 @@ export interface LandTroopsResponse {
   ship_ids: number[];
 }
 
+// ---- Transfer troops (load troops onto interstellar troop ship) types ----
+
+export interface TransferTroopsRequest {
+  currentPlayer: number;
+  /** Empty or partially loaded interstellar troop ship to load troops onto. */
+  target_ship_id: number;
+  /** Loaded regular (non-FTL) in-system troop transports used to load troops. */
+  donor_ship_ids: number[];
+}
+
+export interface TransferTroopsResponse {
+  message: string;
+  target_ship_id: number;
+  /** Number of troops transferred into the target ship. */
+  troops_loaded: number;
+  /** Donor ships fully drained and consumed by the transfer. */
+  consumed_donor_ids: number[];
+}
+
 export interface CompletedTechInfo {
   /** Names of techs in the level that was completed. */
   names: string[];

@@ -250,6 +250,7 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 | `POST` | `/api/colonize`           | Colonize an unowned planet with a colony ship                          |
 | `POST` | `/api/land_colonists`     | Land colony pods from ships onto an owned planet                       |
 | `POST` | `/api/land_troops`        | Move troop ships into orbit of an enemy planet (prepares for invasion) |
+| `POST` | `/api/transfer_troops`    | Refill an interstellar troop ship from in-system transports            |
 | `POST` | `/api/store_research`     | Set research allocation, target techs, focus                           |
 | `POST` | `/api/intercept`          | Intercept an enemy ship during FTL transit                             |
 | `POST` | `/api/toggle_blockade`    | Activate/deactivate a blockade on a star system                        |
@@ -380,6 +381,7 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `routes/deleteShipDesign.ts`     | `POST /api/delete_ship_design`                                                                                       |
 | `routes/landColonists.ts`        | `POST /api/land_colonists`                                                                                           |
 | `routes/landTroops.ts`           | `POST /api/land_troops`                                                                                              |
+| `routes/transferTroops.ts`       | `POST /api/transfer_troops`                                                                                          |
 | `routes/storeResearch.ts`        | `POST /api/store_research`                                                                                           |
 | `routes/intercept.ts`            | `POST /api/intercept`                                                                                                |
 | `routes/toggleBlockade.ts`       | `POST /api/toggle_blockade`                                                                                          |

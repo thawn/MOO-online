@@ -161,6 +161,14 @@ describe('computeFleetCapacity', () => {
     expect(capacity.troopCapacity).toBe(1);
   });
 
+  it('uses loaded troops (empty ship contributes 0)', () => {
+    const empty = makeShip({ design: makeDesign(['troop_pod']), troops: 0 });
+    const partial = makeShip({ design: makeDesign(['troop_pod', 'troop_pod']), troops: 1 });
+    const capacity = computeFleetCapacity([empty, partial], TEST_CONFIGS);
+    expect(capacity.troopPods).toBe(3);
+    expect(capacity.troopCapacity).toBe(1);
+  });
+
   it('uses configured troop effects for troop capacity', () => {
     const troop = makeShip({ design: makeDesign(['troop_pod', 'troop_pod']) });
     const customConfigs = TEST_CONFIGS.map((c) =>

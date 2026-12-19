@@ -36,6 +36,7 @@
   import { startShipMove } from '../stores/shipMoveState.js';
   import ProductionSection from './ProductionSection.svelte';
   import { canCancelTransit as canCancelTransitUtil } from './shipPanelUtils.js';
+  import { computeLoadTroopsDonorIds } from './lookups.js';
 
   let {
     ships,
@@ -768,6 +769,28 @@
     computeStarBuildQueueETA(starBuildQueue, shipPp, designsById, hullSizes, shipComponents)
   );
 
+  /** IDs of loaded regular in-system troop transports at this star that can load troops onto a ship. */
+  function loadTroopsDonorIdsFor(targetShip: Ship): number[] {
+    if (targetShip.owner_id !== currentPlayer) return [];
+    return computeLoadTroopsDonorIds(targetShip, shipsAtStar, designsById, shipComponents);
+  }
+
+  function canLoadTroops(ship: Ship): boolean {
+    return loadTroopsDonorIdsFor(ship).length > 0;
+  }
+
+  async function handleLoadTroops(ship: Ship) {
+    const donorIds = loadTroopsDonorIdsFor(ship);
+    if (donorIds.length === 0) return;
+    await runAction(() =>
+      api.transferTroops({
+        currentPlayer,
+        target_ship_id: ship.id,
+        donor_ship_ids: donorIds,
+      })
+    );
+  }
+
   /** Called via callback to break treaty + deactivate defend-only for an opponent. */
   async function handleAttackNagOpponent() {
     const firstOpponent = nagAtStar.keys().next().value;
@@ -840,6 +863,9 @@
       <FleetSection
         {shipsAtStarByFleet}
         {designsById}
+        {shipComponents}
+        {canLoadTroops}
+        {handleLoadTroops}
         {canMergeAllAtStar}
         {canMoveAllAtStar}
         {isBlockadingThisStar}

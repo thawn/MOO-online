@@ -13,6 +13,8 @@ import {
   computeFleetTroops,
   resolveGroundCombat,
   designHasTroopPods,
+  designHasFTL,
+  shipLoadedTroops,
   resolveOrphanSurvivors,
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -161,18 +163,26 @@ export async function resolveInvasion(
         planet.owner_id = attackerOwnerId;
         planet.defense = 0;
         planet.troops = combatResult.attackerSurvivors;
-
-        for (const entry of attackerEntries) {
-          if (entry.ship.fleet_id != null) {
-            await ShipsRepo.unassignFleet(entry.ship.id);
-          }
-          await ShipsRepo.deleteById(entry.ship.id);
-        }
       } else {
         await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
         planet.troops = combatResult.defenderSurvivors;
+      }
 
-        for (const entry of attackerEntries) {
+      // Deploy troops: regular in-system transports are consumed; interstellar
+      // troop ships survive as empty hulls at star level that can load troops
+      // later. Returning them here also keeps orphan cleanup from treating
+      // them as abandoned at planet orbit.
+      for (const entry of attackerEntries) {
+        const entryDesign = allDesignsById.get(entry.designId);
+        if (entryDesign && designHasFTL(entryDesign)) {
+          await ShipsRepo.update({
+            ...entry.ship,
+            location_type: 'star',
+            location_id: planet.star_id,
+            fleet_id: null,
+            troops: 0,
+          });
+        } else {
           if (entry.ship.fleet_id != null) {
             await ShipsRepo.unassignFleet(entry.ship.id);
           }
@@ -183,6 +193,47 @@ export async function resolveInvasion(
   }
 
   return groundBattles;
+}
+
+/**
+ * Only loaded troop ships orbiting an enemy planet are about to invade.
+ * Every other planet-orbiting ship returns to star level.
+ *
+ * With `emptyTroopShipsOnly`, only empty troop ships are returned. This is
+ * used before orphan cleanup so legacy empty transports left at planet orbit
+ * by older saves are not surrendered or destroyed as orphans.
+ */
+export async function returnNonInvadingOrbitShips(
+  allPlanets: Planet[],
+  allDesignsById: Map<number, ShipDesign>,
+  componentConfigs: ShipComponent[],
+  options: { emptyTroopShipsOnly?: boolean } = {}
+): Promise<void> {
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
+  const ships = await ShipsRepo.getAll();
+  for (const ship of ships) {
+    if (ship.location_type !== 'planet') continue;
+    const planet = planetsById.get(ship.location_id);
+    if (!planet) continue;
+    const design = allDesignsById.get(ship.design_id);
+    const isTroopShip = !!design && designHasTroopPods(design);
+    const loadedTroops = design ? shipLoadedTroops({ ...ship, design }, componentConfigs) : 0;
+    if (options.emptyTroopShipsOnly) {
+      if (!isTroopShip || loadedTroops > 0) continue;
+    } else {
+      const aboutToInvade =
+        isTroopShip &&
+        planet.owner_id != null &&
+        planet.owner_id !== ship.owner_id &&
+        loadedTroops > 0;
+      if (aboutToInvade) continue;
+    }
+    await ShipsRepo.update({
+      ...ship,
+      location_type: 'star',
+      location_id: planet.star_id,
+    });
+  }
 }
 
 /**

@@ -2,6 +2,7 @@ import {
   COMBAT_ARENA_STARTING_FLEET,
   STANDARD_STARTING_FLEET,
   computeShipHP,
+  designTroopShipTroopDeduction,
   TECH_CATEGORIES,
   type Player,
   type Ship,
@@ -51,6 +52,7 @@ export async function spawnShip(options: SpawnShipOptions): Promise<Ship> {
     max_hp: maxHp,
     is_retreating: false,
     fleet_id: null,
+    troops: designTroopShipTroopDeduction(options.design, componentConfigs),
   });
 }
 

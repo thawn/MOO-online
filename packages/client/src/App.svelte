@@ -296,7 +296,10 @@
     (() => {
       if (selectedPlanet === null || troopPodShipsAtStar.length === 0) return [];
       return troopPodShipsAtStar.filter(
-        (s) => s.location_type === 'planet' && s.location_id === selectedPlanet.id
+        (s) =>
+          s.location_type === 'planet' &&
+          s.location_id === selectedPlanet.id &&
+          (s.troops == null || s.troops > 0)
       );
     })()
   );
@@ -305,7 +308,9 @@
   const troopPodShipsNotOnSelectedPlanet = $derived(
     (() => {
       if (selectedPlanet === null) return [];
-      return troopPodShipsAtStar.filter((s) => s.location_type !== 'planet');
+      return troopPodShipsAtStar.filter(
+        (s) => s.location_type !== 'planet' && (s.troops == null || s.troops > 0)
+      );
     })()
   );
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Ship, ShipDesign, Fleet } from '@mooo/shared';
+  import type { Ship, ShipDesign, Fleet, ShipComponent } from '@mooo/shared';
   import { canAllShipsMove, designHasFTL } from '@mooo/shared';
   import { ChevronDown, ChevronRight, GripVertical, Shield, ShieldOff } from '@lucide/svelte';
   import Icon from './Icon.svelte';
@@ -11,6 +11,9 @@
   let {
     shipsAtStarByFleet,
     designsById,
+    shipComponents = [],
+    canLoadTroops,
+    handleLoadTroops,
     canMergeAllAtStar = false,
     canMoveAllAtStar = false,
     isBlockadingThisStar = false,
@@ -38,6 +41,9 @@
   }: {
     shipsAtStarByFleet: { fleets: { fleet: Fleet; ships: Ship[] }[]; soloShips: Ship[] };
     designsById: Map<number, ShipDesign>;
+    shipComponents?: ShipComponent[];
+    canLoadTroops?: (ship: Ship) => boolean;
+    handleLoadTroops?: (ship: Ship) => void;
     canMergeAllAtStar?: boolean;
     canMoveAllAtStar?: boolean;
     isBlockadingThisStar?: boolean;
@@ -209,6 +215,7 @@
           <ShipRow
             {ship}
             design={designsById.get(ship.design_id)}
+            {shipComponents}
             currentPlayerId={$currentPlayerId}
             {canMove}
             isStranded={isShipStranded(ship)}
@@ -216,6 +223,8 @@
             {deploymentSourceStarId}
             {selectedShipId}
             isFleetMember={true}
+            canLoadTroops={canLoadTroops?.(ship) ?? false}
+            onLoadTroops={handleLoadTroops ? () => handleLoadTroops(ship) : undefined}
             shipDraggedId={dragState.shipDraggedId}
             shipDragOverId={dragState.shipDragOverId}
             handleMoveCancel={onmovecancel ?? (() => {})}
@@ -230,6 +239,7 @@
     <ShipRow
       {ship}
       design={designsById.get(ship.design_id)}
+      {shipComponents}
       currentPlayerId={$currentPlayerId}
       {canMove}
       isStranded={isShipStranded(ship)}
@@ -237,6 +247,8 @@
       {movingShipId}
       {deploymentSourceStarId}
       {selectedShipId}
+      canLoadTroops={canLoadTroops?.(ship) ?? false}
+      onLoadTroops={handleLoadTroops ? () => handleLoadTroops(ship) : undefined}
       shipDraggedId={dragState.shipDraggedId}
       shipDragOverId={dragState.shipDragOverId}
       handleMoveCancel={onmovecancel ?? (() => {})}

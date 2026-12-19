@@ -141,6 +141,7 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   const troopTransports = state.ships
     .filter((s) => {
       if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
+      if (s.troops != null && s.troops <= 0) return false;
       const design = s.design as { components: string[] } | undefined;
       return design?.components.includes('troop_pod');
     })
@@ -198,6 +199,7 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   // Build set of star IDs where troop transports are headed (escort priority)
   const escortStarIds = new Set<number>();
   for (const ship of state.ships) {
+    if (ship.troops != null && ship.troops <= 0) continue;
     const design = ship.design as { components: string[] } | undefined;
     if (design?.components.includes('troop_pod') && ship.location_type === 'transit') {
       if (ship.dest_star_id != null) escortStarIds.add(ship.dest_star_id);

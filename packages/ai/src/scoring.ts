@@ -91,6 +91,7 @@ export function isExpansionPhase(state: AiGameState): boolean {
  */
 export function hasDetectedTroopShips(state: AiGameState): boolean {
   for (const ship of state.detectedEnemyShips) {
+    if (ship.troops != null && ship.troops <= 0) continue;
     const design = ship.design as { components: string[] } | undefined;
     if (design?.components.includes('troop_pod')) return true;
   }

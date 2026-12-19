@@ -5,15 +5,29 @@ import { designTroopCapacity } from '../config/shipComponents.js';
 export const DEFAULT_TROOP_FACTOR = 0.5;
 export const DEFAULT_TROOP_ATTACK = 1.0;
 
+/** Troop capacity of a single ship design (0 when design is missing). */
+export function shipTroopCapacity(ship: Ship, componentConfigs: ShipComponent[]): number {
+  if (!ship.design) return 0;
+  return designTroopCapacity(ship.design, componentConfigs);
+}
+
+/**
+ * Troops currently loaded on a ship.
+ * `ship.troops === 0` means empty; null/undefined means full design capacity.
+ */
+export function shipLoadedTroops(ship: Ship, componentConfigs: ShipComponent[]): number {
+  const capacity = shipTroopCapacity(ship, componentConfigs);
+  if (capacity <= 0) return 0;
+  const loaded = ship.troops ?? capacity;
+  return Math.max(0, Math.min(capacity, loaded));
+}
+
 /**
  * Compute total troops carried by a fleet of ships.
- * Uses each design's configured troop component capacity.
+ * Uses each ship's loaded troop count, falling back to design capacity.
  */
 export function computeFleetTroops(ships: Ship[], componentConfigs: ShipComponent[]): number {
-  return ships.reduce((sum, ship) => {
-    if (!ship.design) return sum;
-    return sum + designTroopCapacity(ship.design, componentConfigs);
-  }, 0);
+  return ships.reduce((sum, ship) => sum + shipLoadedTroops(ship, componentConfigs), 0);
 }
 
 export interface GroundCombatRound {

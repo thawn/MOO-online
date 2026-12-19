@@ -478,8 +478,9 @@ Conquering enemy planets requires a multi-step process:
 
 ### Troop pods
 
-The `troop_pod` component carries troops aboard a ship. A ship's total troop
-count equals the number of `troop_pod` components in its design.
+The `troop_pod` component carries troops aboard a ship. A ship's troop capacity
+equals the number of `troop_pod` components in its design; its loaded troop
+count is tracked per ship (`ships.troops`, 0 = empty).
 
 ### Planet troops
 
@@ -510,9 +511,27 @@ combat resolves during the turn advance:
 
 - **Attacker wins**: Planet ownership transfers to the attacker. Population
   becomes the attacker's surviving troops. Defense installations are destroyed
-  (set to 0). Attacker ships lose their troop pods.
-- **Defender wins**: Attacker ships lose their troop pods. Defender's troops are
-  reduced to surviving count. Planet ownership and defense remain intact.
+  (set to 0). Attacker ships lose their troops: interstellar troop ships
+  (designs with `ftl_drive` + `troop_pod`) survive as empty hulls (0 troops)
+  and return to star level in the same system, while regular in-system troop
+  transports (no `ftl_drive`) are consumed.
+- **Defender wins**: Attacker ships lose their troops the same way (interstellar
+  troop ships become empty and return to star level; regular transports are
+  consumed). Defender's troops are reduced to surviving count. Planet ownership
+  and defense remain intact.
+
+### Loading troops onto transports
+
+An empty interstellar troop ship can be loaded with troops from loaded regular
+in-system troop transports (troop pods without an `ftl_drive`) located in the
+same star system via `POST /api/transfer_troops` (the **Load Troops** ship
+action). Troops are transferred until the
+interstellar ship reaches its design capacity; donor transports drained to 0
+troops are consumed. Empty ships can still move, but cannot invade.
+
+Only loaded troop ships orbiting an enemy planet (about to invade next turn)
+remain at planet orbit. After combat and orphan cleanup, all other
+planet-orbiting ships return to star level in the same system.
 
 ### Invasion and blockades
 

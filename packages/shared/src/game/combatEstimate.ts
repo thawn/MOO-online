@@ -74,9 +74,13 @@ export function computeFleetCapacity(
     }
     troopPods += troopPodCount;
     colonyPods += colonyPodCount;
-    troopCapacity += ship.design
+    const capacity = ship.design
       ? designTroopCapacity(ship.design, componentConfigs)
       : computeComponentsTroopCapacity(comps, componentConfigs);
+    if (capacity > 0) {
+      const loaded = ship.troops ?? capacity;
+      troopCapacity += Math.max(0, Math.min(capacity, loaded));
+    }
   }
 
   return { troopPods, colonyPods, transportCount, troopCapacity };

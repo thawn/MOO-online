@@ -187,9 +187,10 @@ describe('generateTypes', () => {
     });
 
     it('has correct column count for ships', () => {
-      expect(tableColumns['ships'].length).toBe(16);
+      expect(tableColumns['ships'].length).toBe(17);
       expect(tableColumns['ships']).toContain('is_blockading');
       expect(tableColumns['ships']).toContain('fleet_id');
+      expect(tableColumns['ships']).toContain('troops');
     });
 
     it('has correct column count for stars', () => {

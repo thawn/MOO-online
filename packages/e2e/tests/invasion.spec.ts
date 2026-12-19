@@ -410,13 +410,16 @@ test.describe('Invasion via Troop Pods', () => {
     // Check that planet ownership changed to P1
     expect(p1State.planets.owned[targetPlanetId]).toBeDefined();
 
-    // Troop ships should have been depodded or destroyed
+    // Interstellar troop ships survive as empty hulls after deploying troops
     const p1ShipsAfter = p1State.ships.own;
     const stillTroopShips = p1ShipsAfter.filter((s) => {
       const design = designMap.get(s.design_id);
       return design && design.components.includes('troop_pod');
     });
-    expect(stillTroopShips.length).toBe(0);
+    expect(stillTroopShips.length).toBeGreaterThan(0);
+    for (const ship of stillTroopShips) {
+      expect((ship as any).troops ?? 0).toBe(0);
+    }
   });
 
   test('land_troops endpoint moves selected ships to orbit enemy planet', async ({ request }) => {
