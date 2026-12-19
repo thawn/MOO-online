@@ -12,6 +12,7 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
@@ -85,6 +86,7 @@ export async function initializePlayerSetup(
   const homePlanets = await PlanetsRepo.getByOwner(player.id);
   if (homePlanets.length === 0) return;
   const starId = homePlanets[0].star_id;
+  await ExploredStarsRepo.markExplored(player.id, [starId]);
   const specs = options.combatArena ? COMBAT_ARENA_STARTING_FLEET : STANDARD_STARTING_FLEET;
   const config = await loadConfigSnapshot();
 
