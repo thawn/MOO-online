@@ -68,13 +68,6 @@
     })
   );
 
-  let lockedComponents = $derived(
-    allShipComponents.filter((c) => {
-      if (!c.tech_name) return false;
-      return !researchedTechNames.includes(c.tech_name);
-    })
-  );
-
   let validation = $derived(validateShipDesign(hullSize, components, hullSizes, allShipComponents));
   let cost = $derived(computeShipCost(hullSize, components, hullSizes, allShipComponents));
   let hp = $derived(computeShipHP(hullSize, components, hullSizes, allShipComponents));
@@ -107,14 +100,6 @@
 
   function formatHullName(hName: string): string {
     return hName.charAt(0).toUpperCase() + hName.slice(1);
-  }
-
-  function getTechName(techName: string | undefined): string {
-    const techNameString = techName ?? '';
-    return techNameString
-      .split('_')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
   }
 
   function componentSlots(compName: string): number {
@@ -328,27 +313,6 @@
                 </span>
               </button>
             {/each}
-            {#if lockedComponents.length > 0}
-              <div class="locked-section">
-                <div class="locked-heading">🔒 Locked Components</div>
-                {#each lockedComponents as comp}
-                  <div
-                    class="comp-btn locked"
-                    title="Requires: {getTechName(comp.tech_name ?? undefined)}"
-                  >
-                    <span class="comp-name">{formatComponentName(comp.name)}</span>
-                    <span class="comp-costs">
-                      {componentSlots(comp.name)} slot{componentSlots(comp.name) > 1 ? 's' : ''} · {componentCost(
-                        comp
-                      )} PP
-                    </span>
-                    <span class="lock-hint"
-                      >Requires: {getTechName(comp.tech_name ?? undefined)}</span
-                    >
-                  </div>
-                {/each}
-              </div>
-            {/if}
           </div>
         </div>
 
@@ -630,33 +594,6 @@
   .comp-costs {
     color: #8b949e;
     font-size: 0.65rem;
-  }
-
-  .locked-section {
-    width: 100%;
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid #30363d;
-  }
-
-  .locked-heading {
-    color: #6e7681;
-    font-size: 0.75rem;
-    margin-bottom: 0.375rem;
-  }
-
-  .comp-btn.locked {
-    background: #0d1117;
-    border-color: #21262d;
-    opacity: 0.6;
-    cursor: not-allowed;
-    margin-bottom: 0.25rem;
-  }
-
-  .lock-hint {
-    color: #6e7681;
-    font-size: 0.6rem;
-    font-style: italic;
   }
 
   .slot-indicator {
