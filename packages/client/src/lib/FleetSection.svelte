@@ -4,6 +4,7 @@
   import InlineRename from './InlineRename.svelte';
   import ShipRow from './ShipRow.svelte';
   import { currentPlayerId } from '../stores/gameStore.js';
+  import { startShipMove } from '../stores/shipMoveState.js';
 
   let {
     shipsAtStarByFleet,
@@ -23,7 +24,6 @@
     handleToggleBlockade,
     handleMergeAllAtStar,
     handleMoveAllAtStar,
-    onmovestart = () => {},
     onmovecancel = () => {},
     ondeploycancel = () => {},
     handleCancelDispatched,
@@ -51,7 +51,6 @@
     handleToggleBlockade: () => void;
     handleMergeAllAtStar: () => void;
     handleMoveAllAtStar: () => void;
-    onmovestart?: (ship: Ship) => void;
     onmovecancel?: () => void;
     ondeploycancel?: () => void;
     handleCancelDispatched: (ship: Ship) => void;
@@ -187,7 +186,7 @@
             class:active={movingShipId !== null && group.ships.some((s) => s.id === movingShipId)}
             onclick={(e) => {
               e.stopPropagation();
-              onmovestart?.(group.ships[0]);
+              startShipMove(group.ships[0].id);
             }}
             disabled={loading ||
               deploymentSourceStarId !== null ||
@@ -214,7 +213,6 @@
             isFleetMember={true}
             shipDraggedId={dragState.shipDraggedId}
             shipDragOverId={dragState.shipDragOverId}
-            handleMoveStart={onmovestart ?? (() => {})}
             handleMoveCancel={onmovecancel ?? (() => {})}
             {handleCancelDispatched}
             {handleLeaveFleet}
@@ -236,7 +234,6 @@
       {selectedShipId}
       shipDraggedId={dragState.shipDraggedId}
       shipDragOverId={dragState.shipDragOverId}
-      handleMoveStart={onmovestart ?? (() => {})}
       handleMoveCancel={onmovecancel ?? (() => {})}
       {handleCancelDispatched}
       handleShipPointerDown={(e: PointerEvent) => startShipDrag(e, ship.id)}

@@ -15,10 +15,15 @@ import { api as gameApi } from '../../api/client.js';
 import { findProtectedTreaty, isAtWar, opponentName } from '../diplomacy.js';
 import { requestConfirmation } from '../confirmAction.js';
 import { colonizePlanet, runGameAction } from '../actions.js';
+import {
+  clearShipMove,
+  getActiveShipMove,
+  getShipMoveIntent,
+  startShipMove,
+} from '../../stores/shipMoveState.js';
 
 export interface MovementCtx {
   /* Reactive state (setter/getter access via object) */
-  movingShipId: number | null;
   hoverDestStar: number | null;
   deploymentSourceStarId: number | null;
   changeAllForStarId: number | null;
@@ -73,8 +78,11 @@ function hasArmedShipsInMove(ctx: MovementCtx, leadShipId: number): boolean {
   const componentConfigs = ctx.gameConfig.shipComponents;
   const ship = ctx.ownShips.find((s) => s.id === leadShipId);
   if (!ship) return false;
+  const detachFromFleet = getShipMoveIntent(leadShipId)?.detachFromFleet ?? false;
   const shipsInMove =
-    ship.fleet_id != null ? ctx.ownShips.filter((s) => s.fleet_id === ship.fleet_id) : [ship];
+    !detachFromFleet && ship.fleet_id != null
+      ? ctx.ownShips.filter((s) => s.fleet_id === ship.fleet_id)
+      : [ship];
   for (const s of shipsInMove) {
     if (s.design && computeShipAttack(s.design.components, componentConfigs) > 0) {
       return true;
@@ -85,14 +93,14 @@ function hasArmedShipsInMove(ctx: MovementCtx, leadShipId: number): boolean {
 
 /* ---- movement ---- */
 
-function handleMoveStart(ctx: MovementCtx, ship: Ship) {
-  ctx.movingShipId = ship.id;
+function handleMoveStart(ctx: MovementCtx, ship: Ship, detachFromFleet = false) {
+  startShipMove(ship.id, detachFromFleet);
   ctx.activeTab = 'map';
   ctx.shipPickerMenu = null;
 }
 
 function handleMoveCancel(ctx: MovementCtx) {
-  ctx.movingShipId = null;
+  clearShipMove();
   ctx.hoverDestStar = null;
 }
 
@@ -101,9 +109,10 @@ function handleHoverDestStar(ctx: MovementCtx, starId: number | null) {
 }
 
 async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
-  if (ctx.movingShipId == null) return;
+  const activeMove = getActiveShipMove();
+  if (!activeMove) return;
   let ignoreTreaty = false;
-  if (hasArmedShipsInMove(ctx, ctx.movingShipId)) {
+  if (hasArmedShipsInMove(ctx, activeMove.shipId)) {
     const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
     // Check for NAG+ treaty first
     const nagOwners = enemyOwners
@@ -127,8 +136,9 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
       }
     }
   }
-  const shipId = ctx.movingShipId;
-  ctx.movingShipId = null;
+  const shipId = activeMove.shipId;
+  const detachFromFleet = activeMove.detachFromFleet;
+  clearShipMove();
   ctx.hoverDestStar = null;
   await runGameAction({
     call: () =>
@@ -137,6 +147,7 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
         ship_id: shipId,
         dest_star_id: destStarId,
         ignore_treaty: ignoreTreaty,
+        ...(detachFromFleet ? { detach_from_fleet: true } : {}),
       }),
     currentPlayer: () => ctx.currentPlayerId,
     reloadGame: ctx.gameStoreLoad,

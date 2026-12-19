@@ -7,7 +7,11 @@
 
 import { test, expect, viteBaseUrl } from './fixtures/api.js';
 import { apiBaseUrl, seedTestGalaxy, waitForReady, getGameState } from './fixtures/api.js';
-import { P1_HOMESTAR_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
+import {
+  P1_HOMESTAR_ID,
+  STAR_WITHIN_RANGE,
+  STAR_WITHIN_RANGE_2,
+} from './fixtures/galaxy.fixture.js';
 
 type ShipRow = {
   id: number;
@@ -867,5 +871,98 @@ test.describe('UI: Transit fleet grouping', () => {
     // Should show individual fleet-member rows inside the transit section
     const fleetMemberRows = page.locator('.transit-section .ship-row.transit.fleet-member');
     expect(await fleetMemberRows.count()).toBeGreaterThanOrEqual(1);
+  });
+
+  test('redirecting an individual member of a transit fleet detaches and redirects only that ship', async ({
+    page,
+    request,
+  }) => {
+    await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {
+      data: { grant_techs: { '1': ['Remote Redirect'] } },
+    });
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+    await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: ships[0].id, dest_star_id: STAR_WITHIN_RANGE },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    // Expand the transit fleet and redirect one member
+    await page.locator('.transit-section .fleet-header-transit').first().click();
+    const memberRow = page.locator('.transit-section .ship-row.transit.fleet-member').first();
+    await memberRow.locator('.redirect-btn').click();
+    await expect(page.locator('svg.move-mode')).toBeVisible();
+
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE_2}"]`)
+      .first();
+    await expect(destStar).toBeVisible();
+    await destStar.dispatchEvent('click');
+    await expect(page.locator('svg.move-mode')).toBeHidden({ timeout: 10_000 });
+
+    const gsAfter = await getGameState(request, 1);
+    const allShips = (gsAfter as any).ships.own as ShipRow[];
+    const fleetShips = allShips.filter((s) => [ships[0].id, ships[1].id].includes(s.id));
+    const detached = fleetShips.filter((s) => s.fleet_id == null);
+    const stillInFleet = fleetShips.filter((s) => s.fleet_id != null);
+    expect(detached).toHaveLength(1);
+    expect(stillInFleet).toHaveLength(1);
+    expect(detached[0].location_type).toBe('transit');
+    expect((detached[0] as any).dest_star_id).toBe(STAR_WITHIN_RANGE_2);
+    expect((stillInFleet[0] as any).dest_star_id).toBe(STAR_WITHIN_RANGE);
+  });
+
+  test('moving an individual member of an at-star fleet detaches and moves only that ship', async ({
+    page,
+    request,
+  }) => {
+    const gs = await getGameState(request, 1);
+    const ships = (gs as any).ships.own as ShipRow[];
+
+    await request.post(`${apiBaseUrl()}/api/combine_ships`, {
+      data: { currentPlayer: 1, ship_ids: [ships[0].id, ships[1].id] },
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
+    await page.evaluate((id) => (window as any).__selectStar(id), P1_HOMESTAR_ID);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+
+    await page.locator('.fleet-header').first().click();
+    const memberRow = page.locator('.ship-row.fleet-member').first();
+    await memberRow.locator('button.move-btn').click();
+    await expect(page.locator('svg.move-mode')).toBeVisible();
+
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE}"]`)
+      .first();
+    await expect(destStar).toBeVisible();
+    await destStar.dispatchEvent('click');
+    await expect(page.locator('svg.move-mode')).toBeHidden({ timeout: 10_000 });
+
+    const gsAfter = await getGameState(request, 1);
+    const allShips = (gsAfter as any).ships.own as ShipRow[];
+    const fleetShips = allShips.filter((s) => [ships[0].id, ships[1].id].includes(s.id));
+    const detached = fleetShips.filter((s) => s.fleet_id == null);
+    const stillInFleet = fleetShips.filter((s) => s.fleet_id != null);
+    expect(detached).toHaveLength(1);
+    expect(stillInFleet).toHaveLength(1);
+    expect(detached[0].location_type).toBe('transit');
+    expect(stillInFleet[0].location_type).toBe('star');
+    expect(stillInFleet[0].location_id).toBe(P1_HOMESTAR_ID);
   });
 });

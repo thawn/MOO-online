@@ -78,6 +78,8 @@ export interface MoveShipRequest {
   dest_planet_id?: number;
   /** Explicitly authorize hostile action against a NAG+ treaty partner. */
   ignore_treaty?: boolean;
+  /** Move/redirect only this ship and remove it from its fleet. */
+  detach_from_fleet?: boolean;
 }
 
 export interface CreateShipDesignRequest {

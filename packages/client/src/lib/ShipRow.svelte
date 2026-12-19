@@ -2,6 +2,7 @@
   import type { Ship, ShipDesign } from '@mooo/shared';
   import InlineRename from './InlineRename.svelte';
   import { queueShipUpdate } from '../stores/gameStore.js';
+  import { startShipMove } from '../stores/shipMoveState.js';
 
   let {
     ship,
@@ -16,7 +17,6 @@
     isFleetMember = false,
     shipDraggedId = null,
     shipDragOverId = null,
-    handleMoveStart,
     handleMoveCancel,
     handleCancelDispatched,
     handleLeaveFleet,
@@ -34,7 +34,6 @@
     isFleetMember?: boolean;
     shipDraggedId?: number | null;
     shipDragOverId?: number | null;
-    handleMoveStart: (ship: Ship) => void;
     handleMoveCancel: () => void;
     handleCancelDispatched: (ship: Ship) => void;
     handleLeaveFleet?: (ship: Ship) => void;
@@ -87,7 +86,7 @@
         <button
           class="move-btn"
           class:active={isMoving}
-          onclick={() => (isMoving ? handleMoveCancel() : handleMoveStart(ship))}
+          onclick={() => (isMoving ? handleMoveCancel() : startShipMove(ship.id, isFleetMember))}
           disabled={loading ||
             deploymentSourceStarId !== null ||
             (movingShipId !== null && !isMoving)}

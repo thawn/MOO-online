@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
+  FleetsRepo,
   PlanetsRepo,
   PlayersRepo,
   ShipsRepo,
@@ -179,6 +180,109 @@ describe('POST /api/move_ship', () => {
     const updated = await ShipsRepo.getById(shipId);
     expect(updated?.location_type).toBe('transit');
     expect(updated?.dest_star_id).toBe(star3.id);
+  });
+
+  it('detaches and moves only the target ship when detach_from_fleet is set at a star', async () => {
+    const fleet = await FleetsRepo.insert(1, 'Alpha');
+    const lead = await ShipsRepo.getById(shipId);
+    await ShipsRepo.update({ ...lead!, fleet_id: fleet.id });
+    const mate = await ShipsRepo.insert({
+      name: 'Wingman',
+      owner_id: 1,
+      design_id: lead!.design_id,
+      location_type: 'star',
+      location_id: star1Id,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: fleet.id,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: {
+        currentPlayer: 1,
+        ship_id: shipId,
+        dest_star_id: closeStarId,
+        detach_from_fleet: true,
+      },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const moved = await ShipsRepo.getById(shipId);
+    expect(moved?.fleet_id).toBeNull();
+    expect(moved?.location_type).toBe('transit');
+    expect(moved?.dest_star_id).toBe(closeStarId);
+
+    const mateAfter = await ShipsRepo.getById(mate.id);
+    expect(mateAfter?.fleet_id).toBe(fleet.id);
+    expect(mateAfter?.location_type).toBe('star');
+    expect(mateAfter?.dest_star_id).toBeNull();
+  });
+
+  it('detaches and redirects only the target ship when in a transit fleet', async () => {
+    await PlayersRepo.updateColumnForOwner(1, 1, 'can_redirect_ships', 1);
+    const fleet = await FleetsRepo.insert(1, 'Alpha');
+    const lead = await ShipsRepo.getById(shipId);
+    await ShipsRepo.update({
+      ...lead!,
+      fleet_id: fleet.id,
+      location_type: 'transit',
+      location_id: star1Id,
+      dest_star_id: closeStarId,
+      transit_progress: 0.3,
+    });
+    const mate = await ShipsRepo.insert({
+      name: 'Wingman',
+      owner_id: 1,
+      design_id: lead!.design_id,
+      location_type: 'transit',
+      location_id: star1Id,
+      dest_star_id: closeStarId,
+      transit_progress: 0.3,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      fleet_id: fleet.id,
+      origin_x: null,
+      origin_y: null,
+    });
+    const [star3] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Barnard',
+        x: 0.12,
+        y: 0.12,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/move_ship',
+      payload: {
+        currentPlayer: 1,
+        ship_id: shipId,
+        dest_star_id: star3.id,
+        detach_from_fleet: true,
+      },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const redirected = await ShipsRepo.getById(shipId);
+    expect(redirected?.fleet_id).toBeNull();
+    expect(redirected?.dest_star_id).toBe(star3.id);
+
+    const mateAfter = await ShipsRepo.getById(mate.id);
+    expect(mateAfter?.fleet_id).toBe(fleet.id);
+    expect(mateAfter?.dest_star_id).toBe(closeStarId);
+    expect(mateAfter?.transit_progress).toBe(0.3);
   });
 
   it('rejects moving to a planet in a different star system', async () => {

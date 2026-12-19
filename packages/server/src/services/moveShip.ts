@@ -24,7 +24,8 @@ export async function moveShip(
   shipId: number,
   destStarId?: number | null,
   destPlanetId?: number | null,
-  ignoreTreaty?: boolean
+  ignoreTreaty?: boolean,
+  detachFromFleet?: boolean
 ): Promise<ServiceResult> {
   if (destStarId == null && destPlanetId == null)
     return fail(400, 'Either dest_star_id or dest_planet_id is required');
@@ -39,9 +40,11 @@ export async function moveShip(
   const allStars = [...view.starsById.values()];
   const designsById = view.designsById;
 
-  // Gather fleet ships for all-or-nothing moves
+  // Gather fleet ships for all-or-nothing moves (individual detach moves only this ship)
   const fleetShips =
-    ship.fleet_id != null ? view.ships.filter((s) => s.fleet_id === ship.fleet_id) : [];
+    !detachFromFleet && ship.fleet_id != null
+      ? view.ships.filter((s) => s.fleet_id === ship.fleet_id)
+      : [];
 
   if (destStarId != null) {
     if (!design || !designHasFTL(design)) return fail(400, 'Ship does not have an FTL drive');
@@ -123,6 +126,10 @@ export async function moveShip(
       updated = { ...updated, dispatched_this_turn: 1, is_blockading: false };
     } else {
       return fail(400, 'Ship must be at a star or in transit to initiate FTL move');
+    }
+    if (detachFromFleet && ship.fleet_id != null) {
+      await ShipsRepo.unassignFleet(shipId);
+      updated = { ...updated, fleet_id: null };
     }
     await ShipsRepo.update(updated);
 
