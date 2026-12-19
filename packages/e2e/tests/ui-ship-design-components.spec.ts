@@ -4,7 +4,7 @@ test('ship design shows only researched and ungated components', async ({ reques
   await seedWithTechs(request, ['Improved Armor']);
   await page.goto(viteBaseUrl());
   await waitForReady(page);
-  await page.getByRole('button', { name: '🚀 Ships' }).click();
+  await page.locator('header').getByRole('button', { name: 'Ships' }).click();
   await page.getByRole('button', { name: 'Ship Designs' }).click();
 
   const modal = page.getByRole('dialog', { name: 'Ship Design' });

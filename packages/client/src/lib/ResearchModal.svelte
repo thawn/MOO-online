@@ -15,7 +15,9 @@
     computeCompletionChance,
     accumulateTechProgress,
   } from '@mooo/shared';
+  import { Lock, LockOpen } from '@lucide/svelte';
   import { api } from '../api/client.js';
+  import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import { runGameAction } from './actions.js';
 
@@ -228,7 +230,10 @@
             ? `Unlock ${CATEGORY_LABELS[cat]}`
             : `Lock ${CATEGORY_LABELS[cat]}`}
           aria-pressed={effectiveLocked.has(cat)}
-          >{effectiveLocked.has(cat) ? '\uD83D\uDD12' : '\uD83D\uDD13'}</button
+          >{#if effectiveLocked.has(cat)}<Icon icon={Lock} size="1em" />{:else}<Icon
+              icon={LockOpen}
+              size="1em"
+            />{/if}</button
         >
       </div>
     {/each}

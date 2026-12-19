@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Tech, CategoryLevelTechs, ApiResearchState, TechCategory } from '@mooo/shared';
+  import { Check, Circle, Lock, RotateCw, X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
   import Modal from './Modal.svelte';
@@ -63,9 +65,13 @@
 >
   {#snippet header()}
     <h2>
-      <span class="cat-color" style="color: {categoryColors[category as TechCategory]}">●</span>
+      <span class="cat-color" style="color: {categoryColors[category as TechCategory]}"
+        ><Icon icon={Circle} size="1em" /></span
+      >
       {category.charAt(0).toUpperCase() + category.slice(1)}
-      <button class="close-btn" onclick={onClose}>✕</button>
+      <button class="close-btn" onclick={onClose} aria-label="Close"
+        ><Icon icon={X} size="1em" /></button
+      >
     </h2>
   {/snippet}
 
@@ -83,7 +89,7 @@
             <span class="tech-title"
               >Level {lvl} — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
             >
-            <span class="tech-status">✓ Researched</span>
+            <span class="tech-status"><Icon icon={Check} size="1em" /> Researched</span>
           </button>
           <div class="tech-grid">
             {#each levelData.techs as tech}
@@ -119,14 +125,16 @@
         {:else if isLevelLocked(lvl)}
           <div class="tech-card level-row locked">
             <span class="tech-title">Level {lvl}</span>
-            <span class="tech-lock">🔒</span>
+            <span class="tech-lock"><Icon icon={Lock} size="1em" label="Locked" /></span>
             <span class="tech-prereqs">Requires: Level {lvl - 1} researched</span>
           </div>
         {:else}
           <div class="tech-card level-row in-progress">
             <span class="tech-title">Level {lvl}</span>
             <span class="tech-status"
-              >🔄 In Progress — {levelData.techs.map((t: Tech) => t.name).join(', ')}</span
+              ><Icon icon={RotateCw} size="1em" /> In Progress — {levelData.techs
+                .map((t: Tech) => t.name)
+                .join(', ')}</span
             >
             <span class="tech-cost"
               >{research.progress[category].toFixed(1)}/{levelData.cost} points</span
@@ -200,6 +208,10 @@
 
   .cat-color {
     font-size: 1.2rem;
+  }
+
+  .cat-color :global(.app-icon) {
+    fill: currentColor;
   }
 
   h3 {

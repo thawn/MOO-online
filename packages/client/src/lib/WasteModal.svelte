@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { WasteWarning } from '@mooo/shared';
+  import { TriangleExclamationPoint } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
 
   interface Props {
     wasteWarnings: WasteWarning[];
@@ -35,7 +37,9 @@
     onclick={(event) => event.stopPropagation()}
     onkeydown={(event) => event.stopPropagation()}
   >
-    <h2 style="color: #d29922;">⚠ Resource Waste Warning</h2>
+    <h2 style="color: #d29922;">
+      <Icon icon={TriangleExclamationPoint} size="1em" /> Resource Waste Warning
+    </h2>
     <p class="waste-intro">
       Ending this turn will waste resources. Adjust allocations or end anyway.
     </p>
