@@ -3,6 +3,8 @@ import type { DiplomaticState, PlayerPublic } from '@mooo/shared';
 import {
   findDiplomaticState,
   findProtectedTreaty,
+  getDiplomaticStatus,
+  getHighestActiveTreaty,
   isAtWar,
   isDefendOnlyOwner,
   opponentName,
@@ -54,5 +56,57 @@ describe('diplomacy helpers', () => {
     expect(parseDefendOnlyOwners(null)).toEqual([]);
     expect(isDefendOnlyOwner('1,2', 2)).toBe(true);
     expect(isDefendOnlyOwner('1,2', 3)).toBe(false);
+  });
+
+  it('picks the highest active treaty including independent trade', () => {
+    expect(getHighestActiveTreaty(ds())).toBeUndefined();
+    expect(getHighestActiveTreaty(ds({ treaty: 'non_aggression' }))).toBe('non_aggression');
+    expect(getHighestActiveTreaty(ds({ treaty: 'mutual_defense' }))).toBe('mutual_defense');
+    expect(getHighestActiveTreaty(ds({ treaty: 'alliance' }))).toBe('alliance');
+    expect(getHighestActiveTreaty(ds({ tradeActive: true }))).toBe('trade');
+    expect(getHighestActiveTreaty(ds({ treaty: 'non_aggression', tradeActive: true }))).toBe(
+      'non_aggression'
+    );
+    expect(getHighestActiveTreaty(ds({ treaty: 'alliance', tradeActive: true }))).toBe('alliance');
+    expect(getHighestActiveTreaty(ds({ treaty: 'war', tradeActive: true }))).toBe('war');
+  });
+
+  it('shows highest treaty label/tone in diplomatic status', () => {
+    expect(getDiplomaticStatus(ds({ state: 'peace' }))).toEqual({
+      label: 'Peace',
+      cssClass: 'peace',
+    });
+    expect(getDiplomaticStatus(ds({ state: 'alert' }))).toEqual({
+      label: 'Tension',
+      cssClass: 'alert',
+    });
+    expect(getDiplomaticStatus(ds({ state: 'war' }))).toEqual({
+      label: 'At War',
+      cssClass: 'war',
+    });
+    expect(getDiplomaticStatus(ds({ treaty: 'non_aggression', state: 'alert' }))).toEqual({
+      label: 'Non-Aggression Pact',
+      cssClass: 'peace',
+    });
+    expect(getDiplomaticStatus(ds({ treaty: 'mutual_defense' }))).toEqual({
+      label: 'Mutual Defense Pact',
+      cssClass: 'peace',
+    });
+    expect(getDiplomaticStatus(ds({ treaty: 'alliance', tradeActive: true }))).toEqual({
+      label: 'Alliance',
+      cssClass: 'peace',
+    });
+    expect(getDiplomaticStatus(ds({ treaty: 'ceasefire' }))).toEqual({
+      label: 'Ceasefire',
+      cssClass: 'alert',
+    });
+    expect(getDiplomaticStatus(ds({ tradeActive: true }))).toEqual({
+      label: 'Trade Agreement',
+      cssClass: 'peace',
+    });
+    expect(getDiplomaticStatus(ds({ treaty: 'war' }))).toEqual({
+      label: 'At War',
+      cssClass: 'war',
+    });
   });
 });
