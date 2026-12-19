@@ -17,11 +17,11 @@ test('hamburger button opens and closes mobile menu', async ({ page }) => {
   // Verify menu buttons are visible and clickable
   const menuItems = page.locator('.mobile-menu button');
   await expect(menuItems).toHaveText([
-    '⚙ Settings',
-    '🔬 Research',
-    '👥 Players',
-    '🪐 Planets',
-    '🚀 Ships',
+    'Settings',
+    'Research',
+    'Players',
+    'Planets',
+    'Ships',
     'Finances',
     'Battles',
     'Empire Focus',

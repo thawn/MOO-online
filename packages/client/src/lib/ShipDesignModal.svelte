@@ -16,6 +16,8 @@
     computeFTLDriveCost,
     HULL_ORDER,
   } from '@mooo/shared';
+  import { ArrowLeft, X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { api, ApiError } from '../api/client.js';
   import { requestConfirmation } from './confirmAction.js';
   import { modalClose } from './modalClose.js';
@@ -242,9 +244,13 @@
     <div class="modal-header">
       <h2>Ship Design</h2>
       {#if onBack}
-        <button class="secondary back-btn" onclick={onBack}>← Back</button>
+        <button class="secondary back-btn" onclick={onBack}
+          ><Icon icon={ArrowLeft} size="1em" /> Back</button
+        >
       {:else}
-        <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+        <button class="close-btn" onclick={onClose} aria-label="Close"
+          ><Icon icon={X} size="1em" /></button
+        >
       {/if}
     </div>
 
@@ -340,7 +346,7 @@
                   <button
                     class="remove-btn"
                     onclick={() => removeComponent(i)}
-                    aria-label="Remove component">&times;</button
+                    aria-label="Remove component"><Icon icon={X} size="1em" /></button
                   >
                 </div>
               {/each}

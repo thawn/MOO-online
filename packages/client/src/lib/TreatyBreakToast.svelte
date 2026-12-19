@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { TreatyBreakEvent } from '@mooo/shared';
+  import { ArrowRight, TriangleExclamationPoint } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
 
   let {
     event,
@@ -46,14 +48,15 @@
 <div class="toast-wrapper" class:exiting>
   {#if !dismissed}
     <div class="toast" onclick={handleOpenDiplomacy}>
-      <span class="icon">⚠</span>
+      <span class="icon"><Icon icon={TriangleExclamationPoint} size="1em" /></span>
       <span class="content">
         <span class="breaker">{event.breakerName}</span> broke the
         <span class="treaty">{event.treatyType}</span> treaty
         <span class="detail">({reasonText})</span>
       </span>
       <span class="standing" class:negative={event.standingAfterBreak < event.standingBeforeBreak}>
-        {event.standingBeforeBreak > 0 ? '+' : ''}{event.standingBeforeBreak} →
+        {event.standingBeforeBreak > 0 ? '+' : ''}{event.standingBeforeBreak}
+        <Icon icon={ArrowRight} size="1em" />
         {event.standingAfterBreak > 0 ? '+' : ''}{event.standingAfterBreak}
       </span>
       <span class="hint">[click for details]</span>

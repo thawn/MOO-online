@@ -1467,6 +1467,12 @@
     font-family: monospace;
   }
 
+  :global(.app-icon) {
+    display: inline-block;
+    flex-shrink: 0;
+    vertical-align: -0.125em;
+  }
+
   main {
     display: flex;
     flex-direction: column;

@@ -9,7 +9,7 @@ test('only offers unresearched opponent technology to receive', async ({ request
   });
   await page.goto(viteBaseUrl());
   await waitForReady(page);
-  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
@@ -56,7 +56,7 @@ test('disables trading when all visible opponent technologies are already known'
   });
   await page.goto(viteBaseUrl());
   await waitForReady(page);
-  await page.getByRole('button', { name: '👥 Players' }).click();
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
   const section = page

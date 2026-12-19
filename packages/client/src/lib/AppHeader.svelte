@@ -1,5 +1,16 @@
 <script lang="ts">
   import type { Player, BattleReport } from '@mooo/shared';
+  import {
+    Coins,
+    Microscope,
+    Orbit,
+    Rocket,
+    Settings,
+    TrendingDown,
+    TrendingUp,
+    Users,
+  } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
 
   interface Props {
@@ -52,7 +63,7 @@
     disabled={loading}
     title="Empire Finances"
   >
-    <span class="coin-icon">&#x1F4B0;</span>
+    <span class="coin-icon"><Icon icon={Coins} size="1em" /></span>
     <span
       class="credits-value {(() => {
         const b = (currentPlayerData?.credits ?? 0) + creditsIncomePerTurn;
@@ -62,7 +73,7 @@
     <span
       class="credits-income {creditsIncomePerTurn >= 0 ? 'income-positive' : 'income-negative'}"
     >
-      {creditsIncomePerTurn >= 0 ? '▲' : '▼'}
+      <Icon icon={creditsIncomePerTurn >= 0 ? TrendingUp : TrendingDown} size="1em" />
       {creditsIncomePerTurn >= 0 ? '+' : ''}{creditsIncomePerTurn.toFixed(1)}
     </span>
   </button>
@@ -85,22 +96,22 @@
         disabled={loading}
         aria-label="Settings"
         title="Settings"
-        class="settings-btn">⚙</button
+        class="settings-btn"><Icon icon={Settings} size="1em" /></button
       >
       <button onclick={() => onOpenPlayers()} disabled={loading}>
-        <span class="btn-icon">👥</span>
+        <span class="btn-icon"><Icon icon={Users} size="1em" /></span>
         <span class="btn-label">Players</span>
       </button>
       <button onclick={() => onOpenResearch()} disabled={loading}>
-        <span class="btn-icon">🔬</span>
+        <span class="btn-icon"><Icon icon={Microscope} size="1em" /></span>
         <span class="btn-label">Research</span>
       </button>
       <button onclick={() => onOpenPlanets()} disabled={loading}>
-        <span class="btn-icon">🪐</span>
+        <span class="btn-icon"><Icon icon={Orbit} size="1em" /></span>
         <span class="btn-label">Planets</span>
       </button>
       <button onclick={() => onOpenShips()} disabled={loading}>
-        <span class="btn-icon">🚀</span>
+        <span class="btn-icon"><Icon icon={Rocket} size="1em" /></span>
         <span class="btn-label">Ships</span>
       </button>
       <button class="battles-btn {battles.length > 0 ? 'has-battles' : ''}" onclick={onOpenBattles}>
@@ -152,31 +163,31 @@
           onclick={() => {
             onToggleSettings(true);
             onToggleMenu();
-          }}>⚙ Settings</button
+          }}><Icon icon={Settings} size="1em" /> Settings</button
         >
         <button
           onclick={() => {
             onOpenResearch();
             onToggleMenu();
-          }}>🔬 Research</button
+          }}><Icon icon={Microscope} size="1em" /> Research</button
         >
         <button
           onclick={() => {
             onOpenPlayers();
             onToggleMenu();
-          }}>👥 Players</button
+          }}><Icon icon={Users} size="1em" /> Players</button
         >
         <button
           onclick={() => {
             onOpenPlanets();
             onToggleMenu();
-          }}>🪐 Planets</button
+          }}><Icon icon={Orbit} size="1em" /> Planets</button
         >
         <button
           onclick={() => {
             onOpenShips();
             onToggleMenu();
-          }}>🚀 Ships</button
+          }}><Icon icon={Rocket} size="1em" /> Ships</button
         >
         <button
           onclick={() => {

@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Ship, ShipDesign } from '@mooo/shared';
+  import { ArrowRight, ChevronDown, ChevronUp } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
   import { queueShipUpdate } from '../stores/gameStore.js';
   import { startShipMove } from '../stores/shipMoveState.js';
@@ -64,14 +66,15 @@
           value={ship.name}
           onSave={(n) => queueShipUpdate(ship.id, 'name', n)}
         />{:else}{ship.name}{/if}
-      <span class="expand-icon">{expanded ? '▴' : '▾'}</span></span
+      <span class="expand-icon"><Icon icon={expanded ? ChevronUp : ChevronDown} size="1em" /></span
+      ></span
     >
     <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
   </div>
   <div class="ship-hp">HP: {ship.hp}/{ship.max_hp}</div>
   {#if ship.owner_id === currentPlayerId}
     <div class="ship-actions">
-      <span class="transit-dest">{destLabel}</span>
+      <span class="transit-dest"><Icon icon={ArrowRight} size="1em" /> {destLabel}</span>
       {#if canRedirect && canMove(ship)}
         <button
           class="redirect-btn"

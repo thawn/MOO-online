@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { BattleReport, BattleResult, GroundBattleResult } from '@mooo/shared';
+  import { Anchor, Swords, X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { modalClose } from './modalClose.js';
 
   let {
@@ -56,11 +58,6 @@
     return `${getPlayerName(sb.winnerOwnerId)} wins`;
   }
 
-  function getIcon(battle: BattleReport): string {
-    if (isPartialObservation(battle)) return '?';
-    return isGround(battle) ? '⚓' : '⚔';
-  }
-
   function handleEntryClick(battle: BattleReport) {
     if (isPartialObservation(battle)) {
       onpartialselect(battle);
@@ -82,7 +79,9 @@
   >
     <div class="modal-header">
       <h2>Battle Reports</h2>
-      <button class="close-btn" onclick={onclose} aria-label="Close">&times;</button>
+      <button class="close-btn" onclick={onclose} aria-label="Close"
+        ><Icon icon={X} size="1em" /></button
+      >
     </div>
 
     {#if battles.length === 0}
@@ -104,7 +103,13 @@
             role="button"
             tabindex="0"
           >
-            <span class="icon">{getIcon(battle)}</span>
+            <span class="icon">
+              {#if isPartialObservation(battle)}
+                ?
+              {:else}
+                <Icon icon={isGround(battle) ? Anchor : Swords} size="1em" />
+              {/if}
+            </span>
             <div class="entry-content">
               <div class="entry-summary">{getSummaryLabel(battle)}</div>
               <div class="entry-winner {isPartialObservation(battle) ? 'partial-label' : ''}">

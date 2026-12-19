@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Ship, ShipMenuEntry } from '@mooo/shared';
+  import { Anchor, Rocket, Sparkles } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
 
   interface Props {
     menu: { ships: ShipMenuEntry[]; x: number; y: number };
@@ -54,7 +56,8 @@
             ? '#3d3d8f'
             : '#30363d'}; border-radius: 4px; color: #c9d1d9; text-align: left; cursor: pointer;"
       >
-        {entry.isCombineAll ? '✦' : entry.isFleet ? '⚓' : '🚀'} <strong>{entry.name}</strong>
+        <Icon icon={entry.isCombineAll ? Sparkles : entry.isFleet ? Anchor : Rocket} size="1em" />
+        <strong>{entry.name}</strong>
       </button>
     {/each}
   </div>

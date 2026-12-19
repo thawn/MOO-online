@@ -529,7 +529,7 @@ test.describe('Research UI', () => {
     await page.waitForTimeout(400);
 
     // Verify it shows locked
-    await expect(planetologyLockBtn.locator('text=🔒')).toBeVisible();
+    await expect(planetologyLockBtn).toHaveClass(/is-locked/);
 
     // Now drag the focus slider (Industry) down, which increases others
     // But planetology should stay at 20 because it's locked
@@ -579,7 +579,7 @@ test.describe('Research UI', () => {
     const researchLockBtn = allocFieldset.locator('.alloc-row').nth(1).locator('.lock-btn');
     await researchLockBtn.click();
     await page.waitForTimeout(400);
-    await expect(researchLockBtn.locator('text=🔒')).toBeVisible();
+    await expect(researchLockBtn).toHaveClass(/is-locked/);
 
     // Now click the research focus label — clicking an unlocked target should unlock it
     const researchFocusLabel = allocFieldset.locator('.focus-label').nth(1);

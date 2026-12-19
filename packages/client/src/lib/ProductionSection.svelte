@@ -8,6 +8,14 @@
     Star,
   } from '@mooo/shared';
   import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import {
+    GripVertical,
+    Infinity as InfinityIcon,
+    RotateCw,
+    TriangleExclamationPoint,
+    X,
+  } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { computeQueueItemProgress } from './economy.js';
 
   let {
@@ -107,7 +115,9 @@
 </script>
 
 {#if warnShipWaste}
-  <div class="production-warn">⚠ Excess ship production is being wasted this turn.</div>
+  <div class="production-warn">
+    <Icon icon={TriangleExclamationPoint} size="1em" /> Excess ship production is being wasted this turn.
+  </div>
 {/if}
 <div class="production-header">
   <span class="production-label">Production</span>
@@ -261,16 +271,18 @@
           onkeydown={(e: KeyboardEvent) => {
             e.stopPropagation();
             e.preventDefault();
-          }}>⠿</span
+          }}><Icon icon={GripVertical} size="1em" /></span
         >
         <span class="queue-pos">{idx + 1}.</span>
-        <span class="queue-name"
-          >{isGen
-            ? 'Trade Goods'
-            : isRepeat
-              ? '↻ Repeat'
-              : (qDesign?.name ?? `Design #${item.design_id}`)}</span
-        >
+        <span class="queue-name">
+          {#if isGen}
+            Trade Goods
+          {:else if isRepeat}
+            <Icon icon={RotateCw} size="1em" /> Repeat
+          {:else}
+            {qDesign?.name ?? `Design #${item.design_id}`}
+          {/if}
+        </span>
         {#if isGen}
           <span class="queue-gen-info">Trade Goods</span>
         {:else if isRepeat}
@@ -278,11 +290,14 @@
         {:else}
           {@const progress = computeQueueItemProgress(item, qDesign, hullSizes, shipComponents)}
           <span class="queue-progress">
-            {progress.progressPp.toFixed(0)}/{progress.totalPp} PP · {eta === Infinity
-              ? '∞'
-              : eta === 0
-                ? 'done'
-                : eta + (eta === 1 ? ' turn' : ' turns')}
+            {progress.progressPp.toFixed(0)}/{progress.totalPp} PP ·
+            {#if eta === Infinity}
+              <Icon icon={InfinityIcon} size="1em" label="Infinite" />
+            {:else if eta === 0}
+              done
+            {:else}
+              {eta + (eta === 1 ? ' turn' : ' turns')}
+            {/if}
           </span>
           {@const needed = creditsNeededForItem(item)}
           {#if needed > 0 && playerCredits >= needed}
@@ -299,7 +314,7 @@
           onclick={() => handleRemoveQueueItem(item.id)}
           disabled={loading}
           title="Remove from queue"
-          aria-label="Remove from build queue">×</button
+          aria-label="Remove from build queue"><Icon icon={X} size="1em" /></button
         >
       </div>
     {/each}
@@ -317,6 +332,9 @@
 
 <style>
   .production-warn {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
     margin-bottom: 0.4rem;
     padding: 0.3rem 0.5rem;
     background: rgba(210, 153, 34, 0.12);
@@ -575,6 +593,9 @@
   }
 
   .queue-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
     flex: 1;
     color: #c9d1d9;
     overflow: hidden;

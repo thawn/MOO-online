@@ -307,7 +307,7 @@ test.describe('UI: queue item ETA with repeat/trade goods', () => {
     // First ship (before repeat) should have a finite ETA (not infinity)
     const firstProgress = queueItems.nth(0).locator('.queue-progress');
     await expect(firstProgress).toBeVisible({ timeout: 10_000 });
-    expect(await firstProgress.textContent()).not.toMatch(/∞/);
+    await expect(firstProgress.locator('svg')).toHaveCount(0);
 
     // Repeat item should show the repeat label
     const repeatItem = queueItems.nth(1);
@@ -317,6 +317,6 @@ test.describe('UI: queue item ETA with repeat/trade goods', () => {
     // Third item (after repeat) should show infinite
     const thirdProgress = queueItems.nth(2).locator('.queue-progress');
     await expect(thirdProgress).toBeVisible();
-    expect(await thirdProgress.textContent()).toMatch(/∞/);
+    await expect(thirdProgress.locator('svg')).toHaveCount(1);
   });
 });

@@ -7,7 +7,7 @@ test.beforeEach(async ({ request, page }) => {
   expect(response.ok()).toBe(true);
   await page.goto(viteBaseUrl());
   await waitForReady(page);
-  await page.getByRole('button', { name: '🚀 Ships' }).click();
+  await page.locator('header').getByRole('button', { name: 'Ships' }).click();
   await page.getByRole('button', { name: 'Ship Designs' }).click();
 });
 

@@ -316,7 +316,7 @@ export function computeShipUpkeepDetails(
   let locationLabel = '?';
   if (isTransit) {
     const dest = ctx.starsById.get(ship.dest_star_id ?? 0);
-    locationLabel = `→ ${dest?.name ?? '?'}`;
+    locationLabel = dest?.name ?? '?';
   } else if (ship.location_type === 'planet') {
     locationLabel = ctx.planetsById.get(ship.location_id)?.name ?? '?';
   } else {

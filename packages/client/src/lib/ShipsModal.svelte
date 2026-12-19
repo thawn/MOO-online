@@ -8,6 +8,8 @@
     Player,
     ShipDesign,
   } from '@mooo/shared';
+  import { ArrowDown, ArrowUp, X } from '@lucide/svelte';
+  import Icon from './Icon.svelte';
   import { computeShipUpkeepDetails } from './economy.js';
   import { api } from '../api/client.js';
   import ShipDesignModal from './ShipDesignModal.svelte';
@@ -155,6 +157,12 @@
     onBack={() => (showingDesigns = false)}
   />
 {:else}
+  {#snippet sortIcon(key: ShipSortKey)}
+    {#if shipSortKey === key}
+      <Icon icon={shipSortAsc ? ArrowUp : ArrowDown} size="1em" />
+    {/if}
+  {/snippet}
+
   <div class="modal-backdrop" role="presentation" use:modalClose={{ onClose }}>
     <div
       class="modal"
@@ -168,7 +176,9 @@
         <h2>Ships ({sortedShips.length})</h2>
         <div class="header-actions">
           <button class="designs-btn" onclick={() => (showingDesigns = true)}>Ship Designs</button>
-          <button class="close-btn" onclick={onClose} aria-label="Close">&times;</button>
+          <button class="close-btn" onclick={onClose} aria-label="Close"
+            ><Icon icon={X} size="1em" /></button
+          >
         </div>
       </div>
 
@@ -198,24 +208,24 @@
                 class:active={shipSortKey === 'name'}
                 onclick={() => toggleShipSort('name')}
               >
-                Name{shipSortKey === 'name' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+                Name{@render sortIcon('name')}
               </th>
               <th
                 class:sortable={true}
                 class:active={shipSortKey === 'design'}
                 onclick={() => toggleShipSort('design')}
               >
-                Design{shipSortKey === 'design' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+                Design{@render sortIcon('design')}
               </th>
               <th
                 class:sortable={true}
                 class:active={shipSortKey === 'hp'}
                 onclick={() => toggleShipSort('hp')}
               >
-                HP{shipSortKey === 'hp' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+                HP{@render sortIcon('hp')}
               </th>
               <th>
-                Location{shipSortKey === 'location' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+                Location{@render sortIcon('location')}
                 <select
                   value={locationFilter}
                   onchange={(e) =>
@@ -234,7 +244,7 @@
                 class:active={shipSortKey === 'upkeep'}
                 onclick={() => toggleShipSort('upkeep')}
               >
-                Upkeep{shipSortKey === 'upkeep' ? (shipSortAsc ? ' ↑' : ' ↓') : ''}
+                Upkeep{@render sortIcon('upkeep')}
               </th>
               <th></th>
             </tr>
