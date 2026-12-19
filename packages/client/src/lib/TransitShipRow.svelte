@@ -2,6 +2,7 @@
   import type { Ship, ShipDesign } from '@mooo/shared';
   import InlineRename from './InlineRename.svelte';
   import { queueShipUpdate } from '../stores/gameStore.js';
+  import { startShipMove } from '../stores/shipMoveState.js';
 
   interface Props {
     ship: Ship;
@@ -19,7 +20,6 @@
     deploymentSourceStarId: number | null;
     fleetMember?: boolean;
     onToggle: () => void;
-    onMoveStart?: (ship: Ship, detachFromFleet?: boolean) => void;
     onInterceptStart?: (shipId: number) => void;
     onCancelTransit: (ship: Ship) => void;
   }
@@ -40,7 +40,6 @@
     deploymentSourceStarId,
     fleetMember = false,
     onToggle,
-    onMoveStart,
     onInterceptStart,
     onCancelTransit,
   }: Props = $props();
@@ -76,7 +75,7 @@
       {#if canRedirect && canMove(ship)}
         <button
           class="redirect-btn"
-          onclick={() => onMoveStart?.(ship, fleetMember)}
+          onclick={() => startShipMove(ship.id, fleetMember)}
           disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
           title="Redirect ship to a different star">Redirect</button
         >

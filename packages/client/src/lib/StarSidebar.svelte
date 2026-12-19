@@ -66,7 +66,6 @@
     onColonize: (planetId: number, shipId: number) => void;
     onLandColonists: (planetId: number) => void;
     onLandTroops: (planetId: number) => void;
-    onMoveStart: (ship: Ship, detachFromFleet?: boolean) => void;
     onMoveCancel: () => void;
     onDeploymentStart: (starId: number) => void;
     onDeploymentCancel: () => void;
@@ -132,7 +131,6 @@
     onColonize,
     onLandColonists,
     onLandTroops,
-    onMoveStart,
     onMoveCancel,
     onDeploymentStart,
     onDeploymentCancel,
@@ -299,7 +297,6 @@
     {fleets}
     {reachableStarIds}
     emergencyFundingPp={emergencyFundingPpByStar.get(sidebarStar ?? -1) ?? 0}
-    onmovestart={onMoveStart}
     onmovecancel={onMoveCancel}
     {onInterceptStart}
     warnShipWaste={sidebarStar ? (shipWaste.get(sidebarStar) ?? false) : false}

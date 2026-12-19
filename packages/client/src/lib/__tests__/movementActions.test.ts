@@ -16,6 +16,7 @@ import {
   handleColonize,
 } from '../app/movementActions.js';
 import type { MovementCtx } from '../app/movementActions.js';
+import { clearShipMove, getActiveShipMove, startShipMove } from '../../stores/shipMoveState.js';
 import type { DiplomaticState, Ship, ShipDesign, PlayerPublic } from '@mooo/shared';
 
 const MockGameApi = {
@@ -100,10 +101,12 @@ function makeOpponent(overrides: Partial<PlayerPublic> = {}): PlayerPublic {
   };
 }
 
+beforeEach(() => {
+  clearShipMove();
+});
+
 function makeCtx(overrides: Partial<MovementCtx> = {}): MovementCtx {
   return {
-    movingShipId: null,
-    movingShipDetachFromFleet: false,
     hoverDestStar: null,
     deploymentSourceStarId: null,
     changeAllForStarId: null,
@@ -130,11 +133,10 @@ function makeCtx(overrides: Partial<MovementCtx> = {}): MovementCtx {
 }
 
 describe('handleMoveStart', () => {
-  it('sets movingShipId and switches to map tab', () => {
+  it('records a move intent and switches to map tab', () => {
     const ctx = makeCtx({ activeTab: 'sidebar' });
     handleMoveStart(ctx, makeShip({ id: 42 }));
-    expect(ctx.movingShipId).toBe(42);
-    expect(ctx.movingShipDetachFromFleet).toBe(false);
+    expect(getActiveShipMove()).toEqual({ shipId: 42, detachFromFleet: false });
     expect(ctx.activeTab).toBe('map');
     expect(ctx.shipPickerMenu).toBe(null);
   });
@@ -142,17 +144,16 @@ describe('handleMoveStart', () => {
   it('records detachFromFleet when starting an individual fleet-member move', () => {
     const ctx = makeCtx();
     handleMoveStart(ctx, makeShip({ id: 42 }), true);
-    expect(ctx.movingShipId).toBe(42);
-    expect(ctx.movingShipDetachFromFleet).toBe(true);
+    expect(getActiveShipMove()).toEqual({ shipId: 42, detachFromFleet: true });
   });
 });
 
 describe('handleMoveCancel', () => {
-  it('clears movingShipId, detach flag, and hoverDestStar', () => {
-    const ctx = makeCtx({ movingShipId: 5, movingShipDetachFromFleet: true, hoverDestStar: 10 });
+  it('clears move intent and hoverDestStar', () => {
+    startShipMove(5, true);
+    const ctx = makeCtx({ hoverDestStar: 10 });
     handleMoveCancel(ctx);
-    expect(ctx.movingShipId).toBe(null);
-    expect(ctx.movingShipDetachFromFleet).toBe(false);
+    expect(getActiveShipMove()).toBe(null);
     expect(ctx.hoverDestStar).toBe(null);
   });
 });
@@ -176,8 +177,8 @@ describe('handleMoveToStar', () => {
     vi.clearAllMocks();
   });
 
-  it('returns early when movingShipId is null', async () => {
-    const ctx = makeCtx({ movingShipId: null });
+  it('returns early when no ship move is active', async () => {
+    const ctx = makeCtx();
     await handleMoveToStar(ctx, 10);
     expect(MockGameApi.moveShip).not.toHaveBeenCalled();
   });
@@ -186,9 +187,9 @@ describe('handleMoveToStar', () => {
     const design = makeShipDesign({ id: 1, components: ['sensor'] });
     const ship = makeShip({ id: 42, design });
     const ctx = makeCtx({
-      movingShipId: 42,
       ownShips: [ship],
     });
+    startShipMove(42);
     await handleMoveToStar(ctx, 10);
     expect(MockGameApi.moveShip).toHaveBeenCalledWith({
       currentPlayer: 1,
@@ -197,19 +198,19 @@ describe('handleMoveToStar', () => {
       ignore_treaty: false,
     });
     expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
-    expect(ctx.movingShipId).toBe(null);
+    expect(getActiveShipMove()).toBe(null);
   });
 
-  it('clears movingShipId and hoverDestStar after move', async () => {
+  it('clears move intent and hoverDestStar after move', async () => {
     const design = makeShipDesign({ components: [] });
     const ship = makeShip({ id: 42, design });
     const ctx = makeCtx({
-      movingShipId: 42,
       hoverDestStar: 10,
       ownShips: [ship],
     });
+    startShipMove(42);
     await handleMoveToStar(ctx, 10);
-    expect(ctx.movingShipId).toBe(null);
+    expect(getActiveShipMove()).toBe(null);
     expect(ctx.hoverDestStar).toBe(null);
   });
 
@@ -218,9 +219,9 @@ describe('handleMoveToStar', () => {
     const design = makeShipDesign({ components: [] });
     const ship = makeShip({ id: 42, design });
     const ctx = makeCtx({
-      movingShipId: 42,
       ownShips: [ship],
     });
+    startShipMove(42);
     await handleMoveToStar(ctx, 10);
     expect(ctx.error).toBe('routing fail');
     expect(ctx.loading).toBe(false);
@@ -232,13 +233,13 @@ describe('handleMoveToStar', () => {
     const ship = makeShip({ id: 42, design });
 
     const ctx = makeCtx({
-      movingShipId: 42,
       ownShips: [ship],
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
       gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
     });
+    startShipMove(42);
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
@@ -266,13 +267,13 @@ describe('handleMoveToStar', () => {
     const ship = makeShip({ id: 42, design });
 
     const ctx = makeCtx({
-      movingShipId: 42,
       ownShips: [ship],
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
       gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
     });
+    startShipMove(42);
 
     const confirmPromise = new Promise<void>((resolve) => {
       const check = setInterval(() => {
@@ -289,14 +290,13 @@ describe('handleMoveToStar', () => {
     expect(MockGameApi.moveShip).not.toHaveBeenCalled();
   });
 
-  it('sends detach_from_fleet and resets flag when detaching an individual ship', async () => {
+  it('sends detach_from_fleet and clears intent when detaching an individual ship', async () => {
     const design = makeShipDesign({ components: [] });
     const ship = makeShip({ id: 42, design });
     const ctx = makeCtx({
-      movingShipId: 42,
-      movingShipDetachFromFleet: true,
       ownShips: [ship],
     });
+    startShipMove(42, true);
     await handleMoveToStar(ctx, 10);
     expect(MockGameApi.moveShip).toHaveBeenCalledWith({
       currentPlayer: 1,
@@ -305,8 +305,7 @@ describe('handleMoveToStar', () => {
       ignore_treaty: false,
       detach_from_fleet: true,
     });
-    expect(ctx.movingShipDetachFromFleet).toBe(false);
-    expect(ctx.movingShipId).toBe(null);
+    expect(getActiveShipMove()).toBe(null);
   });
 
   it('ignores armed fleet mates for treaty check when detaching individual ship', async () => {
@@ -317,14 +316,13 @@ describe('handleMoveToStar', () => {
     const mate = makeShip({ id: 43, fleet_id: 7, design: armedDesign });
 
     const ctx = makeCtx({
-      movingShipId: 42,
-      movingShipDetachFromFleet: true,
       ownShips: [target, mate],
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
       gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
     });
+    startShipMove(42, true);
     await handleMoveToStar(ctx, 10);
     expect(MockGameApi.moveShip).toHaveBeenCalledWith({
       currentPlayer: 1,
@@ -342,12 +340,12 @@ describe('handleMoveToStar', () => {
     const ship = makeShip({ id: 42, design });
 
     const ctx = makeCtx({
-      movingShipId: 42,
       ownShips: [ship],
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ state: 'war' })],
       gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
     });
+    startShipMove(42);
     await handleMoveToStar(ctx, 10);
     expect(MockGameApi.moveShip).toHaveBeenCalled();
     expect(get(confirmPending)).toBe(null);
@@ -487,7 +485,7 @@ describe('handleRightClickShips', () => {
   it('starts move for single ship', () => {
     const ctx = makeCtx();
     handleRightClickShips(ctx, [makeShip({ id: 1 })], 100, 200);
-    expect(ctx.movingShipId).toBe(1);
+    expect(getActiveShipMove()?.shipId).toBe(1);
   });
 
   it('shows picker menu for multiple ships', () => {
@@ -501,7 +499,7 @@ describe('handleRightClickShips', () => {
   it('handles empty ships array', () => {
     const ctx = makeCtx();
     handleRightClickShips(ctx, [], 100, 200);
-    expect(ctx.movingShipId).toBe(null);
+    expect(getActiveShipMove()).toBe(null);
     expect(ctx.shipPickerMenu).toBe(null);
   });
 });

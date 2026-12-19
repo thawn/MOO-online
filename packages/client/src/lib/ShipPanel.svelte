@@ -31,6 +31,7 @@
   import { computeCreditsNeededForQueueItem, computeStarBuildQueueETA } from './economy.js';
   import FleetSection from './FleetSection.svelte';
   import TransitSection from './TransitSection.svelte';
+  import { startShipMove } from '../stores/shipMoveState.js';
   import ProductionSection from './ProductionSection.svelte';
   import { canCancelTransit as canCancelTransitUtil } from './shipPanelUtils.js';
 
@@ -51,7 +52,6 @@
     shipComponents = [],
     fleets = [],
     reachableStarIds,
-    onmovestart,
     onmovecancel,
     warnShipWaste,
     onbuildcomplete,
@@ -84,7 +84,6 @@
     shipComponents?: ShipComponent[];
     fleets?: Fleet[];
     reachableStarIds?: Set<number>;
-    onmovestart?: (ship: Ship, detachFromFleet?: boolean) => void;
     onmovecancel?: () => void;
     warnShipWaste?: boolean;
     onInterceptStart?: (shipId: number) => void;
@@ -311,7 +310,7 @@
       },
       () => {
         const firstShip = shipsAtStarLevel.filter((s) => canMoveShip(s))[0];
-        if (firstShip) onmovestart?.(firstShip);
+        if (firstShip) startShipMove(firstShip.id);
       }
     );
   }
@@ -847,7 +846,6 @@
         {handleToggleBlockade}
         {handleMergeAllAtStar}
         {handleMoveAllAtStar}
-        {onmovestart}
         {onmovecancel}
         ondeploycancel={handleDeploymentCancel}
         {handleCancelDispatched}
@@ -882,7 +880,6 @@
         {handleCancelTransitShip}
         {handleCancelOrbitFleet}
         {handleCancelOrbitShip}
-        {onmovestart}
         {onInterceptStart}
       />
     {/if}

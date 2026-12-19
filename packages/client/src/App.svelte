@@ -31,6 +31,7 @@
     tradeIncomeByPlanet,
     treatyBreakEvents as treatyBreakEventsStore,
   } from './stores/gameStore.js';
+  import { activeShipMove, clearShipMove } from './stores/shipMoveState.js';
   import GameMap from './lib/GameMap.svelte';
   import DetectedShipWrapper from './lib/DetectedShipWrapper.svelte';
   import DetectedShipModal from './lib/DetectedShipModal.svelte';
@@ -162,8 +163,7 @@
   let selectedSpecies = $state<string[]>([]);
 
   // Ship movement & deployment
-  let movingShipId = $state<number | null>(null);
-  let movingShipDetachFromFleet = $state(false);
+  const movingShipId = $derived($activeShipMove?.shipId ?? null);
   let hoverDestStar = $state<number | null>(null);
   let deploymentSourceStarId = $state<number | null>(null);
   let changeAllForStarId = $state<number | null>(null);
@@ -459,18 +459,6 @@
     set changeAllForStarId(v) {
       changeAllForStarId = v;
     },
-    get movingShipId() {
-      return movingShipId;
-    },
-    set movingShipId(v) {
-      movingShipId = v;
-    },
-    get movingShipDetachFromFleet() {
-      return movingShipDetachFromFleet;
-    },
-    set movingShipDetachFromFleet(v) {
-      movingShipDetachFromFleet = v;
-    },
     get hoverDestStar() {
       return hoverDestStar;
     },
@@ -671,6 +659,15 @@
       if (hasOwnUnread) {
         openBattlesView();
       }
+    }
+  });
+
+  $effect(() => {
+    if ($activeShipMove) {
+      activeTab = 'map';
+      shipPickerMenu = null;
+    } else {
+      hoverDestStar = null;
     }
   });
 
@@ -1138,8 +1135,6 @@
           onLandColonists={(planetId: number) =>
             colonizationActions.handleLandColonists(session, planetId)}
           onLandTroops={(p: number) => colonizationActions.handleLandTroops(session, p)}
-          onMoveStart={(ship: Ship, detachFromFleet?: boolean) =>
-            movementActions.handleMoveStart(session, ship, detachFromFleet)}
           onMoveCancel={() => movementActions.handleMoveCancel(session)}
           onDeploymentStart={(starId: number) =>
             movementActions.handleDeploymentStart(session, starId)}
@@ -1247,8 +1242,7 @@
       {loading}
       onClose={() => {
         shipPickerMenu = null;
-        movingShipId = null;
-        movingShipDetachFromFleet = false;
+        clearShipMove();
       }}
       onMoveStart={(ship) => {
         movementActions.handleMoveStart(session, ship);

@@ -4,6 +4,7 @@
   import InlineRename from './InlineRename.svelte';
   import TransitShipRow from './TransitShipRow.svelte';
   import { queueShipUpdate, currentPlayerId } from '../stores/gameStore.js';
+  import { startShipMove } from '../stores/shipMoveState.js';
 
   let {
     shipsInTransit,
@@ -26,7 +27,6 @@
     handleCancelTransitShip,
     handleCancelOrbitFleet,
     handleCancelOrbitShip,
-    onmovestart,
     onInterceptStart,
   }: {
     shipsInTransit: Ship[];
@@ -49,7 +49,6 @@
     handleCancelTransitShip: (ship: Ship) => void;
     handleCancelOrbitFleet: (shipIds: number[]) => void;
     handleCancelOrbitShip: (ship: Ship) => void;
-    onmovestart?: (ship: Ship, detachFromFleet?: boolean) => void;
     onInterceptStart?: (shipId: number) => void;
   } = $props();
 
@@ -190,7 +189,7 @@
               class="redirect-btn"
               onclick={(e) => {
                 e.stopPropagation();
-                onmovestart?.(group.ships[0]);
+                startShipMove(group.ships[0].id);
               }}
               disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
               title="Redirect fleet to a different star">Redirect</button
@@ -231,7 +230,6 @@
               {deploymentSourceStarId}
               fleetMember
               onToggle={() => toggleTransitShipExpanded(ship.id)}
-              onMoveStart={onmovestart}
               {onInterceptStart}
               onCancelTransit={handleCancelTransitShip}
             />
@@ -258,7 +256,6 @@
         {movingShipId}
         {deploymentSourceStarId}
         onToggle={() => toggleTransitShipExpanded(ship.id)}
-        onMoveStart={onmovestart}
         {onInterceptStart}
         onCancelTransit={handleCancelTransitShip}
       />
