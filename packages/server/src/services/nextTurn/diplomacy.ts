@@ -56,7 +56,7 @@ export async function processDiplomacy(
     })
   );
   await applyPassiveDecay(players, entriesByPlayer);
-  await applyCombatPenalties(allBattles, players, treatyMap);
+  await applyCombatPenalties(allBattles, players, treatyMap, creditIncomeByPlayer, turnNumber);
   await applyDetectionContact(
     players,
     allPlanets,

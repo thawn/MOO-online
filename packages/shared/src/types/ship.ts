@@ -153,7 +153,13 @@ export interface BattleResult extends DbRowIdExtension {
    * Ships that surrendered to the winning armed fleet.
    * These ships switch ownership (newOwnerId) rather than being destroyed.
    */
-  surrenderedShips?: { shipId: number; shipName: string; newOwnerId: number }[];
+  surrenderedShips?: {
+    shipId: number;
+    shipName: string;
+    previousOwnerId: number;
+    newOwnerId: number;
+    ppCost: number;
+  }[];
   /**
    * Unarmed ships that were destroyed during a surrender encounter
    * (those that failed to surrender and were eliminated).

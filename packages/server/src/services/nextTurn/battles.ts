@@ -205,6 +205,7 @@ export async function resolveAndPersistBattles(
       sharedConfig.stars,
       sharedConfig.allDesignsById,
       sharedConfig.componentConfigs,
+      sharedConfig.hullConfigs,
       players
     )
   );

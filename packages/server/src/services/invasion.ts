@@ -3,6 +3,7 @@ import type {
   Planet,
   Star as StarType,
   ShipComponent,
+  ShipHullSize,
   ShipDesign,
   Player,
 } from '@mooo/shared';
@@ -195,6 +196,7 @@ export async function resolveOrphanCleanup(
   stars: StarType[],
   allDesignsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
+  hullConfigs: ShipHullSize[],
   players: Player[]
 ): Promise<BattleResult[]> {
   const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -269,7 +271,9 @@ export async function resolveOrphanCleanup(
       surrenderChances,
       xenoFriendliness,
       starName,
-      starId
+      starId,
+      Math.random,
+      hullConfigs
     );
     orphanBattles.push(...battles);
 

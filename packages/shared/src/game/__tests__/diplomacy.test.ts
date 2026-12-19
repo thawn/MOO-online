@@ -14,7 +14,6 @@ import {
   computeTributeStandingSplit,
   computeTributeLastTurnRemainder,
   computeTributeBreakPenalty,
-  attackerLossStandingBonus,
   treatyAcceptanceProbability,
   treatyOfferAccepted,
   getTreatyBreakingPenalty,
@@ -282,7 +281,13 @@ describe('computePlayerPpLost', () => {
     defenderOwnerId: number,
     rounds: { attackerDamageDealt: number; defenderDamageDealt: number }[] = [],
     winnerOwnerId: number | null = null,
-    surrenderedShips: { shipId: number; shipName: string; newOwnerId: number }[] = [],
+    surrenderedShips: {
+      shipId: number;
+      shipName: string;
+      previousOwnerId: number;
+      newOwnerId: number;
+      ppCost: number;
+    }[] = [],
     destroyedUnarmedShips: { shipId: number; shipName: string }[] = []
   ): BattleResult {
     return {
@@ -352,31 +357,41 @@ describe('computePlayerPpLost', () => {
   });
 
   describe('surrender encounter', () => {
-    it('loser gets 100 PP per lost ship', () => {
+    it('surrendered ships are not counted as PP losses', () => {
+      const battle = makeSpaceBattle(1, 2, [], 1, [
+        { shipId: 3, shipName: 'Ship3', previousOwnerId: 2, newOwnerId: 1, ppCost: 100 },
+      ]);
+      expect(computePlayerPpLost(battle, 1)).toBe(0);
+      expect(computePlayerPpLost(battle, 2)).toBe(0);
+    });
+
+    it('destroyed unarmed ships give 100 PP each', () => {
       const battle = makeSpaceBattle(
         1,
         2,
         [],
         1,
-        [{ shipId: 3, shipName: 'Ship3', newOwnerId: 1 }],
+        [{ shipId: 3, shipName: 'Ship3', previousOwnerId: 2, newOwnerId: 1, ppCost: 100 }],
         [{ shipId: 4, shipName: 'Ship4' }]
       );
-      expect(computePlayerPpLost(battle, 1)).toBe(0);
-      expect(computePlayerPpLost(battle, 2)).toBe(200);
-    });
-
-    it('winner gets 0 PP', () => {
-      const battle = makeSpaceBattle(1, 2, [], 1, [
-        { shipId: 3, shipName: 'Ship3', newOwnerId: 1 },
-      ]);
       expect(computePlayerPpLost(battle, 1)).toBe(0);
       expect(computePlayerPpLost(battle, 2)).toBe(100);
     });
 
+    it('winner gets 0 PP', () => {
+      const battle = makeSpaceBattle(
+        1,
+        2,
+        [],
+        1,
+        [{ shipId: 3, shipName: 'Ship3', previousOwnerId: 2, newOwnerId: 1, ppCost: 100 }],
+        [{ shipId: 4, shipName: 'Ship4' }]
+      );
+      expect(computePlayerPpLost(battle, 1)).toBe(0);
+    });
+
     it('returns 0 when winnerOwnerId is null', () => {
-      const battle = makeSpaceBattle(1, 2, [], null, [
-        { shipId: 3, shipName: 'Ship3', newOwnerId: 1 },
-      ]);
+      const battle = makeSpaceBattle(1, 2, [], null, [], [{ shipId: 4, shipName: 'Ship4' }]);
       expect(computePlayerPpLost(battle, 1)).toBe(0);
       expect(computePlayerPpLost(battle, 2)).toBe(0);
     });
@@ -410,27 +425,6 @@ describe('computePlayerPpLost', () => {
 describe('jointAttackBonus', () => {
   it('always returns +3', () => {
     expect(jointAttackBonus()).toBe(3);
-  });
-});
-
-describe('attackerLossStandingBonus', () => {
-  it('returns 0 for 0 PP lost', () => {
-    expect(attackerLossStandingBonus(0)).toBe(0);
-  });
-
-  it('returns 5 for small PP losses', () => {
-    expect(attackerLossStandingBonus(1)).toBe(5);
-    expect(attackerLossStandingBonus(100)).toBe(5);
-  });
-
-  it('scales with attacker PP loss', () => {
-    expect(attackerLossStandingBonus(200)).toBe(10);
-    expect(attackerLossStandingBonus(400)).toBe(20);
-  });
-
-  it('caps at 25', () => {
-    expect(attackerLossStandingBonus(500)).toBe(25);
-    expect(attackerLossStandingBonus(5000)).toBe(25);
   });
 });
 

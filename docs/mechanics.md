@@ -380,6 +380,14 @@ Ships that surrender switch ownership. Ships that fail are destroyed. The armed
 fleet takes no damage. This is particularly relevant for colony ships and troop
 transports without weapons.
 
+Diplomatically, an encounter between armed and unarmed ships is never treated
+as an attack by either side. A surrendered ship is treated as a monetary gift
+equal to its full production cost (hull plus components): the capturer's
+standing toward the surrendering owner increases using the credit-gift formula
+against the capturer's income. The surrendering owner receives no loss penalty
+for that ship. Destroyed unarmed ships still count as own losses for their
+owner.
+
 ### Surrender and xeno-friendliness
 
 Species traits `surrender_chance` (0–1) and `xeno_friendliness` (0–1, capped)
@@ -604,16 +612,21 @@ range [-100, 100]. The derived diplomatic state follows these thresholds:
 
 ### Actions that affect standing
 
-| Action                     | Effect                                                                       |
-| -------------------------- | ---------------------------------------------------------------------------- |
-| Send credits               | Positive: `min(10, round(amount / opponent_income * 2))`                     |
-| Share technology           | Positive: based on tech cost and opponent research level                     |
-| Trade technology           | Positive or zero: based on offer vs required cost                            |
-| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift |
-| Combat (own losses)        | Negative: `max(5, min(25, round(pp_lost / 20)))`                             |
-| Planet loss                | Additional negative for defender: `5 * population`                           |
-| Joint attack (third party) | Positive: +3 per battle against common enemy                                 |
-| Passive decay              | Standing drifts toward 0 by 1% per turn                                      |
+| Action                     | Effect                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| Send credits               | Positive: `min(10, round(amount / opponent_income * 2))`                                            |
+| Share technology           | Positive: based on tech cost and opponent research level                                            |
+| Trade technology           | Positive or zero: based on offer vs required cost                                                   |
+| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                        |
+| Combat (own losses)        | Negative: `max(5, min(25, round(pp_lost / 20)))` (destroyed ships only; surrendered ships excluded) |
+| Unarmed ship surrenders    | Positive gift to capturer's standing toward owner: credit-gift formula using ship PP cost           |
+| Planet loss                | Additional negative for defender: `5 * population`                                                  |
+| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)                 |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                                                             |
+
+Combat outcomes never grant a positive attacker-loss bonus: losing an attack
+does not increase the defender's standing. Unarmed ships never count as
+attackers, and surrender encounters do not trigger joint-attack bonuses.
 
 ### Tribute
 
