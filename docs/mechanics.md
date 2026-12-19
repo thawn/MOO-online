@@ -512,11 +512,13 @@ combat resolves during the turn advance:
 - **Attacker wins**: Planet ownership transfers to the attacker. Population
   becomes the attacker's surviving troops. Defense installations are destroyed
   (set to 0). Attacker ships lose their troops: interstellar troop ships
-  (designs with `ftl_drive` + `troop_pod`) survive as empty hulls (0 troops),
-  while regular in-system troop transports (no `ftl_drive`) are consumed.
+  (designs with `ftl_drive` + `troop_pod`) survive as empty hulls (0 troops)
+  and return to star level in the same system, while regular in-system troop
+  transports (no `ftl_drive`) are consumed.
 - **Defender wins**: Attacker ships lose their troops the same way (interstellar
-  troop ships become empty; regular transports are consumed). Defender's troops
-  are reduced to surviving count. Planet ownership and defense remain intact.
+  troop ships become empty and return to star level; regular transports are
+  consumed). Defender's troops are reduced to surviving count. Planet ownership
+  and defense remain intact.
 
 ### Refilling troop transports
 

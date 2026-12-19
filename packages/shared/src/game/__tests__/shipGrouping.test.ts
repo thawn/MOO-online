@@ -94,6 +94,14 @@ describe('groupShipsByFleet', () => {
     expect(result.fleets).toHaveLength(0);
     expect(result.soloShips).toHaveLength(1);
   });
+
+  it('treats ships with an unknown fleet_id as solo ships', () => {
+    const ships = [makeShip({ id: 1, fleet_id: 99 })];
+    const result = groupShipsByFleet(ships, [makeFleet({ id: 1 })]);
+    expect(result.fleets).toHaveLength(0);
+    expect(result.soloShips).toHaveLength(1);
+    expect(result.soloShips[0].id).toBe(1);
+  });
 });
 
 describe('buildShipMenuEntries', () => {

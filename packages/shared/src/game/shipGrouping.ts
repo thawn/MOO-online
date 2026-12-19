@@ -15,8 +15,10 @@ export interface ShipsByFleet {
 }
 
 /**
- * Group ships by fleet membership. Ships without a fleet_id are returned
- * as soloShips. Only fleets that have at least one ship are included.
+ * Group ships by fleet membership. Ships without a fleet_id, or whose
+ * fleet_id references a fleet not present in `fleets`, are returned as
+ * soloShips so no ship can disappear from the UI. Only fleets that have at
+ * least one ship are included.
  */
 export function groupShipsByFleet(ships: Ship[], fleets: Fleet[]): ShipsByFleet {
   const fleetsById = new Map(fleets.map((f) => [f.id, f]));
@@ -29,7 +31,7 @@ export function groupShipsByFleet(ships: Ship[], fleets: Fleet[]): ShipsByFleet 
     }
   }
 
-  const soloShips = ships.filter((s) => s.fleet_id == null);
+  const soloShips = ships.filter((s) => s.fleet_id == null || !fleetsById.has(s.fleet_id));
 
   return { fleets: fleetGroups, soloShips };
 }

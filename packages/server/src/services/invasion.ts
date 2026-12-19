@@ -168,15 +168,22 @@ export async function resolveInvasion(
       }
 
       // Deploy troops: regular in-system transports are consumed; interstellar
-      // troop ships survive as empty hulls that can be refilled later.
+      // troop ships survive as empty hulls at the star level that can be
+      // refilled later.
       for (const entry of attackerEntries) {
-        if (entry.ship.fleet_id != null) {
-          await ShipsRepo.unassignFleet(entry.ship.id);
-        }
         const entryDesign = allDesignsById.get(entry.designId);
         if (entryDesign && designHasFTL(entryDesign)) {
-          await ShipsRepo.updateColumn(entry.ship.id, 'troops', 0);
+          await ShipsRepo.update({
+            ...entry.ship,
+            location_type: 'star',
+            location_id: planet.star_id,
+            fleet_id: null,
+            troops: 0,
+          });
         } else {
+          if (entry.ship.fleet_id != null) {
+            await ShipsRepo.unassignFleet(entry.ship.id);
+          }
           await ShipsRepo.deleteById(entry.ship.id);
         }
       }

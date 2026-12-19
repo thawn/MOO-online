@@ -375,6 +375,9 @@ describe('invasion troop ship survival', () => {
     const survivingFtl = await ShipsRepo.getById(ftlShip.id);
     expect(survivingFtl).not.toBeNull();
     expect(survivingFtl?.troops).toBe(0);
+    expect(survivingFtl?.location_type).toBe('star');
+    expect(survivingFtl?.location_id).toBe(earth.star_id);
+    expect(survivingFtl?.fleet_id).toBeNull();
     expect(await ShipsRepo.getById(regularShip.id)).toBeNull();
 
     const updatedEarth = await PlanetsRepo.getById(earth.id);
@@ -436,6 +439,9 @@ describe('invasion troop ship survival', () => {
     const survivingFtl = await ShipsRepo.getById(ftlShip.id);
     expect(survivingFtl).not.toBeNull();
     expect(survivingFtl?.troops).toBe(0);
+    expect(survivingFtl?.location_type).toBe('star');
+    expect(survivingFtl?.location_id).toBe(earth.star_id);
+    expect(survivingFtl?.fleet_id).toBeNull();
     expect(await ShipsRepo.getById(regularShip.id)).toBeNull();
 
     const updatedEarth = await PlanetsRepo.getById(earth.id);
