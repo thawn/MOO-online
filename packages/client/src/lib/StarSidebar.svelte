@@ -66,7 +66,7 @@
     onColonize: (planetId: number, shipId: number) => void;
     onLandColonists: (planetId: number) => void;
     onLandTroops: (planetId: number) => void;
-    onMoveStart: (ship: Ship) => void;
+    onMoveStart: (ship: Ship, detachFromFleet?: boolean) => void;
     onMoveCancel: () => void;
     onDeploymentStart: (starId: number) => void;
     onDeploymentCancel: () => void;

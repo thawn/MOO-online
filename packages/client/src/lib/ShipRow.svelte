@@ -34,7 +34,7 @@
     isFleetMember?: boolean;
     shipDraggedId?: number | null;
     shipDragOverId?: number | null;
-    handleMoveStart: (ship: Ship) => void;
+    handleMoveStart: (ship: Ship, detachFromFleet?: boolean) => void;
     handleMoveCancel: () => void;
     handleCancelDispatched: (ship: Ship) => void;
     handleLeaveFleet?: (ship: Ship) => void;
@@ -87,7 +87,7 @@
         <button
           class="move-btn"
           class:active={isMoving}
-          onclick={() => (isMoving ? handleMoveCancel() : handleMoveStart(ship))}
+          onclick={() => (isMoving ? handleMoveCancel() : handleMoveStart(ship, isFleetMember))}
           disabled={loading ||
             deploymentSourceStarId !== null ||
             (movingShipId !== null && !isMoving)}

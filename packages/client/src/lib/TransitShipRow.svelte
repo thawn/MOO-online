@@ -19,7 +19,7 @@
     deploymentSourceStarId: number | null;
     fleetMember?: boolean;
     onToggle: () => void;
-    onMoveStart?: (ship: Ship) => void;
+    onMoveStart?: (ship: Ship, detachFromFleet?: boolean) => void;
     onInterceptStart?: (shipId: number) => void;
     onCancelTransit: (ship: Ship) => void;
   }
@@ -76,7 +76,7 @@
       {#if canRedirect && canMove(ship)}
         <button
           class="redirect-btn"
-          onclick={() => onMoveStart?.(ship)}
+          onclick={() => onMoveStart?.(ship, fleetMember)}
           disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
           title="Redirect ship to a different star">Redirect</button
         >

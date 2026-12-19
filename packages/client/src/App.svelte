@@ -163,6 +163,7 @@
 
   // Ship movement & deployment
   let movingShipId = $state<number | null>(null);
+  let movingShipDetachFromFleet = $state(false);
   let hoverDestStar = $state<number | null>(null);
   let deploymentSourceStarId = $state<number | null>(null);
   let changeAllForStarId = $state<number | null>(null);
@@ -463,6 +464,12 @@
     },
     set movingShipId(v) {
       movingShipId = v;
+    },
+    get movingShipDetachFromFleet() {
+      return movingShipDetachFromFleet;
+    },
+    set movingShipDetachFromFleet(v) {
+      movingShipDetachFromFleet = v;
     },
     get hoverDestStar() {
       return hoverDestStar;
@@ -1131,7 +1138,8 @@
           onLandColonists={(planetId: number) =>
             colonizationActions.handleLandColonists(session, planetId)}
           onLandTroops={(p: number) => colonizationActions.handleLandTroops(session, p)}
-          onMoveStart={(ship: Ship) => movementActions.handleMoveStart(session, ship)}
+          onMoveStart={(ship: Ship, detachFromFleet?: boolean) =>
+            movementActions.handleMoveStart(session, ship, detachFromFleet)}
           onMoveCancel={() => movementActions.handleMoveCancel(session)}
           onDeploymentStart={(starId: number) =>
             movementActions.handleDeploymentStart(session, starId)}
@@ -1240,6 +1248,7 @@
       onClose={() => {
         shipPickerMenu = null;
         movingShipId = null;
+        movingShipDetachFromFleet = false;
       }}
       onMoveStart={(ship) => {
         movementActions.handleMoveStart(session, ship);

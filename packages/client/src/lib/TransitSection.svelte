@@ -49,7 +49,7 @@
     handleCancelTransitShip: (ship: Ship) => void;
     handleCancelOrbitFleet: (shipIds: number[]) => void;
     handleCancelOrbitShip: (ship: Ship) => void;
-    onmovestart?: (ship: Ship) => void;
+    onmovestart?: (ship: Ship, detachFromFleet?: boolean) => void;
     onInterceptStart?: (shipId: number) => void;
   } = $props();
 

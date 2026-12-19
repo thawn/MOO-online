@@ -84,7 +84,7 @@
     shipComponents?: ShipComponent[];
     fleets?: Fleet[];
     reachableStarIds?: Set<number>;
-    onmovestart?: (ship: Ship) => void;
+    onmovestart?: (ship: Ship, detachFromFleet?: boolean) => void;
     onmovecancel?: () => void;
     warnShipWaste?: boolean;
     onInterceptStart?: (shipId: number) => void;

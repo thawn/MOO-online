@@ -318,6 +318,10 @@ A ship in transit can be redirected to a new destination. The ship's current
 interpolated position becomes the new origin, so travel time is recalculated
 from the redirect point — not the original departure star.
 
+Redirecting a fleet directs all of its ships. Redirecting an individual ship
+removes it from its fleet and redirects only that ship; the same applies when
+moving an individual ship out of a fleet at a star.
+
 ### Reachable stars
 
 A star is reachable from a player's empire if its distance to the nearest owned

@@ -51,7 +51,7 @@
     handleToggleBlockade: () => void;
     handleMergeAllAtStar: () => void;
     handleMoveAllAtStar: () => void;
-    onmovestart?: (ship: Ship) => void;
+    onmovestart?: (ship: Ship, detachFromFleet?: boolean) => void;
     onmovecancel?: () => void;
     ondeploycancel?: () => void;
     handleCancelDispatched: (ship: Ship) => void;

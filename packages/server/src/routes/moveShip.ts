@@ -7,7 +7,14 @@ export async function moveShipRoute(app: FastifyInstance) {
     if (!request.body || typeof request.body !== 'object') {
       return reply.status(400).send({ message: 'Request body is required' });
     }
-    const { currentPlayer, ship_id, dest_star_id, dest_planet_id, ignore_treaty } = request.body;
+    const {
+      currentPlayer,
+      ship_id,
+      dest_star_id,
+      dest_planet_id,
+      ignore_treaty,
+      detach_from_fleet,
+    } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'currentPlayer is required' });
@@ -21,7 +28,8 @@ export async function moveShipRoute(app: FastifyInstance) {
       ship_id,
       dest_star_id,
       dest_planet_id,
-      ignore_treaty
+      ignore_treaty,
+      detach_from_fleet
     );
     if (!result.ok) return reply.status(result.status).send({ message: result.message });
 

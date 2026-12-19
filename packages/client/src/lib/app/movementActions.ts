@@ -19,6 +19,7 @@ import { colonizePlanet, runGameAction } from '../actions.js';
 export interface MovementCtx {
   /* Reactive state (setter/getter access via object) */
   movingShipId: number | null;
+  movingShipDetachFromFleet: boolean;
   hoverDestStar: number | null;
   deploymentSourceStarId: number | null;
   changeAllForStarId: number | null;
@@ -74,7 +75,9 @@ function hasArmedShipsInMove(ctx: MovementCtx, leadShipId: number): boolean {
   const ship = ctx.ownShips.find((s) => s.id === leadShipId);
   if (!ship) return false;
   const shipsInMove =
-    ship.fleet_id != null ? ctx.ownShips.filter((s) => s.fleet_id === ship.fleet_id) : [ship];
+    !ctx.movingShipDetachFromFleet && ship.fleet_id != null
+      ? ctx.ownShips.filter((s) => s.fleet_id === ship.fleet_id)
+      : [ship];
   for (const s of shipsInMove) {
     if (s.design && computeShipAttack(s.design.components, componentConfigs) > 0) {
       return true;
@@ -85,14 +88,16 @@ function hasArmedShipsInMove(ctx: MovementCtx, leadShipId: number): boolean {
 
 /* ---- movement ---- */
 
-function handleMoveStart(ctx: MovementCtx, ship: Ship) {
+function handleMoveStart(ctx: MovementCtx, ship: Ship, detachFromFleet = false) {
   ctx.movingShipId = ship.id;
+  ctx.movingShipDetachFromFleet = detachFromFleet;
   ctx.activeTab = 'map';
   ctx.shipPickerMenu = null;
 }
 
 function handleMoveCancel(ctx: MovementCtx) {
   ctx.movingShipId = null;
+  ctx.movingShipDetachFromFleet = false;
   ctx.hoverDestStar = null;
 }
 
@@ -128,7 +133,9 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
     }
   }
   const shipId = ctx.movingShipId;
+  const detachFromFleet = ctx.movingShipDetachFromFleet;
   ctx.movingShipId = null;
+  ctx.movingShipDetachFromFleet = false;
   ctx.hoverDestStar = null;
   await runGameAction({
     call: () =>
@@ -137,6 +144,7 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
         ship_id: shipId,
         dest_star_id: destStarId,
         ignore_treaty: ignoreTreaty,
+        ...(detachFromFleet ? { detach_from_fleet: true } : {}),
       }),
     currentPlayer: () => ctx.currentPlayerId,
     reloadGame: ctx.gameStoreLoad,
