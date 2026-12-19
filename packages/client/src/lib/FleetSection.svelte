@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Ship, ShipDesign, Fleet } from '@mooo/shared';
+  import type { Ship, ShipDesign, Fleet, ShipComponent } from '@mooo/shared';
   import { canAllShipsMove, designHasFTL } from '@mooo/shared';
   import InlineRename from './InlineRename.svelte';
   import ShipRow from './ShipRow.svelte';
@@ -9,6 +9,9 @@
   let {
     shipsAtStarByFleet,
     designsById,
+    shipComponents = [],
+    canRefillShip,
+    handleRefillShip,
     canMergeAllAtStar = false,
     canMoveAllAtStar = false,
     isBlockadingThisStar = false,
@@ -36,6 +39,9 @@
   }: {
     shipsAtStarByFleet: { fleets: { fleet: Fleet; ships: Ship[] }[]; soloShips: Ship[] };
     designsById: Map<number, ShipDesign>;
+    shipComponents?: ShipComponent[];
+    canRefillShip?: (ship: Ship) => boolean;
+    handleRefillShip?: (ship: Ship) => void;
     canMergeAllAtStar?: boolean;
     canMoveAllAtStar?: boolean;
     isBlockadingThisStar?: boolean;
@@ -204,6 +210,7 @@
           <ShipRow
             {ship}
             design={designsById.get(ship.design_id)}
+            {shipComponents}
             currentPlayerId={$currentPlayerId}
             {canMove}
             isStranded={isShipStranded(ship)}
@@ -211,6 +218,8 @@
             {deploymentSourceStarId}
             {selectedShipId}
             isFleetMember={true}
+            canRefill={canRefillShip?.(ship) ?? false}
+            onRefill={handleRefillShip ? () => handleRefillShip(ship) : undefined}
             shipDraggedId={dragState.shipDraggedId}
             shipDragOverId={dragState.shipDragOverId}
             handleMoveCancel={onmovecancel ?? (() => {})}
@@ -225,6 +234,7 @@
     <ShipRow
       {ship}
       design={designsById.get(ship.design_id)}
+      {shipComponents}
       currentPlayerId={$currentPlayerId}
       {canMove}
       isStranded={isShipStranded(ship)}
@@ -232,6 +242,8 @@
       {movingShipId}
       {deploymentSourceStarId}
       {selectedShipId}
+      canRefill={canRefillShip?.(ship) ?? false}
+      onRefill={handleRefillShip ? () => handleRefillShip(ship) : undefined}
       shipDraggedId={dragState.shipDraggedId}
       shipDragOverId={dragState.shipDragOverId}
       handleMoveCancel={onmovecancel ?? (() => {})}

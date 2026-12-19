@@ -194,6 +194,16 @@ export function designHasTroopPods(design: ShipDesign): boolean {
   return design.components.includes('troop_pod');
 }
 
+/** Returns true for an interstellar troop ship (troop pods + FTL drive). */
+export function designIsInterstellarTroopShip(design: ShipDesign): boolean {
+  return designHasFTL(design) && designHasTroopPods(design);
+}
+
+/** Returns true for a regular in-system troop transport (troop pods, no FTL drive). */
+export function designIsRegularTroopTransport(design: ShipDesign): boolean {
+  return !designHasFTL(design) && designHasTroopPods(design);
+}
+
 /** Returns total colony pod population capacity (applies player colony_multiplier) */
 export function designColonyPodPop(
   design: ShipDesign,

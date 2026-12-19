@@ -44,6 +44,29 @@ describe('computeFleetTroops', () => {
     expect(result).toBe(0);
   });
 
+  it('ignores empty ships (troops = 0)', () => {
+    const ships = [
+      { id: 1, troops: 0, design: { components: ['ftl_drive', 'troop_pod'] } },
+      { id: 2, troops: 1, design: { components: ['troop_pod'] } },
+    ];
+    expect(computeFleetTroops(ships as any, componentConfigs)).toBe(1);
+  });
+
+  it('counts partially loaded ships using ship.troops', () => {
+    const ships = [
+      { id: 1, troops: 1, design: { components: ['ftl_drive', 'troop_pod', 'troop_pod'] } },
+    ];
+    expect(computeFleetTroops(ships as any, componentConfigs)).toBe(1);
+  });
+
+  it('treats null/undefined troops as full capacity', () => {
+    const ships = [
+      { id: 1, troops: null, design: { components: ['troop_pod'] } },
+      { id: 2, design: { components: ['troop_pod'] } },
+    ];
+    expect(computeFleetTroops(ships as any, componentConfigs)).toBe(2);
+  });
+
   it('uses configured troops effects rather than hardcoded pod count', () => {
     const customConfigs = [
       ...componentConfigs.map((c) => ({ ...c, effects: { troops: 3 } })),

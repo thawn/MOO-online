@@ -478,8 +478,9 @@ Conquering enemy planets requires a multi-step process:
 
 ### Troop pods
 
-The `troop_pod` component carries troops aboard a ship. A ship's total troop
-count equals the number of `troop_pod` components in its design.
+The `troop_pod` component carries troops aboard a ship. A ship's troop capacity
+equals the number of `troop_pod` components in its design; its loaded troop
+count is tracked per ship (`ships.troops`, 0 = empty).
 
 ### Planet troops
 
@@ -510,9 +511,20 @@ combat resolves during the turn advance:
 
 - **Attacker wins**: Planet ownership transfers to the attacker. Population
   becomes the attacker's surviving troops. Defense installations are destroyed
-  (set to 0). Attacker ships lose their troop pods.
-- **Defender wins**: Attacker ships lose their troop pods. Defender's troops are
-  reduced to surviving count. Planet ownership and defense remain intact.
+  (set to 0). Attacker ships lose their troops: interstellar troop ships
+  (designs with `ftl_drive` + `troop_pod`) survive as empty hulls (0 troops),
+  while regular in-system troop transports (no `ftl_drive`) are consumed.
+- **Defender wins**: Attacker ships lose their troops the same way (interstellar
+  troop ships become empty; regular transports are consumed). Defender's troops
+  are reduced to surviving count. Planet ownership and defense remain intact.
+
+### Refilling troop transports
+
+An empty interstellar troop ship can be refilled with loaded regular in-system
+troop transports (troop pods without an `ftl_drive`) located in the same star
+system via `POST /api/transfer_troops`. Troops are transferred until the
+interstellar ship reaches its design capacity; donor transports drained to 0
+troops are consumed. Empty ships can still move, but cannot invade.
 
 ### Invasion and blockades
 

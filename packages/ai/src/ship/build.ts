@@ -216,7 +216,8 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     let activeTroopShips = state.ships.filter(
       (s) =>
         (s.design as { components: string[] } | undefined)?.components.includes('troop_pod') &&
-        s.location_type !== 'transit'
+        s.location_type !== 'transit' &&
+        (s.troops == null || s.troops > 0)
     ).length;
 
     for (const starId of ownedStarIds) {

@@ -154,12 +154,17 @@
     selectedPlanetData === null
       ? []
       : troopShipsAtSelectedStar.filter(
-          (s) => s.location_type === 'planet' && s.location_id === selectedPlanetData.id
+          (s) =>
+            s.location_type === 'planet' &&
+            s.location_id === selectedPlanetData.id &&
+            (s.troops == null || s.troops > 0)
         )
   );
 
   const troopShipsNotOnSelectedPlanet = $derived(
-    troopShipsAtSelectedStar.filter((s) => s.location_type !== 'planet')
+    troopShipsAtSelectedStar.filter(
+      (s) => s.location_type !== 'planet' && (s.troops == null || s.troops > 0)
+    )
   );
 
   const enemyCombatPlanetIds = $derived(

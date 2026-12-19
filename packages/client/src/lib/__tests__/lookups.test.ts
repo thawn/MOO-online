@@ -7,6 +7,7 @@ import {
   computeColonyPodShipsAtStar,
   computeTroopPodShipsAtStar,
   computeEnemyCombatPlanetIds,
+  computeRefillDonorIds,
 } from '../lookups.js';
 import type { Ship, PlanetWithStats, Player, PlayerPublic, ShipComponent } from '@mooo/shared';
 
@@ -363,6 +364,66 @@ describe('computeTroopPodShipsAtStar', () => {
     const ship = makeShip(1, 'star', 10, { design_id: 100, design: undefined });
     const result = computeTroopPodShipsAtStar(10, planets, planets, [ship], [design as any]);
     expect(result).toHaveLength(1);
+  });
+});
+
+// ── computeRefillDonorIds ────────────────────────────────────────────────────
+
+describe('computeRefillDonorIds', () => {
+  const components = [makeComponent('troop_pod', { troops: 1 })];
+
+  function makeDesign(id: number, componentsList: string[]) {
+    return { id, components: componentsList } as any;
+  }
+
+  it('returns loaded non-FTL troop transports at the same star', () => {
+    const designs = new Map<number, any>([
+      [1, makeDesign(1, ['ftl_drive', 'troop_pod'])],
+      [2, makeDesign(2, ['troop_pod'])],
+      [3, makeDesign(3, ['ftl_drive', 'troop_pod'])],
+      [4, makeDesign(4, ['troop_pod'])],
+    ]);
+    const target = makeShip(1, 'star', 10, { design_id: 1, troops: 0 });
+    const donor = makeShip(2, 'star', 10, { design_id: 2, troops: 1 });
+    const ftlDonor = makeShip(3, 'star', 10, { design_id: 3, troops: 1 });
+    const emptyDonor = makeShip(4, 'star', 10, { design_id: 4, troops: 0 });
+    const result = computeRefillDonorIds(
+      target,
+      [target, donor, ftlDonor, emptyDonor],
+      designs,
+      components
+    );
+    expect(result).toEqual([donor.id]);
+  });
+
+  it('returns empty for a full interstellar troop ship', () => {
+    const designs = new Map<number, any>([
+      [1, makeDesign(1, ['ftl_drive', 'troop_pod'])],
+      [2, makeDesign(2, ['troop_pod'])],
+    ]);
+    const target = makeShip(1, 'star', 10, { design_id: 1, troops: 1 });
+    const donor = makeShip(2, 'star', 10, { design_id: 2, troops: 1 });
+    expect(computeRefillDonorIds(target, [target, donor], designs, components)).toEqual([]);
+  });
+
+  it('returns empty when target is not an interstellar troop ship', () => {
+    const designs = new Map<number, any>([
+      [1, makeDesign(1, ['troop_pod'])],
+      [2, makeDesign(2, ['troop_pod'])],
+    ]);
+    const target = makeShip(1, 'star', 10, { design_id: 1, troops: 0 });
+    const donor = makeShip(2, 'star', 10, { design_id: 2, troops: 1 });
+    expect(computeRefillDonorIds(target, [target, donor], designs, components)).toEqual([]);
+  });
+
+  it('ignores donor ships owned by another player', () => {
+    const designs = new Map<number, any>([
+      [1, makeDesign(1, ['ftl_drive', 'troop_pod'])],
+      [2, makeDesign(2, ['troop_pod'])],
+    ]);
+    const target = makeShip(1, 'star', 10, { design_id: 1, troops: 0 });
+    const donor = makeShip(2, 'star', 10, { design_id: 2, owner_id: 2, troops: 1 });
+    expect(computeRefillDonorIds(target, [target, donor], designs, components)).toEqual([]);
   });
 });
 

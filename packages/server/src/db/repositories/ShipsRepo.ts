@@ -10,6 +10,7 @@ function parseShip(row: RowDataPacket): Ship {
     is_stand_down: false,
     is_blockading: Boolean((r as any).is_blockading ?? 0),
     dispatched_this_turn: Number((r as any).dispatched_this_turn ?? 0),
+    troops: r.troops == null ? null : Number(r.troops),
     location_type: r.location_type as Ship['location_type'],
     fleet_id: r.fleet_id ?? null,
     star_id: null,
@@ -19,7 +20,7 @@ function parseShip(row: RowDataPacket): Ship {
 const SELECT_COLS = `id, name, owner_id, design_id,
                 location_type, location_id, dest_star_id, transit_progress,
                 origin_x, origin_y,
-                hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading`;
+                hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading, troops`;
 
 export const ShipsRepo = {
   async getAll(): Promise<Ship[]> {
@@ -53,8 +54,9 @@ export const ShipsRepo = {
       `INSERT INTO ships (name, owner_id, design_id,
                           location_type, location_id, dest_star_id, transit_progress,
                           origin_x, origin_y,
-                          hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading,
+                          troops)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ship.name,
         ship.owner_id,
@@ -71,6 +73,7 @@ export const ShipsRepo = {
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,
         ship.is_blockading ? 1 : 0,
+        ship.troops ?? null,
       ]
     );
     const created = await ShipsRepo.getById(result.insertId);
@@ -84,7 +87,7 @@ export const ShipsRepo = {
         owner_id = ?, name = ?, design_id = ?, location_type = ?, location_id = ?, dest_star_id = ?,
         transit_progress = ?, origin_x = ?, origin_y = ?,
         hp = ?, max_hp = ?, is_retreating = ?, dispatched_this_turn = ?, fleet_id = ?,
-        is_blockading = ?
+        is_blockading = ?, troops = ?
        WHERE id = ?`,
       [
         ship.owner_id,
@@ -102,6 +105,7 @@ export const ShipsRepo = {
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,
         ship.is_blockading ? 1 : 0,
+        ship.troops ?? null,
         ship.id,
       ]
     );

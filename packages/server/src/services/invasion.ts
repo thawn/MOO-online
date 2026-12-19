@@ -13,6 +13,7 @@ import {
   computeFleetTroops,
   resolveGroundCombat,
   designHasTroopPods,
+  designHasFTL,
   resolveOrphanSurvivors,
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -161,21 +162,21 @@ export async function resolveInvasion(
         planet.owner_id = attackerOwnerId;
         planet.defense = 0;
         planet.troops = combatResult.attackerSurvivors;
-
-        for (const entry of attackerEntries) {
-          if (entry.ship.fleet_id != null) {
-            await ShipsRepo.unassignFleet(entry.ship.id);
-          }
-          await ShipsRepo.deleteById(entry.ship.id);
-        }
       } else {
         await PlanetsRepo.updateColumn(planet.id, 'troops', combatResult.defenderSurvivors);
         planet.troops = combatResult.defenderSurvivors;
+      }
 
-        for (const entry of attackerEntries) {
-          if (entry.ship.fleet_id != null) {
-            await ShipsRepo.unassignFleet(entry.ship.id);
-          }
+      // Deploy troops: regular in-system transports are consumed; interstellar
+      // troop ships survive as empty hulls that can be refilled later.
+      for (const entry of attackerEntries) {
+        if (entry.ship.fleet_id != null) {
+          await ShipsRepo.unassignFleet(entry.ship.id);
+        }
+        const entryDesign = allDesignsById.get(entry.designId);
+        if (entryDesign && designHasFTL(entryDesign)) {
+          await ShipsRepo.updateColumn(entry.ship.id, 'troops', 0);
+        } else {
           await ShipsRepo.deleteById(entry.ship.id);
         }
       }

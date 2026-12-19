@@ -1,4 +1,4 @@
-import { designHasTroopPods } from '@mooo/shared';
+import { designHasTroopPods, shipLoadedTroops } from '@mooo/shared';
 import type { Ship, ShipComponent } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
@@ -60,6 +60,9 @@ export async function landTroops(
         400,
         `No valid troop ships could be moved: Ship ${shipId} does not carry troop pods`
       );
+    }
+    if (shipLoadedTroops({ ...ship, design }, componentConfigs) <= 0) {
+      return fail(400, `No valid troop ships could be moved: Ship ${shipId} is empty`);
     }
     selectedShips.push(ship);
   }

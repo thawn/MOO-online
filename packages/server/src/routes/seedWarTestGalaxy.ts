@@ -18,7 +18,7 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { buildGameStateResponse } from '../services/gameState.js';
 import { resetRuntimeBeforeSeed, setStartingResearchLevels } from '../services/galaxySetup.js';
-import { computeShipHP } from '@mooo/shared';
+import { computeShipHP, designTroopShipTroopDeduction } from '@mooo/shared';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
@@ -140,6 +140,7 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
           max_hp: maxHp,
           is_retreating: false,
           fleet_id: null,
+          troops: designTroopShipTroopDeduction(troopTransportDesign, componentConfigs),
         });
         // P1 gets an extra troop transport at P2's star for testing invasion
         if (player.id === 1 && star2.id) {
@@ -157,6 +158,7 @@ export async function seedWarTestGalaxyRoute(app: FastifyInstance) {
             max_hp: maxHp,
             is_retreating: false,
             fleet_id: null,
+            troops: designTroopShipTroopDeduction(troopTransportDesign, componentConfigs),
           });
         }
       }

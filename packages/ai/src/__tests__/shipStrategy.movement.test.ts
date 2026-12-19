@@ -573,6 +573,57 @@ describe('getMovementActions — invasion targets at same star', () => {
     expect(moves.length).toBe(1);
     expect(moves[0]?.destPlanetId).toBe(10);
   });
+
+  it('does not send an empty interstellar troop ship to invade', () => {
+    const troopTransportDesign = {
+      id: 5,
+      name: 'Interstellar Troop Transport',
+      hull_size: 'small',
+      components: ['ftl_drive', 'troop_pod'],
+      owner_id: 1,
+    };
+    const enemyPlanet = makePlanet({
+      id: 10,
+      star_id: 1,
+      name: 'Enemy',
+      environment: 'terran',
+      owner_id: 2,
+      population: 5,
+      industry: 0,
+      defense: 0,
+      troops: 0,
+    });
+    const state = buildState({
+      exploredPlanets: { '10': enemyPlanet },
+      ships: [
+        {
+          id: 601,
+          owner_id: 1,
+          name: 'Empty Interstellar Troop Ship',
+          design_id: 5,
+          location_type: 'star' as const,
+          location_id: 1,
+          dest_star_id: null,
+          transit_progress: 0,
+          origin_x: null,
+          origin_y: null,
+          hp: 40,
+          max_hp: 40,
+          troops: 0,
+          is_retreating: false,
+          is_stand_down: false,
+          is_blockading: false,
+          dispatched_this_turn: 0,
+          fleet_id: null,
+          design: troopTransportDesign,
+        },
+      ],
+    });
+
+    const actions = getMovementActions(state);
+    const moves = actions.filter((a) => a.type === 'moveShip' && a.shipId === 601);
+    expect(moves).toHaveLength(0);
+  });
 });
 
 describe('getMovementActions — troops at colony ships at planet location', () => {

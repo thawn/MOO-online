@@ -191,7 +191,8 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "origin_x",
       "origin_y",
       "owner_id",
-      "transit_progress"
+      "transit_progress",
+      "troops"
     ],
     "species": [
       "additional_pop_cost",
@@ -446,6 +447,7 @@ export interface ShipsRow {
   'origin_y': number | null;
   'owner_id': number;
   'transit_progress': number;
+  'troops': number | null;
 }
 export interface SpeciesRow {
   'additional_pop_cost': number;

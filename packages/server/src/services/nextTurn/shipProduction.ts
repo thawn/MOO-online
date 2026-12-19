@@ -135,6 +135,7 @@ async function createCompletedShip(
     dispatched_this_turn: dispatchTarget == null ? 0 : 1,
     is_blockading: false,
     fleet_id: null,
+    troops: designTroopShipTroopDeduction(design, componentConfigs),
   });
 
   for (const rule of resourceRules) {

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Ship, ShipDesign } from '@mooo/shared';
+  import type { Ship, ShipDesign, ShipComponent } from '@mooo/shared';
+  import { designHasTroopPods, shipLoadedTroops, shipTroopCapacity } from '@mooo/shared';
   import InlineRename from './InlineRename.svelte';
   import { queueShipUpdate } from '../stores/gameStore.js';
   import { startShipMove } from '../stores/shipMoveState.js';
@@ -7,6 +8,7 @@
   let {
     ship,
     design,
+    shipComponents = [],
     currentPlayerId: ownerId,
     canMove,
     isStranded = false,
@@ -15,6 +17,8 @@
     deploymentSourceStarId = null,
     selectedShipId = null,
     isFleetMember = false,
+    canRefill = false,
+    onRefill,
     shipDraggedId = null,
     shipDragOverId = null,
     handleMoveCancel,
@@ -24,6 +28,7 @@
   }: {
     ship: Ship;
     design: ShipDesign | undefined;
+    shipComponents?: ShipComponent[];
     currentPlayerId: number | null;
     canMove: (ship: Ship) => boolean;
     isStranded?: boolean;
@@ -32,6 +37,8 @@
     deploymentSourceStarId?: number | null;
     selectedShipId?: number | null;
     isFleetMember?: boolean;
+    canRefill?: boolean;
+    onRefill?: () => void;
     shipDraggedId?: number | null;
     shipDragOverId?: number | null;
     handleMoveCancel: () => void;
@@ -43,6 +50,13 @@
   const isMoving = $derived(movingShipId === ship.id);
   const isOwner = $derived(ship.owner_id === ownerId);
   const isDraggable = $derived(isOwner && !isFleetMember);
+  const isTroopShip = $derived(!!design && designHasTroopPods(design));
+  const troopCapacity = $derived(
+    isTroopShip ? shipTroopCapacity({ ...ship, design }, shipComponents) : 0
+  );
+  const loadedTroops = $derived(
+    isTroopShip ? shipLoadedTroops({ ...ship, design }, shipComponents) : 0
+  );
 </script>
 
 <div
@@ -77,6 +91,11 @@
     </span>
     <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
   </div>
+  {#if isTroopShip && troopCapacity > 0}
+    <div class="ship-troops" class:empty={loadedTroops <= 0}>
+      {loadedTroops <= 0 ? 'Empty' : `Troops: ${loadedTroops}/${troopCapacity}`}
+    </div>
+  {/if}
   <div class="ship-hp">
     HP: {ship.hp}/{ship.max_hp}
   </div>
@@ -98,6 +117,15 @@
         <span class="move-btn stranded" title="Ship is stranded — this system is not reachable">
           Stranded
         </span>
+      {/if}
+
+      {#if canRefill && onRefill}
+        <button
+          class="refill-btn"
+          onclick={onRefill}
+          disabled={loading}
+          title="Refill from a loaded in-system troop transport at this star">Refill</button
+        >
       {/if}
 
       {#if ship.dispatched_this_turn === 1}
@@ -191,6 +219,37 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .ship-troops {
+    font-size: 0.75rem;
+    color: #79c0ff;
+    white-space: nowrap;
+  }
+
+  .ship-troops.empty {
+    color: #d29922;
+  }
+
+  .refill-btn {
+    background: #1f3d5a;
+    border: 1px solid #1f6feb;
+    border-radius: 3px;
+    color: #79c0ff;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.4rem;
+    white-space: nowrap;
+  }
+
+  .refill-btn:hover:not(:disabled) {
+    background: #1f4f80;
+  }
+
+  .refill-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .ship-hp {

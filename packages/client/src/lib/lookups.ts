@@ -11,6 +11,10 @@ import {
   designColonyPodPop,
   designHasTroopPods,
   designHasFTL,
+  designIsInterstellarTroopShip,
+  designIsRegularTroopTransport,
+  shipLoadedTroops,
+  shipTroopCapacity,
   computeShipAttack,
 } from '@mooo/shared';
 
@@ -139,6 +143,41 @@ export function computeTroopPodShipsAtStar(
         (aDesign && designHasFTL(aDesign) ? 1 : 0) - (bDesign && designHasFTL(bDesign) ? 1 : 0)
       );
     });
+}
+
+/** True when a troop ship has no troops loaded (0 = empty; null/undefined = full). */
+export function isShipEmpty(ship: Ship): boolean {
+  return ship.troops != null && ship.troops <= 0;
+}
+
+/**
+ * IDs of loaded regular in-system troop transports at the same star that can
+ * refill the target interstellar troop ship. Returns [] if target cannot be
+ * refilled (not an interstellar troop ship, or already full).
+ */
+export function computeRefillDonorIds(
+  targetShip: Ship,
+  shipsAtStar: Ship[],
+  designsById: Map<number, ShipDesign>,
+  shipComponents: ShipComponent[]
+): number[] {
+  const targetDesign = designsById.get(targetShip.design_id);
+  if (!targetDesign || !designIsInterstellarTroopShip(targetDesign)) return [];
+  const targetWithDesign = { ...targetShip, design: targetDesign };
+  if (
+    shipLoadedTroops(targetWithDesign, shipComponents) >=
+    shipTroopCapacity(targetWithDesign, shipComponents)
+  ) {
+    return [];
+  }
+  return shipsAtStar
+    .filter((s) => {
+      if (s.id === targetShip.id || s.owner_id !== targetShip.owner_id) return false;
+      const design = designsById.get(s.design_id);
+      if (!design || !designIsRegularTroopTransport(design)) return false;
+      return shipLoadedTroops({ ...s, design }, shipComponents) > 0;
+    })
+    .map((s) => s.id);
 }
 
 /** Compute set of planet IDs whose star systems contain enemy combat ships. */

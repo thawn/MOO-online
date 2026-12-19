@@ -106,7 +106,7 @@
             {group.ships.length} ship{group.ships.length !== 1 ? 's' : ''} · HP {totalHp}/{totalMaxHp}
             · {troopCount} pod{troopCount !== 1 ? 's' : ''}
           </span>
-          <span class="orbiting-note">invade next turn</span>
+          <span class="orbiting-note">{troopCount > 0 ? 'invade next turn' : 'empty'}</span>
           {#if group.ships[0]?.owner_id === currentPlayer}
             <button
               class="cancel-dispatch-btn orbit-cancel-all"
