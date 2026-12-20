@@ -376,8 +376,8 @@ CREATE TABLE IF NOT EXISTS battle_results (
   CREATE TABLE IF NOT EXISTS player_diplomatic_states (
       player_id INT NOT NULL,
       opponent_id INT NOT NULL,
-      standing_score DECIMAL(6,1) NOT NULL DEFAULT 0.0,
-      previous_standing_score DECIMAL(6,1) NOT NULL DEFAULT 0.0,
+      standing_score DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+      previous_standing_score DECIMAL(6,2) NOT NULL DEFAULT 0.00,
       techs_shared TEXT NOT NULL DEFAULT '[]',
       PRIMARY KEY (player_id, opponent_id)
     );
@@ -397,9 +397,9 @@ CREATE TABLE IF NOT EXISTS battle_results (
     amount_per_turn      INT NOT NULL,
     duration             INT NOT NULL,
     turns_remaining      INT NOT NULL,
-    total_standing_delta DECIMAL(6,1) NOT NULL,
-    standing_turn_share  DECIMAL(6,1) NOT NULL,
-    standing_applied_so_far DECIMAL(6,1) NOT NULL DEFAULT 0.0,
+    total_standing_delta DECIMAL(6,2) NOT NULL,
+    standing_turn_share  DECIMAL(6,2) NOT NULL,
+    standing_applied_so_far DECIMAL(6,2) NOT NULL DEFAULT 0.00,
     created_turn         INT NOT NULL,
     PRIMARY KEY (payer_id, recipient_id)
   );

@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../connection.js';
-import { clampStanding } from '@mooo/shared';
+import { clampStanding, round2 } from '@mooo/shared';
 
 export interface StandingEntry {
   opponentId: number;
@@ -86,7 +86,7 @@ export const DiplomaticStatesRepo = {
       [playerId, opponentId]
     );
     const current = Number(rows[0]?.standing_score ?? 0);
-    const clamped = clampStanding(current + delta);
+    const clamped = round2(clampStanding(current + delta));
     await pool.execute(
       'UPDATE player_diplomatic_states SET standing_score = ? WHERE player_id = ? AND opponent_id = ?',
       [clamped, playerId, opponentId]
