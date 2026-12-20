@@ -113,6 +113,22 @@ describe('POST /api/create_ship_design', () => {
     });
     expect(res.statusCode).toBe(400);
   });
+
+  it('rejects designs with more than one shield component', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: {
+        currentPlayer: 1,
+        name: 'Double Shield',
+        hull_size: 'medium',
+        components: ['shield_deflector', 'shield_deflector'],
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/Invalid ship design/i);
+    expect(res.json().message).toMatch(/Only one shield component allowed per ship/i);
+  });
 });
 
 // ================================================================
