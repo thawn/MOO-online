@@ -364,14 +364,34 @@ describe('POST /api/transfer_troops', () => {
     expect((await ShipsRepo.getById(foreign))?.troops).toBe(0);
   });
 
+  it('fills partially loaded targets and does nothing when no donors remain', async () => {
+    const design = await ShipDesignsRepo.create(
+      'Heavy Interstellar Transport',
+      'small',
+      ['ftl_drive', 'troop_pod', 'troop_pod'],
+      1
+    );
+    const target = await insertShip({ design_id: design.id, troops: 1 });
+    const donor = await insertShip({ design_id: regularDesignId, troops: 1 });
+    const payload = { currentPlayer: 1, star_id: starId };
+    const first = await app.inject({ method: 'POST', url: '/api/transfer_all_troops', payload });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().troops_loaded).toBe(1);
+    expect((await ShipsRepo.getById(target))?.troops).toBe(2);
+    expect(await ShipsRepo.getById(donor)).toBeNull();
+    const second = await app.inject({ method: 'POST', url: '/api/transfer_all_troops', payload });
+    expect(second.statusCode).toBe(200);
+    expect(second.json().troops_loaded).toBe(0);
+  });
+
   it('validates the batch request and leaves unrelated ships untouched', async () => {
-    for (const payload of [
-      { currentPlayer: 1, star_id: 0 },
-      { currentPlayer: 0, star_id: starId },
-      { currentPlayer: 1, star_id: 9999 },
-    ]) {
+    for (const [payload, status] of [
+      [{ currentPlayer: 1, star_id: 0 }, 400],
+      [{ currentPlayer: 0, star_id: starId }, 400],
+      [{ currentPlayer: 1, star_id: 9999 }, 404],
+    ] as const) {
       const res = await app.inject({ method: 'POST', url: '/api/transfer_all_troops', payload });
-      expect(res.statusCode).toBeGreaterThanOrEqual(400);
+      expect(res.statusCode).toBe(status);
     }
   });
 
