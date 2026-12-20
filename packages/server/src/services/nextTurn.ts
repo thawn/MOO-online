@@ -136,6 +136,9 @@ export async function executeNextTurn(currentPlayer: number): Promise<{
     shipsAfterMovement
   );
 
+  // Clear one-turn attack orders for ships that resolved combat (keep transit orders)
+  await ShipsRepo.clearResolvedAttackTargets();
+
   // Phase 6: Diplomacy
   await processDiplomacy(
     allBattles,

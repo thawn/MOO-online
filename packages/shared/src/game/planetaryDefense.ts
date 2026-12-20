@@ -224,7 +224,8 @@ export function resolveLocationCombatWithDefense(
   xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
   playerTechNames: Map<number, string[]> = new Map(),
-  standDownOwners: Set<number> = new Set()
+  standDownOwners: Set<number> = new Set(),
+  canFight?: (ownerA: number, ownerB: number) => boolean
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
   const statsCache = new Map<number, { hp: number; attack: number; shield: number }>();
   const getStatsForOwner = (ownerId: number) => {
@@ -262,7 +263,8 @@ export function resolveLocationCombatWithDefense(
       surrenderChances,
       xenoFriendliness,
       rng,
-      hullConfigs
+      hullConfigs,
+      canFight
     );
     return {
       survivors: result.survivors,
@@ -280,7 +282,8 @@ export function resolveLocationCombatWithDefense(
     surrenderChances,
     xenoFriendliness,
     rng,
-    hullConfigs
+    hullConfigs,
+    canFight
   );
 
   const realSurvivors: Ship[] = [];

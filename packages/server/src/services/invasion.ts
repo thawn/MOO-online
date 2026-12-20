@@ -16,11 +16,14 @@ import {
   designHasFTL,
   shipLoadedTroops,
   resolveOrphanSurvivors,
+  aggregateAttackTargets,
+  shouldOwnersEngage,
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { treatyAllowsCombat } from '@mooo/shared';
 import { hasArmedDefenderAtStar } from './combatGuards.js';
+import { treatyKey } from './treaties.js';
 import type { BattleResult, GroundBattleResult, TreatyType } from '@mooo/shared';
 
 /**
@@ -248,7 +251,8 @@ export async function resolveOrphanCleanup(
   allDesignsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
   hullConfigs: ShipHullSize[],
-  players: Player[]
+  players: Player[],
+  treatyMap: Map<string, TreatyType> = new Map()
 ): Promise<BattleResult[]> {
   const allPlanetsById = new Map(allPlanets.map((p) => [p.id, p]));
   const postCombatShips = await ShipsRepo.getAll();
@@ -271,6 +275,22 @@ export async function resolveOrphanCleanup(
   }
 
   const orphanBattles: BattleResult[] = [];
+
+  const shipsByOwner = new Map<number, Ship[]>();
+  for (const ship of postCombatShips) {
+    const fleet = shipsByOwner.get(ship.owner_id) ?? [];
+    fleet.push(ship);
+    shipsByOwner.set(ship.owner_id, fleet);
+  }
+  const targetOrders = new Map<number, Set<number> | null>();
+  for (const [ownerId, fleet] of shipsByOwner) {
+    targetOrders.set(ownerId, aggregateAttackTargets(fleet));
+  }
+  const canFight = (a: number, b: number): boolean => {
+    const treaty = treatyMap.get(treatyKey(a, b));
+    if (!treatyAllowsCombat(treaty)) return false;
+    return shouldOwnersEngage(a, b, targetOrders.get(a) ?? null, targetOrders.get(b) ?? null);
+  };
 
   for (const [starId, orbitShips] of orbitShipsByStar) {
     const star = stars.find((st) => st.id === starId);
@@ -300,12 +320,13 @@ export async function resolveOrphanCleanup(
       }
     }
 
-    const orphans: Ship[] = [];
-    for (const ship of orbitShips) {
-      if (!ownerHasArmedAtStar.has(ship.owner_id)) {
-        orphans.push(ship);
-      }
-    }
+    const orphanOwners = [
+      ...new Set(orbitShips.map((s) => s.owner_id).filter((oid) => !ownerHasArmedAtStar.has(oid))),
+    ];
+    const eligibleOwners = new Set(
+      orphanOwners.filter((oid) => armedAtStarOpponents.some((opp) => canFight(oid, opp.owner_id)))
+    );
+    const orphans: Ship[] = orbitShips.filter((s) => eligibleOwners.has(s.owner_id));
     if (orphans.length === 0 || armedAtStarOpponents.length === 0) continue;
 
     const enrichedOrphans = orphans.map((s) => ({
@@ -324,7 +345,8 @@ export async function resolveOrphanCleanup(
       starName,
       starId,
       Math.random,
-      hullConfigs
+      hullConfigs,
+      canFight
     );
     orphanBattles.push(...battles);
 

@@ -7,7 +7,12 @@ import type {
   ShipDesign,
   Player,
 } from '@mooo/shared';
-import { resolveLocationCombatDetailed, resolveLocationCombatWithDefense } from '@mooo/shared';
+import {
+  aggregateAttackTargets,
+  resolveLocationCombatDetailed,
+  resolveLocationCombatWithDefense,
+  shouldOwnersEngage,
+} from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
@@ -95,93 +100,33 @@ export async function resolveSpaceCombat(
     const ownerIds = new Set([...shipOwnerIds, ...planetDefenses.map((pd) => pd.ownerId)]);
     if (ownerIds.size <= 1) continue;
 
-    // Group owners into combat groups based on treaties.
-    // Owners with NAG+ treaties between them must never share a group,
-    // even if a third party connects them transitively.
-    //
-    // Step 1: Union-find merges owners that CAN fight (no NAG+).
-    const ownerArray = [...ownerIds];
-    const parent = new Map<number, number>();
-    for (const o of ownerArray) parent.set(o, o);
-    function find(x: number): number {
-      while (parent.get(x) !== x) x = parent.get(x)!;
-      return x;
-    }
-    function union(a: number, b: number) {
-      const ra = find(a),
-        rb = find(b);
-      if (ra !== rb) parent.set(ra, rb);
-    }
-    for (let i = 0; i < ownerArray.length; i++) {
-      for (let j = i + 1; j < ownerArray.length; j++) {
-        if (canCombat(treatyMap, ownerArray[i], ownerArray[j])) {
-          union(ownerArray[i], ownerArray[j]);
-        }
-      }
-    }
-    const rawGroups: number[][] = [];
-    const rawGroupMap = new Map<number, number[]>();
-    for (const o of ownerArray) {
-      const root = find(o);
-      if (!rawGroupMap.has(root)) rawGroupMap.set(root, []);
-      rawGroupMap.get(root)!.push(o);
-    }
-    for (const g of rawGroupMap.values()) rawGroups.push(g);
-
-    // Step 2: Post-process — split groups that contain NAG-bound pairs.
-    // Union-find is transitive: if A can fight C and C can fight B, A and B
-    // end up in the same group even if they share a NAG treaty. Fix by
-    // recursively splitting until no group contains a pair that cannot fight.
-    function hasNagPair(group: number[]): boolean {
-      for (let i = 0; i < group.length; i++) {
-        for (let j = i + 1; j < group.length; j++) {
-          if (!canCombat(treatyMap, group[i], group[j])) return true;
-        }
-      }
-      return false;
+    const shipsByOwner = new Map<number, Ship[]>();
+    for (const ship of locationShips) {
+      const fleet = shipsByOwner.get(ship.owner_id) ?? [];
+      fleet.push(ship);
+      shipsByOwner.set(ship.owner_id, fleet);
     }
 
-    const validGroups: number[][] = [];
-    function splitIfNag(group: number[]): void {
-      if (group.length <= 1 || !hasNagPair(group)) {
-        if (group.length >= 1) validGroups.push(group);
-        return;
-      }
-      // Find first NAG pair and split: isolate the second member,
-      // then try to group it with others it CAN fight (excluding its NAG partner).
-      let nagA = -1,
-        nagB = -1;
-      outer: for (let i = 0; i < group.length; i++) {
-        for (let j = i + 1; j < group.length; j++) {
-          if (!canCombat(treatyMap, group[i], group[j])) {
-            nagA = group[i];
-            nagB = group[j];
-            break outer;
-          }
-        }
-      }
-      const others = group.filter((o) => o !== nagA && o !== nagB);
-      const bCanFight = others.filter((o) => canCombat(treatyMap, nagB, o));
-      const bCannotFight = others.filter((o) => !canCombat(treatyMap, nagB, o));
-      // nagB + allies form one sub-group; nagA + bCannotFight form another
-      splitIfNag([nagB, ...bCanFight]);
-      splitIfNag([nagA, ...bCannotFight]);
+    // Explicit attack target orders per owner at this location (null = unrestricted).
+    const targetOrders = new Map<number, Set<number> | null>();
+    for (const ownerId of ownerIds) {
+      targetOrders.set(ownerId, aggregateAttackTargets(shipsByOwner.get(ownerId) ?? []));
     }
-    for (const g of rawGroups) {
-      splitIfNag(g);
-    }
+    const anyExplicitOrder = [...targetOrders.values()].some((order) => order !== null);
 
     const defendOnlyOwners = new Set(
       (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
     );
 
-    for (const groupOwnerIds of validGroups) {
-      if (groupOwnerIds.length <= 1) continue;
+    async function resolveGroup(
+      groupOwnerIds: number[],
+      canFight?: (ownerA: number, ownerB: number) => boolean
+    ): Promise<void> {
+      if (groupOwnerIds.length <= 1) return;
 
       const groupOwnerSet = new Set(groupOwnerIds);
-      // Filter ships to only those owned by this combat group
       const groupShips = locationShips.filter((s) => groupOwnerSet.has(s.owner_id));
-      if (groupShips.length === 0) continue;
+      if (groupShips.length === 0) return;
 
       const enrichedForCombat = groupShips.map((s) => ({
         ...s,
@@ -189,7 +134,6 @@ export async function resolveSpaceCombat(
         is_stand_down: defendOnlyOwners.has(s.owner_id),
       })) as (Ship & { design: ShipDesign | undefined })[];
 
-      // Planet defenses: only include those whose owner is in this combat group
       const groupPlanetDefenses = planetDefenses.filter((pd) => groupOwnerSet.has(pd.ownerId));
 
       let survivorList: typeof enrichedForCombat;
@@ -208,7 +152,8 @@ export async function resolveSpaceCombat(
           xenoFriendliness,
           undefined,
           playerTechNames,
-          defendOnlyOwners
+          defendOnlyOwners,
+          canFight
         );
         survivorList = result.survivors as typeof enrichedForCombat;
         battles = result.battles;
@@ -222,14 +167,14 @@ export async function resolveSpaceCombat(
           surrenderChances,
           xenoFriendliness,
           undefined,
-          hullConfigs
+          hullConfigs,
+          canFight
         );
         survivorList = result.survivors as typeof enrichedForCombat;
         battles = result.battles;
       }
       allBattles.push(...battles);
 
-      // Update ship DB for survivors in this group
       const survivorById = new Map<number, Ship>();
       for (const s of survivorList) {
         survivorById.set(s.id, s);
@@ -253,6 +198,86 @@ export async function resolveSpaceCombat(
             planet.defense = defVal;
           }
         }
+      }
+    }
+
+    if (anyExplicitOrder) {
+      // Explicit attack orders: resolve pairwise with treaty + target filtering.
+      const canFight = (a: number, b: number): boolean => {
+        if (!canCombat(treatyMap, a, b)) return false;
+        return shouldOwnersEngage(a, b, targetOrders.get(a) ?? null, targetOrders.get(b) ?? null);
+      };
+      await resolveGroup([...ownerIds], canFight);
+    } else {
+      // No explicit orders: preserve treaty-based combat grouping.
+      // Owners with NAG+ treaties between them must never share a group,
+      // even if a third party connects them transitively.
+      const ownerArray = [...ownerIds];
+      const parent = new Map<number, number>();
+      for (const o of ownerArray) parent.set(o, o);
+      function find(x: number): number {
+        while (parent.get(x) !== x) x = parent.get(x)!;
+        return x;
+      }
+      function union(a: number, b: number) {
+        const ra = find(a),
+          rb = find(b);
+        if (ra !== rb) parent.set(ra, rb);
+      }
+      for (let i = 0; i < ownerArray.length; i++) {
+        for (let j = i + 1; j < ownerArray.length; j++) {
+          if (canCombat(treatyMap, ownerArray[i], ownerArray[j])) {
+            union(ownerArray[i], ownerArray[j]);
+          }
+        }
+      }
+      const rawGroups: number[][] = [];
+      const rawGroupMap = new Map<number, number[]>();
+      for (const o of ownerArray) {
+        const root = find(o);
+        if (!rawGroupMap.has(root)) rawGroupMap.set(root, []);
+        rawGroupMap.get(root)!.push(o);
+      }
+      for (const g of rawGroupMap.values()) rawGroups.push(g);
+
+      function hasNagPair(group: number[]): boolean {
+        for (let i = 0; i < group.length; i++) {
+          for (let j = i + 1; j < group.length; j++) {
+            if (!canCombat(treatyMap, group[i], group[j])) return true;
+          }
+        }
+        return false;
+      }
+
+      const validGroups: number[][] = [];
+      function splitIfNag(group: number[]): void {
+        if (group.length <= 1 || !hasNagPair(group)) {
+          if (group.length >= 1) validGroups.push(group);
+          return;
+        }
+        let nagA = -1,
+          nagB = -1;
+        outer: for (let i = 0; i < group.length; i++) {
+          for (let j = i + 1; j < group.length; j++) {
+            if (!canCombat(treatyMap, group[i], group[j])) {
+              nagA = group[i];
+              nagB = group[j];
+              break outer;
+            }
+          }
+        }
+        const others = group.filter((o) => o !== nagA && o !== nagB);
+        const bCanFight = others.filter((o) => canCombat(treatyMap, nagB, o));
+        const bCannotFight = others.filter((o) => !canCombat(treatyMap, nagB, o));
+        splitIfNag([nagB, ...bCanFight]);
+        splitIfNag([nagA, ...bCannotFight]);
+      }
+      for (const g of rawGroups) {
+        splitIfNag(g);
+      }
+
+      for (const groupOwnerIds of validGroups) {
+        await resolveGroup(groupOwnerIds);
       }
     }
   }

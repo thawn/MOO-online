@@ -25,3 +25,4 @@ export * from './credits.js';
 export * from './trade.js';
 export * from './combatEstimate.js';
 export * from './diplomacy.js';
+export * from './attackTargets.js';

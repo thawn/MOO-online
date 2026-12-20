@@ -66,11 +66,22 @@ export type LocationType = 'star' | 'planet' | 'transit';
 /** A ship in the game world */
 export interface Ship extends Omit<
   ShipsRow,
-  'location_type' | 'is_retreating' | 'is_stand_down' | 'is_blockading' | 'troops'
+  | 'location_type'
+  | 'is_retreating'
+  | 'is_stand_down'
+  | 'is_blockading'
+  | 'troops'
+  | 'attack_targets'
 > {
   location_type: LocationType;
   /** Troops currently carried. 0 = empty. null/undefined = full design capacity. */
   troops?: number | null;
+  /**
+   * Explicit attack order for the current turn (restored from DB as CSV).
+   * null/undefined = unrestricted, '' = explicitly engage nobody,
+   * CSV of player IDs = only engage those owners.
+   */
+  attack_targets?: string | null;
   is_retreating: boolean;
   /** True when the ship should not initiate combat (defensive only). Derived at runtime from the star-level defend_only_owners setting. */
   is_stand_down: boolean;
