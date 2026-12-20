@@ -1261,6 +1261,56 @@ describe('shield damage reduction', () => {
     expect(result.defenderSurvivors.length).toBe(1);
     expect(result.defenderSurvivors[0].hp).toBe(100);
   });
+
+  it('excludes shield-absorbed damage from the battle report', () => {
+    // 3 lasers (2 each) vs deflector shield (2) → every shot absorbed: 0 damage dealt.
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser'])];
+    const defenders = [makeShip(2, 2, 100, ['shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.rounds[0].attackerDamageDealt).toBe(0);
+    expect(result.defenderSurvivors[0].hp).toBe(100);
+  });
+
+  it('reports only leftover hull damage after shields in the battle report', () => {
+    // 3 missiles (4 each) vs deflector shield (2) → 2 hull damage per shot = 6/round.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'weapon_missile', 'weapon_missile'])];
+    const defenders = [makeShip(2, 2, 200, ['shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.rounds[0].attackerDamageDealt).toBe(6);
+  });
+
+  it('does not count overkill damage in the battle report', () => {
+    // Missile (4 dmg) vs 1 HP target → only 1 actual hull damage is reported.
+    const attackers = [makeShip(1, 1, 1000, ['weapon_missile'])];
+    const defenders = [makeShip(2, 2, 1, ['weapon_laser'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.rounds[0].attackerDamageDealt).toBe(1);
+    expect(result.defenderSurvivors).toHaveLength(0);
+  });
 });
 
 describe('focus-fire targeting', () => {
@@ -1346,6 +1396,59 @@ describe('focus-fire targeting', () => {
     expect(result.defenderSurvivors).toHaveLength(1);
     expect(result.defenderSurvivors[0].shipId).toBe(3);
     expect(result.defenderSurvivors[0].hp).toBe(20);
+  });
+
+  it('skips targets that are invulnerable to the fleet in favor of killable ones', () => {
+    // Attacker: 3 lasers (2 each) + phase shield (10).
+    // Defender A: hp 10, 10 lasers (attack 20), phase shield (10) → 2 - 10 = 0
+    //   effective damage, invulnerable to the attacker's lasers.
+    // Defender B: hp 20, 1 laser (attack 2), no shield → 6 effective damage/round.
+    // B is prioritized and destroyed; A is never damaged despite its higher attack.
+    const attackers = [
+      makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser', 'shield_phase']),
+    ];
+    const defenders = [
+      makeShip(2, 2, 10, [...Array(10).fill('weapon_laser'), 'shield_phase']),
+      makeShip(3, 2, 20, ['weapon_laser']),
+    ];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors).toHaveLength(1);
+    expect(result.defenderSurvivors[0].shipId).toBe(2);
+    expect(result.defenderSurvivors[0].hp).toBe(10);
+    expect(result.attackerSurvivors[0].hp).toBe(100);
+  });
+
+  it('prioritizes lower-shield targets when raw attack/HP ratios tie', () => {
+    // Attacker: 1 missile (4 dmg) + phase shield (10).
+    // Both defenders: hp 100, 1 laser (attack 2).
+    // A has deflector shield (2) → 2 effective damage/round.
+    // B has no shield → 4 effective damage/round (higher priority).
+    // 20 shots * 4 = 80 dmg to B → hp 20; A untouched → hp 100.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'shield_phase'])];
+    const defenders = [
+      makeShip(2, 2, 100, ['weapon_laser', 'shield_deflector']),
+      makeShip(3, 2, 100, ['weapon_laser']),
+    ];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    const hpById = new Map(result.defenderSurvivors.map((s) => [s.shipId, s.hp]));
+    expect(hpById.get(2)).toBe(100);
+    expect(hpById.get(3)).toBe(20);
   });
 
   it('applies each target shield to shots hitting that target', () => {

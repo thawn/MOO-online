@@ -87,9 +87,12 @@ function getShotDamageValues(ship: Ship, componentConfigs: ShipComponent[]): num
 
 /**
  * Apply rolled shots to a fleet using focused fire.
- * Targets are prioritized by descending attack / current HP ratio so ships
- * that are easy to destroy and deal high damage are eliminated first. All
- * shots are concentrated on the current priority target until it is destroyed.
+ * Targets are prioritized by descending attack / effective time-to-kill ratio,
+ * accounting for each target's shield against the firing fleet's shots. Ships
+ * that can be destroyed quickly and deal high damage are eliminated first.
+ * All shots are concentrated on the current priority target until it is
+ * destroyed. Only actual hull damage is reported (shield absorption and
+ * overkill are excluded).
  */
 function applyShots(
   fleet: Ship[],
@@ -97,19 +100,27 @@ function applyShots(
   rng: () => number,
   getAttack: (s: Ship) => number,
   getShield: (s: Ship) => number
-): { fleet: Ship[]; rawDamage: number } {
+): { fleet: Ship[]; actualDamage: number } {
   const updated = fleet.map((s) => ({ ...s }));
   const rolled = shots.map((base) => Math.floor(base * (0.5 + rng())));
-  const rawDamage = rolled.reduce((sum, d) => sum + d, 0);
 
   const targetOrder = updated
-    .map((s, index) => ({
-      index,
-      priority: getAttack(s) / Math.max(s.hp, 1),
-    }))
+    .map((s, index) => {
+      const shield = getShield(s);
+      const effectiveDamagePerRound = shots.reduce(
+        (sum, base) => sum + Math.max(0, base - shield),
+        0
+      );
+      const priority =
+        effectiveDamagePerRound > 0
+          ? (getAttack(s) * effectiveDamagePerRound) / Math.max(s.hp, 1)
+          : -Infinity;
+      return { index, priority };
+    })
     .sort((a, b) => b.priority - a.priority || a.index - b.index)
     .map((entry) => entry.index);
 
+  let actualDamage = 0;
   let shotIndex = 0;
   for (const targetIndex of targetOrder) {
     if (shotIndex >= rolled.length) break;
@@ -120,11 +131,15 @@ function applyShots(
     while (shotIndex < rolled.length && target.hp > 0) {
       const hpLoss = Math.max(0, rolled[shotIndex] - shield);
       shotIndex++;
-      if (hpLoss > 0) target.hp = Math.max(0, target.hp - hpLoss);
+      if (hpLoss > 0) {
+        const applied = Math.min(hpLoss, target.hp);
+        target.hp -= applied;
+        actualDamage += applied;
+      }
     }
   }
 
-  return { fleet: updated, rawDamage };
+  return { fleet: updated, actualDamage };
 }
 
 function resolveRound(
@@ -152,8 +167,8 @@ function resolveRound(
     attackers: attackerResult.fleet,
     defenders: defenderResult.fleet,
     round: {
-      attackerDamage: defenderResult.rawDamage,
-      defenderDamage: attackerResult.rawDamage,
+      attackerDamage: defenderResult.actualDamage,
+      defenderDamage: attackerResult.actualDamage,
     },
   };
 }

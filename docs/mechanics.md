@@ -213,6 +213,7 @@ Defense research unlocks ship components through level 10:
   (L7), Quantum Shields (L10). Each shield component adds its `shield` level
   to the ship's shield, which reduces the damage of every incoming shot by
   that amount (`max(0, shot − shield)`). Multiple shield components stack.
+  Damage absorbed by shields does not count as damage dealt in battle reports.
 
 Weapons and armor component techs progress every level; shield techs appear at
 milestone levels 1, 4, 7, and 10. A component is usable in ship designs only
@@ -354,13 +355,16 @@ Each round:
 2. Each weapon component on a ship fires one shot, rolling its own damage:
    `shot = floor(attack × random(0.5, 1.5))`
 3. Each fleet focuses fire on opposing ships ordered by descending
-   `attack / current HP` ratio, so easy-to-destroy high-damage ships are
-   eliminated first. All shots concentrate on the priority target until its HP
-   reaches 0, then move to the next target. Excess damage from a single shot
-   that destroys a ship does not spill over.
+   `attack / effective time-to-kill`, where time-to-kill accounts for the
+   target's shield against the firing fleet's shots. Ships that can be
+   destroyed quickly and deal high damage are eliminated first; targets the
+   fleet cannot hurt are deprioritized. All shots concentrate on the priority
+   target until its HP reaches 0, then move to the next target. Excess damage
+   from a single shot that destroys a ship does not spill over.
 4. Each shot's damage is reduced by the target ship's shield level (sum of its
    shield components): `hpLoss = max(0, shot − shield)`. Shields recover every
-   round and do not deplete.
+   round and do not deplete. Only actual hull damage is recorded in battle
+   reports; shield-absorbed and overkill damage are excluded.
 5. Ships with HP ≤ 0 are destroyed
 
 Combat continues until one side is eliminated or both sides retreat.
