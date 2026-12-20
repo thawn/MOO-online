@@ -4,6 +4,13 @@ This is Master of Orion as an online browser game. Enjoy the 4X space strategy g
 
 ## Quick start
 
+```bash
+npm install
+```
+
+See [docs/setup.md](docs/setup.md) for prerequisites and database options, and
+[docs/ci.md](docs/ci.md) for CI workflows and container builds.
+
 ## Start dev servers
 
 ```bash

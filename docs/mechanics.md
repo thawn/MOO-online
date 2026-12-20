@@ -45,8 +45,8 @@ planet's production focus.
 
 ## Planet stats
 
-Planet stats are computed on the fly each turn by `calculatePlanetStats()` —
-never stored in the database. Key stats:
+Planet stats are computed on demand at response-assembly time by
+`calculatePlanetStats()` — never stored in the database. Key stats:
 
 | Stat                | Formula                                                        |
 | ------------------- | -------------------------------------------------------------- |
