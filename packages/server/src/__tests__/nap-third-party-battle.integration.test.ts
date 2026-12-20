@@ -193,9 +193,9 @@ describe('NAG pact survival — third-party battle must not break it', () => {
       payload: { currentPlayer: 1 },
     });
 
-    // After one turn, passive decay: 25 * 0.99 = 24.75 → round1 = 24.8
+    // After one turn, passive decay: 25 * 0.99 = 24.75 → round2 = 24.75
     const afterStanding = await DiplomaticStatesRepo.getStanding(1, 2);
-    expect(afterStanding).toBeCloseTo(24.8, 1);
+    expect(afterStanding).toBe(24.75);
 
     // The treaty should still be active
     const treaty = await TreatiesRepo.getPlayerTreaty(1, 2);

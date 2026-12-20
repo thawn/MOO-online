@@ -207,16 +207,16 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
     expect(findDiplo(JSON.parse(res.body), 2)?.state).toBe('alert');
     expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-15);
 
-    // After first next_turn: -15 * 0.99 = -14.85 -> round1(-14.85) = -14.8
+    // After first next_turn: -15 * 0.99 = -14.85 -> round2(-14.85) = -14.85
     res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',
       payload: { currentPlayer: 1 },
     });
     expect(res.statusCode).toBe(200);
-    expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-14.8);
+    expect(findDiplo(JSON.parse(res.body), 2)?.standing).toBe(-14.85);
 
-    // After second next_turn: -14.8 * 0.99 = -14.652 -> round1(-14.652) = -14.7
+    // After second next_turn: -14.85 * 0.99 = -14.7015 -> round2(-14.7015) = -14.7
     res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',

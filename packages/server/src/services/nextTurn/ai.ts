@@ -20,6 +20,8 @@ import {
   getCategoryLevelCost,
   stateFromStanding,
   getTreatyBreakingPenalty,
+  clampStanding,
+  round2,
   TECH_CATEGORIES,
 } from '@mooo/shared';
 import type {
@@ -376,8 +378,8 @@ async function captureTreatyBreakEvent(
     breakerId: aiPlayerId,
     breakerName: aiPlayerName,
     treatyType: existingTreaty.treatyType,
-    standingBeforeBreak: standing,
-    standingAfterBreak: Math.max(-100, standing + penalty),
+    standingBeforeBreak: round2(standing),
+    standingAfterBreak: round2(clampStanding(standing + penalty)),
     reason,
   };
 }
