@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Player, PlayerPublic, DiplomaticState } from '@mooo/shared';
   import { getDiplomaticStatus } from './diplomacy.js';
+  import { formatStanding } from './format.js';
 
   let {
     player,
@@ -64,7 +65,7 @@
       <span class="name">{item.opp.name}</span>
       <span class="species">{item.opp.species}</span>
       <span class="diplomatic-badge {status.cssClass}">
-        {status.label} ({item.diplo.standing})
+        {status.label} ({formatStanding(item.diplo.standing)})
       </span>
     </button>
   {/each}

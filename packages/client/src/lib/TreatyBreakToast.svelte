@@ -2,6 +2,7 @@
   import type { TreatyBreakEvent } from '@mooo/shared';
   import { ArrowRight, TriangleExclamationPoint } from '@lucide/svelte';
   import Icon from './Icon.svelte';
+  import { formatSignedStanding } from './format.js';
 
   let {
     event,
@@ -55,9 +56,9 @@
         <span class="detail">({reasonText})</span>
       </span>
       <span class="standing" class:negative={event.standingAfterBreak < event.standingBeforeBreak}>
-        {event.standingBeforeBreak > 0 ? '+' : ''}{event.standingBeforeBreak}
+        {formatSignedStanding(event.standingBeforeBreak)}
         <Icon icon={ArrowRight} size="1em" />
-        {event.standingAfterBreak > 0 ? '+' : ''}{event.standingAfterBreak}
+        {formatSignedStanding(event.standingAfterBreak)}
       </span>
       <span class="hint">[click for details]</span>
     </div>
