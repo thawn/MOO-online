@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Player, PlayerPublic, DiplomaticState } from '@mooo/shared';
+  import { getDiplomaticStatus } from './diplomacy.js';
 
   let {
     player,
@@ -53,6 +54,7 @@
   {/if}
 
   {#each opponentsWithDiplo as item (item.opp.id)}
+    {@const status = getDiplomaticStatus(item.diplo)}
     <button
       type="button"
       class="card opponent"
@@ -61,15 +63,8 @@
     >
       <span class="name">{item.opp.name}</span>
       <span class="species">{item.opp.species}</span>
-      <span
-        class="diplomatic-badge {item.diplo.state === 'war'
-          ? 'war'
-          : item.diplo.state === 'alert'
-            ? 'alert'
-            : 'peace'}"
-      >
-        {item.diplo.state === 'war' ? 'At War' : item.diplo.state === 'alert' ? 'Alert' : 'Peace'} ({item
-          .diplo.standing})
+      <span class="diplomatic-badge {status.cssClass}">
+        {status.label} ({item.diplo.standing})
       </span>
     </button>
   {/each}
