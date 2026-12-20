@@ -106,9 +106,9 @@ jobs:
           push: true
           tags: ${{ needs.metadata.outputs.tags-server }}
           cache-from: |
-            type=gha,scope=mooo-server
-            type=registry,ref=ghcr.io/thawn/moo-online:dev
-          cache-to: type=gha,mode=max,scope=mooo-server
+            type=registry,ref=ghcr.io/thawn/moo-online:buildcache-main
+            type=registry,ref=ghcr.io/thawn/moo-online:buildcache-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+          cache-to: type=registry,ref=ghcr.io/thawn/moo-online:buildcache-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }},mode=max
 
   # ----------------------------------------------------------------
   # Clean up PR images when PR is closed
@@ -130,4 +130,9 @@ jobs:
             --method DELETE \
             --header "Accept: application/vnd.github+json" \
             --field tag="pr-${PR_NUMBER}" \
+            || true
+          gh api "users/thawn/packages/container/${REPO}" \
+            --method DELETE \
+            --header "Accept: application/vnd.github+json" \
+            --field tag="buildcache-pr-${PR_NUMBER}" \
             || true
