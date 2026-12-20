@@ -32,7 +32,7 @@ export interface ComponentEffects {
   attack?: number;
   /** HP bonus added per component */
   hp_bonus?: number;
-  /** Flat damage reduction applied per combat round per component */
+  /** Flat per-shot damage reduction; only one shield component per ship */
   shield?: number;
   /** Troops carried per component (troop pod) */
   troops?: number;

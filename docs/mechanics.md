@@ -210,10 +210,12 @@ Defense research unlocks ship components through level 10:
   Quantum Armor (L8), Dark Matter Armor (L10). Each armor component adds
   `hp_bonus` to ship HP.
 - **Shields**: Deflector Shields (L1), Barrier Shields (L4), Phase Shields
-  (L7), Quantum Shields (L10). Each shield component adds its `shield` level
-  to the ship's shield, which reduces the damage of every incoming shot by
-  that amount (`max(0, shot − shield)`). Multiple shield components stack.
-  Damage absorbed by shields does not count as damage dealt in battle reports.
+  (L7), Quantum Shields (L10). Each ship may install only one shield
+  component; shield components do not stack. Its `shield` level reduces the
+  damage of every incoming shot by that amount (`max(0, shot − shield)`).
+  At equal research levels, the best weapon's per-shot attack is always at
+  least twice the shield level. Damage absorbed by shields does not count as
+  damage dealt in battle reports.
 
 Weapons and armor component techs progress every level; shield techs appear at
 milestone levels 1, 4, 7, and 10. A component is usable in ship designs only

@@ -254,12 +254,12 @@ describe('computeShipShield', () => {
     expect(computeShipShield(['ftl_drive'], componentConfigs)).toBe(0);
   });
 
-  it('sums shield from shield components', () => {
+  it('returns shield from a shield component', () => {
     expect(computeShipShield(['shield_deflector'], componentConfigs)).toBe(2);
   });
 
-  it('stacks multiple shield components', () => {
-    expect(computeShipShield(['shield_deflector', 'shield_deflector'], componentConfigs)).toBe(4);
+  it('does not stack multiple shield components', () => {
+    expect(computeShipShield(['shield_deflector', 'shield_deflector'], componentConfigs)).toBe(2);
   });
 });
 
@@ -319,6 +319,27 @@ describe('validateShipDesign', () => {
   it('rejects component below min hull size', () => {
     const result = validateShipDesign('tiny', ['colony_base'], hullConfigs, componentConfigs);
     expect(result.valid).toBe(false);
+  });
+
+  it('allows a single shield component', () => {
+    const result = validateShipDesign(
+      'medium',
+      ['shield_deflector'],
+      hullConfigs,
+      componentConfigs
+    );
+    expect(result.valid).toBe(true);
+  });
+
+  it('rejects multiple shield components', () => {
+    const result = validateShipDesign(
+      'medium',
+      ['shield_deflector', 'shield_deflector'],
+      hullConfigs,
+      componentConfigs
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain('Only one shield component allowed per ship');
   });
 });
 

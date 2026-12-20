@@ -20,7 +20,7 @@ const PLANETARY_DEFENSE_REFERENCE = {
   hull: 'huge',
   weaponSlots: 8,
   armorSlots: 4,
-  shieldSlots: 4,
+  shieldSlots: 1,
   fallbackWeapon: 'weapon_laser',
   fallbackArmor: 'armor_plating',
   fallbackHp: 220,

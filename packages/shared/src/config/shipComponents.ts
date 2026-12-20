@@ -83,6 +83,14 @@ export function validateShipDesign(
     );
   }
 
+  const shieldCount = components.filter((c) => {
+    const effects = compMap.get(c)?.effects as ComponentEffects | undefined;
+    return (effects?.shield ?? 0) > 0;
+  }).length;
+  if (shieldCount > 1) {
+    errors.push('Only one shield component allowed per ship');
+  }
+
   return { valid: errors.length === 0, errors };
 }
 
@@ -139,13 +147,14 @@ export function computeShipAttack(components: string[], componentConfigs: ShipCo
 }
 
 /**
- * Compute total shield level for a set of components.
- * Each shield component adds its flat per-round damage reduction.
+ * Compute shield level for a set of components.
+ * A ship may install only one shield component; shields do not stack.
+ * If multiple are present (legacy/invalid design), the highest value applies.
  */
 export function computeShipShield(components: string[], componentConfigs: ShipComponent[]): number {
   const compMap = buildComponentMap(componentConfigs);
   return components.reduce(
-    (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.shield ?? 0),
+    (best, c) => Math.max(best, (compMap.get(c)?.effects as ComponentEffects)?.shield ?? 0),
     0
   );
 }

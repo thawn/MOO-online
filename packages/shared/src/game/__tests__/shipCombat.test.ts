@@ -1119,8 +1119,8 @@ describe('computeDefenseStats', () => {
     ]);
     // 8× missile(atk=4) = 32 attack
     // 220 base + 4×40 improved armor = 380 HP
-    // 4×2 deflector shield = 8 shield
-    expect(stats).toEqual({ hp: 380, attack: 32, shield: 8 });
+    // 1×2 deflector shield = 2 shield
+    expect(stats).toEqual({ hp: 380, attack: 32, shield: 2 });
   });
 
   it('prefers highest-tier researched armor and shield', () => {
@@ -1133,7 +1133,7 @@ describe('computeDefenseStats', () => {
     expect(stats).toEqual({
       hp: 220 + 4 * 150,
       attack: 16,
-      shield: 4 * 10,
+      shield: 10,
     });
   });
 });
@@ -1245,10 +1245,11 @@ describe('shield damage reduction', () => {
     expect(result.defenderSurvivors[0].hp).toBe(100);
   });
 
-  it('stacks shield components per shot', () => {
-    // 2 deflector shields = 4 shield vs missiles (4 each) → each shot 4 - 4 = 0.
+  it('does not stack multiple shield components per shot', () => {
+    // Two deflector shields do not stack: shield stays 2 vs missiles (4 each) → 2 dmg/shot.
+    // 2 missiles = 4 dmg/round; 20 rounds = 80 dmg; hp 200 → 120.
     const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'weapon_missile'])];
-    const defenders = [makeShip(2, 2, 100, ['shield_deflector', 'shield_deflector'])];
+    const defenders = [makeShip(2, 2, 200, ['shield_deflector', 'shield_deflector'])];
     const result = resolveCombatDetailed(
       attackers,
       defenders,
@@ -1259,7 +1260,7 @@ describe('shield damage reduction', () => {
       deterministicRng
     );
     expect(result.defenderSurvivors.length).toBe(1);
-    expect(result.defenderSurvivors[0].hp).toBe(100);
+    expect(result.defenderSurvivors[0].hp).toBe(120);
   });
 
   it('excludes shield-absorbed damage from the battle report', () => {
