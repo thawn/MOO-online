@@ -4,7 +4,7 @@
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 24 (CI/container default; Playwright requires ≥ 20)
 - `npm`
 - Python 3.10+ (for RL training)
 - `uv` (for docs tooling)
@@ -28,7 +28,9 @@ npm run test                      # full test suite
 npm run test -w packages/shared   # shared unit tests only
 npm run test -w packages/server   # server unit + integration tests
 npm run lint                      # oxlint across all packages
-npm run e2e                       # Playwright end-to-end tests
+npm run lint:md                   # markdownlint across markdown files
+npm run lint:all                  # oxlint + markdownlint + prettier check
+npm run e2e                       # build all packages, then run Playwright end-to-end tests
 npm run e2e > .opencode/e2e.log 2>&1   # redirect e2e output to avoid token overflow
 npm run docs                      # TypeDoc + Sphinx documentation build
 ```
@@ -37,7 +39,7 @@ npm run docs                      # TypeDoc + Sphinx documentation build
 
 **`schema.sql` is the single source of truth for all game data.** Never hardcode game data in TypeScript or Python — derive it from schema seeds.
 
-```
+```text
 schema.sql (define) → codegen (generate) → TypeScript/Python (consume)
 ```
 
@@ -152,7 +154,7 @@ function handleSliderChange(key: SliderKey, newValue: number) {
 4. Add wrapper in `packages/client/src/api/client.ts`.
 5. Add API types to `buildGameStateResponse()` if the new data needs to appear in the game state.
 6. Write an integration test in `packages/server/src/__tests__/`.
-7. Document in AGENTS.md's API endpoint table.
+7. Document in the API endpoints section of this guide (`docs/contributing.md`).
 
 ## Adding a new client component
 
@@ -178,6 +180,8 @@ The codegen regenerates `types/generated.ts` and `config/generatedConstants.ts`.
 
 ```bash
 npm run lint         # oxlint across all packages
+npm run lint:md      # markdownlint across markdown files
+npm run lint:all     # oxlint + markdownlint + prettier check
 npm run build        # TypeScript compilation (catches type errors)
 ```
 
@@ -193,7 +197,7 @@ When game mechanics change, update `docs/mechanics.md`. When API or architecture
 
 ## Commit message format
 
-```
+```text
 type: short description (max 50 chars)
 
 Body wrapped at 72 chars with detailed explanation of what changed and why.
@@ -213,19 +217,29 @@ All SQL in `packages/server/src/db/repositories/` must be SQLite+MySQL portable.
 
 ## RL agent development
 
-The RL agent (`packages/ai-rl/`) is a Python package that communicates with the game server over HTTP. For training:
+The RL agent (`packages/ai-rl/`) is a Python package that communicates with the game server over HTTP. Use `uv run` with the package scripts:
 
 ```bash
 cd packages/ai-rl
-# Set up environment
 uv sync
-# Run training (spawns game server subprocesses)
-python src/train.py
-# Evaluate against heuristic AI
-python src/eval.py
+# Run training (spawns its own game-server subprocesses on ports 4000+)
+uv run mooo-rl-train
+# Evaluate a checkpoint against the heuristic AI (game server must be running)
+uv run mooo-rl-eval --model models/<checkpoint>.pt --games 10
 ```
 
-The RL agent exposes a Flask server (`ml_server.py`) at `localhost:8080`. The game server's `RlStrategy` posts game state to `POST /api/ai_turn` and receives actions back.
+The RL agent exposes a Flask server (`ml_server.py`) at `localhost:8080` (override
+with `AI_RL_PORT`; optional model via `RL_MODEL_CHECKPOINT`):
+
+```bash
+cd packages/ai-rl && uv sync && uv run mooo-rl-serve
+```
+
+The game server's `RlStrategy` posts game state to `POST /api/ai_turn` and
+receives actions back. Set `AI_RL_URL` to override the RL server URL. The RL
+server currently returns only `setPlanetSliders` actions. Supported
+`AI_STRATEGY` values are `heuristic` (default), `rl`, and `mixed` (even players
+heuristic, odd players RL).
 
 ## API endpoints (Fastify)
 
@@ -241,20 +255,27 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 
 ### Gameplay action endpoints
 
-| Method | Path                       | Description                                                            |
-| ------ | -------------------------- | ---------------------------------------------------------------------- |
-| `POST` | `/api/build_ship`          | Enqueue a ship for production at a star system                         |
-| `POST` | `/api/move_ship`           | Issue a movement order (inter-star or to planet orbit)                 |
-| `POST` | `/api/create_ship_design`  | Create a new custom ship design for a player                           |
-| `POST` | `/api/delete_ship_design`  | Delete a player's custom ship design                                   |
-| `POST` | `/api/colonize`            | Colonize an unowned planet with a colony ship                          |
-| `POST` | `/api/land_colonists`      | Land colony pods from ships onto an owned planet                       |
-| `POST` | `/api/land_troops`         | Move troop ships into orbit of an enemy planet (prepares for invasion) |
-| `POST` | `/api/transfer_troops`     | Refill an interstellar troop ship from in-system transports            |
-| `POST` | `/api/transfer_all_troops` | Refill eligible interstellar troop ships at a star in one batch        |
-| `POST` | `/api/store_research`      | Set research allocation, target techs, focus                           |
-| `POST` | `/api/intercept`           | Intercept an enemy ship during FTL transit                             |
-| `POST` | `/api/toggle_blockade`     | Activate/deactivate a blockade on a star system                        |
+| Method | Path                                 | Description                                                            |
+| ------ | ------------------------------------ | ---------------------------------------------------------------------- |
+| `POST` | `/api/build_ship`                    | Enqueue a ship for production at a star system                         |
+| `POST` | `/api/move_ship`                     | Issue a movement order (inter-star or to planet orbit)                 |
+| `POST` | `/api/create_ship_design`            | Create a new custom ship design for a player                           |
+| `POST` | `/api/delete_ship_design`            | Delete a player's custom ship design                                   |
+| `POST` | `/api/colonize`                      | Colonize an unowned planet with a colony ship                          |
+| `POST` | `/api/land_colonists`                | Land colony pods from ships onto an owned planet                       |
+| `POST` | `/api/land_troops`                   | Move troop ships into orbit of an enemy planet (prepares for invasion) |
+| `POST` | `/api/transfer_troops`               | Refill an interstellar troop ship from in-system transports            |
+| `POST` | `/api/transfer_all_troops`           | Refill eligible interstellar troop ships at a star in one batch        |
+| `POST` | `/api/store_research`                | Set research allocation, target techs, focus                           |
+| `POST` | `/api/intercept`                     | Intercept an enemy ship during FTL transit                             |
+| `POST` | `/api/toggle_blockade`               | Activate/deactivate a blockade on a star system                        |
+| `POST` | `/api/set_attack_targets`            | Set attack target selection for ships                                  |
+| `POST` | `/api/toggle_defend_only`            | Toggle defend-only/stand-down mode for ships                           |
+| `POST` | `/api/set_deployment_target`         | Set a ship's deployment target star                                    |
+| `POST` | `/api/change_all_deployment_targets` | Change deployment targets for multiple ships                           |
+| `POST` | `/api/allocate_credits`              | Allocate credits to ships/production                                   |
+| `POST` | `/api/build_trade_goods`             | Build trade goods at a star                                            |
+| `POST` | `/api/scrap_ship`                    | Scrap a ship for credits/PP                                            |
 
 ### Build queue endpoints
 
@@ -262,6 +283,7 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 | ------ | ------------------------------ | -------------------------------------------- |
 | `POST` | `/api/remove_build_queue_item` | Cancel a specific build queue item           |
 | `POST` | `/api/reorder_build_queue`     | Reorder items in a star system's build queue |
+| `POST` | `/api/repeat_queue_item`       | Toggle/set repeat mode on a build queue item |
 
 ### Ship transit endpoints
 
@@ -269,6 +291,8 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 | ------ | ----------------------------- | ----------------------------------------------------- |
 | `POST` | `/api/cancel_ship_transit`    | Cancel FTL transit, return ship to origin star        |
 | `POST` | `/api/cancel_dispatched_ship` | Cancel a ship dispatched this turn (before next_turn) |
+| `POST` | `/api/cancel_orbit`           | Cancel a ship's planet-orbit order                    |
+| `POST` | `/api/cancel_sends`           | Cancel queued sends (e.g. colonist/troop transfers)   |
 
 ### Fleet management endpoints
 
@@ -280,6 +304,18 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 | `POST` | `/api/fleet_rename`      | Rename an existing fleet               |
 | `POST` | `/api/assign_to_fleet`   | Assign ships to an existing fleet      |
 | `POST` | `/api/merge_fleets`      | Merge one fleet into another           |
+
+### Credits, trade and diplomacy endpoints
+
+| Method | Path                 | Description                                 |
+| ------ | -------------------- | ------------------------------------------- |
+| `POST` | `/api/send_credits`  | Send a credit gift to another player        |
+| `POST` | `/api/share_tech`    | Share a technology with another player      |
+| `POST` | `/api/trade_tech`    | Propose/execute a tech trade                |
+| `POST` | `/api/offer_treaty`  | Offer a treaty (trade, NAP, alliance, etc.) |
+| `POST` | `/api/break_treaty`  | Break an existing treaty                    |
+| `POST` | `/api/offer_tribute` | Offer a multi-turn tribute agreement        |
+| `POST` | `/api/break_tribute` | Break an active tribute agreement           |
 
 ### Battle/results endpoints
 
@@ -359,95 +395,132 @@ Validation functions live in `packages/shared/` and are reused in both server an
 
 ### `packages/server/src/`
 
-| File                             | Purpose                                                                                                              |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`                       | Server entry point — Fastify app setup, route registration, CORS                                                     |
-| `config.ts`                      | Server configuration (port, host, DB driver, SQLite file)                                                            |
-| `db/connection.ts`               | SQLite/MySQL pool (chosen by `DB_DRIVER`)                                                                            |
-| `db/resetDatabase.ts`            | `resetDb()` — drop all tables and recreate from schema.sql                                                           |
-| `db/sqlitePool.ts`               | SQLite pool adapter compatible with mysql2/promise interface                                                         |
-| `db/repositories/*.ts`           | CRUD repos (16 repos; SQL must be SQLite+MySQL portable)                                                             |
-| `galaxy/generator.ts`            | `generateGalaxy()` — PNG → stars/planets/homeworlds                                                                  |
-| `galaxy/galaxyHelpers.ts`        | Pure galaxy generation helpers                                                                                       |
-| `galaxy/combatArena.ts`          | `generateCombatArena()` — single-star combat arena for testing                                                       |
-| `services/gameState.ts`          | `buildGameStateResponse()` — constructs full API response from DB                                                    |
-| `routes/newGalaxy.ts`            | `POST /api/new_galaxy`                                                                                               |
-| `routes/gameData.ts`             | `POST /api/get_player_game_data`                                                                                     |
-| `routes/userInput.ts`            | `POST /api/store_user_input`                                                                                         |
-| `routes/nextTurn.ts`             | `POST /api/next_turn`                                                                                                |
-| `routes/buildShip.ts`            | `POST /api/build_ship`                                                                                               |
-| `routes/moveShip.ts`             | `POST /api/move_ship`                                                                                                |
-| `routes/colonize.ts`             | `POST /api/colonize`                                                                                                 |
-| `routes/createShipDesign.ts`     | `POST /api/create_ship_design`                                                                                       |
-| `routes/deleteShipDesign.ts`     | `POST /api/delete_ship_design`                                                                                       |
-| `routes/landColonists.ts`        | `POST /api/land_colonists`                                                                                           |
-| `routes/landTroops.ts`           | `POST /api/land_troops`                                                                                              |
-| `routes/transferTroops.ts`       | `POST /api/transfer_troops`                                                                                          |
-| `routes/storeResearch.ts`        | `POST /api/store_research`                                                                                           |
-| `routes/intercept.ts`            | `POST /api/intercept`                                                                                                |
-| `routes/toggleBlockade.ts`       | `POST /api/toggle_blockade`                                                                                          |
-| `routes/removeBuildQueueItem.ts` | `POST /api/remove_build_queue_item`                                                                                  |
-| `routes/reorderBuildQueue.ts`    | `POST /api/reorder_build_queue`                                                                                      |
-| `routes/cancelShipTransit.ts`    | `POST /api/cancel_ship_transit`                                                                                      |
-| `routes/cancelDispatchedShip.ts` | `POST /api/cancel_dispatched_ship`                                                                                   |
-| `routes/combineShips.ts`         | `POST /api/combine_ships`                                                                                            |
-| `routes/disbandFleet.ts`         | `POST /api/disband_fleet`                                                                                            |
-| `routes/removeFromFleet.ts`      | `POST /api/remove_from_fleet`                                                                                        |
-| `routes/fleetRename.ts`          | `POST /api/fleet_rename`                                                                                             |
-| `routes/assignToFleet.ts`        | `POST /api/assign_to_fleet`                                                                                          |
-| `routes/mergeFleets.ts`          | `POST /api/merge_fleets`                                                                                             |
-| `routes/clearBattles.ts`         | `POST /api/clear_battles`, `POST /api/clear_battle`                                                                  |
-| `routes/exportGame.ts`           | `GET /api/export_game`, `POST /api/import_game`                                                                      |
-| `routes/seedTestGalaxy.ts`       | `POST /api/seed_test_galaxy` (only when `E2E=true`)                                                                  |
-| `ai/applier.ts`                  | Delegates AI actions to services — no direct DB access                                                               |
-| `ai/strategies.ts`               | `AiStrategy` interface, `HeuristicStrategy`, `RlStrategy`                                                            |
-| `services/colonize.ts`           | Colonize a planet (ownership, blockade, environment checks)                                                          |
-| `services/moveShip.ts`           | Move ship inter-star or intra-system (blockade, range checks)                                                        |
-| `services/buildShip.ts`          | Enqueue ship production at a star                                                                                    |
-| `services/createShipDesign.ts`   | Create and validate a new ship design                                                                                |
-| `services/landColonists.ts`      | Land colony pods on an owned planet                                                                                  |
-| `services/storeResearch.ts`      | Set research allocation, focus, and current tech                                                                     |
-| `services/setPlanetSliders.ts`   | Set all five resource sliders on an owned planet                                                                     |
-| `services/setEmpireFocus.ts`     | Set empire focus for a player                                                                                        |
-| `services/checkVictory.ts`       | `checkVictory()` — conquest (last player with planets) and diplomacy (all surviving opponents allied) victory checks |
-| `services/types.ts`              | `ServiceResult<T>`, `ok()`, `fail()` helpers                                                                         |
+| File                                          | Purpose                                                                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                                    | Server entry point — Fastify app setup, route registration, CORS                                                     |
+| `config.ts`                                   | Server configuration (port, host, DB driver, SQLite file)                                                            |
+| `db/connection.ts`                            | SQLite/MySQL pool (chosen by `DB_DRIVER`)                                                                            |
+| `db/resetDatabase.ts`                         | `resetDb()` — drop all tables and recreate from schema.sql                                                           |
+| `db/sqlitePool.ts`                            | SQLite pool adapter compatible with mysql2/promise interface                                                         |
+| `db/repositories/*.ts`                        | CRUD repos (16 repos; SQL must be SQLite+MySQL portable)                                                             |
+| `galaxy/generator.ts`                         | `generateGalaxy()` — PNG → stars/planets/homeworlds                                                                  |
+| `galaxy/galaxyHelpers.ts`                     | Pure galaxy generation helpers                                                                                       |
+| `galaxy/combatArena.ts`                       | `generateCombatArena()` — single-star combat arena for testing                                                       |
+| `services/gameState.ts`                       | `buildGameStateResponse()` — constructs full API response from DB                                                    |
+| `routes/newGalaxy.ts`                         | `POST /api/new_galaxy`                                                                                               |
+| `routes/gameData.ts`                          | `POST /api/get_player_game_data`                                                                                     |
+| `routes/userInput.ts`                         | `POST /api/store_user_input`                                                                                         |
+| `routes/nextTurn.ts`                          | `POST /api/next_turn`                                                                                                |
+| `routes/buildShip.ts`                         | `POST /api/build_ship`                                                                                               |
+| `routes/moveShip.ts`                          | `POST /api/move_ship`                                                                                                |
+| `routes/colonize.ts`                          | `POST /api/colonize`                                                                                                 |
+| `routes/createShipDesign.ts`                  | `POST /api/create_ship_design`                                                                                       |
+| `routes/deleteShipDesign.ts`                  | `POST /api/delete_ship_design`                                                                                       |
+| `routes/landColonists.ts`                     | `POST /api/land_colonists`                                                                                           |
+| `routes/landTroops.ts`                        | `POST /api/land_troops`                                                                                              |
+| `routes/transferTroops.ts`                    | `POST /api/transfer_troops`                                                                                          |
+| `routes/storeResearch.ts`                     | `POST /api/store_research`                                                                                           |
+| `routes/intercept.ts`                         | `POST /api/intercept`                                                                                                |
+| `routes/toggleBlockade.ts`                    | `POST /api/toggle_blockade`                                                                                          |
+| `routes/removeBuildQueueItem.ts`              | `POST /api/remove_build_queue_item`                                                                                  |
+| `routes/reorderBuildQueue.ts`                 | `POST /api/reorder_build_queue`                                                                                      |
+| `routes/cancelShipTransit.ts`                 | `POST /api/cancel_ship_transit`                                                                                      |
+| `routes/cancelDispatchedShip.ts`              | `POST /api/cancel_dispatched_ship`                                                                                   |
+| `routes/cancelOrbit.ts`                       | `POST /api/cancel_orbit`                                                                                             |
+| `routes/cancelSends.ts`                       | `POST /api/cancel_sends`                                                                                             |
+| `routes/scrapShip.ts`                         | `POST /api/scrap_ship`                                                                                               |
+| `routes/repeatQueueItem.ts`                   | `POST /api/repeat_queue_item`                                                                                        |
+| `routes/allocateCredits.ts`                   | `POST /api/allocate_credits`                                                                                         |
+| `routes/buildTradeGoods.ts`                   | `POST /api/build_trade_goods`                                                                                        |
+| `routes/setAttackTargets.ts`                  | `POST /api/set_attack_targets`                                                                                       |
+| `routes/toggleStandDown.ts`                   | `POST /api/toggle_defend_only`                                                                                       |
+| `routes/setDeploymentTarget.ts`               | `POST /api/set_deployment_target`                                                                                    |
+| `routes/changeAllDeploymentTargets.ts`        | `POST /api/change_all_deployment_targets`                                                                            |
+| `routes/offerTreaty.ts`                       | `POST /api/offer_treaty`                                                                                             |
+| `routes/breakTreaty.ts`                       | `POST /api/break_treaty`                                                                                             |
+| `routes/offerTribute.ts`                      | `POST /api/offer_tribute`                                                                                            |
+| `routes/breakTribute.ts`                      | `POST /api/break_tribute`                                                                                            |
+| `routes/sendCredits.ts`                       | `POST /api/send_credits`                                                                                             |
+| `routes/shareTech.ts`                         | `POST /api/share_tech`                                                                                               |
+| `routes/tradeTech.ts`                         | `POST /api/trade_tech`                                                                                               |
+| `routes/combineShips.ts`                      | `POST /api/combine_ships`                                                                                            |
+| `routes/disbandFleet.ts`                      | `POST /api/disband_fleet`                                                                                            |
+| `routes/removeFromFleet.ts`                   | `POST /api/remove_from_fleet`                                                                                        |
+| `routes/fleetRename.ts`                       | `POST /api/fleet_rename`                                                                                             |
+| `routes/assignToFleet.ts`                     | `POST /api/assign_to_fleet`                                                                                          |
+| `routes/mergeFleets.ts`                       | `POST /api/merge_fleets`                                                                                             |
+| `routes/clearBattles.ts`                      | `POST /api/clear_battles`, `POST /api/clear_battle`                                                                  |
+| `routes/exportGame.ts`                        | `GET /api/export_game`, `POST /api/import_game`                                                                      |
+| `routes/seedTestGalaxy.ts`                    | `POST /api/seed_test_galaxy` (only when `E2E=true`)                                                                  |
+| `ai/applier.ts`                               | Delegates AI actions to services — no direct DB access                                                               |
+| `ai/strategies.ts`                            | `AiStrategy` interface, `HeuristicStrategy`, `RlStrategy`                                                            |
+| `services/colonize.ts`                        | Colonize a planet (ownership, blockade, environment checks)                                                          |
+| `services/moveShip.ts`                        | Move ship inter-star or intra-system (blockade, range checks)                                                        |
+| `services/buildShip.ts`                       | Enqueue ship production at a star                                                                                    |
+| `services/createShipDesign.ts`                | Create and validate a new ship design                                                                                |
+| `services/landColonists.ts`                   | Land colony pods on an owned planet                                                                                  |
+| `services/storeResearch.ts`                   | Set research allocation, focus, and current tech                                                                     |
+| `services/setPlanetSliders.ts`                | Set all five resource sliders on an owned planet                                                                     |
+| `services/setEmpireFocus.ts`                  | Set empire focus for a player                                                                                        |
+| `services/checkVictory.ts`                    | `checkVictory()` — conquest (last player with planets) and diplomacy (all surviving opponents allied) victory checks |
+| `services/types.ts`                           | `ServiceResult<T>`, `ok()`, `fail()` helpers                                                                         |
+| `services/transferTroops.ts`                  | Troop transfer between ships and land-troop preparation                                                              |
+| `services/diplomacyGuards.ts` / `treaties.ts` | Diplomatic state and treaty enforcement helpers                                                                      |
+| `services/nextTurn/`                          | Turn pipeline: planet simulation, ship production, AI turns, trade, combat                                           |
 
 ### `packages/client/src/`
 
-| File                            | Purpose                                                                                          |
-| ------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `App.svelte`                    | Root component — main UI orchestrator: header, map, sidebar, modals, state wiring, end-turn flow |
-| `main.ts`                       | Entry point — `mount(App)` Svelte 5 bootstrap                                                    |
-| `api/client.ts`                 | HTTP client wrapping all REST endpoints via `fetch`+`JSON`                                       |
-| `lib/PlanetPanel.svelte`        | Planet detail; imports prediction functions from shared                                          |
-| `lib/GameMap.svelte`            | SVG galaxy map with pan/zoom                                                                     |
-| `lib/ShipPanel.svelte`          | Ship design, build queue, movement, colonization                                                 |
-| `lib/PlayerInfo.svelte`         | Player status bar                                                                                |
-| `lib/BattleModal.svelte`        | Single battle result modal                                                                       |
-| `lib/BattleReportsModal.svelte` | List of battle reports modal                                                                     |
-| `lib/DetectedShipModal.svelte`  | Enemy ship detail popup                                                                          |
-| `lib/PlanetsModal.svelte`       | Planet overview modal                                                                            |
-| `lib/PlayersModal.svelte`       | Player list/status modal                                                                         |
-| `lib/ResearchModal.svelte`      | Research progress and category allocation modal                                                  |
-| `lib/ShipDesignModal.svelte`    | Ship design CRUD modal                                                                           |
-| `lib/ShipRow.svelte`            | Individual ship row in ship lists                                                                |
-| `lib/TechTreeModal.svelte`      | Tech tree visualization modal                                                                    |
-| `lib/ReplayOverlay.svelte`      | Replay controls overlay                                                                          |
-| `lib/VictoryScreen.svelte`      | Victory/defeat end-of-game overlay                                                               |
-| `lib/Toast.svelte`              | Toast notification component                                                                     |
-| `lib/mapView.ts`                | Pan/zoom state machine for SVG galaxy map                                                        |
-| `stores/gameStore.ts`           | Svelte stores + pending-input queue (localStorage persistence)                                   |
+| File                              | Purpose                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `App.svelte`                      | Root component — main UI orchestrator: header, map, sidebar, modals, state wiring, end-turn flow |
+| `main.ts`                         | Entry point — `mount(App)` Svelte 5 bootstrap                                                    |
+| `api/client.ts`                   | HTTP client wrapping all REST endpoints via `fetch`+`JSON`                                       |
+| `lib/PlanetPanel.svelte`          | Planet detail; imports prediction functions from shared                                          |
+| `lib/GameMap.svelte`              | SVG galaxy map with pan/zoom                                                                     |
+| `lib/ShipPanel.svelte`            | Ship design, build queue, movement, colonization                                                 |
+| `lib/PlayerInfo.svelte`           | Player status bar                                                                                |
+| `lib/BattleModal.svelte`          | Single battle result modal                                                                       |
+| `lib/BattleReportsModal.svelte`   | List of battle reports modal                                                                     |
+| `lib/DetectedShipModal.svelte`    | Enemy ship detail popup                                                                          |
+| `lib/PlanetsModal.svelte`         | Planet overview modal                                                                            |
+| `lib/ResearchModal.svelte`        | Research progress and category allocation modal                                                  |
+| `lib/ShipDesignModal.svelte`      | Ship design CRUD modal                                                                           |
+| `lib/ShipRow.svelte`              | Individual ship row in ship lists                                                                |
+| `lib/TechTreeModal.svelte`        | Tech tree visualization modal                                                                    |
+| `lib/ReplayOverlay.svelte`        | Replay controls overlay                                                                          |
+| `lib/VictoryScreen.svelte`        | Victory/defeat end-of-game overlay                                                               |
+| `lib/Toast.svelte`                | Toast notification component                                                                     |
+| `lib/DiplomacyModal.svelte`       | Diplomacy actions: treaties, tribute, credit/tech transfers                                      |
+| `lib/PlayersModal.svelte`         | Player list/status and diplomatic standing modal                                                 |
+| `lib/FleetSection.svelte`         | Fleet composition and management section                                                         |
+| `lib/ProductionSection.svelte`    | Build queue and ship production section                                                          |
+| `lib/StarSidebar.svelte`          | Star selection sidebar and star details                                                          |
+| `lib/TransitSection.svelte`       | Ships in FTL transit list                                                                        |
+| `lib/SettingsModal.svelte`        | Game/settings modal and galaxy creation                                                          |
+| `lib/WasteModal.svelte`           | Resource waste warning modal                                                                     |
+| `lib/InterceptModal.svelte`       | FTL interception target selection modal                                                          |
+| `lib/ConfirmModal.svelte`         | Generic confirmation modal                                                                       |
+| `lib/TargetSelectionModal.svelte` | Reusable multi-target selection modal                                                            |
+| `lib/ShipPickerMenu.svelte`       | Ship selection menu                                                                              |
+| `lib/TreatyBreakToast.svelte`     | Treaty-break notification toast                                                                  |
+| `stores/shipMoveState.ts`         | Ship movement selection state                                                                    |
+| `lib/mapView.ts`                  | Pan/zoom state machine for SVG galaxy map                                                        |
+| `stores/gameStore.ts`             | Svelte stores + pending-input queue (localStorage persistence)                                   |
 
 ### `packages/ai/src/`
 
-| File                  | Purpose                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------- |
-| `index.ts`            | `runAITurn()` — orchestrates planet, research, and ship strategies                          |
-| `types.ts`            | `AiGameState` interface, `AiAction` discriminated union types                               |
-| `scoring.ts`          | Evaluation helpers: distance, ownership, reachability, threat detection, blockade awareness |
-| `planetStrategy.ts`   | Per-planet slider allocation via grid search optimization                                   |
-| `researchStrategy.ts` | Tech scoring and research allocation by category                                            |
-| `shipStrategy.ts`     | Ship design creation, build queue management, movement, colonization, invasion targeting    |
+| File                              | Purpose                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| `index.ts`                        | `runAITurn()` — orchestrates planet, research, ship, and diplomacy strategies               |
+| `types.ts`                        | `AiGameState` interface, `AiAction` discriminated union types                               |
+| `scoring.ts`                      | Evaluation helpers: distance, ownership, reachability, threat detection, blockade awareness |
+| `planetStrategy.ts`               | Per-planet slider allocation via grid search optimization                                   |
+| `researchStrategy.ts`             | Tech scoring and research allocation by category                                            |
+| `shipStrategy.ts`                 | Ship design creation, build queue management, movement, colonization, invasion targeting    |
+| `diplomacyStrategy.ts`            | Treaty offers/breaks, tribute, trade, and tech/credit sharing                               |
+| `combatEstimate.ts`               | Invasion feasibility and threat-level estimation helpers                                    |
+| `allocation.ts` / `gridSearch.ts` | Slider allocation optimization helpers                                                      |
+| `ship/`                           | Ship strategy submodules (movement, production, invasion, etc.)                             |
 
 ### `packages/ai-rl/src/`
 

@@ -1,23 +1,26 @@
-Full Implementation Plan
+# Full Implementation Plan
 
-1. Database Schema additions
-   New seed tables (static config):
-   ship_hull_sizes id, name, slots, base_cost, base_hp
-   ship_components id, name, slot_cost, production_cost, min_hull_size (nullable), effects (JSON)
-   ship_designs id, name, hull_size, components (JSON array of component names),
-   is_predefined, owner_id (NULL = available to all)
-   New runtime tables:
-   ships id, owner_id, design_id, name,
-   location_type ENUM('star','planet','transit'),
-   location_id (star_id or planet_id),
-   origin_star_id, dest_star_id, transit_progress (0.0–1.0),
-   hp, max_hp, is_retreating
-   ship_build_queue id, planet_id, design_id, production_points_invested, position
-   Species table additions:
-   detection_range FLOAT DEFAULT 0.05 -- visibility radius around planets
-   ship_detection_range FLOAT DEFAULT 0.01 -- visibility radius around own ships
-2. Shared (packages/shared/src/)
-   New files:
+## 1. Database Schema additions
+
+New seed tables (static config):
+ship_hull_sizes id, name, slots, base_cost, base_hp
+ship_components id, name, slot_cost, production_cost, min_hull_size (nullable), effects (JSON)
+ship_designs id, name, hull_size, components (JSON array of component names),
+is_predefined, owner_id (NULL = available to all)
+New runtime tables:
+ships id, owner_id, design_id, name,
+location_type ENUM('star','planet','transit'),
+location_id (star_id or planet_id),
+origin_star_id, dest_star_id, transit_progress (0.0–1.0),
+hp, max_hp, is_retreating
+ship_build_queue id, planet_id, design_id, production_points_invested, position
+Species table additions:
+detection_range FLOAT DEFAULT 0.05 -- visibility radius around planets
+ship_detection_range FLOAT DEFAULT 0.01 -- visibility radius around own ships
+
+## 2. Shared (packages/shared/src/)
+
+New files:
 
 - types/ship.ts — Ship, ShipDesign, ShipHullSize, ShipComponent, ShipBuildQueueItem, ShipPublic (enemy visible at 2× range — full detail), CombatResult
 - types/api.ts — extend GameStateResponse with ships: { own: Ship[]; detected: Ship[]; visible: ShipPublic[] }; add BuildShipRequest, MoveShipRequest, RetreatShipsRequest
@@ -30,8 +33,9 @@ Full Implementation Plan
 - game/turnSimulation.ts — integrate ship production advance per planet; keep existing planet logic unchanged
 - config/userWritableColumns.ts — add ships: ['name', 'is_retreating']
 
-3. Server (packages/server/src/)
-   New repositories:
+## 3. Server (packages/server/src/)
+
+New repositories:
 
 - db/repositories/ShipsRepo.ts — CRUD + getByOwner, getByLocation, getAtStar, updateTransit
 - db/repositories/ShipBuildQueueRepo.ts — CRUD + getByPlanet, advanceAll
@@ -46,7 +50,7 @@ Full Implementation Plan
 - POST /api/move_ship — { currentPlayer, ship_id, dest_star_id? | dest_planet_id? } → validate FTL for inter-star; set destination
 - POST /api/create_ship_design — { currentPlayer, name, hull_size, components[] } → validate constraints → insert into ship_designs with owner_id=currentPlayer
 
-4. Client (packages/client/src/)
+## 4. Client (packages/client/src/)
 
 - stores/gameStore.ts — add ship state; buildShip(), moveShip(), retreatShips(), createDesign() actions
 - lib/GameMap.svelte — render ship icons at stars/planets; show in-transit ships along FTL path at their progress fraction; dim/outline icons for spotted (2× range) ships
@@ -54,11 +58,14 @@ Full Implementation Plan
 - lib/PlanetPanel.svelte — add build queue tab: current queue, add-to-queue picker (design list), estimated turns to complete
 - api/client.ts — buildShip, moveShip, createShipDesign, retreatShips
 
-5. Codegen
-   Run npm run codegen after schema changes to regenerate types/generated.ts with:
-   ShipsRow, ShipBuildQueueRow, ShipDesignsRow, ShipHullSizesRow, ShipComponentsRow
-6. Tests
-   packages/shared:
+## 5. Codegen
+
+Run npm run codegen after schema changes to regenerate types/generated.ts with:
+ShipsRow, ShipBuildQueueRow, ShipDesignsRow, ShipHullSizesRow, ShipComponentsRow
+
+## 6. Tests
+
+packages/shared:
 
 - game/**tests**/shipProduction.test.ts
 - game/**tests**/shipMovement.test.ts
