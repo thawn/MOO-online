@@ -1,8 +1,10 @@
 import { spawn, type ChildProcess, execSync } from 'node:child_process';
 import { createWriteStream, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
+import { chromium } from '@playwright/test';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dirname, '..', '..', '..', '..');
@@ -75,6 +77,7 @@ export default async function globalSetup(): Promise<void> {
         ...process.env,
         VITE_PORT: String(vitePort),
         VITE_API_TARGET: 'http://127.0.0.1:' + apiPort,
+        MOOO_VITE_CACHE_DIR: join(tmpdir(), `mooo-e2e-vite-${i}`),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -89,6 +92,25 @@ export default async function globalSetup(): Promise<void> {
   for (let i = 0; i < NUM_WORKERS; i++) {
     await waitForHealth(API_BASE + i, '/api/health', 60000, 'API ' + (API_BASE + i));
     await waitForHealth(VITE_BASE + i, '/', 60000, 'Vite ' + (VITE_BASE + i));
+  }
+
+  const browser = await chromium.launch();
+  try {
+    await Promise.all(
+      Array.from({ length: NUM_WORKERS }, async (_, i) => {
+        const page = await browser.newPage();
+        try {
+          await page.goto(`http://127.0.0.1:${VITE_BASE + i}`, { timeout: 60000 });
+          await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+            timeout: 60000,
+          });
+        } finally {
+          await page.close();
+        }
+      })
+    );
+  } finally {
+    await browser.close();
   }
 }
 

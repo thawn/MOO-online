@@ -14,6 +14,8 @@
     shipComponents = [],
     canLoadTroops,
     handleLoadTroops,
+    canLoadAllTroops = false,
+    handleLoadAllTroops,
     canMergeAllAtStar = false,
     canMoveAllAtStar = false,
     isBlockadingThisStar = false,
@@ -44,6 +46,8 @@
     shipComponents?: ShipComponent[];
     canLoadTroops?: (ship: Ship) => boolean;
     handleLoadTroops?: (ship: Ship) => void;
+    canLoadAllTroops?: boolean;
+    handleLoadAllTroops?: () => void;
     canMergeAllAtStar?: boolean;
     canMoveAllAtStar?: boolean;
     isBlockadingThisStar?: boolean;
@@ -135,6 +139,18 @@
     </button>
   </div>
 {/if}
+{#if canLoadAllTroops && handleLoadAllTroops}
+  <div class="blockade-controls">
+    <button
+      class="blockade-btn"
+      onclick={handleLoadAllTroops}
+      disabled={loading}
+      title="Load all available troops onto interstellar troop ships at this star"
+    >
+      Load All Troops
+    </button>
+  </div>
+{/if}
 {#if movingShipId !== null}
   <div class="move-prompt">
     <span class="move-prompt-text">Click a star on the map to move the ship there.</span>
@@ -223,6 +239,7 @@
             {deploymentSourceStarId}
             {selectedShipId}
             isFleetMember={true}
+            {loading}
             canLoadTroops={canLoadTroops?.(ship) ?? false}
             onLoadTroops={handleLoadTroops ? () => handleLoadTroops(ship) : undefined}
             shipDraggedId={dragState.shipDraggedId}
