@@ -25,5 +25,6 @@ api/index
 :caption: Development
 
 testing
+ci
 contributing
 ```

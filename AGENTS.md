@@ -112,15 +112,25 @@ Requires `uv`. Sync: `cd docs && uv sync`.
 
 ## CI/CD
 
-Three GitHub Actions workflows, all triggered on `push` to `main`/`master` and on `pull_request`:
+Five GitHub Actions workflows live in `.github/workflows/`:
 
-| Workflow   | What it does                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------------- |
-| `test.yml` | `npm ci` → `npm run build` → Vitest for shared, ai, server, client                                 |
-| `e2e.yml`  | `npm ci` → Playwright browser install → `npm run build` → `npm run e2e` (4 workers, 1 retry)       |
-| `docs.yml` | `npm ci` → `uv sync --directory docs` → `npm run docs:api` → Sphinx with `-W` (warnings as errors) |
+| Workflow               | Triggers                                                                | What it does                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `test.yml`             | Push/PR touching packages, manifests or workflow                        | `npm ci` → `npm run build` → Vitest for shared, ai, server, client                                  |
+| `e2e.yml`              | Push/PR touching packages, manifests, E2E image or workflow             | 4 shards in `ghcr.io/thawn/mooo-e2e-playwright:latest` → `npm ci` → `npm run build` → sharded tests |
+| `e2e-image.yml`        | `main` push on `package-lock.json`/`e2e.Dockerfile`, or manual dispatch | Builds/pushes slim Node 24 + Chromium headless-shell image (`:latest` and `:<version>-node24`)      |
+| `build-containers.yml` | `main` push, `v*` tags, PR lifecycle                                    | Builds/pushes `ghcr.io/thawn/mooo-online` with layered caching; cleans up `pr-*` tags on PR close   |
+| `docs.yml`             | Push/PR touching docs, typedoc configs or manifests                     | `npm ci` → `uv sync --directory docs` → `npm run docs:api` → Sphinx with `-W` (warnings as errors)  |
 
-See [docs/contributing.md](docs/contributing.md) for the Svelte state management pattern.
+E2E `globalSetup` runs the built server (`packages/server/dist/index.js`) per
+worker with the built client served via `CLIENT_DIST_DIR`; no Vite dev servers.
+CI retries: 1 normal retry, up to 3 on `Target crashed|worker process exited
+unexpectedly`. Bumping Playwright requires publishing a new E2E image on
+`main` (or manually building/pushing it) before shards can pull `:latest`.
+
+See [docs/ci.md](docs/ci.md) for full workflow details and
+[docs/contributing.md](docs/contributing.md) for the Svelte state management
+pattern.
 
 ## Suggest commit message
 

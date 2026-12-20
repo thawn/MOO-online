@@ -130,12 +130,18 @@ SQLite pool via `testDb.ts`.
 
 ### `packages/e2e` — Playwright end-to-end tests
 
-The e2e suite uses Playwright with 4 parallel workers, each spawning an
-isolated server + DB instance. Run with `npm run e2e`. For large output:
+The e2e suite uses Playwright with 4 parallel workers. `npm run e2e` builds all
+packages first; `globalSetup` then starts four isolated server processes
+(`packages/server/dist/index.js`) with per-worker SQLite databases. Each server
+also serves the built client bundle via `CLIENT_DIST_DIR` — no Vite dev servers
+are started. Setup logs phase timings (`[e2e-setup] ...`). For large output:
 
 ```bash
 npm run e2e > .opencode/e2e.log 2>&1; echo "exit code: $?"
 ```
+
+In CI the suite is split into 4 shards running inside the prebuilt Playwright
+container; see [CI/CD](ci.md) for workflow, container image and caching details.
 
 | Category               | Test files                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
