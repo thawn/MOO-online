@@ -37,7 +37,6 @@
   import ProductionSection from './ProductionSection.svelte';
   import { canCancelTransit as canCancelTransitUtil } from './shipPanelUtils.js';
   import { computeLoadTroopsDonorIds } from './lookups.js';
-  import { get } from 'svelte/store';
 
   let {
     ships,
@@ -797,32 +796,7 @@
   }
 
   async function handleLoadAllTroops() {
-    const playerId = currentPlayer;
-    const selectedStarId = starId;
-    const planetIds = new Set(starPlanetIds);
-    const systemDesigns = designsById;
-    const components = shipComponents;
-    const targetIds = shipsAtStarLevel.filter(canLoadTroops).map((ship) => ship.id);
-    let systemShips = shipsAtStar;
-    await runAction(async () => {
-      for (const targetId of targetIds) {
-        const target = systemShips.find((ship) => ship.id === targetId);
-        if (!target) continue;
-        const donorIds = computeLoadTroopsDonorIds(target, systemShips, systemDesigns, components);
-        if (donorIds.length === 0) continue;
-        await api.transferTroops({
-          currentPlayer: playerId,
-          target_ship_id: targetId,
-          donor_ship_ids: donorIds,
-        });
-        await gameStore.load(playerId);
-        systemShips = (get(gameStore)?.ships.own ?? []).filter(
-          (ship) =>
-            (ship.location_type === 'star' && ship.location_id === selectedStarId) ||
-            (ship.location_type === 'planet' && planetIds.has(ship.location_id))
-        );
-      }
-    });
+    await runAction(() => api.transferAllTroops({ currentPlayer, star_id: starId }));
   }
 
   /** Select target opponents at this star, break selected pacts, and deactivate defend-only. */

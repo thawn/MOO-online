@@ -298,6 +298,100 @@ describe('POST /api/transfer_troops', () => {
     });
     expect(res.statusCode).toBe(403);
   });
+
+  it('loads all star-level targets in one batch, retaining excess donor troops', async () => {
+    const first = await insertShip({ design_id: interDesignId, troops: 0 });
+    const second = await insertShip({ design_id: interDesignId, troops: 0 });
+    const orbitingTarget = await insertShip({
+      design_id: interDesignId,
+      location_type: 'planet',
+      location_id: planetId,
+      troops: 0,
+    });
+    const donor = await insertShip({ design_id: regularDesignId, troops: 1 });
+    const orbitingDonor = await insertShip({
+      design_id: doubleRegularDesignId,
+      location_type: 'planet',
+      location_id: planetId,
+      troops: 2,
+    });
+    const enemy = await insertShip({ owner_id: 2, design_id: regularDesignId, troops: 1 });
+    const elsewhere = await insertShip({
+      design_id: regularDesignId,
+      location_id: secondStarId,
+      troops: 1,
+    });
+    const transit = await insertShip({
+      design_id: regularDesignId,
+      location_type: 'transit',
+      troops: 1,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/transfer_all_troops',
+      payload: { currentPlayer: 1, star_id: starId },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().troops_loaded).toBe(2);
+    expect((await ShipsRepo.getById(first))?.troops).toBe(1);
+    expect((await ShipsRepo.getById(second))?.troops).toBe(1);
+    expect((await ShipsRepo.getById(orbitingTarget))?.troops).toBe(0);
+    expect(await ShipsRepo.getById(donor)).toBeNull();
+    expect((await ShipsRepo.getById(orbitingDonor))?.troops).toBe(1);
+    expect((await ShipsRepo.getById(enemy))?.troops).toBe(1);
+    expect((await ShipsRepo.getById(elsewhere))?.troops).toBe(1);
+    expect((await ShipsRepo.getById(transit))?.troops).toBe(1);
+  });
+
+  it('stops when donors run out and ignores full and foreign targets', async () => {
+    const full = await insertShip({ design_id: interDesignId, troops: 1 });
+    const first = await insertShip({ design_id: interDesignId, troops: 0 });
+    const second = await insertShip({ design_id: interDesignId, troops: 0 });
+    const foreign = await insertShip({ owner_id: 2, design_id: interDesignId, troops: 0 });
+    await insertShip({ design_id: regularDesignId, troops: 1 });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/transfer_all_troops',
+      payload: { currentPlayer: 1, star_id: starId },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().troops_loaded).toBe(1);
+    expect((await ShipsRepo.getById(full))?.troops).toBe(1);
+    expect((await ShipsRepo.getById(first))?.troops).toBe(1);
+    expect((await ShipsRepo.getById(second))?.troops).toBe(0);
+    expect((await ShipsRepo.getById(foreign))?.troops).toBe(0);
+  });
+
+  it('validates the batch request and leaves unrelated ships untouched', async () => {
+    for (const payload of [
+      { currentPlayer: 1, star_id: 0 },
+      { currentPlayer: 0, star_id: starId },
+      { currentPlayer: 1, star_id: 9999 },
+    ]) {
+      const res = await app.inject({ method: 'POST', url: '/api/transfer_all_troops', payload });
+      expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    }
+  });
+
+  it('rolls back the batch when a write fails', async () => {
+    const target = await insertShip({ design_id: interDesignId, troops: 0 });
+    const donor = await insertShip({ design_id: regularDesignId, troops: 1 });
+    const update = vi.spyOn(ShipsRepo, 'updateColumn').mockRejectedValueOnce(new Error('DB error'));
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/transfer_all_troops',
+        payload: { currentPlayer: 1, star_id: starId },
+      });
+      expect(res.statusCode).toBe(500);
+    } finally {
+      update.mockRestore();
+    }
+    expect((await ShipsRepo.getById(target))?.troops).toBe(0);
+    expect((await ShipsRepo.getById(donor))?.troops).toBe(1);
+  });
 });
 
 // ================================================================

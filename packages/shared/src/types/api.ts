@@ -421,6 +421,17 @@ export interface TransferTroopsResponse {
   consumed_donor_ids: number[];
 }
 
+export interface TransferAllTroopsRequest {
+  currentPlayer: number;
+  star_id: number;
+}
+
+export interface TransferAllTroopsResponse {
+  message: string;
+  troops_loaded: number;
+  consumed_donor_ids: number[];
+}
+
 export interface CompletedTechInfo {
   /** Names of techs in the level that was completed. */
   names: string[];

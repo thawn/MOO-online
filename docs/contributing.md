@@ -241,19 +241,20 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 
 ### Gameplay action endpoints
 
-| Method | Path                      | Description                                                            |
-| ------ | ------------------------- | ---------------------------------------------------------------------- |
-| `POST` | `/api/build_ship`         | Enqueue a ship for production at a star system                         |
-| `POST` | `/api/move_ship`          | Issue a movement order (inter-star or to planet orbit)                 |
-| `POST` | `/api/create_ship_design` | Create a new custom ship design for a player                           |
-| `POST` | `/api/delete_ship_design` | Delete a player's custom ship design                                   |
-| `POST` | `/api/colonize`           | Colonize an unowned planet with a colony ship                          |
-| `POST` | `/api/land_colonists`     | Land colony pods from ships onto an owned planet                       |
-| `POST` | `/api/land_troops`        | Move troop ships into orbit of an enemy planet (prepares for invasion) |
-| `POST` | `/api/transfer_troops`    | Refill an interstellar troop ship from in-system transports            |
-| `POST` | `/api/store_research`     | Set research allocation, target techs, focus                           |
-| `POST` | `/api/intercept`          | Intercept an enemy ship during FTL transit                             |
-| `POST` | `/api/toggle_blockade`    | Activate/deactivate a blockade on a star system                        |
+| Method | Path                       | Description                                                            |
+| ------ | -------------------------- | ---------------------------------------------------------------------- |
+| `POST` | `/api/build_ship`          | Enqueue a ship for production at a star system                         |
+| `POST` | `/api/move_ship`           | Issue a movement order (inter-star or to planet orbit)                 |
+| `POST` | `/api/create_ship_design`  | Create a new custom ship design for a player                           |
+| `POST` | `/api/delete_ship_design`  | Delete a player's custom ship design                                   |
+| `POST` | `/api/colonize`            | Colonize an unowned planet with a colony ship                          |
+| `POST` | `/api/land_colonists`      | Land colony pods from ships onto an owned planet                       |
+| `POST` | `/api/land_troops`         | Move troop ships into orbit of an enemy planet (prepares for invasion) |
+| `POST` | `/api/transfer_troops`     | Refill an interstellar troop ship from in-system transports            |
+| `POST` | `/api/transfer_all_troops` | Refill eligible interstellar troop ships at a star in one batch        |
+| `POST` | `/api/store_research`      | Set research allocation, target techs, focus                           |
+| `POST` | `/api/intercept`           | Intercept an enemy ship during FTL transit                             |
+| `POST` | `/api/toggle_blockade`     | Activate/deactivate a blockade on a star system                        |
 
 ### Build queue endpoints
 

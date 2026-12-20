@@ -555,6 +555,8 @@ same star system via `POST /api/transfer_troops` (the **Load Troops** ship
 action). Troops are transferred until the
 interstellar ship reaches its design capacity; donor transports drained to 0
 troops are consumed. Empty ships can still move, but cannot invade.
+The **Load All Troops** action fills eligible ships at star level, including
+ships in fleets, using available transports at the star or orbiting its planets.
 
 Only loaded troop ships orbiting an enemy planet (about to invade next turn)
 remain at planet orbit. After combat and orphan cleanup, all other

@@ -52,21 +52,20 @@ for (const scenario of ['all', 'limited', 'failure'] as const) {
       if (donorTroops > 0) data.ships.own.push({ ...donor, troops: donorTroops });
       await route.fulfill({ response, json: data });
     });
-    await page.route('**/api/transfer_troops', async (route) => {
+    await page.route('**/api/transfer_all_troops', async (route) => {
       const body = route.request().postDataJSON();
       transfers.push(body);
-      if (scenario === 'failure' && transfers.length === 2) {
+      expect(body).toEqual({ currentPlayer: 1, star_id: P1_HOMESTAR_ID });
+      if (scenario === 'failure') {
         await route.fulfill({ status: 400, json: { message: 'Transfer failed' } });
         return;
       }
-      expect(body.donor_ship_ids).toEqual([donor.id]);
-      expect(donorTroops).toBeGreaterThan(0);
-      troops.set(body.target_ship_id, 1);
-      donorTroops--;
+      const loaded = Math.min(donorTroops, targets.length);
+      for (const target of targets.slice(0, loaded)) troops.set(target.id, 1);
+      donorTroops -= loaded;
       await route.fulfill({
         json: {
-          target_ship_id: body.target_ship_id,
-          troops_loaded: 1,
+          troops_loaded: loaded,
           consumed_donor_ids: donorTroops === 0 ? [donor.id] : [],
         },
       });
@@ -80,16 +79,11 @@ for (const scenario of ['all', 'limited', 'failure'] as const) {
     await expect(loadAll).toBeVisible();
     await loadAll.click();
 
-    await expect.poll(() => transfers.length).toBe(scenario === 'limited' ? 1 : 2);
-    if (scenario !== 'limited') {
-      expect(new Set(transfers.map((transfer) => transfer.target_ship_id))).toEqual(
-        new Set(targets.map((ship: any) => ship.id))
-      );
-    }
+    await expect.poll(() => transfers.length).toBe(1);
     if (scenario === 'failure') {
       await expect(page.locator('.ship-error')).toContainText('Transfer failed');
       await expect(loadAll).toBeEnabled();
-      expect(donorTroops).toBe(1);
+      expect(donorTroops).toBe(2);
     } else {
       await expect(loadAll).toBeHidden();
       expect(donorTroops).toBe(0);
@@ -102,6 +96,7 @@ for (const scenario of ['all', 'limited', 'failure'] as const) {
       } else {
         await expect(page.locator('.ship-row.fleet-member .ship-troops.empty')).toHaveCount(1);
       }
+      expect(transfers).toHaveLength(1);
     }
   });
 }
