@@ -730,6 +730,6 @@ The game ends when one of two victory conditions is met:
 
 **Conquest** — When a player is the last one with planets. All other players are eliminated (0 planets), the remaining player wins by conquest.
 
-**Diplomacy** — When a player holds an `alliance` treaty with every other player in the game. The player wins by diplomacy. This check considers all players regardless of whether they are eliminated (have 0 planets), so maintaining alliances with eliminated opponents is still required.
+**Diplomacy** — When a surviving player holds an `alliance` treaty with every other surviving player, they win by diplomacy. Eliminated players (with 0 planets) do not require an alliance.
 
-If both conditions are met simultaneously, diplomacy victory takes priority.
+If only one player survives, they win by conquest, unless they hold alliances with every other player, in which case diplomacy victory takes priority.
