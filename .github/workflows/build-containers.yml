@@ -44,36 +44,10 @@ env:
 
 jobs:
   # ----------------------------------------------------------------
-  # Determine tag(s) to push
-  # ----------------------------------------------------------------
-  metadata:
-    runs-on: ubuntu-latest
-    outputs:
-      tags-server: ${{ steps.tags.outputs.tags-server }}
-      should-push: ${{ steps.tags.outputs.should-push }}
-    steps:
-      - id: tags
-        run: |
-          if [[ "${{ github.event_name }}" == "pull_request" && "${{ github.event.action }}" != "closed" ]]; then
-            echo "tags-server=ghcr.io/thawn/moo-online:pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
-            echo "should-push=true" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
-            echo "tags-server=ghcr.io/thawn/moo-online:dev" >> "$GITHUB_OUTPUT"
-            echo "should-push=true" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
-            TAG="${{ github.ref_name }}"
-            echo "tags-server=ghcr.io/thawn/moo-online:${TAG},ghcr.io/thawn/moo-online:latest" >> "$GITHUB_OUTPUT"
-            echo "should-push=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "should-push=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  # ----------------------------------------------------------------
   # Build and push server image
   # ----------------------------------------------------------------
   build:
-    needs: metadata
-    if: needs.metadata.outputs.should-push == 'true'
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
     concurrency:
       group: build-containers-${{ github.event.pull_request.number || github.ref }}
@@ -96,6 +70,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Determine image tags
+        id: tags
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            echo "tags-server=ghcr.io/thawn/moo-online:pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            echo "tags-server=ghcr.io/thawn/moo-online:dev" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+            echo "tags-server=ghcr.io/thawn/moo-online:${TAG},ghcr.io/thawn/moo-online:latest" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build & push server image
         id: push-server
         uses: docker/build-push-action@v6
@@ -104,7 +90,7 @@ jobs:
           file: deploy/containerfiles/server.Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ${{ needs.metadata.outputs.tags-server }}
+          tags: ${{ steps.tags.outputs.tags-server }}
           cache-from: |
             type=registry,ref=ghcr.io/thawn/moo-online:buildcache-main
             type=registry,ref=ghcr.io/thawn/moo-online:buildcache-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}

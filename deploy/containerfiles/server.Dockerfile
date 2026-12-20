@@ -5,7 +5,22 @@
 # ------------------------------------------------------------
 FROM docker.io/library/node:24-bookworm-slim AS deps
 
-RUN apt-get update && apt-get install -y --no-install-recommends python3 g++ make && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/ai/package.json ./packages/ai/
+COPY packages/server/package.json ./packages/server/
+COPY packages/client/package.json ./packages/client/
+
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+
+# ------------------------------------------------------------
+# Stage 2: deps-prod — production-only dependencies (for runtime)
+# Installed in parallel with the full deps stage; devDependencies are
+# never fetched, and no prune pass over the full tree is needed.
+# ------------------------------------------------------------
+FROM docker.io/library/node:24-bookworm-slim AS deps-prod
 
 WORKDIR /build
 
@@ -15,16 +30,8 @@ COPY packages/ai/package.json ./packages/ai/
 COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
 
-RUN --mount=type=cache,target=/root/.npm npm ci
-
-# ------------------------------------------------------------
-# Stage 2: deps-prod — production-only dependencies (for runtime)
-# Prunes devDependencies in place instead of a second npm ci
-# ------------------------------------------------------------
-FROM deps AS deps-prod
-
 # --omit=dev installs only production dependencies; remove unused sharp musl variants
-RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund && \
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund && \
     rm -rf \
         node_modules/@img/sharp-linuxmusl-* \
         node_modules/@img/sharp-libvips-linuxmusl-*
