@@ -3,9 +3,7 @@
 # Stage 1: deps — all dependencies (build + dev)
 # Cached unless package-lock.json / workspace manifests change
 # ------------------------------------------------------------
-FROM docker.io/library/node:24-bookworm AS deps
-
-RUN apt-get update && apt-get install -y --no-install-recommends python3 g++ make && rm -rf /var/lib/apt/lists/*
+FROM docker.io/library/node:24-bookworm-slim AS deps
 
 WORKDIR /build
 
@@ -15,24 +13,35 @@ COPY packages/ai/package.json ./packages/ai/
 COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
 
-RUN --mount=type=cache,target=/root/.npm npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
 # ------------------------------------------------------------
 # Stage 2: deps-prod — production-only dependencies (for runtime)
-# Prunes devDependencies in place instead of a second npm ci
+# Installed in parallel with the full deps stage; devDependencies are
+# never fetched, and no prune pass over the full tree is needed.
 # ------------------------------------------------------------
-FROM deps AS deps-prod
+FROM docker.io/library/node:24-bookworm-slim AS deps-prod
+
+WORKDIR /build
+
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/ai/package.json ./packages/ai/
+COPY packages/server/package.json ./packages/server/
+COPY packages/client/package.json ./packages/client/
 
 # --omit=dev installs only production dependencies; remove unused sharp musl variants
-RUN npm prune --omit=dev && \
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund && \
     rm -rf \
         node_modules/@img/sharp-linuxmusl-* \
         node_modules/@img/sharp-libvips-linuxmusl-*
 
 # ------------------------------------------------------------
-# Stage 3: build — compile source (per-package cache-friendly)
+# Stage 3: build — compile source (per-package cache-friendly).
+# `shared` is built once, then the server chain (ai → server) and the
+# client build run in parallel as independent BuildKit stages.
 # ------------------------------------------------------------
-FROM docker.io/library/node:24-bookworm AS build
+FROM docker.io/library/node:24-bookworm-slim AS build-base
 
 WORKDIR /build
 
@@ -48,11 +57,15 @@ COPY packages/server/db/schema.sql ./packages/server/db/schema.sql
 COPY packages/shared ./packages/shared
 RUN npm run build -w packages/shared
 
+FROM build-base AS build-server
+
 COPY packages/ai ./packages/ai
 RUN npm run build -w packages/ai
 
 COPY packages/server ./packages/server
 RUN npm run build -w packages/server
+
+FROM build-base AS build-client
 
 COPY packages/client ./packages/client
 RUN npm run build -w packages/client
@@ -83,20 +96,20 @@ COPY assets/images/galaxy_maps ./assets/images/galaxy_maps
 COPY --from=deps-prod /build/node_modules ./node_modules
 
 # ---------- Layer 3: workspace manifests (change rarely) ----------
-COPY --from=build /build/package.json ./package.json
-COPY --from=build /build/packages/shared/package.json ./packages/shared/package.json
-COPY --from=build /build/packages/ai/package.json ./packages/ai/package.json
-COPY --from=build /build/packages/server/package.json ./packages/server/package.json
+COPY --from=build-base /build/package.json ./package.json
+COPY --from=build-base /build/packages/shared/package.json ./packages/shared/package.json
+COPY --from=build-base /build/packages/ai/package.json ./packages/ai/package.json
+COPY --from=build-base /build/packages/server/package.json ./packages/server/package.json
 
 # ---------- Layer 4: compiled code & config (changes when code changes) ----------
-COPY --from=build /build/packages/shared/dist ./packages/shared/dist
-COPY --from=build /build/packages/ai/dist ./packages/ai/dist
-COPY --from=build /build/packages/server/dist ./packages/server/dist
-COPY --from=build /build/packages/server/db/schema.sql ./packages/server/db/schema.sql
+COPY --from=build-base /build/packages/shared/dist ./packages/shared/dist
+COPY --from=build-server /build/packages/ai/dist ./packages/ai/dist
+COPY --from=build-server /build/packages/server/dist ./packages/server/dist
+COPY --from=build-server /build/packages/server/db/schema.sql ./packages/server/db/schema.sql
 
 # ---------- Layer 5: client app shell (changes on client builds) ----------
-COPY --from=build /build/packages/client/dist/index.html ./public/index.html
-COPY --from=build /build/packages/client/dist/assets ./public/assets
+COPY --from=build-client /build/packages/client/dist/index.html ./public/index.html
+COPY --from=build-client /build/packages/client/dist/assets ./public/assets
 
 USER app
 

@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "dev": "concurrently \"npm run dev -w packages/server\" \"npm run dev -w packages/client\"",
-    "build": "npm run build -w packages/shared && npm run build -w packages/ai && npm run build -w packages/server && npm run build -w packages/client",
+    "build": "npm run build -w packages/shared && concurrently --kill-others-on-fail -n server,client \"npm run build -w packages/ai && npm run build -w packages/server\" \"npm run build -w packages/client\"",
     "test": "npm run build -w packages/shared && npm run build -w packages/ai && npm run test -w packages/shared && npm run test -w packages/ai && npm run test -w packages/server && npm run test -w packages/client",
     "e2e": "npm run build && npm run test -w packages/e2e",
     "coverage": "npm run build -w packages/shared && npm run test:coverage -w packages/shared && npm run test:coverage -w packages/ai && npm run test:coverage -w packages/server && npm run test:coverage -w packages/client",
