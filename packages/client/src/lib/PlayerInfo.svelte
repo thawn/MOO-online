@@ -63,9 +63,13 @@
     >
       <span class="name">{item.opp.name}</span>
       <span class="species">{item.opp.species}</span>
-      <span class="diplomatic-badge {status.cssClass}">
-        {status.label} ({item.diplo.standing})
-      </span>
+      {#if item.opp.status === 'eliminated'}
+        <span class="diplomatic-badge defeated">Defeated</span>
+      {:else}
+        <span class="diplomatic-badge {status.cssClass}">
+          {status.label} ({item.diplo.standing})
+        </span>
+      {/if}
     </button>
   {/each}
 </div>
@@ -152,5 +156,10 @@
   .diplomatic-badge.peace {
     color: #3fb950;
     background: rgba(63, 185, 80, 0.1);
+  }
+
+  .diplomatic-badge.defeated {
+    color: #8b949e;
+    background: rgba(139, 148, 158, 0.1);
   }
 </style>

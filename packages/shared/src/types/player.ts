@@ -22,6 +22,7 @@ export interface PlayerPublic {
   name: string;
   color: string;
   species: string;
+  status?: Player['status'];
   troop_factor?: number;
   troop_attack?: number;
 }

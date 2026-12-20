@@ -47,7 +47,7 @@ export const PlayersRepo = {
 
   async getOpponents(playerId: number): Promise<PlayerPublic[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, name, color, species, troop_factor, troop_attack FROM players WHERE id != ?',
+      'SELECT id, name, color, species, status, troop_factor, troop_attack FROM players WHERE id != ?',
       [playerId]
     );
     return rows as PlayerPublic[];

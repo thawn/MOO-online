@@ -118,6 +118,14 @@ test('Players modal shows defeated instead of a treaty for an eliminated opponen
   request,
   page,
 }) => {
+  await seedTestGalaxy(request);
+  const activeResponse = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
+  const activeGame = await activeResponse.json();
+  const diplomaticState = activeGame.diplomaticStates[0];
+  expect(diplomaticState).toBeDefined();
+
   await seedWithOpts(request, { eliminate_players: [2] });
   const response = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
     data: { currentPlayer: 1 },
@@ -128,7 +136,7 @@ test('Players modal shows defeated instead of a treaty for an eliminated opponen
   await page.route('**/api/get_player_game_data', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    body.diplomaticStates[0].treaty = 'alliance';
+    body.diplomaticStates = [{ ...diplomaticState, treaty: 'alliance' }];
     await route.fulfill({ response, json: body });
   });
   await page.goto(viteBaseUrl());
