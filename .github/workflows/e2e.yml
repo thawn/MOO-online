@@ -65,7 +65,6 @@ jobs:
           name: build-dist
           path: build-dist.tar.gz
           retention-days: 1
-          archive: false
 
   e2e:
     name: Playwright (${{ matrix.shard }}/4)
