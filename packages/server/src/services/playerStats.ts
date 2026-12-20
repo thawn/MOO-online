@@ -6,10 +6,6 @@ import { computeTechBonuses, computeTotalCreditGeneration } from '@mooo/shared';
 import type { Player, PlayerMaxTechLevels, Tech } from '@mooo/shared';
 import type { ConfigSnapshot } from './configSnapshot.js';
 
-export function round1(n: number): number {
-  return Math.round(n * 10) / 10;
-}
-
 export async function computeOpponentIncome(
   opponentId: number,
   opponent: Player,

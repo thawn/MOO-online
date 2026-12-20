@@ -2,7 +2,7 @@ import { PlayersRepo } from '../../../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../../../db/repositories/DiplomaticStatesRepo.js';
 import { TributesRepo } from '../../../db/repositories/TributesRepo.js';
 import { TreatiesRepo } from '../../../db/repositories/TreatiesRepo.js';
-import { round1 } from '../../playerStats.js';
+import { round2 } from '@mooo/shared';
 import type { Player } from '@mooo/shared';
 
 export async function processTributePhase(players: Player[], turnNumber: number): Promise<void> {
@@ -24,7 +24,7 @@ export async function processTributePhase(players: Player[], turnNumber: number)
 
       const isLastTurn = tribute.turnsRemaining === 1;
       const thisTurnDelta = isLastTurn
-        ? round1(tribute.totalStandingDelta - tribute.standingAppliedSoFar)
+        ? round2(tribute.totalStandingDelta - tribute.standingAppliedSoFar)
         : tribute.standingTurnShare;
 
       if (thisTurnDelta !== 0) {

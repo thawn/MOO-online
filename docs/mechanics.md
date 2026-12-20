@@ -650,7 +650,8 @@ Warnings are surfaced in the client UI to help the player optimize allocations.
 ## Diplomacy
 
 Diplomatic relations between players are tracked by a **standing score** in the
-range [-100, 100]. The derived diplomatic state follows these thresholds:
+range [-100, 100], rounded to two decimal places. The derived diplomatic state
+follows these thresholds:
 
 | Standing range | State |
 | -------------- | ----- |
@@ -660,17 +661,17 @@ range [-100, 100]. The derived diplomatic state follows these thresholds:
 
 ### Actions that affect standing
 
-| Action                     | Effect                                                                                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------- |
-| Send credits               | Positive: `min(10, round(amount / opponent_income * 2))`                                            |
-| Share technology           | Positive: based on tech cost and opponent research level                                            |
-| Trade technology           | Positive or zero: based on offer vs required cost                                                   |
-| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                        |
-| Combat (own losses)        | Negative: `max(5, min(25, round(pp_lost / 20)))` (destroyed ships only; surrendered ships excluded) |
-| Unarmed ship surrenders    | Positive gift to capturer's standing toward owner: credit-gift formula using ship PP cost           |
-| Planet loss                | Additional negative for defender: `5 * population`                                                  |
-| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)                 |
-| Passive decay              | Standing drifts toward 0 by 1% per turn                                                             |
+| Action                     | Effect                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Send credits               | Positive: `min(10, round2(amount / opponent_income * 2))`                                            |
+| Share technology           | Positive: based on tech cost and opponent research level                                             |
+| Trade technology           | Positive or zero: based on offer vs required cost                                                    |
+| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                         |
+| Combat (own losses)        | Negative: `max(5, min(25, round2(pp_lost / 20)))` (destroyed ships only; surrendered ships excluded) |
+| Unarmed ship surrenders    | Positive gift to capturer's standing toward owner: credit-gift formula using ship PP cost            |
+| Planet loss                | Additional negative for defender: `5 * population`                                                   |
+| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)                  |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                                                              |
 
 Combat outcomes never grant a positive attacker-loss bonus: losing an attack
 does not increase the defender's standing. Unarmed ships never count as

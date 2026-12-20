@@ -20,6 +20,7 @@
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
   import { getDiplomaticStatus } from './diplomacy.js';
+  import { formatSignedStanding, formatStanding } from './format.js';
 
   let {
     player,
@@ -140,7 +141,7 @@
       gameStore.updateCredits(res.creditsRemaining);
       gameStore.updateStanding(opponent.id, res.standingDelta);
       statusType = 'success';
-      statusMessage = `Credits sent! Standing +${res.standingDelta}.`;
+      statusMessage = `Credits sent! Standing ${formatSignedStanding(res.standingDelta)}.`;
     } catch (err) {
       statusType = 'error';
       statusMessage = err instanceof Error ? err.message : 'Failed to send credits';
@@ -165,7 +166,7 @@
       gameStore.updateStanding(opponent.id, res.standingDelta);
       gameStore.addSharedTech(opponent.id, techId);
       statusType = 'success';
-      statusMessage = `Technology shared! Standing +${res.standingDelta}.`;
+      statusMessage = `Technology shared! Standing ${formatSignedStanding(res.standingDelta)}.`;
     } catch (err) {
       statusType = 'error';
       statusMessage = err instanceof Error ? err.message : 'Failed to share tech';
@@ -192,7 +193,7 @@
       gameStore.applyTradeResult(opponent.id, res, parseInt(tradeWanted), parseInt(tradeOffered));
       if (res.accepted) {
         statusType = 'success';
-        statusMessage = `Trade accepted! Standing ${res.standingDelta >= 0 ? '+' : ''}${res.standingDelta}.`;
+        statusMessage = `Trade accepted! Standing ${formatSignedStanding(res.standingDelta)}.`;
       } else {
         statusType = 'error';
         statusMessage = `Trade rejected.${res.minCreditsNeeded ? ` Need at least ${res.minCreditsNeeded} credits sweetener.` : ''}`;
@@ -228,7 +229,7 @@
       gameStore.updateCredits((player.credits ?? 0) - tributeTotalCost);
       gameStore.applyTributeResult(opponent.id, res.immediateStandingDelta, tribute);
       statusType = 'success';
-      statusMessage = `Tribute established! Standing +${res.immediateStandingDelta} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
+      statusMessage = `Tribute established! Standing ${formatSignedStanding(res.immediateStandingDelta)} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
     } catch (err) {
       statusType = 'error';
       statusMessage = err instanceof Error ? err.message : 'Failed to offer tribute';
@@ -251,7 +252,7 @@
       });
       gameStore.applyBreakTribute(opponent.id);
       statusType = res.penalty < 0 ? 'error' : 'success';
-      statusMessage = `Tribute broken. Standing ${res.penalty}.`;
+      statusMessage = `Tribute broken. Standing ${formatSignedStanding(res.penalty)}.`;
     } catch (err) {
       statusType = 'error';
       statusMessage = err instanceof Error ? err.message : 'Failed to break tribute';
@@ -325,7 +326,7 @@
         statusType = 'success';
         const label =
           treatyOptions.find((t) => t.value === res.treatyType)?.label ?? res.treatyType;
-        statusMessage = `${label} established! Standing ${res.standingDelta >= 0 ? '+' : ''}${res.standingDelta}.`;
+        statusMessage = `${label} established! Standing ${formatSignedStanding(res.standingDelta)}.`;
       } else {
         statusType = 'error';
         const label =
@@ -361,7 +362,7 @@
       });
       gameStore.applyBreakTreaty(opponent.id, trade ? 'trade' : undefined);
       statusType = 'error';
-      statusMessage = `Treaty broken. Standing ${res.penalty}.`;
+      statusMessage = `Treaty broken. Standing ${formatSignedStanding(res.penalty)}.`;
     } catch (err) {
       statusType = 'error';
       statusMessage = err instanceof Error ? err.message : 'Failed to break treaty';
@@ -406,13 +407,9 @@
             <strong class="treaty-name">{treatyBreakEvent.treatyType}</strong> treaty!
           </span>
           <span class="banner-standing">
-            Standing: {treatyBreakEvent.standingBeforeBreak > 0
-              ? '+'
-              : ''}{treatyBreakEvent.standingBeforeBreak}
-            <Icon icon={ArrowRight} size="1em" />
-            {treatyBreakEvent.standingAfterBreak > 0
-              ? '+'
-              : ''}{treatyBreakEvent.standingAfterBreak}
+            Standing: {formatSignedStanding(treatyBreakEvent.standingBeforeBreak)}
+            →
+            {formatSignedStanding(treatyBreakEvent.standingAfterBreak)}
           </span>
           <span class="banner-reason">
             {treatyBreakEvent.reason === 'combat'
@@ -430,7 +427,7 @@
     <div class="standing-section">
       <div class="standing-label">
         <span class="state-badge {diploStatus.cssClass}">{diploStatus.label}</span>
-        <span class="standing-number">{stand}</span>
+        <span class="standing-number">{formatStanding(stand)}</span>
       </div>
       <div class="standing-bar">
         <div
@@ -577,7 +574,7 @@
                 {breakingTreaty
                   ? 'Breaking...'
                   : breakingPenalty > 0
-                    ? `Break Treaty (-${breakingPenalty} standing)`
+                    ? `Break Treaty (-${formatStanding(breakingPenalty)} standing)`
                     : 'Break Treaty'}
               </button>
             {/if}
@@ -595,7 +592,7 @@
               class="action-btn break-btn"
               onclick={() => handleBreakTreatyAction(true)}
               disabled={breakingTreaty}
-              >Break Trade Agreement ({getTreatyBreakingPenalty('trade')} standing)</button
+              >Break Trade Agreement ({formatStanding(getTreatyBreakingPenalty('trade'))} standing)</button
             >
           </div>
         {/if}
@@ -658,7 +655,7 @@
           </div>
           {#if tradePreview}
             <div class="trade-preview">
-              <span>Standing: {tradePreview.delta >= 0 ? '+' : ''}{tradePreview.delta}</span>
+              <span>Standing: {formatSignedStanding(tradePreview.delta)}</span>
               <span>Max sweetener: {tradePreview.maxCredits} credits</span>
             </div>
             <div class="trade-credits-row">

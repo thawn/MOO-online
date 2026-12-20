@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   clampStanding,
+  round2,
   stateFromStanding,
   standingDeltaFromCredits,
   standingDeltaFromTech,
@@ -67,6 +68,11 @@ describe('stateFromStanding', () => {
 describe('standingDeltaFromCredits', () => {
   it('returns 0 for 0 amount', () => {
     expect(standingDeltaFromCredits(0, 50)).toBe(0);
+  });
+
+  it('rounds to two decimals', () => {
+    expect(standingDeltaFromCredits(1, 100)).toBe(0.02);
+    expect(round2(2.99999999996)).toBe(3);
   });
 
   it('returns +1 for small gift relative to income', () => {
@@ -211,9 +217,9 @@ describe('computeTradeStandingDelta', () => {
     // Standing 100, asked cost 50, offered cost 30
     // required = (150 - 100) / 100 * 50 = 25
     // effective = 30 - 25 = 5
-    // delta = round1(2 * 5 / 40) = round1(0.25) = 0.3
+    // delta = round2(2 * 5 / 40) = round2(0.25) = 0.25
     const delta = computeTradeStandingDelta(50, 30, 100, 40);
-    expect(delta).toBe(0.3);
+    expect(delta).toBe(0.25);
   });
 
   it('returns positive delta when offer exceeds requirement', () => {
@@ -237,7 +243,7 @@ describe('computeTradeStandingDelta', () => {
     // Standing 80, asked 40, offered 60
     // required = (150 - 80) / 100 * 40 = 28
     // effective = 60 - 28 = 32
-    // delta = round1(2 * 32 / 40) = round1(1.6) = 1.6
+    // delta = round2(2 * 32 / 40) = round2(1.6) = 1.6
     const delta = computeTradeStandingDelta(40, 60, 80, 40);
     expect(delta).toBe(1.6);
   });
@@ -433,7 +439,8 @@ describe('passiveDecay', () => {
     expect(passiveDecay(0)).toBe(0);
     expect(passiveDecay(100)).toBe(99);
     expect(passiveDecay(-50)).toBe(-49.5);
-    expect(passiveDecay(51)).toBe(50.5);
+    expect(passiveDecay(51)).toBe(50.49);
+    expect(passiveDecay(25)).toBe(24.75);
   });
 });
 
@@ -450,11 +457,11 @@ describe('applyCombatStanding', () => {
 
 describe('computeTributeStandingSplit', () => {
   it('splits total delta 30/70', () => {
-    // 100 credits/turn for 5 turns = 500 total, income=50 -> delta = min(10, round1(500/50*2)) = 10
+    // 100 credits/turn for 5 turns = 500 total, income=50 -> delta = min(10, round2(500/50*2)) = 10
     const result = computeTributeStandingSplit(100, 5, 50);
     expect(result.totalDelta).toBe(10);
-    expect(result.immediateDelta).toBe(3); // round1(10 * 0.3)
-    expect(result.perTurnDelta).toBe(1.4); // floor(7/5*10)/10 = floor(14)/10 = 1.4
+    expect(result.immediateDelta).toBe(3); // round2(10 * 0.3)
+    expect(result.perTurnDelta).toBe(1.4); // floor(7/5*100)/100 = floor(140)/100 = 1.4
     expect(result.perTurnCredits).toBe(100);
   });
 
@@ -467,7 +474,7 @@ describe('computeTributeStandingSplit', () => {
 
   it('remainder goes to last turn', () => {
     // 100cr/turn for 5 turns = 500, income=50 -> total=10, immediate=3, remaining=7
-    // perTurn=floor(7/5*10)/10 = 1.4, remainder = 7-1.4*5 = 0
+    // perTurn=floor(7/5*100)/100 = 1.4, remainder = 7-1.4*5 = 0
     const result = computeTributeStandingSplit(100, 5, 50);
     const remainder = computeTributeLastTurnRemainder(
       result.totalDelta,
@@ -482,23 +489,23 @@ describe('computeTributeStandingSplit', () => {
   });
 
   it('large total delta', () => {
-    // 500cr/turn for 10 turns = 5000, income=50 -> delta = min(10, round1(5000/50*2)) = 10
+    // 500cr/turn for 10 turns = 5000, income=50 -> delta = min(10, round2(5000/50*2)) = 10
     const result = computeTributeStandingSplit(500, 10, 50);
     expect(result.totalDelta).toBe(10);
     expect(result.immediateDelta).toBe(3);
-    expect(result.perTurnDelta).toBe(0.7); // floor(7/10*10)/10 = floor(7)/10 = 0.7
+    expect(result.perTurnDelta).toBe(0.7); // floor(7/10*100)/100 = floor(70)/100 = 0.7
     const remainder = computeTributeLastTurnRemainder(10, 3, 0.7, 10);
     expect(remainder).toBe(0);
   });
 
   it('small delta', () => {
-    // 20cr/turn for 3 turns = 60, income=50 -> delta = min(10, round1(60/50*2)) = round1(2.4) = 2.4
+    // 20cr/turn for 3 turns = 60, income=50 -> delta = min(10, round2(60/50*2)) = round2(2.4) = 2.4
     const result = computeTributeStandingSplit(20, 3, 50);
     expect(result.totalDelta).toBe(2.4);
-    expect(result.immediateDelta).toBe(0.7); // round1(2.4 * 0.3) = round1(0.72) = 0.7
-    expect(result.perTurnDelta).toBe(0.5); // floor(1.7 / 3 * 10) / 10 = floor(5.66) / 10 = 0.5
-    const remainder = computeTributeLastTurnRemainder(2.4, 0.7, 0.5, 3);
-    expect(remainder).toBe(0.2);
+    expect(result.immediateDelta).toBe(0.72); // round2(2.4 * 0.3) = round2(0.72) = 0.72
+    expect(result.perTurnDelta).toBe(0.56); // floor(1.68 / 3 * 100) / 100 = floor(56) / 100 = 0.56
+    const remainder = computeTributeLastTurnRemainder(2.4, 0.72, 0.56, 3);
+    expect(remainder).toBe(0);
   });
 });
 

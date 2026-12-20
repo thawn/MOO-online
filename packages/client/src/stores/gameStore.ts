@@ -10,6 +10,7 @@ import type {
 } from '@mooo/shared';
 import {
   clampStanding,
+  round2,
   isValidGameSnapshot,
   stateFromStanding,
   validateReplayFile,
@@ -127,7 +128,7 @@ function updateDiplomaticState(
 }
 
 function withStanding(d: DiplomaticState, delta: number): DiplomaticState {
-  const standing = clampStanding(d.standing + delta);
+  const standing = round2(clampStanding(d.standing + delta));
   return { ...d, standing, state: stateFromStanding(standing) };
 }
 

@@ -21,9 +21,10 @@ import {
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
-/** Round to 1 decimal place. */
-function round1(n: number): number {
-  return Math.round(n * 10) / 10;
+/** Round to 2 decimal places. */
+export function round2(n: number): number {
+  const rounded = Math.round(n * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
 }
 
 /** Clamp a standing value to [-100, 100]. */
@@ -45,7 +46,7 @@ export function stateFromStanding(standing: number): WarState {
  */
 export function standingDeltaFromCredits(amount: number, opponentIncomePerTurn: number): number {
   if (!opponentIncomePerTurn) return 0;
-  return Math.min(10, round1((amount / opponentIncomePerTurn) * 2));
+  return Math.min(10, round2((amount / opponentIncomePerTurn) * 2));
 }
 
 /**
@@ -55,9 +56,9 @@ export function standingDeltaFromCredits(amount: number, opponentIncomePerTurn: 
  */
 export function standingDeltaFromTech(techCost: number, meanOpponentResearchCost: number): number {
   if (meanOpponentResearchCost <= 0) {
-    return Math.min(10, Math.max(2, round1(techCost / 20)));
+    return Math.min(10, Math.max(2, round2(techCost / 20)));
   }
-  return Math.min(10, Math.max(0, round1((2 * techCost) / meanOpponentResearchCost)));
+  return Math.min(10, Math.max(0, round2((2 * techCost) / meanOpponentResearchCost)));
 }
 
 /**
@@ -120,7 +121,7 @@ export function computeTradeStandingDelta(
 /** Standing penalty based on a player's own losses in PP (production points). */
 export function combatStandingPenalty(myPp: number): number {
   if (myPp === 0) return 0;
-  return Math.max(5, Math.min(25, round1(myPp / 20)));
+  return Math.max(5, Math.min(25, round2(myPp / 20)));
 }
 
 /** Bonus for attacking a common enemy: +3 per battle. */
@@ -130,7 +131,7 @@ export function jointAttackBonus(): number {
 
 /** Passive decay toward 0 — 1% per turn. */
 export function passiveDecay(standing: number): number {
-  return round1(standing * 0.99);
+  return round2(standing * 0.99);
 }
 
 /**
@@ -139,7 +140,7 @@ export function passiveDecay(standing: number): number {
  */
 export function applyCombatStanding(standing: number, penalty: number): number {
   const combatValue = standing - penalty;
-  return clampStanding(Math.max(combatValue, -100));
+  return round2(clampStanding(Math.max(combatValue, -100)));
 }
 
 /**
@@ -160,9 +161,9 @@ export function computeTributeStandingSplit(
 ): { immediateDelta: number; perTurnDelta: number; totalDelta: number; perTurnCredits: number } {
   const totalAmount = amountPerTurn * duration;
   const totalDelta = standingDeltaFromCredits(totalAmount, opponentIncome);
-  const immediateDelta = round1(totalDelta * 0.3);
-  const remaining70 = totalDelta - immediateDelta;
-  const perTurnDelta = Math.floor((remaining70 / duration) * 10) / 10;
+  const immediateDelta = round2(totalDelta * 0.3);
+  const remainingCents = Math.round(round2(totalDelta - immediateDelta) * 100);
+  const perTurnDelta = Math.floor(remainingCents / duration) / 100;
   // Remainder goes to last turn (remaining70 - perTurnDelta * duration), computed at application time.
   return {
     immediateDelta,
@@ -183,7 +184,7 @@ export function computeTributeLastTurnRemainder(
   duration: number
 ): number {
   const remaining70 = totalDelta - immediateDelta;
-  return round1(remaining70 - perTurnDelta * duration);
+  return round2(remaining70 - perTurnDelta * duration);
 }
 
 /**
@@ -192,7 +193,7 @@ export function computeTributeLastTurnRemainder(
  */
 export function computeTributeBreakPenalty(standingAppliedSoFar: number): number {
   if (standingAppliedSoFar === 0) return 0;
-  return round1(-2 * standingAppliedSoFar);
+  return round2(-2 * standingAppliedSoFar);
 }
 
 /**

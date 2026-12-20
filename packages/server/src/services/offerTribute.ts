@@ -10,6 +10,7 @@ import {
   computeTechBonuses,
   computeTotalCreditGeneration,
   computeTotalUpkeep,
+  round2,
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
@@ -18,7 +19,7 @@ import { loadConfigSnapshot } from './configSnapshot.js';
 import { loadShipViewContext } from './shipView.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
-import { computeOpponentIncome, round1 } from './playerStats.js';
+import { computeOpponentIncome } from './playerStats.js';
 
 const MAX_DURATION = 10;
 const MIN_DURATION = 1;
@@ -122,7 +123,7 @@ export async function offerTribute(
     duration,
     opponentIncome
   );
-  const perTurnRemainder = round1(totalDelta - immediateDelta - perTurnDelta * duration);
+  const perTurnRemainder = round2(totalDelta - immediateDelta - perTurnDelta * duration);
 
   const totalCost = amountPerTurn * duration;
   const createdTurn = (player.turn ?? 0) + 1;
