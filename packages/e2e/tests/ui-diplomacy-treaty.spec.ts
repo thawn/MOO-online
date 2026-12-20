@@ -1,4 +1,12 @@
-import { test, expect, seedTestGalaxy, viteBaseUrl, waitForReady } from './fixtures/api.js';
+import {
+  test,
+  expect,
+  seedTestGalaxy,
+  seedWithOpts,
+  apiBaseUrl,
+  viteBaseUrl,
+  waitForReady,
+} from './fixtures/api.js';
 
 test('a declined treaty upgrade leaves the existing pact visible', async ({ request, page }) => {
   await seedTestGalaxy(request);
@@ -104,6 +112,42 @@ test('Players modal shows highest active treaty instead of peace or war', async 
   const badge = dialog.locator('.opponent .diplomatic-badge').first();
   await expect(badge).toHaveText('Alliance (-15)');
   await expect(badge).toHaveClass(/peace/);
+});
+
+test('Players modal shows defeated instead of a treaty for an eliminated opponent', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  const activeResponse = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
+  const activeGame = await activeResponse.json();
+  const diplomaticState = activeGame.diplomaticStates[0];
+  expect(diplomaticState).toBeDefined();
+
+  await seedWithOpts(request, { eliminate_players: [2] });
+  const response = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
+  const game = await response.json();
+  expect(game.players.opponents['2'].status).toBe('eliminated');
+
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates = [{ ...diplomaticState, treaty: 'alliance' }];
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.getByRole('button', { name: 'Continue Playing' }).click();
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+
+  const badge = page
+    .getByRole('dialog', { name: 'Players' })
+    .locator('.opponent .diplomatic-badge');
+  await expect(badge).toHaveText('Defeated');
 });
 
 test('trade and a non-aggression pact can be displayed and broken independently', async ({

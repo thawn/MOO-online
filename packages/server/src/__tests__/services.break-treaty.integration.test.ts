@@ -34,6 +34,7 @@ describe('POST /api/break_treaty', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await app.close();
     currentPool.close();
   });
@@ -113,6 +114,7 @@ describe('POST /api/break_treaty', () => {
   );
 
   it('charges the trade penalty in addition to the war declaration penalty', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
     await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
     const res = await app.inject({

@@ -241,19 +241,20 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 
 ### Gameplay action endpoints
 
-| Method | Path                      | Description                                                            |
-| ------ | ------------------------- | ---------------------------------------------------------------------- |
-| `POST` | `/api/build_ship`         | Enqueue a ship for production at a star system                         |
-| `POST` | `/api/move_ship`          | Issue a movement order (inter-star or to planet orbit)                 |
-| `POST` | `/api/create_ship_design` | Create a new custom ship design for a player                           |
-| `POST` | `/api/delete_ship_design` | Delete a player's custom ship design                                   |
-| `POST` | `/api/colonize`           | Colonize an unowned planet with a colony ship                          |
-| `POST` | `/api/land_colonists`     | Land colony pods from ships onto an owned planet                       |
-| `POST` | `/api/land_troops`        | Move troop ships into orbit of an enemy planet (prepares for invasion) |
-| `POST` | `/api/transfer_troops`    | Refill an interstellar troop ship from in-system transports            |
-| `POST` | `/api/store_research`     | Set research allocation, target techs, focus                           |
-| `POST` | `/api/intercept`          | Intercept an enemy ship during FTL transit                             |
-| `POST` | `/api/toggle_blockade`    | Activate/deactivate a blockade on a star system                        |
+| Method | Path                       | Description                                                            |
+| ------ | -------------------------- | ---------------------------------------------------------------------- |
+| `POST` | `/api/build_ship`          | Enqueue a ship for production at a star system                         |
+| `POST` | `/api/move_ship`           | Issue a movement order (inter-star or to planet orbit)                 |
+| `POST` | `/api/create_ship_design`  | Create a new custom ship design for a player                           |
+| `POST` | `/api/delete_ship_design`  | Delete a player's custom ship design                                   |
+| `POST` | `/api/colonize`            | Colonize an unowned planet with a colony ship                          |
+| `POST` | `/api/land_colonists`      | Land colony pods from ships onto an owned planet                       |
+| `POST` | `/api/land_troops`         | Move troop ships into orbit of an enemy planet (prepares for invasion) |
+| `POST` | `/api/transfer_troops`     | Refill an interstellar troop ship from in-system transports            |
+| `POST` | `/api/transfer_all_troops` | Refill eligible interstellar troop ships at a star in one batch        |
+| `POST` | `/api/store_research`      | Set research allocation, target techs, focus                           |
+| `POST` | `/api/intercept`           | Intercept an enemy ship during FTL transit                             |
+| `POST` | `/api/toggle_blockade`     | Activate/deactivate a blockade on a star system                        |
 
 ### Build queue endpoints
 
@@ -408,7 +409,7 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `services/storeResearch.ts`      | Set research allocation, focus, and current tech                                                                     |
 | `services/setPlanetSliders.ts`   | Set all five resource sliders on an owned planet                                                                     |
 | `services/setEmpireFocus.ts`     | Set empire focus for a player                                                                                        |
-| `services/checkVictory.ts`       | `checkVictory()` — conquest (last player with planets) and diplomacy (alliance with all opponents) victory detection |
+| `services/checkVictory.ts`       | `checkVictory()` — conquest (last player with planets) and diplomacy (all surviving opponents allied) victory checks |
 | `services/types.ts`              | `ServiceResult<T>`, `ok()`, `fail()` helpers                                                                         |
 
 ### `packages/client/src/`

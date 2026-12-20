@@ -14,7 +14,7 @@ interface VictoryResult {
 /**
  * Check for victory/elimination conditions.
  * Conquest: last player with planets wins.
- * Diplomacy: player with an alliance treaty with every other player wins.
+ * Diplomacy: a surviving player allied with every other surviving player wins.
  * Diplomacy takes priority over conquest if both trigger on the same turn.
  *
  * This is idempotent — safe to call multiple times.
@@ -76,8 +76,10 @@ export async function checkVictory(): Promise<VictoryResult> {
 
   // Check diplomacy victory first (takes priority)
   const treatyMap = await loadTreatyMap();
-  for (const player of players) {
-    const opponentIds = players.filter((p) => p.id !== player.id).map((p) => p.id);
+  for (const player of activePlayers) {
+    // Preserve diplomacy priority over conquest when all opponents were allied.
+    const opponents = activePlayers.length === 1 ? players : activePlayers;
+    const opponentIds = opponents.filter((p) => p.id !== player.id).map((p) => p.id);
     const hasAllianceWithAll = opponentIds.every(
       (oid) =>
         treatyMap.get(player.id < oid ? `${player.id}:${oid}` : `${oid}:${player.id}`) ===

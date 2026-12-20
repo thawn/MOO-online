@@ -63,6 +63,8 @@ import type {
   LandTroopsResponse,
   TransferTroopsRequest,
   TransferTroopsResponse,
+  TransferAllTroopsRequest,
+  TransferAllTroopsResponse,
   SendCreditsRequest,
   SendCreditsResponse,
   ShareTechRequest,
@@ -259,6 +261,9 @@ export const api = {
 
   transferTroops(data: TransferTroopsRequest): Promise<TransferTroopsResponse> {
     return post('/transfer_troops', data);
+  },
+  transferAllTroops(data: TransferAllTroopsRequest): Promise<TransferAllTroopsResponse> {
+    return post('/transfer_all_troops', data);
   },
 
   scrapShip(data: ScrapShipRequest): Promise<ScrapShipResponse> {

@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [svelte()],
+    cacheDir: process.env.MOOO_VITE_CACHE_DIR,
     server: {
       host: '127.0.0.1',
       port: Number(env.VITE_PORT) || 5173,

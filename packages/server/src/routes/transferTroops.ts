@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { transferTroops } from '../services/transferTroops.js';
+import { transferAllTroops, transferTroops } from '../services/transferTroops.js';
 import {
   sendServiceResult,
   sendValidationError,
@@ -9,6 +9,23 @@ import {
 } from './helpers.js';
 
 export async function transferTroopsRoute(app: FastifyInstance) {
+  app.post<{ Body: { currentPlayer: number; star_id: number } }>(
+    '/api/transfer_all_troops',
+    async (request, reply) => {
+      const body = validateBody(request.body);
+      if (!body.ok) return sendValidationError(reply, body);
+      const currentPlayer = validatePositiveInt(body.value.currentPlayer, 'currentPlayer');
+      if (!currentPlayer.ok) return sendValidationError(reply, currentPlayer);
+      const starId = validatePositiveInt(body.value.star_id, 'star_id');
+      if (!starId.ok) return sendValidationError(reply, starId);
+      const result = await transferAllTroops(currentPlayer.value, starId.value);
+      return sendServiceResult(reply, result, (data) => ({
+        message: `Transferred ${data.troops_loaded} troop(s)`,
+        ...data,
+      }));
+    }
+  );
+
   app.post<{
     Body: {
       currentPlayer: number;
