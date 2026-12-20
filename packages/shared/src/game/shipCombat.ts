@@ -20,14 +20,21 @@
  */
 
 import type { Ship, CombatRound, BattleResult, BattleRoundLog } from '../types/ship.js';
-import type { ShipComponent, ShipHullSize } from '../types/ship.js';
-import { computeShipAttack, computeShipShield, computeShipCost } from '../config/shipComponents.js';
+import type { ShipComponent, ShipHullSize, ComponentEffects } from '../types/ship.js';
+import {
+  buildComponentMap,
+  computeShipAttack,
+  computeShipShield,
+  computeShipCost,
+} from '../config/shipComponents.js';
 
 const MAX_ROUNDS = 20;
 
 interface DefenseCombatShip extends Ship {
   _defenseScaledAttack: number;
   _defenseScaledShield: number;
+  _defenseShotDamage: number;
+  _defenseShotCount: number;
 }
 
 function isDefenseShip(ship: Ship): ship is DefenseCombatShip {
@@ -53,6 +60,73 @@ function isFleetAggressive(fleet: Ship[], componentConfigs: ShipComponent[]): bo
   });
 }
 
+/**
+ * Return the base damage of each shot a ship fires in one round.
+ * Each weapon component is one shot; synthetic defense ships expose their
+ * scaled battery shots directly.
+ */
+function getShotDamageValues(ship: Ship, componentConfigs: ShipComponent[]): number[] {
+  if (isDefenseShip(ship)) {
+    const count = Math.max(0, Math.floor(ship._defenseShotCount ?? 0));
+    if (count > 0 && ship._defenseShotDamage > 0) {
+      return Array.from({ length: count }, () => ship._defenseShotDamage);
+    }
+    return ship._defenseScaledAttack > 0 ? [ship._defenseScaledAttack] : [];
+  }
+
+  const compMap = buildComponentMap(componentConfigs);
+  const shotDamages: number[] = [];
+  for (const name of ship.design?.components ?? []) {
+    const attack = Number(
+      (compMap.get(name)?.effects as ComponentEffects | undefined)?.attack ?? 0
+    );
+    if (attack > 0) shotDamages.push(attack);
+  }
+  return shotDamages;
+}
+
+/**
+ * Apply rolled shots to a fleet using focused fire.
+ * Targets are prioritized by descending attack / current HP ratio so ships
+ * that are easy to destroy and deal high damage are eliminated first. All
+ * shots are concentrated on the current priority target until it is destroyed.
+ */
+function applyShots(
+  fleet: Ship[],
+  shots: number[],
+  rng: () => number,
+  getAttack: (s: Ship) => number,
+  getShield: (s: Ship) => number
+): { fleet: Ship[]; rawDamage: number } {
+  const updated = fleet.map((s) => ({ ...s }));
+  const rolled = shots.map((base) => Math.floor(base * (0.5 + rng())));
+  const rawDamage = rolled.reduce((sum, d) => sum + d, 0);
+
+  const targetOrder = updated
+    .map((s, index) => ({
+      index,
+      priority: getAttack(s) / Math.max(s.hp, 1),
+    }))
+    .sort((a, b) => b.priority - a.priority || a.index - b.index)
+    .map((entry) => entry.index);
+
+  let shotIndex = 0;
+  for (const targetIndex of targetOrder) {
+    if (shotIndex >= rolled.length) break;
+    const target = updated[targetIndex];
+    if (target.hp <= 0) continue;
+
+    const shield = getShield(target);
+    while (shotIndex < rolled.length && target.hp > 0) {
+      const hpLoss = Math.max(0, rolled[shotIndex] - shield);
+      shotIndex++;
+      if (hpLoss > 0) target.hp = Math.max(0, target.hp - hpLoss);
+    }
+  }
+
+  return { fleet: updated, rawDamage };
+}
+
 function resolveRound(
   attackers: Ship[],
   defenders: Ship[],
@@ -68,28 +142,18 @@ function resolveRound(
     return computeShipShield(s.design?.components ?? [], componentConfigs);
   };
 
-  const attackerPower = attackers.reduce((sum, s) => sum + getAttack(s) * (0.5 + rng()), 0);
-  const defenderPower = defenders.reduce((sum, s) => sum + getAttack(s) * (0.5 + rng()), 0);
+  const attackerShots = attackers.flatMap((s) => getShotDamageValues(s, componentConfigs));
+  const defenderShots = defenders.flatMap((s) => getShotDamageValues(s, componentConfigs));
 
-  const applyDamage = (fleet: Ship[], totalDamage: number): Ship[] => {
-    if (fleet.length === 0 || totalDamage <= 0) return fleet;
-    const dmgPerShip = totalDamage / fleet.length;
-    return fleet.map((s) => {
-      const shield = getShield(s);
-      const hpLoss = Math.max(0, Math.floor(dmgPerShip) - shield);
-      return { ...s, hp: Math.max(0, s.hp - hpLoss) };
-    });
-  };
-
-  const updatedDefenders = applyDamage(defenders, attackerPower);
-  const updatedAttackers = applyDamage(attackers, defenderPower);
+  const defenderResult = applyShots(defenders, attackerShots, rng, getAttack, getShield);
+  const attackerResult = applyShots(attackers, defenderShots, rng, getAttack, getShield);
 
   return {
-    attackers: updatedAttackers,
-    defenders: updatedDefenders,
+    attackers: attackerResult.fleet,
+    defenders: defenderResult.fleet,
     round: {
-      attackerDamage: Math.floor(attackerPower),
-      defenderDamage: Math.floor(defenderPower),
+      attackerDamage: defenderResult.rawDamage,
+      defenderDamage: attackerResult.rawDamage,
     },
   };
 }

@@ -210,9 +210,9 @@ Defense research unlocks ship components through level 10:
   Quantum Armor (L8), Dark Matter Armor (L10). Each armor component adds
   `hp_bonus` to ship HP.
 - **Shields**: Deflector Shields (L1), Barrier Shields (L4), Phase Shields
-  (L7), Quantum Shields (L10). Each shield component adds a flat `shield`
-  damage deduction applied to incoming damage every combat round. Multiple
-  shield components on a design stack.
+  (L7), Quantum Shields (L10). Each shield component adds its `shield` level
+  to the ship's shield, which reduces the damage of every incoming shot by
+  that amount (`max(0, shot − shield)`). Multiple shield components stack.
 
 Weapons and armor component techs progress every level; shield techs appear at
 milestone levels 1, 4, 7, and 10. A component is usable in ship designs only
@@ -351,11 +351,16 @@ Combat resolves as a series of rounds (up to 20):
 Each round:
 
 1. Ships flagged `is_retreating` exit combat before the round (if not destroyed)
-2. Each ship rolls damage: `attack × random(0.5, 1.5)`
-3. Total damage from each fleet is spread evenly across opposing ships
-4. Each ship's shield level (sum of its shield components) is deducted from the
-   incoming damage: `hpLoss = max(0, floor(damagePerShip) − shield)`. Shields
-   recover every round and do not deplete.
+2. Each weapon component on a ship fires one shot, rolling its own damage:
+   `shot = floor(attack × random(0.5, 1.5))`
+3. Each fleet focuses fire on opposing ships ordered by descending
+   `attack / current HP` ratio, so easy-to-destroy high-damage ships are
+   eliminated first. All shots concentrate on the priority target until its HP
+   reaches 0, then move to the next target. Excess damage from a single shot
+   that destroys a ship does not spill over.
+4. Each shot's damage is reduced by the target ship's shield level (sum of its
+   shield components): `hpLoss = max(0, shot − shield)`. Shields recover every
+   round and do not deplete.
 5. Ships with HP ≤ 0 are destroyed
 
 Combat continues until one side is eliminated or both sides retreat.
@@ -366,7 +371,9 @@ A planet's defense installations participate in space combat at their star. Each
 unit of defense is equivalent to a fraction of a battleship (huge hull with
 standard combat components). Defense uses the owner's best researched weapon,
 armor, and shield components, and its HP, attack, and shield are scaled
-linearly. If defense ships are destroyed, the planet's defense value is reduced
+linearly. Its weapon batteries fire scaled shots (one per reference battleship
+weapon slot, scaled by defense), each reduced by the target's shield. If
+defense ships are destroyed, the planet's defense value is reduced
 proportionally.
 
 ### Armed vs unarmed encounters
