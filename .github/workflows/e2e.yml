@@ -26,64 +26,8 @@ on:
       - '.github/workflows/e2e.yml'
 
 jobs:
-  prepare-image:
-    name: Prepare Playwright image
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Resolve Playwright version
-        id: version
-        run: |
-          VERSION=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Playwright version: ${VERSION}"
-
-      - name: Login to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Check if Playwright image exists
-        id: check
-        env:
-          IMAGE: ghcr.io/thawn/mooo-e2e-playwright:${{ steps.version.outputs.version }}-node24
-        run: |
-          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Image ${IMAGE} already exists — skipping build."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "Image ${IMAGE} missing — building."
-          fi
-
-      - name: Set up Docker Buildx
-        if: steps.check.outputs.exists != 'true'
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build & push Playwright image
-        if: steps.check.outputs.exists != 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/containerfiles/e2e.Dockerfile
-          platforms: linux/amd64
-          push: true
-          tags: ghcr.io/thawn/mooo-e2e-playwright:${{ steps.version.outputs.version }}-node24
-          build-args: PLAYWRIGHT_VERSION=${{ steps.version.outputs.version }}
-          cache-from: type=gha,scope=mooo-e2e-image
-          cache-to: type=gha,mode=max,scope=mooo-e2e-image
-
   e2e:
     name: Playwright (${{ matrix.shard }}/4)
-    needs: prepare-image
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -94,7 +38,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     container:
-      image: ghcr.io/thawn/mooo-e2e-playwright:${{ needs.prepare-image.outputs.version }}-node24
+      # Published by .github/workflows/e2e-image.yml whenever the locked
+      # Playwright version or the image Dockerfile changes.
+      image: ghcr.io/thawn/mooo-e2e-playwright:latest
       options: --user 1001 --ipc=host
     env:
       NPM_CONFIG_CACHE: /tmp/npm-cache
@@ -114,7 +60,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Build
-        run: npm run build -w packages/shared && npm run build -w packages/ai
+        run: npm run build
 
       - name: Run e2e tests (shard ${{ matrix.shard }}/4)
         run: npm run test -- --shard=${{ matrix.shard }}/4

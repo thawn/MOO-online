@@ -17,6 +17,7 @@ on:
       - '.github/workflows/docs.yml'
       - '.github/workflows/test.yml'
       - '.github/workflows/e2e.yml'
+      - '.github/workflows/e2e-image.yml'
       - '*.md'
       - 'LICENSE'
   pull_request:
@@ -33,6 +34,7 @@ on:
       - '.github/workflows/docs.yml'
       - '.github/workflows/test.yml'
       - '.github/workflows/e2e.yml'
+      - '.github/workflows/e2e-image.yml'
       - '*.md'
       - 'LICENSE'
 

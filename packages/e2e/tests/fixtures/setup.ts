@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess, execSync } from 'node:child_process';
 import { createWriteStream, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 import { chromium } from '@playwright/test';
@@ -9,14 +8,10 @@ import { chromium } from '@playwright/test';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dirname, '..', '..', '..', '..');
 
-function resolveBin(pkg: string, name: string): string {
-  const local = join(ROOT_DIR, 'packages', pkg, 'node_modules', '.bin', name);
-  return existsSync(local) ? local : join(ROOT_DIR, 'node_modules', '.bin', name);
-}
-
 const NUM_WORKERS = 4;
 const API_BASE = 4000;
-const VITE_BASE = 4074;
+const SERVER_ENTRY = join(ROOT_DIR, 'packages', 'server', 'dist', 'index.js');
+const CLIENT_DIST_DIR = join(ROOT_DIR, 'packages', 'client', 'dist');
 
 const children: ChildProcess[] = [];
 const PID_FILE = '/tmp/mooo-e2e-server-pids.json';
@@ -38,6 +33,15 @@ function portsBusy(): boolean {
 }
 
 export default async function globalSetup(): Promise<void> {
+  if (!existsSync(SERVER_ENTRY) || !existsSync(CLIENT_DIST_DIR)) {
+    throw new Error('E2E tests require built server and client. Run `npm run build` first.');
+  }
+
+  const start = Date.now();
+  const mark = (phase: string) => {
+    console.log(`[e2e-setup] ${phase}: ${Date.now() - start}ms`);
+  };
+
   // Kill any stale processes on our ports first
   try {
     execSync('kill $(lsof -tiTCP:4000-4003,4074-4077 -sTCP:LISTEN) 2>/dev/null || true', {
@@ -51,6 +55,7 @@ export default async function globalSetup(): Promise<void> {
   while (Date.now() < freeDeadline && portsBusy()) {
     await sleep(100);
   }
+  mark('ports ready');
 
   // Clean up stale DB files (in root and packages/server/ since CWD of npm workspace is packages/server)
   for (let i = 0; i < NUM_WORKERS; i++) {
@@ -62,62 +67,47 @@ export default async function globalSetup(): Promise<void> {
     }
   }
 
-  // Spawn all servers
+  // Spawn all API servers (each also serves the built client bundle)
   for (let i = 0; i < NUM_WORKERS; i++) {
     const apiPort = API_BASE + i;
-    const vitePort = VITE_BASE + i;
     const dbFile = join(ROOT_DIR, 'mooo-e2e-' + i + '.db');
 
-    const apiServer = spawn(resolveBin('server', 'tsx'), ['src/index.ts'], {
-      cwd: join(ROOT_DIR, 'packages', 'server'),
+    const apiServer = spawn(process.execPath, [SERVER_ENTRY], {
+      cwd: ROOT_DIR,
       detached: true,
       env: {
         ...process.env,
         PORT: String(apiPort),
         SQLITE_FILE: dbFile,
         E2E: 'true',
+        CLIENT_DIST_DIR,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     apiServer.stdout?.pipe(createWriteStream('/tmp/mooo-e2e-api-' + i + '.log'));
     apiServer.stderr?.pipe(createWriteStream('/tmp/mooo-e2e-api-' + i + '.log'));
     children.push(apiServer);
-
-    const viteServer = spawn(resolveBin('client', 'vite'), [], {
-      cwd: join(ROOT_DIR, 'packages', 'client'),
-      detached: true,
-      env: {
-        ...process.env,
-        VITE_PORT: String(vitePort),
-        VITE_API_TARGET: 'http://127.0.0.1:' + apiPort,
-        MOOO_VITE_CACHE_DIR: join(tmpdir(), `mooo-e2e-vite-${i}`),
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    viteServer.stdout?.pipe(createWriteStream('/tmp/mooo-e2e-vite-' + i + '.log'));
-    viteServer.stderr?.pipe(createWriteStream('/tmp/mooo-e2e-vite-' + i + '.log'));
-    children.push(viteServer);
   }
 
   writeFileSync(PID_FILE, JSON.stringify(children.map((c) => c.pid).filter(Boolean)));
+  mark('servers spawned');
 
   // Wait for all servers to be healthy
   await Promise.all(
     Array.from({ length: NUM_WORKERS }, (_, i) =>
-      Promise.all([
-        waitForHealth(API_BASE + i, '/api/health', 60000, 'API ' + (API_BASE + i)),
-        waitForHealth(VITE_BASE + i, '/', 60000, 'Vite ' + (VITE_BASE + i)),
-      ])
+      waitForHealth(API_BASE + i, '/api/health', 60000, 'API ' + (API_BASE + i))
     )
   );
+  mark('servers healthy');
 
+  // Warm up client bundles once across all workers
   const browser = await chromium.launch();
   try {
     await Promise.all(
       Array.from({ length: NUM_WORKERS }, async (_, i) => {
         const page = await browser.newPage();
         try {
-          await page.goto(`http://127.0.0.1:${VITE_BASE + i}`, { timeout: 60000 });
+          await page.goto(`http://127.0.0.1:${API_BASE + i}`, { timeout: 60000 });
           await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
             timeout: 60000,
           });
@@ -129,6 +119,7 @@ export default async function globalSetup(): Promise<void> {
   } finally {
     await browser.close();
   }
+  mark('client warmed up');
 }
 
 function waitForHealth(port: number, path: string, timeout: number, name: string): Promise<void> {

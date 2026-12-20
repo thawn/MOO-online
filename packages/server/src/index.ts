@@ -66,7 +66,8 @@ await app.register(cors, { origin: true });
 
 // Serve client static files from public/ (built into container)
 // __dirname is packages/server/dist/ at runtime, so ../../.. = project root (/app)
-const publicDir = path.join(__dirname, '..', '..', '..', 'public');
+// CLIENT_DIST_DIR allows e2e tests to serve the locally built client bundle.
+const publicDir = process.env.CLIENT_DIST_DIR ?? path.join(__dirname, '..', '..', '..', 'public');
 await app.register(staticPlugin, {
   root: publicDir,
   prefix: '/',
