@@ -70,7 +70,7 @@ its effective maximum population is reduced by `pollution / 10`.
 
 Population follows a logistic growth curve. Each turn:
 
-```
+```text
 new_pop = pop + pop × bonus_pop_growth × (effective_max_pop - pop) / effective_max_pop
 ```
 
@@ -173,7 +173,7 @@ Research progress accumulates each turn based on the planet's research output
 is complete using a **logistic sigmoid** centered at the minimum tech cost
 at that level (not the sum of all tech costs):
 
-```
+```text
 P = 1 / (1 + exp(-k × (progress - cost)))
   where k = 4 / (cost × sigmaFraction)
 ```
@@ -272,7 +272,7 @@ Each turn, a player's credits flow is calculated:
    all owned planets
 2. **Trade goods**: Generated as described above (PP → credits)
 
-**Expense — ship upkeep**
+#### Expense — ship upkeep
 
 Every ship costs credits each turn: `5% of production cost × location multiplier`
 
@@ -286,7 +286,7 @@ Every ship costs credits each turn: `5% of production cost × location multiplie
 Ships far from home with active blockades cost up to 4× (40% of production cost
 per turn), creating strong strategic incentives to keep fleets close to home.
 
-**Shortfall resolution**
+#### Shortfall resolution
 
 If upkeep exceeds income, the deficit is covered by **emergency funding** —
 automatically converting available PP into credits at 2:1 ratio. This reduces
@@ -312,7 +312,7 @@ starting FTL transit.
 Ships can jump between stars using their FTL drive. Travel time depends on
 distance and the player's `ftl_speed` (species property, modifiable by tech):
 
-```
+```text
 progressPerTurn = ftl_speed / distance(origin, destination)
 ```
 
@@ -374,7 +374,7 @@ proportionally.
 When an armed fleet encounters an unarmed fleet, no combat rounds occur.
 Instead, each unarmed ship independently rolls a surrender check:
 
-```
+```text
 surrenderChance = owner.surrender_chance × armedFleetOwner.xeno_friendliness
 ```
 
@@ -514,7 +514,7 @@ count is tracked per ship (`ships.troops`, 0 = empty).
 Each planet's troop count regenerates each turn. Regeneration is boosted by the
 defense slider:
 
-```
+```text
 multiplier = 1 + 3 × (defenseResources / 100)     # range: 1x to 4x
 troopCap = population × troop_factor × multiplier
 troopRegen = population × troop_regeneration × multiplier
@@ -621,7 +621,7 @@ visibility. Ships at planets are positioned at their parent star's coordinates.
 Defense installations accumulate each turn based on the `defenseResources`
 slider and the planet's GDP:
 
-```
+```text
 defense += (defenseResources / 100) × current_gdp / defense_cost
 ```
 

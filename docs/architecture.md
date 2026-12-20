@@ -2,7 +2,7 @@
 
 ## Repository layout
 
-```
+```text
 MOO-online/
 ├── packages/
 │   ├── shared/     # @mooo/shared — pure game logic, types, config
@@ -161,7 +161,7 @@ are not generated in `AI_STRATEGY=rl` mode.
 | `train.py`          | PPO self-play training loop                                                                           |
 | `eval.py`           | Evaluation: play N games vs heuristic AI                                                              |
 
-```
+```text
 Client (Svelte 5)
   │  POST /api/store_user_input   (slider changes buffered in localStorage)
   │  POST /api/next_turn          (advance turn, returns new game state + AI turns)

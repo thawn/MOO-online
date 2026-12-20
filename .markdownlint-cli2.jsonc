@@ -1,0 +1,17 @@
+{
+  "globs": ["**/*.md"],
+  "ignores": [
+    "**/node_modules/**",
+    "docs/_build/**",
+    "docs/_api/**",
+    "docs/.venv/**",
+    "**/.venv/**",
+    "**/.pytest_cache/**",
+    "packages/e2e/playwright-report*/**",
+    "packages/e2e/stdout/**",
+    "packages/e2e/test-results/**",
+    "test-output/**",
+    "test-results/**",
+    ".opencode/**",
+  ],
+}

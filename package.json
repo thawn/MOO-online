@@ -16,7 +16,8 @@
     "docs:html": "sphinx-build -b html docs docs/_build/html",
     "docs": "npm run docs:api && npm run docs:html",
     "lint": "oxlint packages/",
-    "lint:all": "npm run lint && npm run format:check",
+    "lint:md": "markdownlint-cli2",
+    "lint:all": "npm run lint && npm run lint:md && npm run format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky || true"
@@ -26,6 +27,7 @@
     "concurrently": "^8.2.2",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.2",
+    "markdownlint-cli2": "^0.25.0",
     "oxlint": "^1.64.0",
     "prettier": "^3.9.5",
     "prettier-plugin-svelte": "^4.1.1",
@@ -33,8 +35,12 @@
     "typedoc-plugin-markdown": "^4.11.0"
   },
   "lint-staged": {
-    "*.{ts,js,svelte,md,json}": [
+    "*.{ts,js,svelte,json}": [
       "prettier --write"
+    ],
+    "*.md": [
+      "prettier --write",
+      "markdownlint-cli2"
     ],
     "packages/**/*.{ts,js,svelte}": [
       "oxlint --deny-warnings"

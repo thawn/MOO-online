@@ -7,10 +7,12 @@ over HTTP. Trained via self-play against the deterministic heuristic AI.
 
 The RL agent controls **planet slider allocation** only (the five resource
 sliders: `shipResources`, `defenseResources`, `industryResources`,
-`ecoResources`, `researchResources`). Research and ship management remain
-controlled by the deterministic `@mooo/ai` heuristic.
+`ecoResources`, `researchResources`). The RL server returns only
+`setPlanetSliders` actions; research, ship and diplomacy actions are not
+generated in `AI_STRATEGY=rl` mode. Use `AI_STRATEGY=mixed` to alternate
+heuristic and RL players.
 
-```
+```text
 @mooo/server (NextTurn route)
   │  AI_STRATEGY=rl
   │  RlStrategy.chooseActions(state)
@@ -57,14 +59,14 @@ cd packages/ai-rl
 uv sync
 
 # Entry points (installed by uv sync)
-mooo-rl-serve                                     # port 8080
-RL_MODEL_CHECKPOINT=models/checkpoint_epoch_50.pt mooo-rl-serve
+uv run mooo-rl-serve                                     # port 8080
+RL_MODEL_CHECKPOINT=models/checkpoint_epoch_50.pt uv run mooo-rl-serve
 
-# Train (requires game server running on :3000)
-mooo-rl-train
+# Train (spawns its own game-server subprocesses on ports 4000+)
+uv run mooo-rl-train
 
-# Evaluate
-mooo-rl-eval --games 20
+# Evaluate (requires a running game server, default :3000)
+uv run mooo-rl-eval --games 20
 ```
 
 Alternatively, run without installing:
@@ -77,10 +79,10 @@ uv run python -m src.eval --games 20
 
 ## Configuration
 
-| Environment variable  | Default                 | Description                                           |
-| --------------------- | ----------------------- | ----------------------------------------------------- |
-| `AI_RL_URL`           | `http://localhost:8080` | URL of the RL server (used by `RlStrategy` in server) |
-| `AI_STRATEGY`         | `heuristic`             | Set to `rl` to use the RL agent for AI opponents      |
-| `AI_RL_PORT`          | `8080`                  | Port for the Flask inference server                   |
-| `RL_MODEL_CHECKPOINT` | (latest in `models/`)   | Specific checkpoint to load                           |
-| `GAME_SERVER_URL`     | `http://localhost:3000` | URL of the game server (used by training/eval)        |
+| Environment variable  | Default                 | Description                                            |
+| --------------------- | ----------------------- | ------------------------------------------------------ |
+| `AI_RL_URL`           | `http://localhost:8080` | URL of the RL server (used by `RlStrategy` in server)  |
+| `AI_STRATEGY`         | `heuristic`             | `heuristic`, `rl`, or `mixed` (even heuristic, odd RL) |
+| `AI_RL_PORT`          | `8080`                  | Port for the Flask inference server                    |
+| `RL_MODEL_CHECKPOINT` | (latest in `models/`)   | Specific checkpoint to load                            |
+| `GAME_SERVER_URL`     | `http://localhost:3000` | URL of the game server (used by training/eval)         |

@@ -12,6 +12,7 @@ server-image changes only trigger the pipelines they affect.
 | `e2e.yml`              | Push/PR touching packages, manifests, E2E image or the workflow | Run Playwright tests in 4 shards inside the Playwright container |
 | `e2e-image.yml`        | Push to `main` altering `package-lock.json` or `e2e.Dockerfile` | Build/publish the E2E Playwright container image                 |
 | `build-containers.yml` | Push to `main`, `v*` tags, PR lifecycle events                  | Build/push the production server+client container image          |
+| `lint.yml`             | Push/PR touching Markdown, TS/JS/Svelte, manifests or lint cfg  | Run oxlint (`--deny-warnings`) and markdownlint                  |
 | `docs.yml`             | Push/PR touching docs sources, typedoc configs or manifests     | Generate TypeDoc API reference and build Sphinx docs (`-W`)      |
 
 ## Unit and integration tests (`test.yml`)
@@ -22,6 +23,19 @@ server-image changes only trigger the pipelines they affect.
 3. `npm ci`.
 4. `npm run build` (shared → ai → server → client).
 5. Vitest per package: `shared`, `ai`, `server`, `client`.
+
+## Linting (`lint.yml`)
+
+1. `actions/checkout@v6`.
+2. `actions/setup-node@v6` with Node 24 and npm download cache keyed on
+   `package-lock.json`.
+3. `npm ci`.
+4. `npm run lint -- --deny-warnings` (oxlint across all packages).
+5. `npm run lint:md` (`markdownlint-cli2` using `.markdownlint.json` and
+   `.markdownlint-cli2.jsonc`).
+
+The same checks can be run locally with `npm run lint:all` (adds Prettier
+`format:check`).
 
 ## End-to-end tests (`e2e.yml`)
 
@@ -112,6 +126,9 @@ Publishes `ghcr.io/thawn/mooo-online` from
 ```bash
 # Unit/integration tests (builds shared + ai first)
 npm run test
+
+# Lint checks (oxlint + markdownlint + Prettier)
+npm run lint:all
 
 # E2E tests: builds all packages, then runs Playwright with 4 workers
 npm run e2e > .opencode/e2e.log 2>&1; echo "exit code: $?"

@@ -58,6 +58,7 @@ npm run test -w packages/shared   # Vitest unit tests
 npm run test -w packages/server   # Vitest unit + integration tests
 npm run coverage                  # full coverage across all packages
 npm run lint                      # oxlint across all packages
+npm run lint:md                   # markdownlint across all markdown files
 ```
 
 ## Testing
@@ -112,7 +113,7 @@ Requires `uv`. Sync: `cd docs && uv sync`.
 
 ## CI/CD
 
-Five GitHub Actions workflows live in `.github/workflows/`:
+Six GitHub Actions workflows live in `.github/workflows/`:
 
 | Workflow               | Triggers                                                                | What it does                                                                                        |
 | ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -120,6 +121,7 @@ Five GitHub Actions workflows live in `.github/workflows/`:
 | `e2e.yml`              | Push/PR touching packages, manifests, E2E image or workflow             | 4 shards in `ghcr.io/thawn/mooo-e2e-playwright:latest` → `npm ci` → `npm run build` → sharded tests |
 | `e2e-image.yml`        | `main` push on `package-lock.json`/`e2e.Dockerfile`, or manual dispatch | Builds/pushes slim Node 24 + Chromium headless-shell image (`:latest` and `:<version>-node24`)      |
 | `build-containers.yml` | `main` push, `v*` tags, PR lifecycle                                    | Builds/pushes `ghcr.io/thawn/mooo-online` with layered caching; cleans up `pr-*` tags on PR close   |
+| `lint.yml`             | Push/PR touching Markdown, TS/JS/Svelte, manifests or lint configs      | `npm ci` → `npm run lint -- --deny-warnings` → `npm run lint:md`                                    |
 | `docs.yml`             | Push/PR touching docs, typedoc configs or manifests                     | `npm ci` → `uv sync --directory docs` → `npm run docs:api` → Sphinx with `-W` (warnings as errors)  |
 
 E2E `globalSetup` runs the built server (`packages/server/dist/index.js`) per

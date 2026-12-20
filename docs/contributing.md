@@ -28,6 +28,8 @@ npm run test                      # full test suite
 npm run test -w packages/shared   # shared unit tests only
 npm run test -w packages/server   # server unit + integration tests
 npm run lint                      # oxlint across all packages
+npm run lint:md                   # markdownlint across markdown files
+npm run lint:all                  # oxlint + markdownlint + prettier check
 npm run e2e                       # build all packages, then run Playwright end-to-end tests
 npm run e2e > .opencode/e2e.log 2>&1   # redirect e2e output to avoid token overflow
 npm run docs                      # TypeDoc + Sphinx documentation build
@@ -37,7 +39,7 @@ npm run docs                      # TypeDoc + Sphinx documentation build
 
 **`schema.sql` is the single source of truth for all game data.** Never hardcode game data in TypeScript or Python — derive it from schema seeds.
 
-```
+```text
 schema.sql (define) → codegen (generate) → TypeScript/Python (consume)
 ```
 
@@ -178,6 +180,8 @@ The codegen regenerates `types/generated.ts` and `config/generatedConstants.ts`.
 
 ```bash
 npm run lint         # oxlint across all packages
+npm run lint:md      # markdownlint across markdown files
+npm run lint:all     # oxlint + markdownlint + prettier check
 npm run build        # TypeScript compilation (catches type errors)
 ```
 
@@ -193,7 +197,7 @@ When game mechanics change, update `docs/mechanics.md`. When API or architecture
 
 ## Commit message format
 
-```
+```text
 type: short description (max 50 chars)
 
 Body wrapped at 72 chars with detailed explanation of what changed and why.
