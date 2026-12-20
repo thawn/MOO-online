@@ -1276,6 +1276,7 @@ describe('shield damage reduction', () => {
       deterministicRng
     );
     expect(result.rounds[0].attackerDamageDealt).toBe(0);
+    expect(result.rounds[0].attackerDamageAbsorbed).toBe(6);
     expect(result.defenderSurvivors[0].hp).toBe(100);
   });
 
@@ -1293,6 +1294,28 @@ describe('shield damage reduction', () => {
       deterministicRng
     );
     expect(result.rounds[0].attackerDamageDealt).toBe(6);
+    expect(result.rounds[0].attackerDamageAbsorbed).toBe(6);
+  });
+
+  it('lists absorbed shield damage for both sides in the battle log', () => {
+    // Attacker missile (4) vs defender shield (2): 2 dealt + 2 absorbed.
+    // Defender laser (2) vs attacker phase shield (10): 0 dealt + 2 absorbed.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'shield_phase'])];
+    const defenders = [makeShip(2, 2, 100, ['weapon_laser', 'shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    const firstRound = result.rounds[0];
+    expect(firstRound.attackerDamageDealt).toBe(2);
+    expect(firstRound.attackerDamageAbsorbed).toBe(2);
+    expect(firstRound.defenderDamageDealt).toBe(0);
+    expect(firstRound.defenderDamageAbsorbed).toBe(2);
   });
 
   it('does not count overkill damage in the battle report', () => {
@@ -1309,6 +1332,7 @@ describe('shield damage reduction', () => {
       deterministicRng
     );
     expect(result.rounds[0].attackerDamageDealt).toBe(1);
+    expect(result.rounds[0].attackerDamageAbsorbed).toBe(0);
     expect(result.defenderSurvivors).toHaveLength(0);
   });
 });

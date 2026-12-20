@@ -125,6 +125,8 @@ export interface ShipSpotted {
 export interface CombatRound {
   attackerDamage: number;
   defenderDamage: number;
+  attackerDamageAbsorbed?: number;
+  defenderDamageAbsorbed?: number;
 }
 
 export interface CombatResult {
@@ -140,6 +142,10 @@ export interface BattleRoundLog {
   round: number;
   attackerDamageDealt: number;
   defenderDamageDealt: number;
+  /** Damage from attacker shots absorbed by defender shields (actual and overkill excluded). */
+  attackerDamageAbsorbed?: number;
+  /** Damage from defender shots absorbed by attacker shields. */
+  defenderDamageAbsorbed?: number;
   attackerShipsDestroyed: { shipId: number; shipName: string }[];
   defenderShipsDestroyed: { shipId: number; shipName: string }[];
 }

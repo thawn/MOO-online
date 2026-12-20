@@ -100,7 +100,7 @@ function applyShots(
   rng: () => number,
   getAttack: (s: Ship) => number,
   getShield: (s: Ship) => number
-): { fleet: Ship[]; actualDamage: number } {
+): { fleet: Ship[]; actualDamage: number; absorbedDamage: number } {
   const updated = fleet.map((s) => ({ ...s }));
   const rolled = shots.map((base) => Math.floor(base * (0.5 + rng())));
 
@@ -121,6 +121,7 @@ function applyShots(
     .map((entry) => entry.index);
 
   let actualDamage = 0;
+  let absorbedDamage = 0;
   let shotIndex = 0;
   for (const targetIndex of targetOrder) {
     if (shotIndex >= rolled.length) break;
@@ -129,8 +130,9 @@ function applyShots(
 
     const shield = getShield(target);
     while (shotIndex < rolled.length && target.hp > 0) {
-      const hpLoss = Math.max(0, rolled[shotIndex] - shield);
-      shotIndex++;
+      const shot = rolled[shotIndex++];
+      absorbedDamage += Math.min(shot, shield);
+      const hpLoss = Math.max(0, shot - shield);
       if (hpLoss > 0) {
         const applied = Math.min(hpLoss, target.hp);
         target.hp -= applied;
@@ -139,7 +141,7 @@ function applyShots(
     }
   }
 
-  return { fleet: updated, actualDamage };
+  return { fleet: updated, actualDamage, absorbedDamage };
 }
 
 function resolveRound(
@@ -169,6 +171,8 @@ function resolveRound(
     round: {
       attackerDamage: defenderResult.actualDamage,
       defenderDamage: attackerResult.actualDamage,
+      attackerDamageAbsorbed: defenderResult.absorbedDamage,
+      defenderDamageAbsorbed: attackerResult.absorbedDamage,
     },
   };
 }
@@ -354,6 +358,8 @@ function runCombatLoop(
       round: round + 1,
       attackerDamageDealt: result.round.attackerDamage,
       defenderDamageDealt: result.round.defenderDamage,
+      attackerDamageAbsorbed: result.round.attackerDamageAbsorbed,
+      defenderDamageAbsorbed: result.round.defenderDamageAbsorbed,
       attackerShipsDestroyed: atkDestroyed,
       defenderShipsDestroyed: defDestroyed,
     });

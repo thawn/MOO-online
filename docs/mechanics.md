@@ -363,8 +363,8 @@ Each round:
    from a single shot that destroys a ship does not spill over.
 4. Each shot's damage is reduced by the target ship's shield level (sum of its
    shield components): `hpLoss = max(0, shot − shield)`. Shields recover every
-   round and do not deplete. Only actual hull damage is recorded in battle
-   reports; shield-absorbed and overkill damage are excluded.
+   round and do not deplete. Battle reports list actual hull damage dealt
+   separately from damage absorbed by shields; overkill damage is excluded.
 5. Ships with HP ≤ 0 are destroyed
 
 Combat continues until one side is eliminated or both sides retreat.
