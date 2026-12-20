@@ -563,10 +563,10 @@ INSERT IGNORE INTO ship_components (name, slot_cost, production_cost, min_hull_s
   ('armor_reinforced',     2, 130, NULL,     '{"hp_bonus":80}',                 'Reinforced Armor'),
   ('armor_quantum',        2, 190, NULL,     '{"hp_bonus":110}',                'Quantum Armor'),
   ('armor_dark_matter',    2, 280, NULL,     '{"hp_bonus":150}',                'Dark Matter Armor'),
-  ('shield_deflector',     2,  80, NULL,     '{"shield":2}',                    'Deflector Shields'),
-  ('shield_barrier',       2, 140, NULL,     '{"shield":5}',                    'Barrier Shields'),
-  ('shield_phase',         2, 220, NULL,     '{"shield":10}',                   'Phase Shields'),
-  ('shield_quantum',       2, 320, NULL,     '{"shield":16}',                   'Quantum Shields');
+  ('shield_deflector',     2,  80, NULL,     '{"shield":1}',                    'Deflector Shields'),
+  ('shield_barrier',       2, 140, NULL,     '{"shield":4}',                    'Barrier Shields'),
+  ('shield_phase',         2, 220, NULL,     '{"shield":8}',                    'Phase Shields'),
+  ('shield_quantum',       2, 320, NULL,     '{"shield":10}',                   'Quantum Shields');
 
 -- Default ship designs (copied to each player on galaxy creation)
 INSERT IGNORE INTO default_ship_designs (name, hull_size, components) VALUES

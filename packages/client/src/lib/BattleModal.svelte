@@ -337,10 +337,16 @@
           <div class="round-header">Round {round.round}</div>
           <div class="round-damage">
             <span class="dmg attacker-dmg"
-              >{attackerName} deals {(round.attackerDamageDealt / roundDivisor).toFixed(1)} damage</span
+              >{attackerName} deals {(round.attackerDamageDealt / roundDivisor).toFixed(1)} damage{#if !isGround && (round.attackerDamageAbsorbed ?? 0) > 0}{' '}<span
+                  class="absorbed"
+                  >({(round.attackerDamageAbsorbed ?? 0) / roundDivisor} absorbed by shields)</span
+                >{/if}</span
             >
             <span class="dmg defender-dmg"
-              >{defenderName} deals {(round.defenderDamageDealt / roundDivisor).toFixed(1)} damage</span
+              >{defenderName} deals {(round.defenderDamageDealt / roundDivisor).toFixed(1)} damage{#if !isGround && (round.defenderDamageAbsorbed ?? 0) > 0}{' '}<span
+                  class="absorbed"
+                  >({(round.defenderDamageAbsorbed ?? 0) / roundDivisor} absorbed by shields)</span
+                >{/if}</span
             >
           </div>
           {#if !isGround && (round as BattleResult['rounds'][number]).attackerShipsDestroyed?.length > 0}
@@ -747,6 +753,10 @@
 
   .defender-dmg {
     color: #f85149;
+  }
+
+  .absorbed {
+    color: #8b949e;
   }
 
   .destroyed {

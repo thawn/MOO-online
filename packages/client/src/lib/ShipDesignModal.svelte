@@ -116,10 +116,15 @@
       : comp.production_cost;
   }
 
+  function hasShield(): boolean {
+    return components.some((c) => ((compMap.get(c)?.effects as ComponentEffects)?.shield ?? 0) > 0);
+  }
+
   function canAddComponent(compName: string): boolean {
     const comp = compMap.get(compName);
     if (!comp) return false;
     if (comp.tech_name && !researchedTechNames.includes(comp.tech_name)) return false;
+    if (((comp.effects as ComponentEffects)?.shield ?? 0) > 0 && hasShield()) return false;
     if (comp.min_hull_size) {
       const hullRankOrder = HULL_ORDER;
       const currentRank = hullRankOrder.indexOf(hullSize);

@@ -1119,8 +1119,8 @@ describe('computeDefenseStats', () => {
     ]);
     // 8× missile(atk=4) = 32 attack
     // 220 base + 4×40 improved armor = 380 HP
-    // 4×2 deflector shield = 8 shield
-    expect(stats).toEqual({ hp: 380, attack: 32, shield: 8 });
+    // 1×2 deflector shield = 2 shield
+    expect(stats).toEqual({ hp: 380, attack: 32, shield: 2 });
   });
 
   it('prefers highest-tier researched armor and shield', () => {
@@ -1133,7 +1133,7 @@ describe('computeDefenseStats', () => {
     expect(stats).toEqual({
       hp: 220 + 4 * 150,
       attack: 16,
-      shield: 4 * 10,
+      shield: 10,
     });
   });
 });
@@ -1178,12 +1178,10 @@ describe('getBestShieldComponent', () => {
 });
 
 describe('shield damage reduction', () => {
-  it('deducts shield level from incoming damage per ship each round', () => {
-    // Attacker: 3 lasers = 6 attack, deterministic roll = 1.0 → 6 damage per round.
-    // Defender: 1 ship with 2 deflector shields = 4 shield → 2 damage per round.
-    // HP 100 → after 20 rounds = 60.
+  it('reduces each shot by the shield level, negating laser damage entirely', () => {
+    // 3 lasers each deal 2 damage; single deflector shield = 2 → each shot 2 - 2 = 0.
     const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser'])];
-    const defenders = [makeShip(2, 2, 100, ['shield_deflector', 'shield_deflector'])];
+    const defenders = [makeShip(2, 2, 100, ['shield_deflector'])];
     const result = resolveCombatDetailed(
       attackers,
       defenders,
@@ -1193,11 +1191,28 @@ describe('shield damage reduction', () => {
       null,
       deterministicRng
     );
-    expect(result.defenderSurvivors[0].hp).toBe(60);
+    expect(result.defenderSurvivors[0].hp).toBe(100);
   });
 
-  it('fully negates incoming damage when shield exceeds damage per ship', () => {
-    // Attacker: 1 laser = 2 attack; defender: phase shield = 10 shield.
+  it('deals leftover damage per shot when attack exceeds shield', () => {
+    // 3 missiles (4 each) vs deflector shield (2) → 2 damage per shot = 6/round.
+    // HP 200 → after 20 rounds = 200 - 120 = 80.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'weapon_missile', 'weapon_missile'])];
+    const defenders = [makeShip(2, 2, 200, ['shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors[0].hp).toBe(80);
+  });
+
+  it('fully negates incoming damage when shield exceeds each shot', () => {
+    // Attacker: 1 laser (2 dmg); defender: phase shield = 10 shield.
     const attackers = [makeShip(1, 1, 100, ['weapon_laser'])];
     const defenders = [makeShip(2, 2, 100, ['shield_phase'])];
     const result = resolveCombatDetailed(
@@ -1212,8 +1227,8 @@ describe('shield damage reduction', () => {
     expect(result.defenderSurvivors[0].hp).toBe(100);
   });
 
-  it('applies shields per round without depleting', () => {
-    // Attacker: 4 lasers = 8 attack; defender: phase shield = 10 → all 20 rounds negated.
+  it('applies shields per shot per round without depleting', () => {
+    // 4 lasers (2 each) vs phase shield = 10 → all shots negated every round.
     const attackers = [
       makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser', 'weapon_laser']),
     ];
@@ -1228,6 +1243,288 @@ describe('shield damage reduction', () => {
       deterministicRng
     );
     expect(result.defenderSurvivors[0].hp).toBe(100);
+  });
+
+  it('does not stack multiple shield components per shot', () => {
+    // Two deflector shields do not stack: shield stays 2 vs missiles (4 each) → 2 dmg/shot.
+    // 2 missiles = 4 dmg/round; 20 rounds = 80 dmg; hp 200 → 120.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'weapon_missile'])];
+    const defenders = [makeShip(2, 2, 200, ['shield_deflector', 'shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors.length).toBe(1);
+    expect(result.defenderSurvivors[0].hp).toBe(120);
+  });
+
+  it('excludes shield-absorbed damage from the battle report', () => {
+    // 3 lasers (2 each) vs deflector shield (2) → every shot absorbed: 0 damage dealt.
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser'])];
+    const defenders = [makeShip(2, 2, 100, ['shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.rounds[0].attackerDamageDealt).toBe(0);
+    expect(result.rounds[0].attackerDamageAbsorbed).toBe(6);
+    expect(result.defenderSurvivors[0].hp).toBe(100);
+  });
+
+  it('reports only leftover hull damage after shields in the battle report', () => {
+    // 3 missiles (4 each) vs deflector shield (2) → 2 hull damage per shot = 6/round.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'weapon_missile', 'weapon_missile'])];
+    const defenders = [makeShip(2, 2, 200, ['shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.rounds[0].attackerDamageDealt).toBe(6);
+    expect(result.rounds[0].attackerDamageAbsorbed).toBe(6);
+  });
+
+  it('lists absorbed shield damage for both sides in the battle log', () => {
+    // Attacker missile (4) vs defender shield (2): 2 dealt + 2 absorbed.
+    // Defender laser (2) vs attacker phase shield (10): 0 dealt + 2 absorbed.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'shield_phase'])];
+    const defenders = [makeShip(2, 2, 100, ['weapon_laser', 'shield_deflector'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    const firstRound = result.rounds[0];
+    expect(firstRound.attackerDamageDealt).toBe(2);
+    expect(firstRound.attackerDamageAbsorbed).toBe(2);
+    expect(firstRound.defenderDamageDealt).toBe(0);
+    expect(firstRound.defenderDamageAbsorbed).toBe(2);
+  });
+
+  it('does not count overkill damage in the battle report', () => {
+    // Missile (4 dmg) vs 1 HP target → only 1 actual hull damage is reported.
+    const attackers = [makeShip(1, 1, 1000, ['weapon_missile'])];
+    const defenders = [makeShip(2, 2, 1, ['weapon_laser'])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.rounds[0].attackerDamageDealt).toBe(1);
+    expect(result.rounds[0].attackerDamageAbsorbed).toBe(0);
+    expect(result.defenderSurvivors).toHaveLength(0);
+  });
+});
+
+describe('focus-fire targeting', () => {
+  it('prioritizes high attack / low HP ships (glass cannon first)', () => {
+    // Attacker: 3 lasers = 3 shots of 2 per round.
+    // Defender A: hp 2, 1 laser → ratio 1.0. Defender B: hp 500, unarmed → ratio 0.
+    // Round 1: 1 shot kills A; 2 shots (4 dmg) hit B. Rounds 2-20: 3 shots/round to B.
+    // B takes 4 + 19 * 6 = 118 → hp 382.
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser'])];
+    const defenders = [makeShip(2, 2, 2, ['weapon_laser']), makeShip(3, 2, 500, [])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors).toHaveLength(1);
+    expect(result.defenderSurvivors[0].shipId).toBe(3);
+    expect(result.defenderSurvivors[0].hp).toBe(382);
+  });
+
+  it('concentrates fire until a target is destroyed with no single-shot overkill spill', () => {
+    // Attacker: 1 missile (4 dmg/shot). Defender A: hp 1, 1 laser → prioritized.
+    // Round 1 kills A (1 dmg needed, excess discarded); B untouched.
+    // Rounds 2-20: 19 * 4 = 76 dmg to B (hp 100) → hp 24.
+    const attackers = [makeShip(1, 1, 1000, ['weapon_missile'])];
+    const defenders = [makeShip(2, 2, 1, ['weapon_laser']), makeShip(3, 2, 100, [])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors).toHaveLength(1);
+    expect(result.defenderSurvivors[0].shipId).toBe(3);
+    expect(result.defenderSurvivors[0].hp).toBe(24);
+  });
+
+  it('orders targets by attack-to-HP ratio, not by HP or fleet order', () => {
+    // Attacker: 1 laser + phase shield (10) → 2 dmg/shot, defender shots are negated.
+    // Defender A: hp 50, 10 lasers (attack 20) → ratio 0.4.
+    // Defender B: hp 10, 1 laser (attack 2) → ratio 0.2.
+    // 20 rounds * 2 = 40 dmg: A takes all 40 → hp 10; B untouched → hp 10.
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser', 'shield_phase'])];
+    const defenders = [
+      makeShip(2, 2, 50, Array(10).fill('weapon_laser')),
+      makeShip(3, 2, 10, ['weapon_laser']),
+    ];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    const hpById = new Map(result.defenderSurvivors.map((s) => [s.shipId, s.hp]));
+    expect(hpById.get(2)).toBe(10);
+    expect(hpById.get(3)).toBe(10);
+  });
+
+  it('breaks equal-priority ties by fleet order', () => {
+    // Both defenders unarmed (ratio 0), hp 30. Attacker: 1 laser (2 dmg), 20 rounds = 40 dmg.
+    // First ship takes 30 (dies round 15), second takes remaining 10 → hp 20.
+    const attackers = [makeShip(1, 1, 100, ['weapon_laser'])];
+    const defenders = [makeShip(2, 2, 30, []), makeShip(3, 2, 30, [])];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors).toHaveLength(1);
+    expect(result.defenderSurvivors[0].shipId).toBe(3);
+    expect(result.defenderSurvivors[0].hp).toBe(20);
+  });
+
+  it('skips targets that are invulnerable to the fleet in favor of killable ones', () => {
+    // Attacker: 3 lasers (2 each) + phase shield (10).
+    // Defender A: hp 10, 10 lasers (attack 20), phase shield (10) → 2 - 10 = 0
+    //   effective damage, invulnerable to the attacker's lasers.
+    // Defender B: hp 20, 1 laser (attack 2), no shield → 6 effective damage/round.
+    // B is prioritized and destroyed; A is never damaged despite its higher attack.
+    const attackers = [
+      makeShip(1, 1, 100, ['weapon_laser', 'weapon_laser', 'weapon_laser', 'shield_phase']),
+    ];
+    const defenders = [
+      makeShip(2, 2, 10, [...Array(10).fill('weapon_laser'), 'shield_phase']),
+      makeShip(3, 2, 20, ['weapon_laser']),
+    ];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors).toHaveLength(1);
+    expect(result.defenderSurvivors[0].shipId).toBe(2);
+    expect(result.defenderSurvivors[0].hp).toBe(10);
+    expect(result.attackerSurvivors[0].hp).toBe(100);
+  });
+
+  it('prioritizes lower-shield targets when raw attack/HP ratios tie', () => {
+    // Attacker: 1 missile (4 dmg) + phase shield (10).
+    // Both defenders: hp 100, 1 laser (attack 2).
+    // A has deflector shield (2) → 2 effective damage/round.
+    // B has no shield → 4 effective damage/round (higher priority).
+    // 20 shots * 4 = 80 dmg to B → hp 20; A untouched → hp 100.
+    const attackers = [makeShip(1, 1, 100, ['weapon_missile', 'shield_phase'])];
+    const defenders = [
+      makeShip(2, 2, 100, ['weapon_laser', 'shield_deflector']),
+      makeShip(3, 2, 100, ['weapon_laser']),
+    ];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    const hpById = new Map(result.defenderSurvivors.map((s) => [s.shipId, s.hp]));
+    expect(hpById.get(2)).toBe(100);
+    expect(hpById.get(3)).toBe(20);
+  });
+
+  it('applies each target shield to shots hitting that target', () => {
+    // Attacker: 1 missile (4 dmg/shot).
+    // Defender A: hp 10, 1 laser (attack 2), deflector shield (2) → ratio 0.2.
+    // Defender B: hp 100, unarmed → ratio 0.
+    // A is prioritized; each shot deals 4 - 2 = 2 → dies after 5 shots (round 5).
+    // Remaining 15 shots hit unshielded B for 4 each = 60 → hp 40.
+    const attackers = [makeShip(1, 1, 1000, ['weapon_missile'])];
+    const defenders = [
+      makeShip(2, 2, 10, ['weapon_laser', 'shield_deflector']),
+      makeShip(3, 2, 100, []),
+    ];
+    const result = resolveCombatDetailed(
+      attackers,
+      defenders,
+      EXTENDED_COMPONENT_CONFIGS,
+      'Test Star',
+      1,
+      null,
+      deterministicRng
+    );
+    expect(result.defenderSurvivors).toHaveLength(1);
+    expect(result.defenderSurvivors[0].shipId).toBe(3);
+    expect(result.defenderSurvivors[0].hp).toBe(40);
+  });
+});
+
+describe('planetary defense per-shot shields', () => {
+  it('PD fires scaled weapon shots that shields reduce individually', () => {
+    // Attacker: laser (2 dmg) + phase shield (10).
+    // PD defense 1 with Deflector Shields researched: attack 16 = 8 shots of 2,
+    // shield 8 → attacker laser 2 - 8 = 0; PD shots 2 - 10 = 0 each.
+    // Both survive with no damage.
+    const ships = [makeShip(1, 1, 100, ['weapon_laser', 'shield_phase'])];
+    const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }];
+    const { survivors, defenseRemaining, battles } = resolveLocationCombatWithDefense(
+      ships,
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng,
+      new Map([[2, ['Deflector Shields']]])
+    );
+    expect(battles).toHaveLength(1);
+    expect(survivors.find((s) => s.id === 1)?.hp).toBe(100);
+    expect(defenseRemaining[5]).toBe(1);
   });
 });
 

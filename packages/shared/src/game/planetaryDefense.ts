@@ -20,7 +20,7 @@ const PLANETARY_DEFENSE_REFERENCE = {
   hull: 'huge',
   weaponSlots: 8,
   armorSlots: 4,
-  shieldSlots: 4,
+  shieldSlots: 1,
   fallbackWeapon: 'weapon_laser',
   fallbackArmor: 'armor_plating',
   fallbackHp: 220,
@@ -35,6 +35,8 @@ interface DefenseShip extends Ship {
   _defensePlanetId: number;
   _defenseScaledAttack: number;
   _defenseScaledShield: number;
+  _defenseShotDamage: number;
+  _defenseShotCount: number;
   _defenseOriginalHp: number;
 }
 
@@ -162,6 +164,11 @@ function createDefenseShip(
   const hp = Math.round(defense * battleshipStats.hp * 100) / 100;
   const scaledAttack = Math.round(defense * battleshipStats.attack * 100) / 100;
   const scaledShield = Math.round(defense * battleshipStats.shield * 100) / 100;
+  const shotCount =
+    scaledAttack > 0
+      ? Math.max(1, Math.round(PLANETARY_DEFENSE_REFERENCE.weaponSlots * defense))
+      : 0;
+  const shotDamage = shotCount > 0 ? scaledAttack / shotCount : 0;
   return {
     id: -planetId,
     owner_id: planetOwnerId,
@@ -184,6 +191,8 @@ function createDefenseShip(
     _defensePlanetId: planetId,
     _defenseScaledAttack: scaledAttack,
     _defenseScaledShield: scaledShield,
+    _defenseShotDamage: shotDamage,
+    _defenseShotCount: shotCount,
     _defenseOriginalHp: hp,
   };
 }
