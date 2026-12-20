@@ -23,32 +23,49 @@ on:
 
 jobs:
   test:
-    name: Vitest
+    name: Vitest (${{ matrix.name }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: server
+            packages: server
+            build_ai: true
+          - name: rest
+            packages: shared ai client
+            build_ai: false
+    env:
+      NPM_CONFIG_CACHE: /tmp/npm-cache
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
+
+      - name: Cache npm downloads
+        uses: actions/cache@v6
+        with:
+          path: /tmp/npm-cache
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
 
-      - name: Build
-        run: npm run build
+      - name: Build shared
+        run: npm run build -w packages/shared
 
-      - name: Test shared
-        run: npm run test -w packages/shared
+      - name: Build ai
+        if: matrix.build_ai
+        run: npm run build -w packages/ai
 
-      - name: Test ai
-        run: npm run test -w packages/ai
-
-      - name: Test server
-        run: npm run test -w packages/server
-
-      - name: Test client
-        run: npm run test -w packages/client
+      - name: Run tests
+        run: |
+          for pkg in ${{ matrix.packages }}; do
+            npm run test -w "packages/${pkg}"
+          done

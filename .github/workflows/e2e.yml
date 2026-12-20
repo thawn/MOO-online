@@ -26,8 +26,50 @@ on:
       - '.github/workflows/e2e.yml'
 
 jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: e2e-build-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    env:
+      NPM_CONFIG_CACHE: /tmp/npm-cache
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Cache npm downloads
+        uses: actions/cache@v6
+        with:
+          path: /tmp/npm-cache
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      - name: Archive build output
+        run: tar -czf build-dist.tar.gz packages/shared/dist packages/ai/dist packages/server/dist packages/client/dist
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-dist
+          path: build-dist.tar.gz
+          retention-days: 1
+          archive: false
+
   e2e:
     name: Playwright (${{ matrix.shard }}/4)
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -46,10 +88,10 @@ jobs:
       NPM_CONFIG_CACHE: /tmp/npm-cache
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Cache npm downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/npm-cache
           key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -59,8 +101,14 @@ jobs:
       - name: Install dependencies
         run: npm ci --prefer-offline --no-audit --no-fund
 
-      - name: Build
-        run: npm run build
+      - name: Download build output
+        uses: actions/download-artifact@v8
+        with:
+          name: build-dist
+          path: .
+
+      - name: Extract build output
+        run: tar -xzf build-dist.tar.gz
 
       - name: Run e2e tests (shard ${{ matrix.shard }}/4)
         run: npm run test -- --shard=${{ matrix.shard }}/4
@@ -70,7 +118,7 @@ jobs:
 
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-shard-${{ matrix.shard }}
           path: packages/e2e/playwright-report/
@@ -78,7 +126,7 @@ jobs:
 
       - name: Upload test results (traces & screenshots)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-shard-${{ matrix.shard }}
           path: packages/e2e/test-results/
