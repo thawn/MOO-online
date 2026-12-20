@@ -1,6 +1,7 @@
+# syntax=docker/dockerfile:1
 # ------------------------------------------------------------
 # Stage 1: deps — all dependencies (build + dev)
-# Cached unless package-lock.json changes
+# Cached unless package-lock.json / workspace manifests change
 # ------------------------------------------------------------
 FROM docker.io/library/node:24-bookworm AS deps
 
@@ -14,47 +15,51 @@ COPY packages/ai/package.json ./packages/ai/
 COPY packages/server/package.json ./packages/server/
 COPY packages/client/package.json ./packages/client/
 
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 # ------------------------------------------------------------
 # Stage 2: deps-prod — production-only dependencies (for runtime)
-# Prunes devDependencies to keep the final image small
+# Prunes devDependencies in place instead of a second npm ci
 # ------------------------------------------------------------
-FROM docker.io/library/node:24-bookworm AS deps-prod
-
-WORKDIR /build
-
-COPY package.json package-lock.json ./
-COPY packages/shared/package.json ./packages/shared/
-COPY packages/ai/package.json ./packages/ai/
-COPY packages/server/package.json ./packages/server/
-COPY packages/client/package.json ./packages/client/
+FROM deps AS deps-prod
 
 # --omit=dev installs only production dependencies; remove unused sharp musl variants
-RUN npm ci --omit=dev && \
+RUN npm prune --omit=dev && \
     rm -rf \
         node_modules/@img/sharp-linuxmusl-* \
         node_modules/@img/sharp-libvips-linuxmusl-*
 
 # ------------------------------------------------------------
-# Stage 3: build — compile source (rebuilt on every code change)
+# Stage 3: build — compile source (per-package cache-friendly)
 # ------------------------------------------------------------
 FROM docker.io/library/node:24-bookworm AS build
 
 WORKDIR /build
 
 COPY --from=deps /build/ ./
-COPY . .
 
-# codegen + compile shared → ai → server + client
-RUN npm run codegen -w packages/shared
+# Static assets are needed by the client build (symlinked into public/) and
+# by the server galaxy generator at runtime.
+COPY assets/images ./assets/images
+
+# schema.sql is required by @mooo/shared codegen.
+COPY packages/server/db/schema.sql ./packages/server/db/schema.sql
+
+COPY packages/shared ./packages/shared
 RUN npm run build -w packages/shared
+
+COPY packages/ai ./packages/ai
 RUN npm run build -w packages/ai
+
+COPY packages/server ./packages/server
 RUN npm run build -w packages/server
+
+COPY packages/client ./packages/client
 RUN npm run build -w packages/client
 
 # ------------------------------------------------------------
 # Stage 4 — Runtime
+# Layers ordered least- to most-frequently changing
 # ------------------------------------------------------------
 FROM docker.io/library/node:24-bookworm-slim
 
@@ -65,28 +70,33 @@ RUN apt-get update && apt-get install -y --no-install-recommends shared-mime-inf
 
 WORKDIR /app
 
-# ---------- Layer 1: static assets & client build (changes least often) ----------
-
-# Client build output served as static files at /
-COPY --from=build /build/packages/client/dist ./public
+# ---------- Layer 1: static assets (from context, change rarely) ----------
+# Client-served images
+COPY assets/images/planets ./public/images/planets
+COPY assets/images/stars ./public/images/stars
+COPY packages/client/public/galaxy_map.jpg ./public/galaxy_map.jpg
 
 # Galaxy map needed by the server-side galaxy generator at runtime
-COPY --from=build /build/assets/images/galaxy_maps ./assets/images/galaxy_maps
+COPY assets/images/galaxy_maps ./assets/images/galaxy_maps
 
-# ---------- Layer 2: node_modules (production only, changes on dep updates) ----------
+# ---------- Layer 2: production node_modules (changes on dep updates) ----------
 COPY --from=deps-prod /build/node_modules ./node_modules
 
-# ---------- Layer 3: compiled code & config (changes every build) ----------
+# ---------- Layer 3: workspace manifests (change rarely) ----------
+COPY --from=build /build/package.json ./package.json
+COPY --from=build /build/packages/shared/package.json ./packages/shared/package.json
+COPY --from=build /build/packages/ai/package.json ./packages/ai/package.json
+COPY --from=build /build/packages/server/package.json ./packages/server/package.json
+
+# ---------- Layer 4: compiled code & config (changes when code changes) ----------
 COPY --from=build /build/packages/shared/dist ./packages/shared/dist
 COPY --from=build /build/packages/ai/dist ./packages/ai/dist
 COPY --from=build /build/packages/server/dist ./packages/server/dist
 COPY --from=build /build/packages/server/db/schema.sql ./packages/server/db/schema.sql
 
-# Workspace manifests for runtime dependency resolution
-COPY --from=build /build/package.json ./package.json
-COPY --from=build /build/packages/shared/package.json ./packages/shared/package.json
-COPY --from=build /build/packages/ai/package.json ./packages/ai/package.json
-COPY --from=build /build/packages/server/package.json ./packages/server/package.json
+# ---------- Layer 5: client app shell (changes on client builds) ----------
+COPY --from=build /build/packages/client/dist/index.html ./public/index.html
+COPY --from=build /build/packages/client/dist/assets ./public/assets
 
 USER app
 

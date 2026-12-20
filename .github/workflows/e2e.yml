@@ -11,6 +11,7 @@ on:
       - 'packages/shared/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'deploy/containerfiles/e2e.Dockerfile'
       - '.github/workflows/e2e.yml'
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - 'packages/shared/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'deploy/containerfiles/e2e.Dockerfile'
       - '.github/workflows/e2e.yml'
 
 jobs:
@@ -28,31 +30,34 @@ jobs:
     name: Playwright (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    concurrency:
+      group: e2e-${{ github.event.pull_request.number || github.ref }}-${{ matrix.shard }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+    container:
+      # Published by .github/workflows/e2e-image.yml whenever the locked
+      # Playwright version or the image Dockerfile changes.
+      image: ghcr.io/thawn/mooo-e2e-playwright:latest
+      options: --user 1001 --ipc=host
+    env:
+      NPM_CONFIG_CACHE: /tmp/npm-cache
 
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Cache Playwright browsers
+      - name: Cache npm downloads
         uses: actions/cache@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-ubuntu-24.04-${{ hashFiles('packages/e2e/package-lock.json', 'package-lock.json') }}
+          path: /tmp/npm-cache
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
 
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-        working-directory: packages/e2e
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Build
         run: npm run build

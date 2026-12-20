@@ -4,14 +4,13 @@ import type { APIRequestContext, Page } from '@playwright/test';
 export const expect = _expect;
 
 const API_BASE = 4000;
-const VITE_BASE = 4074;
 
 export function resolveApiBaseUrl(parallelIndex: number): string {
   return `http://127.0.0.1:${API_BASE + parallelIndex}`;
 }
 
 export function resolveViteBaseUrl(parallelIndex: number): string {
-  return `http://127.0.0.1:${VITE_BASE + parallelIndex}`;
+  return `http://127.0.0.1:${API_BASE + parallelIndex}`;
 }
 
 let _parallelIndex = 0;
@@ -31,8 +30,8 @@ export function apiBaseUrl(): string {
   return resolveApiBaseUrl(_parallelIndex);
 }
 
-/* Derive Vite base URL from the parallel index set by the auto-fixture.
- * Call from page.goto() to reach the correct per-worker Vite dev server. */
+/* Derive the app base URL from the parallel index set by the auto-fixture.
+ * Each per-worker API server also serves the built client bundle at `/`. */
 export function viteBaseUrl(): string {
   return resolveViteBaseUrl(_parallelIndex);
 }
