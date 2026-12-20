@@ -795,6 +795,10 @@
     );
   }
 
+  async function handleLoadAllTroops() {
+    await runAction(() => api.transferAllTroops({ currentPlayer, star_id: starId }));
+  }
+
   /** Select target opponents at this star, break selected pacts, and deactivate defend-only. */
   async function handleAttackOpponents() {
     if (opponentOwnersAtStar.length === 0) return;
@@ -876,6 +880,8 @@
         {shipComponents}
         {canLoadTroops}
         {handleLoadTroops}
+        canLoadAllTroops={shipsAtStarLevel.some(canLoadTroops)}
+        {handleLoadAllTroops}
         {canMergeAllAtStar}
         {canMoveAllAtStar}
         {isBlockadingThisStar}

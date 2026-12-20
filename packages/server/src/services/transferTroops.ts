@@ -19,6 +19,46 @@ export interface TransferTroopsResult {
   consumed_donor_ids: number[];
 }
 
+type TroopDonor = { ship: Ship; loaded: number };
+type TroopTarget = { ship: Ship; loaded: number; capacity: number };
+
+async function applyTroopTransfers(
+  targets: TroopTarget[],
+  donors: TroopDonor[]
+): Promise<{ troops_loaded: number; consumed_donor_ids: number[] }> {
+  let donorIndex = 0;
+  let troopsLoaded = 0;
+  const consumedDonorIds: number[] = [];
+
+  for (const target of targets) {
+    let remaining = target.capacity - target.loaded;
+    let targetLoaded = target.loaded;
+    while (remaining > 0 && donorIndex < donors.length) {
+      const donor = donors[donorIndex];
+      const transfer = Math.min(donor.loaded, remaining);
+      donor.loaded -= transfer;
+      targetLoaded += transfer;
+      remaining -= transfer;
+      troopsLoaded += transfer;
+      if (donor.loaded === 0) {
+        if (donor.ship.fleet_id != null) {
+          await ShipsRepo.unassignFleet(donor.ship.id);
+        }
+        await ShipsRepo.deleteById(donor.ship.id);
+        consumedDonorIds.push(donor.ship.id);
+        donorIndex++;
+      } else {
+        await ShipsRepo.updateColumn(donor.ship.id, 'troops', donor.loaded);
+      }
+    }
+    if (targetLoaded !== target.loaded) {
+      await ShipsRepo.updateColumn(target.ship.id, 'troops', targetLoaded);
+    }
+    if (donorIndex === donors.length) break;
+  }
+  return { troops_loaded: troopsLoaded, consumed_donor_ids: consumedDonorIds };
+}
+
 export async function transferTroops(
   currentPlayer: number,
   targetShipId: number,
@@ -66,7 +106,7 @@ export async function transferTroops(
     return fail(400, `Ship ${targetShipId} is not at a star system`);
   }
 
-  const donors: Array<{ ship: Ship; design: ShipDesign; loaded: number }> = [];
+  const donors: TroopDonor[] = [];
   for (const donorId of donorShipIds) {
     const donor = view.ships.find((s) => s.id === donorId);
     if (!donor) return fail(404, `Ship ${donorId} not found`);
@@ -91,39 +131,42 @@ export async function transferTroops(
     if (loaded <= 0) {
       return fail(400, `Ship ${donorId} is empty and cannot donate troops`);
     }
-    donors.push({ ship: donor, design: donorDesign, loaded });
+    donors.push({ ship: donor, loaded });
   }
 
-  let remaining = capacity - currentLoaded;
-  let targetLoaded = currentLoaded;
-  const consumedDonorIds: number[] = [];
+  const result = await withTransaction(pool as unknown as PoolWithTransactions, () =>
+    applyTroopTransfers([{ ship: target, loaded: currentLoaded, capacity }], donors)
+  );
+  return ok({ target_ship_id: target.id, ...result });
+}
 
-  await withTransaction(pool as unknown as PoolWithTransactions, async () => {
-    for (const donor of donors) {
-      if (remaining <= 0) break;
-      const transfer = Math.min(donor.loaded, remaining);
-      if (transfer <= 0) continue;
-      const donorRemaining = donor.loaded - transfer;
-      targetLoaded += transfer;
-      remaining -= transfer;
-
-      if (donorRemaining <= 0) {
-        if (donor.ship.fleet_id != null) {
-          await ShipsRepo.unassignFleet(donor.ship.id);
-        }
-        await ShipsRepo.deleteById(donor.ship.id);
-        consumedDonorIds.push(donor.ship.id);
-      } else {
-        await ShipsRepo.updateColumn(donor.ship.id, 'troops', donorRemaining);
+export async function transferAllTroops(
+  currentPlayer: number,
+  starId: number
+): Promise<ServiceResult<{ troops_loaded: number; consumed_donor_ids: number[] }>> {
+  return withTransaction(pool as unknown as PoolWithTransactions, async () => {
+    const [config, view] = await Promise.all([loadConfigSnapshot(), loadShipViewContext()]);
+    if (!view.starsById.has(starId)) return fail(404, `Star ${starId} not found`);
+    const ships = view.ships.filter(
+      (ship) =>
+        ship.owner_id === currentPlayer && resolveShipStarId(ship, view.planetsById) === starId
+    );
+    const starShips = ships.filter((ship) => ship.location_type === 'star');
+    const orbitingShips = ships.filter((ship) => ship.location_type === 'planet');
+    const targets: TroopTarget[] = [];
+    const donors: TroopDonor[] = [];
+    for (const ship of [...starShips, ...orbitingShips]) {
+      const design = view.designsById.get(ship.design_id);
+      if (!design) continue;
+      const shipWithDesign = { ...ship, design };
+      const loaded = shipLoadedTroops(shipWithDesign, config.componentConfigs);
+      if (ship.location_type === 'star' && designIsInterstellarTroopShip(design)) {
+        const capacity = shipTroopCapacity(shipWithDesign, config.componentConfigs);
+        if (loaded < capacity) targets.push({ ship, loaded, capacity });
+      } else if (designIsRegularTroopTransport(design) && loaded > 0) {
+        donors.push({ ship, loaded });
       }
     }
-
-    await ShipsRepo.updateColumn(target.id, 'troops', targetLoaded);
-  });
-
-  return ok({
-    target_ship_id: target.id,
-    troops_loaded: targetLoaded - currentLoaded,
-    consumed_donor_ids: consumedDonorIds,
+    return ok(await applyTroopTransfers(targets, donors));
   });
 }
