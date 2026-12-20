@@ -81,6 +81,31 @@ test('status badge shows highest active treaty over standing-derived state', asy
   await expect(modal.getByText('Active: Trade Agreement')).toBeVisible();
 });
 
+test('Players modal shows highest active treaty instead of peace or war', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].standing = -15;
+    body.diplomaticStates[0].state = 'alert';
+    body.diplomaticStates[0].treaty = 'alliance';
+    body.diplomaticStates[0].tradeActive = true;
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Players' });
+  const badge = dialog.locator('.opponent .diplomatic-badge').first();
+  await expect(badge).toHaveText('Alliance (-15)');
+  await expect(badge).toHaveClass(/peace/);
+});
+
 test('trade and a non-aggression pact can be displayed and broken independently', async ({
   request,
   page,
