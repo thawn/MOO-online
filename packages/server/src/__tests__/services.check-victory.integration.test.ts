@@ -119,10 +119,10 @@ describe('checkVictory', () => {
     expect(result.winnerId).toBeNull();
   });
 
-  it('awards diplomacy victory even when some opponents are eliminated', async () => {
+  it('awards diplomacy victory when remaining opponents are allied and others eliminated', async () => {
     await seedPlayersAndPlanets(3);
     await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
-    await TreatiesRepo.createOrReplace(1, 3, 'alliance', 1, 1);
+    await TreatiesRepo.createOrReplace(1, 3, 'war', 1, 1);
     await unsetOwnerForPlayer(3);
 
     const { checkVictory } = await import('../services/checkVictory.js');
@@ -131,6 +131,58 @@ describe('checkVictory', () => {
     expect(result.gameOver).toBe(true);
     expect(result.winnerId).toBe(1);
     expect(result.victoryType).toBe('diplomacy');
+  });
+
+  it('does not award diplomacy victory if a surviving opponent is not allied', async () => {
+    await seedPlayersAndPlanets(4);
+    await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
+    await unsetOwnerForPlayer(4);
+
+    const { checkVictory } = await import('../services/checkVictory.js');
+    const result = await checkVictory();
+
+    expect(result.gameOver).toBe(false);
+    expect(result.winnerId).toBeNull();
+  });
+
+  it('does not award victory to an eliminated player with surviving allies', async () => {
+    await seedPlayersAndPlanets(3);
+    await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
+    await TreatiesRepo.createOrReplace(1, 3, 'alliance', 1, 1);
+    await unsetOwnerForPlayer(1);
+
+    const { checkVictory } = await import('../services/checkVictory.js');
+    const result = await checkVictory();
+
+    expect(result.gameOver).toBe(false);
+    expect(result.eliminatedPlayerIds).toEqual([1]);
+  });
+
+  it('does not award victory when all players are eliminated', async () => {
+    await seedPlayersAndPlanets(2);
+    await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
+    await unsetOwnerForPlayer(1);
+    await unsetOwnerForPlayer(2);
+
+    const { checkVictory } = await import('../services/checkVictory.js');
+    const result = await checkVictory();
+
+    expect(result.gameOver).toBe(false);
+    expect(result.winnerId).toBeNull();
+  });
+
+  it('awards conquest when the sole survivor was allied with only some opponents', async () => {
+    await seedPlayersAndPlanets(3);
+    await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
+    await unsetOwnerForPlayer(2);
+    await unsetOwnerForPlayer(3);
+
+    const { checkVictory } = await import('../services/checkVictory.js');
+    const result = await checkVictory();
+
+    expect(result.gameOver).toBe(true);
+    expect(result.winnerId).toBe(1);
+    expect(result.victoryType).toBe('conquest');
   });
 
   it('diplomacy takes priority over conquest when both trigger', async () => {
@@ -179,15 +231,17 @@ describe('checkVictory', () => {
   it('correctly updates player statuses in DB', async () => {
     await seedPlayersAndPlanets(3);
     await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
-    await TreatiesRepo.createOrReplace(1, 3, 'alliance', 1, 1);
     await unsetOwnerForPlayer(3);
 
     const { checkVictory } = await import('../services/checkVictory.js');
-    await checkVictory();
+    const first = await checkVictory();
+    const second = await checkVictory();
 
     const players = await PlayersRepo.getAll();
     const statusById = new Map(players.map((p) => [p.id, p.status]));
 
+    expect(second).toEqual(first);
+    expect(first.victoryType).toBe('diplomacy');
     expect(statusById.get(1)).toBe('winner');
     expect(statusById.get(2)).toBe('active');
     expect(statusById.get(3)).toBe('eliminated');

@@ -408,7 +408,7 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `services/storeResearch.ts`      | Set research allocation, focus, and current tech                                                                     |
 | `services/setPlanetSliders.ts`   | Set all five resource sliders on an owned planet                                                                     |
 | `services/setEmpireFocus.ts`     | Set empire focus for a player                                                                                        |
-| `services/checkVictory.ts`       | `checkVictory()` — conquest (last player with planets) and diplomacy (alliance with all opponents) victory detection |
+| `services/checkVictory.ts`       | `checkVictory()` — conquest (last player with planets) and diplomacy (all surviving opponents allied) victory checks |
 | `services/types.ts`              | `ServiceResult<T>`, `ok()`, `fail()` helpers                                                                         |
 
 ### `packages/client/src/`
