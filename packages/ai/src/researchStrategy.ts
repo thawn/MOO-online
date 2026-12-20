@@ -3,6 +3,7 @@ import { TECH_CATEGORIES, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetResearchAction } from './types.js';
 import { getReachableStarIds, getOwnedStarIds, isExpansionPhase } from './scoring.js';
 import { normalizeAllocation } from './allocation.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 
 const CATEGORY_ORDER: readonly TechCategory[] = TECH_CATEGORIES;
 
@@ -15,14 +16,15 @@ interface ResearchContext {
   hasReachableColonizable: boolean;
 }
 
-function computeResearchContext(state: AiGameState): ResearchContext {
+function computeResearchContext(state: AiGameState, config: AiConfig): ResearchContext {
   const reachableStarIds = getReachableStarIds(state);
   const ownedStarIds = getOwnedStarIds(state);
   const expansionPhase = isExpansionPhase(state);
 
   let hasHarshPlanets = false;
   let hasReachableColonizable = false;
-  let needsExtendedRange = reachableStarIds.size < state.stars.length * 0.3;
+  let needsExtendedRange =
+    reachableStarIds.size < state.stars.length * config.research.rangeStarFraction;
 
   for (const [, planet] of Object.entries(state.exploredPlanets)) {
     if (planet.owner_id !== null) continue;
@@ -58,7 +60,8 @@ function scoreCategory(
   state: AiGameState,
   category: TechCategory,
   catTechs: Array<{ level: number; cost: number; techs: Tech[] }>,
-  ctx: ResearchContext
+  ctx: ResearchContext,
+  config: AiConfig
 ): number {
   const maxLevel = state.research.maxLevels[category];
   const targetLevel = maxLevel + 1;
@@ -66,105 +69,107 @@ function scoreCategory(
   const levelEntry = catTechs.find((e) => e.level === targetLevel);
   if (!levelEntry) return -Infinity;
 
-  // Derive base ordering from generated TECH_CATEGORIES order.
-  let score = Math.max(0, CATEGORY_ORDER.indexOf(category)) * 5;
+  // Additive per-category priority
+  let score = config.research.categoryPriority[category] ?? 0;
 
   // Prefer lower cost levels
-  score += Math.max(0, 100 - levelEntry.cost) * 0.2;
+  score += Math.max(0, 100 - levelEntry.cost) * config.research.costWeight;
 
   // Prefer earlier levels (more foundational)
-  score += (10 - targetLevel) * 2;
+  score += (10 - targetLevel) * config.research.levelRecencyWeight;
 
   // Check if any tech in the level boosts key stats
   for (const tech of levelEntry.techs) {
     if (tech.target_column === 'max_ship_range' && ctx.needsExtendedRange) {
-      score += 60;
+      score += config.research.rangeTechBonus;
     }
     if (tech.target_column === 'ftl_speed' && ctx.needsExtendedRange) {
-      score += 30;
+      score += config.research.ftlTechBonus;
     }
     if (
       category === 'planetology' &&
       tech.target_column === 'colonizable_env' &&
       ctx.hasHarshPlanets
     ) {
-      score += 50;
+      score += config.research.habitableTechBonus;
     }
   }
 
   // Propulsion bonus during expansion
   if (category === 'propulsion') {
-    score += 15;
+    score += config.research.propulsionBonus;
   }
 
   return score;
 }
 
-function buildAllocation(state: AiGameState, ctx: ResearchContext): Record<string, number> {
-  const allocation: Record<string, number> = {
-    industry: 20,
-    research: 20,
-    defense: 20,
-    planetology: 20,
-    propulsion: 20,
-  };
+function buildAllocation(
+  state: AiGameState,
+  ctx: ResearchContext,
+  config: AiConfig
+): Record<string, number> {
+  const allocation: Record<string, number> = { ...config.research.baseAllocation };
 
   if (!ctx.hasReachableColonizable) {
-    allocation.propulsion = 35;
-    allocation.industry = 15;
-    allocation.research = 15;
-    allocation.defense = 10;
-    allocation.planetology = 10;
+    Object.assign(allocation, config.research.noColonizableAllocation);
   }
 
   if (ctx.expansionPhase) {
-    allocation.defense = 5;
+    allocation.defense = config.research.expansionDefenseAllocation;
   } else {
-    allocation.defense = Math.max(allocation.defense, 30);
+    allocation.defense = Math.max(allocation.defense, config.research.warDefenseMinAllocation);
   }
 
   // Boost propulsion when range is needed
   if (ctx.needsExtendedRange) {
-    allocation.propulsion = Math.max(allocation.propulsion, 35);
+    allocation.propulsion = Math.max(
+      allocation.propulsion,
+      config.research.propulsionRangeMinAllocation
+    );
   }
 
   // Boost planetology when harsh planets are detected
   if (ctx.hasHarshPlanets) {
-    allocation.planetology = Math.max(allocation.planetology, 30);
+    allocation.planetology = Math.max(
+      allocation.planetology,
+      config.research.planetologyHarshMinAllocation
+    );
   }
 
   if (ctx.hasReachableColonizable && ctx.expansionPhase) {
-    allocation.defense = 0;
-    allocation.research = 20;
-    allocation.planetology = 20;
-    allocation.propulsion = 40;
-    allocation.industry = 20;
-    return allocation;
+    return { ...config.research.expansionColonizingAllocation };
   }
 
   return normalizeAllocation(allocation);
 }
 
-function determineResearchFocus(state: AiGameState, ctx: ResearchContext): TechCategory {
+function determineResearchFocus(
+  state: AiGameState,
+  ctx: ResearchContext,
+  config: AiConfig
+): TechCategory {
   const threatLevel = state.detectedEnemyShips.length > 0;
+  const conditions: Partial<Record<TechCategory, boolean>> = {
+    defense: threatLevel,
+    planetology: ctx.hasHarshPlanets,
+    propulsion: true,
+  };
 
-  if (threatLevel) {
-    return 'defense';
+  for (const category of config.research.focusPriority) {
+    if (conditions[category]) return category;
   }
-
-  if (ctx.hasHarshPlanets) {
-    return 'planetology';
-  }
-
   return 'propulsion';
 }
 
-export function getResearchActions(state: AiGameState): SetResearchAction[] {
+export function getResearchActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): SetResearchAction[] {
   const actions: SetResearchAction[] = [];
-  const ctx = computeResearchContext(state);
+  const ctx = computeResearchContext(state, config);
 
-  const allocation = buildAllocation(state, ctx);
-  const focus = determineResearchFocus(state, ctx);
+  const allocation = buildAllocation(state, ctx, config);
+  const focus = determineResearchFocus(state, ctx, config);
 
   actions.push({
     type: 'setResearch',
@@ -179,7 +184,7 @@ export function getResearchActions(state: AiGameState): SetResearchAction[] {
 
   for (const cat of CATEGORY_ORDER) {
     const catTechs = state.research.categoryTechs[cat] ?? [];
-    const s = scoreCategory(state, cat, catTechs, ctx);
+    const s = scoreCategory(state, cat, catTechs, ctx, config);
     if (s > bestScore) {
       bestScore = s;
       bestCat = cat;

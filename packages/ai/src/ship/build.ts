@@ -5,7 +5,9 @@ import {
   getHomeworldStarId,
   getReachableStarIds,
   isExpansionPhase,
+  estimateVisibleEnemyMilitary,
 } from '../scoring.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 import { getExploredStarIds, findPlanetById } from '../helpers.js';
 import {
   getColonizableTargets,
@@ -30,7 +32,10 @@ function allIndustryMaxed(state: AiGameState): boolean {
 /**
  * Determine ship build actions based on expansion phase.
  */
-export function getBuildActions(state: AiGameState): BuildShipAction[] {
+export function getBuildActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): BuildShipAction[] {
   const actions: BuildShipAction[] = [];
   const ownedStarIds = getOwnedStarIds(state);
   const turn = state.turn;
@@ -39,7 +44,7 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
 
   // Industry must be maxed on all owned planets before building most ships.
   // Colony bases are exempt because they unlock new GDP-producing planets.
-  const industryMaxed = allIndustryMaxed(state);
+  const industryMaxed = config.military.requireMaxIndustry ? allIndustryMaxed(state) : true;
 
   // Find available designs
   const availableDesigns = state.shipDesigns.filter((d) => {
@@ -66,7 +71,7 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   );
 
   // Limit: max 3 items in queue per star to allow faster build throughput
-  const maxQueueItems = 3;
+  const maxQueueItems = config.military.maxQueueItems;
   const buildAtStar = new Map<number, number>();
   for (const starId of ownedStarIds) {
     buildAtStar.set(starId, getBuildQueueForStar(state, starId).length);
@@ -172,10 +177,10 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   const needsExpansion = externalUncolonized > 0 || colonizableAtOwnedStars > 0;
   // Build enough colony ships for all external targets + buffer for transit overlap
   const neededColonyShips = Math.max(
-    externalUncolonized + colonizableAtOwnedStars + 2,
-    needsExpansion ? 3 : 0
+    externalUncolonized + colonizableAtOwnedStars + config.military.colonyShipBuffer,
+    needsExpansion ? config.military.minColonyShips : 0
   );
-  const warColonyCap = isAtWar ? 2 : 0;
+  const warColonyCap = isAtWar ? config.military.warColonyShipCap : 0;
   const effectiveNeeded = isAtWar ? Math.min(neededColonyShips, warColonyCap) : neededColonyShips;
   if (needsExpansion && effectiveNeeded > 0 && totalColonyCapacity < effectiveNeeded) {
     const colonyDesign = colonyShipDesigns[0];
@@ -240,13 +245,13 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
 
     if (isAtWar || state.warState === 'alert') {
       const neededTroopShips = Math.max(
-        2,
+        config.military.minTroopShips,
         reachableInvasionTargets,
-        state.warState === 'war' ? 5 : 2
+        state.warState === 'war' ? config.military.warTroopShips : config.military.minTroopShips
       );
       queueTransports(neededTroopShips);
     } else if (invasionTargets.length > 0) {
-      queueTransports(Math.max(2, reachableInvasionTargets));
+      queueTransports(Math.max(config.military.minTroopShips, reachableInvasionTargets));
     }
   }
 
@@ -268,7 +273,15 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
       }
 
       const enemyCount = state.detectedEnemyShips.length + state.spottedEnemyShips.length;
-      const neededWarships = Math.max(3, Math.max(2, enemyCount) + 2);
+      const enemyTarget =
+        config.military.militaryRatioToOpponent > 0
+          ? Math.ceil(estimateVisibleEnemyMilitary(state) * config.military.militaryRatioToOpponent)
+          : Math.max(2, enemyCount);
+      const warMultiplier = isAtWar ? config.military.warWarshipMultiplier : 1;
+      const neededWarships = Math.max(
+        config.military.minWarships,
+        Math.ceil((enemyTarget + config.military.warshipBuffer) * warMultiplier)
+      );
       let totalWarCapacity = activeWarships + queuedWarships;
 
       if (totalWarCapacity < neededWarships) {
@@ -338,7 +351,7 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
     (s) => !exploredStarIds.has(s.id) && reachableStarIds.has(s.id)
   );
 
-  if (unexploredReachable.length > 0 && turn < 10) {
+  if (unexploredReachable.length > 0 && turn < config.military.scoutTurnLimit) {
     const scoutDesign = scoutDesigns.find((d) => !d.components.some((c) => c.includes('weapon')));
     const activeScouts = state.ships.filter(
       (s) =>
@@ -349,7 +362,7 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
         s.location_type !== 'transit'
     ).length;
 
-    if (scoutDesign && activeScouts < 2) {
+    if (scoutDesign && activeScouts < config.military.maxScouts) {
       for (const starId of ownedStarIds) {
         if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
         actions.push({

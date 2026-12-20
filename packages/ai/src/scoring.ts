@@ -108,6 +108,29 @@ function isArmedShip(ship: Ship): boolean {
 }
 
 /**
+ * Estimate visible enemy military strength from fog-of-war information.
+ * Armed detected ships count 1 each, spotted ships count 0.5 (loadout unknown),
+ * and known enemy planets with planetary defense count 0.5 each.
+ */
+export function estimateVisibleEnemyMilitary(state: AiGameState): number {
+  let strength = 0;
+  for (const ship of state.detectedEnemyShips) {
+    if (isArmedShip(ship)) strength += 1;
+  }
+  strength += state.spottedEnemyShips.length * 0.5;
+  for (const planet of Object.values(state.exploredPlanets)) {
+    if (
+      planet.owner_id !== null &&
+      planet.owner_id !== state.player.id &&
+      (planet.defense ?? 0) > 0
+    ) {
+      strength += 0.5;
+    }
+  }
+  return strength;
+}
+
+/**
  * Get enemy armed ships at a given star system.
  */
 export function getEnemyArmedShipsAtStar(state: AiGameState, starId: number): Ship[] {

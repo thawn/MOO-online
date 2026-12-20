@@ -1,6 +1,7 @@
 import { isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState } from '../types.js';
 import { assessInvasionFeasibility } from '../combatEstimate.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
 /**
  * Score a planet for colonization. Higher = more desirable.
@@ -15,17 +16,18 @@ export function scoreColonizePlanet(
     special: string;
     owner_id: number | null;
   },
-  player: AiGameState['player']
+  player: AiGameState['player'],
+  config: AiConfig = DEFAULT_AI_CONFIG
 ): number {
   if (planet.owner_id !== null) return -Infinity;
   if (!isEnvironmentColonizable(planet.environment, player)) return -Infinity;
 
   let score = 0;
-  score += planet.max_pop * 2;
+  score += planet.max_pop * config.expansion.colonizePopWeight;
 
   // Prefer optimal environment
   if (planet.environment === player.optimal_env) {
-    score += 50;
+    score += config.expansion.optimalEnvBonus;
   }
 
   // Bonus for specials
@@ -34,7 +36,7 @@ export function scoreColonizePlanet(
     .map((s) => s.trim())
     .filter(Boolean);
   if (specials.length > 1) {
-    score += specials.length * 10;
+    score += specials.length * config.expansion.specialBonus;
   }
 
   return score;
@@ -42,12 +44,13 @@ export function scoreColonizePlanet(
 
 /** Gather all scored colonizable targets across explored planets */
 export function getColonizableTargets(
-  state: AiGameState
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
 ): Array<{ planetId: number; starId: number; score: number }> {
   const targets: Array<{ planetId: number; starId: number; score: number }> = [];
 
   for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    const s = scoreColonizePlanet(planet, state.player);
+    const s = scoreColonizePlanet(planet, state.player, config);
     if (s > -Infinity && s > 0) {
       targets.push({ planetId: planet.id, starId: planet.star_id, score: s });
     }
@@ -68,24 +71,27 @@ export function scoreInvadePlanet(
     defense: number;
   },
   player: AiGameState['player'],
-  state?: AiGameState
+  state?: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
 ): number {
   if (planet.owner_id === null || planet.owner_id === player.id) return -Infinity;
 
   let score = 0;
-  score += planet.max_pop * 3 + planet.population * 2;
-  score -= (planet.defense ?? 0) * 25;
+  score += planet.max_pop * config.expansion.invadePopWeight;
+  score += planet.population * config.expansion.invadePopulationWeight;
+  score -= (planet.defense ?? 0) * config.expansion.invadeDefensePenalty;
 
   if (state && state.warState === 'war') {
-    score *= 1.5;
+    score *= config.expansion.warInvasionMultiplier;
   }
 
-  return score;
+  return score * config.military.aggression;
 }
 
 /** Gather all scored enemy-owned invasion targets */
 export function getInvasionTargets(
-  state: AiGameState
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
 ): Array<{ planetId: number; starId: number; score: number }> {
   const targets: Array<{ planetId: number; starId: number; score: number }> = [];
   const seenPlanets = new Set<number>();
@@ -102,7 +108,7 @@ export function getInvasionTargets(
     if (seenPlanets.has(planet.id)) return;
     seenPlanets.add(planet.id);
 
-    const s = scoreInvadePlanet(planet, state.player, state);
+    const s = scoreInvadePlanet(planet, state.player, state, config);
     if (s === -Infinity) return;
 
     // Use actual combat feasibility — block suicidal invasions entirely
@@ -111,7 +117,7 @@ export function getInvasionTargets(
 
     let adjustedScore = s + assessment.attackerSurvivors * 10;
     if (!assessment.viable) {
-      adjustedScore -= 200;
+      adjustedScore -= 200 * config.military.invasionRiskAversion;
     }
 
     targets.push({ planetId: planet.id, starId: planet.star_id, score: adjustedScore });

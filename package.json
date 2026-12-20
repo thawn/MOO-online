@@ -20,7 +20,8 @@
     "lint:all": "npm run lint && npm run lint:md && npm run format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky || true"
+    "prepare": "husky || true",
+    "trainer": "npm run trainer -w packages/server"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^1.6.1",

@@ -1,0 +1,271 @@
+import { TECH_CATEGORIES } from '@mooo/shared';
+import type { TechCategory } from '@mooo/shared';
+
+/** Deep-partial utility for nested AI configuration overrides. */
+export type DeepPartial<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? { [K in keyof T]?: DeepPartial<T[K]> }
+    : T;
+
+export interface AiEconomyConfig {
+  /** Multiplier on industry slider scoring and boost. 1 = current behavior. */
+  industryPriority: number;
+  /** Minimum research slider percentage on normal planets. */
+  minResearchPct: number;
+  /** Minimum research slider percentage on inspiring planets. */
+  inspiringMinResearchPct: number;
+  /** Multiplier on research slider scoring. */
+  researchWeight: number;
+  /** Eco weight while an inspiring planet is still growing (popRatio < 0.8). */
+  ecoGrowthWeight: number;
+  /** Eco weight on an inspiring planet at near-max population. */
+  ecoSteadyWeight: number;
+  /** Multiplier on defense slider scoring. */
+  defenseWeight: number;
+  /** Ship slider weight early game (turn < earlyGameTurns). */
+  shipWeightEarly: number;
+  /** Ship slider weight while colonizable planets are reachable. */
+  shipWeightColonize: number;
+  /** Turn cutoff for early-game ship slider weighting. */
+  earlyGameTurns: number;
+  /** Owned star count below which defense sliders are skipped. */
+  expansionMinStarsForDefense: number;
+  /** Eco percentage forced when pollution cuts effective max pop below half. */
+  pollutionEcoForcePct: number;
+}
+
+export interface AiResearchConfig {
+  /** Base research allocation percentages per category. */
+  baseAllocation: Record<TechCategory, number>;
+  /** Allocation override used when no reachable colonizable planets exist. */
+  noColonizableAllocation: Record<TechCategory, number>;
+  /** Allocation override used during expansion when colonizable planets exist. */
+  expansionColonizingAllocation: Record<TechCategory, number>;
+  /** Defense allocation during expansion phase (no opponents detected yet). */
+  expansionDefenseAllocation: number;
+  /** Minimum defense allocation once opponents are detected (outside expansion). */
+  warDefenseMinAllocation: number;
+  /** Minimum propulsion allocation when ship range is limited. */
+  propulsionRangeMinAllocation: number;
+  /** Minimum planetology allocation when harsh planets are detected. */
+  planetologyHarshMinAllocation: number;
+  /** Ordered categories used to pick research focus. */
+  focusPriority: TechCategory[];
+  /** Additive score bonus per category (default derived from category order). */
+  categoryPriority: Record<TechCategory, number>;
+  /** Score bonus for a range tech when range is limited. */
+  rangeTechBonus: number;
+  /** Score bonus for an FTL speed tech when range is limited. */
+  ftlTechBonus: number;
+  /** Score bonus for a habitable-environment tech when harsh planets exist. */
+  habitableTechBonus: number;
+  /** Score bonus for propulsion technologies. */
+  propulsionBonus: number;
+  /** Fraction of galaxy stars reachable before range is considered limited. */
+  rangeStarFraction: number;
+  /** Weight applied to tech cost in category scoring. */
+  costWeight: number;
+  /** Weight applied to lower-level recency in category scoring. */
+  levelRecencyWeight: number;
+}
+
+export interface AiMilitaryConfig {
+  /** Maximum build queue items per owned star. */
+  maxQueueItems: number;
+  /** Wait for all owned planets to max industry before building most ships. */
+  requireMaxIndustry: boolean;
+  /** Minimum desired warship count. */
+  minWarships: number;
+  /** Extra warships added on top of the enemy-based target. */
+  warshipBuffer: number;
+  /** Desired friendly military strength relative to visible enemy strength. 0 disables. */
+  militaryRatioToOpponent: number;
+  /** Warship target multiplier while at war. */
+  warWarshipMultiplier: number;
+  /** Minimum desired troop transport count. */
+  minTroopShips: number;
+  /** Desired troop transport count while at war. */
+  warTroopShips: number;
+  /** Maximum colony ships maintained while at war. */
+  warColonyShipCap: number;
+  /** Extra colony ships built on top of known targets. */
+  colonyShipBuffer: number;
+  /** Minimum desired colony ships when expansion targets exist. */
+  minColonyShips: number;
+  /** Maximum active scouts early game. */
+  maxScouts: number;
+  /** Turn cutoff for building scouts. */
+  scoutTurnLimit: number;
+  /** Multiplier on invasion target desirability. */
+  aggression: number;
+  /** Multiplier on non-viable invasion score penalty. */
+  invasionRiskAversion: number;
+  /** Maximum invasion targets assigned per turn. 0 = unlimited. */
+  maxInvasionTargets: number;
+}
+
+export interface AiExpansionConfig {
+  /** Colonization score per point of max population. */
+  colonizePopWeight: number;
+  /** Colonization bonus for optimal environment. */
+  optimalEnvBonus: number;
+  /** Colonization bonus per planetary special. */
+  specialBonus: number;
+  /** Invasion score per point of max population. */
+  invadePopWeight: number;
+  /** Invasion score per point of current population. */
+  invadePopulationWeight: number;
+  /** Invasion score penalty per point of planetary defense. */
+  invadeDefensePenalty: number;
+  /** Invasion score multiplier while at war. */
+  warInvasionMultiplier: number;
+}
+
+export interface AiDiplomacyConfig {
+  /** Standing offset subtracted when evaluating treaty proposals. */
+  proposalStandingOffset: number;
+  /** Standing offset added when evaluating treaty breaks. */
+  breakStandingOffset: number;
+  /** Minimum acceptance probability to propose a new treaty. */
+  proposeProbabilityThreshold: number;
+  /** Minimum acceptance probability to propose a treaty upgrade. */
+  upgradeProbabilityThreshold: number;
+  /** Minimum acceptance probability to offer trade. */
+  tradeProbabilityThreshold: number;
+  /** Standing drop required (delta < -N) before breaking a treaty. */
+  breakStandingDelta: number;
+  /** Minimum treaty hierarchy downgrade before breaking. */
+  minTreatyDowngrade: number;
+  /** Positive values make treaties harder to form and easier to break. */
+  treatyAggressiveness: number;
+}
+
+export interface AiConfig {
+  economy: AiEconomyConfig;
+  research: AiResearchConfig;
+  military: AiMilitaryConfig;
+  expansion: AiExpansionConfig;
+  diplomacy: AiDiplomacyConfig;
+}
+
+const categoryPriority = Object.fromEntries(
+  TECH_CATEGORIES.map((cat, index) => [cat, index * 5])
+) as Record<TechCategory, number>;
+
+export const DEFAULT_AI_CONFIG: AiConfig = {
+  economy: {
+    industryPriority: 1,
+    minResearchPct: 20,
+    inspiringMinResearchPct: 15,
+    researchWeight: 1,
+    ecoGrowthWeight: 0.5,
+    ecoSteadyWeight: 0.2,
+    defenseWeight: 1,
+    shipWeightEarly: 2,
+    shipWeightColonize: 4,
+    earlyGameTurns: 15,
+    expansionMinStarsForDefense: 3,
+    pollutionEcoForcePct: 60,
+  },
+  research: {
+    baseAllocation: {
+      industry: 20,
+      research: 20,
+      defense: 20,
+      planetology: 20,
+      propulsion: 20,
+    },
+    noColonizableAllocation: {
+      industry: 15,
+      research: 15,
+      defense: 10,
+      planetology: 10,
+      propulsion: 35,
+    },
+    expansionColonizingAllocation: {
+      industry: 20,
+      research: 20,
+      defense: 0,
+      planetology: 20,
+      propulsion: 40,
+    },
+    expansionDefenseAllocation: 5,
+    warDefenseMinAllocation: 30,
+    propulsionRangeMinAllocation: 35,
+    planetologyHarshMinAllocation: 30,
+    focusPriority: ['defense', 'planetology', 'propulsion'],
+    categoryPriority,
+    rangeTechBonus: 60,
+    ftlTechBonus: 30,
+    habitableTechBonus: 50,
+    propulsionBonus: 15,
+    rangeStarFraction: 0.3,
+    costWeight: 0.2,
+    levelRecencyWeight: 2,
+  },
+  military: {
+    maxQueueItems: 3,
+    requireMaxIndustry: true,
+    minWarships: 3,
+    warshipBuffer: 2,
+    militaryRatioToOpponent: 0,
+    warWarshipMultiplier: 1,
+    minTroopShips: 2,
+    warTroopShips: 5,
+    warColonyShipCap: 2,
+    colonyShipBuffer: 2,
+    minColonyShips: 3,
+    maxScouts: 2,
+    scoutTurnLimit: 10,
+    aggression: 1,
+    invasionRiskAversion: 1,
+    maxInvasionTargets: 0,
+  },
+  expansion: {
+    colonizePopWeight: 2,
+    optimalEnvBonus: 50,
+    specialBonus: 10,
+    invadePopWeight: 3,
+    invadePopulationWeight: 2,
+    invadeDefensePenalty: 25,
+    warInvasionMultiplier: 1.5,
+  },
+  diplomacy: {
+    proposalStandingOffset: 5,
+    breakStandingOffset: 5,
+    proposeProbabilityThreshold: 0.5,
+    upgradeProbabilityThreshold: 0.6,
+    tradeProbabilityThreshold: 0.6,
+    breakStandingDelta: 2,
+    minTreatyDowngrade: 2,
+    treatyAggressiveness: 0,
+  },
+};
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function deepMerge<T>(base: T, override: unknown): T {
+  if (override === undefined) return base;
+  if (!isPlainObject(base) || !isPlainObject(override)) {
+    return (override as T) ?? base;
+  }
+  const result: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    if (value === undefined) continue;
+    const baseValue = (base as Record<string, unknown>)[key];
+    result[key] =
+      isPlainObject(baseValue) && isPlainObject(value) ? deepMerge(baseValue, value) : value;
+  }
+  return result as T;
+}
+
+/** Resolve a partial AI configuration against defaults. */
+export function resolveAiConfig(partial?: DeepPartial<AiConfig> | Partial<AiConfig>): AiConfig {
+  if (!partial) {
+    return structuredClone(DEFAULT_AI_CONFIG);
+  }
+  return deepMerge(structuredClone(DEFAULT_AI_CONFIG), partial);
+}

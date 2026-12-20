@@ -7,6 +7,7 @@ import { computeTechBonuses } from '@mooo/shared';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
 import type { Player, CompletedTechInfo, BattleResult, GroundBattleResult } from '@mooo/shared';
+import type { AiConfig } from '@mooo/ai';
 import type { SharedConfig as SharedConfigType, PlayerTechData } from './nextTurn/types.js';
 import { runAiTurns } from './nextTurn/ai.js';
 import { applyPlanetTurns, processResearch } from './nextTurn/planetTurn.js';
@@ -76,7 +77,17 @@ async function loadPlayerTechData(
  * 9. Update diplomatic states
  * 10. Increment turn counter
  */
-export async function executeNextTurn(currentPlayer: number): Promise<{
+export interface NextTurnOptions {
+  /** Run AI for all players instead of skipping currentPlayer (trainer mode). */
+  allAi?: boolean;
+  /** Explicit per-player config override (trainer mode). */
+  aiConfigForPlayer?: (player: Player) => AiConfig;
+}
+
+export async function executeNextTurn(
+  currentPlayer: number,
+  options: NextTurnOptions = {}
+): Promise<{
   playerCompletedTechs: CompletedTechInfo[];
   battlesWithRowId: (BattleResult | GroundBattleResult)[];
   treatyBreakEvents: import('@mooo/shared').TreatyBreakEvent[];
@@ -95,7 +106,10 @@ export async function executeNextTurn(currentPlayer: number): Promise<{
   await ShipsRepo.clearDispatchedFlags();
 
   // Phase 0: AI turns
-  const treatyBreakEvents = await runAiTurns(players, currentPlayer, sharedConfig, playerTechData);
+  const treatyBreakEvents = await runAiTurns(players, currentPlayer, sharedConfig, playerTechData, {
+    allAi: options.allAi,
+    configForPlayer: options.aiConfigForPlayer,
+  });
 
   // Phase 1: Planet turns
   await applyPlanetTurns(players, playerTechData, sharedConfig, popFactorMap);

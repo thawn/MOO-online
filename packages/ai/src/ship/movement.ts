@@ -10,11 +10,15 @@ import {
 } from '../scoring.js';
 import { getExploredStarIds, findPlanetById, getShipStarId, sortNonFtlFirst } from '../helpers.js';
 import { getColonizableTargets, getInvasionTargets } from './targets.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
 /**
  * Determine ship movement actions for the AI.
  */
-export function getMovementActions(state: AiGameState): MoveShipAction[] {
+export function getMovementActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): MoveShipAction[] {
   const actions: MoveShipAction[] = [];
   const starsById = getStarsById(state);
   const ownedStarIds = getOwnedStarIds(state);
@@ -26,7 +30,7 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
   const usedShipIds = new Set<number>();
 
   // Get colonizable targets for colony ships
-  const targets = getColonizableTargets(state);
+  const targets = getColonizableTargets(state, config);
   // Track which planets have been assigned to a ship this turn to avoid double-assigning
   const assignedPlanetIds = new Set<number>();
 
@@ -147,7 +151,7 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
     })
     .sort((a, b) => sortNonFtlFirst(a, b));
 
-  const invasionTargets = getInvasionTargets(state);
+  const invasionTargets = getInvasionTargets(state, config);
   const assignedInvasionPlanets = new Set<number>();
 
   for (const ship of troopTransports) {
@@ -157,6 +161,12 @@ export function getMovementActions(state: AiGameState): MoveShipAction[] {
     if (!shipStar) continue;
 
     // Find best reachable, unassigned invasion target
+    if (
+      config.military.maxInvasionTargets > 0 &&
+      assignedInvasionPlanets.size >= config.military.maxInvasionTargets
+    ) {
+      break;
+    }
     const reachableTargets = invasionTargets.filter(
       (t) => reachableStarIds.has(t.starId) && !assignedInvasionPlanets.has(t.planetId)
     );

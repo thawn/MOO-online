@@ -10,6 +10,7 @@ import { getCreateDesignActions } from './ship/designs.js';
 import { getMovementActions } from './ship/movement.js';
 import { getBuildActions } from './ship/build.js';
 import { getColonizeActions, getLandColonistsActions } from './ship/colonization.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 
 export { getCreateDesignActions } from './ship/designs.js';
 export { getMovementActions } from './ship/movement.js';
@@ -27,7 +28,8 @@ export {
  * Generate all ship-related actions.
  */
 export function getShipActions(
-  state: AiGameState
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
 ): (
   BuildShipAction | MoveShipAction | ColonizeAction | LandColonistsAction | CreateShipDesignAction
 )[] {
@@ -35,9 +37,9 @@ export function getShipActions(
     CreateShipDesignAction | BuildShipAction | MoveShipAction | ColonizeAction | LandColonistsAction
   )[] = [];
   actions.push(...getCreateDesignActions(state));
-  actions.push(...getBuildActions(state));
-  actions.push(...getColonizeActions(state));
+  actions.push(...getBuildActions(state, config));
+  actions.push(...getColonizeActions(state, config));
   actions.push(...getLandColonistsActions(state));
-  actions.push(...getMovementActions(state));
+  actions.push(...getMovementActions(state, config));
   return actions;
 }

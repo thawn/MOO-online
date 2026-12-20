@@ -33,7 +33,7 @@ import type {
   TreatyBreakEvent,
   TreatyBreakReason,
 } from '@mooo/shared';
-import type { AiGameState, AiAction } from '@mooo/ai';
+import type { AiGameState, AiAction, AiConfig } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 import { enrichShips } from '../shipView.js';
 import { recordExplorationForPlayer } from '../exploration.js';
@@ -264,13 +264,21 @@ async function buildDiplomaticStates(playerId: number): Promise<AiGameState['dip
  * Loads previous battle results, clears them, builds state, runs strategy, applies actions.
  * Returns treaty break events when an AI breaks a treaty with the current player.
  */
+export interface RunAiTurnsOptions {
+  /** Run AI for every player, including currentPlayer (trainer mode). */
+  allAi?: boolean;
+  /** Explicit per-player config override (trainer mode). */
+  configForPlayer?: (player: Player) => AiConfig;
+}
+
 export async function runAiTurns(
   players: Player[],
   currentPlayer: number,
   sharedConfig: SharedConfig,
-  playerTechData: Map<number, PlayerTechData>
+  playerTechData: Map<number, PlayerTechData>,
+  options: RunAiTurnsOptions = {}
 ): Promise<TreatyBreakEvent[]> {
-  const aiPlayers = players.filter((p) => p.id !== currentPlayer);
+  const aiPlayers = options.allAi ? players : players.filter((p) => p.id !== currentPlayer);
 
   // Load previous battle results before clearing for AI war state computation
   const prevBattlesByOwnerId = new Map<number, BattleReport[]>();
@@ -298,7 +306,7 @@ export async function runAiTurns(
         prevBattlesByOwnerId,
         allPlanets
       );
-      const strategy = resolveStrategy(aiPlayer.id);
+      const strategy = resolveStrategy(aiPlayer, options.configForPlayer?.(aiPlayer));
       const aiActions = await strategy.chooseActions(aiGameState);
       if (aiActions.length > 0) {
         const events = await applyAiActions(

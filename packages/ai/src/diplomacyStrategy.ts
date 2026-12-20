@@ -1,13 +1,17 @@
 import type { AiGameState, AiAction } from './types.js';
 import { treatyAcceptanceProbability, TREATY_COOLDOWN_TURNS, TREATY_HIERARCHY } from '@mooo/shared';
 import type { TreatyType } from '@mooo/shared';
+import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 
 /**
  * AI diplomacy strategy.
  * Every TREATY_COOLDOWN_TURNS, evaluates whether to propose a new treaty
  * or break an existing one based on standing.
  */
-export function getDiplomacyActions(state: AiGameState): AiAction[] {
+export function getDiplomacyActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): AiAction[] {
   const actions: AiAction[] = [];
   const { turn, diplomaticStates } = state;
 
@@ -25,9 +29,12 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
       lastStandingImprovedTurn,
     } = dipState;
 
-    // -5 for proposing (harder to propose), +5 for breaking (harder to break)
-    const proposalStanding = standing - 5;
-    const breakStanding = standing + 5;
+    // Offsets make proposing harder and breaking harder; aggressiveness shifts
+    // both toward hostility.
+    const proposalStanding =
+      standing - config.diplomacy.proposalStandingOffset - config.diplomacy.treatyAggressiveness;
+    const breakStanding =
+      standing + config.diplomacy.breakStandingOffset - config.diplomacy.treatyAggressiveness;
 
     // Determine ideal treaty types
     const proposeIdealTreaty = getIdealTreaty(proposalStanding);
@@ -52,7 +59,7 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
       if (proposeIdx > currentIdx + 1) {
         // Standing significantly better than current treaty — propose upgrade
         const prob = treatyAcceptanceProbability(standing, proposeIdealTreaty);
-        if (prob > 0.6) {
+        if (prob > config.diplomacy.upgradeProbabilityThreshold) {
           actions.push({ type: 'offerTreaty', opponentId, treatyType: proposeIdealTreaty });
         }
       }
@@ -65,11 +72,14 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
     if (treaty && treaty !== 'war' && treaty !== 'trade') {
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
       const standingDelta = previousStanding != null ? standing - previousStanding : 0;
-      if (standingDelta < -2) {
+      if (standingDelta < -config.diplomacy.breakStandingDelta) {
         const effectiveBreakIdx = breakIdealTreaty
           ? TREATY_HIERARCHY.indexOf(breakIdealTreaty)
           : -1;
-        const minDowngrade = currentIdx <= TREATY_HIERARCHY.indexOf('ceasefire') ? 0 : 2;
+        const minDowngrade =
+          currentIdx <= TREATY_HIERARCHY.indexOf('ceasefire')
+            ? 0
+            : config.diplomacy.minTreatyDowngrade;
         if (effectiveBreakIdx < currentIdx - minDowngrade) {
           actions.push({ type: 'breakTreaty', opponentId });
         }
@@ -79,7 +89,7 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
     if ((!treaty || treaty === 'trade') && proposeIdealTreaty) {
       // No treaty — propose one if standing is high enough
       const prob = treatyAcceptanceProbability(standing, proposeIdealTreaty);
-      if (prob > 0.5) {
+      if (prob > config.diplomacy.proposeProbabilityThreshold) {
         actions.push({ type: 'offerTreaty', opponentId, treatyType: proposeIdealTreaty });
       }
     }
@@ -89,7 +99,7 @@ export function getDiplomacyActions(state: AiGameState): AiAction[] {
       treaty !== 'trade' &&
       treaty !== 'war' &&
       actions.length === actionCount &&
-      treatyAcceptanceProbability(standing, 'trade') > 0.6
+      treatyAcceptanceProbability(standing, 'trade') > config.diplomacy.tradeProbabilityThreshold
     ) {
       actions.push({ type: 'offerTreaty', opponentId, treatyType: 'trade' });
     }
