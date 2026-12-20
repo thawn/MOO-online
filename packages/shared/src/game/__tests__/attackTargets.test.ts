@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   aggregateAttackTargets,
+  getPresentOwnersAtStar,
   parseAttackTargets,
   serializeAttackTargets,
   shouldOwnersEngage,
@@ -41,6 +42,24 @@ describe('attack target helpers', () => {
     expect(shouldOwnersEngage(2, 1, null, new Set([3]))).toBe(false);
     expect(shouldOwnersEngage(1, 3, new Set([3]), null)).toBe(true);
     expect(shouldOwnersEngage(1, 2, new Set([3]), new Set([1]))).toBe(true);
+  });
+
+  it('computes present owners from planets and non-transit ships in the system', () => {
+    const planets = [
+      { id: 10, star_id: 1, owner_id: 2 },
+      { id: 11, star_id: 1, owner_id: null },
+      { id: 20, star_id: 2, owner_id: 4 },
+    ];
+    const ships = [
+      { owner_id: 1, location_type: 'star', location_id: 1 },
+      { owner_id: 3, location_type: 'star', location_id: 1 },
+      { owner_id: 5, location_type: 'planet', location_id: 11 },
+      { owner_id: 6, location_type: 'planet', location_id: 20 },
+      { owner_id: 7, location_type: 'transit', location_id: 1 },
+    ];
+    expect(getPresentOwnersAtStar(1, 1, planets, ships)).toEqual([2, 3, 5]);
+    expect(getPresentOwnersAtStar(2, 1, planets, ships)).toEqual([4, 6]);
+    expect(getPresentOwnersAtStar(99, 1, planets, ships)).toEqual([]);
   });
 });
 

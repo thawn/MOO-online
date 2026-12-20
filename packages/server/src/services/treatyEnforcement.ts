@@ -1,68 +1,112 @@
 /**
- * Shared helper for breaking a treaty with an opponent.
- * Used by routes that auto-break a NAG+ treaty when the player
- * issues an explicit hostile action (ignore_treaty = true).
+ * Shared helpers for breaking treaties and authorizing armed ship deployment.
  */
 
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import {
   canBreakTreaty,
   getTreatyBreakingPenalty,
-  treatyAllowsCombat,
   designHasFTL,
   computeShipAttack,
+  parseAttackTargets,
+  serializeAttackTargets,
 } from '@mooo/shared';
 import type { ShipDesign, ShipComponent, TreatyAuthorization } from '@mooo/shared';
+import { loadStarPresence } from './starPresence.js';
+import { fail, ok } from './types.js';
+import type { ServiceResult } from './types.js';
 
-export interface TreatyConflict {
-  ok: false;
-  status: 409;
-  message: string;
-  treaty_conflict: TreatyAuthorization;
-}
-
+/**
+ * Validate and persist the attack-target order for an armed FTL ship that will
+ * auto-deploy from `starId`. Returns a 409 conflict with all present/protected
+ * owners when no order is configured and opponents are present, or a 400 when
+ * explicit targets are invalid.
+ */
 export async function authorizeShipDeployment(
   playerId: number,
   starId: number,
   design: ShipDesign,
   components: ShipComponent[],
-  authorization?: TreatyAuthorization
-): Promise<TreatyConflict | undefined> {
-  if (!designHasFTL(design) || computeShipAttack(design.components, components) <= 0) return;
-  const star = (await StarsRepo.getAll()).find((s) => s.id === starId);
-  const target = star?.deployment_target_star_id;
-  if (target == null || target === starId) return;
-  const owners = await protectedOwnersAtStar(playerId, target);
-  if (owners.length === 0) return;
-  if (
-    authorization?.target_star_id !== target ||
-    !Array.isArray(authorization.opponent_ids) ||
-    owners.some((id) => !authorization.opponent_ids.includes(id))
-  ) {
-    return {
-      ok: false,
-      status: 409,
-      message: `Queueing this armed ship for deployment will break the non-aggression pact with ${owners.map((id) => `Player ${id}`).join(', ')}. Proceed?`,
-      treaty_conflict: { target_star_id: target, opponent_ids: owners },
-    };
+  targetOwnerIds?: number[],
+  legacyAuthorization?: TreatyAuthorization
+): Promise<ServiceResult<undefined>> {
+  if (!designHasFTL(design) || computeShipAttack(design.components, components) <= 0) {
+    return ok(undefined);
   }
-  for (const owner of owners) await breakTreatyWithOpponent(playerId, owner);
-}
+  const stars = await StarsRepo.getAll();
+  const sourceStar = stars.find((s) => s.id === starId);
+  const target = sourceStar?.deployment_target_star_id;
+  if (target == null || target === starId) return ok(undefined);
 
-export async function protectedOwnersAtStar(playerId: number, starId: number): Promise<number[]> {
-  const planets = await PlanetsRepo.getByStarId(starId);
-  const owners = [
-    ...new Set(
-      planets.map((p) => p.owner_id).filter((id): id is number => id != null && id !== playerId)
-    ),
-  ];
-  const treaties = await Promise.all(
-    owners.map((id) => TreatiesRepo.getPlayerTreaty(playerId, id))
-  );
-  return owners.filter((_, i) => treaties[i] && !treatyAllowsCombat(treaties[i]!.treatyType));
+  const { presentOwners, protectedOwners } = await loadStarPresence(playerId, target);
+  const protectedSet = new Set(protectedOwners);
+
+  let explicitTargets: number[] | undefined = targetOwnerIds;
+  if (explicitTargets === undefined && legacyAuthorization?.target_star_id === target) {
+    const legacyTargets =
+      legacyAuthorization.protected_owner_ids ??
+      legacyAuthorization.opponent_ids ??
+      legacyAuthorization.present_owner_ids;
+    if (Array.isArray(legacyTargets)) explicitTargets = legacyTargets;
+  }
+
+  let selected: number[] | null;
+  let persistOrder = false;
+  if (explicitTargets !== undefined) {
+    if (
+      !Array.isArray(explicitTargets) ||
+      explicitTargets.some((id) => !Number.isInteger(id) || id <= 0)
+    ) {
+      return fail(400, 'target_owner_ids must be an array of positive player IDs');
+    }
+    selected = [...new Set(explicitTargets.filter((id) => id !== playerId))].sort((a, b) => a - b);
+    for (const id of selected) {
+      if (!presentOwners.includes(id)) {
+        return fail(400, `Player ${id} is not present at star ${target}`);
+      }
+    }
+    persistOrder = true;
+  } else {
+    const stored = parseAttackTargets(sourceStar?.deployment_attack_targets);
+    if (stored === null) {
+      if (presentOwners.length > 0) {
+        const protectedNote =
+          protectedOwners.length > 0
+            ? ` This will break a non-aggression pact with ${protectedOwners.map((id) => `Player ${id}`).join(', ')}.`
+            : '';
+        return {
+          ok: false,
+          status: 409,
+          message: `Queueing an armed ship for deployment requires choosing attack targets for the destination star.${protectedNote}`,
+          treaty_conflict: {
+            target_star_id: target,
+            present_owner_ids: presentOwners,
+            protected_owner_ids: protectedOwners,
+          },
+        };
+      }
+      return ok(undefined);
+    }
+    selected = stored;
+  }
+
+  for (const ownerId of selected) {
+    if (presentOwners.includes(ownerId) && protectedSet.has(ownerId)) {
+      await breakTreatyWithOpponent(playerId, ownerId);
+    }
+  }
+
+  if (persistOrder) {
+    await StarsRepo.updateColumn(
+      starId,
+      'deployment_attack_targets',
+      serializeAttackTargets(selected)
+    );
+  }
+
+  return ok(undefined);
 }
 
 /**

@@ -412,17 +412,21 @@ are blocked. This happens both at the turn level and at the API level.
 
 **Hostile actions require explicit authorization.** When a player attempts:
 
-- Moving armed ships to a star system of a NAG+ partner
+- Moving or redirecting armed ships to a star system where other players are present
 - Intercepting a NAG+ partner's ship in transit
 - Sending troop pods to orbit a NAG+ partner's planet (invasion)
-- Queueing or repeating an armed FTL ship at a system whose deployment target belongs to a NAG+ partner
+- Setting a deployment target or queueing/repeating an armed FTL ship for a system where other players are present
 
-...the server rejects the action with `403` unless `ignore_treaty: true` is
-provided. When authorized, the action is carried out and the treaty is
-**automatically broken** with the standard standing penalty applied.
-For armed fleet movement, `move_ship` also accepts `target_owner_ids`: the
-listed players are treated as explicit hostile targets, so NAP+ treaties with
-selected owners are broken while unselected owners keep their treaties.
+...the server requires an explicit attack-target selection (or, for
+intercept/invasion, `ignore_treaty: true`). For armed movement and ship
+deployment, the server returns a `409` conflict carrying
+`{ target_star_id, present_owner_ids, protected_owner_ids }` when no order is
+configured yet. The client opens the target-selection dialog, sends the chosen
+`target_owner_ids` (an empty array means "attack no one"), and only NAP+
+treaties with selected owners are **automatically broken** with the standard
+standing penalty applied. Unselected owners keep their treaties and are spared
+for that engagement. Legacy `ignore_treaty: true` on `move_ship` still breaks
+all NAP+ pacts with present owners.
 
 ### Attack target selection
 
@@ -433,28 +437,49 @@ A ship can carry a one-turn attack order in its `attack_targets` column:
 - CSV of player IDs — only engage those owners (and other owners implicitly
   targeting this ship)
 
-When a star system is shared by multiple players (for example, one player the
-attacker is at war with and a NAG+ partner), attacking the system opens a
-multi-select target dialog. Only selected players are attacked and have their
-treaties broken; unselected players are spared for that engagement, even if the
-attacker is at war with them or their ships are aggressive. The same selector is
-available from the Ship Panel's **Attack** button, which calls
-`POST /api/set_attack_targets` with `{ currentPlayer, star_id, opponent_ids }`
-(an empty `opponent_ids` means engage nobody). Orders are cleared for stationary
-ships after the next turn's combat resolves; ships still in transit keep their
-orders until arrival.
+Whenever a battle-capable action could encounter opponents (moving or
+redirecting armed ships, setting a deployment target, queueing/repeating an
+armed FTL ship, the Ship Panel **Attack** button, interception, and invasion),
+the client opens a target-selection dialog. The dialog lists the opponent
+owners and updates live as choices change: selecting a NAP+ partner shows the
+specific treaty that would be broken and its standing penalty, while selecting
+a non-treaty player not at war warns that relations will be damaged. The
+default selection includes non-protected opponents and excludes NAP+ partners.
+The player can always choose **no one** (empty `target_owner_ids` /
+`opponent_ids`) or cancel; for interception and invasion, deselecting the
+single target disables confirmation. Only selected players are attacked and
+have their treaties broken; unselected players are spared for that engagement,
+even if the attacker is at war with them or their ships are aggressive.
+
+The Ship Panel's **Attack** button calls
+`POST /api/set_attack_targets` with `{ currentPlayer, star_id, opponent_ids }`.
+Orders are cleared for stationary ships after the next turn's combat resolves;
+ships still in transit keep their orders until arrival.
+
+Deployment targets store a persistent per-system order in
+`stars.deployment_attack_targets` (same encoding as `ship.attack_targets`).
+`POST /api/set_deployment_target` and
+`POST /api/change_all_deployment_targets` accept `target_owner_ids` and persist
+that order; setting or changing a target does not itself break a treaty.
+Queueing/repeating an armed FTL ship uses the stored order, or returns a `409`
+conflict to ask for targets when none is configured and opponents are present.
+Completed auto-deployed ships copy the stored order into their
+`attack_targets`. If the order is unconfigured (`NULL`) and a protected partner
+is present at dispatch time, the armed ship remains at its origin; an explicit
+order that excludes the protected partner dispatches safely, while an order
+that still targets a re-signed protected partner also holds the ship back. The
+same rule applies to ships produced by repeat queues.
 
 Unarmed ships (e.g. Scout without weapons) can move freely into a NAG+ partner's
-star system without breaking the pact.
-Setting or changing a deployment target does not break a treaty. If a target or
-treaty changes after a ship is queued, an armed ship that completes while the
-pact is active remains at its origin instead of deploying automatically. The
-same rule applies to ships produced by repeat queues.
+star system without breaking the pact; they do not choose attack targets.
+Allocating resources to planetary defense is passive (it never initiates combat),
+so it does not open a target dialog; planetary defense only participates when the
+star system is attacked.
 
 **UI behavior**: When any opponent's ships or planets are present at the same
 star system, the Ship Panel shows an "Attack" button (when the player has armed
-ships or planetary defense there). Clicking it opens the multi-select target
-dialog; confirming sets attack orders via `POST /api/set_attack_targets`, breaks
+ships or planetary defense there). Clicking it opens the target dialog;
+confirming sets attack orders via `POST /api/set_attack_targets`, breaks
 selected NAP+ treaties, and deactivates defend-only mode, allowing combat to
 resolve on the next turn.
 

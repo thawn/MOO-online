@@ -1,4 +1,4 @@
-import { api, ApiError } from '../api/client.js';
+import { api } from '../api/client.js';
 import { gameStore } from '../stores/gameStore.js';
 
 export interface ActionStatus {
@@ -49,18 +49,43 @@ export async function runGameAction<T>(options: RunGameActionOptions<T>): Promis
   }
 }
 
-export function isTreatyConflictError(e: unknown): e is ApiError & {
-  body: { treaty_conflict: import('@mooo/shared').TreatyAuthorization; message: string };
+export function isTreatyConflictError(e: unknown): e is Error & {
+  status: number;
+  body: { treaty_conflict: unknown; message: string };
 } {
+  if (!e || typeof e !== 'object') return false;
+  const err = e as { status?: unknown; body?: unknown };
   return (
-    e instanceof ApiError &&
-    e.status === 409 &&
-    !!e.body &&
-    typeof e.body === 'object' &&
-    'treaty_conflict' in e.body &&
-    'message' in e.body &&
-    typeof (e.body as { message: unknown }).message === 'string'
+    err.status === 409 &&
+    !!err.body &&
+    typeof err.body === 'object' &&
+    'treaty_conflict' in err.body &&
+    'message' in err.body &&
+    typeof (err.body as { message: unknown }).message === 'string'
   );
+}
+
+export function normalizeBattleTargetConflict(
+  raw: unknown
+): import('@mooo/shared').BattleTargetConflict | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as Record<string, unknown>;
+  const targetStarId = record.target_star_id;
+  if (!Number.isInteger(targetStarId)) return null;
+  const legacyOpponents = Array.isArray(record.opponent_ids)
+    ? (record.opponent_ids as number[])
+    : [];
+  const present = Array.isArray(record.present_owner_ids)
+    ? (record.present_owner_ids as number[])
+    : legacyOpponents;
+  const protectedOwners = Array.isArray(record.protected_owner_ids)
+    ? (record.protected_owner_ids as number[])
+    : legacyOpponents;
+  return {
+    target_star_id: targetStarId as number,
+    present_owner_ids: present.filter((id) => Number.isInteger(id) && id > 0),
+    protected_owner_ids: protectedOwners.filter((id) => Number.isInteger(id) && id > 0),
+  };
 }
 
 export async function colonizePlanet(

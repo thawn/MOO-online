@@ -6,13 +6,30 @@
     message: string;
     targets: TargetOption[];
     defaultSelectedIds?: number[];
+    requireSelection?: boolean;
+    confirmLabel?: string;
+    emptySelectionLabel?: string;
     onConfirm: (selectedIds: number[]) => void;
     onCancel: () => void;
   }
 
-  let { title, message, targets, defaultSelectedIds, onConfirm, onCancel }: Props = $props();
+  let {
+    title,
+    message,
+    targets,
+    defaultSelectedIds,
+    requireSelection = false,
+    confirmLabel,
+    emptySelectionLabel,
+    onConfirm,
+    onCancel,
+  }: Props = $props();
 
-  let selected = $state<Set<number>>(new Set(defaultSelectedIds ?? targets.map((t) => t.id)));
+  function initialSelection(): Set<number> {
+    return new Set(defaultSelectedIds ?? targets.filter((t) => !t.breaksTreaty).map((t) => t.id));
+  }
+
+  let selected = $state<Set<number>>(initialSelection());
 
   function toggle(id: number) {
     const next = new Set(selected);
@@ -21,7 +38,17 @@
     selected = next;
   }
 
-  const anyTreatyBreak = $derived(targets.some((t) => t.breaksTreaty && selected.has(t.id)));
+  const selectedTargets = $derived(targets.filter((t) => selected.has(t.id)));
+  const treatyBreaks = $derived(selectedTargets.filter((t) => t.breaksTreaty));
+  const notAtWarTargets = $derived(
+    selectedTargets.filter((t) => t.atWar === false && !t.breaksTreaty)
+  );
+  const confirmDisabled = $derived(requireSelection && selected.size === 0);
+
+  function actionLabel(): string {
+    if (selected.size === 0) return emptySelectionLabel ?? 'Attack No One';
+    return confirmLabel ?? 'Attack Selected';
+  }
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onCancel}>
@@ -57,14 +84,31 @@
         </label>
       {/each}
     </div>
-    {#if anyTreatyBreak}
-      <p class="target-treaty-warning">
-        Attacking selected pact partners will break your treaty with them.
-      </p>
+    {#if selectedTargets.length === 0}
+      <p class="target-info">No players will be attacked.</p>
+    {/if}
+    {#if treatyBreaks.length > 0}
+      <div class="target-treaty-warning">
+        {#each treatyBreaks as target (target.id)}
+          <p>
+            Attacking {target.label} will break your {target.treatyLabel ??
+              'non-aggression pact'}{#if target.breakingPenalty}({target.breakingPenalty} standing){/if}.
+          </p>
+        {/each}
+      </div>
+    {/if}
+    {#if notAtWarTargets.length > 0}
+      <div class="target-peace-warning">
+        {#each notAtWarTargets as target (target.id)}
+          <p>
+            You are not at war with {target.label}; attacking will damage diplomatic relations.
+          </p>
+        {/each}
+      </div>
     {/if}
     <div class="modal-actions">
-      <button class="danger" onclick={() => onConfirm([...selected])}>
-        {selected.size > 0 ? 'Attack Selected' : 'Confirm'}
+      <button class="danger" disabled={confirmDisabled} onclick={() => onConfirm([...selected])}>
+        {actionLabel()}
       </button>
       <button class="secondary" onclick={onCancel}>Cancel</button>
     </div>
@@ -141,10 +185,26 @@
     color: #d29922;
   }
 
-  .target-treaty-warning {
+  .target-info {
+    font-size: 0.72rem;
+    color: #8b949e;
+    margin: 0 0 0.75rem;
+  }
+
+  .target-treaty-warning,
+  .target-peace-warning {
     font-size: 0.72rem;
     color: #d29922;
     margin: 0 0 0.75rem;
+  }
+
+  .target-treaty-warning p,
+  .target-peace-warning p {
+    margin: 0 0 0.2rem;
+  }
+
+  .target-peace-warning {
+    color: #c5d0de;
   }
 
   .modal-actions {
@@ -167,8 +227,13 @@
     color: #ffffff;
   }
 
-  .modal-actions button.danger:hover {
+  .modal-actions button.danger:hover:not(:disabled) {
     background: #f85149;
+  }
+
+  .modal-actions button.danger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .modal-actions button.secondary {

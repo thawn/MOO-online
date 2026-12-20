@@ -6,8 +6,13 @@ import type { StarsRow } from './generated.js';
  */
 export interface Star extends Omit<
   StarsRow,
-  'type' | 'name' | 'system_focus' | 'defend_only_owners'
+  'type' | 'name' | 'system_focus' | 'defend_only_owners' | 'deployment_attack_targets'
 > {
+  /**
+   * Per-system attack order for auto-deployed ships (same encoding as ships.attack_targets):
+   * null = unrestricted, '' = engage nobody, CSV of player IDs = only those owners.
+   */
+  deployment_attack_targets?: string | null;
   type: string;
   name: string;
   /** Normalized 0.0–1.0 */

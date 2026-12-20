@@ -5,7 +5,6 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { authorizeShipDeployment } from './treatyEnforcement.js';
-import type { TreatyConflict } from './treatyEnforcement.js';
 import { ok, fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -13,8 +12,9 @@ export async function buildShip(
   playerId: number,
   starId: number,
   designId: number,
+  targetOwnerIds?: number[],
   authorization?: TreatyAuthorization
-): Promise<ServiceResult<{ queue_item_id: number }> | TreatyConflict> {
+): Promise<ServiceResult<{ queue_item_id: number }>> {
   const planetsAtStar = await PlanetsRepo.getByStarId(starId);
   const ownedPlanet = planetsAtStar.find((p) => p.owner_id === playerId);
   if (!ownedPlanet) return fail(403, `No owned planet at star ${starId} for player ${playerId}`);
@@ -36,14 +36,15 @@ export async function buildShip(
   );
   if (!validation.valid) return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
 
-  const conflict = await authorizeShipDeployment(
+  const authResult = await authorizeShipDeployment(
     playerId,
     starId,
     design,
     componentConfigs,
+    targetOwnerIds,
     authorization
   );
-  if (conflict) return conflict;
+  if (!authResult.ok) return authResult;
 
   const item = await ShipBuildQueueRepo.enqueue(ownedPlanet.id, designId);
   return ok({ queue_item_id: item.id });

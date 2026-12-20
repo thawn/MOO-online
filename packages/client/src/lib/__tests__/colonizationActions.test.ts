@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
-import { confirmPending, resolveConfirmation } from '../confirmAction.js';
+import {
+  confirmPending,
+  targetSelectionPending,
+  type PendingTargetSelection,
+  resolveTargetSelection,
+} from '../confirmAction.js';
 import { handleLandColonists, handleLandTroops } from '../app/colonizationActions.js';
 import type { ColonizationCtx } from '../app/colonizationActions.js';
 import type { LocationType, DiplomaticState, Ship, PlayerPublic } from '@mooo/shared';
@@ -67,7 +72,6 @@ function makeCtx(overrides: Partial<ColonizationCtx> = {}): ColonizationCtx {
     invadeCounts: {},
     loading: false,
     error: '',
-    confirmPending: null,
     currentPlayerId: 1,
     ownedPlanets: [],
     exploredPlanets: [],
@@ -78,6 +82,23 @@ function makeCtx(overrides: Partial<ColonizationCtx> = {}): ColonizationCtx {
     gameStoreLoad: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
+}
+
+function respondToTargets(
+  selection: number[] | null,
+  onPending?: (pending: PendingTargetSelection) => void
+): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const check = setInterval(() => {
+      const pending = get(targetSelectionPending);
+      if (pending) {
+        clearInterval(check);
+        onPending?.(pending);
+        resolveTargetSelection(selection);
+        resolve();
+      }
+    }, 5);
+  });
 }
 
 describe('handleLandColonists', () => {
@@ -105,14 +126,11 @@ describe('handleLandColonists', () => {
       ship_ids: [100, 101],
     });
     expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
-    expect(ctx.loading).toBe(false);
   });
 
   it('defaults count to 1 when not specified', async () => {
-    const ships = [makeShip({ id: 100 })];
-    const ctx = makeCtx({
-      colonyPodShipsAtStar: ships,
-    });
+    const ships = [makeShip({ id: 100 }), makeShip({ id: 101 })];
+    const ctx = makeCtx({ colonyPodShipsAtStar: ships });
     await handleLandColonists(ctx, 1);
     expect(MockGameApi.landColonists).toHaveBeenCalledWith({
       currentPlayer: 1,
@@ -147,7 +165,7 @@ describe('handleLandTroops', () => {
     vi.clearAllMocks();
   });
 
-  it('lands troops successfully', async () => {
+  it('lands troops on an unowned/neutral planet without dialog', async () => {
     const ships = [makeShip({ id: 200 })];
     const ctx = makeCtx({
       troopPodShipsNotOnSelectedPlanet: ships,
@@ -164,28 +182,26 @@ describe('handleLandTroops', () => {
     expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
   });
 
-  it('prompts for NAG confirmation', async () => {
+  it('prompts with live target dialog for a NAP+ planet, default unselected', async () => {
     const ships = [makeShip({ id: 200 })];
     const ctx = makeCtx({
       troopPodShipsNotOnSelectedPlanet: ships,
       invadeCounts: { 99: 1 },
-      exploredPlanets: [{ id: 99, owner_id: 2, star_id: 5 } as any],
+      exploredPlanets: [{ id: 99, name: 'Romulus', owner_id: 2, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
     });
 
-    const confirmPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(confirmPending);
-        if (pending) {
-          clearInterval(check);
-          resolveConfirmation(true);
-          resolve();
-        }
-      }, 10);
+    let pendingSeen: PendingTargetSelection | undefined;
+    const responder = respondToTargets([2], (pending) => {
+      pendingSeen = pending;
     });
-    await Promise.all([handleLandTroops(ctx, 99), confirmPromise]);
+    await Promise.all([handleLandTroops(ctx, 99), responder]);
 
+    expect(pendingSeen?.requireSelection).toBe(true);
+    expect(pendingSeen?.defaultSelectedIds).toEqual([]);
+    expect(pendingSeen?.targets[0].breaksTreaty).toBe(true);
+    expect(pendingSeen?.targets[0].treatyLabel).toBe('Non-Aggression Pact');
     expect(MockGameApi.landTroops).toHaveBeenCalledWith({
       currentPlayer: 1,
       ship_ids: [200],
@@ -194,7 +210,7 @@ describe('handleLandTroops', () => {
     });
   });
 
-  it('cancels when NAG confirmed false', async () => {
+  it('cancels when target selection is canceled', async () => {
     const ships = [makeShip({ id: 200 })];
     const ctx = makeCtx({
       troopPodShipsNotOnSelectedPlanet: ships,
@@ -203,23 +219,11 @@ describe('handleLandTroops', () => {
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
     });
-
-    const confirmPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(confirmPending);
-        if (pending) {
-          clearInterval(check);
-          resolveConfirmation(false);
-          resolve();
-        }
-      }, 10);
-    });
-    await Promise.all([handleLandTroops(ctx, 99), confirmPromise]);
-
+    await Promise.all([handleLandTroops(ctx, 99), respondToTargets(null)]);
     expect(MockGameApi.landTroops).not.toHaveBeenCalled();
   });
 
-  it('prompts when not at war (no NAG)', async () => {
+  it('prompts for not-at-war owner and defaults to selected', async () => {
     const ships = [makeShip({ id: 200 })];
     const ctx = makeCtx({
       troopPodShipsNotOnSelectedPlanet: ships,
@@ -229,18 +233,13 @@ describe('handleLandTroops', () => {
       opponents: [makeOpponent({ name: 'Klingon' })],
     });
 
-    const confirmPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(confirmPending);
-        if (pending) {
-          clearInterval(check);
-          resolveConfirmation(true);
-          resolve();
-        }
-      }, 10);
+    let defaultSelected: number[] | undefined;
+    const responder = respondToTargets([2], (pending) => {
+      defaultSelected = pending.defaultSelectedIds;
     });
-    await Promise.all([handleLandTroops(ctx, 99), confirmPromise]);
+    await Promise.all([handleLandTroops(ctx, 99), responder]);
 
+    expect(defaultSelected).toEqual([2]);
     expect(MockGameApi.landTroops).toHaveBeenCalledWith({
       currentPlayer: 1,
       ship_ids: [200],
@@ -249,15 +248,16 @@ describe('handleLandTroops', () => {
     });
   });
 
-  it('skips confirmation when already at war', async () => {
+  it('prompts even when already at war', async () => {
     const ships = [makeShip({ id: 200 })];
     const ctx = makeCtx({
       troopPodShipsNotOnSelectedPlanet: ships,
       invadeCounts: { 99: 1 },
       exploredPlanets: [{ id: 99, owner_id: 2, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ state: 'war' })],
+      opponents: [makeOpponent()],
     });
-    await handleLandTroops(ctx, 99);
+    await Promise.all([handleLandTroops(ctx, 99), respondToTargets([2])]);
     expect(MockGameApi.landTroops).toHaveBeenCalledWith({
       currentPlayer: 1,
       ship_ids: [200],
@@ -274,8 +274,9 @@ describe('handleLandTroops', () => {
       invadeCounts: { 99: 1 },
       exploredPlanets: [{ id: 99, owner_id: 2, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ state: 'war' })],
+      opponents: [makeOpponent()],
     });
-    await handleLandTroops(ctx, 99);
+    await Promise.all([handleLandTroops(ctx, 99), respondToTargets([2])]);
     expect(ctx.error).toBe('no troops');
     expect(ctx.loading).toBe(false);
   });
@@ -285,35 +286,17 @@ describe('handleLandTroops', () => {
     const ctx = makeCtx({
       troopPodShipsNotOnSelectedPlanet: ships,
       invadeCounts: { 99: 1 },
-      exploredPlanets: [{ id: 99, owner_id: 50, star_id: 5 } as any],
+      exploredPlanets: [{ id: 99, name: 'Unknown', owner_id: 50, star_id: 5 } as any],
       diplomaticStatesStore: [makeDipState({ opponentId: 50, treaty: undefined })],
       opponents: [],
     });
 
-    const confirmPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(confirmPending);
-        if (pending) {
-          clearInterval(check);
-          expect(pending.message).toContain('Player 50');
-          resolveConfirmation(false);
-          resolve();
-        }
-      }, 10);
+    let label = '';
+    const responder = respondToTargets(null, (pending) => {
+      label = pending.targets[0].label;
     });
-    await Promise.all([handleLandTroops(ctx, 99), confirmPromise]);
+    await Promise.all([handleLandTroops(ctx, 99), responder]);
+    expect(label).toContain('Player 50');
     expect(MockGameApi.landTroops).not.toHaveBeenCalled();
-  });
-
-  it('skips confirmation for unowned planet', async () => {
-    const ships = [makeShip({ id: 200 })];
-    const ctx = makeCtx({
-      troopPodShipsNotOnSelectedPlanet: ships,
-      invadeCounts: { 99: 1 },
-      exploredPlanets: [{ id: 99, owner_id: null, star_id: 5 } as any],
-    });
-    await handleLandTroops(ctx, 99);
-    expect(MockGameApi.landTroops).toHaveBeenCalled();
-    expect(get(confirmPending)).toBe(null);
   });
 });

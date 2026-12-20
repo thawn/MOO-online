@@ -43,34 +43,34 @@ async function selectStar(page: import('@playwright/test').Page, starId: number)
   await expect(page.locator('.planet-entry')).not.toHaveCount(0, { timeout: 5_000 });
 }
 
-/** Click the Confirm button on a ConfirmModal. */
+/** Click the Confirm button on the target-selection dialog. */
 async function confirmWarModal(page: import('@playwright/test').Page): Promise<void> {
-  await page.locator('.confirm-modal button.danger').click();
+  await page.locator('.target-selection-modal button.danger').click();
   await page.waitForTimeout(300);
 }
 
-/** Click the Cancel button on a ConfirmModal. */
+/** Click the Cancel button on the target-selection dialog. */
 async function cancelWarModal(page: import('@playwright/test').Page): Promise<void> {
-  await page.locator('.confirm-modal button.secondary').click();
+  await page.locator('.target-selection-modal button.secondary').click();
   await page.waitForTimeout(300);
 }
 
-/** Assert the ConfirmModal is visible and optionally check message content. */
+/** Assert the target-selection dialog is visible and optionally check text content. */
 async function expectConfirmModal(
   page: import('@playwright/test').Page,
   messageContains?: string
 ): Promise<void> {
-  const modal = page.locator('.confirm-modal');
+  const modal = page.locator('.target-selection-modal');
   await expect(modal).toBeVisible({ timeout: 5_000 });
   if (messageContains) {
-    const msg = await modal.locator('.confirm-message').textContent();
-    expect(msg).toContain(messageContains);
+    const text = await modal.textContent();
+    expect(text?.toLowerCase()).toContain(messageContains.toLowerCase());
   }
 }
 
-/** Assert the ConfirmModal is NOT present. */
+/** Assert the target-selection dialog is NOT present. */
 async function expectNoConfirmModal(page: import('@playwright/test').Page): Promise<void> {
-  const modal = page.locator('.confirm-modal');
+  const modal = page.locator('.target-selection-modal');
   await expect(modal).toHaveCount(0);
 }
 
@@ -146,12 +146,12 @@ test.describe('War-state confirmation warnings', () => {
     await invadeBtn.click();
     await page.waitForTimeout(500);
 
-    // ConfirmModal should appear with "not at war" message
+    // Target selection dialog should appear with a live not-at-war warning
     await expectConfirmModal(page, 'not at war');
 
-    // The message should mention the opponent
-    const msg = await page.locator('.confirm-message').textContent();
-    expect(msg).toMatch(/Player 2|will likely trigger hostilities/i);
+    // The dialog should mention the opponent
+    const text = await page.locator('.target-selection-modal').textContent();
+    expect(text).toMatch(/Player 2|will damage diplomatic relations/i);
   });
 
   test('confirming war modal proceeds with invasion', async ({ page, request }) => {
@@ -193,18 +193,75 @@ test.describe('War-state confirmation warnings', () => {
 
     await cancelWarModal(page);
 
-    // Confirm modal should no longer be visible
-    await expect(page.locator('.confirm-modal')).toBeHidden({ timeout: 5_000 });
+    // Target selection dialog should no longer be visible
+    await expect(page.locator('.target-selection-modal')).toBeHidden({ timeout: 5_000 });
 
     // Invasion confirmation should NOT appear
     await expect(page.locator('.inv-ready')).toBeHidden({ timeout: 2_000 });
   });
 
+  test('target dialog updates treaty warning live as targets are toggled', async ({ page }) => {
+    await page.route('**/api/get_player_game_data', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const states = Array.isArray(body.diplomaticStates) ? body.diplomaticStates : [];
+      const existing = states.find((ds: any) => ds.opponentId === 2);
+      if (existing) {
+        existing.treaty = 'non_aggression';
+        existing.state = 'peace';
+      } else {
+        states.push({
+          opponentId: 2,
+          standing: 50,
+          state: 'peace',
+          treaty: 'non_aggression',
+          tradeActive: false,
+          techsShared: [],
+          opponentTechIds: [],
+        });
+      }
+      body.diplomaticStates = states;
+      await route.fulfill({ response, json: body });
+    });
+    await reloadGameState(page, 1);
+
+    await selectStar(page, p2StarId);
+    await clickPlanetEntry(page, p2PlanetName);
+    await page.waitForTimeout(300);
+
+    const invadeBtn = page.locator('.invade-btn');
+    await expect(invadeBtn).toBeVisible({ timeout: 5_000 });
+    await invadeBtn.click();
+
+    const modal = page.locator('.target-selection-modal');
+    await expect(modal).toBeVisible({ timeout: 5_000 });
+    const checkbox = modal.locator('input[type="checkbox"]').first();
+    await expect(checkbox).not.toBeChecked();
+    await expect(modal.locator('.target-treaty-warning')).toHaveCount(0);
+
+    await checkbox.check();
+    const warning = modal.locator('.target-treaty-warning');
+    await expect(warning).toContainText('Non-Aggression Pact');
+    await expect(warning).toContainText('standing');
+    await expect(modal.locator('button.danger')).toHaveText('Confirm Invasion');
+
+    await checkbox.uncheck();
+    await expect(modal.locator('.target-treaty-warning')).toHaveCount(0);
+    await expect(modal.locator('button.danger')).toBeDisabled();
+
+    await modal.locator('button.secondary').click();
+    await expect(modal).toBeHidden();
+    await expect(page.locator('.inv-ready')).toBeHidden({ timeout: 2_000 });
+  });
+
   // ================================================================
-  // Combat Arena: No modal shown when already at war
+  // Combat Arena: target dialog shown even when already at war
   // ================================================================
 
-  test('no war confirmation modal shown when already at war', async ({ page, request }) => {
+  test('target dialog is shown and confirms directly when already at war', async ({
+    page,
+    request,
+  }) => {
     // Combat arena initializes all players at war
     const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: {
@@ -256,12 +313,10 @@ test.describe('War-state confirmation warnings', () => {
     const invadeBtn = page.locator('.invade-btn');
     await expect(invadeBtn).toBeVisible({ timeout: 5_000 });
     await invadeBtn.click();
-    await page.waitForTimeout(500);
+    await expectConfirmModal(page);
+    await confirmWarModal(page);
 
-    // No confirm modal should appear since players are at war
-    await expectNoConfirmModal(page);
-
-    // Invasion-ready indicator should appear directly
+    // Invasion-ready indicator should appear after confirming
     await expect(page.locator('.inv-ready')).toBeVisible({ timeout: 5_000 });
   });
 
@@ -286,7 +341,7 @@ test.describe('War-state confirmation warnings', () => {
     // Click a point in the backdrop area outside the modal to cancel
     await page.evaluate(() => {
       const backdrop = document.querySelector('.modal-backdrop') as HTMLElement;
-      const modal = backdrop?.querySelector('.confirm-modal') as HTMLElement;
+      const modal = backdrop?.querySelector('.target-selection-modal') as HTMLElement;
       if (backdrop && modal) {
         const modalRect = modal.getBoundingClientRect();
         const backdropRect = backdrop.getBoundingClientRect();
@@ -312,15 +367,18 @@ test.describe('War-state confirmation warnings', () => {
     await page.waitForTimeout(500);
 
     // Modal should be gone
-    await expect(page.locator('.confirm-modal')).toBeHidden({ timeout: 5_000 });
+    await expect(page.locator('.target-selection-modal')).toBeHidden({ timeout: 5_000 });
 
     // No invasion should have been initiated
     await expect(page.locator('.inv-ready')).toBeHidden({ timeout: 2_000 });
   });
 });
 
-test.describe('PlanetsModal war-state confirmation', () => {
-  test('does not show not-at-war confirmation when already at war', async ({ request, page }) => {
+test.describe('PlanetsModal battle target dialog', () => {
+  test('confirms invasion through the target dialog when already at war', async ({
+    request,
+    page,
+  }) => {
     const galaxy = (await seedWarTestGalaxy(request)) as any;
     const explored = galaxy.planets.explored as Record<string, PlanetRow>;
     const p2PlanetKey = Object.keys(explored).find((id) => explored[id].owner_id === 2)!;
@@ -358,9 +416,11 @@ test.describe('PlanetsModal war-state confirmation', () => {
     await entry.locator('.planet-entry-header').click();
     await page.waitForTimeout(300);
 
+    await dialog.locator('.invade-btn').click();
+    await expectConfirmModal(page);
     const [landRes] = await Promise.all([
       page.waitForResponse(new RegExp('/api/land_troops')),
-      dialog.locator('.invade-btn').click(),
+      page.locator('.target-selection-modal button.danger').click(),
     ]);
     expect(landRes.status()).toBe(200);
     await expectNoConfirmModal(page);

@@ -190,6 +190,61 @@ describe('attack target selection', () => {
       const ship = await ShipsRepo.getById(shipId);
       expect(ship?.attack_targets).toBe('3');
     });
+
+    it('returns 409 with present and protected owners when targets are unspecified', async () => {
+      const { homeStar, sharedStar } = await setupSharedSystem();
+      const shipId = await insertDestroyer(1, homeStar.id);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/move_ship',
+        payload: { currentPlayer: 1, ship_id: shipId, dest_star_id: sharedStar.id },
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().treaty_conflict).toEqual({
+        target_star_id: sharedStar.id,
+        present_owner_ids: [2, 3],
+        protected_owner_ids: [3],
+      });
+      expect((await TreatiesRepo.getPlayerTreaty(1, 3))?.treatyType).toBe('non_aggression');
+    });
+
+    it('rejects target owners not present at the destination star', async () => {
+      const { homeStar, sharedStar } = await setupSharedSystem();
+      const shipId = await insertDestroyer(1, homeStar.id);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/move_ship',
+        payload: {
+          currentPlayer: 1,
+          ship_id: shipId,
+          dest_star_id: sharedStar.id,
+          target_owner_ids: [9],
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      expect((await TreatiesRepo.getPlayerTreaty(1, 3))?.treatyType).toBe('non_aggression');
+    });
+
+    it('allows explicit empty targets without breaking treaties', async () => {
+      const { homeStar, sharedStar } = await setupSharedSystem();
+      const shipId = await insertDestroyer(1, homeStar.id);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/move_ship',
+        payload: {
+          currentPlayer: 1,
+          ship_id: shipId,
+          dest_star_id: sharedStar.id,
+          target_owner_ids: [],
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect((await ShipsRepo.getById(shipId))?.attack_targets).toBe('');
+      expect((await TreatiesRepo.getPlayerTreaty(1, 3))?.treatyType).toBe('non_aggression');
+    });
   });
 
   describe('POST /api/set_attack_targets', () => {

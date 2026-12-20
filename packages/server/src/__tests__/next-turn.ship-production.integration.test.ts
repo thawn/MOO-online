@@ -153,6 +153,79 @@ describe('next_turn ship production', () => {
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
   });
 
+  it('dispatches armed ships with the stored deployment attack order', async () => {
+    const [origin] = await PlanetsRepo.getByOwner(1);
+    const [target] = await PlanetsRepo.getByOwner(2);
+    const destroyer = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
+    const item = await ShipBuildQueueRepo.enqueue(planetId, destroyer.id);
+    await ShipBuildQueueRepo.updateInvested(item.id, 100000);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_target_star_id', target.star_id);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_attack_targets', '2');
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const ship = (await ShipsRepo.getByOwner(1)).find((s) => s.design_id === destroyer.id);
+    expect(ship).toMatchObject({
+      location_type: 'transit',
+      dest_star_id: target.star_id,
+      attack_targets: '2',
+    });
+  });
+
+  it('dispatches armed ships safely with an explicit empty order through a protected star', async () => {
+    const [origin] = await PlanetsRepo.getByOwner(1);
+    const [target] = await PlanetsRepo.getByOwner(2);
+    const destroyer = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
+    const item = await ShipBuildQueueRepo.enqueue(planetId, destroyer.id);
+    await ShipBuildQueueRepo.updateInvested(item.id, 100000);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_target_star_id', target.star_id);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_attack_targets', '');
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const ship = (await ShipsRepo.getByOwner(1)).find((s) => s.design_id === destroyer.id);
+    expect(ship).toMatchObject({
+      location_type: 'transit',
+      dest_star_id: target.star_id,
+      attack_targets: '',
+    });
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
+  });
+
+  it('keeps armed ships home when the stored order still targets a protected partner', async () => {
+    const [origin] = await PlanetsRepo.getByOwner(1);
+    const [target] = await PlanetsRepo.getByOwner(2);
+    const destroyer = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
+    const item = await ShipBuildQueueRepo.enqueue(planetId, destroyer.id);
+    await ShipBuildQueueRepo.updateInvested(item.id, 100000);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_target_star_id', target.star_id);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_attack_targets', '2');
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const ship = (await ShipsRepo.getByOwner(1)).find((s) => s.design_id === destroyer.id);
+    expect(ship).toMatchObject({
+      location_type: 'star',
+      location_id: origin.star_id,
+      dest_star_id: null,
+    });
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
+  });
+
   it('resolves combat using player-created design components', async () => {
     const customP1 = await ShipDesignsRepo.create('P1 Laser', 'tiny', ['weapon_laser'], 1);
     const customP2 = await ShipDesignsRepo.create('P2 Laser', 'tiny', ['weapon_laser'], 2);

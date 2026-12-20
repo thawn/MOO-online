@@ -126,8 +126,10 @@ test.describe('UI: Invasion via Troop Pods', () => {
     await podCountInput.fill('3');
     await page.waitForTimeout(100);
 
-    // Click the Invade button
+    // Click the Invade button and confirm the target dialog
     await invadeBtn.click();
+    await expect(page.locator('.target-selection-modal')).toBeVisible({ timeout: 5_000 });
+    await page.locator('.target-selection-modal button.danger').click();
     await page.waitForTimeout(500);
 
     // Verify confirmation message shows pods orbiting

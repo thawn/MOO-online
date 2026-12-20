@@ -1,4 +1,4 @@
-import { serializeAttackTargets, treatyAllowsCombat } from '@mooo/shared';
+import { getPresentOwnersAtStar, serializeAttackTargets, treatyAllowsCombat } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
@@ -34,19 +34,11 @@ export async function setAttackTargets(
     return fail(403, `Player ${playerId} has no ships or planets at star ${starId}`);
   }
 
-  const presentOwners = new Set<number>();
-  for (const p of allPlanets) {
-    if (p.star_id === starId && p.owner_id !== null && p.owner_id !== playerId) {
-      presentOwners.add(p.owner_id);
-    }
-  }
-  for (const s of shipsInSystem) {
-    if (s.owner_id !== playerId) presentOwners.add(s.owner_id);
-  }
+  const presentOwners = getPresentOwnersAtStar(starId, playerId, allPlanets, allShips);
 
   const targets = [...new Set(opponentIds.filter((id) => id !== playerId))];
   for (const targetId of targets) {
-    if (!presentOwners.has(targetId)) {
+    if (!presentOwners.includes(targetId)) {
       return fail(400, `Player ${targetId} is not present at star ${starId}`);
     }
   }

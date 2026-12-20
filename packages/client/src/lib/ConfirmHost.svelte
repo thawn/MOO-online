@@ -23,6 +23,9 @@
     message={$targetSelectionPending.message}
     targets={$targetSelectionPending.targets}
     defaultSelectedIds={$targetSelectionPending.defaultSelectedIds}
+    requireSelection={$targetSelectionPending.requireSelection}
+    confirmLabel={$targetSelectionPending.confirmLabel}
+    emptySelectionLabel={$targetSelectionPending.emptySelectionLabel}
     onConfirm={(ids) => resolveTargetSelection(ids)}
     onCancel={() => resolveTargetSelection(null)}
   />

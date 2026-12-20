@@ -16,6 +16,8 @@ import {
   applyShipRepairs,
   SHIP_UPKEEP_CONFIG,
   COLONY_PRODUCTION_MIN_POP,
+  parseAttackTargets,
+  serializeAttackTargets,
 } from '@mooo/shared';
 import type {
   ShipBuildQueueItem,
@@ -25,7 +27,7 @@ import type {
   ShipHullSize,
 } from '@mooo/shared';
 import type { SharedConfig, PlayerTechData } from './types.js';
-import { protectedOwnersAtStar } from '../treatyEnforcement.js';
+import { loadStarPresence } from '../starPresence.js';
 
 /** Returns designs from `completed` that are inline repeat completions —
  * i.e., their count in `completed` exceeds their count in `completedQueueItems`. */
@@ -115,6 +117,7 @@ async function createCompletedShip(
   hullConfigs: ShipHullSize[],
   resourceRules: ResourceRule[],
   dispatchTarget: number | null,
+  attackTargets: string | null,
   planetContributions: PlanetContribution[],
   boughtFraction: number
 ): Promise<void> {
@@ -135,6 +138,7 @@ async function createCompletedShip(
     dispatched_this_turn: dispatchTarget == null ? 0 : 1,
     is_blockading: false,
     fleet_id: null,
+    attack_targets: attackTargets,
     troops: designTroopShipTroopDeduction(design, componentConfigs),
   });
 
@@ -354,13 +358,23 @@ export async function processShipProduction(
       const originStar = sharedConfig.starsById.get(starId);
       const dispatchTarget = originStar?.deployment_target_star_id ?? null;
       const shouldDispatch = dispatchTarget != null && dispatchTarget !== starId;
-      const protectedTarget =
-        shouldDispatch && (await protectedOwnersAtStar(player.id, dispatchTarget)).length > 0;
-      const canDispatch = (design: ShipDesign) =>
-        shouldDispatch &&
-        designHasFTL(design) &&
-        (!protectedTarget ||
-          computeShipAttack(design.components, sharedConfig.componentConfigs) <= 0);
+      const deploymentOrder = parseAttackTargets(originStar?.deployment_attack_targets);
+      const presence = shouldDispatch
+        ? await loadStarPresence(player.id, dispatchTarget)
+        : { presentOwners: [], protectedOwners: [] };
+      const protectedSet = new Set(presence.protectedOwners);
+      const unconfiguredWithProtected =
+        deploymentOrder === null && presence.protectedOwners.length > 0;
+      const orderTargetsProtected =
+        deploymentOrder !== null && deploymentOrder.some((id) => protectedSet.has(id));
+      const canDispatch = (design: ShipDesign) => {
+        if (!shouldDispatch || !designHasFTL(design)) return false;
+        const armed = computeShipAttack(design.components, sharedConfig.componentConfigs) > 0;
+        if (!armed) return true;
+        return !unconfiguredWithProtected && !orderTargetsProtected;
+      };
+      const dispatchAttackTargets =
+        deploymentOrder === null ? null : serializeAttackTargets(deploymentOrder);
 
       // Create ships for completed queue items
       for (const item of completedQueueItems) {
@@ -382,6 +396,7 @@ export async function processShipProduction(
             sharedConfig.hullConfigs,
             resourceRules,
             canDispatch(design) ? dispatchTarget : null,
+            canDispatch(design) ? dispatchAttackTargets : null,
             planetContributions,
             cost > 0 ? boughtPoints / cost : 0
           );
@@ -398,6 +413,7 @@ export async function processShipProduction(
           sharedConfig.hullConfigs,
           resourceRules,
           canDispatch(design) ? dispatchTarget : null,
+          canDispatch(design) ? dispatchAttackTargets : null,
           planetContributions,
           0
         );

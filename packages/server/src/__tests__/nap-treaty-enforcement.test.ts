@@ -177,15 +177,20 @@ describe('NAG+ treaty enforcement', () => {
   });
 
   describe('POST /api/move_ship', () => {
-    it('rejects moving armed ship into NAG+ opponent star (403)', async () => {
+    it('returns 409 target conflict when moving armed ship into NAG+ opponent star without targets', async () => {
       const ship = await insertDestroyer(1, p1StarId);
       const res = await app.inject({
         method: 'POST',
         url: '/api/move_ship',
         payload: { currentPlayer: 1, ship_id: ship.id, dest_star_id: p2StarId },
       });
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(409);
       expect(res.json().message).toMatch(/non-aggression pact/i);
+      expect(res.json().treaty_conflict).toEqual({
+        target_star_id: p2StarId,
+        present_owner_ids: [2],
+        protected_owner_ids: [2],
+      });
     });
 
     it('allows moving unarmed ship through NAG+ star', async () => {
@@ -329,18 +334,20 @@ describe('NAG+ treaty enforcement', () => {
       const payload = { currentPlayer: 1, star_id: p1StarId, design_id: design.id };
       const res = await app.inject({ method: 'POST', url: '/api/build_ship', payload });
       expect(res.statusCode).toBe(409);
-      expect(res.json().treaty_conflict).toEqual({ target_star_id: p2StarId, opponent_ids: [2] });
+      expect(res.json().treaty_conflict).toEqual({
+        target_star_id: p2StarId,
+        present_owner_ids: [2],
+        protected_owner_ids: [2],
+      });
       expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
 
-      const stale = await app.inject({
+      const noAttack = await app.inject({
         method: 'POST',
         url: '/api/build_ship',
-        payload: {
-          ...payload,
-          treaty_authorization: { target_star_id: p2StarId, opponent_ids: [] },
-        },
+        payload: { ...payload, target_owner_ids: [] },
       });
-      expect(stale.statusCode).toBe(409);
+      expect(noAttack.statusCode).toBe(200);
+      expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
       const accepted = await app.inject({
         method: 'POST',
         url: '/api/build_ship',

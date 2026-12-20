@@ -54,3 +54,43 @@ export function shouldOwnersEngage(
   if (targetOrderA === null && targetOrderB === null) return true;
   return targetOrderA?.has(ownerB) === true || targetOrderB?.has(ownerA) === true;
 }
+
+export interface PresencePlanet {
+  id: number;
+  star_id: number;
+  owner_id: number | null;
+}
+
+export interface PresenceShip {
+  owner_id: number;
+  location_type: string;
+  location_id: number;
+}
+
+/**
+ * Return sorted opponent player IDs present in a star system, combining
+ * planet owners and non-transit ship owners at the star or orbiting its planets.
+ */
+export function getPresentOwnersAtStar(
+  starId: number,
+  playerId: number,
+  planets: readonly PresencePlanet[],
+  ships: readonly PresenceShip[]
+): number[] {
+  const owners = new Set<number>();
+  const planetIds = new Set<number>();
+  for (const planet of planets) {
+    if (planet.star_id !== starId) continue;
+    planetIds.add(planet.id);
+    if (planet.owner_id != null && planet.owner_id !== playerId) owners.add(planet.owner_id);
+  }
+  for (const ship of ships) {
+    if (ship.owner_id === playerId || ship.location_type === 'transit') continue;
+    if (ship.location_type === 'star' && ship.location_id === starId) {
+      owners.add(ship.owner_id);
+    } else if (ship.location_type === 'planet' && planetIds.has(ship.location_id)) {
+      owners.add(ship.owner_id);
+    }
+  }
+  return [...owners].sort((a, b) => a - b);
+}

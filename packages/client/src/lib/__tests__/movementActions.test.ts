@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import {
   confirmPending,
   targetSelectionPending,
-  resolveConfirmation,
+  type PendingTargetSelection,
   resolveTargetSelection,
 } from '../confirmAction.js';
 import {
@@ -37,17 +37,6 @@ vi.mock('../../api/client.js', () => ({
     return MockGameApi;
   },
 }));
-
-vi.mock('@mooo/shared', async (importActual) => {
-  const actual = await importActual<typeof import('@mooo/shared')>();
-  return {
-    ...actual,
-    treatyAllowsCombat: (treaty: string | null | undefined) => {
-      if (!treaty) return true;
-      return !['non_aggression', 'mutual_defense', 'alliance'].includes(treaty);
-    },
-  };
-});
 
 function makeShipDesign(overrides: Partial<ShipDesign> = {}): ShipDesign {
   return {
@@ -121,7 +110,6 @@ function makeCtx(overrides: Partial<MovementCtx> = {}): MovementCtx {
     interceptTargetShipId: null,
     loading: false,
     error: '',
-    confirmPending: null,
     currentPlayerId: 1,
     ownShips: [],
     exploredPlanets: [],
@@ -136,6 +124,41 @@ function makeCtx(overrides: Partial<MovementCtx> = {}): MovementCtx {
     ...overrides,
   };
 }
+
+/** Resolve the next target-selection dialog automatically. */
+function respondToTargets(
+  selection: number[] | null,
+  onPending?: (pending: PendingTargetSelection) => void
+): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const check = setInterval(() => {
+      const pending = get(targetSelectionPending);
+      if (pending) {
+        clearInterval(check);
+        onPending?.(pending);
+        resolveTargetSelection(selection);
+        resolve();
+      }
+    }, 5);
+  });
+}
+
+function conflictError(conflict: {
+  target_star_id: number;
+  present_owner_ids?: number[];
+  protected_owner_ids?: number[];
+  opponent_ids?: number[];
+}): Error & { status: number; body: { message: string; treaty_conflict: unknown } } {
+  return Object.assign(new Error('conflict'), {
+    status: 409,
+    body: { message: 'Choose targets', treaty_conflict: conflict },
+  });
+}
+
+const armedConfig = {
+  shipComponents: [{ name: 'weapon_x', effects: { attack: 10 } } as any],
+  shipDesigns: [] as ShipDesign[],
+};
 
 describe('handleMoveStart', () => {
   it('records a move intent and switches to map tab', () => {
@@ -188,11 +211,13 @@ describe('handleMoveToStar', () => {
     expect(MockGameApi.moveShip).not.toHaveBeenCalled();
   });
 
-  it('moves unarmed ships without confirmation', async () => {
+  it('moves unarmed ships without dialog', async () => {
     const design = makeShipDesign({ id: 1, components: ['sensor'] });
     const ship = makeShip({ id: 42, design });
     const ctx = makeCtx({
       ownShips: [ship],
+      exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+      diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
     });
     startShipMove(42);
     await handleMoveToStar(ctx, 10);
@@ -204,15 +229,13 @@ describe('handleMoveToStar', () => {
     });
     expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
     expect(getActiveShipMove()).toBe(null);
+    expect(get(targetSelectionPending)).toBe(null);
   });
 
   it('clears move intent and hoverDestStar after move', async () => {
     const design = makeShipDesign({ components: [] });
     const ship = makeShip({ id: 42, design });
-    const ctx = makeCtx({
-      hoverDestStar: 10,
-      ownShips: [ship],
-    });
+    const ctx = makeCtx({ hoverDestStar: 10, ownShips: [ship] });
     startShipMove(42);
     await handleMoveToStar(ctx, 10);
     expect(getActiveShipMove()).toBe(null);
@@ -223,84 +246,148 @@ describe('handleMoveToStar', () => {
     MockGameApi.moveShip.mockRejectedValueOnce(new Error('routing fail'));
     const design = makeShipDesign({ components: [] });
     const ship = makeShip({ id: 42, design });
-    const ctx = makeCtx({
-      ownShips: [ship],
-    });
+    const ctx = makeCtx({ ownShips: [ship] });
     startShipMove(42);
     await handleMoveToStar(ctx, 10);
     expect(ctx.error).toBe('routing fail');
     expect(ctx.loading).toBe(false);
   });
 
-  it('prompts for NAG treaty violation', async () => {
-    const compConfig = { name: 'weapon_x', effects: { attack: 10 } } as any;
+  it('opens target dialog for a single NAP+ partner, defaulting to unselected, and sends selection', async () => {
     const design = makeShipDesign({ components: ['weapon_x'] });
     const ship = makeShip({ id: 42, design });
-
     const ctx = makeCtx({
       ownShips: [ship],
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
-      gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
+      gameConfig: armedConfig,
     });
     startShipMove(42);
 
-    const confirmPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(confirmPending);
-        if (pending) {
-          clearInterval(check);
-          resolveConfirmation(true);
-          resolve();
-        }
-      }, 10);
+    let defaultSelected: number[] | undefined;
+    const responder = respondToTargets([2], (pending) => {
+      defaultSelected = pending.defaultSelectedIds;
     });
-    await Promise.all([handleMoveToStar(ctx, 10), confirmPromise]);
+    await Promise.all([handleMoveToStar(ctx, 10), responder]);
 
+    expect(defaultSelected).toEqual([]);
     expect(MockGameApi.moveShip).toHaveBeenCalledWith({
       currentPlayer: 1,
       ship_id: 42,
       dest_star_id: 10,
-      ignore_treaty: true,
+      ignore_treaty: false,
+      target_owner_ids: [2],
     });
   });
 
-  it('cancels move when NAG confirmed false', async () => {
-    const compConfig = { name: 'weapon_x', effects: { attack: 10 } } as any;
+  it('cancels move when target selection is canceled', async () => {
     const design = makeShipDesign({ components: ['weapon_x'] });
     const ship = makeShip({ id: 42, design });
-
     const ctx = makeCtx({
       ownShips: [ship],
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
-      gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
+      gameConfig: armedConfig,
     });
     startShipMove(42);
-
-    const confirmPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(confirmPending);
-        if (pending) {
-          clearInterval(check);
-          resolveConfirmation(false);
-          resolve();
-        }
-      }, 10);
-    });
-    await Promise.all([handleMoveToStar(ctx, 10), confirmPromise]);
-
+    await Promise.all([handleMoveToStar(ctx, 10), respondToTargets(null)]);
     expect(MockGameApi.moveShip).not.toHaveBeenCalled();
+  });
+
+  it('sends an explicit empty target list when the player chooses attack no one', async () => {
+    const design = makeShipDesign({ components: ['weapon_x'] });
+    const ship = makeShip({ id: 42, design });
+    const ctx = makeCtx({
+      ownShips: [ship],
+      exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+      diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
+      opponents: [makeOpponent()],
+      gameConfig: armedConfig,
+    });
+    startShipMove(42);
+    await Promise.all([handleMoveToStar(ctx, 10), respondToTargets([])]);
+    expect(MockGameApi.moveShip).toHaveBeenCalledWith({
+      currentPlayer: 1,
+      ship_id: 42,
+      dest_star_id: 10,
+      ignore_treaty: false,
+      target_owner_ids: [],
+    });
+  });
+
+  it('retries with server-provided present owners after a 409 conflict', async () => {
+    const design = makeShipDesign({ components: ['weapon_x'] });
+    const ship = makeShip({ id: 42, design });
+    const ctx = makeCtx({
+      ownShips: [ship],
+      exploredPlanets: [],
+      diplomaticStatesStore: [makeDipState({ opponentId: 2, treaty: 'non_aggression' })],
+      opponents: [makeOpponent()],
+      gameConfig: armedConfig,
+    });
+    MockGameApi.moveShip.mockRejectedValueOnce(
+      conflictError({ target_star_id: 10, present_owner_ids: [2], protected_owner_ids: [2] })
+    );
+    startShipMove(42);
+    let seenTargets: number[] = [];
+    const responder = respondToTargets([2], (pending) => {
+      seenTargets = pending.targets.map((t) => t.id);
+    });
+    await Promise.all([handleMoveToStar(ctx, 10), responder]);
+    expect(seenTargets).toEqual([2]);
+    expect(MockGameApi.moveShip).toHaveBeenLastCalledWith({
+      currentPlayer: 1,
+      ship_id: 42,
+      dest_star_id: 10,
+      ignore_treaty: false,
+      target_owner_ids: [2],
+    });
+    expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
+  });
+
+  it('detects enemies from detected ships, not only planets', async () => {
+    const design = makeShipDesign({ components: ['weapon_x'] });
+    const ship = makeShip({ id: 42, design });
+    const enemyShip = makeShip({ id: 99, owner_id: 2, location_type: 'star', location_id: 10 });
+    const ctx = makeCtx({
+      ownShips: [ship],
+      detectedShips: [enemyShip],
+      diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
+      opponents: [makeOpponent()],
+      gameConfig: armedConfig,
+    });
+    startShipMove(42);
+    await Promise.all([handleMoveToStar(ctx, 10), respondToTargets([])]);
+    expect(MockGameApi.moveShip).toHaveBeenCalledWith(
+      expect.objectContaining({ target_owner_ids: [] })
+    );
+  });
+
+  it('uses redirect wording for ships in transit', async () => {
+    const design = makeShipDesign({ components: ['weapon_x'] });
+    const ship = makeShip({ id: 42, design, location_type: 'transit', dest_star_id: 11 });
+    const ctx = makeCtx({
+      ownShips: [ship],
+      exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+      diplomaticStatesStore: [makeDipState({ state: 'war' })],
+      gameConfig: armedConfig,
+    });
+    startShipMove(42);
+    let title = '';
+    const responder = respondToTargets([2], (pending) => {
+      title = pending.title;
+    });
+    await Promise.all([handleMoveToStar(ctx, 10), responder]);
+    expect(title).toMatch(/redirect/i);
+    expect(MockGameApi.moveShip).toHaveBeenCalled();
   });
 
   it('sends detach_from_fleet and clears intent when detaching an individual ship', async () => {
     const design = makeShipDesign({ components: [] });
     const ship = makeShip({ id: 42, design });
-    const ctx = makeCtx({
-      ownShips: [ship],
-    });
+    const ctx = makeCtx({ ownShips: [ship] });
     startShipMove(42, true);
     await handleMoveToStar(ctx, 10);
     expect(MockGameApi.moveShip).toHaveBeenCalledWith({
@@ -314,7 +401,6 @@ describe('handleMoveToStar', () => {
   });
 
   it('ignores armed fleet mates for treaty check when detaching individual ship', async () => {
-    const compConfig = { name: 'weapon_x', effects: { attack: 10 } } as any;
     const armedDesign = makeShipDesign({ components: ['weapon_x'] });
     const unarmedDesign = makeShipDesign({ id: 2, components: [] });
     const target = makeShip({ id: 42, fleet_id: 7, design: unarmedDesign, design_id: 2 });
@@ -325,7 +411,7 @@ describe('handleMoveToStar', () => {
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
       opponents: [makeOpponent()],
-      gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
+      gameConfig: armedConfig,
     });
     startShipMove(42, true);
     await handleMoveToStar(ctx, 10);
@@ -336,14 +422,12 @@ describe('handleMoveToStar', () => {
       ignore_treaty: false,
       detach_from_fleet: true,
     });
-    expect(get(confirmPending)).toBe(null);
+    expect(get(targetSelectionPending)).toBe(null);
   });
 
   it('prompts for target selection in multi-owner systems and sends selected targets', async () => {
-    const compConfig = { name: 'weapon_x', effects: { attack: 10 } } as any;
     const design = makeShipDesign({ components: ['weapon_x'] });
     const ship = makeShip({ id: 42, design });
-
     const ctx = makeCtx({
       ownShips: [ship],
       exploredPlanets: [
@@ -355,25 +439,20 @@ describe('handleMoveToStar', () => {
         makeDipState({ opponentId: 3, treaty: 'non_aggression' }),
       ],
       opponents: [makeOpponent({ id: 2 }), makeOpponent({ id: 3, name: 'Klingon' })],
-      gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
+      gameConfig: armedConfig,
     });
     startShipMove(42);
 
     let seenTargets: number[] = [];
-    const selectPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(targetSelectionPending);
-        if (pending) {
-          clearInterval(check);
-          seenTargets = pending.targets.map((t) => t.id);
-          resolveTargetSelection([2]);
-          resolve();
-        }
-      }, 10);
+    let defaultSelected: number[] | undefined;
+    const responder = respondToTargets([2], (pending) => {
+      seenTargets = pending.targets.map((t) => t.id);
+      defaultSelected = pending.defaultSelectedIds;
     });
-    await Promise.all([handleMoveToStar(ctx, 10), selectPromise]);
+    await Promise.all([handleMoveToStar(ctx, 10), responder]);
 
     expect(seenTargets).toEqual([2, 3]);
+    expect(defaultSelected).toEqual([2]);
     expect(MockGameApi.moveShip).toHaveBeenCalledWith({
       currentPlayer: 1,
       ship_id: 42,
@@ -384,10 +463,8 @@ describe('handleMoveToStar', () => {
   });
 
   it('cancels multi-owner move when target selection is canceled', async () => {
-    const compConfig = { name: 'weapon_x', effects: { attack: 10 } } as any;
     const design = makeShipDesign({ components: ['weapon_x'] });
     const ship = makeShip({ id: 42, design });
-
     const ctx = makeCtx({
       ownShips: [ship],
       exploredPlanets: [
@@ -399,39 +476,31 @@ describe('handleMoveToStar', () => {
         makeDipState({ opponentId: 3, treaty: 'non_aggression' }),
       ],
       opponents: [makeOpponent({ id: 2 }), makeOpponent({ id: 3, name: 'Klingon' })],
-      gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
+      gameConfig: armedConfig,
     });
     startShipMove(42);
-
-    const selectPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(targetSelectionPending);
-        if (pending) {
-          clearInterval(check);
-          resolveTargetSelection(null);
-          resolve();
-        }
-      }, 10);
-    });
-    await Promise.all([handleMoveToStar(ctx, 10), selectPromise]);
-
+    await Promise.all([handleMoveToStar(ctx, 10), respondToTargets(null)]);
     expect(MockGameApi.moveShip).not.toHaveBeenCalled();
   });
 
-  it('skips confirmation for armed ships to enemy at war', async () => {
-    const compConfig = { name: 'weapon_x', effects: { attack: 10 } } as any;
+  it('prompts for armed ships moving to an enemy at war', async () => {
     const design = makeShipDesign({ components: ['weapon_x'] });
     const ship = makeShip({ id: 42, design });
-
     const ctx = makeCtx({
       ownShips: [ship],
       exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
       diplomaticStatesStore: [makeDipState({ state: 'war' })],
-      gameConfig: { shipComponents: [compConfig], shipDesigns: [] },
+      gameConfig: armedConfig,
     });
     startShipMove(42);
-    await handleMoveToStar(ctx, 10);
-    expect(MockGameApi.moveShip).toHaveBeenCalled();
+    await Promise.all([handleMoveToStar(ctx, 10), respondToTargets([2])]);
+    expect(MockGameApi.moveShip).toHaveBeenCalledWith({
+      currentPlayer: 1,
+      ship_id: 42,
+      dest_star_id: 10,
+      ignore_treaty: false,
+      target_owner_ids: [2],
+    });
     expect(get(confirmPending)).toBe(null);
   });
 });
@@ -480,7 +549,7 @@ describe('handleDeployToStar', () => {
     expect(MockGameApi.setDeploymentTarget).not.toHaveBeenCalled();
   });
 
-  it('sets deployment target to a star', async () => {
+  it('sets deployment target to an empty star without dialog', async () => {
     const ctx = makeCtx({ deploymentSourceStarId: 5 });
     await handleDeployToStar(ctx, 10);
     expect(MockGameApi.setDeploymentTarget).toHaveBeenCalledWith({
@@ -490,6 +559,38 @@ describe('handleDeployToStar', () => {
     });
     expect(ctx.gameStoreLoad).toHaveBeenCalledWith(1);
     expect(ctx.deploymentSourceStarId).toBe(null);
+  });
+
+  it('prompts for targets when opponents are present and sends selection', async () => {
+    const ctx = makeCtx({
+      deploymentSourceStarId: 5,
+      exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+      diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
+      opponents: [makeOpponent()],
+    });
+    let defaultSelected: number[] | undefined;
+    const responder = respondToTargets([2], (pending) => {
+      defaultSelected = pending.defaultSelectedIds;
+    });
+    await Promise.all([handleDeployToStar(ctx, 10), responder]);
+    expect(defaultSelected).toEqual([]);
+    expect(MockGameApi.setDeploymentTarget).toHaveBeenCalledWith({
+      currentPlayer: 1,
+      star_id: 5,
+      target_star_id: 10,
+      target_owner_ids: [2],
+    });
+  });
+
+  it('keeps deployment mode when target selection is canceled', async () => {
+    const ctx = makeCtx({
+      deploymentSourceStarId: 5,
+      exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
+      diplomaticStatesStore: [makeDipState({ state: 'war' })],
+    });
+    await Promise.all([handleDeployToStar(ctx, 10), respondToTargets(null)]);
+    expect(MockGameApi.setDeploymentTarget).not.toHaveBeenCalled();
+    expect(ctx.deploymentSourceStarId).toBe(5);
   });
 
   it('clears deployment target when destStarId is null', async () => {
@@ -519,27 +620,30 @@ describe('handleDeployToStar', () => {
   });
 
   it.each([false, true])(
-    'sets a protected target without a prompt (change all: %s)',
+    'prompts for a protected deployment target and sends selection (change all: %s)',
     async (changeAll) => {
       const ctx = makeCtx({
         deploymentSourceStarId: 5,
         changeAllForStarId: changeAll ? 5 : null,
         exploredPlanets: [{ id: 1, owner_id: 2, star_id: 10 } as any],
         diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
+        opponents: [makeOpponent()],
       });
-      await handleDeployToStar(ctx, 10);
-      expect(get(confirmPending)).toBeNull();
+      await Promise.all([handleDeployToStar(ctx, 10), respondToTargets([2])]);
+      expect(get(targetSelectionPending)).toBeNull();
       if (changeAll) {
         expect(MockGameApi.changeAllDeploymentTargets).toHaveBeenCalledWith({
           currentPlayer: 1,
           fromStarId: 5,
           targetStarId: 10,
+          target_owner_ids: [2],
         });
       } else {
         expect(MockGameApi.setDeploymentTarget).toHaveBeenCalledWith({
           currentPlayer: 1,
           star_id: 5,
           target_star_id: 10,
+          target_owner_ids: [2],
         });
       }
     }
@@ -614,15 +718,22 @@ describe('executeIntercept', () => {
     expect(MockGameApi.intercept).not.toHaveBeenCalled();
   });
 
-  it('executes intercept successfully', async () => {
+  it('prompts with a required single-target dialog and executes intercept', async () => {
     const target = makeShip({ id: 99, owner_id: 2 });
     const ctx = makeCtx({
       interceptingShipId: 50,
       interceptTargetShipId: 99,
       detectedShips: [target],
+      opponents: [makeOpponent()],
       diplomaticStatesStore: [makeDipState({ state: 'war' })],
     });
-    await executeIntercept(ctx);
+    let pendingSeen: PendingTargetSelection | undefined;
+    const responder = respondToTargets([2], (pending) => {
+      pendingSeen = pending;
+    });
+    await Promise.all([executeIntercept(ctx), responder]);
+    expect(pendingSeen?.requireSelection).toBe(true);
+    expect(pendingSeen?.defaultSelectedIds).toEqual([2]);
     expect(MockGameApi.intercept).toHaveBeenCalledWith({
       currentPlayer: 1,
       ship_id: 50,
@@ -641,9 +752,10 @@ describe('executeIntercept', () => {
       interceptingShipId: 50,
       interceptTargetShipId: 99,
       detectedShips: [target],
+      opponents: [makeOpponent()],
       diplomaticStatesStore: [makeDipState({ state: 'war' })],
     });
-    await executeIntercept(ctx);
+    await Promise.all([executeIntercept(ctx), respondToTargets([2])]);
     expect(ctx.onOpenBattle).toHaveBeenCalledWith(battle);
   });
 
@@ -653,14 +765,15 @@ describe('executeIntercept', () => {
       interceptingShipId: 50,
       interceptTargetShipId: 99,
       detectedShips: [makeShip({ id: 99, owner_id: 2 })],
+      opponents: [makeOpponent()],
       diplomaticStatesStore: [makeDipState({ state: 'war' })],
     });
-    await executeIntercept(ctx);
+    await Promise.all([executeIntercept(ctx), respondToTargets([2])]);
     expect(ctx.error).toBe('no intercept');
     expect(ctx.loading).toBe(false);
   });
 
-  it('prompts for NAG treaty on intercept', async () => {
+  it('prompts for NAP+ target and sets ignore_treaty only when selected', async () => {
     const target = makeShip({ id: 99, owner_id: 2 });
     const ctx = makeCtx({
       interceptingShipId: 50,
@@ -670,23 +783,31 @@ describe('executeIntercept', () => {
       opponents: [makeOpponent()],
     });
 
-    const confirmPromise = new Promise<void>((resolve) => {
-      const check = setInterval(() => {
-        const pending = get(confirmPending);
-        if (pending) {
-          clearInterval(check);
-          resolveConfirmation(true);
-          resolve();
-        }
-      }, 10);
+    let defaultSelected: number[] | undefined;
+    const responder = respondToTargets([2], (pending) => {
+      defaultSelected = pending.defaultSelectedIds;
     });
-    await Promise.all([executeIntercept(ctx), confirmPromise]);
+    await Promise.all([executeIntercept(ctx), responder]);
+    expect(defaultSelected).toEqual([]);
     expect(MockGameApi.intercept).toHaveBeenCalledWith({
       currentPlayer: 1,
       ship_id: 50,
       target_ship_id: 99,
       ignore_treaty: true,
     });
+  });
+
+  it('cancels interception when no target is selected', async () => {
+    const target = makeShip({ id: 99, owner_id: 2 });
+    const ctx = makeCtx({
+      interceptingShipId: 50,
+      interceptTargetShipId: 99,
+      detectedShips: [target],
+      diplomaticStatesStore: [makeDipState({ treaty: 'non_aggression' })],
+      opponents: [makeOpponent()],
+    });
+    await Promise.all([executeIntercept(ctx), respondToTargets(null)]);
+    expect(MockGameApi.intercept).not.toHaveBeenCalled();
   });
 });
 
