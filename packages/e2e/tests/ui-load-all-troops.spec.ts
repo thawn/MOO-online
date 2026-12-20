@@ -13,11 +13,8 @@ test.beforeEach(async ({ request }) => {
   await seedTestGalaxy(request);
 });
 
-for (const failSecondTransfer of [false, true]) {
-  test(`loads troops across collapsed fleet ships${failSecondTransfer ? ' and reports a transfer failure' : ''}`, async ({
-    page,
-    request,
-  }) => {
+for (const scenario of ['all', 'limited', 'failure'] as const) {
+  test(`loads troops across collapsed fleet ships: ${scenario}`, async ({ page, request }) => {
     const state = (await getGameState(request, 1)) as any;
     const targets = state.ships.own.filter(
       (ship: any) => ship.design?.name === 'Interstellar Troop Transport'
@@ -42,7 +39,7 @@ for (const failSecondTransfer of [false, true]) {
       troops: 2,
     };
     const troops = new Map<number, number>(targets.map((ship: any) => [ship.id, 0]));
-    let donorTroops = 2;
+    let donorTroops = scenario === 'limited' ? 1 : 2;
     const transfers: any[] = [];
 
     await page.route('**/api/get_player_game_data', async (route) => {
@@ -58,7 +55,7 @@ for (const failSecondTransfer of [false, true]) {
     await page.route('**/api/transfer_troops', async (route) => {
       const body = route.request().postDataJSON();
       transfers.push(body);
-      if (failSecondTransfer && transfers.length === 2) {
+      if (scenario === 'failure' && transfers.length === 2) {
         await route.fulfill({ status: 400, json: { message: 'Transfer failed' } });
         return;
       }
@@ -83,11 +80,13 @@ for (const failSecondTransfer of [false, true]) {
     await expect(loadAll).toBeVisible();
     await loadAll.click();
 
-    await expect.poll(() => transfers.length).toBe(2);
-    expect(new Set(transfers.map((transfer) => transfer.target_ship_id))).toEqual(
-      new Set(targets.map((ship: any) => ship.id))
-    );
-    if (failSecondTransfer) {
+    await expect.poll(() => transfers.length).toBe(scenario === 'limited' ? 1 : 2);
+    if (scenario !== 'limited') {
+      expect(new Set(transfers.map((transfer) => transfer.target_ship_id))).toEqual(
+        new Set(targets.map((ship: any) => ship.id))
+      );
+    }
+    if (scenario === 'failure') {
       await expect(page.locator('.ship-error')).toContainText('Transfer failed');
       await expect(loadAll).toBeEnabled();
       expect(donorTroops).toBe(1);
@@ -95,10 +94,14 @@ for (const failSecondTransfer of [false, true]) {
       await expect(loadAll).toBeHidden();
       expect(donorTroops).toBe(0);
       await page.locator('.fleet-header').click();
-      await expect(page.locator('.ship-row.fleet-member .ship-troops')).toHaveText([
-        'Troops: 1/1',
-        'Troops: 1/1',
-      ]);
+      if (scenario === 'all') {
+        await expect(page.locator('.ship-row.fleet-member .ship-troops')).toHaveText([
+          'Troops: 1/1',
+          'Troops: 1/1',
+        ]);
+      } else {
+        await expect(page.locator('.ship-row.fleet-member .ship-troops.empty')).toHaveCount(1);
+      }
     }
   });
 }
