@@ -25,9 +25,13 @@
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, queueShipUpdate } from '../stores/gameStore.js';
-  import { buildTargetOptions, isDefendOnlyOwner } from './diplomacy.js';
-  import { requestConfirmation, requestTargetSelection } from './confirmAction.js';
-  import { isTreatyConflictError, runGameAction } from './actions.js';
+  import { buildTargetOptions, defaultTargetSelection, isDefendOnlyOwner } from './diplomacy.js';
+  import { requestTargetSelection } from './confirmAction.js';
+  import {
+    isTreatyConflictError,
+    normalizeBattleTargetConflict,
+    runGameAction,
+  } from './actions.js';
   import { computeCreditsNeededForQueueItem, computeStarBuildQueueETA } from './economy.js';
   import { Shield, Swords, TriangleExclamationPoint } from '@lucide/svelte';
   import Icon from './Icon.svelte';
@@ -644,7 +648,7 @@
     loading = true;
     error = '';
     try {
-      if (!(await submitWithTreatyConfirmation(request, () => api.buildShip(request)))) return;
+      if (!(await submitWithTargetSelection(request, () => api.buildShip(request)))) return;
       await gameStore.load(currentPlayer);
       onbuildcomplete?.();
     } catch (e) {
@@ -654,8 +658,8 @@
     }
   }
 
-  async function submitWithTreatyConfirmation(
-    request: { treaty_authorization?: TreatyAuthorization },
+  async function submitWithTargetSelection(
+    request: { target_owner_ids?: number[]; treaty_authorization?: TreatyAuthorization },
     submit: () => Promise<unknown>
   ): Promise<boolean> {
     while (true) {
@@ -664,10 +668,21 @@
         return true;
       } catch (e) {
         if (!isTreatyConflictError(e)) throw e;
-        const conflict = e.body.treaty_conflict;
-        const confirmed = await requestConfirmation(e.body.message);
-        if (!confirmed) return false;
-        request.treaty_authorization = conflict;
+        const conflict = normalizeBattleTargetConflict(e.body.treaty_conflict);
+        if (!conflict) throw e;
+        const targets = buildTargetOptions(diplomaticStates, opponents, conflict.present_owner_ids);
+        const selected = await requestTargetSelection({
+          title: 'Select deployment attack targets',
+          message:
+            'Choose which players this ship should attack when it deploys; unselected players will be left alone.',
+          targets,
+          defaultSelectedIds: defaultTargetSelection(targets),
+          emptySelectionLabel: 'Deploy Without Attacking',
+          confirmLabel: 'Confirm Deployment Targets',
+        });
+        if (selected === null) return false;
+        request.target_owner_ids = selected;
+        delete request.treaty_authorization;
       }
     }
   }
@@ -691,8 +706,7 @@
     loading = true;
     error = '';
     try {
-      if (!(await submitWithTreatyConfirmation(request, () => api.repeatQueueItem(request))))
-        return;
+      if (!(await submitWithTargetSelection(request, () => api.repeatQueueItem(request)))) return;
       await gameStore.load(currentPlayer);
       onbuildcomplete?.();
     } catch (e) {
@@ -802,11 +816,15 @@
   /** Select target opponents at this star, break selected pacts, and deactivate defend-only. */
   async function handleAttackOpponents() {
     if (opponentOwnersAtStar.length === 0) return;
+    const targets = buildTargetOptions(diplomaticStates, opponents, opponentOwnersAtStar);
     const selected = await requestTargetSelection({
       title: 'Select attack targets',
       message:
         'Choose which players at this star system your fleet should attack. Unselected players will be left alone.',
-      targets: buildTargetOptions(diplomaticStates, opponents, opponentOwnersAtStar),
+      targets,
+      defaultSelectedIds: defaultTargetSelection(targets),
+      emptySelectionLabel: 'Attack No One',
+      confirmLabel: 'Confirm Attack Targets',
     });
     if (selected === null) return;
     await runAction(

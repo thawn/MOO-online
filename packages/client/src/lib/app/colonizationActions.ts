@@ -1,7 +1,12 @@
 import type { PlanetWithStats, Ship, DiplomaticState, PlayerPublic } from '@mooo/shared';
 import { api as gameApi } from '../../api/client.js';
-import { findProtectedTreaty, isAtWar, opponentName } from '../diplomacy.js';
-import { requestConfirmation } from '../confirmAction.js';
+import {
+  buildTargetOptions,
+  defaultTargetSelection,
+  findProtectedTreaty,
+  opponentName,
+} from '../diplomacy.js';
+import { requestTargetSelection } from '../confirmAction.js';
 import { runGameAction } from '../actions.js';
 
 export interface ColonizationCtx {
@@ -48,18 +53,17 @@ async function handleLandTroops(ctx: ColonizationCtx, targetPlanetId: number) {
   let invadeIgnoreTreaty = false;
   if (targetPlanet?.owner_id != null) {
     const ownerId = targetPlanet.owner_id;
-    if (findProtectedTreaty(ctx.diplomaticStatesStore, ownerId)) {
-      const confirmed = await requestConfirmation(
-        `You have a Non-Aggression Pact with ${opponentName(ctx.opponents, ownerId)}. Invading their planet will break the pact and is an act of war. Proceed?`
-      );
-      if (!confirmed) return;
-      invadeIgnoreTreaty = true;
-    } else if (!isAtWar(ctx.diplomaticStatesStore, ownerId)) {
-      const confirmed = await requestConfirmation(
-        `You are not at war with ${opponentName(ctx.opponents, ownerId)}. Invading their planet will likely trigger hostilities and severely damage diplomatic relations. Proceed?`
-      );
-      if (!confirmed) return;
-    }
+    const targets = buildTargetOptions(ctx.diplomaticStatesStore, ctx.opponents, [ownerId]);
+    const selected = await requestTargetSelection({
+      title: 'Confirm invasion',
+      message: `Invade ${targetPlanet.name} (${opponentName(ctx.opponents, ownerId)})?`,
+      targets,
+      defaultSelectedIds: defaultTargetSelection(targets),
+      requireSelection: true,
+      confirmLabel: 'Confirm Invasion',
+    });
+    if (selected === null || !selected.includes(ownerId)) return;
+    if (findProtectedTreaty(ctx.diplomaticStatesStore, ownerId)) invadeIgnoreTreaty = true;
   }
   const count = ctx.invadeCounts[targetPlanetId] ?? 1;
   const shipIds = ctx.troopPodShipsNotOnSelectedPlanet.slice(0, count).map((s) => s.id);

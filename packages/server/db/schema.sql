@@ -234,6 +234,7 @@ CREATE TABLE IF NOT EXISTS stars (
   y DOUBLE NOT NULL,
   system_focus TEXT DEFAULT NULL,
   deployment_target_star_id INT DEFAULT NULL,
+  deployment_attack_targets TEXT DEFAULT NULL,
   defend_only_owners TEXT NOT NULL DEFAULT ''
 );
 

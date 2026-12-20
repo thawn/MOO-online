@@ -1,4 +1,5 @@
 import { writable, get } from 'svelte/store';
+import type { TreatyType } from '@mooo/shared';
 
 export interface PendingConfirmation {
   message: string;
@@ -12,6 +13,14 @@ export interface TargetOption {
   statusLabel?: string;
   /** True when selecting this target will break a NAP+ pact. */
   breaksTreaty?: boolean;
+  /** Treaty that would be broken (NAP, mutual defense, alliance). */
+  treatyType?: TreatyType;
+  /** Human-readable label for the treaty that would be broken. */
+  treatyLabel?: string;
+  /** Standing penalty for breaking the treaty. */
+  breakingPenalty?: number;
+  /** False when the player is not at war with this target (and no war treaty). */
+  atWar?: boolean;
 }
 
 export interface TargetSelectionOptions {
@@ -19,6 +28,12 @@ export interface TargetSelectionOptions {
   message: string;
   targets: TargetOption[];
   defaultSelectedIds?: number[];
+  /** When true, confirming with no targets selected is disabled (cancel aborts). */
+  requireSelection?: boolean;
+  /** Button label when one or more targets are selected. */
+  confirmLabel?: string;
+  /** Button label when no targets are selected. */
+  emptySelectionLabel?: string;
 }
 
 export interface PendingTargetSelection extends TargetSelectionOptions {

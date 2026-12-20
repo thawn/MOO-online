@@ -5,7 +5,7 @@ import type { Star } from '@mooo/shared';
 export const StarsRepo = {
   async getAll(): Promise<Star[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, type, name, x, y, system_focus, deployment_target_star_id, defend_only_owners FROM stars'
+      'SELECT id, type, name, x, y, system_focus, deployment_target_star_id, deployment_attack_targets, defend_only_owners FROM stars'
     );
     return rows as Star[];
   },
@@ -20,10 +20,22 @@ export const StarsRepo = {
     const inserted: Star[] = [];
     for (const star of stars) {
       const [result] = await pool.execute<ResultSetHeader>(
-        'INSERT INTO stars (type, name, x, y, defend_only_owners) VALUES (?, ?, ?, ?, ?)',
-        [star.type, star.name, star.x, star.y, star.defend_only_owners ?? '']
+        'INSERT INTO stars (type, name, x, y, defend_only_owners, deployment_attack_targets) VALUES (?, ?, ?, ?, ?, ?)',
+        [
+          star.type,
+          star.name,
+          star.x,
+          star.y,
+          star.defend_only_owners ?? '',
+          star.deployment_attack_targets ?? null,
+        ]
       );
-      inserted.push({ id: result.insertId, ...star, system_focus: null });
+      inserted.push({
+        id: result.insertId,
+        ...star,
+        system_focus: null,
+        deployment_attack_targets: star.deployment_attack_targets ?? null,
+      });
     }
     return inserted;
   },

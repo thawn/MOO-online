@@ -1,8 +1,21 @@
-import type { DiplomaticState, PlayerPublic, Star, TreatyType } from '@mooo/shared';
+import type {
+  DiplomaticState,
+  PlanetWithStats,
+  Ship,
+  PlayerPublic,
+  Star,
+  TreatyType,
+} from '@mooo/shared';
 import type { TargetOption } from './confirmAction.js';
-import { stateFromStanding, treatyAllowsCombat, TREATY_TYPES } from '@mooo/shared';
+import {
+  stateFromStanding,
+  treatyAllowsCombat,
+  TREATY_TYPES,
+  getTreatyBreakingPenalty,
+  getPresentOwnersAtStar,
+} from '@mooo/shared';
 
-const TREATY_STATUS_LABELS: Record<TreatyType, string> = {
+export const TREATY_STATUS_LABELS: Record<TreatyType, string> = {
   war: 'At War',
   ceasefire: 'Ceasefire',
   peace: 'Peace',
@@ -77,14 +90,34 @@ export function buildTargetOptions(
 ): TargetOption[] {
   return ownerIds.map((id) => {
     const ds = findDiplomaticState(states, id);
-    const breaksTreaty = findProtectedTreaty(states, id) !== null;
+    const protectedState = findProtectedTreaty(states, id);
+    const treatyType = protectedState?.treaty;
     return {
       id,
       label: opponentName(opponents, id),
       statusLabel: ds ? getDiplomaticStatus(ds).label : undefined,
-      breaksTreaty,
+      breaksTreaty: protectedState !== null,
+      treatyType,
+      treatyLabel: treatyType ? TREATY_STATUS_LABELS[treatyType] : undefined,
+      breakingPenalty: treatyType ? getTreatyBreakingPenalty(treatyType) : undefined,
+      atWar: isAtWar(states, id),
     };
   });
+}
+
+/** Default target selection: everything except NAP+ treaty partners. */
+export function defaultTargetSelection(targets: readonly TargetOption[]): number[] {
+  return targets.filter((t) => !t.breaksTreaty).map((t) => t.id);
+}
+
+/** Opponent owners visible at a star system from explored planets and detected ships. */
+export function getVisibleOpponentOwnersAtStar(
+  planets: readonly PlanetWithStats[],
+  ships: readonly Pick<Ship, 'owner_id' | 'location_type' | 'location_id'>[],
+  currentPlayerId: number,
+  starId: number
+): number[] {
+  return getPresentOwnersAtStar(starId, currentPlayerId, planets, ships);
 }
 
 export function parseDefendOnlyOwners(

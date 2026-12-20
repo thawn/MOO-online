@@ -46,7 +46,18 @@ export interface NextTurnRequest {
 
 export interface TreatyAuthorization {
   target_star_id: number;
-  opponent_ids: number[];
+  opponent_ids?: number[];
+  present_owner_ids?: number[];
+  protected_owner_ids?: number[];
+}
+
+/** Structured 409 conflict returned when an armed action needs explicit target selection. */
+export interface BattleTargetConflict {
+  target_star_id: number;
+  /** All opponent owners currently present at the target star system. */
+  present_owner_ids: number[];
+  /** Subset of present owners protected by a NAP+ treaty. */
+  protected_owner_ids: number[];
 }
 
 export interface BuildShipRequest {
@@ -54,6 +65,8 @@ export interface BuildShipRequest {
   /** Star system where the ship will be built (queued on the first owned planet at this star). */
   star_id: number;
   design_id: number;
+  /** Selected owners the deployed ship should engage; [] = engage nobody. */
+  target_owner_ids?: number[];
   treaty_authorization?: TreatyAuthorization;
 }
 
@@ -61,6 +74,8 @@ export interface BuildShipRequest {
 export interface RepeatQueueItemRequest {
   currentPlayer: number;
   star_id: number;
+  /** Selected owners the deployed ship should engage; [] = engage nobody. */
+  target_owner_ids?: number[];
   treaty_authorization?: TreatyAuthorization;
 }
 
@@ -154,6 +169,8 @@ export interface SetDeploymentTargetRequest {
   currentPlayer: number;
   star_id: number;
   target_star_id?: number | null;
+  /** Selected owners ships deployed to this target should engage; [] = engage nobody. */
+  target_owner_ids?: number[];
 }
 
 export interface MessageResponse {
@@ -166,6 +183,8 @@ export interface ChangeAllDeploymentTargetsRequest {
   currentPlayer: number;
   fromStarId: number;
   targetStarId: number;
+  /** Selected owners ships deployed to this target should engage; [] = engage nobody. */
+  target_owner_ids?: number[];
 }
 
 export type ChangeAllDeploymentTargetsResponse = MessageResponse;

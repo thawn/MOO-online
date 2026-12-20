@@ -230,17 +230,17 @@ test.describe('UI: deployment target confirmation via map click', () => {
     const designIndex = await findDesignIndex(page, 'Destroyer');
     expect(designIndex).toBeGreaterThanOrEqual(0);
     await page.selectOption('#build-design-select', { index: designIndex });
-    const authorization = { target_star_id: 2, opponent_ids: [2] };
+    const conflict = { target_star_id: 2, present_owner_ids: [2], protected_owner_ids: [2] };
     const requests: Array<Record<string, unknown>> = [];
     await page.route('**/api/build_ship', async (route) => {
       const body = route.request().postDataJSON();
       requests.push(body);
-      if (!body.treaty_authorization) {
+      if (body.target_owner_ids === undefined) {
         await route.fulfill({
           status: 409,
           json: {
-            message: 'Queueing this armed ship will break the pact. Proceed?',
-            treaty_conflict: authorization,
+            message: 'Queueing an armed ship requires choosing attack targets.',
+            treaty_conflict: conflict,
           },
         });
       } else {
@@ -249,27 +249,29 @@ test.describe('UI: deployment target confirmation via map click', () => {
     });
 
     await page.locator('.build-btn').click();
-    await expect(page.locator('.confirm-modal')).toContainText('break the pact');
-    await page.locator('.confirm-modal button.secondary').click();
+    await expect(page.locator('.target-selection-modal')).toBeVisible();
+    await page.locator('.target-selection-modal button.secondary').click();
+    await expect(page.locator('.target-selection-modal')).toBeHidden();
     await expect(page.locator('.queue-item')).toHaveCount(0);
     expect(requests).toHaveLength(1);
 
     await page.locator('.build-btn').click();
-    await page.locator('.confirm-modal button.danger').click();
+    await expect(page.locator('.target-selection-modal')).toBeVisible();
+    await page.locator('.target-selection-modal button.danger').click();
     await expect(page.locator('.queue-item')).toBeVisible();
     expect(requests).toHaveLength(3);
-    expect(requests[2].treaty_authorization).toEqual(authorization);
+    expect(requests[2].target_owner_ids).toEqual([2]);
 
     const repeatRequests: Array<Record<string, unknown>> = [];
     await page.route('**/api/repeat_queue_item', async (route) => {
       const body = route.request().postDataJSON();
       repeatRequests.push(body);
-      if (!body.treaty_authorization) {
+      if (body.target_owner_ids === undefined) {
         await route.fulfill({
           status: 409,
           json: {
-            message: 'Repeating this armed ship will break the pact. Proceed?',
-            treaty_conflict: authorization,
+            message: 'Repeating an armed ship requires choosing attack targets.',
+            treaty_conflict: conflict,
           },
         });
       } else {
@@ -277,13 +279,14 @@ test.describe('UI: deployment target confirmation via map click', () => {
       }
     });
     await page.getByRole('button', { name: 'Repeat Previous' }).click();
-    await expect(page.locator('.confirm-modal')).toContainText('break the pact');
-    await page.locator('.confirm-modal button.secondary').click();
+    await expect(page.locator('.target-selection-modal')).toBeVisible();
+    await page.locator('.target-selection-modal button.secondary').click();
     await expect(page.locator('.queue-item')).toHaveCount(1);
     await page.getByRole('button', { name: 'Repeat Previous' }).click();
-    await page.locator('.confirm-modal button.danger').click();
+    await expect(page.locator('.target-selection-modal')).toBeVisible();
+    await page.locator('.target-selection-modal button.danger').click();
     await expect(page.locator('.queue-item')).toHaveCount(2);
-    expect(repeatRequests[2].treaty_authorization).toEqual(authorization);
+    expect(repeatRequests[2].target_owner_ids).toEqual([2]);
   });
 
   test('Clicking same star as origin clears deployment target', async ({ page, request }) => {

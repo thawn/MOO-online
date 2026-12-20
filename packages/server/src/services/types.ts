@@ -1,10 +1,18 @@
+import type { BattleTargetConflict } from '@mooo/shared';
+
 /**
  * Result type returned by all service functions.
  *
  * Routes map this to HTTP responses; the AI applier silently ignores failures.
  */
 export type ServiceResult<T = undefined> =
-  { ok: true; data: T } | { ok: false; status: number; message: string };
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      status: number;
+      message: string;
+      treaty_conflict?: BattleTargetConflict;
+    };
 
 /** Convenience helper for a successful result with no payload. */
 export function ok(): ServiceResult<undefined>;

@@ -7,6 +7,7 @@ import {
   computeShipAttack,
   treatyAllowsCombat,
   serializeAttackTargets,
+  getPresentOwnersAtStar,
 } from '@mooo/shared';
 import { computePlayerReachableStars } from './shipRange.js';
 import { recordExplorationForPlayer } from './exploration.js';
@@ -93,24 +94,18 @@ export async function moveShip(
         (s) => s?.design && computeShipAttack(s.design.components, componentConfigs) > 0
       );
       if (hasArmed) {
-        const allPlanets = await PlanetsRepo.getAll();
-        const presentOwners = new Set<number>();
-        for (const p of allPlanets) {
-          if (p.star_id === destStarId && p.owner_id !== null && p.owner_id !== playerId) {
-            presentOwners.add(p.owner_id);
-          }
-        }
-        for (const s of view.ships) {
-          if (s.owner_id === playerId || s.location_type === 'transit') continue;
-          if (s.location_type === 'star' && s.location_id === destStarId) {
-            presentOwners.add(s.owner_id);
-          } else if (s.location_type === 'planet') {
-            const planet = view.planetsById.get(s.location_id);
-            if (planet?.star_id === destStarId) presentOwners.add(s.owner_id);
-          }
-        }
-
+        const presentOwners = getPresentOwnersAtStar(
+          destStarId,
+          playerId,
+          [...view.planetsById.values()],
+          view.ships
+        );
         if (hasExplicitTargets) {
+          for (const ownerId of explicitTargets!) {
+            if (!presentOwners.includes(ownerId)) {
+              return fail(400, `Player ${ownerId} is not present at star ${destStarId}`);
+            }
+          }
           // Explicit target selection authorizes breaking NAP+ pacts with selected owners only.
           for (const ownerId of explicitTargets!) {
             const treaty = await TreatiesRepo.getPlayerTreaty(playerId, ownerId);
@@ -119,16 +114,27 @@ export async function moveShip(
             }
           }
         } else {
+          const protectedOwners: number[] = [];
           for (const enemyOwner of presentOwners) {
             const treaty = await TreatiesRepo.getPlayerTreaty(playerId, enemyOwner);
-            if (treaty && !treatyAllowsCombat(treaty.treatyType)) {
-              if (!ignoreTreaty) {
-                return fail(
-                  403,
-                  'Cannot move armed ships while a non-aggression pact is active with the star system owner. ' +
-                    'Authorize the action to break the pact.'
-                );
-              }
+            if (treaty && !treatyAllowsCombat(treaty.treatyType)) protectedOwners.push(enemyOwner);
+          }
+          if (protectedOwners.length > 0) {
+            if (!ignoreTreaty) {
+              return {
+                ok: false,
+                status: 409,
+                message:
+                  'Cannot move armed ships while a non-aggression pact is active with a player at the destination. ' +
+                  'Choose attack targets or authorize breaking the pact.',
+                treaty_conflict: {
+                  target_star_id: destStarId,
+                  present_owner_ids: presentOwners,
+                  protected_owner_ids: protectedOwners,
+                },
+              };
+            }
+            for (const enemyOwner of protectedOwners) {
               await breakTreatyWithOpponent(playerId, enemyOwner);
             }
           }

@@ -232,6 +232,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     ],
     "stars": [
       "defend_only_owners",
+      "deployment_attack_targets",
       "deployment_target_star_id",
       "id",
       "name",
@@ -490,6 +491,7 @@ export interface SpeciesRow {
 
 export interface StarsRow {
   'defend_only_owners': string;
+  'deployment_attack_targets': string | null;
   'deployment_target_star_id': number | null;
   'id': number;
   'name': string | null;

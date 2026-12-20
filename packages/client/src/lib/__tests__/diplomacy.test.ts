@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { DiplomaticState, PlayerPublic } from '@mooo/shared';
 import {
+  buildTargetOptions,
+  defaultTargetSelection,
   findDiplomaticState,
+  getVisibleOpponentOwnersAtStar,
   findProtectedTreaty,
   getDiplomaticStatus,
   getHighestActiveTreaty,
@@ -108,5 +111,46 @@ describe('diplomacy helpers', () => {
       label: 'At War',
       cssClass: 'war',
     });
+  });
+});
+
+describe('battle target options', () => {
+  it('builds target options with treaty and war metadata', () => {
+    const states = [
+      ds({ opponentId: 2, treaty: 'non_aggression', state: 'peace' }),
+      ds({ opponentId: 3, state: 'war' }),
+      ds({ opponentId: 4, treaty: 'trade', tradeActive: true, state: 'peace' }),
+    ];
+    const players: PlayerPublic[] = [
+      { id: 2, name: 'Romulan' } as PlayerPublic,
+      { id: 3, name: 'Klingon' } as PlayerPublic,
+      { id: 4, name: 'Federation' } as PlayerPublic,
+    ];
+    const targets = buildTargetOptions(states, players, [2, 3, 4]);
+    expect(targets[0]).toMatchObject({
+      id: 2,
+      label: 'Romulan',
+      breaksTreaty: true,
+      treatyType: 'non_aggression',
+      treatyLabel: 'Non-Aggression Pact',
+      atWar: false,
+    });
+    expect(targets[0].breakingPenalty).toBeLessThan(0);
+    expect(targets[1]).toMatchObject({ id: 3, breaksTreaty: false, atWar: true });
+    expect(targets[2]).toMatchObject({ id: 4, breaksTreaty: false, atWar: false });
+    expect(defaultTargetSelection(targets)).toEqual([3, 4]);
+  });
+
+  it('computes visible opponent owners at a star from planets and detected ships', () => {
+    const planets = [
+      { id: 10, star_id: 1, owner_id: 2, name: 'P1', defense: 0 } as any,
+      { id: 11, star_id: 1, owner_id: 1, name: 'P2', defense: 0 } as any,
+    ];
+    const ships = [
+      { owner_id: 3, location_type: 'star', location_id: 1 } as any,
+      { owner_id: 4, location_type: 'planet', location_id: 10 } as any,
+      { owner_id: 1, location_type: 'star', location_id: 1 } as any,
+    ];
+    expect(getVisibleOpponentOwnersAtStar(planets, ships, 1, 1)).toEqual([2, 3, 4]);
   });
 });

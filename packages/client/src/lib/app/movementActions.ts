@@ -12,9 +12,20 @@ import type {
 import { computeShipAttack } from '@mooo/shared';
 import { computeShipMenuEntries } from '../shipMenu.js';
 import { api as gameApi } from '../../api/client.js';
-import { buildTargetOptions, findProtectedTreaty, isAtWar, opponentName } from '../diplomacy.js';
-import { requestConfirmation, requestTargetSelection } from '../confirmAction.js';
-import { colonizePlanet, runGameAction } from '../actions.js';
+import {
+  buildTargetOptions,
+  defaultTargetSelection,
+  findProtectedTreaty,
+  getVisibleOpponentOwnersAtStar,
+  opponentName,
+} from '../diplomacy.js';
+import { requestTargetSelection } from '../confirmAction.js';
+import {
+  colonizePlanet,
+  isTreatyConflictError,
+  normalizeBattleTargetConflict,
+  runGameAction,
+} from '../actions.js';
 import {
   clearShipMove,
   getActiveShipMove,
@@ -62,16 +73,38 @@ export interface MovementCtx {
 
 /* ---- helpers (used by move, deploy, intercept) ---- */
 
-function getEnemyOwnersAtStar(ctx: MovementCtx, starId: number): number[] {
-  return [
-    ...new Set(
-      ctx.exploredPlanets
-        .filter(
-          (p) => p.star_id === starId && p.owner_id !== null && p.owner_id !== ctx.currentPlayerId
-        )
-        .map((p) => p.owner_id as number)
-    ),
-  ];
+interface TargetDialogOptions {
+  title: string;
+  message: string;
+  ownerIds: number[];
+  requireSelection?: boolean;
+  confirmLabel?: string;
+  emptySelectionLabel?: string;
+}
+
+function requestBattleTargets(
+  ctx: MovementCtx,
+  options: TargetDialogOptions
+): Promise<number[] | null> {
+  const targets = buildTargetOptions(ctx.diplomaticStatesStore, ctx.opponents, options.ownerIds);
+  return requestTargetSelection({
+    title: options.title,
+    message: options.message,
+    targets,
+    defaultSelectedIds: defaultTargetSelection(targets),
+    requireSelection: options.requireSelection,
+    confirmLabel: options.confirmLabel,
+    emptySelectionLabel: options.emptySelectionLabel,
+  });
+}
+
+function getVisibleEnemyOwnersAtStar(ctx: MovementCtx, starId: number): number[] {
+  return getVisibleOpponentOwnersAtStar(
+    ctx.exploredPlanets,
+    ctx.detectedShips,
+    ctx.currentPlayerId,
+    starId
+  );
 }
 
 function hasArmedShipsInMove(ctx: MovementCtx, leadShipId: number): boolean {
@@ -111,61 +144,67 @@ function handleHoverDestStar(ctx: MovementCtx, starId: number | null) {
 async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
   const activeMove = getActiveShipMove();
   if (!activeMove) return;
-  let ignoreTreaty = false;
+  const shipId = activeMove.shipId;
+  const detachFromFleet = activeMove.detachFromFleet;
+  const movingShip = ctx.ownShips.find((s) => s.id === shipId);
+  const isRedirect = movingShip?.location_type === 'transit';
+
   let targetOwnerIds: number[] | undefined;
-  if (hasArmedShipsInMove(ctx, activeMove.shipId)) {
-    const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
-    if (enemyOwners.length >= 2) {
-      const selected = await requestTargetSelection({
-        title: 'Select attack targets',
-        message:
-          'This star system contains multiple players. Choose which players your fleet should attack; unselected players will be left alone.',
-        targets: buildTargetOptions(ctx.diplomaticStatesStore, ctx.opponents, enemyOwners),
+  if (hasArmedShipsInMove(ctx, shipId)) {
+    const enemyOwners = getVisibleEnemyOwnersAtStar(ctx, destStarId);
+    if (enemyOwners.length > 0) {
+      const selected = await requestBattleTargets(ctx, {
+        title: isRedirect ? 'Select redirect attack targets' : 'Select attack targets',
+        message: isRedirect
+          ? 'Choose which players your redirected fleet should attack at this star system. Unselected players will be left alone.'
+          : 'Choose which players your fleet should attack at this star system. Unselected players will be left alone.',
+        ownerIds: enemyOwners,
+        emptySelectionLabel: isRedirect ? 'Redirect Without Attacking' : 'Move Without Attacking',
+        confirmLabel: isRedirect ? 'Confirm Redirect Targets' : 'Confirm Attack Targets',
       });
       if (selected === null) return;
       targetOwnerIds = selected;
-    } else {
-      // Check for NAG+ treaty first
-      const nagOwners = enemyOwners
-        .map((oid) => ({ id: oid, protected: findProtectedTreaty(ctx.diplomaticStatesStore, oid) }))
-        .filter((e) => e.protected);
-      if (nagOwners.length > 0) {
-        const oppNames = nagOwners.map((e) => opponentName(ctx.opponents, e.id)).join(', ');
-        const confirmed = await requestConfirmation(
-          `You have a Non-Aggression Pact with ${oppNames}. Moving armed ships into their star system will break the pact and initiate hostilities. Proceed?`
-        );
-        if (!confirmed) return;
-        ignoreTreaty = true;
-      } else {
-        const atPeaceOwners = enemyOwners.filter((oid) => !isAtWar(ctx.diplomaticStatesStore, oid));
-        if (atPeaceOwners.length > 0) {
-          const oppNames = atPeaceOwners.map((oid) => opponentName(ctx.opponents, oid)).join(', ');
-          const confirmed = await requestConfirmation(
-            `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`
-          );
-          if (!confirmed) return;
-        }
-      }
     }
   }
-  const shipId = activeMove.shipId;
-  const detachFromFleet = activeMove.detachFromFleet;
+
   clearShipMove();
   ctx.hoverDestStar = null;
-  await runGameAction({
-    call: () =>
-      gameApi.moveShip({
-        currentPlayer: ctx.currentPlayerId,
-        ship_id: shipId,
-        dest_star_id: destStarId,
-        ignore_treaty: ignoreTreaty,
-        ...(targetOwnerIds !== undefined ? { target_owner_ids: targetOwnerIds } : {}),
-        ...(detachFromFleet ? { detach_from_fleet: true } : {}),
-      }),
-    currentPlayer: () => ctx.currentPlayerId,
-    reloadGame: ctx.gameStoreLoad,
-    status: ctx,
-  });
+  ctx.loading = true;
+  ctx.error = '';
+  try {
+    while (true) {
+      try {
+        await gameApi.moveShip({
+          currentPlayer: ctx.currentPlayerId,
+          ship_id: shipId,
+          dest_star_id: destStarId,
+          ignore_treaty: false,
+          ...(targetOwnerIds !== undefined ? { target_owner_ids: targetOwnerIds } : {}),
+          ...(detachFromFleet ? { detach_from_fleet: true } : {}),
+        });
+        break;
+      } catch (e) {
+        if (!isTreatyConflictError(e)) throw e;
+        const conflict = normalizeBattleTargetConflict(e.body.treaty_conflict);
+        if (!conflict) throw e;
+        const selected = await requestBattleTargets(ctx, {
+          title: 'Select attack targets',
+          message:
+            'Choose which players your fleet should attack at this star system. Unselected players will be left alone.',
+          ownerIds: conflict.present_owner_ids,
+          emptySelectionLabel: 'Move Without Attacking',
+          confirmLabel: 'Confirm Attack Targets',
+        });
+        if (selected === null) return;
+        targetOwnerIds = selected;
+      }
+    }
+    await ctx.gameStoreLoad(ctx.currentPlayerId);
+  } catch (e) {
+    ctx.error = e instanceof Error ? e.message : String(e);
+  } finally {
+    ctx.loading = false;
+  }
 }
 
 /* ---- deployment ---- */
@@ -187,6 +226,24 @@ function handleDeploymentCancel(ctx: MovementCtx) {
   ctx.hoverDestStar = null;
 }
 
+async function requestDeploymentTargets(
+  ctx: MovementCtx,
+  destStarId: number
+): Promise<{ ok: true; targetOwnerIds: number[] | undefined } | { ok: false }> {
+  const enemyOwners = getVisibleEnemyOwnersAtStar(ctx, destStarId);
+  if (enemyOwners.length === 0) return { ok: true, targetOwnerIds: undefined };
+  const selected = await requestBattleTargets(ctx, {
+    title: 'Select deployment attack targets',
+    message:
+      'Choose which players ships deployed to this star should attack; unselected players will be left alone.',
+    ownerIds: enemyOwners,
+    emptySelectionLabel: 'Deploy Without Attacking',
+    confirmLabel: 'Confirm Deployment Targets',
+  });
+  if (selected === null) return { ok: false };
+  return { ok: true, targetOwnerIds: selected };
+}
+
 async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
   if (ctx.deploymentSourceStarId == null) return;
 
@@ -197,6 +254,8 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
       return;
     }
     const fromStarId = ctx.changeAllForStarId;
+    const selection = await requestDeploymentTargets(ctx, destStarId);
+    if (!selection.ok) return;
     ctx.changeAllForStarId = null;
     ctx.deploymentSourceStarId = null;
     ctx.hoverDestStar = null;
@@ -206,6 +265,9 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
           currentPlayer: ctx.currentPlayerId,
           fromStarId,
           targetStarId: destStarId,
+          ...(selection.targetOwnerIds !== undefined
+            ? { target_owner_ids: selection.targetOwnerIds }
+            : {}),
         }),
       currentPlayer: () => ctx.currentPlayerId,
       status: ctx,
@@ -231,6 +293,8 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
   }
 
   const sourceStarId = ctx.deploymentSourceStarId;
+  const selection = await requestDeploymentTargets(ctx, destStarId);
+  if (!selection.ok) return;
   ctx.deploymentSourceStarId = null;
   ctx.hoverDestStar = null;
   await runGameAction({
@@ -239,6 +303,9 @@ async function handleDeployToStar(ctx: MovementCtx, destStarId: number | null) {
         currentPlayer: ctx.currentPlayerId,
         star_id: sourceStarId,
         target_star_id: destStarId,
+        ...(selection.targetOwnerIds !== undefined
+          ? { target_owner_ids: selection.targetOwnerIds }
+          : {}),
       }),
     currentPlayer: () => ctx.currentPlayerId,
     reloadGame: ctx.gameStoreLoad,
@@ -282,21 +349,19 @@ async function executeIntercept(ctx: MovementCtx) {
 
   const targetShip = ctx.detectedShips.find((s) => s.id === targetId);
   let interceptIgnoreTreaty = false;
-  if (targetShip && findProtectedTreaty(ctx.diplomaticStatesStore, targetShip.owner_id)) {
+  if (targetShip) {
+    const ownerId = targetShip.owner_id;
     ctx.interceptingShipId = null;
     ctx.interceptTargetShipId = null;
-    const confirmed = await requestConfirmation(
-      `You have a Non-Aggression Pact with ${opponentName(ctx.opponents, targetShip.owner_id)}. Intercepting their ship will break the pact and initiate hostilities. Proceed?`
-    );
-    if (!confirmed) return;
-    interceptIgnoreTreaty = true;
-  } else if (targetShip && !isAtWar(ctx.diplomaticStatesStore, targetShip.owner_id)) {
-    ctx.interceptingShipId = null;
-    ctx.interceptTargetShipId = null;
-    const confirmed = await requestConfirmation(
-      `You are not at war with ${opponentName(ctx.opponents, targetShip.owner_id)}. Intercepting their ship will likely trigger hostilities and damage diplomatic relations. Proceed?`
-    );
-    if (!confirmed) return;
+    const selected = await requestBattleTargets(ctx, {
+      title: 'Confirm interception',
+      message: `Attack ${targetShip.name} (${opponentName(ctx.opponents, ownerId)})?`,
+      ownerIds: [ownerId],
+      requireSelection: true,
+      confirmLabel: 'Confirm Interception',
+    });
+    if (selected === null || !selected.includes(ownerId)) return;
+    if (findProtectedTreaty(ctx.diplomaticStatesStore, ownerId)) interceptIgnoreTreaty = true;
   }
 
   if (ctx.loading) return;
