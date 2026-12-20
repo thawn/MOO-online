@@ -7,7 +7,9 @@ const VITE_BASE = 4074;
 export default defineConfig({
   testDir: './tests',
   workers: NUM_SERVERS,
-  retries: process.env.CI ? 1 : 0,
+  retries: process.env.CI
+    ? [{ count: 1 }, { count: 3, condition: /Target crashed|worker process exited unexpectedly/ }]
+    : 0,
   timeout: 10_000,
 
   globalSetup: './tests/fixtures/setup.ts',

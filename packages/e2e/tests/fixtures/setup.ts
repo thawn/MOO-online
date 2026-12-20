@@ -1,12 +1,16 @@
 import { spawn, type ChildProcess, execSync } from 'node:child_process';
-import { createWriteStream, rmSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dirname, '..', '..', '..', '..');
-const BIN_DIR = join(ROOT_DIR, 'node_modules', '.bin');
+
+function resolveBin(pkg: string, name: string): string {
+  const local = join(ROOT_DIR, 'packages', pkg, 'node_modules', '.bin', name);
+  return existsSync(local) ? local : join(ROOT_DIR, 'node_modules', '.bin', name);
+}
 
 const NUM_WORKERS = 4;
 const API_BASE = 4000;
@@ -62,7 +66,7 @@ export default async function globalSetup(): Promise<void> {
     const vitePort = VITE_BASE + i;
     const dbFile = join(ROOT_DIR, 'mooo-e2e-' + i + '.db');
 
-    const apiServer = spawn(join(BIN_DIR, 'tsx'), ['src/index.ts'], {
+    const apiServer = spawn(resolveBin('server', 'tsx'), ['src/index.ts'], {
       cwd: join(ROOT_DIR, 'packages', 'server'),
       detached: true,
       env: {
@@ -77,7 +81,7 @@ export default async function globalSetup(): Promise<void> {
     apiServer.stderr?.pipe(createWriteStream('/tmp/mooo-e2e-api-' + i + '.log'));
     children.push(apiServer);
 
-    const viteServer = spawn(join(BIN_DIR, 'vite'), [], {
+    const viteServer = spawn(resolveBin('client', 'vite'), [], {
       cwd: join(ROOT_DIR, 'packages', 'client'),
       detached: true,
       env: {
