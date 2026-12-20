@@ -5,8 +5,34 @@ on:
     branches: [main]
     tags:
       - 'v*'
+    paths-ignore:
+      - 'docs/**'
+      - 'doc/**'
+      - 'deploy/quadlets/**'
+      - 'deploy/scripts/**'
+      - 'deploy/docker-compose.traefik.yml'
+      - 'packages/e2e/**'
+      - 'packages/ai-rl/**'
+      - '.github/workflows/docs.yml'
+      - '.github/workflows/test.yml'
+      - '.github/workflows/e2e.yml'
+      - '*.md'
+      - 'LICENSE'
   pull_request:
     types: [opened, synchronize, reopened, closed]
+    paths-ignore:
+      - 'docs/**'
+      - 'doc/**'
+      - 'deploy/quadlets/**'
+      - 'deploy/scripts/**'
+      - 'deploy/docker-compose.traefik.yml'
+      - 'packages/e2e/**'
+      - 'packages/ai-rl/**'
+      - '.github/workflows/docs.yml'
+      - '.github/workflows/test.yml'
+      - '.github/workflows/e2e.yml'
+      - '*.md'
+      - 'LICENSE'
 
 env:
   REGISTRY: ghcr.io
@@ -45,6 +71,9 @@ jobs:
     needs: metadata
     if: needs.metadata.outputs.should-push == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: build-containers-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
       packages: write
@@ -69,10 +98,13 @@ jobs:
         with:
           context: .
           file: deploy/containerfiles/server.Dockerfile
+          platforms: linux/amd64
           push: true
           tags: ${{ needs.metadata.outputs.tags-server }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: |
+            type=gha,scope=mooo-server
+            type=registry,ref=ghcr.io/thawn/moo-online:dev
+          cache-to: type=gha,mode=max,scope=mooo-server
 
   # ----------------------------------------------------------------
   # Clean up PR images when PR is closed
