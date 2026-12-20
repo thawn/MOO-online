@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess, execSync } from 'node:child_process';
-import { createWriteStream, writeFileSync } from 'node:fs';
+import { createWriteStream, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dirname, '..', '..', '..', '..');
+const BIN_DIR = join(ROOT_DIR, 'node_modules', '.bin');
 
 const NUM_WORKERS = 4;
 const API_BASE = 4000;
@@ -13,6 +14,22 @@ const VITE_BASE = 4074;
 
 const children: ChildProcess[] = [];
 const PID_FILE = '/tmp/mooo-e2e-server-pids.json';
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function portsBusy(): boolean {
+  try {
+    const out = execSync('lsof -tiTCP:4000-4003,4074-4077 -sTCP:LISTEN 2>/dev/null || true', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return out.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
 
 export default async function globalSetup(): Promise<void> {
   // Kill any stale processes on our ports first
@@ -24,26 +41,18 @@ export default async function globalSetup(): Promise<void> {
     /* ok */
   }
   // Wait for ports to free up
-  await new Promise((r) => setTimeout(r, 3000));
+  const freeDeadline = Date.now() + 5000;
+  while (Date.now() < freeDeadline && portsBusy()) {
+    await sleep(100);
+  }
 
   // Clean up stale DB files (in root and packages/server/ since CWD of npm workspace is packages/server)
   for (let i = 0; i < NUM_WORKERS; i++) {
-    try {
-      const dbBase = 'mooo-e2e-' + i + '.db';
-      execSync(
-        `rm -f ${join(ROOT_DIR, dbBase)} ${join(ROOT_DIR, dbBase)}-wal ${join(ROOT_DIR, dbBase)}-shm`,
-        {
-          stdio: 'ignore',
-        }
-      );
-      execSync(
-        `rm -f ${join(ROOT_DIR, 'packages', 'server', dbBase)} ${join(ROOT_DIR, 'packages', 'server', dbBase)}-wal ${join(ROOT_DIR, 'packages', 'server', dbBase)}-shm`,
-        {
-          stdio: 'ignore',
-        }
-      );
-    } catch {
-      /* ok */
+    const dbBase = 'mooo-e2e-' + i + '.db';
+    for (const dir of [ROOT_DIR, join(ROOT_DIR, 'packages', 'server')]) {
+      for (const suffix of ['', '-wal', '-shm']) {
+        rmSync(join(dir, dbBase + suffix), { force: true });
+      }
     }
   }
 
@@ -53,8 +62,8 @@ export default async function globalSetup(): Promise<void> {
     const vitePort = VITE_BASE + i;
     const dbFile = join(ROOT_DIR, 'mooo-e2e-' + i + '.db');
 
-    const apiServer = spawn('npm', ['run', 'dev', '-w', 'packages/server'], {
-      cwd: ROOT_DIR,
+    const apiServer = spawn(join(BIN_DIR, 'tsx'), ['src/index.ts'], {
+      cwd: join(ROOT_DIR, 'packages', 'server'),
       detached: true,
       env: {
         ...process.env,
@@ -68,8 +77,8 @@ export default async function globalSetup(): Promise<void> {
     apiServer.stderr?.pipe(createWriteStream('/tmp/mooo-e2e-api-' + i + '.log'));
     children.push(apiServer);
 
-    const viteServer = spawn('npm', ['run', 'dev', '-w', 'packages/client'], {
-      cwd: ROOT_DIR,
+    const viteServer = spawn(join(BIN_DIR, 'vite'), [], {
+      cwd: join(ROOT_DIR, 'packages', 'client'),
       detached: true,
       env: {
         ...process.env,
@@ -86,10 +95,14 @@ export default async function globalSetup(): Promise<void> {
   writeFileSync(PID_FILE, JSON.stringify(children.map((c) => c.pid).filter(Boolean)));
 
   // Wait for all servers to be healthy
-  for (let i = 0; i < NUM_WORKERS; i++) {
-    await waitForHealth(API_BASE + i, '/api/health', 60000, 'API ' + (API_BASE + i));
-    await waitForHealth(VITE_BASE + i, '/', 60000, 'Vite ' + (VITE_BASE + i));
-  }
+  await Promise.all(
+    Array.from({ length: NUM_WORKERS }, (_, i) =>
+      Promise.all([
+        waitForHealth(API_BASE + i, '/api/health', 60000, 'API ' + (API_BASE + i)),
+        waitForHealth(VITE_BASE + i, '/', 60000, 'Vite ' + (VITE_BASE + i)),
+      ])
+    )
+  );
 }
 
 function waitForHealth(port: number, path: string, timeout: number, name: string): Promise<void> {
