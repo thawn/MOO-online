@@ -1,4 +1,5 @@
 import type { DiplomaticState, PlayerPublic, Star, TreatyType } from '@mooo/shared';
+import type { TargetOption } from './confirmAction.js';
 import { stateFromStanding, treatyAllowsCombat, TREATY_TYPES } from '@mooo/shared';
 
 const TREATY_STATUS_LABELS: Record<TreatyType, string> = {
@@ -67,6 +68,23 @@ export function findProtectedTreaty(
 export function opponentName(opponents: readonly PlayerPublic[], opponentId: number): string {
   const opp = opponents.find((o) => o.id === opponentId);
   return opp ? opp.name : `Player ${opponentId}`;
+}
+
+export function buildTargetOptions(
+  states: readonly DiplomaticState[],
+  opponents: readonly PlayerPublic[],
+  ownerIds: readonly number[]
+): TargetOption[] {
+  return ownerIds.map((id) => {
+    const ds = findDiplomaticState(states, id);
+    const breaksTreaty = findProtectedTreaty(states, id) !== null;
+    return {
+      id,
+      label: opponentName(opponents, id),
+      statusLabel: ds ? getDiplomaticStatus(ds).label : undefined,
+      breaksTreaty,
+    };
+  });
 }
 
 export function parseDefendOnlyOwners(

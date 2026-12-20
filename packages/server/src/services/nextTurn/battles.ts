@@ -215,7 +215,8 @@ export async function resolveAndPersistBattles(
       sharedConfig.allDesignsById,
       sharedConfig.componentConfigs,
       sharedConfig.hullConfigs,
-      players
+      players,
+      treatyMap
     )
   );
   mergeOrphanBattles(allBattles, orphanBattles);

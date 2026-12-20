@@ -14,6 +14,7 @@ export async function moveShipRoute(app: FastifyInstance) {
       dest_planet_id,
       ignore_treaty,
       detach_from_fleet,
+      target_owner_ids,
     } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
@@ -29,7 +30,8 @@ export async function moveShipRoute(app: FastifyInstance) {
       dest_star_id,
       dest_planet_id,
       ignore_treaty,
-      detach_from_fleet
+      detach_from_fleet,
+      target_owner_ids
     );
     if (!result.ok) return reply.status(result.status).send({ message: result.message });
 

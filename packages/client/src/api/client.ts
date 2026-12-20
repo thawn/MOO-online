@@ -48,6 +48,8 @@ import type {
   ToggleBlockadeResponse,
   ToggleDefendOnlyRequest,
   ToggleDefendOnlyResponse,
+  SetAttackTargetsRequest,
+  SetAttackTargetsResponse,
   BuildTradeGoodsRequest,
   BuildTradeGoodsResponse,
   AllocateCreditsRequest,
@@ -236,6 +238,10 @@ export const api = {
 
   toggleDefendOnly(data: ToggleDefendOnlyRequest): Promise<ToggleDefendOnlyResponse> {
     return post('/toggle_defend_only', data);
+  },
+
+  setAttackTargets(data: SetAttackTargetsRequest): Promise<SetAttackTargetsResponse> {
+    return post('/set_attack_targets', data);
   },
 
   mergeFleets(data: MergeFleetsRequest): Promise<MergeFleetsResponse> {

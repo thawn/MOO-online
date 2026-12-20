@@ -25,8 +25,8 @@
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, queueShipUpdate } from '../stores/gameStore.js';
-  import { findProtectedTreaty, isDefendOnlyOwner } from './diplomacy.js';
-  import { requestConfirmation } from './confirmAction.js';
+  import { buildTargetOptions, isDefendOnlyOwner } from './diplomacy.js';
+  import { requestConfirmation, requestTargetSelection } from './confirmAction.js';
   import { isTreatyConflictError, runGameAction } from './actions.js';
   import { computeCreditsNeededForQueueItem, computeStarBuildQueueETA } from './economy.js';
   import { Shield, Swords, TriangleExclamationPoint } from '@lucide/svelte';
@@ -70,6 +70,7 @@
     starsDeployingHere = 0,
     detectedShips = [],
     diplomaticStates = [],
+    opponents = [],
   }: {
     ships: Ship[];
     designs: ShipDesign[];
@@ -102,6 +103,7 @@
     starsDeployingHere?: number;
     detectedShips?: Ship[];
     diplomaticStates?: DiplomaticState[];
+    opponents?: PlayerPublic[];
   } = $props();
 
   const canRedirect = $derived(!!player && player.can_redirect_ships === 1);
@@ -232,18 +234,20 @@
   );
 
   // ── Attack button logic ─────────────────────────────────────────────
-  /** Opponent ships in this star system that have a NAG+ treaty preventing combat. */
-  const nagAtStar = $derived.by(() => {
-    const result = new Map<number, DiplomaticState>();
-    for (const opponentId of new Set(detectedShips.map((s) => s.owner_id))) {
-      const protectedState = findProtectedTreaty(diplomaticStates, opponentId);
-      if (!protectedState) continue;
-      const hasShipAtStar = detectedShips.some(
-        (s) => s.owner_id === opponentId && s.location_id === starId && !s.is_retreating
-      );
-      if (hasShipAtStar) result.set(opponentId, protectedState);
+  /** Opponent players present in this star system (planets or ships). */
+  const opponentOwnersAtStar = $derived.by(() => {
+    const owners = new Set<number>();
+    for (const p of starPlanets) {
+      if (p.owner_id != null && p.owner_id !== currentPlayer) owners.add(p.owner_id);
     }
-    return result;
+    for (const s of detectedShips) {
+      if (s.owner_id === currentPlayer || s.is_retreating) continue;
+      const inSystem =
+        (s.location_type === 'star' && s.location_id === starId) ||
+        (s.location_type === 'planet' && starPlanetIds.has(s.location_id));
+      if (inSystem) owners.add(s.owner_id);
+    }
+    return [...owners].sort((a, b) => a - b);
   });
 
   // ── Ship capability helpers ────────────────────────────────────────────────────────
@@ -791,17 +795,22 @@
     );
   }
 
-  /** Called via callback to break treaty + deactivate defend-only for an opponent. */
-  async function handleAttackNagOpponent() {
-    const firstOpponent = nagAtStar.keys().next().value;
-    if (firstOpponent == null) return;
-    const ds = nagAtStar.get(firstOpponent);
-    if (!ds) return;
+  /** Select target opponents at this star, break selected pacts, and deactivate defend-only. */
+  async function handleAttackOpponents() {
+    if (opponentOwnersAtStar.length === 0) return;
+    const selected = await requestTargetSelection({
+      title: 'Select attack targets',
+      message:
+        'Choose which players at this star system your fleet should attack. Unselected players will be left alone.',
+      targets: buildTargetOptions(diplomaticStates, opponents, opponentOwnersAtStar),
+    });
+    if (selected === null) return;
     await runAction(
       async () => {
-        await api.breakTreaty({
+        await api.setAttackTargets({
           currentPlayer,
-          opponentId: firstOpponent,
+          star_id: starId,
+          opponent_ids: selected,
         });
       },
       async () => {
@@ -835,15 +844,16 @@
         </button>
       </div>
     {/if}
-    {#if nagAtStar.size > 0 && (hasArmedShipsAtStar || hasPDAtStar)}
+    {#if opponentOwnersAtStar.length > 0 && (hasArmedShipsAtStar || hasPDAtStar)}
       <div class="attack-nag-controls">
         <button
           class="attack-nag-btn"
-          onclick={handleAttackNagOpponent}
+          onclick={handleAttackOpponents}
           disabled={loading}
-          title="Break treaty and attack opponent ships in this system"
+          title="Select opponents to attack in this system"
         >
-          <Icon icon={TriangleExclamationPoint} size="1em" /> Attack {nagAtStar.size > 1
+          <Icon icon={TriangleExclamationPoint} size="1em" /> Attack {opponentOwnersAtStar.length >
+          1
             ? 'Opponents'
             : 'Opponent'}
         </button>

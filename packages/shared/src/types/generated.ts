@@ -176,6 +176,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "slots"
     ],
     "ships": [
+      "attack_targets",
       "design_id",
       "dest_star_id",
       "dispatched_this_turn",
@@ -431,6 +432,7 @@ export interface ShipHullSizesRow {
   'slots': number;
 }
 export interface ShipsRow {
+  'attack_targets': string | null;
   'design_id': number;
   'dest_star_id': number | null;
   'dispatched_this_turn': number;

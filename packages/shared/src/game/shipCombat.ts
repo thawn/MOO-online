@@ -363,7 +363,8 @@ function runSurvivorPassCore(
   starId: number | null,
   rng: () => number,
   combatHappened: boolean,
-  battles: BattleResult[]
+  battles: BattleResult[],
+  canFight?: (ownerA: number, ownerB: number) => boolean
 ): void {
   const unarmedOwners = new Set(
     ownerIds.filter((oid) => {
@@ -386,6 +387,7 @@ function runSurvivorPassCore(
 
     for (const ownerId of ownerIds) {
       if (ownerId === uid) continue;
+      if (canFight && !canFight(uid, ownerId)) continue;
       const opp = survivors.get(ownerId) ?? [];
       if (opp.length === 0 || !isFleetArmed(opp, componentConfigs)) continue;
 
@@ -420,6 +422,7 @@ interface LocationCombatOpts {
   rng: () => number;
   starName: string;
   starId: number | null;
+  canFight?: (ownerA: number, ownerB: number) => boolean;
 }
 
 function applyBattleSurvivors(
@@ -458,7 +461,8 @@ export function resolveLocationCombatDetailed(
   surrenderChances: Record<number, number> = {},
   xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
-  hullConfigs: ShipHullSize[] = []
+  hullConfigs: ShipHullSize[] = [],
+  canFight?: (ownerA: number, ownerB: number) => boolean
 ): { survivors: Ship[]; battles: BattleResult[] } {
   return resolveLocationCombatCore(ships, {
     componentConfigs,
@@ -468,6 +472,7 @@ export function resolveLocationCombatDetailed(
     rng,
     starName,
     starId,
+    canFight,
   });
 }
 
@@ -483,6 +488,7 @@ function resolveLocationCombatCore(
     rng,
     starName,
     starId,
+    canFight,
   } = opts;
 
   const byOwner = new Map<number, Ship[]>();
@@ -501,6 +507,7 @@ function resolveLocationCombatCore(
 
   for (let i = 0; i < ownerIds.length; i++) {
     for (let j = i + 1; j < ownerIds.length; j++) {
+      if (canFight && !canFight(ownerIds[i], ownerIds[j])) continue;
       const atkFleet = survivors.get(ownerIds[i]) ?? [];
       const defFleet = survivors.get(ownerIds[j]) ?? [];
 
@@ -616,7 +623,8 @@ function resolveLocationCombatCore(
     starId,
     rng,
     combatHappened,
-    battles
+    battles,
+    canFight
   );
 
   return { survivors: [...survivors.values()].flat(), battles };
@@ -638,7 +646,8 @@ export function resolveOrphanSurvivors(
   starName: string,
   starId: number,
   rng: () => number = Math.random,
-  hullConfigs: ShipHullSize[] = []
+  hullConfigs: ShipHullSize[] = [],
+  canFight?: (ownerA: number, ownerB: number) => boolean
 ): { battles: BattleResult[]; survivors: Ship[] } {
   if (orphanShips.length === 0) return { battles: [], survivors: [] };
   if (armedOpponents.length === 0) return { battles: [], survivors: [] };
@@ -656,6 +665,7 @@ export function resolveOrphanSurvivors(
   for (const [orphanOwnerId, orphanFleet] of batches) {
     for (const oppShip of armedOpponents) {
       if (oppShip.owner_id === orphanOwnerId) continue;
+      if (canFight && !canFight(orphanOwnerId, oppShip.owner_id)) continue;
       const armedFleet = armedOpponents.filter((s) => s.owner_id === oppShip.owner_id);
       if (armedFleet.length === 0) continue;
 

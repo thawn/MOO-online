@@ -80,6 +80,11 @@ export interface MoveShipRequest {
   ignore_treaty?: boolean;
   /** Move/redirect only this ship and remove it from its fleet. */
   detach_from_fleet?: boolean;
+  /**
+   * Explicit target owners to engage on arrival (null/omitted = legacy unrestricted).
+   * Selected NAP+ owners have their treaties broken; unselected players are spared.
+   */
+  target_owner_ids?: number[];
 }
 
 export interface CreateShipDesignRequest {
@@ -364,6 +369,19 @@ export interface ToggleDefendOnlyResponse {
   message: string;
   /** Number of rows updated in the star record. */
   star_updated: number;
+}
+
+export interface SetAttackTargetsRequest {
+  currentPlayer: number;
+  star_id: number;
+  /** Opponent player IDs to engage; empty array = explicitly engage nobody. */
+  opponent_ids: number[];
+}
+
+export interface SetAttackTargetsResponse {
+  message: string;
+  /** Number of ships updated with the attack order. */
+  ships_updated: number;
 }
 
 // ---- Land troops (invasion) types ----

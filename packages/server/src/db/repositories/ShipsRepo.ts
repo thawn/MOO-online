@@ -20,7 +20,8 @@ function parseShip(row: RowDataPacket): Ship {
 const SELECT_COLS = `id, name, owner_id, design_id,
                 location_type, location_id, dest_star_id, transit_progress,
                 origin_x, origin_y,
-                hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading, troops`;
+                hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading,
+                attack_targets, troops`;
 
 export const ShipsRepo = {
   async getAll(): Promise<Ship[]> {
@@ -55,8 +56,8 @@ export const ShipsRepo = {
                           location_type, location_id, dest_star_id, transit_progress,
                           origin_x, origin_y,
                           hp, max_hp, is_retreating, dispatched_this_turn, fleet_id, is_blockading,
-                          troops)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          attack_targets, troops)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ship.name,
         ship.owner_id,
@@ -73,6 +74,7 @@ export const ShipsRepo = {
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,
         ship.is_blockading ? 1 : 0,
+        ship.attack_targets ?? null,
         ship.troops ?? null,
       ]
     );
@@ -87,7 +89,7 @@ export const ShipsRepo = {
         owner_id = ?, name = ?, design_id = ?, location_type = ?, location_id = ?, dest_star_id = ?,
         transit_progress = ?, origin_x = ?, origin_y = ?,
         hp = ?, max_hp = ?, is_retreating = ?, dispatched_this_turn = ?, fleet_id = ?,
-        is_blockading = ?, troops = ?
+        is_blockading = ?, attack_targets = ?, troops = ?
        WHERE id = ?`,
       [
         ship.owner_id,
@@ -105,6 +107,7 @@ export const ShipsRepo = {
         ship.dispatched_this_turn ?? 0,
         ship.fleet_id ?? null,
         ship.is_blockading ? 1 : 0,
+        ship.attack_targets ?? null,
         ship.troops ?? null,
         ship.id,
       ]
@@ -217,6 +220,24 @@ export const ShipsRepo = {
   /** Clear is_blockading for all ships currently in transit (safety cleanup each turn). */
   async clearBlockadingForTransit(): Promise<void> {
     await pool.execute(`UPDATE ships SET is_blockading = 0 WHERE location_type = 'transit'`);
+  },
+
+  /** Set the persisted attack target order (CSV or null) for the given ships. */
+  async setAttackTargets(shipIds: number[], targets: string | null): Promise<number> {
+    if (shipIds.length === 0) return 0;
+    const placeholders = shipIds.map(() => '?').join(',');
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE ships SET attack_targets = ? WHERE id IN (${placeholders})`,
+      [targets, ...shipIds]
+    );
+    return result.affectedRows;
+  },
+
+  /** Clear resolved attack orders for ships that are not in transit. */
+  async clearResolvedAttackTargets(): Promise<void> {
+    await pool.execute(
+      `UPDATE ships SET attack_targets = NULL WHERE location_type != 'transit' AND attack_targets IS NOT NULL`
+    );
   },
 
   /**

@@ -12,8 +12,8 @@ import type {
 import { computeShipAttack } from '@mooo/shared';
 import { computeShipMenuEntries } from '../shipMenu.js';
 import { api as gameApi } from '../../api/client.js';
-import { findProtectedTreaty, isAtWar, opponentName } from '../diplomacy.js';
-import { requestConfirmation } from '../confirmAction.js';
+import { buildTargetOptions, findProtectedTreaty, isAtWar, opponentName } from '../diplomacy.js';
+import { requestConfirmation, requestTargetSelection } from '../confirmAction.js';
 import { colonizePlanet, runGameAction } from '../actions.js';
 import {
   clearShipMove,
@@ -112,27 +112,39 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
   const activeMove = getActiveShipMove();
   if (!activeMove) return;
   let ignoreTreaty = false;
+  let targetOwnerIds: number[] | undefined;
   if (hasArmedShipsInMove(ctx, activeMove.shipId)) {
     const enemyOwners = getEnemyOwnersAtStar(ctx, destStarId);
-    // Check for NAG+ treaty first
-    const nagOwners = enemyOwners
-      .map((oid) => ({ id: oid, protected: findProtectedTreaty(ctx.diplomaticStatesStore, oid) }))
-      .filter((e) => e.protected);
-    if (nagOwners.length > 0) {
-      const oppNames = nagOwners.map((e) => opponentName(ctx.opponents, e.id)).join(', ');
-      const confirmed = await requestConfirmation(
-        `You have a Non-Aggression Pact with ${oppNames}. Moving armed ships into their star system will break the pact and initiate hostilities. Proceed?`
-      );
-      if (!confirmed) return;
-      ignoreTreaty = true;
+    if (enemyOwners.length >= 2) {
+      const selected = await requestTargetSelection({
+        title: 'Select attack targets',
+        message:
+          'This star system contains multiple players. Choose which players your fleet should attack; unselected players will be left alone.',
+        targets: buildTargetOptions(ctx.diplomaticStatesStore, ctx.opponents, enemyOwners),
+      });
+      if (selected === null) return;
+      targetOwnerIds = selected;
     } else {
-      const atPeaceOwners = enemyOwners.filter((oid) => !isAtWar(ctx.diplomaticStatesStore, oid));
-      if (atPeaceOwners.length > 0) {
-        const oppNames = atPeaceOwners.map((oid) => opponentName(ctx.opponents, oid)).join(', ');
+      // Check for NAG+ treaty first
+      const nagOwners = enemyOwners
+        .map((oid) => ({ id: oid, protected: findProtectedTreaty(ctx.diplomaticStatesStore, oid) }))
+        .filter((e) => e.protected);
+      if (nagOwners.length > 0) {
+        const oppNames = nagOwners.map((e) => opponentName(ctx.opponents, e.id)).join(', ');
         const confirmed = await requestConfirmation(
-          `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`
+          `You have a Non-Aggression Pact with ${oppNames}. Moving armed ships into their star system will break the pact and initiate hostilities. Proceed?`
         );
         if (!confirmed) return;
+        ignoreTreaty = true;
+      } else {
+        const atPeaceOwners = enemyOwners.filter((oid) => !isAtWar(ctx.diplomaticStatesStore, oid));
+        if (atPeaceOwners.length > 0) {
+          const oppNames = atPeaceOwners.map((oid) => opponentName(ctx.opponents, oid)).join(', ');
+          const confirmed = await requestConfirmation(
+            `You are not at war with ${oppNames}. Moving armed ships into this star system may trigger hostilities and damage diplomatic relations. Proceed?`
+          );
+          if (!confirmed) return;
+        }
       }
     }
   }
@@ -147,6 +159,7 @@ async function handleMoveToStar(ctx: MovementCtx, destStarId: number) {
         ship_id: shipId,
         dest_star_id: destStarId,
         ignore_treaty: ignoreTreaty,
+        ...(targetOwnerIds !== undefined ? { target_owner_ids: targetOwnerIds } : {}),
         ...(detachFromFleet ? { detach_from_fleet: true } : {}),
       }),
     currentPlayer: () => ctx.currentPlayerId,

@@ -1,6 +1,12 @@
 <script lang="ts">
   import ConfirmModal from './ConfirmModal.svelte';
-  import { confirmPending, resolveConfirmation } from './confirmAction.js';
+  import TargetSelectionModal from './TargetSelectionModal.svelte';
+  import {
+    confirmPending,
+    resolveConfirmation,
+    targetSelectionPending,
+    resolveTargetSelection,
+  } from './confirmAction.js';
 </script>
 
 {#if $confirmPending}
@@ -8,5 +14,16 @@
     message={$confirmPending.message}
     onConfirm={() => resolveConfirmation(true)}
     onCancel={() => resolveConfirmation(false)}
+  />
+{/if}
+
+{#if $targetSelectionPending}
+  <TargetSelectionModal
+    title={$targetSelectionPending.title}
+    message={$targetSelectionPending.message}
+    targets={$targetSelectionPending.targets}
+    defaultSelectedIds={$targetSelectionPending.defaultSelectedIds}
+    onConfirm={(ids) => resolveTargetSelection(ids)}
+    onCancel={() => resolveTargetSelection(null)}
   />
 {/if}

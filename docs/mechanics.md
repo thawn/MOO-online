@@ -344,7 +344,9 @@ Researching the infinite range tech gives ships unlimited FTL range.
 ### Encounter resolution
 
 When ships from opposing players occupy the same star system, combat resolves
-automatically each turn. Combat resolves as a series of rounds (up to 20):
+automatically each turn between owner pairs allowed by treaties and explicit
+attack target orders (see [Attack target selection](#attack-target-selection)).
+Combat resolves as a series of rounds (up to 20):
 
 Each round:
 
@@ -418,6 +420,29 @@ are blocked. This happens both at the turn level and at the API level.
 ...the server rejects the action with `403` unless `ignore_treaty: true` is
 provided. When authorized, the action is carried out and the treaty is
 **automatically broken** with the standard standing penalty applied.
+For armed fleet movement, `move_ship` also accepts `target_owner_ids`: the
+listed players are treated as explicit hostile targets, so NAP+ treaties with
+selected owners are broken while unselected owners keep their treaties.
+
+### Attack target selection
+
+A ship can carry a one-turn attack order in its `attack_targets` column:
+
+- `NULL` — unrestricted (default; fights every treaty-allowed opponent)
+- `''` — explicitly engage nobody
+- CSV of player IDs — only engage those owners (and other owners implicitly
+  targeting this ship)
+
+When a star system is shared by multiple players (for example, one player the
+attacker is at war with and a NAG+ partner), attacking the system opens a
+multi-select target dialog. Only selected players are attacked and have their
+treaties broken; unselected players are spared for that engagement, even if the
+attacker is at war with them or their ships are aggressive. The same selector is
+available from the Ship Panel's **Attack** button, which calls
+`POST /api/set_attack_targets` with `{ currentPlayer, star_id, opponent_ids }`
+(an empty `opponent_ids` means engage nobody). Orders are cleared for stationary
+ships after the next turn's combat resolves; ships still in transit keep their
+orders until arrival.
 
 Unarmed ships (e.g. Scout without weapons) can move freely into a NAG+ partner's
 star system without breaking the pact.
@@ -426,10 +451,12 @@ treaty changes after a ship is queued, an armed ship that completes while the
 pact is active remains at its origin instead of deploying automatically. The
 same rule applies to ships produced by repeat queues.
 
-**UI behavior**: When a NAG+ partner's ships are detected at the same star system,
-the Ship Panel shows an "Attack" button. Clicking it breaks the treaty
-(via `POST /api/break_treaty`) and deactivates defend-only mode, allowing combat
-to resolve normally on the next turn.
+**UI behavior**: When any opponent's ships or planets are present at the same
+star system, the Ship Panel shows an "Attack" button (when the player has armed
+ships or planetary defense there). Clicking it opens the multi-select target
+dialog; confirming sets attack orders via `POST /api/set_attack_targets`, breaks
+selected NAP+ treaties, and deactivates defend-only mode, allowing combat to
+resolve on the next turn.
 
 ## Blockades
 

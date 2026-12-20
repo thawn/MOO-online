@@ -311,6 +311,7 @@
     {starsDeployingHere}
     {detectedShips}
     {diplomaticStates}
+    {opponents}
   />
 {:else if sidebarStar !== null}
   {#if exploredStarIds.has(sidebarStar)}
