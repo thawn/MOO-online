@@ -40,6 +40,7 @@
     handleFleetRename,
     dragState,
     onDragPointerUp,
+    onScrapMenu,
   }: {
     shipsAtStarByFleet: { fleets: { fleet: Fleet; ships: Ship[] }[]; soloShips: Ship[] };
     designsById: Map<number, ShipDesign>;
@@ -77,6 +78,7 @@
     };
     onDragPointerUp: () => void;
     handleFleetRename: (fleetId: number, name: string) => void;
+    onScrapMenu: (event: MouseEvent, ships: Ship[], isFleet: boolean) => void;
   } = $props();
 
   let expandedFleetIds = $state(new Set<number>());
@@ -180,6 +182,7 @@
         role="button"
         tabindex="0"
         onclick={() => toggleFleetExpanded(group.fleet.id)}
+        oncontextmenu={(event) => onScrapMenu(event, group.ships, true)}
         onkeydown={(e: KeyboardEvent) => {
           e.preventDefault();
           toggleFleetExpanded(group.fleet.id);
@@ -247,6 +250,7 @@
             handleMoveCancel={onmovecancel ?? (() => {})}
             {handleCancelDispatched}
             {handleLeaveFleet}
+            {onScrapMenu}
           />
         {/each}
       {/if}
@@ -271,6 +275,7 @@
       handleMoveCancel={onmovecancel ?? (() => {})}
       {handleCancelDispatched}
       handleShipPointerDown={(e: PointerEvent) => startShipDrag(e, ship.id)}
+      {onScrapMenu}
     />
   {/each}
 </div>
