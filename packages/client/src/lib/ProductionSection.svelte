@@ -77,7 +77,7 @@
     starShipOutput: number;
     systemCreditsPerTurn: number;
     starBuildQueueETA: number[];
-    handleBuildShip: () => void;
+    handleBuildShip: (quantity: number) => void;
     handleRepeatQueueItem: () => void;
     handleBuildTradeGoods: () => void;
     handleRemoveQueueItem: (itemId: number) => void;
@@ -99,6 +99,11 @@
 
   const selectedDesign = $derived(
     selectedDesignId !== null ? designs.find((d) => d.id === selectedDesignId) : undefined
+  );
+
+  let quantity = $state<number | undefined>(1);
+  const validQuantity = $derived(
+    typeof quantity === 'number' && Number.isSafeInteger(quantity) && quantity > 0
   );
 
   const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
@@ -201,14 +206,28 @@
   </div>
 {/if}
 
-<button
-  class="build-btn"
-  onclick={handleBuildShip}
-  disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
-  title="Add ship to build queue"
->
-  Queue Build
-</button>
+<div class="build-actions">
+  <button
+    class="build-btn"
+    onclick={() => handleBuildShip(quantity!)}
+    disabled={loading ||
+      ownedStarPlanets.length === 0 ||
+      selectedDesignId === null ||
+      !validQuantity}
+    title="Add ship to build queue"
+  >
+    Queue Build
+  </button>
+  <input
+    class="build-quantity"
+    type="number"
+    aria-label="Ship quantity"
+    min="1"
+    step="1"
+    bind:value={quantity}
+    disabled={loading}
+  />
+</div>
 
 <button
   class="repeat-btn"
@@ -417,6 +436,24 @@
     margin-bottom: 0.4rem;
   }
 
+  .build-actions {
+    display: flex;
+    gap: 0.35rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-quantity {
+    width: 4.5rem;
+    min-width: 0;
+    background: #010409;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.2rem 0.3rem;
+    font-family: monospace;
+    font-size: 0.72rem;
+  }
+
   .build-btn {
     background: #1a3a1a;
     border: 1px solid #238636;
@@ -426,8 +463,7 @@
     font-family: monospace;
     font-size: 0.72rem;
     padding: 0.2rem 0.5rem;
-    width: 100%;
-    margin-bottom: 0.4rem;
+    flex: 1;
   }
 
   .build-btn:hover:not(:disabled) {

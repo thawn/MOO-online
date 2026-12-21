@@ -638,8 +638,8 @@
     );
   }
 
-  async function handleBuildShip() {
-    if (selectedDesignId === null) return;
+  async function handleBuildShip(quantity: number) {
+    if (selectedDesignId === null || !Number.isSafeInteger(quantity) || quantity < 1) return;
     const request: import('@mooo/shared').BuildShipRequest = {
       currentPlayer,
       star_id: starId,
@@ -647,14 +647,25 @@
     };
     loading = true;
     error = '';
+    let queued = 0;
     try {
-      if (!(await submitWithTargetSelection(request, () => api.buildShip(request)))) return;
-      await gameStore.load(currentPlayer);
-      onbuildcomplete?.();
+      for (let i = 0; i < quantity; i++) {
+        if (!(await submitWithTargetSelection(request, () => api.buildShip(request)))) break;
+        queued++;
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
-      loading = false;
+      try {
+        if (queued > 0) {
+          await gameStore.load(currentPlayer);
+          onbuildcomplete?.();
+        }
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      } finally {
+        loading = false;
+      }
     }
   }
 
