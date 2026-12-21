@@ -755,6 +755,25 @@
     );
   }
 
+  async function handleAllocateAllCredits(items: ShipBuildQueueItem[]) {
+    const playerId = currentPlayer;
+    return runGameAction({
+      call: async () => {
+        try {
+          for (const item of items) {
+            await api.allocateCredits({ currentPlayer: playerId, queue_item_id: item.id });
+          }
+        } finally {
+          await gameStore.load(playerId);
+          onbuildcomplete?.();
+        }
+      },
+      currentPlayer: () => playerId,
+      reload: false,
+      status: actionStatus,
+    });
+  }
+
   function handleDeploymentStart() {
     onDeploymentStart?.(starId);
   }
@@ -993,6 +1012,7 @@
           {handleBuildTradeGoods}
           {handleRemoveQueueItem}
           {handleAllocateCredits}
+          {handleAllocateAllCredits}
           startQueueDrag={handleQueuePointerDown}
           dragState={{ draggedItemId, dragOverItemId }}
           {deploymentSourceStarId}

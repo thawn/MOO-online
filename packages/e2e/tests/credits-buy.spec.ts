@@ -314,6 +314,113 @@ test.describe('buy button UI visibility', () => {
     return credits;
   }
 
+  test.describe('buy all queued ships', () => {
+    async function setupQueue(request: import('@playwright/test').APIRequestContext) {
+      const state = (await newGalaxy(request)) as Record<string, any>;
+      const planet = Object.values(state.planets.owned as Record<string, any>)[0];
+      const starId = planet.star_id;
+      const tiny = state.config.shipDesigns.find((d: any) => d.hull_size === 'tiny');
+      const itemIds: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const response = await request.post(`${apiBaseUrl()}/api/build_ship`, {
+          data: { currentPlayer: 1, star_id: starId, design_id: tiny.id },
+        });
+        expect(response.ok()).toBe(true);
+        itemIds.push((await response.json()).queue_item_id);
+      }
+      return { state, starId, itemIds };
+    }
+
+    async function openStar(page: import('@playwright/test').Page, starId: number) {
+      await page.goto(viteBaseUrl());
+      await waitForReady(page);
+      await page.waitForFunction(() => typeof (window as any).__selectStar === 'function');
+      await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    }
+
+    test('buys unfinished ships only and displays the total cost', async ({ request, page }) => {
+      const { starId, itemIds } = await setupQueue(request);
+      expect(
+        (
+          await request.post(`${apiBaseUrl()}/api/allocate_credits`, {
+            data: { currentPlayer: 1, queue_item_id: itemIds[0] },
+          })
+        ).ok()
+      ).toBe(true);
+      for (const endpoint of ['repeat_queue_item', 'build_trade_goods']) {
+        expect(
+          (
+            await request.post(`${apiBaseUrl()}/api/${endpoint}`, {
+              data: { currentPlayer: 1, star_id: starId },
+            })
+          ).ok()
+        ).toBe(true);
+      }
+      const before = (await getGameState(request, 1)) as any;
+      const queue = before.config.shipBuildQueues[String(starId)];
+      const remaining = queue.filter((item: any) => itemIds.slice(1).includes(item.id));
+      const itemCost = queue.find((item: any) => item.id === itemIds[0]).credits_allocated;
+      const total = remaining.length * itemCost;
+      expect(itemCost).toBeGreaterThan(0);
+      expect(before.players.player['1'].credits).toBeGreaterThanOrEqual(total);
+
+      await openStar(page, starId);
+      const buyAll = page.getByRole('button', { name: `Buy All (${total})` });
+      await expect(buyAll).toBeEnabled();
+      await buyAll.click();
+      await expect(buyAll).toBeHidden();
+
+      const after = (await getGameState(request, 1)) as any;
+      expect(after.players.player['1'].credits).toBe(before.players.player['1'].credits - total);
+      const afterQueue = after.config.shipBuildQueues[String(starId)];
+      for (const item of remaining) {
+        expect(afterQueue.find((q: any) => q.id === item.id).credits_allocated).toBe(itemCost);
+      }
+      expect(afterQueue.find((q: any) => q.is_repeat)).toBeDefined();
+      expect(afterQueue.find((q: any) => q.is_trade_goods)).toBeDefined();
+    });
+
+    test('does not buy a queue when its total exceeds available credits', async ({
+      request,
+      page,
+    }) => {
+      const { state, starId } = await setupQueue(request);
+      const large = state.config.shipDesigns.find((d: any) => d.hull_size === 'large');
+      expect(
+        (
+          await request.post(`${apiBaseUrl()}/api/build_ship`, {
+            data: { currentPlayer: 1, star_id: starId, design_id: large.id },
+          })
+        ).ok()
+      ).toBe(true);
+      await openStar(page, starId);
+      await expect(page.getByRole('button', { name: /^Buy All \(/ })).toBeDisabled();
+    });
+
+    test('refreshes completed purchases if a later purchase fails', async ({ request, page }) => {
+      const { starId, itemIds } = await setupQueue(request);
+      await page.route('**/api/allocate_credits', async (route) => {
+        const body = route.request().postDataJSON();
+        if (body.queue_item_id === itemIds[1]) {
+          await route.fulfill({ status: 400, json: { message: 'Purchase failed' } });
+        } else {
+          await route.continue();
+        }
+      });
+      await openStar(page, starId);
+      await page.getByRole('button', { name: /^Buy All \(/ }).click();
+      await expect(page.getByText('Purchase failed')).toBeVisible();
+      const queue = ((await getGameState(request, 1)) as any).config.shipBuildQueues[
+        String(starId)
+      ];
+      expect(queue.find((q: any) => q.id === itemIds[0]).credits_allocated).toBeGreaterThan(0);
+      expect(queue.find((q: any) => q.id === itemIds[1]).credits_allocated).toBe(0);
+      expect(queue.find((q: any) => q.id === itemIds[2]).credits_allocated).toBe(0);
+      await expect(
+        page.locator(`[data-drag-id="${itemIds[0]}"]`).getByRole('button', { name: /^Buy \(/ })
+      ).toHaveCount(0);
+    });
+  });
   test('buy button NOT visible in UI when credits are insufficient', async ({ request, page }) => {
     await seedTestGalaxy(request);
     const gs = await getGameState(request, 1);
