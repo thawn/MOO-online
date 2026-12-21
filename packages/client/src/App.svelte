@@ -1230,7 +1230,9 @@
       player={$currentPlayerData}
       opponents={$opponents}
       diplomaticStates={$diplomaticStatesStore}
+      focusDisabled={loading || empireFocusSaving}
       onClose={() => (playersModalOpen = false)}
+      onSetEmpireFocus={(focus: string) => navActions.setEmpireFocus(session, focus)}
       onOpenDiplomacy={(opp) => {
         playersModalOpen = false;
         diplomacyModalOpponent = opp;
