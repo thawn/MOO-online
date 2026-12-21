@@ -80,7 +80,7 @@
     maxShipRange = 0.1,
     selectedStar = null,
     reachableStarIds = null,
-    mapCenterRequest = null,
+    mapCenterRequest = $bindable(null),
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
@@ -358,6 +358,7 @@
     );
     vx = centered.vx;
     vy = centered.vy;
+    mapCenterRequest = null;
   });
 
   const gestureState: GestureState = {

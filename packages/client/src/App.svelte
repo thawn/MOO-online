@@ -1091,7 +1091,7 @@
           opponents={$opponents}
           speciesFtlSpeeds={$gameConfig.speciesFtlSpeeds}
           {selectedStar}
-          {mapCenterRequest}
+          bind:mapCenterRequest
         />
       </section>
 
