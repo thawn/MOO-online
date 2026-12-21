@@ -14,6 +14,8 @@
   import {
     computeStarLabelPlacements,
     deriveVh,
+    centerViewOnPoint,
+    GALAXY_SIZE,
     computeStarOwners,
     getOwnerFractions,
     buildPieSegments,
@@ -78,6 +80,7 @@
     maxShipRange = 0.1,
     selectedStar = null,
     reachableStarIds = null,
+    mapCenterRequest = null,
   }: {
     stars?: Star[];
     ownedPlanets?: PlanetWithStats[];
@@ -114,6 +117,7 @@
     selectedStar?: number | null;
     reachableStarIds?: Set<number> | null;
     deploymentSourceStarId?: number | null;
+    mapCenterRequest?: { starId: number } | null;
   } = $props();
 
   // ── State ────────────────────────────────────────────────────────────────────
@@ -337,6 +341,24 @@
 
   const vh = $derived(deriveVh(vw, svgWidth, svgHeight));
   const viewBox = $derived(`${vx} ${vy} ${vw} ${vh}`);
+
+  let handledCenterRequest: { starId: number } | null = null;
+  $effect(() => {
+    const request = mapCenterRequest;
+    if (!request || request === handledCenterRequest || svgWidth <= 0 || svgHeight <= 0) return;
+    const star = starsById[request.starId];
+    if (!star) return;
+    handledCenterRequest = request;
+    const centered = centerViewOnPoint(
+      { vx, vy, vw },
+      star.x * GALAXY_SIZE,
+      star.y * GALAXY_SIZE,
+      svgWidth,
+      svgHeight
+    );
+    vx = centered.vx;
+    vy = centered.vy;
+  });
 
   const gestureState: GestureState = {
     get vx() {

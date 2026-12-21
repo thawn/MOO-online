@@ -69,6 +69,22 @@ export function maxVx(vw: number): number {
   return Math.max(0, GALAXY_SIZE - vw);
 }
 
+/** Center a point in the viewport as far as the galaxy bounds allow. */
+export function centerViewOnPoint(
+  state: ViewState,
+  x: number,
+  y: number,
+  pixelWidth: number,
+  pixelHeight: number
+): ViewState {
+  const vh = deriveVh(state.vw, pixelWidth, pixelHeight);
+  return {
+    vw: state.vw,
+    vx: clamp(x - state.vw / 2, 0, maxVx(state.vw)),
+    vy: clamp(y - vh / 2, 0, maxVy(vh)),
+  };
+}
+
 /**
  * Apply a drag delta (in pixels) to the current view state.
  *

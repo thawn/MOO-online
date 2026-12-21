@@ -91,6 +91,7 @@ function makeCtx(overrides: Partial<WasteCx> = {}): WasteCx {
     queuePlanetUpdate: vi.fn(),
     handleSelectStar: vi.fn(),
     handleSelectPlanet: vi.fn(),
+    centerMapOnStar: vi.fn(),
     ...overrides,
   };
 }
@@ -125,6 +126,13 @@ describe('dismissWasteModal', () => {
     dismissWasteModal(ctx, true);
     expect(ctx.wasteHighlightCat).toBe('industry');
     expect(ctx.researchOpen).toBe(true);
+    expect(ctx.centerMapOnStar).not.toHaveBeenCalled();
+  });
+
+  it('centers on the first warning system when navigate=true', () => {
+    const ctx = makeCtx({ wasteWarnings: [makeEcoWarning({ starId: 5 })] });
+    dismissWasteModal(ctx, true);
+    expect(ctx.centerMapOnStar).toHaveBeenCalledWith(5);
   });
 });
 
@@ -160,8 +168,20 @@ describe('navigateToWarning', () => {
     const warning = { ...makeEcoWarning({ planetId: 1, starId: 5 }) };
     navigateToWarning(ctx, warning);
     expect(ctx.handleSelectStar).toHaveBeenCalledWith(5);
+    expect(ctx.centerMapOnStar).toHaveBeenCalledWith(5);
     expect(ctx.handleSelectPlanet).toHaveBeenCalled();
     expect(ctx.activeTab).toBe('sidebar');
+  });
+
+  it('centers on a system-level warning without a planet', () => {
+    const ctx = makeCtx();
+    navigateToWarning(ctx, {
+      type: 'ship-no-queue',
+      starId: 5,
+      message: 'ship waste',
+      wastedAmount: 10,
+    });
+    expect(ctx.centerMapOnStar).toHaveBeenCalledWith(5);
   });
 });
 
