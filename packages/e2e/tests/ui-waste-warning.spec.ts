@@ -95,6 +95,39 @@ async function neutralizePlanetWaste(
   }
 }
 
+test('planet ecology fix reaches the minimum when ecology is focused', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await _clickFirstPlanetEntry(page);
+
+  const panel = page.locator('.planet-panel');
+  await panel.getByRole('button', { name: /^Ecology\*?$/ }).click();
+  for (const label of ['Ships', 'Defense', 'Industry', 'Research']) {
+    const slider = panel.getByRole('slider', { name: `${label} allocation` });
+    await slider.evaluate((el: HTMLInputElement) => {
+      el.value = '0';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  await panel
+    .getByRole('slider', { name: 'Industry allocation' })
+    .evaluate((el: HTMLInputElement) => {
+      el.value = '100';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  const warning = panel.locator('.pollution-warning');
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Fix' }).click();
+  await expect(warning).toBeHidden();
+  const values = await panel.locator('.slider-value').allTextContents();
+  expect(values.reduce((sum, value) => sum + parseFloat(value), 0)).toBeCloseTo(100, 0);
+});
+
 // ── UI: research-no-tech warning ──
 
 test.describe('Waste warning — research no tech', () => {

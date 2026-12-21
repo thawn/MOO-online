@@ -5,6 +5,7 @@ import {
   computeTechBonuses,
   applySliderChange,
   ensureSliderSum,
+  SLIDER_KEYS,
 } from '@mooo/shared';
 import type {
   PlanetWithStats,
@@ -67,6 +68,28 @@ export interface EcoFixResult {
   newSliders?: Record<SliderKey, number>;
 }
 
+export function applyEcoSliderFix(
+  sliders: Record<SliderKey, number>,
+  value: number,
+  focus: SliderKey,
+  locked: ReadonlySet<SliderKey>
+): Record<SliderKey, number> {
+  let fixed = applySliderChange(sliders, 'ecoResources', value, focus, locked);
+  if (focus !== 'ecoResources' || fixed.ecoResources >= value) return fixed;
+
+  const unavailable = new Set(locked);
+  for (const _ of SLIDER_KEYS) {
+    for (const key of SLIDER_KEYS) {
+      if (key !== focus && fixed[key] <= 0) unavailable.add(key);
+    }
+    const next = applySliderChange(fixed, 'ecoResources', value, focus, unavailable);
+    if (next.ecoResources <= fixed.ecoResources) break;
+    fixed = next;
+    if (fixed.ecoResources >= value) break;
+  }
+  return fixed;
+}
+
 /** Apply the eco slider fix for a single planet. Returns the new slider values. */
 export function computeEcoFix(
   warning: WasteWarning,
@@ -84,13 +107,7 @@ export function computeEcoFix(
         researchResources: planet.researchResources,
       };
   const focus = planet.focus as SliderKey;
-  const fixed = applySliderChange(
-    sliders,
-    'ecoResources',
-    warning.suggestedFixValue,
-    focus,
-    new Set()
-  );
+  const fixed = applyEcoSliderFix(sliders, warning.suggestedFixValue, focus, new Set());
   try {
     ensureSliderSum(fixed);
   } catch {
