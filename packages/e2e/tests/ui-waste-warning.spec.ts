@@ -235,6 +235,73 @@ test.describe('Waste warning — research no tech', () => {
 // ── UI: ship production no queue warning ──
 
 test.describe('Waste warning — ship production no queue', () => {
+  for (const mobile of [false, true]) {
+    test(`centers the warning system when reviewing it (${mobile ? 'mobile' : 'desktop'})`, async ({
+      request,
+      page,
+    }) => {
+      if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+      await seedTestGalaxy(request);
+      const state = (await (
+        await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+          data: { currentPlayer: 1 },
+        })
+      ).json()) as Record<string, unknown>;
+      const owned = (state.planets as Record<string, unknown>).owned as Record<
+        string,
+        { id: number; star_id: number }
+      >;
+      const planet = Object.values(owned)[0];
+      const star = (state.stars as { id: number; x: number; y: number }[]).find(
+        (s) => s.id === planet.star_id
+      )!;
+      await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+        data: {
+          currentPlayer: 1,
+          planets: {
+            [planet.id]: {
+              shipResources: 50,
+              defenseResources: 10,
+              industryResources: 10,
+              ecoResources: 30,
+              researchResources: 0,
+              focus: 'shipResources',
+            },
+          },
+        },
+      });
+      await selectTechsForAllAllocatedCategories(request, state);
+      await page.addInitScript(() =>
+        localStorage.setItem('mooo_map_view', JSON.stringify({ vx: 700, vy: 700, vw: 200 }))
+      );
+      await page.goto(viteBaseUrl());
+      await waitForReady(page);
+      const map = page.locator('.galaxy-map');
+      await expect(map).toHaveAttribute('viewBox', /^700 700 200 /);
+      if (mobile) await page.getByRole('button', { name: 'Star System' }).click();
+      await page.getByRole('button', { name: 'End Turn' }).click();
+      await expectWasteModalVisible(page);
+      if (mobile) {
+        await page.locator('.waste-item').first().click();
+        await page.getByRole('button', { name: 'Dismiss' }).click();
+        await page.getByRole('button', { name: 'Galaxy Map' }).click();
+      } else {
+        await page.getByRole('button', { name: 'Review & Fix' }).click();
+      }
+      await expect
+        .poll(async () => {
+          const [vx, vy, vw, vh] = (await map.getAttribute('viewBox'))!.split(' ').map(Number);
+          return (
+            Math.abs(vx - Math.max(0, Math.min(1000 - vw, star.x * 1000 - vw / 2))) < 0.01 &&
+            Math.abs(vy - Math.max(0, Math.min(Math.max(0, 1000 - vh), star.y * 1000 - vh / 2))) <
+              0.01 &&
+            vw === 200
+          );
+        })
+        .toBe(true);
+    });
+  }
+
   test('shows waste modal when ship resources allocated but no ships queued', async ({
     request,
     page,
