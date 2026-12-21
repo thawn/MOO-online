@@ -190,17 +190,7 @@
       <div class="fleets">
         <div class="fleet attacker">
           <div class="fleet-label">{attackerName}</div>
-          {#if attackerAllDead}
-            {#each attackerDestroyed.values() as s}
-              <div class="ship-entry destroyed">
-                <span class="ship-name">{s.shipName}</span>
-                <span class="destroyed-label">destroyed</span>
-              </div>
-            {/each}
-            {#if attackerDestroyed.size === 0 && destroyedUnarmed.size === 0}
-              <div class="fleet-status destroyed">All ships destroyed</div>
-            {/if}
-          {:else}
+          {#if !attackerAllDead}
             {#each spaceBattle.attackerSurvivors as s}
               <div class="ship-entry alive">
                 <span class="ship-name">{s.shipName}</span>
@@ -211,23 +201,22 @@
               </div>
             {/each}
           {/if}
+          {#each attackerDestroyed.values() as s}
+            <div class="ship-entry destroyed">
+              <span class="ship-name">{s.shipName}</span>
+              <span class="destroyed-label">destroyed</span>
+            </div>
+          {/each}
+          {#if attackerAllDead && attackerDestroyed.size === 0 && destroyedUnarmed.size === 0}
+            <div class="fleet-status destroyed">All ships destroyed</div>
+          {/if}
         </div>
 
         <div class="vs">VS</div>
 
         <div class="fleet defender">
           <div class="fleet-label">{defenderName}</div>
-          {#if defenderAllDead}
-            {#each defenderDestroyed.values() as s}
-              <div class="ship-entry destroyed">
-                <span class="ship-name">{s.shipName}</span>
-                <span class="destroyed-label">destroyed</span>
-              </div>
-            {/each}
-            {#if defenderDestroyed.size === 0 && destroyedUnarmed.size === 0}
-              <div class="fleet-status destroyed">All ships destroyed</div>
-            {/if}
-          {:else}
+          {#if !defenderAllDead}
             {#each spaceBattle.defenderSurvivors as s}
               <div class="ship-entry alive">
                 <span class="ship-name">{s.shipName}</span>
@@ -237,6 +226,15 @@
                 <span class="hp-text">{s.hp.toFixed(0)}/{s.maxHp.toFixed(0)}</span>
               </div>
             {/each}
+          {/if}
+          {#each defenderDestroyed.values() as s}
+            <div class="ship-entry destroyed">
+              <span class="ship-name">{s.shipName}</span>
+              <span class="destroyed-label">destroyed</span>
+            </div>
+          {/each}
+          {#if defenderAllDead && defenderDestroyed.size === 0 && destroyedUnarmed.size === 0}
+            <div class="fleet-status destroyed">All ships destroyed</div>
           {/if}
         </div>
       </div>
@@ -557,7 +555,8 @@
 
   .ship-entry.destroyed .ship-name {
     text-decoration: line-through;
-    opacity: 0.6;
+    color: #f85149;
+    opacity: 0.7;
   }
 
   .destroyed-label {
