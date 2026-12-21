@@ -27,6 +27,7 @@
     handleCancelDispatched,
     handleLeaveFleet,
     handleShipPointerDown,
+    onScrapMenu,
   }: {
     ship: Ship;
     design: ShipDesign | undefined;
@@ -47,6 +48,7 @@
     handleCancelDispatched: (ship: Ship) => void;
     handleLeaveFleet?: (ship: Ship) => void;
     handleShipPointerDown?: (e: PointerEvent) => void;
+    onScrapMenu?: (event: MouseEvent, ships: Ship[], isFleet: boolean) => void;
   } = $props();
 
   const isMoving = $derived(movingShipId === ship.id);
@@ -70,6 +72,9 @@
   class:drag-over={!isFleetMember && shipDragOverId === ship.id}
   data-drag-id={ship.id}
   role="listitem"
+  oncontextmenu={(event) => {
+    if (isOwner) onScrapMenu?.(event, [ship], false);
+  }}
 >
   {#if isDraggable && handleShipPointerDown}
     <span

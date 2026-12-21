@@ -30,6 +30,7 @@
     handleCancelOrbitFleet,
     handleCancelOrbitShip,
     onInterceptStart,
+    onScrapMenu,
   }: {
     shipsInTransit: Ship[];
     shipsOrbitingPlanets: Ship[];
@@ -52,6 +53,7 @@
     handleCancelOrbitFleet: (shipIds: number[]) => void;
     handleCancelOrbitShip: (ship: Ship) => void;
     onInterceptStart?: (shipId: number) => void;
+    onScrapMenu: (event: MouseEvent, ships: Ship[], isFleet: boolean) => void;
   } = $props();
 
   let expandedTransitShipIds = $state(new Set<number>());
@@ -124,7 +126,13 @@
           {/if}
         </div>
         {#if showShip}
-          <div class="ship-row fleet-member">
+          <div
+            class="ship-row fleet-member"
+            role="group"
+            oncontextmenu={(event) => {
+              if (showShip.owner_id === currentPlayer) onScrapMenu(event, [showShip], false);
+            }}
+          >
             <div class="ship-info">
               <span class="ship-name">
                 {#if showShip.owner_id === $currentPlayerId}<InlineRename
@@ -173,6 +181,7 @@
           role="button"
           tabindex="0"
           onclick={() => toggleTransitFleetExpanded(group.fleet.id)}
+          oncontextmenu={(event) => onScrapMenu(event, group.ships, true)}
           onkeydown={(e: KeyboardEvent) => {
             e.preventDefault();
             toggleTransitFleetExpanded(group.fleet.id);
@@ -237,6 +246,7 @@
               onToggle={() => toggleTransitShipExpanded(ship.id)}
               {onInterceptStart}
               onCancelTransit={handleCancelTransitShip}
+              {onScrapMenu}
             />
           {/each}
         {/if}
@@ -263,6 +273,7 @@
         onToggle={() => toggleTransitShipExpanded(ship.id)}
         {onInterceptStart}
         onCancelTransit={handleCancelTransitShip}
+        {onScrapMenu}
       />
     {/each}
   </div>

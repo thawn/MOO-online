@@ -26,7 +26,7 @@
   import { api } from '../api/client.js';
   import { gameStore, queueShipUpdate } from '../stores/gameStore.js';
   import { buildTargetOptions, defaultTargetSelection, isDefendOnlyOwner } from './diplomacy.js';
-  import { requestTargetSelection } from './confirmAction.js';
+  import { requestConfirmation, requestTargetSelection } from './confirmAction.js';
   import {
     isTreatyConflictError,
     normalizeBattleTargetConflict,
@@ -115,6 +115,44 @@
 
   let error = $state('');
   let loading = $state(false);
+  let scrapMenu = $state<{ ships: Ship[]; isFleet: boolean; x: number; y: number } | null>(null);
+
+  function onScrapMenu(event: MouseEvent, selectedShips: Ship[], isFleet: boolean) {
+    if (
+      loading ||
+      selectedShips.length === 0 ||
+      selectedShips.some((s) => s.owner_id !== currentPlayer)
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    scrapMenu = { ships: selectedShips, isFleet, x: event.clientX, y: event.clientY };
+  }
+
+  async function handleScrap() {
+    const selection = scrapMenu;
+    scrapMenu = null;
+    if (!selection || loading) return;
+    const label = selection.isFleet
+      ? `this fleet and its ${selection.ships.length} ships`
+      : `the ship "${selection.ships[0].name}"`;
+    if (!(await requestConfirmation(`Scrap ${label}?`)) || loading) return;
+    await runGameAction({
+      call: async () => {
+        try {
+          for (const ship of selection.ships) {
+            await api.scrapShip({ currentPlayer, ship_id: ship.id });
+            if (movingShipId === ship.id) onmovecancel?.();
+          }
+        } finally {
+          await gameStore.load(currentPlayer);
+        }
+      },
+      currentPlayer: () => currentPlayer,
+      reload: false,
+      status: actionStatus,
+    });
+  }
   const actionStatus = {
     get loading() {
       return loading;
@@ -874,6 +912,36 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === 'Escape') scrapMenu = null;
+  }}
+/>
+
+{#if scrapMenu}
+  <div
+    class="scrap-menu-backdrop"
+    role="presentation"
+    onclick={() => (scrapMenu = null)}
+    oncontextmenu={(event) => {
+      event.preventDefault();
+      scrapMenu = null;
+    }}
+  >
+    <div
+      class="scrap-menu"
+      role="menu"
+      aria-label="Ship actions"
+      style:left="min({scrapMenu.x}px, calc(100vw - 150px))"
+      style:top="min({scrapMenu.y}px, calc(100vh - 45px))"
+    >
+      <button role="menuitem" onclick={handleScrap}>
+        Scrap {scrapMenu.isFleet ? 'Fleet' : 'Ship'}
+      </button>
+    </div>
+  </div>
+{/if}
+
 {#if isOwnStar || shipsAtStar.length > 0 || shipsInTransit.length > 0 || hasProductionSection || shipsOrbitingPlanets.length > 0}
   <div class="ship-panel">
     <h3 class="section-title">Ships</h3>
@@ -954,6 +1022,7 @@
         dragState={{ fleetDragOverId, fleetDraggedId, shipDragOverId, shipDraggedId }}
         onDragPointerUp={handleDragPointerUp}
         {handleFleetRename}
+        {onScrapMenu}
       />
     {/if}
 
@@ -980,6 +1049,7 @@
         {handleCancelOrbitFleet}
         {handleCancelOrbitShip}
         {onInterceptStart}
+        {onScrapMenu}
       />
     {/if}
 
@@ -1030,6 +1100,34 @@
 {/if}
 
 <style>
+  .scrap-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+  }
+
+  .scrap-menu {
+    position: fixed;
+    padding: 0.3rem;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    background: #0d1117;
+  }
+
+  .scrap-menu button {
+    padding: 0.5rem;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    background: #21262d;
+    color: #c9d1d9;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .scrap-menu button:hover {
+    background: #30363d;
+  }
+
   .ship-panel {
     margin-top: 0.75rem;
     padding: 0.75rem;
