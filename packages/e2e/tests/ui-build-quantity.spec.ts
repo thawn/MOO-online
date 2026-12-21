@@ -31,6 +31,7 @@ test.describe('Ship build quantity', () => {
     await quantity.fill('3');
     await page.locator('.build-btn').click();
     await expect(queue).toHaveCount(4);
+    await expect(quantity).toHaveValue('1');
 
     const state = await (
       await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {

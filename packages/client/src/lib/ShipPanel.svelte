@@ -676,8 +676,8 @@
     );
   }
 
-  async function handleBuildShip(quantity: number) {
-    if (selectedDesignId === null || !Number.isSafeInteger(quantity) || quantity < 1) return;
+  async function handleBuildShip(quantity: number): Promise<boolean> {
+    if (selectedDesignId === null || !Number.isSafeInteger(quantity) || quantity < 1) return false;
     const request: import('@mooo/shared').BuildShipRequest = {
       currentPlayer,
       star_id: starId,
@@ -705,6 +705,7 @@
         loading = false;
       }
     }
+    return queued > 0;
   }
 
   async function submitWithTargetSelection(
