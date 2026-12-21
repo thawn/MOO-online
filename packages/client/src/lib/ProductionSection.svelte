@@ -45,6 +45,7 @@
     handleBuildTradeGoods,
     handleRemoveQueueItem,
     handleAllocateCredits,
+    handleAllocateAllCredits,
     startQueueDrag,
     dragState,
     deploymentSourceStarId,
@@ -82,6 +83,7 @@
     handleBuildTradeGoods: () => void;
     handleRemoveQueueItem: (itemId: number) => void;
     handleAllocateCredits: (item: ShipBuildQueueItem) => void;
+    handleAllocateAllCredits: (items: ShipBuildQueueItem[]) => void;
     startQueueDrag: (e: PointerEvent, itemId: number) => void;
     dragState: {
       draggedItemId: number | null;
@@ -102,6 +104,15 @@
   );
 
   const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
+
+  const buyableItems = $derived(
+    starBuildQueue.filter(
+      (item) => !item.is_trade_goods && !item.is_repeat && creditsNeededForItem(item) > 0
+    )
+  );
+  const buyAllCost = $derived(
+    buyableItems.reduce((sum, item) => sum + creditsNeededForItem(item), 0)
+  );
 
   const ppBreakdown = $derived(
     computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
@@ -247,6 +258,15 @@
         })()}
       </span>
     </div>
+    {#if buyableItems.length > 0}
+      <button
+        class="buy-btn"
+        onclick={() => handleAllocateAllCredits(buyableItems)}
+        disabled={loading || playerCredits < buyAllCost}
+        title={`Spend ${buyAllCost} credits to complete all queued ships`}
+        >Buy All ({buyAllCost})</button
+      >
+    {/if}
     {#each starBuildQueue as item, idx (item.id)}
       {@const qDesign = item.design ?? (undefined as ShipDesign | undefined)}
       {@const eta = starBuildQueueETA[idx]}
