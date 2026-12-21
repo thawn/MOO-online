@@ -337,6 +337,27 @@ describe('detectResourceWaste — ship excess suppressed by repeat/trade goods',
 });
 
 describe('detectResourceWaste — research waste', () => {
+  it('does not warn about allocated categories when no research is produced', () => {
+    const research = {
+      ...EMPTY_RESEARCH,
+      allocation: { ...EMPTY_RESEARCH.allocation, industry: 50, research: 50 },
+    };
+    const warnings = detectResourceWaste({ ...makeParams(), research });
+    expect(warnings.filter((w) => w.type === 'research-no-tech')).toHaveLength(0);
+  });
+
+  it('warns for positive research output even when it rounds to zero', () => {
+    const research = {
+      ...EMPTY_RESEARCH,
+      researchPerTurn: 0.01,
+      allocation: { ...EMPTY_RESEARCH.allocation, industry: 50 },
+    };
+    const warnings = detectResourceWaste({ ...makeParams(), research });
+    expect(warnings.filter((w) => w.type === 'research-no-tech')).toMatchObject([
+      { researchCategory: 'industry', wastedAmount: 0.005 },
+    ]);
+  });
+
   function makeCatTech(level: number, cost: number, category: string) {
     const tech: import('../../types/tech.js').Tech = {
       id: 0,

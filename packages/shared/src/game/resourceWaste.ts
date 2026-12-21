@@ -230,7 +230,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
   const catKeys = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as const;
   for (const cat of catKeys) {
     const allocPct = research.allocation[cat];
-    if (allocPct <= 0) continue;
+    if (allocPct <= 0 || research.researchPerTurn <= 0) continue;
     const currentLevel = research.currentLevels[cat];
     const maxLevel = research.maxLevels[cat];
     const categoryTechs = research.categoryTechs[cat];

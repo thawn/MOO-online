@@ -7,6 +7,7 @@ import {
 } from '../wasteWarnings.js';
 import type { WasteWarning, SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player, ApiResearchState } from '@mooo/shared';
+import { detectResourceWaste } from '@mooo/shared';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -139,7 +140,7 @@ vi.mock('@mooo/shared', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    detectResourceWaste: (_params: any): WasteWarning[] => [],
+    detectResourceWaste: vi.fn((_params: any): WasteWarning[] => []),
     computeTechBonuses: (_studiedTechs: any[]): any => ({}),
     applySliderChange: (
       sliders: Record<SliderKey, number>,
@@ -157,6 +158,31 @@ vi.mock('@mooo/shared', async (importOriginal) => {
 // ── detectWasteWarnings ─────────────────────────────────────────────────────
 
 describe('detectWasteWarnings', () => {
+  it.each([
+    { saved: 50, live: 0, serverOutput: 2.5, expected: 0 },
+    { saved: 0, live: 50, serverOutput: 0, expected: 2.5 },
+  ])(
+    'uses live research output when the planet slider changes from $saved to $live',
+    ({ saved, live, serverOutput, expected }) => {
+      const researchState = { ...makeResearchState(), researchPerTurn: serverOutput };
+      detectWasteWarnings({
+        ownedPlanets: [makePlanet(1, 10, 1, { researchResources: saved })],
+        currentPlayerData: makePlayer(),
+        planetSpecials: [],
+        buildQueues: {},
+        researchState,
+        hullSizes: [],
+        shipComponents: [],
+        livePlanetSliders: { 1: { ...fullSliders(), researchResources: live } },
+      });
+
+      expect(vi.mocked(detectResourceWaste).mock.lastCall?.[0].research.researchPerTurn).toBe(
+        expected
+      );
+      expect(researchState.researchPerTurn).toBe(serverOutput);
+    }
+  );
+
   it('returns empty array by default', () => {
     const params = {
       ownedPlanets: [],
