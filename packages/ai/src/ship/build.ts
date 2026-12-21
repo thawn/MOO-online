@@ -4,9 +4,9 @@ import {
   getBuildQueueForStar,
   getHomeworldStarId,
   getReachableStarIds,
-  isExpansionPhase,
   estimateVisibleEnemyMilitary,
 } from '../scoring.js';
+import { getOffensiveOpponentIds, isTreatyBlockingAttack } from '../treaties.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 import { getExploredStarIds, findPlanetById } from '../helpers.js';
 import {
@@ -207,14 +207,23 @@ export function getBuildActions(
   }
 
   // ── Offensive builds: warships and troop transports ──
-  // Build as soon as opponents are detected (!isExpansionPhase), even if
-  // colonization is still ongoing. Warships protect the growing empire
-  // and clear systems for invasion. Troop transports occupy planets.
-  const postExpansion = !isExpansionPhase(state);
+  // Build as soon as opponents are detected (!isExpansionPhase) or when the AI
+  // sees an opponent with less military than itself, even if colonization is
+  // still ongoing. Warships protect the growing empire and clear systems for
+  // invasion. Troop transports occupy planets.
+  const offensiveOpponentIds = getOffensiveOpponentIds(state, config);
+  const hostileDetected = state.detectedEnemyShips.filter(
+    (s) => !isTreatyBlockingAttack(state, s.owner_id, config)
+  );
+  const hostileSpotted = state.spottedEnemyShips.filter(
+    (s) => !isTreatyBlockingAttack(state, s.owner_id, config)
+  );
+  const hostileContact = hostileDetected.length + hostileSpotted.length > 0;
+  const postExpansion = hostileContact || offensiveOpponentIds.size > 0;
   const troopTransportDesign = availableDesigns.find((d) =>
     d.components.some((c) => c === 'troop_pod')
   );
-  const invasionTargets = getInvasionTargets(state);
+  const invasionTargets = getInvasionTargets(state, config);
 
   const queueTransports = (needed: number) => {
     if (!troopTransportDesign) return;
@@ -272,7 +281,7 @@ export function getBuildActions(
         }
       }
 
-      const enemyCount = state.detectedEnemyShips.length + state.spottedEnemyShips.length;
+      const enemyCount = hostileDetected.length + hostileSpotted.length;
       const enemyTarget =
         config.military.militaryRatioToOpponent > 0
           ? Math.ceil(estimateVisibleEnemyMilitary(state) * config.military.militaryRatioToOpponent)

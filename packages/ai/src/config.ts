@@ -81,6 +81,10 @@ export interface AiMilitaryConfig {
   warshipBuffer: number;
   /** Desired friendly military strength relative to visible enemy strength. 0 disables. */
   militaryRatioToOpponent: number;
+  /** Required own/visible-enemy military ratio before going on offense. */
+  offensiveMilitaryRatio: number;
+  /** Score bonus for invading planets of visibly weaker opponents. */
+  weakerOpponentBonus: number;
   /** Warship target multiplier while at war. */
   warWarshipMultiplier: number;
   /** Minimum desired troop transport count. */
@@ -139,6 +143,12 @@ export interface AiDiplomacyConfig {
   minTreatyDowngrade: number;
   /** Positive values make treaties harder to form and easier to break. */
   treatyAggressiveness: number;
+  /** Military-advantage multipliers required before attacking treaty partners. */
+  treatyThresholdMultiplier: {
+    non_aggression: number;
+    mutual_defense: number;
+    alliance: number;
+  };
 }
 
 export interface AiConfig {
@@ -210,6 +220,8 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     minWarships: 3,
     warshipBuffer: 2,
     militaryRatioToOpponent: 0,
+    offensiveMilitaryRatio: 1,
+    weakerOpponentBonus: 100,
     warWarshipMultiplier: 1,
     minTroopShips: 2,
     warTroopShips: 5,
@@ -240,6 +252,11 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     breakStandingDelta: 2,
     minTreatyDowngrade: 2,
     treatyAggressiveness: 0,
+    treatyThresholdMultiplier: {
+      non_aggression: 1.5,
+      mutual_defense: 2,
+      alliance: 3,
+    },
   },
 };
 

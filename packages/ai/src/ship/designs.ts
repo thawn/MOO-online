@@ -1,5 +1,5 @@
 import type { AiGameState, CreateShipDesignAction } from '../types.js';
-import { designExists, isExpansionPhase } from '../scoring.js';
+import { designExists, isExpansionPhase, getKnownOpponentIds } from '../scoring.js';
 
 interface AiShipDesign {
   name: string;
@@ -37,7 +37,7 @@ function canBuildDesign(state: AiGameState, design: AiShipDesign): boolean {
  */
 export function getCreateDesignActions(state: AiGameState): CreateShipDesignAction[] {
   const actions: CreateShipDesignAction[] = [];
-  const expansion = isExpansionPhase(state);
+  const expansion = isExpansionPhase(state) && getKnownOpponentIds(state).size === 0;
 
   for (const design of AI_DESIGNS) {
     if (designExists(state, design.name)) continue;

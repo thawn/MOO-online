@@ -11,6 +11,7 @@ import {
 import { hasReachableColonizablePlanets } from './helpers.js';
 import { forEachSliderAllocation, type SliderAllocation } from './gridSearch.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
+import { getTreatyBlockedOpponentIds } from './treaties.js';
 
 /** Compute threat level for the current AI state using the shared helper. */
 function computeStateThreatLevel(state: AiGameState): number {
@@ -182,7 +183,7 @@ export function optimizePlanetSliders(
 ): SliderActionValues {
   const ctx = computePlanetScoreContext(planet);
   const threatLevel = computeStateThreatLevel(state);
-  const invasionThreat = hasDetectedTroopShips(state);
+  const invasionThreat = hasDetectedTroopShips(state, getTreatyBlockedOpponentIds(state, config));
   const turn = state.turn;
   const planetMinEco = Math.ceil(ctx.minEco);
   const noDefense =

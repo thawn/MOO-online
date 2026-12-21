@@ -8,6 +8,7 @@ import {
   getReachableStarIds,
   getEnemyArmedStarIds,
 } from '../scoring.js';
+import { getOffensiveOpponentIds, isTreatyBlockingAttack } from '../treaties.js';
 import { getExploredStarIds, findPlanetById, getShipStarId, sortNonFtlFirst } from '../helpers.js';
 import { getColonizableTargets, getInvasionTargets } from './targets.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
@@ -153,6 +154,7 @@ export function getMovementActions(
 
   const invasionTargets = getInvasionTargets(state, config);
   const assignedInvasionPlanets = new Set<number>();
+  const offensiveOpponentIds = getOffensiveOpponentIds(state, config);
 
   for (const ship of troopTransports) {
     const shipStarId = getShipStarId(state, ship);
@@ -219,11 +221,21 @@ export function getMovementActions(
   // Build set of star IDs where enemy ships are detected
   const enemyStarIds = new Set<number>();
   for (const eship of state.detectedEnemyShips) {
+    if (isTreatyBlockingAttack(state, eship.owner_id, config)) continue;
     if (eship.location_type === 'star') {
       enemyStarIds.add(eship.location_id);
     } else if (eship.location_type === 'planet') {
       const ep = findPlanetById(state, eship.location_id);
       if (ep) enemyStarIds.add(ep.star_id);
+    }
+  }
+
+  // Stars of visibly weaker opponents are offensive targets even when no enemy
+  // ships are currently detected there — send warships to clear the system.
+  for (const target of invasionTargets) {
+    const planet = findPlanetById(state, target.planetId);
+    if (planet?.owner_id != null && offensiveOpponentIds.has(planet.owner_id)) {
+      enemyStarIds.add(target.starId);
     }
   }
 

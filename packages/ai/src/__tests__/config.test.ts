@@ -2,8 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULT_AI_CONFIG, resolveAiConfig } from '../config.js';
 import { getDiplomacyActions } from '../diplomacyStrategy.js';
 import { getResearchActions } from '../researchStrategy.js';
-import { estimateVisibleEnemyMilitary } from '../scoring.js';
-import { scoreColonizePlanet, scoreInvadePlanet } from '../ship/targets.js';
+import {
+  estimateOwnMilitaryStrength,
+  estimateVisibleEnemyMilitary,
+  estimateVisibleEnemyMilitaryByOpponent,
+  hasMilitaryAdvantageOver,
+} from '../scoring.js';
+import { scoreColonizePlanet, scoreInvadePlanet, getInvasionTargets } from '../ship/targets.js';
+import { getBuildActions, getMovementActions } from '../shipStrategy.js';
 import type { AiGameState } from '../types.js';
 import type { PlanetWithStats, Player, Ship } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
@@ -147,8 +153,15 @@ describe('AiConfig', () => {
     expect(DEFAULT_AI_CONFIG.economy.industryPriority).toBe(1);
     expect(DEFAULT_AI_CONFIG.research.rangeTechBonus).toBe(60);
     expect(DEFAULT_AI_CONFIG.military.minWarships).toBe(3);
+    expect(DEFAULT_AI_CONFIG.military.offensiveMilitaryRatio).toBe(1);
+    expect(DEFAULT_AI_CONFIG.military.weakerOpponentBonus).toBe(100);
     expect(DEFAULT_AI_CONFIG.expansion.warInvasionMultiplier).toBe(1.5);
     expect(DEFAULT_AI_CONFIG.diplomacy.breakStandingDelta).toBe(2);
+    expect(DEFAULT_AI_CONFIG.diplomacy.treatyThresholdMultiplier).toEqual({
+      non_aggression: 1.5,
+      mutual_defense: 2,
+      alliance: 3,
+    });
   });
 
   it('deep-merges partial overrides without clobbering siblings', () => {
@@ -288,5 +301,170 @@ describe('configurable research focus', () => {
     expect(tuned.find((a) => a.type === 'setResearch' && a.researchFocus)?.researchFocus).toBe(
       'planetology'
     );
+  });
+});
+
+describe('offensive behavior when opponent has less visible military', () => {
+  const armedShip = (id: number, ownerId: number, starId: number): Ship =>
+    ({
+      id,
+      owner_id: ownerId,
+      location_type: 'star',
+      location_id: starId,
+      design: { components: ['weapon_laser'] },
+    }) as unknown as Ship;
+
+  const twoStars = () => [
+    {
+      id: 1,
+      type: 'yellow',
+      name: 'Sol',
+      x: 0.5,
+      y: 0.5,
+      system_focus: null,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+    {
+      id: 2,
+      type: 'blue',
+      name: 'Beta',
+      x: 0.56,
+      y: 0.5,
+      system_focus: null,
+      deployment_target_star_id: null,
+      defend_only_owners: '',
+    },
+  ];
+
+  it('estimates own and per-opponent visible military strength', () => {
+    const state = buildState({
+      planets: { '1': makePlanet({ id: 1, owner_id: 1, defense: 2 }) },
+      ships: [
+        armedShip(1, 1, 1),
+        { ...armedShip(2, 1, 1), design: { components: ['ftl_drive'] } } as unknown as Ship,
+      ],
+      detectedEnemyShips: [armedShip(3, 2, 2)],
+      spottedEnemyShips: [{ id: 4, owner_id: 3 } as never],
+      exploredPlanets: {
+        '10': makePlanet({ id: 10, star_id: 2, owner_id: 2, defense: 1 }),
+      },
+    });
+
+    expect(estimateOwnMilitaryStrength(state)).toBe(1.5);
+    const byOpponent = estimateVisibleEnemyMilitaryByOpponent(state);
+    expect(byOpponent.get(2)).toBe(1.5);
+    expect(byOpponent.get(3)).toBe(0.5);
+    expect(estimateVisibleEnemyMilitary(state)).toBe(2);
+    expect(hasMilitaryAdvantageOver(state, 2, 1)).toBe(false);
+    expect(hasMilitaryAdvantageOver(state, 2, 0.5)).toBe(true);
+  });
+
+  it('targets planets of weaker opponents even when locally defended', () => {
+    const state = buildState({
+      stars: twoStars(),
+      player: { ...PLAYER, max_ship_range: 0.5 },
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(3, 2, 2)],
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 2,
+          owner_id: 2,
+          environment: 'terran',
+          population: 5,
+          defense: 0,
+        }),
+      },
+    });
+
+    const targets = getInvasionTargets(state, resolveAiConfig());
+    expect(targets.some((t) => t.planetId === 10)).toBe(true);
+
+    const cautious = getInvasionTargets(
+      state,
+      resolveAiConfig({ military: { offensiveMilitaryRatio: 5 } })
+    );
+    expect(cautious.some((t) => t.planetId === 10)).toBe(false);
+  });
+
+  it('builds offensive ships and transports after seeing a weaker opponent without enemy ships', () => {
+    const state = buildState({
+      turn: 15,
+      player: { ...PLAYER, max_ship_range: 0.5 },
+      stars: [
+        ...twoStars(),
+        {
+          id: 3,
+          type: 'red',
+          name: 'Gamma',
+          x: 0.6,
+          y: 0.5,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
+      ],
+      planets: {
+        '1': makePlanet({ id: 1, star_id: 1, owner_id: 1, industry: 96 }),
+        '2': makePlanet({ id: 2, star_id: 2, owner_id: 1, industry: 96 }),
+        '3': makePlanet({ id: 3, star_id: 3, owner_id: 1, industry: 96 }),
+      },
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 2,
+          owner_id: 2,
+          environment: 'terran',
+          population: 5,
+          defense: 0,
+        }),
+      },
+      shipDesigns: [
+        {
+          id: 1,
+          name: 'AI Fighter',
+          hull_size: 'small',
+          components: ['ftl_drive', 'weapon_laser'],
+          owner_id: 1,
+        },
+        {
+          id: 2,
+          name: 'AI Troop Transport',
+          hull_size: 'small',
+          components: ['ftl_drive', 'troop_pod'],
+          owner_id: 1,
+        },
+      ],
+    });
+
+    const actions = getBuildActions(state, resolveAiConfig());
+    expect(actions.some((a) => a.type === 'buildShip' && a.designId === 1)).toBe(true);
+    expect(actions.some((a) => a.type === 'buildShip' && a.designId === 2)).toBe(true);
+  });
+
+  it('sends warships toward a weaker opponent planet even without detected ships', () => {
+    const state = buildState({
+      stars: twoStars(),
+      player: { ...PLAYER, max_ship_range: 0.5 },
+      ships: [armedShip(1, 1, 1)],
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 2,
+          owner_id: 2,
+          environment: 'terran',
+          population: 5,
+          defense: 0,
+        }),
+      },
+    });
+
+    const actions = getMovementActions(state, resolveAiConfig());
+    const warshipMove = actions.find((a) => a.type === 'moveShip' && a.shipId === 1);
+    expect(warshipMove).toBeDefined();
+    if (warshipMove && warshipMove.type === 'moveShip') {
+      expect(warshipMove.destStarId).toBe(2);
+    }
   });
 });

@@ -10,7 +10,8 @@ import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
  */
 export function getDiplomacyActions(
   state: AiGameState,
-  config: AiConfig = DEFAULT_AI_CONFIG
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  excludeOpponentIds?: Set<number>
 ): AiAction[] {
   const actions: AiAction[] = [];
   const { turn, diplomaticStates } = state;
@@ -18,6 +19,7 @@ export function getDiplomacyActions(
   if (!diplomaticStates) return actions;
 
   for (const dipState of diplomaticStates) {
+    if (excludeOpponentIds?.has(dipState.opponentId)) continue;
     const actionCount = actions.length;
     const {
       opponentId,
