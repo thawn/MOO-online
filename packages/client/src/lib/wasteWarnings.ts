@@ -1,6 +1,7 @@
 import type { WasteWarning, SliderKey } from '@mooo/shared';
 import {
   detectResourceWaste,
+  calculateResearchOutput,
   computeTechBonuses,
   applySliderChange,
   ensureSliderSum,
@@ -41,14 +42,20 @@ export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[
     researchState.researchedTechIds.includes(t.id)
   );
   const techBonusesR = computeTechBonuses(studiedTechs);
-  const effectivePlanets = (planet: PlanetWithStats) =>
-    livePlanetSliders[planet.id] ? { ...planet, ...livePlanetSliders[planet.id] } : planet;
+  const effectivePlanets = ownedPlanets.map((planet) =>
+    livePlanetSliders[planet.id] ? { ...planet, ...livePlanetSliders[planet.id] } : planet
+  );
+  const researchPerTurn = effectivePlanets.reduce(
+    (total, planet) =>
+      total + calculateResearchOutput(planet, currentPlayerData, planetSpecials, techBonusesR),
+    0
+  );
   return detectResourceWaste({
-    planets: ownedPlanets.map(effectivePlanets),
+    planets: effectivePlanets,
     player: currentPlayerData,
     planetSpecials,
     buildQueues,
-    research: researchState,
+    research: { ...researchState, researchPerTurn },
     techBonuses: techBonusesR,
     hullSizes,
     shipComponents,
