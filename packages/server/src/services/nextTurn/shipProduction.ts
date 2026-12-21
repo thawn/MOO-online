@@ -363,18 +363,15 @@ export async function processShipProduction(
         ? await loadStarPresence(player.id, dispatchTarget)
         : { presentOwners: [], protectedOwners: [] };
       const protectedSet = new Set(presence.protectedOwners);
-      const unconfiguredWithProtected =
-        deploymentOrder === null && presence.protectedOwners.length > 0;
-      const orderTargetsProtected =
-        deploymentOrder !== null && deploymentOrder.some((id) => protectedSet.has(id));
+      const effectiveDeploymentOrder = deploymentOrder ?? [];
+      const orderTargetsProtected = effectiveDeploymentOrder.some((id) => protectedSet.has(id));
       const canDispatch = (design: ShipDesign) => {
         if (!shouldDispatch || !designHasFTL(design)) return false;
         const armed = computeShipAttack(design.components, sharedConfig.componentConfigs) > 0;
         if (!armed) return true;
-        return !unconfiguredWithProtected && !orderTargetsProtected;
+        return !orderTargetsProtected;
       };
-      const dispatchAttackTargets =
-        deploymentOrder === null ? null : serializeAttackTargets(deploymentOrder);
+      const dispatchAttackTargets = serializeAttackTargets(effectiveDeploymentOrder);
 
       // Create ships for completed queue items
       for (const item of completedQueueItems) {

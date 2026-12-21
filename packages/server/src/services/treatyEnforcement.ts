@@ -70,26 +70,7 @@ export async function authorizeShipDeployment(
     persistOrder = true;
   } else {
     const stored = parseAttackTargets(sourceStar?.deployment_attack_targets);
-    if (stored === null) {
-      if (presentOwners.length > 0) {
-        const protectedNote =
-          protectedOwners.length > 0
-            ? ` This will break a non-aggression pact with ${protectedOwners.map((id) => `Player ${id}`).join(', ')}.`
-            : '';
-        return {
-          ok: false,
-          status: 409,
-          message: `Queueing an armed ship for deployment requires choosing attack targets for the destination star.${protectedNote}`,
-          treaty_conflict: {
-            target_star_id: target,
-            present_owner_ids: presentOwners,
-            protected_owner_ids: protectedOwners,
-          },
-        };
-      }
-      return ok(undefined);
-    }
-    selected = stored;
+    selected = stored ?? [];
   }
 
   for (const ownerId of selected) {
