@@ -2,28 +2,27 @@
   import type { Player, PlayerPublic, DiplomaticState } from '@mooo/shared';
   import { getDiplomaticStatus } from './diplomacy.js';
   import { formatStanding } from './format.js';
+  import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
 
   let {
     player,
     opponents = [],
     diplomaticStates = [],
     showFocusHint = false,
+    focusDisabled = false,
+    onSetEmpireFocus,
     onOpenDiplomacy,
   }: {
     player: Player | null;
     opponents?: PlayerPublic[];
     diplomaticStates?: DiplomaticState[];
     showFocusHint?: boolean;
+    focusDisabled?: boolean;
+    onSetEmpireFocus: (focus: string) => void;
     onOpenDiplomacy?: (opponent: PlayerPublic) => void;
   } = $props();
 
-  const FOCUS_OPTIONS: { value: string; label: string }[] = [
-    { value: 'industryResources', label: 'Industry' },
-    { value: 'ecoResources', label: 'Ecology' },
-    { value: 'researchResources', label: 'Research' },
-    { value: 'shipResources', label: 'Ships' },
-    { value: 'defenseResources', label: 'Defense' },
-  ];
+  let focusOpen = $state(false);
 
   const diplomacyMap = $derived(
     new Map(diplomaticStates.map((d: DiplomaticState) => [d.opponentId, d]))
@@ -38,16 +37,35 @@
 
 <div class="player-info">
   {#if player}
-    <div class="card own-player" style="border-top: 2px solid {player.color}">
+    <button
+      type="button"
+      class="card own-player"
+      style="border-top: 2px solid {player.color}"
+      aria-expanded={focusOpen}
+      onclick={() => (focusOpen = !focusOpen)}
+    >
       <span class="name">{player.name}</span>
       <span class="species">{player.species}</span>
       {#if showFocusHint}
         <span class="focus-hint"
-          >Focus: {FOCUS_OPTIONS.find((f) => f.value === player.empire_focus)?.label ??
-            player.empire_focus}</span
+          >Focus: {FOCUS_LABELS[player.empire_focus] ?? player.empire_focus}</span
         >
       {/if}
-    </div>
+    </button>
+    {#if focusOpen}
+      <label class="focus-selector">
+        Empire focus
+        <select
+          value={player.empire_focus}
+          disabled={focusDisabled}
+          onchange={(e) => onSetEmpireFocus((e.target as HTMLSelectElement).value)}
+        >
+          {#each EMPIRE_FOCUS_OPTIONS as option}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   {/if}
 
   {#if opponents.length > 0}
@@ -106,6 +124,21 @@
 
   .own-player {
     border-color: #30363d;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .own-player:hover {
+    background: #161b22;
+  }
+
+  .focus-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    align-self: center;
   }
 
   .opponent {
