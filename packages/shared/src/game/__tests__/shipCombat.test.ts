@@ -135,6 +135,24 @@ const EXTENDED_COMPONENT_CONFIGS: ShipComponent[] = [
     effects: { shield: 10 },
     tech_name: 'Phase Shields',
   },
+  {
+    id: 9,
+    name: 'shield_quantum',
+    slot_cost: 2,
+    production_cost: 320,
+    min_hull_size: null,
+    effects: { shield: 10 },
+    tech_name: 'Quantum Shields',
+  },
+  {
+    id: 10,
+    name: 'weapon_antimatter',
+    slot_cost: 2,
+    production_cost: 145,
+    min_hull_size: 'large',
+    effects: { attack: 20 },
+    tech_name: 'Antimatter Weapons',
+  },
 ];
 
 // Deterministic RNG: always returns 0.5 (so attack = power * 1.0)
@@ -1079,7 +1097,7 @@ describe('resolveLocationCombatWithDefense', () => {
       ...b.attackerSurvivors.map((s) => s.shipName),
       ...b.defenderSurvivors.map((s) => s.shipName),
     ]);
-    expect(battleNames).toContain('[PD] Terra');
+    expect(battleNames).toContain('[PD] Terra #1');
   });
 
   it('No combat when only PD on stand-down faces unarmed attacker', () => {
@@ -1506,7 +1524,7 @@ describe('planetary defense per-shot shields', () => {
   it('PD fires scaled weapon shots that shields reduce individually', () => {
     // Attacker: laser (2 dmg) + phase shield (10).
     // PD defense 1 with Deflector Shields researched: attack 16 = 8 shots of 2,
-    // shield 8 → attacker laser 2 - 8 = 0; PD shots 2 - 10 = 0 each.
+    // shield 2 → attacker laser 2 - 2 = 0; PD shots 2 - 10 = 0 each.
     // Both survive with no damage.
     const ships = [makeShip(1, 1, 100, ['weapon_laser', 'shield_phase'])];
     const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }];
@@ -1525,6 +1543,119 @@ describe('planetary defense per-shot shields', () => {
     expect(battles).toHaveLength(1);
     expect(survivors.find((s) => s.id === 1)?.hp).toBe(100);
     expect(defenseRemaining[5]).toBe(1);
+  });
+});
+
+describe('planetary defense unit model', () => {
+  it('represents each whole defense unit as a separate battleship-equivalent ship', () => {
+    // Defense 2.5 → two full units plus one half-strength unit.
+    const ships = [makeShip(1, 1, 10, ['weapon_laser'])];
+    const planetDefenses = [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 2.5 }];
+    const { battles, defenseRemaining } = resolveLocationCombatWithDefense(
+      ships,
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      planetDefenses,
+      {},
+      {},
+      deterministicRng
+    );
+
+    expect(battles).toHaveLength(1);
+    const pdNames = battles[0].defenderSurvivors
+      .map((s) => s.shipName)
+      .filter((name) => name.startsWith('[PD]'));
+    expect(pdNames).toEqual(['[PD] Terra #1', '[PD] Terra #2', '[PD] Terra #3']);
+    // All three units survive (one takes a single laser hit before the attacker dies).
+    expect(defenseRemaining[5]).toBeGreaterThan(2);
+    expect(defenseRemaining[5]).toBeLessThan(2.5);
+  });
+
+  it('treats fractional defense as one ship with that fraction of battleship strength', () => {
+    // Half-strength PD has 150 HP (half of 300). Attacker deals exactly 200
+    // damage in round 1, which kills a half-strength unit but would leave a
+    // full battleship-equivalent alive.
+    const attacker = makeShip(
+      1,
+      1,
+      1000,
+      Array.from({ length: 10 }, () => 'weapon_antimatter')
+    );
+    const { defenseRemaining } = resolveLocationCombatWithDefense(
+      [attacker],
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 0.5 }],
+      {},
+      {},
+      deterministicRng
+    );
+
+    expect(defenseRemaining[5]).toBe(0);
+  });
+
+  it('destroys defense units individually', () => {
+    // Defense 2 → two 300 HP full battleship units. Attacker deals exactly 300
+    // damage in round 1, destroying only the first unit.
+    const attacker = makeShip(
+      1,
+      1,
+      1000,
+      Array.from({ length: 15 }, () => 'weapon_antimatter')
+    );
+    const { battles, defenseRemaining } = resolveLocationCombatWithDefense(
+      [attacker],
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 2 }],
+      {},
+      {},
+      deterministicRng
+    );
+
+    expect(battles).toHaveLength(1);
+    expect(battles[0].rounds[0].defenderShipsDestroyed).toEqual([
+      { shipId: expect.any(Number), shipName: '[PD] Terra #1' },
+    ]);
+    expect(battles[0].rounds[1].defenderShipsDestroyed).toEqual([
+      { shipId: expect.any(Number), shipName: '[PD] Terra #2' },
+    ]);
+    expect(defenseRemaining[5]).toBe(0);
+  });
+
+  it('max-tech fleet damages high-defense PD despite max shields', () => {
+    // Regression: previously PD shield was defense × shield component, making
+    // defense 5 immune to 20-damage antimatter shots. Each unit now has a
+    // single quantum shield (10), so every shot deals 10 hull damage.
+    const components = [
+      'weapon_antimatter',
+      'weapon_antimatter',
+      'weapon_antimatter',
+      'weapon_antimatter',
+      'shield_quantum',
+    ];
+    const ships = Array.from({ length: 10 }, (_, i) => makeShip(i + 1, 1, 1000, components));
+    const { defenseRemaining, battles } = resolveLocationCombatWithDefense(
+      ships,
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 5 }],
+      {},
+      {},
+      deterministicRng,
+      new Map([[2, ['Quantum Shields', 'Antimatter Weapons']]])
+    );
+
+    expect(battles).toHaveLength(1);
+    expect(defenseRemaining[5]).toBeLessThan(5);
   });
 });
 

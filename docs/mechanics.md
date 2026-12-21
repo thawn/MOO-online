@@ -374,13 +374,17 @@ Combat continues until one side is eliminated or both sides retreat.
 ### Planetary defense in space combat
 
 A planet's defense installations participate in space combat at their star. Each
-unit of defense is equivalent to a fraction of a battleship (huge hull with
-standard combat components). Defense uses the owner's best researched weapon,
-armor, and shield components, and its HP, attack, and shield are scaled
-linearly. Its weapon batteries fire scaled shots (one per reference battleship
-weapon slot, scaled by defense), each reduced by the target's shield. If
-defense ships are destroyed, the planet's defense value is reduced
-proportionally.
+whole unit of defense is represented by its own defense ship equivalent to one
+battleship (huge hull with standard combat components), using the owner's best
+researched weapon, armor, and shield components. A fractional remainder below 1
+is represented by one ship with that fraction of a battleship's HP, attack, and
+shield. Each defense ship is targeted and destroyed individually; its weapon
+batteries fire one shot per reference battleship weapon slot (scaled by its
+strength fraction), each reduced by the target's shield. Because shields are
+per-ship, each defense ship's shield is at most a single shield component, so
+equal-tier weapons always penetrate. Destroyed defense ships remove their full
+defense contribution, while damaged ships reduce defense proportionally to
+their remaining HP.
 
 ### Armed vs unarmed encounters
 
