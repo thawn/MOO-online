@@ -690,6 +690,66 @@ test.describe('UI: Battle results', () => {
     await expect(nextBtn).toBeDisabled();
   });
 
+  test('Destroyed ships shown in fleet overview for both winner and loser', async ({
+    page,
+    request,
+  }) => {
+    await prepareBattle(request);
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await closeAutoOpenedBattleModal(page);
+
+    await page.evaluate(() => {
+      (window as any).__updateBattlesForTest([
+        {
+          dbRowId: 9001,
+          star_id: 1,
+          starName: 'Test Star',
+          attackerOwnerId: 1,
+          defenderOwnerId: 2,
+          rounds: [
+            {
+              round: 1,
+              attackerDamageDealt: 10,
+              defenderDamageDealt: 5,
+              attackerShipsDestroyed: [{ shipId: 11, shipName: 'Winner Lost Ship' }],
+              defenderShipsDestroyed: [{ shipId: 22, shipName: 'Loser Lost Ship' }],
+            },
+          ],
+          attackerSurvivors: [{ shipId: 10, shipName: 'Winner Survivor', hp: 5, maxHp: 10 }],
+          defenderSurvivors: [{ shipId: 20, shipName: 'Loser Survivor', hp: 2, maxHp: 10 }],
+          attackerRetreated: false,
+          defenderRetreated: false,
+          winnerOwnerId: 1,
+          interceptingPlayerId: null,
+          isClearAttack: false,
+        },
+      ]);
+    });
+
+    await page.locator('.battles-btn').click();
+    await expect(page.getByRole('heading', { name: 'Battle Report', exact: true })).toBeVisible({
+      timeout: 5_000,
+    });
+
+    const winnerDestroyed = page.locator('.fleet.attacker .ship-entry.destroyed');
+    await expect(winnerDestroyed).toHaveCount(1);
+    await expect(winnerDestroyed.locator('.ship-name')).toHaveText('Winner Lost Ship');
+    await expect(winnerDestroyed.locator('.destroyed-label')).toHaveText('destroyed');
+
+    const loserDestroyed = page.locator('.fleet.defender .ship-entry.destroyed');
+    await expect(loserDestroyed).toHaveCount(1);
+    await expect(loserDestroyed.locator('.ship-name')).toHaveText('Loser Lost Ship');
+
+    const winnerStyles = await winnerDestroyed.locator('.ship-name').evaluate((el) => {
+      const styles = getComputedStyle(el);
+      return { color: styles.color, decoration: styles.textDecorationLine };
+    });
+    expect(winnerStyles.color).toBe('rgb(248, 81, 73)');
+    expect(winnerStyles.decoration).toContain('line-through');
+  });
+
   test('Research modal opens after closing battle modal when tech completed same turn', async ({
     page,
     request,
