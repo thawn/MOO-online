@@ -78,7 +78,7 @@
     starShipOutput: number;
     systemCreditsPerTurn: number;
     starBuildQueueETA: number[];
-    handleBuildShip: (quantity: number) => void;
+    handleBuildShip: (quantity: number) => Promise<boolean>;
     handleRepeatQueueItem: () => void;
     handleBuildTradeGoods: () => void;
     handleRemoveQueueItem: (itemId: number) => void;
@@ -107,6 +107,13 @@
   const validQuantity = $derived(
     typeof quantity === 'number' && Number.isSafeInteger(quantity) && quantity > 0
   );
+
+  async function handleQueueBuild() {
+    if (quantity === undefined) return;
+    if (await handleBuildShip(quantity)) {
+      quantity = 1;
+    }
+  }
 
   const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
 
@@ -220,7 +227,7 @@
 <div class="build-actions">
   <button
     class="build-btn"
-    onclick={() => handleBuildShip(quantity!)}
+    onclick={handleQueueBuild}
     disabled={loading ||
       ownedStarPlanets.length === 0 ||
       selectedDesignId === null ||
