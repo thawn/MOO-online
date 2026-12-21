@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { resolveDifficultyConfig } from '@mooo/ai';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,12 +12,15 @@ import {
 describe('AI config file loading', () => {
   const originalInline = process.env.AI_CONFIG;
   const originalFile = process.env.AI_CONFIG_FILE;
+  const originalDifficulty = process.env.AI_DIFFICULTY;
 
   afterEach(() => {
     if (originalInline === undefined) delete process.env.AI_CONFIG;
     else process.env.AI_CONFIG = originalInline;
     if (originalFile === undefined) delete process.env.AI_CONFIG_FILE;
     else process.env.AI_CONFIG_FILE = originalFile;
+    if (originalDifficulty === undefined) delete process.env.AI_DIFFICULTY;
+    else process.env.AI_DIFFICULTY = originalDifficulty;
   });
 
   it('parses valid config objects and rejects malformed payloads', () => {
@@ -26,6 +30,8 @@ describe('AI config file loading', () => {
     expect(() => parseAiConfigFile('not json')).toThrow(/Invalid AI config JSON/);
     expect(() => parseAiConfigFile('[]')).toThrow(/must be a JSON object/);
     expect(() => parseAiConfigFile('{"players": []}')).toThrow(/must be an object/);
+    expect(() => parseAiConfigFile('{"difficulty":"legendary"}')).toThrow(/difficulty/);
+    expect(parseAiConfigFile('{"difficulty":"hard"}').difficulty).toBe('hard');
   });
 
   it('resolves precedence default -> species -> name -> player id', () => {
@@ -62,6 +68,30 @@ describe('AI config file loading', () => {
     process.env.AI_CONFIG_FILE = filePath;
     expect(loadAiConfigFileFromEnv()?.players?.['2']?.military?.minWarships).toBe(8);
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('applies difficulty presets from env and file, with player overrides on top', () => {
+    process.env.AI_DIFFICULTY = 'easy';
+    const fromEnv = resolveAiConfigForPlayer({ id: 1 });
+    expect(fromEnv.economy.industryPriority).toBe(
+      resolveDifficultyConfig('easy').economy.industryPriority
+    );
+
+    const fromFile = resolveAiConfigForPlayer(
+      { id: 1 },
+      { difficulty: 'hard', players: { '1': { military: { minWarships: 9 } } } }
+    );
+    expect(fromFile.economy.industryPriority).toBe(
+      resolveDifficultyConfig('hard').economy.industryPriority
+    );
+    expect(fromFile.military.minWarships).toBe(9);
+
+    expect(() => resolveAiConfigForPlayer({ id: 1 }, { difficulty: 'medium' })).not.toThrow();
+  });
+
+  it('rejects an invalid AI_DIFFICULTY env value', () => {
+    process.env.AI_DIFFICULTY = 'legendary';
+    expect(() => resolveAiConfigForPlayer({ id: 1 })).toThrow(/Unknown AI difficulty/);
   });
 
   it('resolveAiConfigForPlayer reads env config by default', () => {

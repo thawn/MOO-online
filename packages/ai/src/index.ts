@@ -44,6 +44,7 @@ export function runAITurn(
 
 export * from './types.js';
 export * from './config.js';
+export * from './difficulty.js';
 export * from './treaties.js';
 export { getPlanetSliderActions } from './planetStrategy.js';
 export { getResearchActions } from './researchStrategy.js';

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AiConfig, DeepPartial } from '@mooo/ai';
+import type { AiConfig, AiDifficulty, DeepPartial } from '@mooo/ai';
+import { isAiDifficulty } from '@mooo/ai';
 import type { TrainerContestant, TrainerResults } from './types.js';
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {
@@ -67,8 +68,19 @@ function loadContestants(filePath: string): TrainerContestant[] {
     if (config !== undefined && (typeof config !== 'object' || config === null)) {
       throw new Error(`Contestant "${name}" config must be an object`);
     }
+    const difficultyRaw = (entry as { difficulty?: unknown }).difficulty;
+    let difficulty: AiDifficulty | undefined;
+    if (difficultyRaw !== undefined) {
+      if (typeof difficultyRaw !== 'string' || !isAiDifficulty(difficultyRaw)) {
+        throw new Error(
+          `Contestant "${name}" difficulty must be one of: easy, medium, hard, impossible`
+        );
+      }
+      difficulty = difficultyRaw;
+    }
     return {
       name,
+      difficulty,
       config: (config ?? {}) as DeepPartial<AiConfig>,
     };
   });
@@ -125,7 +137,7 @@ async function main(): Promise<void> {
       `Usage: npm run trainer -w packages/server -- --configs <file> [options]
 
 Options:
-  --configs <file>      JSON file with { contestants: [{ name, config }] }
+  --configs <file>      JSON file with { contestants: [{ name, difficulty?, config? }] }
   --games <n>           Number of games to simulate (default 1)
   --turns <n>           Max turns per game (default 200)
   --players <n>         Players per game (default: number of contestants)

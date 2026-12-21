@@ -279,6 +279,17 @@ function deepMerge<T>(base: T, override: unknown): T {
   return result as T;
 }
 
+/** Deep-merge multiple partial AI configurations (later entries win). */
+export function mergeAiConfigPartials(
+  ...partials: Array<DeepPartial<AiConfig> | Partial<AiConfig> | undefined>
+): DeepPartial<AiConfig> {
+  let result: Record<string, unknown> = {};
+  for (const partial of partials) {
+    if (partial) result = deepMerge(result, partial);
+  }
+  return result as DeepPartial<AiConfig>;
+}
+
 /** Resolve a partial AI configuration against defaults. */
 export function resolveAiConfig(partial?: DeepPartial<AiConfig> | Partial<AiConfig>): AiConfig {
   if (!partial) {

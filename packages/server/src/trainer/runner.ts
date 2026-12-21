@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AiConfig } from '@mooo/ai';
-import { resolveAiConfig } from '@mooo/ai';
+import { resolveAiConfig, resolveDifficultyConfig } from '@mooo/ai';
 import { generateGalaxy } from '../galaxy/generator.js';
 import { initializeGalaxyPlayers } from '../services/galaxySetup.js';
 import { executeNextTurn } from '../services/nextTurn.js';
@@ -94,7 +94,12 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
     const configByPlayerId = new Map<number, AiConfig>();
     const slots: PlayerSlot[] = createdPlayers.map((player, index) => {
       const contestant = options.contestants[(index + gameIndex) % options.contestants.length];
-      configByPlayerId.set(player.id, resolveAiConfig(contestant.config));
+      configByPlayerId.set(
+        player.id,
+        contestant.difficulty
+          ? resolveDifficultyConfig(contestant.difficulty, contestant.config)
+          : resolveAiConfig(contestant.config)
+      );
       return { slot: index, playerId: player.id, contestant: contestant.name };
     });
 
@@ -163,7 +168,11 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
       avgPlanetsPerStar: options.avgPlanetsPerStar,
       replayDir: options.replayDir,
       outFile: options.outFile,
-      contestants: options.contestants.map((c) => ({ name: c.name, config: c.config })),
+      contestants: options.contestants.map((c) => ({
+        name: c.name,
+        difficulty: c.difficulty,
+        config: c.config,
+      })),
     },
     games,
     contestants: summarizeContestants(options, games),

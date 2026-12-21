@@ -284,11 +284,13 @@ export function optimizePlanetSliders(
     bestSliders.researchResources += diff;
   }
 
-  // Enforce minimum research allocation to prevent research starvation
+  // Enforce minimum research allocation to prevent research starvation.
+  // Only add what can actually be borrowed so the slider sum stays at 100.
   const minResearch = config.economy.minResearchPct;
   if (bestSliders.researchResources < minResearch) {
-    let borrow = minResearch - bestSliders.researchResources;
-    const shipSurplus = Math.min(borrow, bestSliders.shipResources - 5);
+    const originalResearch = bestSliders.researchResources;
+    let borrow = minResearch - originalResearch;
+    const shipSurplus = Math.max(0, Math.min(borrow, bestSliders.shipResources - 5));
     bestSliders.shipResources -= shipSurplus;
     borrow -= shipSurplus;
     if (borrow > 0) {
@@ -299,8 +301,15 @@ export function optimizePlanetSliders(
     if (borrow > 0 && bestSliders.industryResources > 10) {
       const indSurplus = Math.min(borrow, bestSliders.industryResources - 10);
       bestSliders.industryResources -= indSurplus;
+      borrow -= indSurplus;
     }
-    bestSliders.researchResources = minResearch;
+    if (borrow > 0) {
+      const ecoFloor = Math.min(bestSliders.ecoResources, Math.ceil(ctx.minEco));
+      const ecoSurplus = Math.min(borrow, Math.max(0, bestSliders.ecoResources - ecoFloor));
+      bestSliders.ecoResources -= ecoSurplus;
+      borrow -= ecoSurplus;
+    }
+    bestSliders.researchResources = originalResearch + (minResearch - originalResearch - borrow);
   }
 
   return bestSliders;
@@ -383,8 +392,9 @@ function optimizeInspiringPlanetSliders(
   // Inspiring planets need less minimum research (they're research-focused)
   const inspiringMinResearch = config.economy.inspiringMinResearchPct;
   if (bestSliders.researchResources < inspiringMinResearch) {
-    let borrow = inspiringMinResearch - bestSliders.researchResources;
-    const shipSurplus = Math.min(borrow, bestSliders.shipResources - 5);
+    const originalResearch = bestSliders.researchResources;
+    let borrow = inspiringMinResearch - originalResearch;
+    const shipSurplus = Math.max(0, Math.min(borrow, bestSliders.shipResources - 5));
     bestSliders.shipResources -= shipSurplus;
     borrow -= shipSurplus;
     if (borrow > 0) {
@@ -395,8 +405,10 @@ function optimizeInspiringPlanetSliders(
     if (borrow > 0 && bestSliders.ecoResources > 20) {
       const ecoSurplus = Math.min(borrow, bestSliders.ecoResources - 20);
       bestSliders.ecoResources -= ecoSurplus;
+      borrow -= ecoSurplus;
     }
-    bestSliders.researchResources = inspiringMinResearch;
+    bestSliders.researchResources =
+      originalResearch + (inspiringMinResearch - originalResearch - borrow);
   }
 
   return bestSliders;

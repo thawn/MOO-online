@@ -42,7 +42,7 @@ describe('runTrainer', () => {
       const results = await runTrainer({
         contestants: [
           { name: 'baseline', config: {} },
-          { name: 'aggressive', config: { military: { aggression: 2 } } },
+          { name: 'aggressive', difficulty: 'hard', config: { military: { aggression: 2 } } },
         ],
         games: 2,
         turns: 2,
@@ -76,6 +76,7 @@ describe('runTrainer', () => {
       }
 
       expect(results.contestants.map((c) => c.name)).toEqual(['baseline', 'aggressive']);
+      expect(results.options.contestants[1].difficulty).toBe('hard');
       for (const contestant of results.contestants) {
         expect(contestant.games).toBe(2);
         expect(contestant.avgFinal.ownedPlanets).toBeGreaterThan(0);

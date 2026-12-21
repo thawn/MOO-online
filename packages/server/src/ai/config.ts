@@ -1,9 +1,11 @@
 import fs from 'node:fs';
-import type { DeepPartial, AiConfig } from '@mooo/ai';
-import { resolveAiConfig } from '@mooo/ai';
+import type { DeepPartial, AiConfig, AiDifficulty } from '@mooo/ai';
+import { AI_DIFFICULTY_PRESETS, isAiDifficulty, resolveAiConfig } from '@mooo/ai';
 
 /** Config file shape accepted by AI_CONFIG_FILE / AI_CONFIG. */
 export interface AiConfigFile {
+  /** Difficulty preset used as the base config for all players. */
+  difficulty?: AiDifficulty;
   /** Baseline overrides applied to every player. */
   default?: DeepPartial<AiConfig>;
   /** Overrides keyed by species name. */
@@ -49,6 +51,11 @@ export function parseAiConfigFile(raw: string): AiConfigFile {
   if (!isPlainObject(parsed)) {
     throw new Error('AI config must be a JSON object');
   }
+  if (parsed.difficulty !== undefined) {
+    if (typeof parsed.difficulty !== 'string' || !isAiDifficulty(parsed.difficulty)) {
+      throw new Error(`AI config "difficulty" must be one of: easy, medium, hard, impossible`);
+    }
+  }
   for (const key of ['default', 'species', 'names', 'players'] as const) {
     const value = parsed[key];
     if (value !== undefined && !isPlainObject(value)) {
@@ -71,12 +78,27 @@ export function loadAiConfigFileFromEnv(): AiConfigFile | null {
   return null;
 }
 
+function resolveDifficulty(fileConfig: AiConfigFile | null): AiDifficulty | undefined {
+  const raw = fileConfig?.difficulty ?? process.env.AI_DIFFICULTY;
+  if (raw === undefined || raw.trim() === '') return undefined;
+  if (!isAiDifficulty(raw)) {
+    throw new Error(
+      `Unknown AI difficulty "${raw}". Expected one of: easy, medium, hard, impossible`
+    );
+  }
+  return raw;
+}
+
 /** Resolve the effective config for a player from a config file payload. */
 export function resolveAiConfigForPlayer(
   player: AiConfigPlayerIdentity,
   fileConfig: AiConfigFile | null = loadAiConfigFileFromEnv()
 ): AiConfig {
   let merged: Record<string, unknown> = {};
+  const difficulty = resolveDifficulty(fileConfig);
+  if (difficulty) {
+    merged = deepMerge(merged, AI_DIFFICULTY_PRESETS[difficulty]);
+  }
   if (fileConfig) {
     merged = deepMerge(merged, fileConfig.default);
     if (player.species && fileConfig.species?.[player.species]) {

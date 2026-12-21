@@ -104,12 +104,14 @@ Provide overrides via environment variables (no database change required):
 
 - `AI_CONFIG` — inline JSON object
 - `AI_CONFIG_FILE` — path to a JSON file
+- `AI_DIFFICULTY` — `easy`, `medium`, `hard`, or `impossible`
 
 Supported keys (all optional) are merged in precedence order
-`default` → `species` → `names` → `players`:
+`difficulty` preset → `default` → `species` → `names` → `players`:
 
 ```json
 {
+  "difficulty": "hard",
   "default": { "economy": { "minResearchPct": 20 } },
   "species": { "Human": { "military": { "minWarships": 4 } } },
   "names": { "Player 2": { "diplomacy": { "treatyAggressiveness": 0.2 } } },
@@ -184,6 +186,22 @@ Supported keys (all optional) are merged in precedence order
 |             | `treatyAggressiveness`          | `0`                              | Higher = harder to form treaties, easier to break                           |
 |             | `treatyThresholdMultiplier`     | NAG 1.5, MD 2, alliance 3        | Multipliers on required military advantage before attacking treaty partners |
 
+### Difficulty presets
+
+Named presets live in `packages/ai/src/difficulty.ts`:
+
+- `easy` — inefficient economy/research, cautious expansion and diplomacy, low
+  military production and aggression.
+- `medium` — default AI behavior (identical to `DEFAULT_AI_CONFIG`).
+- `hard` — stronger economy and research, expands and produces military before
+  all industry is maxed, more aggressive offensive and treaty thresholds.
+- `impossible` — same military/diplomacy policy as `hard` with stronger
+  economy, research, expansion, and invasion scoring.
+
+Use `AI_DIFFICULTY=hard npm run dev -w packages/server`, set `"difficulty"` in
+an `AI_CONFIG` / `AI_CONFIG_FILE` payload, or pass `"difficulty"` on trainer
+contestants. Per-player overrides are still applied on top of the preset.
+
 ### Offensive behavior
 
 When the AI can see an opponent with less military strength than its own
@@ -221,12 +239,15 @@ Example config file:
 ```json
 {
   "contestants": [
-    { "name": "baseline", "config": {} },
+    { "name": "easy", "difficulty": "easy" },
+    { "name": "medium", "difficulty": "medium" },
+    { "name": "hard", "difficulty": "hard" },
+    { "name": "impossible", "difficulty": "impossible" },
     {
       "name": "militarist",
+      "difficulty": "hard",
       "config": { "military": { "militaryRatioToOpponent": 1.5, "warWarshipMultiplier": 1.5 } }
-    },
-    { "name": "research", "config": { "research": { "rangeTechBonus": 120, "costWeight": 0.4 } } }
+    }
   ]
 }
 ```

@@ -1,7 +1,8 @@
-import type { AiConfig, DeepPartial } from '@mooo/ai';
+import type { AiConfig, AiDifficulty, DeepPartial } from '@mooo/ai';
 
 export interface TrainerContestant {
   name: string;
+  difficulty?: AiDifficulty;
   config: DeepPartial<AiConfig>;
 }
 
@@ -75,7 +76,11 @@ export interface ContestantSummary {
 
 export interface TrainerResults {
   options: Omit<TrainerOptions, 'contestants'> & {
-    contestants: Array<{ name: string; config: DeepPartial<AiConfig> }>;
+    contestants: Array<{
+      name: string;
+      difficulty?: AiDifficulty;
+      config: DeepPartial<AiConfig>;
+    }>;
   };
   games: GameSummary[];
   contestants: ContestantSummary[];
