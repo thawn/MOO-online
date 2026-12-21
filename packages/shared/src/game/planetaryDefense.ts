@@ -38,6 +38,7 @@ interface DefenseShip extends Ship {
   _defenseShotDamage: number;
   _defenseShotCount: number;
   _defenseOriginalHp: number;
+  _defenseScale: number;
 }
 
 function pickBestComponent(
@@ -148,31 +149,56 @@ export function computeDefenseStats(
   return { hp, attack, shield };
 }
 
+const DEFENSE_EPSILON = 1e-9;
+
 /**
- * Create a synthetic "planetary defense" ship representing a planet's defense
- * installations. The ship ID is negative so it can be distinguished from real ships.
+ * Split a defense value into per-unit strength scales. Each whole defense unit
+ * becomes one full battleship-equivalent ship; a positive remainder becomes one
+ * fractional ship scaled by that fraction.
+ */
+function splitDefenseScales(defense: number): number[] {
+  if (defense <= 0) return [];
+
+  let full = Math.floor(defense);
+  let remainder = defense - full;
+  if (remainder < DEFENSE_EPSILON) {
+    remainder = 0;
+  } else if (1 - remainder < DEFENSE_EPSILON) {
+    full += 1;
+    remainder = 0;
+  }
+
+  const scales: number[] = Array.from({ length: full }, () => 1);
+  if (remainder > 0) scales.push(remainder);
+  return scales;
+}
+
+/**
+ * Create a synthetic "planetary defense" ship representing one defense unit
+ * (or a fractional remainder) at a planet. The ship ID is negative so it can
+ * be distinguished from real ships.
  */
 function createDefenseShip(
+  shipId: number,
   planetId: number,
   planetName: string,
   planetOwnerId: number,
-  defense: number,
+  scale: number,
   starId: number,
   battleshipStats: { hp: number; attack: number; shield: number },
-  isStandDown: boolean
+  isStandDown: boolean,
+  name: string
 ): DefenseShip {
-  const hp = Math.round(defense * battleshipStats.hp * 100) / 100;
-  const scaledAttack = Math.round(defense * battleshipStats.attack * 100) / 100;
-  const scaledShield = Math.round(defense * battleshipStats.shield * 100) / 100;
+  const hp = Math.round(scale * battleshipStats.hp * 100) / 100;
+  const scaledAttack = Math.round(scale * battleshipStats.attack * 100) / 100;
+  const scaledShield = Math.round(scale * battleshipStats.shield * 100) / 100;
   const shotCount =
-    scaledAttack > 0
-      ? Math.max(1, Math.round(PLANETARY_DEFENSE_REFERENCE.weaponSlots * defense))
-      : 0;
+    scaledAttack > 0 ? Math.max(1, Math.round(PLANETARY_DEFENSE_REFERENCE.weaponSlots * scale)) : 0;
   const shotDamage = shotCount > 0 ? scaledAttack / shotCount : 0;
   return {
-    id: -planetId,
+    id: shipId,
     owner_id: planetOwnerId,
-    name: `[PD] ${planetName}`,
+    name,
     design_id: 0,
     hp,
     max_hp: hp,
@@ -194,6 +220,7 @@ function createDefenseShip(
     _defenseShotDamage: shotDamage,
     _defenseShotCount: shotCount,
     _defenseOriginalHp: hp,
+    _defenseScale: scale,
   };
 }
 
@@ -248,19 +275,29 @@ export function resolveLocationCombatWithDefense(
   };
 
   const defenseShips: DefenseShip[] = [];
+  let nextDefenseShipId = -1;
   for (const pd of planetDefenses) {
     if (pd.defense <= 0) continue;
     const stats = getStatsForOwner(pd.ownerId);
-    const ds = createDefenseShip(
-      pd.planetId,
-      pd.planetName,
-      pd.ownerId,
-      pd.defense,
-      starId,
-      stats,
-      standDownOwners.has(pd.ownerId)
-    );
-    defenseShips.push(ds);
+    const scales = splitDefenseScales(pd.defense);
+    scales.forEach((scale, index) => {
+      const name =
+        scales.length > 1 ? `[PD] ${pd.planetName} #${index + 1}` : `[PD] ${pd.planetName}`;
+      defenseShips.push(
+        createDefenseShip(
+          nextDefenseShipId,
+          pd.planetId,
+          pd.planetName,
+          pd.ownerId,
+          scale,
+          starId,
+          stats,
+          standDownOwners.has(pd.ownerId),
+          name
+        )
+      );
+      nextDefenseShipId -= 1;
+    });
   }
 
   if (defenseShips.length === 0) {
@@ -297,34 +334,32 @@ export function resolveLocationCombatWithDefense(
 
   const realSurvivors: Ship[] = [];
   const defenseRemaining: DefenseRemaining = {};
-  const originalDefense = new Map(planetDefenses.map((p) => [p.planetId, p.defense]));
 
-  for (const p of planetDefenses) {
-    defenseRemaining[p.planetId] = p.defense;
-  }
-
-  const survivingDefensePlanetIds = new Set<number>();
+  const survivingDefenseById = new Map<number, Ship>();
   for (const ship of result.survivors) {
     if (isDefenseShip(ship)) {
-      const planetId = ship._defensePlanetId;
-      const originalHp = ship._defenseOriginalHp;
-      survivingDefensePlanetIds.add(planetId);
-      if (ship.hp <= 0) {
-        defenseRemaining[planetId] = 0;
-      } else if (originalHp > 0) {
-        const ratio = ship.hp / originalHp;
-        defenseRemaining[planetId] =
-          Math.round(ratio * originalDefense.get(planetId)! * 1000) / 1000;
-      }
+      survivingDefenseById.set(ship.id, ship);
     } else {
       realSurvivors.push(ship as Ship);
     }
   }
 
+  const planetsWithDefenseShips = new Set<number>();
+  for (const ds of defenseShips) planetsWithDefenseShips.add(ds._defensePlanetId);
   for (const p of planetDefenses) {
-    if (!survivingDefensePlanetIds.has(p.planetId)) {
-      defenseRemaining[p.planetId] = 0;
-    }
+    defenseRemaining[p.planetId] = planetsWithDefenseShips.has(p.planetId) ? 0 : p.defense;
+  }
+
+  for (const ds of defenseShips) {
+    const survivor = survivingDefenseById.get(ds.id);
+    const originalHp = ds._defenseOriginalHp;
+    if (!survivor || survivor.hp <= 0 || originalHp <= 0) continue;
+    const ratio = Math.min(1, survivor.hp / originalHp);
+    defenseRemaining[ds._defensePlanetId] += ds._defenseScale * ratio;
+  }
+
+  for (const p of planetDefenses) {
+    defenseRemaining[p.planetId] = Math.round(defenseRemaining[p.planetId] * 1000) / 1000;
   }
 
   return {
