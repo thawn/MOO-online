@@ -95,7 +95,7 @@ describe('next_turn ship production', () => {
     expect(ships.length).toBeGreaterThan(0);
   });
 
-  it('keeps armed ships at their origin if a pact protects the deployment target', async () => {
+  it('dispatches armed ships non-attacking by default through a protected star', async () => {
     const [origin] = await PlanetsRepo.getByOwner(1);
     const [target] = await PlanetsRepo.getByOwner(2);
     const designs = await ShipDesignsRepo.getForPlayer(1);
@@ -116,9 +116,10 @@ describe('next_turn ship production', () => {
     expect(res.statusCode).toBe(200);
     const ships = await ShipsRepo.getByOwner(1);
     expect(ships.find((s) => s.design_id === destroyer.id)).toMatchObject({
-      location_type: 'star',
+      location_type: 'transit',
       location_id: origin.star_id,
-      dest_star_id: null,
+      dest_star_id: target.star_id,
+      attack_targets: '',
     });
     expect(ships.find((s) => s.design_id === scout.id)).toMatchObject({
       location_type: 'transit',
@@ -128,7 +129,7 @@ describe('next_turn ship production', () => {
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
   });
 
-  it('keeps inline repeat ships at the origin if a pact was formed after queueing', async () => {
+  it('dispatches inline repeat ships non-attacking if a pact was formed after queueing', async () => {
     const [origin] = await PlanetsRepo.getByOwner(1);
     const [target] = await PlanetsRepo.getByOwner(2);
     const destroyer = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
@@ -147,9 +148,14 @@ describe('next_turn ship production', () => {
     expect(res.statusCode).toBe(200);
     const ships = (await ShipsRepo.getByOwner(1)).filter((s) => s.design_id === destroyer.id);
     expect(ships.length).toBeGreaterThan(1);
-    expect(ships.every((s) => s.location_type === 'star' && s.location_id === origin.star_id)).toBe(
-      true
-    );
+    expect(
+      ships.every(
+        (s) =>
+          s.location_type === 'transit' &&
+          s.dest_star_id === target.star_id &&
+          s.attack_targets === ''
+      )
+    ).toBe(true);
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
   });
 

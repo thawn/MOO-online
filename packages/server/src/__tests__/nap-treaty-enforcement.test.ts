@@ -328,17 +328,12 @@ describe('NAG+ treaty enforcement', () => {
   });
 
   describe('POST /api/build_ship', () => {
-    it('requires explicit authorization to queue an armed FTL ship for a protected target', async () => {
+    it('queues an armed FTL ship non-attacking by default for a protected target', async () => {
       await StarsRepo.updateColumn(p1StarId, 'deployment_target_star_id', p2StarId);
       const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
       const payload = { currentPlayer: 1, star_id: p1StarId, design_id: design.id };
       const res = await app.inject({ method: 'POST', url: '/api/build_ship', payload });
-      expect(res.statusCode).toBe(409);
-      expect(res.json().treaty_conflict).toEqual({
-        target_star_id: p2StarId,
-        present_owner_ids: [2],
-        protected_owner_ids: [2],
-      });
+      expect(res.statusCode).toBe(200);
       expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
 
       const noAttack = await app.inject({
@@ -353,7 +348,7 @@ describe('NAG+ treaty enforcement', () => {
         url: '/api/build_ship',
         payload: {
           ...payload,
-          treaty_authorization: res.json().treaty_conflict,
+          target_owner_ids: [2],
         },
       });
       expect(accepted.statusCode).toBe(200);
@@ -376,22 +371,29 @@ describe('NAG+ treaty enforcement', () => {
     });
 
     describe('POST /api/repeat_queue_item', () => {
-      it('requires authorization when repeating an armed ship after the target changes', async () => {
+      it('repeats an armed ship non-attacking by default after the target changes', async () => {
         const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
         const [planet] = await PlanetsRepo.getByOwner(1);
         await ShipBuildQueueRepo.enqueue(planet.id, design.id);
         await StarsRepo.updateColumn(p1StarId, 'deployment_target_star_id', p2StarId);
         const payload = { currentPlayer: 1, star_id: p1StarId };
         const res = await app.inject({ method: 'POST', url: '/api/repeat_queue_item', payload });
-        expect(res.statusCode).toBe(409);
-        expect(await ShipBuildQueueRepo.getByPlanet(planet.id)).toHaveLength(1);
+        expect(res.statusCode).toBe(200);
+        expect(await ShipBuildQueueRepo.getByPlanet(planet.id)).toHaveLength(2);
         expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
-        const accepted = await app.inject({
+      });
+
+      it('repeats an armed ship and breaks the pact when targets are explicitly selected', async () => {
+        const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
+        const [planet] = await PlanetsRepo.getByOwner(1);
+        await ShipBuildQueueRepo.enqueue(planet.id, design.id);
+        await StarsRepo.updateColumn(p1StarId, 'deployment_target_star_id', p2StarId);
+        const res = await app.inject({
           method: 'POST',
           url: '/api/repeat_queue_item',
-          payload: { ...payload, treaty_authorization: res.json().treaty_conflict },
+          payload: { currentPlayer: 1, star_id: p1StarId, target_owner_ids: [2] },
         });
-        expect(accepted.statusCode).toBe(200);
+        expect(res.statusCode).toBe(200);
         expect(await ShipBuildQueueRepo.getByPlanet(planet.id)).toHaveLength(2);
         expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
       });

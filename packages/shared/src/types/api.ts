@@ -169,7 +169,7 @@ export interface SetDeploymentTargetRequest {
   currentPlayer: number;
   star_id: number;
   target_star_id?: number | null;
-  /** Selected owners ships deployed to this target should engage; [] = engage nobody. */
+  /** Selected owners ships deployed to this target should engage; omitted or [] = engage nobody. */
   target_owner_ids?: number[];
 }
 
@@ -183,7 +183,7 @@ export interface ChangeAllDeploymentTargetsRequest {
   currentPlayer: number;
   fromStarId: number;
   targetStarId: number;
-  /** Selected owners ships deployed to this target should engage; [] = engage nobody. */
+  /** Selected owners ships deployed to this target should engage; omitted or [] = engage nobody. */
   target_owner_ids?: number[];
 }
 

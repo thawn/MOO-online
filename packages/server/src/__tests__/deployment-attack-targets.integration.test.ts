@@ -155,7 +155,19 @@ describe('deployment attack targets', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('returns 409 conflict with present/protected owners when queueing an armed ship', async () => {
+  it('defaults to engage nobody when setting a deployment target without targets', async () => {
+    const { origin, target } = await setup();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/set_deployment_target',
+      payload: { currentPlayer: 1, star_id: origin.id, target_star_id: target.id },
+    });
+    expect(res.statusCode).toBe(200);
+    const star = (await StarsRepo.getAll()).find((s) => s.id === origin.id);
+    expect(star?.deployment_attack_targets).toBe('');
+  });
+
+  it('queues an armed ship with a legacy null deployment order without attacking', async () => {
     const { origin, target, destroyer } = await setup();
     await setupNag();
     await StarsRepo.updateColumn(origin.id, 'deployment_target_star_id', target.id);
@@ -164,12 +176,7 @@ describe('deployment attack targets', () => {
       url: '/api/build_ship',
       payload: { currentPlayer: 1, star_id: origin.id, design_id: destroyer.id },
     });
-    expect(res.statusCode).toBe(409);
-    expect(res.json().treaty_conflict).toEqual({
-      target_star_id: target.id,
-      present_owner_ids: [2],
-      protected_owner_ids: [2],
-    });
+    expect(res.statusCode).toBe(200);
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
   });
 
