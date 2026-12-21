@@ -33,6 +33,7 @@
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';
+  import { applyEcoSliderFix } from './wasteWarnings.js';
 
   let {
     planet,
@@ -223,16 +224,18 @@
    * @param e - The input event from the range element.
    * @returns {void}. Invalid values are ignored.
    */
-  function handleSliderChange(key: SliderKey, rawValue: number, e: Event) {
+  function handleSliderChange(key: SliderKey, rawValue: number, e: Event | null, fixEco = false) {
     const valueError = validateSliderValue(key, rawValue);
     if (valueError) return;
     const maxVal = sliderMax[key];
     if (rawValue > maxVal) {
-      if (e.target) (e.target as HTMLInputElement).value = String(maxVal);
+      if (e?.target) (e.target as HTMLInputElement).value = String(maxVal);
       rawValue = maxVal;
     }
     if (localSliders === null) localSliders = { ...effectiveSliders };
-    localSliders = applySliderChange(localSliders, key, rawValue, effectiveFocus, effectiveLocked);
+    localSliders = fixEco
+      ? applyEcoSliderFix(localSliders, rawValue, effectiveFocus, effectiveLocked)
+      : applySliderChange(localSliders, key, rawValue, effectiveFocus, effectiveLocked);
     try {
       ensureSliderSum(localSliders);
     } catch {
@@ -426,7 +429,7 @@
       Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
       <button
         class="fix-eco-btn"
-        onclick={() => handleSliderChange('ecoResources', minEcoPct, null as unknown as Event)}
+        onclick={() => handleSliderChange('ecoResources', minEcoPct, null, true)}
       >
         Fix
       </button>
