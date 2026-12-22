@@ -111,7 +111,10 @@ function printSummary(results: TrainerResults): void {
       'Stars'.padStart(7) +
       'Ships'.padStart(7) +
       'Warships'.padStart(10) +
-      'Techs'.padStart(7)
+      'Techs'.padStart(7) +
+      'Wars'.padStart(6) +
+      'Treaties'.padStart(10) +
+      'Broken'.padStart(8)
   );
   for (const c of results.contestants) {
     console.log(
@@ -125,7 +128,10 @@ function printSummary(results: TrainerResults): void {
         String(c.avgFinal.ownedStarSystems).padStart(7) +
         String(c.avgFinal.totalShips).padStart(7) +
         String(c.avgFinal.warships).padStart(10) +
-        String(c.avgFinal.techsResearched).padStart(7)
+        String(c.avgFinal.techsResearched).padStart(7) +
+        String(c.diplomacy.warsDeclared).padStart(6) +
+        String(c.diplomacy.treatiesFormed).padStart(10) +
+        String(c.diplomacy.treatiesBroken).padStart(8)
     );
   }
 }

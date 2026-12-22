@@ -137,3 +137,26 @@ export function getOffensiveTreatyBreakActions(
     opponentId,
   }));
 }
+
+/**
+ * Formal war declarations against opponents the AI is ready to attack. Emitted
+ * before offensive ship actions; skipped when already at war or when only
+ * orbital defense exists (no armed ship to project force).
+ */
+export function getOffensiveWarDeclarationActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): AiAction[] {
+  const hasArmedShip = state.ships.some(
+    (ship) => ship.owner_id === state.player.id && isArmedShip(ship)
+  );
+  if (!hasArmedShip) return [];
+
+  return [...getOffensiveOpponentIds(state, config)]
+    .filter((opponentId) => getOpponentTreaty(state, opponentId) !== 'war')
+    .map((opponentId) => ({
+      type: 'offerTreaty' as const,
+      opponentId,
+      treatyType: 'war' as const,
+    }));
+}

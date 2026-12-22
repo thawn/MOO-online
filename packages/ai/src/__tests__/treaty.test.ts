@@ -7,6 +7,7 @@ import { getBuildActions, getMovementActions } from '../shipStrategy.js';
 import {
   canAttackOpponent,
   getOffensiveOpponentIds,
+  getOffensiveWarDeclarationActions,
   getTreatyBreakTargets,
   getTreatyThresholdMultiplier,
   isTreatyBlockingAttack,
@@ -298,8 +299,14 @@ describe('treaty attack thresholds', () => {
     expect(breakIndex).toBeGreaterThanOrEqual(0);
     const moveIndex = actions.findIndex((a) => a.type === 'moveShip');
     expect(moveIndex).toBeGreaterThan(breakIndex);
-    // Same-turn diplomacy should not propose/trade with the broken opponent.
-    expect(actions.some((a) => a.type === 'offerTreaty' && a.opponentId === 2)).toBe(false);
+    // Break first, then declarative war offer; no same-turn non-war proposal.
+    const warIndex = actions.findIndex(
+      (a) => a.type === 'offerTreaty' && a.opponentId === 2 && a.treatyType === 'war'
+    );
+    expect(warIndex).toBeGreaterThan(breakIndex);
+    expect(
+      actions.some((a) => a.type === 'offerTreaty' && a.opponentId === 2 && a.treatyType !== 'war')
+    ).toBe(false);
   });
 
   it('does not move or build offensively against a treaty partner below the threshold', () => {
@@ -341,5 +348,45 @@ describe('treaty attack thresholds', () => {
     });
     expect(getDiplomacyActions(state).length).toBeGreaterThan(0);
     expect(getDiplomacyActions(state, resolveAiConfig(), new Set([2]))).toEqual([]);
+  });
+});
+
+describe('offensive war declarations', () => {
+  it('declares war on a weaker opponent before offensive actions', () => {
+    const state = buildState({
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+    });
+    const warActions = getOffensiveWarDeclarationActions(state);
+    expect(warActions).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'war',
+    });
+
+    const actions = runAITurn(state);
+    const warIndex = actions.findIndex(
+      (a) => a.type === 'offerTreaty' && a.treatyType === 'war' && a.opponentId === 2
+    );
+    const moveIndex = actions.findIndex((a) => a.type === 'moveShip');
+    expect(warIndex).toBeGreaterThanOrEqual(0);
+    expect(moveIndex).toBeGreaterThan(warIndex);
+    // No duplicate war/treaty offer from the regular diplomacy pass.
+    expect(actions.filter((a) => a.type === 'offerTreaty' && a.opponentId === 2)).toHaveLength(1);
+  });
+
+  it('does not declare war without an armed ship or when already at war', () => {
+    const noArmed = buildState({
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+      diplomaticStates: [{ opponentId: 2, standing: 50, treaty: 'non_aggression' }],
+    });
+    expect(getOffensiveWarDeclarationActions(noArmed)).toEqual([]);
+
+    const alreadyAtWar = buildState({
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+      diplomaticStates: [{ opponentId: 2, standing: -60, treaty: 'war' }],
+    });
+    expect(getOffensiveWarDeclarationActions(alreadyAtWar)).toEqual([]);
   });
 });

@@ -16,6 +16,7 @@ import type {
   TrainerMetrics,
   TrainerOptions,
   TrainerResults,
+  TreatyEventCounts,
 } from './types.js';
 
 const FINAL_METRIC_KEYS = [
@@ -36,6 +37,12 @@ function average(values: number[]): number {
 function summarizeContestants(options: TrainerOptions, games: GameSummary[]): ContestantSummary[] {
   return options.contestants.map((contestant) => {
     const finalMetrics: TrainerMetrics[] = [];
+    const diplomacy: TreatyEventCounts = {
+      warsDeclared: 0,
+      treatiesFormed: 0,
+      treatiesBroken: 0,
+      failedActions: 0,
+    };
     let wins = 0;
     let gamesPlayed = 0;
 
@@ -49,6 +56,13 @@ function summarizeContestants(options: TrainerOptions, games: GameSummary[]): Co
       }
       if (played) gamesPlayed++;
       if (game.winner?.contestant === contestant.name) wins++;
+      const events = game.treatyEvents[contestant.name];
+      if (events) {
+        diplomacy.warsDeclared += events.warsDeclared;
+        diplomacy.treatiesFormed += events.treatiesFormed;
+        diplomacy.treatiesBroken += events.treatiesBroken;
+        diplomacy.failedActions += events.failedActions;
+      }
     }
 
     const avgFinal = {} as ContestantSummary['avgFinal'];
@@ -61,6 +75,7 @@ function summarizeContestants(options: TrainerOptions, games: GameSummary[]): Co
       games: gamesPlayed,
       wins,
       winRate: gamesPlayed > 0 ? Math.round((wins / gamesPlayed) * 1000) / 1000 : 0,
+      diplomacy,
       avgFinal,
     };
   });
@@ -102,6 +117,16 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
       );
       return { slot: index, playerId: player.id, contestant: contestant.name };
     });
+    const contestantByPlayerId = new Map(slots.map((s) => [s.playerId, s.contestant]));
+    const treatyEvents: Record<string, TreatyEventCounts> = {};
+    for (const contestant of options.contestants) {
+      treatyEvents[contestant.name] = {
+        warsDeclared: 0,
+        treatiesFormed: 0,
+        treatiesBroken: 0,
+        failedActions: 0,
+      };
+    }
 
     const replays: unknown[] = [];
     if (options.replayDir) {
@@ -116,6 +141,31 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
       const result = await executeNextTurn(createdPlayers[0].id, {
         allAi: true,
         aiConfigForPlayer: (player) => configByPlayerId.get(player.id) ?? resolveAiConfig(),
+        onAiActionApplied: (playerId, action, actionResult) => {
+          if (action.type !== 'offerTreaty' && action.type !== 'breakTreaty') return;
+          const contestantName = contestantByPlayerId.get(playerId);
+          if (!contestantName) return;
+          const counts = treatyEvents[contestantName];
+          if (!counts) return;
+          if (action.type === 'offerTreaty') {
+            const data = actionResult?.ok ? actionResult.data : null;
+            const accepted =
+              data !== null &&
+              typeof data === 'object' &&
+              'accepted' in data &&
+              Boolean((data as { accepted?: unknown }).accepted);
+            if (accepted) {
+              if (action.treatyType === 'war') counts.warsDeclared++;
+              else counts.treatiesFormed++;
+            } else {
+              counts.failedActions++;
+            }
+          } else if (actionResult?.ok) {
+            counts.treatiesBroken++;
+          } else {
+            counts.failedActions++;
+          }
+        },
       });
       turnsPlayed = turn;
       const currentPlayers = await PlayersRepo.getAll();
@@ -147,6 +197,7 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
       winner,
       slots,
       finalMetrics: lastMetrics,
+      treatyEvents,
     };
 
     if (options.replayDir) {

@@ -224,6 +224,21 @@ still exceeds the raised threshold and it has a visible target, it emits
 `breakTreaty` before any offensive actions that turn, then attacks. Below the
 threshold it avoids targeting or moving against that treaty partner.
 
+### Diplomacy and war declarations
+
+- Treaty proposals only choose transitions allowed from the current treaty state
+  (`canOfferTreaty`), so the AI no longer proposes invalid `peace`/`ceasefire`
+  offers outside a war.
+- When at war or in a ceasefire, one-step improvements (`war → ceasefire →
+peace`) are proposed as soon as standing improves enough.
+- When the AI has an armed ship and a visible opponent it is ready to attack
+  (passing the military-advantage threshold), it emits an `offerTreaty` with
+  `treatyType: 'war'` before offensive ship actions. If a non-combat treaty is
+  in the way, `breakTreaty` is emitted first, then the war declaration.
+- Trainer runs track `warsDeclared`, `treatiesFormed`, `treatiesBroken`, and
+  `failedActions` per contestant; the CLI summary prints `Wars`, `Treaties`,
+  and `Broken` totals. Full counts are also in the results JSON.
+
 ## Trainer mode
 
 The trainer pits AI configurations against each other in headless all-AI games

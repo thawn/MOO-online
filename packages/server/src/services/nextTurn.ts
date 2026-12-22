@@ -7,7 +7,8 @@ import { computeTechBonuses } from '@mooo/shared';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
 import type { Player, CompletedTechInfo, BattleResult, GroundBattleResult } from '@mooo/shared';
-import type { AiConfig } from '@mooo/ai';
+import type { AiConfig, AiAction } from '@mooo/ai';
+import type { ServiceResult } from './types.js';
 import type { SharedConfig as SharedConfigType, PlayerTechData } from './nextTurn/types.js';
 import { runAiTurns } from './nextTurn/ai.js';
 import { applyPlanetTurns, processResearch } from './nextTurn/planetTurn.js';
@@ -82,6 +83,12 @@ export interface NextTurnOptions {
   allAi?: boolean;
   /** Explicit per-player config override (trainer mode). */
   aiConfigForPlayer?: (player: Player) => AiConfig;
+  /** Optional observer for applied AI actions (trainer metrics). */
+  onAiActionApplied?: (
+    playerId: number,
+    action: AiAction,
+    result: ServiceResult<unknown> | null
+  ) => void;
 }
 
 export async function executeNextTurn(
@@ -109,6 +116,7 @@ export async function executeNextTurn(
   const treatyBreakEvents = await runAiTurns(players, currentPlayer, sharedConfig, playerTechData, {
     allAi: options.allAi,
     configForPlayer: options.aiConfigForPlayer,
+    onAiActionApplied: options.onAiActionApplied,
   });
 
   // Phase 1: Planet turns

@@ -37,6 +37,13 @@ export interface TrainerMetrics {
   exploredStars: number;
 }
 
+export interface TreatyEventCounts {
+  warsDeclared: number;
+  treatiesFormed: number;
+  treatiesBroken: number;
+  failedActions: number;
+}
+
 export interface PlayerSlot {
   slot: number;
   playerId: number;
@@ -55,6 +62,7 @@ export interface GameSummary {
   } | null;
   slots: PlayerSlot[];
   finalMetrics: Record<string, TrainerMetrics>;
+  treatyEvents: Record<string, TreatyEventCounts>;
   replayFile?: string;
 }
 
@@ -63,6 +71,7 @@ export interface ContestantSummary {
   games: number;
   wins: number;
   winRate: number;
+  diplomacy: TreatyEventCounts;
   avgFinal: {
     population: number;
     gdp: number;

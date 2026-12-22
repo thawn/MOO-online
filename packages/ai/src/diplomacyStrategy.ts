@@ -1,5 +1,10 @@
 import type { AiGameState, AiAction } from './types.js';
-import { treatyAcceptanceProbability, TREATY_COOLDOWN_TURNS, TREATY_HIERARCHY } from '@mooo/shared';
+import {
+  canOfferTreaty,
+  treatyAcceptanceProbability,
+  TREATY_COOLDOWN_TURNS,
+  TREATY_HIERARCHY,
+} from '@mooo/shared';
 import type { TreatyType } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 
@@ -38,8 +43,13 @@ export function getDiplomacyActions(
     const breakStanding =
       standing + config.diplomacy.breakStandingOffset - config.diplomacy.treatyAggressiveness;
 
-    // Determine ideal treaty types
-    const proposeIdealTreaty = getIdealTreaty(proposalStanding);
+    // Determine ideal treaty types. Proposals must respect the treaty
+    // transition rules (e.g. no 'peace' while not at war); if the ideal treaty
+    // is not offerable from the current state, skip rather than proposing a
+    // worse fallback like an unintended war declaration.
+    const rawProposal = getIdealTreaty(proposalStanding);
+    const proposeIdealTreaty =
+      rawProposal && canOfferTreaty(treaty, rawProposal) ? rawProposal : null;
     const breakIdealTreaty = getIdealTreaty(breakStanding);
 
     if (!proposeIdealTreaty && !breakIdealTreaty && !treaty && tradeActive) continue;
@@ -58,8 +68,11 @@ export function getDiplomacyActions(
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
       const proposeIdx = TREATY_HIERARCHY.indexOf(proposeIdealTreaty);
 
-      if (proposeIdx > currentIdx + 1) {
-        // Standing significantly better than current treaty — propose upgrade
+      const currentIsWarTier = currentIdx < TREATY_HIERARCHY.indexOf('peace');
+      const requiredGap = currentIsWarTier ? 1 : 2;
+      if (proposeIdx >= currentIdx + requiredGap) {
+        // Standing significantly better than current treaty — propose upgrade.
+        // At war/ceasefire, one-step improvements (ceasefire/peace) are allowed.
         const prob = treatyAcceptanceProbability(standing, proposeIdealTreaty);
         if (prob > config.diplomacy.upgradeProbabilityThreshold) {
           actions.push({ type: 'offerTreaty', opponentId, treatyType: proposeIdealTreaty });
@@ -98,8 +111,7 @@ export function getDiplomacyActions(
 
     if (
       !tradeActive &&
-      treaty !== 'trade' &&
-      treaty !== 'war' &&
+      canOfferTreaty(treaty, 'trade') &&
       actions.length === actionCount &&
       treatyAcceptanceProbability(standing, 'trade') > config.diplomacy.tradeProbabilityThreshold
     ) {
@@ -111,7 +123,8 @@ export function getDiplomacyActions(
 }
 
 /**
- * Get the ideal treaty type for a given standing level.
+ * Get the ideal treaty type for a given standing level, ignoring transition
+ * rules. Used for break decisions.
  * Uses the sigmoid to find the highest treaty type where acceptance probability > 50%.
  */
 function getIdealTreaty(standing: number): TreatyType | null {

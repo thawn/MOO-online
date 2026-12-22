@@ -35,6 +35,7 @@ import type {
 } from '@mooo/shared';
 import type { AiGameState, AiAction, AiConfig } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
+import type { ServiceResult } from '../types.js';
 import { enrichShips } from '../shipView.js';
 import { recordExplorationForPlayer } from '../exploration.js';
 
@@ -269,6 +270,12 @@ export interface RunAiTurnsOptions {
   allAi?: boolean;
   /** Explicit per-player config override (trainer mode). */
   configForPlayer?: (player: Player) => AiConfig;
+  /** Optional observer for applied AI actions (trainer metrics). */
+  onAiActionApplied?: (
+    playerId: number,
+    action: AiAction,
+    result: ServiceResult<unknown> | null
+  ) => void;
 }
 
 export async function runAiTurns(
@@ -314,7 +321,8 @@ export async function runAiTurns(
           aiPlayer,
           aiActions,
           currentPlayer,
-          prevBattlesByOwnerId
+          prevBattlesByOwnerId,
+          options.onAiActionApplied
         );
         treatyBreakEvents.push(...events);
       }
@@ -332,7 +340,12 @@ async function applyAiActions(
   aiPlayer: Player,
   actions: AiAction[],
   currentPlayerId: number,
-  prevBattlesByOwnerId: Map<number, BattleReport[]>
+  prevBattlesByOwnerId: Map<number, BattleReport[]>,
+  onAiActionApplied?: (
+    playerId: number,
+    action: AiAction,
+    result: ServiceResult<unknown> | null
+  ) => void
 ): Promise<TreatyBreakEvent[]> {
   const events: TreatyBreakEvent[] = [];
 
@@ -348,7 +361,8 @@ async function applyAiActions(
         events.push(treatyEvent);
       }
     }
-    await applyAiAction(aiPlayerId, action);
+    const result = await applyAiAction(aiPlayerId, action);
+    onAiActionApplied?.(aiPlayerId, action, result);
   }
 
   return events;

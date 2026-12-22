@@ -57,6 +57,12 @@ describe('runTrainer', () => {
       expect(results.games).toHaveLength(2);
       expect(results.games[0].turnsPlayed).toBe(2);
       expect(results.games[0].endedByVictory).toBe(false);
+      expect(results.games[0].treatyEvents.baseline).toEqual({
+        warsDeclared: expect.any(Number),
+        treatiesFormed: expect.any(Number),
+        treatiesBroken: expect.any(Number),
+        failedActions: expect.any(Number),
+      });
       expect(results.games[0].slots.map((s) => s.contestant)).toEqual(['baseline', 'aggressive']);
       expect(results.games[1].slots.map((s) => s.contestant)).toEqual(['aggressive', 'baseline']);
 
@@ -81,6 +87,7 @@ describe('runTrainer', () => {
         expect(contestant.games).toBe(2);
         expect(contestant.avgFinal.ownedPlanets).toBeGreaterThan(0);
         expect(contestant.avgFinal.gdp).toBeGreaterThan(0);
+        expect(contestant.diplomacy.warsDeclared).toBeGreaterThanOrEqual(0);
       }
     } finally {
       fs.rmSync(replayDir, { recursive: true, force: true });

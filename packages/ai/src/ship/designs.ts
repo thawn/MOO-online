@@ -10,7 +10,7 @@ interface AiShipDesign {
 /** Default ship designs the AI should create */
 const AI_DESIGNS: AiShipDesign[] = [
   { name: 'AI Scout', hullSize: 'small', components: ['ftl_drive'] },
-  { name: 'AI Colony Ship', hullSize: 'medium', components: ['ftl_drive', 'colony_base'] },
+  { name: 'AI Colony Ship', hullSize: 'large', components: ['ftl_drive', 'colony_base'] },
   { name: 'AI Fighter', hullSize: 'small', components: ['ftl_drive', 'weapon_laser'] },
   { name: 'AI Transport', hullSize: 'small', components: ['ftl_drive', 'colony_pod'] },
   { name: 'AI Troop Transport', hullSize: 'small', components: ['ftl_drive', 'troop_pod'] },

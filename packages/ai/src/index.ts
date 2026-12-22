@@ -3,7 +3,7 @@ import { getPlanetSliderActions } from './planetStrategy.js';
 import { getResearchActions } from './researchStrategy.js';
 import { getShipActions } from './shipStrategy.js';
 import { getDiplomacyActions } from './diplomacyStrategy.js';
-import { getOffensiveTreatyBreakActions } from './treaties.js';
+import { getOffensiveTreatyBreakActions, getOffensiveWarDeclarationActions } from './treaties.js';
 import { resolveAiConfig, type AiConfig, type DeepPartial } from './config.js';
 
 /**
@@ -20,12 +20,17 @@ export function runAITurn(
   // Threshold-driven treaty breaks must run before any offensive actions so
   // the server cancels the non-aggression protection in the same turn.
   const treatyBreakActions = getOffensiveTreatyBreakActions(state, resolved);
-  const brokenOpponentIds = new Set(
-    treatyBreakActions
-      .filter((a): a is Extract<AiAction, { type: 'breakTreaty' }> => a.type === 'breakTreaty')
-      .map((a) => a.opponentId)
-  );
-  actions.push(...treatyBreakActions);
+  const warDeclarationActions = getOffensiveWarDeclarationActions(state, resolved);
+  const handledOpponentIds = new Set<number>();
+  for (const action of [...treatyBreakActions, ...warDeclarationActions]) {
+    if (
+      (action.type === 'breakTreaty' || action.type === 'offerTreaty') &&
+      'opponentId' in action
+    ) {
+      handledOpponentIds.add(action.opponentId);
+    }
+  }
+  actions.push(...treatyBreakActions, ...warDeclarationActions);
 
   // Planet slider adjustments
   actions.push(...getPlanetSliderActions(state, resolved));
@@ -37,7 +42,7 @@ export function runAITurn(
   actions.push(...getShipActions(state, resolved));
 
   // Diplomacy decisions (skip opponents already marked for a break this turn)
-  actions.push(...getDiplomacyActions(state, resolved, brokenOpponentIds));
+  actions.push(...getDiplomacyActions(state, resolved, handledOpponentIds));
 
   return actions;
 }

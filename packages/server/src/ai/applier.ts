@@ -24,7 +24,10 @@ function reportFailure(playerId: number, action: AiAction, result: ServiceResult
  * used by the HTTP API routes. Failed results are logged so a misbehaving
  * AI is visible without blocking the turn.
  */
-export async function applyAiAction(playerId: number, action: AiAction): Promise<void> {
+export async function applyAiAction(
+  playerId: number,
+  action: AiAction
+): Promise<ServiceResult<unknown> | null> {
   try {
     let result: ServiceResult<unknown>;
     switch (action.type) {
@@ -85,9 +88,11 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
         break;
     }
     reportFailure(playerId, action, result);
+    return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[ai] player ${playerId} action ${action.type} threw: ${message}`);
+    return null;
   }
 }
 

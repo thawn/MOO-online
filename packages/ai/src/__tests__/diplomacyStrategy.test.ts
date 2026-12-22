@@ -534,3 +534,48 @@ describe('getDiplomacyActions — must not break valid NAG at marginal standing'
     expect(breakActions.length).toBe(0);
   });
 });
+
+describe('getDiplomacyActions — valid treaty transitions', () => {
+  it('does not propose invalid peace or unintended war when no treaty exists', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: -5 }],
+    });
+    expect(getDiplomacyActions(state)).toEqual([]);
+  });
+
+  it('proposes non-aggression at positive standing with no treaty', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 20 }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'non_aggression',
+    });
+  });
+
+  it('proposes ceasefire from war at moderately negative standing', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: -24, treaty: 'war' }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'ceasefire',
+    });
+  });
+
+  it('proposes peace from war at improving negative standing', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: -15, treaty: 'war' }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'peace',
+    });
+  });
+});
