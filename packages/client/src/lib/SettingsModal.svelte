@@ -139,21 +139,26 @@
             </select>
           </label>
         {/if}
-        <label>
-          Player {playerIndex + 1} AI Difficulty
-          <select
-            value={selectedDifficulties[playerIndex] ?? 'medium'}
-            onchange={(event) =>
-              onDifficultySelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
-          >
-            {#each AI_DIFFICULTIES as difficulty}
-              <option value={difficulty}>
-                {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
-              </option>
-            {/each}
-          </select>
-          <span class="setting-hint">Used when this player is AI-controlled.</span>
-        </label>
+        {#if playerIndex > 0}
+          <label>
+            Player {playerIndex + 1} AI Difficulty
+            <select
+              value={selectedDifficulties[playerIndex] ?? 'medium'}
+              onchange={(event) =>
+                onDifficultySelection(
+                  playerIndex,
+                  (event.currentTarget as HTMLSelectElement).value
+                )}
+            >
+              {#each AI_DIFFICULTIES as difficulty}
+                <option value={difficulty}>
+                  {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
+                </option>
+              {/each}
+            </select>
+            <span class="setting-hint">Difficulty for this AI opponent.</span>
+          </label>
+        {/if}
       {/each}
     </div>
     <div class="settings-checklist">

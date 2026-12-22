@@ -127,6 +127,7 @@ test.describe('Galaxy generation', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeVisible();
 
+    await expect(page.getByLabel('Player 1 AI Difficulty')).toHaveCount(0);
     const player2Difficulty = page.getByLabel('Player 2 AI Difficulty');
     await expect(player2Difficulty).toBeVisible();
     await player2Difficulty.selectOption('impossible');
