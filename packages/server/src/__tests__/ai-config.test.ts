@@ -104,6 +104,14 @@ describe('AI config file loading', () => {
     );
   });
 
+  it('ignores the human control marker when resolving AI config', () => {
+    process.env.AI_DIFFICULTY = 'easy';
+    const config = resolveAiConfigForPlayer({ id: 1, ai_difficulty: 'human' });
+    expect(config.economy.industryPriority).toBe(
+      resolveDifficultyConfig('easy').economy.industryPriority
+    );
+  });
+
   it('rejects an invalid AI_DIFFICULTY env value', () => {
     process.env.AI_DIFFICULTY = 'legendary';
     expect(() => resolveAiConfigForPlayer({ id: 1 })).toThrow(/Unknown AI difficulty/);

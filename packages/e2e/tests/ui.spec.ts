@@ -120,27 +120,44 @@ test.describe('Galaxy generation', () => {
     expect(after).toBeGreaterThan(0);
   });
 
-  test('per-player AI difficulty selection is saved on galaxy creation', async ({
+  test('per-player control selection is saved and only one player can be human', async ({
     page,
     request,
   }) => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeVisible();
 
-    await expect(page.getByLabel('Player 1 AI Difficulty')).toHaveCount(0);
-    const player2Difficulty = page.getByLabel('Player 2 AI Difficulty');
-    await expect(player2Difficulty).toBeVisible();
-    await player2Difficulty.selectOption('impossible');
+    const player1Control = page.getByLabel('Player 1 Control');
+    const player2Control = page.getByLabel('Player 2 Control');
+    await expect(player1Control).toHaveValue('human');
+    await expect(player2Control).toBeVisible();
+    await expect(player2Control.locator('option[value="human"]')).toHaveCount(0);
+    await expect(player2Control.locator('option[value="medium"]')).toHaveText('AI Medium');
+
+    await player1Control.selectOption('hard');
+    await expect(player2Control.locator('option[value="human"]')).toHaveCount(1);
+    await player2Control.selectOption('human');
+    await expect(player1Control.locator('option[value="human"]')).toHaveCount(0);
+
+    await player2Control.selectOption('impossible');
+    await expect(player1Control.locator('option[value="human"]')).toHaveCount(1);
+    await player1Control.selectOption('human');
+    await expect(player2Control.locator('option[value="human"]')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Create Galaxy' }).click();
     await waitForReady(page);
 
-    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    const res1 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 1 },
+    });
+    expect(res1.status()).toBe(200);
+    expect((await res1.json()).players.player['1']?.ai_difficulty).toBe('human');
+
+    const res2 = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 2 },
     });
-    expect(res.status()).toBe(200);
-    const body = await res.json();
-    expect(body.players.player['2']?.ai_difficulty).toBe('impossible');
+    expect(res2.status()).toBe(200);
+    expect((await res2.json()).players.player['2']?.ai_difficulty).toBe('impossible');
   });
 
   test('sidebar shows a hint to click a star before any star is selected', async ({ page }) => {

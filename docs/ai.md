@@ -201,13 +201,22 @@ Named presets live in `packages/ai/src/difficulty.ts`:
 - `impossible` — same military/diplomacy policy as `hard` with stronger
   economy, research, expansion, and invasion scoring.
 
-In the web UI, open **Settings → Galaxy Settings** and choose an AI Difficulty
-for each player slot; this is saved per player on galaxy creation and takes
-precedence over server-level difficulty settings. Without a UI selection,
-difficulty comes from `AI_DIFFICULTY=hard npm run dev -w packages/server`, a
-`"difficulty"` field in an `AI_CONFIG` / `AI_CONFIG_FILE` payload, or the
-trainer contestant `"difficulty"` field. Per-player config-file overrides are
-still applied on top of the preset.
+In the web UI, open **Settings → Galaxy Settings** and choose **Player N
+Control** for each player slot: `Human` or `AI Easy` / `AI Medium` / `AI Hard` /
+`AI Impossible`. Only one player slot can be Human at a time; the `Human` option
+is hidden for the other slots while one is selected. The selection is saved per
+player on galaxy creation (`players.ai_difficulty`; `'human'` marks a
+human-controlled slot) and takes precedence over server-level difficulty
+settings. Without a UI selection, difficulty comes from
+`AI_DIFFICULTY=hard npm run dev -w packages/server`, a `"difficulty"` field in
+an `AI_CONFIG` / `AI_CONFIG_FILE` payload, or the trainer contestant
+`"difficulty"` field. Per-player config-file overrides are still applied on top
+of the preset.
+
+AI slots (any slot not marked `Human`, or the current player if explicitly
+given an AI difficulty) are played automatically during `next_turn`. Legacy
+games with `ai_difficulty` unset keep skipping the current player and treat all
+other players as AI.
 
 ### Offensive behavior
 

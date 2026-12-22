@@ -3,9 +3,9 @@ import type { Star } from './star.js';
 import type { Player, PlayerPublic } from './player.js';
 import type { PlanetSpecialBonus } from '../game/planetStats.js';
 import type {
-  AiDifficulty,
   PlanetEnvironmentConfig,
   PlanetSizeConfig,
+  PlayerControlOption,
   StarTypeConfig,
 } from './config.js';
 import type {
@@ -27,8 +27,8 @@ export interface NewGalaxyRequest {
   num_players?: number;
   currentPlayer: number;
   species_names?: string[];
-  /** Optional per-player AI difficulty presets (one entry per player slot). */
-  difficulties?: AiDifficulty[];
+  /** Optional per-player control options: human or AI difficulty (one per slot). */
+  difficulties?: PlayerControlOption[];
   /** Galaxy age: 'young', 'average', or 'old'. Affects star type distribution. Default: 'average'. */
   galaxy_age?: string;
   /** Average number of planets per star system (Poisson mean). Default: 5. */

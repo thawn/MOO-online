@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { AI_DIFFICULTIES } from '@mooo/shared';
+  import { PLAYER_CONTROL_OPTIONS } from '@mooo/shared';
+  import { playerControlLabel } from './settings.js';
 
   interface Props {
     loading: boolean;
@@ -54,6 +55,8 @@
     onSpeciesSelection,
     onDifficultySelection,
   }: Props = $props();
+
+  const humanIndex = $derived(selectedDifficulties.findIndex((value) => value === 'human'));
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose}>
@@ -139,26 +142,21 @@
             </select>
           </label>
         {/if}
-        {#if playerIndex > 0}
-          <label>
-            Player {playerIndex + 1} AI Difficulty
-            <select
-              value={selectedDifficulties[playerIndex] ?? 'medium'}
-              onchange={(event) =>
-                onDifficultySelection(
-                  playerIndex,
-                  (event.currentTarget as HTMLSelectElement).value
-                )}
-            >
-              {#each AI_DIFFICULTIES as difficulty}
-                <option value={difficulty}>
-                  {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
-                </option>
-              {/each}
-            </select>
-            <span class="setting-hint">Difficulty for this AI opponent.</span>
-          </label>
-        {/if}
+        <label>
+          Player {playerIndex + 1} Control
+          <select
+            value={selectedDifficulties[playerIndex] ?? (playerIndex === 0 ? 'human' : 'medium')}
+            onchange={(event) =>
+              onDifficultySelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
+          >
+            {#each PLAYER_CONTROL_OPTIONS as option}
+              {#if option !== 'human' || playerIndex === humanIndex || humanIndex === -1}
+                <option value={option}>{playerControlLabel(option)}</option>
+              {/if}
+            {/each}
+          </select>
+          <span class="setting-hint">Human or AI opponent.</span>
+        </label>
       {/each}
     </div>
     <div class="settings-checklist">

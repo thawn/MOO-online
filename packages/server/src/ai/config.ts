@@ -84,7 +84,7 @@ function resolveDifficulty(
   playerDifficulty?: string | null
 ): AiDifficulty | undefined {
   const raw =
-    playerDifficulty && playerDifficulty.trim() !== ''
+    playerDifficulty && playerDifficulty.trim() !== '' && playerDifficulty !== 'human'
       ? playerDifficulty
       : (fileConfig?.difficulty ?? process.env.AI_DIFFICULTY);
   if (raw === undefined || raw.trim() === '') return undefined;

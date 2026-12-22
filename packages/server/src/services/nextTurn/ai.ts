@@ -38,6 +38,7 @@ import type { SharedConfig, PlayerTechData } from './types.js';
 import type { ServiceResult } from '../types.js';
 import { enrichShips } from '../shipView.js';
 import { recordExplorationForPlayer } from '../exploration.js';
+import { selectAiPlayers } from './aiSelection.js';
 
 /**
  * Build the AI game state snapshot for a single AI player.
@@ -285,7 +286,7 @@ export async function runAiTurns(
   playerTechData: Map<number, PlayerTechData>,
   options: RunAiTurnsOptions = {}
 ): Promise<TreatyBreakEvent[]> {
-  const aiPlayers = options.allAi ? players : players.filter((p) => p.id !== currentPlayer);
+  const aiPlayers = selectAiPlayers(players, currentPlayer, options.allAi ?? false);
 
   // Load previous battle results before clearing for AI war state computation
   const prevBattlesByOwnerId = new Map<number, BattleReport[]>();

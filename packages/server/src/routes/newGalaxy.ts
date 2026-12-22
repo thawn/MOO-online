@@ -14,7 +14,7 @@ import {
   MAX_AVG_PLANETS,
   MIN_STARS_PER_PLAYER,
 } from '@mooo/shared';
-import { isAiDifficulty } from '@mooo/ai';
+import { isPlayerControlOption } from '@mooo/shared';
 import { sendValidationError, validateBody, validatePositiveInt } from './helpers.js';
 
 export async function newGalaxyRoute(app: FastifyInstance) {
@@ -93,10 +93,10 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     if (
       difficulties !== undefined &&
       (!Array.isArray(difficulties) ||
-        difficulties.some((d) => typeof d !== 'string' || !isAiDifficulty(d)))
+        difficulties.some((d) => typeof d !== 'string' || !isPlayerControlOption(d)))
     ) {
       return reply.status(400).send({
-        message: 'difficulties entries must be one of: easy, medium, hard, impossible',
+        message: 'difficulties entries must be one of: human, easy, medium, hard, impossible',
       });
     }
 
