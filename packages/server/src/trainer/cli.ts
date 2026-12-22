@@ -153,6 +153,7 @@ Options:
   --out <file>          Results JSON path (default trainer-results.json)
   --replay-dir <dir>    Directory for replay snapshots (default trainer-replays)
   --no-replay           Do not write replay snapshots
+  --seed <n>            Deterministic RNG seed for reproducible games
   --keep-db <file>      Preserve the final SQLite database at this path`
     );
     return;
@@ -173,6 +174,13 @@ Options:
       ? 'trainer-replays'
       : requireString(args['replay-dir'], 'replay-dir');
   const keepDb = typeof args['keep-db'] === 'string' ? path.resolve(args['keep-db']) : null;
+  let seed: number | null = null;
+  if (args.seed !== undefined) {
+    if (typeof args.seed !== 'string' || !Number.isFinite(Number(args.seed))) {
+      throw new Error('Option --seed requires a number');
+    }
+    seed = Math.floor(Number(args.seed));
+  }
 
   if (keepDb) {
     fs.mkdirSync(path.dirname(keepDb), { recursive: true });
@@ -191,6 +199,7 @@ Options:
     avgPlanetsPerStar,
     replayDir,
     outFile,
+    seed,
   });
 
   if (keepDb) {

@@ -52,6 +52,7 @@ describe('runTrainer', () => {
         avgPlanetsPerStar: 5,
         replayDir,
         outFile: null,
+        seed: null,
       });
 
       expect(results.games).toHaveLength(2);
@@ -92,5 +93,27 @@ describe('runTrainer', () => {
     } finally {
       fs.rmSync(replayDir, { recursive: true, force: true });
     }
+  });
+
+  it('produces identical results for the same seed', async () => {
+    const options = {
+      contestants: [
+        { name: 'a', config: {} },
+        { name: 'b', config: {} },
+      ],
+      games: 1,
+      turns: 2,
+      players: 2,
+      stars: 10,
+      galaxyAge: 'average',
+      avgPlanetsPerStar: 5,
+      replayDir: null,
+      outFile: null,
+      seed: 12345,
+    };
+    const first = await runTrainer(options);
+    const second = await runTrainer(options);
+    expect(first.games[0].finalMetrics).toEqual(second.games[0].finalMetrics);
+    expect(first.games[0].treatyEvents).toEqual(second.games[0].treatyEvents);
   });
 });

@@ -34,6 +34,17 @@ function average(values: number[]): number {
   return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
 }
 
+/** Deterministic PRNG used when the trainer is run with --seed. */
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function summarizeContestants(options: TrainerOptions, games: GameSummary[]): ContestantSummary[] {
   return options.contestants.map((contestant) => {
     const finalMetrics: TrainerMetrics[] = [];
@@ -95,6 +106,10 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
   const games: GameSummary[] = [];
 
   for (let gameIndex = 0; gameIndex < options.games; gameIndex++) {
+    const originalRandom = Math.random;
+    if (options.seed != null) {
+      Math.random = createSeededRandom(options.seed + gameIndex * 1000003);
+    }
     await generateGalaxy(
       options.stars,
       options.players,
@@ -207,6 +222,7 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
     }
 
     games.push(summary);
+    Math.random = originalRandom;
   }
 
   return {
@@ -219,6 +235,7 @@ export async function runTrainer(options: TrainerOptions): Promise<TrainerResult
       avgPlanetsPerStar: options.avgPlanetsPerStar,
       replayDir: options.replayDir,
       outFile: options.outFile,
+      seed: options.seed,
       contestants: options.contestants.map((c) => ({
         name: c.name,
         difficulty: c.difficulty,

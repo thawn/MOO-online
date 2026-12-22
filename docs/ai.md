@@ -278,6 +278,7 @@ Options:
 - `--out <file>` — results JSON path (default `trainer-results.json`)
 - `--replay-dir <dir>` — replay snapshot directory (default `trainer-replays`)
 - `--no-replay` — skip replay snapshots
+- `--seed <n>` — deterministic RNG seed for reproducible games
 - `--keep-db <file>` — preserve the final SQLite database for direct serving
 
 Contestant assignments rotate across player slots between games. The output

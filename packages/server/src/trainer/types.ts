@@ -20,6 +20,7 @@ export interface TrainerOptions {
   avgPlanetsPerStar: number;
   replayDir: string | null;
   outFile: string | null;
+  seed: number | null;
 }
 
 export interface TrainerMetrics {
