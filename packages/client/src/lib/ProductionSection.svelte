@@ -45,6 +45,7 @@
     handleBuildTradeGoods,
     handleRemoveQueueItem,
     handleAllocateCredits,
+    handleAllocateAllCredits,
     startQueueDrag,
     dragState,
     deploymentSourceStarId,
@@ -77,11 +78,12 @@
     starShipOutput: number;
     systemCreditsPerTurn: number;
     starBuildQueueETA: number[];
-    handleBuildShip: () => void;
+    handleBuildShip: (quantity: number) => Promise<boolean>;
     handleRepeatQueueItem: () => void;
     handleBuildTradeGoods: () => void;
     handleRemoveQueueItem: (itemId: number) => void;
     handleAllocateCredits: (item: ShipBuildQueueItem) => void;
+    handleAllocateAllCredits: (items: ShipBuildQueueItem[]) => void;
     startQueueDrag: (e: PointerEvent, itemId: number) => void;
     dragState: {
       draggedItemId: number | null;
@@ -101,7 +103,28 @@
     selectedDesignId !== null ? designs.find((d) => d.id === selectedDesignId) : undefined
   );
 
+  let quantity = $state<number | undefined>(1);
+  const validQuantity = $derived(
+    typeof quantity === 'number' && Number.isSafeInteger(quantity) && quantity > 0
+  );
+
+  async function handleQueueBuild() {
+    if (quantity === undefined) return;
+    if (await handleBuildShip(quantity)) {
+      quantity = 1;
+    }
+  }
+
   const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
+
+  const buyableItems = $derived(
+    starBuildQueue.filter(
+      (item) => !item.is_trade_goods && !item.is_repeat && creditsNeededForItem(item) > 0
+    )
+  );
+  const buyAllCost = $derived(
+    buyableItems.reduce((sum, item) => sum + creditsNeededForItem(item), 0)
+  );
 
   const ppBreakdown = $derived(
     computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
@@ -201,14 +224,28 @@
   </div>
 {/if}
 
-<button
-  class="build-btn"
-  onclick={handleBuildShip}
-  disabled={loading || ownedStarPlanets.length === 0 || selectedDesignId === null}
-  title="Add ship to build queue"
->
-  Queue Build
-</button>
+<div class="build-actions">
+  <button
+    class="build-btn"
+    onclick={handleQueueBuild}
+    disabled={loading ||
+      ownedStarPlanets.length === 0 ||
+      selectedDesignId === null ||
+      !validQuantity}
+    title="Add ship to build queue"
+  >
+    Queue Build
+  </button>
+  <input
+    class="build-quantity"
+    type="number"
+    aria-label="Ship quantity"
+    min="1"
+    step="1"
+    bind:value={quantity}
+    disabled={loading}
+  />
+</div>
 
 <button
   class="repeat-btn"
@@ -247,6 +284,15 @@
         })()}
       </span>
     </div>
+    {#if buyableItems.length > 0}
+      <button
+        class="buy-btn"
+        onclick={() => handleAllocateAllCredits(buyableItems)}
+        disabled={loading || playerCredits < buyAllCost}
+        title={`Spend ${buyAllCost} credits to complete all queued ships`}
+        >Buy All ({buyAllCost})</button
+      >
+    {/if}
     {#each starBuildQueue as item, idx (item.id)}
       {@const qDesign = item.design ?? (undefined as ShipDesign | undefined)}
       {@const eta = starBuildQueueETA[idx]}
@@ -417,6 +463,24 @@
     margin-bottom: 0.4rem;
   }
 
+  .build-actions {
+    display: flex;
+    gap: 0.35rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .build-quantity {
+    width: 4.5rem;
+    min-width: 0;
+    background: #010409;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.2rem 0.3rem;
+    font-family: monospace;
+    font-size: 0.72rem;
+  }
+
   .build-btn {
     background: #1a3a1a;
     border: 1px solid #238636;
@@ -426,8 +490,7 @@
     font-family: monospace;
     font-size: 0.72rem;
     padding: 0.2rem 0.5rem;
-    width: 100%;
-    margin-bottom: 0.4rem;
+    flex: 1;
   }
 
   .build-btn:hover:not(:disabled) {

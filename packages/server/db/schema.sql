@@ -361,12 +361,13 @@ CREATE TABLE IF NOT EXISTS fleets (
 
 -- ── Battle results (runtime) ───────────────────────────────────────────────────
 -- Battle results persist until explicitly cleared by the player viewing them.
--- The json_blob column is portable across SQLite and MySQL (TEXT storage).
+-- The json_blob column uses LONGTEXT on MySQL (64-bit size class) so large-fleet
+-- battle reports do not hit the 64 KB TEXT limit; SQLite treats it as TEXT.
 CREATE TABLE IF NOT EXISTS battle_results (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   turn_number INT NOT NULL,
   owner_id INT NOT NULL DEFAULT 0,
-  json_blob TEXT NOT NULL
+  json_blob LONGTEXT NOT NULL
 );
 
   -- ── Diplomatic standing & tech sharing (runtime) ─────────────────────────────

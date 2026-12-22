@@ -8,6 +8,7 @@ import {
   maxVx,
   applyDrag,
   applyZoom,
+  centerViewOnPoint,
   pixelToSvg,
   computeStarLabelPlacements,
   computeStarOwners,
@@ -79,6 +80,29 @@ describe('maxVx', () => {
 
   it('is positive when zoomed in', () => {
     expect(maxVx(500)).toBe(500);
+  });
+});
+
+describe('centerViewOnPoint', () => {
+  it('centers a point without changing zoom, using the viewport aspect ratio', () => {
+    expect(centerViewOnPoint(state(0, 0, 400), 500, 500, 800, 400)).toEqual({
+      vx: 300,
+      vy: 400,
+      vw: 400,
+    });
+  });
+
+  it('clamps the viewport to the galaxy at both edges', () => {
+    expect(centerViewOnPoint(state(0, 0, 400), 0, 1000, 800, 400)).toEqual({
+      vx: 0,
+      vy: 800,
+      vw: 400,
+    });
+    expect(centerViewOnPoint(state(0, 0, 400), 1000, 0, 800, 400)).toEqual({
+      vx: 600,
+      vy: 0,
+      vw: 400,
+    });
   });
 });
 

@@ -114,6 +114,7 @@
   let error = $state('');
   let selectedStar = $state<number | null>(null);
   let selectedPlanetId = $state<number | null>(null);
+  let mapCenterRequest = $state<{ starId: number } | null>(null);
 
   // Modal visibility
   let settingsOpen = $state(false);
@@ -604,6 +605,7 @@
     sidebarScrollKeyPrefix,
     handleSelectStar: (starId: number) => navActions.handleSelectStar(session, starId),
     handleSelectPlanet: (planet: PlanetWithStats) => navActions.handleSelectPlanet(session, planet),
+    centerMapOnStar: (starId: number) => (mapCenterRequest = { starId }),
     onOpenBattle: openBattle,
   };
 
@@ -1114,6 +1116,7 @@
           opponents={$opponents}
           speciesFtlSpeeds={$gameConfig.speciesFtlSpeeds}
           {selectedStar}
+          bind:mapCenterRequest
         />
       </section>
 
@@ -1254,7 +1257,9 @@
       player={$currentPlayerData}
       opponents={$opponents}
       diplomaticStates={$diplomaticStatesStore}
+      focusDisabled={loading || empireFocusSaving}
       onClose={() => (playersModalOpen = false)}
+      onSetEmpireFocus={(focus: string) => navActions.setEmpireFocus(session, focus)}
       onOpenDiplomacy={(opp) => {
         playersModalOpen = false;
         diplomacyModalOpponent = opp;

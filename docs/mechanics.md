@@ -374,13 +374,17 @@ Combat continues until one side is eliminated or both sides retreat.
 ### Planetary defense in space combat
 
 A planet's defense installations participate in space combat at their star. Each
-unit of defense is equivalent to a fraction of a battleship (huge hull with
-standard combat components). Defense uses the owner's best researched weapon,
-armor, and shield components, and its HP, attack, and shield are scaled
-linearly. Its weapon batteries fire scaled shots (one per reference battleship
-weapon slot, scaled by defense), each reduced by the target's shield. If
-defense ships are destroyed, the planet's defense value is reduced
-proportionally.
+whole unit of defense is represented by its own defense ship equivalent to one
+battleship (huge hull with standard combat components), using the owner's best
+researched weapon, armor, and shield components. A fractional remainder below 1
+is represented by one ship with that fraction of a battleship's HP, attack, and
+shield. Each defense ship is targeted and destroyed individually; its weapon
+batteries fire one shot per reference battleship weapon slot (scaled by its
+strength fraction), each reduced by the target's shield. Because shields are
+per-ship, each defense ship's shield is at most a single shield component, so
+equal-tier weapons always penetrate. Destroyed defense ships remove their full
+defense contribution, while damaged ships reduce defense proportionally to
+their remaining HP.
 
 ### Armed vs unarmed encounters
 
@@ -428,11 +432,10 @@ are blocked. This happens both at the turn level and at the API level.
 - Moving or redirecting armed ships to a star system where other players are present
 - Intercepting a NAG+ partner's ship in transit
 - Sending troop pods to orbit a NAG+ partner's planet (invasion)
-- Setting a deployment target or queueing/repeating an armed FTL ship for a system where other players are present
 
 ...the server requires an explicit attack-target selection (or, for
-intercept/invasion, `ignore_treaty: true`). For armed movement and ship
-deployment, the server returns a `409` conflict carrying
+intercept/invasion, `ignore_treaty: true`). For armed movement, the server
+returns a `409` conflict carrying
 `{ target_star_id, present_owner_ids, protected_owner_ids }` when no order is
 configured yet. The client opens the target-selection dialog, sends the chosen
 `target_owner_ids` (an empty array means "attack no one"), and only NAP+
@@ -440,6 +443,14 @@ treaties with selected owners are **automatically broken** with the standard
 standing penalty applied. Unselected owners keep their treaties and are spared
 for that engagement. Legacy `ignore_treaty: true` on `move_ship` still breaks
 all NAP+ pacts with present owners.
+
+**Fleet deployments default to non-attacking.** Setting a deployment target
+does not require choosing attack targets and never breaks a treaty by itself.
+Unless `target_owner_ids` is explicitly selected when the deployment is created,
+auto-deployed ships carry an engage-nobody order (`''`) and will not initiate
+combat; queueing or repeating an armed FTL ship also uses that stored default
+rather than returning a `409`. Only explicitly selected owners are attacked and
+have their treaties broken.
 
 ### Attack target selection
 
@@ -473,15 +484,16 @@ Deployment targets store a persistent per-system order in
 `stars.deployment_attack_targets` (same encoding as `ship.attack_targets`).
 `POST /api/set_deployment_target` and
 `POST /api/change_all_deployment_targets` accept `target_owner_ids` and persist
-that order; setting or changing a target does not itself break a treaty.
-Queueing/repeating an armed FTL ship uses the stored order, or returns a `409`
-conflict to ask for targets when none is configured and opponents are present.
+that order; setting or changing a target does not itself break a treaty. When
+`target_owner_ids` is omitted or empty, the stored order is `''` (engage
+nobody). Legacy `NULL` orders are treated as `''` for deployments.
+Queueing/repeating an armed FTL ship uses the stored order (defaulting to
+engage-nobody when unset) and only breaks treaties for selected owners.
 Completed auto-deployed ships copy the stored order into their
-`attack_targets`. If the order is unconfigured (`NULL`) and a protected partner
-is present at dispatch time, the armed ship remains at its origin; an explicit
-order that excludes the protected partner dispatches safely, while an order
-that still targets a re-signed protected partner also holds the ship back. The
-same rule applies to ships produced by repeat queues.
+`attack_targets` (`''` by default). An explicit order that excludes a protected
+partner dispatches safely, while an order that still targets a re-signed
+protected partner holds the ship back. The same rule applies to ships produced
+by repeat queues.
 
 Unarmed ships (e.g. Scout without weapons) can move freely into a NAG+ partner's
 star system without breaking the pact; they do not choose attack targets.

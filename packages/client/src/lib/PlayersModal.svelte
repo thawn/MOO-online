@@ -7,19 +7,31 @@
     player,
     opponents = [],
     diplomaticStates = [],
+    focusDisabled = false,
     onClose = (() => {}) as () => void,
+    onSetEmpireFocus,
     onOpenDiplomacy,
   }: {
     player: Player | null;
     opponents?: PlayerPublic[];
     diplomaticStates?: DiplomaticState[];
+    focusDisabled?: boolean;
     onClose: () => void;
+    onSetEmpireFocus: (focus: string) => void;
     onOpenDiplomacy?: (opponent: PlayerPublic) => void;
   } = $props();
 </script>
 
 <Modal title="Players" ariaLabel="Players" {onClose}>
-  <PlayerInfo {player} {opponents} {diplomaticStates} showFocusHint={true} {onOpenDiplomacy} />
+  <PlayerInfo
+    {player}
+    {opponents}
+    {diplomaticStates}
+    showFocusHint={true}
+    {focusDisabled}
+    {onSetEmpireFocus}
+    {onOpenDiplomacy}
+  />
 </Modal>
 
 <style>

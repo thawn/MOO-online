@@ -44,6 +44,7 @@ export interface WasteCx {
   queuePlanetUpdate: (planetId: number, key: SliderKey, value: number) => void;
   handleSelectStar: (starId: number) => void;
   handleSelectPlanet: (planet: PlanetWithStats) => void;
+  centerMapOnStar: (starId: number) => void;
 }
 
 /**
@@ -123,6 +124,7 @@ export function navigateToWarning(ctx: WasteCx, warning: WasteWarning) {
   if (warning.starId !== undefined) {
     ctx.activeTab = 'sidebar';
     ctx.handleSelectStar(warning.starId);
+    ctx.centerMapOnStar(warning.starId);
     if (warning.planetId !== undefined) {
       const p = [...ctx.ownedPlanets, ...ctx.exploredPlanets].find(
         (pl) => pl.id === warning.planetId

@@ -24,6 +24,7 @@
     onToggle: () => void;
     onInterceptStart?: (shipId: number) => void;
     onCancelTransit: (ship: Ship) => void;
+    onScrapMenu: (event: MouseEvent, ships: Ship[], isFleet: boolean) => void;
   }
 
   let {
@@ -44,10 +45,19 @@
     onToggle,
     onInterceptStart,
     onCancelTransit,
+    onScrapMenu,
   }: Props = $props();
 </script>
 
-<div class="ship-row transit" class:selected class:fleet-member={fleetMember}>
+<div
+  class="ship-row transit"
+  class:selected
+  class:fleet-member={fleetMember}
+  role="group"
+  oncontextmenu={(event) => {
+    if (ship.owner_id === currentPlayerId) onScrapMenu(event, [ship], false);
+  }}
+>
   <div
     class="ship-info clickable"
     onclick={onToggle}

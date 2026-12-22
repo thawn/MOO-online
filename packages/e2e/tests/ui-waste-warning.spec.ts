@@ -95,6 +95,39 @@ async function neutralizePlanetWaste(
   }
 }
 
+test('planet ecology fix reaches the minimum when ecology is focused', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await _clickFirstPlanetEntry(page);
+
+  const panel = page.locator('.planet-panel');
+  await panel.getByRole('button', { name: /^Ecology\*?$/ }).click();
+  for (const label of ['Ships', 'Defense', 'Industry', 'Research']) {
+    const slider = panel.getByRole('slider', { name: `${label} allocation` });
+    await slider.evaluate((el: HTMLInputElement) => {
+      el.value = '0';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  await panel
+    .getByRole('slider', { name: 'Industry allocation' })
+    .evaluate((el: HTMLInputElement) => {
+      el.value = '100';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  const warning = panel.locator('.pollution-warning');
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Fix' }).click();
+  await expect(warning).toBeHidden();
+  const values = await panel.locator('.slider-value').allTextContents();
+  expect(values.reduce((sum, value) => sum + parseFloat(value), 0)).toBeCloseTo(100, 0);
+});
+
 // ── UI: research-no-tech warning ──
 
 test.describe('Waste warning — research no tech', () => {
@@ -235,6 +268,141 @@ test.describe('Waste warning — research no tech', () => {
 // ── UI: ship production no queue warning ──
 
 test.describe('Waste warning — ship production no queue', () => {
+  for (const mobile of [false, true]) {
+    test(`centers the warning system when reviewing it (${mobile ? 'mobile' : 'desktop'})`, async ({
+      request,
+      page,
+    }) => {
+      if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+      await seedTestGalaxy(request);
+      const state = (await (
+        await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+          data: { currentPlayer: 1 },
+        })
+      ).json()) as Record<string, unknown>;
+      const owned = (state.planets as Record<string, unknown>).owned as Record<
+        string,
+        { id: number; star_id: number }
+      >;
+      const planet = Object.values(owned)[0];
+      const star = (state.stars as { id: number; x: number; y: number }[]).find(
+        (s) => s.id === planet.star_id
+      )!;
+      await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+        data: {
+          currentPlayer: 1,
+          planets: {
+            [planet.id]: {
+              shipResources: 50,
+              defenseResources: 10,
+              industryResources: 10,
+              ecoResources: 30,
+              researchResources: 0,
+              focus: 'shipResources',
+            },
+          },
+        },
+      });
+      await selectTechsForAllAllocatedCategories(request, state);
+      await page.addInitScript(() =>
+        localStorage.setItem('mooo_map_view', JSON.stringify({ vx: 700, vy: 700, vw: 200 }))
+      );
+      await page.goto(viteBaseUrl());
+      await waitForReady(page);
+      const map = page.locator('.galaxy-map');
+      await expect(map).toHaveAttribute('viewBox', /^700 700 200 /);
+      if (mobile) await page.getByRole('button', { name: 'Star System' }).click();
+      await page.getByRole('button', { name: 'End Turn' }).click();
+      await expectWasteModalVisible(page);
+      if (mobile) {
+        await page.locator('.waste-item').first().click();
+        await page.getByRole('button', { name: 'Dismiss' }).click();
+        await page.getByRole('button', { name: 'Galaxy Map' }).click();
+      } else {
+        await page.getByRole('button', { name: 'Review & Fix' }).click();
+      }
+      await expect
+        .poll(async () => {
+          const [vx, vy, vw, vh] = (await map.getAttribute('viewBox'))!.split(' ').map(Number);
+          return (
+            Math.abs(vx - Math.max(0, Math.min(1000 - vw, star.x * 1000 - vw / 2))) < 0.01 &&
+            Math.abs(vy - Math.max(0, Math.min(Math.max(0, 1000 - vh), star.y * 1000 - vh / 2))) <
+              0.01 &&
+            vw === 200
+          );
+        })
+        .toBe(true);
+    });
+  }
+
+  test('keeps the user view after a game action following Review & Fix', async ({
+    request,
+    page,
+  }) => {
+    await seedTestGalaxy(request);
+    const state = (await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      })
+    ).json()) as Record<string, unknown>;
+    const owned = (state.planets as Record<string, unknown>).owned as Record<
+      string,
+      { id: number; star_id: number }
+    >;
+    const planet = Object.values(owned)[0];
+    const star = (state.stars as { id: number; x: number; y: number }[]).find(
+      (s) => s.id === planet.star_id
+    )!;
+    await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          [planet.id]: {
+            shipResources: 50,
+            defenseResources: 10,
+            industryResources: 10,
+            ecoResources: 30,
+            researchResources: 0,
+            focus: 'shipResources',
+          },
+        },
+      },
+    });
+    await selectTechsForAllAllocatedCategories(request, state);
+    await page.addInitScript(() =>
+      localStorage.setItem('mooo_map_view', JSON.stringify({ vx: 700, vy: 700, vw: 200 }))
+    );
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    const map = page.locator('.galaxy-map');
+    await page.getByRole('button', { name: 'End Turn' }).click();
+    await expectWasteModalVisible(page);
+    await page.getByRole('button', { name: 'Review & Fix' }).click();
+    await expect
+      .poll(async () => {
+        const [vx, vy, vw, vh] = (await map.getAttribute('viewBox'))!.split(' ').map(Number);
+        return (
+          Math.abs(vx - Math.max(0, Math.min(1000 - vw, star.x * 1000 - vw / 2))) < 0.01 &&
+          Math.abs(vy - Math.max(0, Math.min(Math.max(0, 1000 - vh), star.y * 1000 - vh / 2))) <
+            0.01
+        );
+      })
+      .toBe(true);
+
+    await map.hover();
+    await page.mouse.wheel(0, 120);
+    const userView = await map.getAttribute('viewBox');
+    expect(userView!.split(' ').map(Number)[2]).not.toBe(200);
+
+    await page.getByRole('button', { name: 'End Turn' }).click();
+    await expectWasteModalVisible(page);
+    await page.getByRole('button', { name: 'End Turn Anyway' }).click();
+    await waitForReady(page);
+    await expectWasteModalHidden(page);
+
+    await expect(map).toHaveAttribute('viewBox', userView!);
+  });
+
   test('shows waste modal when ship resources allocated but no ships queued', async ({
     request,
     page,

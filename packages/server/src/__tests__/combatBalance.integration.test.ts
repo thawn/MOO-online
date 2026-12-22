@@ -6,7 +6,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-import type { ComponentEffects } from '@mooo/shared';
+import {
+  computeDefenseStats,
+  resolveLocationCombatWithDefense,
+  type ComponentEffects,
+  type Ship,
+  type ShipDesign,
+} from '@mooo/shared';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
@@ -60,5 +66,72 @@ describe('ship combat tech balance', () => {
         `level ${level}: attack ${bestAttack} / shield ${bestShield}`
       ).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('keeps high-defense planetary defense penetrable at maximum tech', async () => {
+    const components = await GameConfigRepo.getShipComponents();
+    const hulls = await GameConfigRepo.getHullSizes();
+    const techs = await TechRepo.getAll();
+    const defenseTechNames = techs.filter((t) => t.category === 'defense').map((t) => t.name);
+
+    const stats = computeDefenseStats(hulls, components, defenseTechNames);
+    const bestAttack = Math.max(
+      ...components.map((c) => (c.effects as ComponentEffects).attack ?? 0)
+    );
+    const bestShield = Math.max(
+      ...components.map((c) => (c.effects as ComponentEffects).shield ?? 0)
+    );
+
+    expect(stats.shield).toBe(bestShield);
+    expect(stats.shield).toBeLessThan(bestAttack);
+
+    const attackerComponents = Array.from({ length: 4 }, () => 'weapon_antimatter').concat(
+      'shield_quantum'
+    );
+    const design: ShipDesign = {
+      id: 1,
+      name: 'Max Tech Attacker',
+      hull_size: 'huge',
+      components: attackerComponents,
+      owner_id: 1,
+    };
+    const makeAttacker = (id: number): Ship => ({
+      id,
+      owner_id: 1,
+      design_id: 1,
+      name: `Attacker ${id}`,
+      location_type: 'star',
+      location_id: 1,
+      star_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 10000,
+      max_hp: 10000,
+      is_retreating: false,
+      is_stand_down: false,
+      is_blockading: false,
+      fleet_id: null,
+      dispatched_this_turn: 0,
+      design,
+    });
+    const attackers = Array.from({ length: 10 }, (_, i) => makeAttacker(i + 1));
+
+    const { defenseRemaining, battles } = resolveLocationCombatWithDefense(
+      attackers,
+      components,
+      hulls,
+      'Test Star',
+      1,
+      [{ planetId: 5, planetName: 'Fortress', ownerId: 2, defense: 5 }],
+      {},
+      {},
+      () => 0.5,
+      new Map([[2, defenseTechNames]])
+    );
+
+    expect(battles).toHaveLength(1);
+    expect(defenseRemaining[5]).toBeLessThan(5);
   });
 });

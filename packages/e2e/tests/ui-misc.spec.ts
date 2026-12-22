@@ -58,6 +58,49 @@ test.describe('UI: error banner', () => {
 });
 
 test.describe('UI: PlayerInfo component', () => {
+  for (const viewport of ['desktop', 'mobile'] as const) {
+    test(`own player opens empire focus selection on ${viewport}`, async ({ page, request }) => {
+      if (viewport === 'mobile') await page.setViewportSize({ width: 375, height: 667 });
+      await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+        data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+      });
+      await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+        data: { currentPlayer: 1, players: { 1: { empire_focus: 'industryResources' } } },
+      });
+      await page.goto(viteBaseUrl());
+      await waitForReady(page);
+
+      if (viewport === 'mobile') await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('button', { name: 'Players', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Players' });
+      await dialog.locator('.own-player').click();
+      const focus = dialog.getByLabel('Empire focus');
+      await expect(focus).toHaveValue('industryResources');
+      await expect(focus.locator('option')).toHaveText([
+        'Industry',
+        'Ecology',
+        'Research',
+        'Ships',
+        'Defense',
+      ]);
+
+      const saved = page.waitForResponse(
+        (response) => response.url().endsWith('/api/store_user_input') && response.ok()
+      );
+      await focus.selectOption('researchResources');
+      await saved;
+      await expect(dialog.locator('.own-player')).toContainText('Research');
+
+      await page.reload();
+      await waitForReady(page);
+      if (viewport === 'mobile') await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('button', { name: 'Players', exact: true }).click();
+      await expect(dialog.locator('.own-player')).toContainText('Research');
+      await dialog.locator('.own-player').click();
+      await expect(dialog.getByLabel('Empire focus')).toHaveValue('researchResources');
+    });
+  }
+
   test('PlayerInfo shows current player turn information', async ({ page, request }) => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { currentPlayer: 1, num_stars: 10, num_players: 2 },

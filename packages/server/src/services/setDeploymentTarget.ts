@@ -10,8 +10,8 @@ async function resolveDeploymentOrder(
   playerId: number,
   targetStarId: number,
   targetOwnerIds: number[] | undefined
-): Promise<{ ok: true; value: string | null } | { ok: false; status: number; message: string }> {
-  if (targetOwnerIds === undefined) return { ok: true, value: null };
+): Promise<{ ok: true; value: string } | { ok: false; status: number; message: string }> {
+  if (targetOwnerIds === undefined) return { ok: true, value: '' };
   if (
     !Array.isArray(targetOwnerIds) ||
     targetOwnerIds.some((id) => !Number.isInteger(id) || id <= 0)
@@ -38,7 +38,7 @@ async function resolveDeploymentOrder(
       }
     }
   }
-  return { ok: true, value: serializeAttackTargets(normalized) };
+  return { ok: true, value: serializeAttackTargets(normalized) ?? '' };
 }
 
 export async function setDeploymentTarget(

@@ -119,7 +119,9 @@ describe('change_all_deployment_targets', () => {
     const s1 = stars.find((s: any) => s.id === star1.id);
     const s2 = stars.find((s: any) => s.id === star2.id);
     expect(s1?.deployment_target_star_id).toBe(star4.id);
+    expect(s1?.deployment_attack_targets).toBe('');
     expect(s2?.deployment_target_star_id).toBe(star4.id);
+    expect(s2?.deployment_attack_targets).toBe('');
   });
 
   it('only changes deployment targets for stars owned by the player', async () => {

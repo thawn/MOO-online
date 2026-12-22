@@ -2,11 +2,13 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   detectWasteWarnings,
   computeEcoFix,
+  applyEcoSliderFix,
   computeShipWasteMap,
   getHighlightForPlanet,
 } from '../wasteWarnings.js';
 import type { WasteWarning, SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player, ApiResearchState } from '@mooo/shared';
+import { detectResourceWaste } from '@mooo/shared';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -139,24 +141,39 @@ vi.mock('@mooo/shared', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    detectResourceWaste: (_params: any): WasteWarning[] => [],
+    detectResourceWaste: vi.fn((_params: any): WasteWarning[] => []),
     computeTechBonuses: (_studiedTechs: any[]): any => ({}),
-    applySliderChange: (
-      sliders: Record<SliderKey, number>,
-      key: SliderKey,
-      value: number,
-      _focus: SliderKey,
-      _locked: Set<string>
-    ): Record<SliderKey, number> => {
-      return { ...sliders, [key]: value };
-    },
-    ensureSliderSum: (_fixed: Record<SliderKey, number>): void => {},
   };
 });
 
 // ── detectWasteWarnings ─────────────────────────────────────────────────────
 
 describe('detectWasteWarnings', () => {
+  it.each([
+    { saved: 50, live: 0, serverOutput: 2.5, expected: 0 },
+    { saved: 0, live: 50, serverOutput: 0, expected: 2.5 },
+  ])(
+    'uses live research output when the planet slider changes from $saved to $live',
+    ({ saved, live, serverOutput, expected }) => {
+      const researchState = { ...makeResearchState(), researchPerTurn: serverOutput };
+      detectWasteWarnings({
+        ownedPlanets: [makePlanet(1, 10, 1, { researchResources: saved })],
+        currentPlayerData: makePlayer(),
+        planetSpecials: [],
+        buildQueues: {},
+        researchState,
+        hullSizes: [],
+        shipComponents: [],
+        livePlanetSliders: { 1: { ...fullSliders(), researchResources: live } },
+      });
+
+      expect(vi.mocked(detectResourceWaste).mock.lastCall?.[0].research.researchPerTurn).toBe(
+        expected
+      );
+      expect(researchState.researchPerTurn).toBe(serverOutput);
+    }
+  );
+
   it('returns empty array by default', () => {
     const params = {
       ownedPlanets: [],
@@ -208,6 +225,22 @@ describe('detectWasteWarnings', () => {
 // ── computeEcoFix ───────────────────────────────────────────────────────────
 
 describe('computeEcoFix', () => {
+  it('reaches the suggested value when ecology is focused', () => {
+    const warning: WasteWarning = {
+      type: 'pollution-accumulation',
+      planetId: 1,
+      sliderKey: 'ecoResources',
+      message: '',
+      wastedAmount: 5,
+      suggestedFixValue: 20,
+    };
+    const planet = makePlanet(1, 10, 1, { focus: 'ecoResources' });
+    const result = computeEcoFix(warning, planet, undefined);
+    expect(result.success).toBe(true);
+    expect(result.newSliders?.ecoResources).toBeCloseTo(20);
+    expect(result.newSliders?.industryResources).toBeCloseTo(80);
+  });
+
   it('returns failure for non-eco warnings', () => {
     const warning = {
       type: 'industry-max' as const,
@@ -269,9 +302,9 @@ describe('computeEcoFix', () => {
       researchResources: 20,
     });
     const currentSliders: Record<SliderKey, number> = {
-      shipResources: 50,
+      shipResources: 40,
       defenseResources: 30,
-      industryResources: 20,
+      industryResources: 30,
       ecoResources: 0,
       researchResources: 0,
     };
@@ -293,6 +326,40 @@ describe('computeEcoFix', () => {
     const planet = makePlanet(1, 10, 1, { ecoResources: 0, industryResources: 100 });
     const result = computeEcoFix(warning, planet, undefined);
     expect(result.success).toBe(false);
+  });
+});
+
+describe('applyEcoSliderFix', () => {
+  it('redistributes shortages across remaining unlocked sliders', () => {
+    const sliders = {
+      shipResources: 2,
+      defenseResources: 8,
+      industryResources: 60,
+      ecoResources: 10,
+      researchResources: 20,
+    };
+    const result = applyEcoSliderFix(sliders, 50, 'ecoResources', new Set(['researchResources']));
+    expect(result.ecoResources).toBeCloseTo(50);
+    expect(result.researchResources).toBe(20);
+    expect(result.shipResources).toBe(0);
+    expect(result.defenseResources).toBe(0);
+    expect(result.industryResources).toBeCloseTo(30);
+    expect(Object.values(result).reduce((sum, value) => sum + value, 0)).toBeCloseTo(100);
+    expect(sliders.ecoResources).toBe(10);
+  });
+
+  it('stops at the maximum available without changing locked allocations', () => {
+    const sliders = { ...fullSliders(), industryResources: 20, researchResources: 80 };
+    const result = applyEcoSliderFix(sliders, 30, 'ecoResources', new Set(['researchResources']));
+    expect(result.ecoResources).toBeCloseTo(20);
+    expect(result.industryResources).toBeCloseTo(0);
+    expect(result.researchResources).toBe(80);
+  });
+
+  it('preserves ordinary non-focus slider behavior', () => {
+    const result = applyEcoSliderFix(fullSliders(), 20, 'industryResources', new Set());
+    expect(result.ecoResources).toBe(20);
+    expect(result.industryResources).toBe(80);
   });
 });
 

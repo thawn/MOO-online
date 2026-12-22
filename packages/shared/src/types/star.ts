@@ -10,7 +10,8 @@ export interface Star extends Omit<
 > {
   /**
    * Per-system attack order for auto-deployed ships (same encoding as ships.attack_targets):
-   * null = unrestricted, '' = engage nobody, CSV of player IDs = only those owners.
+   * '' = engage nobody (default), CSV of player IDs = only those owners, null = legacy
+   * unconfigured order (treated as engage nobody on deployment).
    */
   deployment_attack_targets?: string | null;
   type: string;
