@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { AI_DIFFICULTIES } from '@mooo/shared';
+
   interface Props {
     loading: boolean;
     settingsNumStars: number;
@@ -8,6 +10,7 @@
     settingsAutoFixEcology: boolean;
     species: string[];
     selectedSpecies: string[];
+    selectedDifficulties: string[];
     minPlayers: number;
     maxPlayers: number;
     maxStars: number;
@@ -22,6 +25,7 @@
     onAvgPlanetsChange: (value: number) => void;
     onAutoFixEcologyChange: (value: boolean) => void;
     onSpeciesSelection: (index: number, species: string) => void;
+    onDifficultySelection: (index: number, difficulty: string) => void;
   }
 
   let {
@@ -33,6 +37,7 @@
     settingsAutoFixEcology,
     species,
     selectedSpecies,
+    selectedDifficulties,
     minPlayers,
     maxPlayers,
     maxStars,
@@ -47,6 +52,7 @@
     onAvgPlanetsChange,
     onAutoFixEcologyChange,
     onSpeciesSelection,
+    onDifficultySelection,
   }: Props = $props();
 </script>
 
@@ -118,8 +124,8 @@
           >Mean of a Poisson distribution; higher values produce denser systems.</span
         >
       </label>
-      {#if species.length > 0}
-        {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
+      {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
+        {#if species.length > 0}
           <label>
             Player {playerIndex + 1} Species
             <select
@@ -132,8 +138,23 @@
               {/each}
             </select>
           </label>
-        {/each}
-      {/if}
+        {/if}
+        <label>
+          Player {playerIndex + 1} AI Difficulty
+          <select
+            value={selectedDifficulties[playerIndex] ?? 'medium'}
+            onchange={(event) =>
+              onDifficultySelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
+          >
+            {#each AI_DIFFICULTIES as difficulty}
+              <option value={difficulty}>
+                {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
+              </option>
+            {/each}
+          </select>
+          <span class="setting-hint">Used when this player is AI-controlled.</span>
+        </label>
+      {/each}
     </div>
     <div class="settings-checklist">
       <label

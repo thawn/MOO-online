@@ -120,6 +120,7 @@ export const api = {
     speciesNames?: string[],
     galaxyAge?: string,
     avgPlanetsPerStar?: number,
+    difficulties?: string[],
     mode?: string
   ): Promise<GameStateResponse> {
     const body: Record<string, unknown> = {
@@ -130,6 +131,7 @@ export const api = {
       body.num_players = numPlayers;
     }
     body.species_names = speciesNames;
+    body.difficulties = difficulties;
     body.galaxy_age = galaxyAge;
     body.avg_planets_per_star = avgPlanetsPerStar;
     body.mode = mode;

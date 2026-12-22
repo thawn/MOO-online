@@ -103,6 +103,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     "players": [
       "additional_pop_cost",
       "aggression_factor",
+      "ai_difficulty",
       "can_intercept",
       "can_redirect_ships",
       "colonizable_env",
@@ -359,6 +360,7 @@ export interface PlayerTributesRow {
 export interface PlayersRow {
   'additional_pop_cost': number;
   'aggression_factor': number;
+  'ai_difficulty': string | null;
   'can_intercept': number;
   'can_redirect_ships': number;
   'colonizable_env': string;

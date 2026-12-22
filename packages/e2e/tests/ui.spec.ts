@@ -120,6 +120,28 @@ test.describe('Galaxy generation', () => {
     expect(after).toBeGreaterThan(0);
   });
 
+  test('per-player AI difficulty selection is saved on galaxy creation', async ({
+    page,
+    request,
+  }) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeVisible();
+
+    const player2Difficulty = page.getByLabel('Player 2 AI Difficulty');
+    await expect(player2Difficulty).toBeVisible();
+    await player2Difficulty.selectOption('impossible');
+
+    await page.getByRole('button', { name: 'Create Galaxy' }).click();
+    await waitForReady(page);
+
+    const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+      data: { currentPlayer: 2 },
+    });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.players.player['2']?.ai_difficulty).toBe('impossible');
+  });
+
   test('sidebar shows a hint to click a star before any star is selected', async ({ page }) => {
     // After our homeworld auto-select, the hint should no longer be visible.
     // Instead, the star panel should show the homeworld star.

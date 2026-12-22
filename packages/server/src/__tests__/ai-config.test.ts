@@ -89,6 +89,21 @@ describe('AI config file loading', () => {
     expect(() => resolveAiConfigForPlayer({ id: 1 }, { difficulty: 'medium' })).not.toThrow();
   });
 
+  it('uses per-player stored ai_difficulty over env/file base with file overrides on top', () => {
+    process.env.AI_DIFFICULTY = 'easy';
+    const fromPlayer = resolveAiConfigForPlayer(
+      { id: 1, ai_difficulty: 'impossible' },
+      { players: { '1': { military: { minWarships: 9 } } } }
+    );
+    expect(fromPlayer.economy.industryPriority).toBe(
+      resolveDifficultyConfig('impossible').economy.industryPriority
+    );
+    expect(fromPlayer.military.minWarships).toBe(9);
+    expect(fromPlayer.military.warWarshipMultiplier).toBe(
+      resolveDifficultyConfig('impossible').military.warWarshipMultiplier
+    );
+  });
+
   it('rejects an invalid AI_DIFFICULTY env value', () => {
     process.env.AI_DIFFICULTY = 'legendary';
     expect(() => resolveAiConfigForPlayer({ id: 1 })).toThrow(/Unknown AI difficulty/);

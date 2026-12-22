@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS players (
    trade_revenue_base DOUBLE NOT NULL DEFAULT 0.5,
    credits DOUBLE NOT NULL DEFAULT 1000,
    war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
-   aggression_factor REAL NOT NULL DEFAULT 1.0
+   aggression_factor REAL NOT NULL DEFAULT 1.0,
+   ai_difficulty TEXT DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS tech (

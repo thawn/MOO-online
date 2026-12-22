@@ -106,7 +106,10 @@ Provide overrides via environment variables (no database change required):
 - `AI_CONFIG_FILE` — path to a JSON file
 - `AI_DIFFICULTY` — `easy`, `medium`, `hard`, or `impossible`
 
-Supported keys (all optional) are merged in precedence order
+The base difficulty for a player comes from the per-player selection stored in
+the database (`players.ai_difficulty`, chosen in the web UI galaxy settings),
+falling back to the `"difficulty"` field in the config file, then
+`AI_DIFFICULTY`. Supported keys (all optional) are merged in precedence order
 `difficulty` preset → `default` → `species` → `names` → `players`:
 
 ```json
@@ -198,9 +201,13 @@ Named presets live in `packages/ai/src/difficulty.ts`:
 - `impossible` — same military/diplomacy policy as `hard` with stronger
   economy, research, expansion, and invasion scoring.
 
-Use `AI_DIFFICULTY=hard npm run dev -w packages/server`, set `"difficulty"` in
-an `AI_CONFIG` / `AI_CONFIG_FILE` payload, or pass `"difficulty"` on trainer
-contestants. Per-player overrides are still applied on top of the preset.
+In the web UI, open **Settings → Galaxy Settings** and choose an AI Difficulty
+for each player slot; this is saved per player on galaxy creation and takes
+precedence over server-level difficulty settings. Without a UI selection,
+difficulty comes from `AI_DIFFICULTY=hard npm run dev -w packages/server`, a
+`"difficulty"` field in an `AI_CONFIG` / `AI_CONFIG_FILE` payload, or the
+trainer contestant `"difficulty"` field. Per-player config-file overrides are
+still applied on top of the preset.
 
 ### Offensive behavior
 

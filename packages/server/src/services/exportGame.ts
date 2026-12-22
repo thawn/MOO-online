@@ -14,6 +14,7 @@ const TEXT_COLUMNS: Partial<Record<RuntimeTable, Set<string>>> = {
     'empire_focus',
     'colonizable_env',
     'status',
+    'ai_difficulty',
   ]),
   stars: new Set(['type', 'name', 'system_focus', 'defend_only_owners']),
   planets: new Set(['name', 'environment', 'size', 'special', 'focus', 'lockedSliders']),

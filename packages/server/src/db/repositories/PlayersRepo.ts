@@ -17,7 +17,7 @@ function userColor(username: string): string {
 const SELECT_COLS = `id, name, color, species, homeworld_name, optimal_env,
   gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
   additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
-  detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base, aggression_factor, war_threshold_pp`;
+  detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base, aggression_factor, war_threshold_pp, ai_difficulty`;
 
 function mapPlayerRow(row: RowDataPacket): Player {
   const playerRow = row as Omit<Player, 'colonizable_env' | 'terraform_level'> & {
@@ -97,6 +97,10 @@ export const PlayersRepo = {
     }
 
     return PlayersRepo.getAll();
+  },
+
+  async setAiDifficulty(playerId: number, difficulty: string | null): Promise<void> {
+    await pool.execute('UPDATE players SET ai_difficulty = ? WHERE id = ?', [difficulty, playerId]);
   },
 
   async updateColumnForOwner(

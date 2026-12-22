@@ -20,6 +20,7 @@ export interface AiConfigPlayerIdentity {
   id: number;
   name?: string;
   species?: string;
+  ai_difficulty?: string | null;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -78,8 +79,14 @@ export function loadAiConfigFileFromEnv(): AiConfigFile | null {
   return null;
 }
 
-function resolveDifficulty(fileConfig: AiConfigFile | null): AiDifficulty | undefined {
-  const raw = fileConfig?.difficulty ?? process.env.AI_DIFFICULTY;
+function resolveDifficulty(
+  fileConfig: AiConfigFile | null,
+  playerDifficulty?: string | null
+): AiDifficulty | undefined {
+  const raw =
+    playerDifficulty && playerDifficulty.trim() !== ''
+      ? playerDifficulty
+      : (fileConfig?.difficulty ?? process.env.AI_DIFFICULTY);
   if (raw === undefined || raw.trim() === '') return undefined;
   if (!isAiDifficulty(raw)) {
     throw new Error(
@@ -95,7 +102,7 @@ export function resolveAiConfigForPlayer(
   fileConfig: AiConfigFile | null = loadAiConfigFileFromEnv()
 ): AiConfig {
   let merged: Record<string, unknown> = {};
-  const difficulty = resolveDifficulty(fileConfig);
+  const difficulty = resolveDifficulty(fileConfig, player.ai_difficulty);
   if (difficulty) {
     merged = deepMerge(merged, AI_DIFFICULTY_PRESETS[difficulty]);
   }

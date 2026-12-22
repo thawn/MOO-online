@@ -187,6 +187,7 @@ function createGameStore() {
       speciesNames?: string[],
       galaxyAge?: string,
       avgPlanetsPerStar?: number,
+      difficulties?: string[],
       mode?: string
     ) {
       clearPendingInput();
@@ -198,6 +199,7 @@ function createGameStore() {
         speciesNames,
         galaxyAge,
         avgPlanetsPerStar,
+        difficulties,
         mode
       );
       const playerId = Number(Object.keys(data.players.player)[0]);

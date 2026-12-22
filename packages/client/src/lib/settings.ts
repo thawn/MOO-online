@@ -1,3 +1,16 @@
+import { AI_DIFFICULTIES, isAiDifficulty } from '@mooo/shared';
+
+/** Ensure the selected-difficulty array matches the player count. */
+export function ensureDifficultySelectionsLogic(playerCount: number, current: string[]): string[] {
+  const next = current.slice(0, playerCount);
+  while (next.length < playerCount) {
+    next.push('medium');
+  }
+  return next.map((difficulty) => (isAiDifficulty(difficulty) ? difficulty : 'medium'));
+}
+
+export { AI_DIFFICULTIES };
+
 /** Ensure the selected-species array matches the player count. Returns the corrected array. */
 export function ensureSpeciesSelectionsLogic(
   speciesPool: string[],

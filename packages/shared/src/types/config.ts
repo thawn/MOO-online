@@ -28,3 +28,11 @@ export interface StarTypeConfig {
   size_bonus: number;
   description?: string;
 }
+
+export const AI_DIFFICULTIES = ['easy', 'medium', 'hard', 'impossible'] as const;
+export type AiDifficulty = (typeof AI_DIFFICULTIES)[number];
+
+/** Type guard for AI difficulty names. */
+export function isAiDifficulty(value: string): value is AiDifficulty {
+  return (AI_DIFFICULTIES as readonly string[]).includes(value);
+}

@@ -1,5 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import { ensureSpeciesSelectionsLogic } from '../settings.js';
+import { ensureDifficultySelectionsLogic, ensureSpeciesSelectionsLogic } from '../settings.js';
+
+describe('ensureDifficultySelectionsLogic', () => {
+  it('pads missing selections with medium', () => {
+    expect(ensureDifficultySelectionsLogic(3, ['hard'])).toEqual(['hard', 'medium', 'medium']);
+  });
+
+  it('trims extra selections and replaces invalid values', () => {
+    expect(ensureDifficultySelectionsLogic(2, ['easy', 'legendary', 'hard'])).toEqual([
+      'easy',
+      'medium',
+    ]);
+  });
+
+  it('keeps valid selections unchanged', () => {
+    expect(ensureDifficultySelectionsLogic(2, ['impossible', 'easy'])).toEqual([
+      'impossible',
+      'easy',
+    ]);
+  });
+});
 
 describe('ensureSpeciesSelectionsLogic', () => {
   it('returns current when species pool is empty', () => {

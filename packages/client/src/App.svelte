@@ -81,7 +81,7 @@
   import * as wasteActions from './lib/app/wasteActions.js';
   import * as navActions from './lib/app/navActions.js';
   import * as colonizationActions from './lib/app/colonizationActions.js';
-  import { ensureSpeciesSelectionsLogic } from './lib/settings.js';
+  import { ensureDifficultySelectionsLogic, ensureSpeciesSelectionsLogic } from './lib/settings.js';
   import {
     computeFleetTroops,
     designHasFTL,
@@ -161,6 +161,7 @@
     })()
   );
   let selectedSpecies = $state<string[]>([]);
+  let selectedDifficulties = $state<string[]>([]);
 
   // Ship movement & deployment
   const movingShipId = $derived($activeShipMove?.shipId ?? null);
@@ -651,6 +652,10 @@
   });
 
   $effect(() => {
+    ensureDifficultySelections(settingsNumPlayers);
+  });
+
+  $effect(() => {
     maybeAutoOpenResearch();
   });
 
@@ -812,6 +817,21 @@
     selectedSpecies = next;
   }
 
+  // AI difficulty selections
+  function ensureDifficultySelections(playerCount: number) {
+    const current = untrack(() => selectedDifficulties);
+    const next = ensureDifficultySelectionsLogic(playerCount, current);
+    if (next.length !== current.length || next.some((d, i) => d !== current[i])) {
+      selectedDifficulties = next;
+    }
+  }
+
+  function setDifficultySelection(index: number, difficulty: string) {
+    const next = [...selectedDifficulties];
+    next[index] = difficulty;
+    selectedDifficulties = next;
+  }
+
   // Settings
   function toggleSettings(open: boolean) {
     settingsOpen = open;
@@ -822,6 +842,7 @@
     stars: number;
     players: number;
     speciesNames?: string[];
+    difficulties?: string[];
     galaxyAge?: string;
     avgPlanets?: number;
     mode?: 'combat_arena';
@@ -832,7 +853,9 @@
     try {
       settingsNumPlayers = params.players;
       ensureSpeciesSelections($gameConfig.species, params.players);
+      ensureDifficultySelections(params.players);
       const speciesNames = params.speciesNames ?? selectedSpecies.slice(0, params.players);
+      const difficulties = params.difficulties ?? selectedDifficulties.slice(0, params.players);
       await gameStore.newGalaxy(
         params.stars,
         params.players,
@@ -840,6 +863,7 @@
         speciesNames.length > 0 ? speciesNames : undefined,
         params.galaxyAge,
         params.avgPlanets,
+        difficulties,
         params.mode
       );
       selectedStar = null;
@@ -975,6 +999,7 @@
     try {
       await gameStore.load($currentPlayerId);
       ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
+      ensureDifficultySelections(settingsNumPlayers);
       navActions.selectHomeworld(session);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -1201,6 +1226,7 @@
       {settingsAutoFixEcology}
       species={$gameConfig.species}
       {selectedSpecies}
+      {selectedDifficulties}
       minPlayers={MIN_PLAYERS}
       maxPlayers={Math.max(MIN_PLAYERS, Math.floor(settingsNumStars / 5))}
       maxStars={MAX_STARS}
@@ -1215,6 +1241,7 @@
       onAvgPlanetsChange={(v) => (settingsAvgPlanets = v)}
       onAutoFixEcologyChange={(v) => (settingsAutoFixEcology = v)}
       onSpeciesSelection={setSpeciesSelection}
+      onDifficultySelection={setDifficultySelection}
     />
   {/if}
 

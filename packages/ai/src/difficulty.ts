@@ -1,3 +1,4 @@
+import { AI_DIFFICULTIES, isAiDifficulty, type AiDifficulty } from '@mooo/shared';
 import {
   mergeAiConfigPartials,
   resolveAiConfig,
@@ -5,13 +6,7 @@ import {
   type DeepPartial,
 } from './config.js';
 
-export const AI_DIFFICULTIES = ['easy', 'medium', 'hard', 'impossible'] as const;
-export type AiDifficulty = (typeof AI_DIFFICULTIES)[number];
-
-/** Type guard for difficulty names. */
-export function isAiDifficulty(value: string): value is AiDifficulty {
-  return (AI_DIFFICULTIES as readonly string[]).includes(value);
-}
+export { AI_DIFFICULTIES, isAiDifficulty, type AiDifficulty };
 
 /**
  * Difficulty presets. `medium` matches the default AI behavior; easy is

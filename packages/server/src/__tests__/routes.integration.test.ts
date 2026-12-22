@@ -603,6 +603,50 @@ describe('POST /api/new_galaxy', () => {
     expect(generateGalaxy).toHaveBeenCalledWith(10, 2, ['Human', 'Human'], undefined, 'average', 5);
   });
 
+  it('validates and stores per-player AI difficulties', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: {
+        currentPlayer: 1,
+        num_stars: 10,
+        num_players: 2,
+        difficulties: ['easy', 'impossible'],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const players = (await PlayersRepo.getAll()).sort((a, b) => a.id - b.id);
+    expect(players.map((p) => p.ai_difficulty)).toEqual(['easy', 'impossible']);
+  });
+
+  it('rejects invalid or mismatched AI difficulties', async () => {
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: {
+        currentPlayer: 1,
+        num_stars: 10,
+        num_players: 2,
+        difficulties: ['easy', 'legendary'],
+      },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json().message).toMatch(/easy, medium, hard, impossible/);
+
+    const mismatched = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: {
+        currentPlayer: 1,
+        num_stars: 10,
+        num_players: 2,
+        difficulties: ['easy'],
+      },
+    });
+    expect(mismatched.statusCode).toBe(400);
+    expect(mismatched.json().message).toMatch(/exactly 2 entries/);
+  });
+
   it('returns player 1 owned planet in response', async () => {
     const res = await app.inject({
       method: 'POST',

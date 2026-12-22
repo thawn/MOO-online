@@ -7,13 +7,15 @@ import type { PlayersRow } from './generated.js';
  */
 export interface Player extends Omit<
   PlayersRow,
-  'species' | 'homeworld_name' | 'colonizable_env' | 'terraform_level'
+  'species' | 'homeworld_name' | 'colonizable_env' | 'terraform_level' | 'ai_difficulty'
 > {
   species: string;
   homeworld_name: string;
   colonizable_env: string[];
   /** Terraforming level: 0=none, 1=can terraform from minimal+, ..., 7=from radiated+. */
   terraform_level: number;
+  /** Optional per-player AI difficulty preset selected at galaxy creation. */
+  ai_difficulty?: string | null;
 }
 
 /** Public info exposed to opponents */
