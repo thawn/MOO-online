@@ -340,6 +340,33 @@ describe('pending input game identity', () => {
     await load(101);
     expect(getPendingInput()).toEqual({});
   });
+
+  it('still loads the game when localStorage is unavailable', async () => {
+    const getItem = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+      throw new Error('Storage unavailable');
+    });
+    try {
+      await expect(load(100)).resolves.toBeUndefined();
+    } finally {
+      getItem.mockRestore();
+    }
+  });
+
+  it('does not submit orders if their context cannot be cleared', async () => {
+    await load(100);
+    queuePlanetUpdate(97, 'name', 'Home');
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce({ ...makeGameState({}), gameId: 101 });
+    const removeItem = vi.spyOn(localStorage, 'removeItem').mockImplementation(() => {
+      throw new Error('Storage unavailable');
+    });
+    try {
+      await expect(gameStore.endTurn(1)).rejects.toThrow('Unable to verify pending input context');
+      expect(api.storeUserInput).not.toHaveBeenCalled();
+      expect(api.nextTurn).not.toHaveBeenCalled();
+    } finally {
+      removeItem.mockRestore();
+    }
+  });
 });
 
 describe('getPendingInput', () => {

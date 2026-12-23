@@ -222,7 +222,9 @@ function createGameStore() {
       let pending = getPendingInput();
       if (hasPendingInput(pending)) {
         const current = await api.getPlayerGameData(currentPlayer);
-        syncPendingInputContext(current, currentPlayer);
+        if (!syncPendingInputContext(current, currentPlayer)) {
+          throw new Error('Unable to verify pending input context');
+        }
         pending = getPendingInput();
       }
       if (hasPendingInput(pending)) {
@@ -607,16 +609,21 @@ let activeInputContext: string | null = null;
 
 function syncPendingInputContext(data: GameStateResponse, playerId: number) {
   activeInputContext = JSON.stringify({ gameId: data.gameId, playerId, turn: data.turn });
-  ensureActivePendingInputContext();
+  return ensureActivePendingInputContext();
 }
 
 function ensureActivePendingInputContext() {
-  if (
-    activeInputContext !== null &&
-    localStorage.getItem(INPUT_CONTEXT_KEY) !== activeInputContext
-  ) {
-    clearPendingInput();
-    localStorage.setItem(INPUT_CONTEXT_KEY, activeInputContext);
+  try {
+    if (
+      activeInputContext !== null &&
+      localStorage.getItem(INPUT_CONTEXT_KEY) !== activeInputContext
+    ) {
+      clearPendingInput();
+      localStorage.setItem(INPUT_CONTEXT_KEY, activeInputContext);
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -653,7 +660,7 @@ export function queuePlanetUpdate(
   col: (typeof USER_WRITABLE_COLUMNS.planets)[number],
   value: string | number
 ) {
-  ensureActivePendingInputContext();
+  if (!ensureActivePendingInputContext()) throw new Error('Unable to verify pending input context');
   const pending = getPendingInput();
   pending.planets ??= {};
   pending.planets[planetId] ??= {};
@@ -674,7 +681,7 @@ export function queueStarUpdate(
   col: (typeof USER_WRITABLE_COLUMNS.stars)[number],
   value: string
 ) {
-  ensureActivePendingInputContext();
+  if (!ensureActivePendingInputContext()) throw new Error('Unable to verify pending input context');
   const pending = getPendingInput();
   pending.stars ??= {};
   pending.stars[starId] ??= {};
@@ -695,7 +702,7 @@ export function queueShipUpdate(
   col: (typeof USER_WRITABLE_COLUMNS.ships)[number],
   value: string | boolean
 ) {
-  ensureActivePendingInputContext();
+  if (!ensureActivePendingInputContext()) throw new Error('Unable to verify pending input context');
   const pending = getPendingInput();
   pending.ships ??= {};
   pending.ships[shipId] ??= {};
