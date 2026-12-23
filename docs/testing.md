@@ -33,13 +33,13 @@ All tests use [Vitest](https://vitest.dev/) unless noted otherwise. Tests do not
 require external services or network access; database-backed tests use SQLite
 in-memory or temporary files.
 
-| Package           | Location                                                             | Covers                                                                                                                                            |
-| ----------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/shared` | `src/game/__tests__/`, `src/config/__tests__/`, `scripts/__tests__/` | Pure game mechanics (planet stats, growth, terraforming, research, combat, movement, diplomacy, trade, waste, fleet), config helpers, and codegen |
-| `packages/ai`     | `src/__tests__/`                                                     | `runAITurn()` orchestration, planet/research/ship/diplomacy strategies, scoring, combat estimates, ship priority                                  |
-| `packages/server` | `src/galaxy/__tests__/`, `src/__tests__/`                            | Galaxy generator/helpers, repository CRUD, route integration, turn pipeline, treaties/diplomacy, combat, deployment, trade, migrations            |
-| `packages/client` | `src/lib/__tests__/`, `src/stores/__tests__/`                        | Store/pending-input logic, GameMap interaction, map/pan/zoom math, action helpers, menus, lookups, ship/economy/waste/diplomacy helpers           |
-| `packages/e2e`    | `tests/*.spec.ts`                                                    | Playwright end-to-end API and UI flows against 4 isolated built servers with per-worker SQLite databases                                          |
+| Package           | Location                                                             | Covers                                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared` | `src/game/__tests__/`, `src/config/__tests__/`, `scripts/__tests__/` | Pure game mechanics (planet stats, growth, terraforming, research, combat, movement, diplomacy, trade, waste, fleet), config helpers, and codegen                 |
+| `packages/ai`     | `src/__tests__/`                                                     | `runAITurn()` orchestration, planet/research/ship/diplomacy strategies, AI config/difficulties, treaty thresholds, scoring, combat estimates, ship priority       |
+| `packages/server` | `src/galaxy/__tests__/`, `src/__tests__/`                            | Galaxy generator/helpers, repository CRUD, route integration, turn pipeline, AI config/trainer, treaties/diplomacy, combat, deployment, trade, migrations         |
+| `packages/client` | `src/lib/__tests__/`, `src/stores/__tests__/`                        | Store/pending-input logic, GameMap interaction, map/pan/zoom math, action helpers, menus, lookups, ship/economy/waste/diplomacy helpers, settings/control helpers |
+| `packages/e2e`    | `tests/*.spec.ts`                                                    | Playwright end-to-end API and UI flows against 4 isolated built servers with per-worker SQLite databases                                                          |
 
 ### `packages/shared` — game logic, config and codegen
 
@@ -57,17 +57,19 @@ nullability, `emitTables` filtering, and output formatting.
 ### `packages/ai` — heuristic AI unit tests
 
 Suites cover `runAITurn()` orchestration and action application, scoring
-helpers, planet strategy allocation, research, ship strategy/priority and
-diplomacy decisions.
+helpers, planet strategy allocation, research, ship strategy/priority,
+diplomacy decisions, AI configuration, difficulty presets, offensive behavior,
+and treaty thresholds.
 
 ### `packages/server` — unit and integration tests
 
 Integration tests use an in-memory SQLite pool via `testDb.ts`. Galaxy tests
 cover pure helpers and `generateGalaxy()` end-to-end with PNG input.
 Repository tests cover CRUD for core repos. Route/service integration tests
-cover new galaxy, game state, user input, next turn, ships, fleets, combat,
-blockades, interception, credits/trade, research, diplomacy/treaties/tribute,
-deployment/troops, victory checks, schema migration and export/import.
+cover new galaxy (including per-player control options), game state, user input,
+next turn, ships, fleets, combat, blockades, interception, credits/trade,
+research, diplomacy/treaties/tribute, deployment/troops, victory checks, schema
+migration, export/import, AI config resolution, and trainer runs.
 
 All tests use [Vitest](https://vitest.dev/). Route tests generally use Fastify's
 `app.inject()` for full HTTP request/response cycles without binding a port.
@@ -80,7 +82,8 @@ Client tests live in `src/lib/__tests__/` and `src/stores/__tests__/`. They
 cover Svelte store/pending-input queueing and selected-planet persistence, the
 GameMap component integration, pan/zoom/view math, gesture handlers, action
 helpers (movement/navigation/waste/colonization/confirmations), ship menus and
-categories, lookups/formatting/economy, settings and diplomacy helpers.
+categories, lookups/formatting/economy, settings/difficulty-control and
+diplomacy helpers.
 
 ### `packages/e2e` — Playwright end-to-end tests
 

@@ -298,5 +298,6 @@ Options:
 - `--keep-db <file>` — preserve the final SQLite database for direct serving
 
 Contestant assignments rotate across player slots between games. The output
-includes per-game results, win counts, win rates, and average final metrics
-(population, GDP, planets, star systems, ships, warships, techs).
+includes per-game results, win counts, win rates, average final metrics
+(population, GDP, planets, star systems, ships, warships, techs), and
+diplomacy event counts (wars declared, treaties formed/broken, failed actions).

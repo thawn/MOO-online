@@ -27,6 +27,7 @@ npm run codegen -w packages/shared  # regenerate types + constants from schema.s
 npm run test                      # full test suite
 npm run test -w packages/shared   # shared unit tests only
 npm run test -w packages/server   # server unit + integration tests
+npm run trainer -w packages/server -- --configs trainer-config.json  # AI vs AI training games
 npm run lint                      # oxlint across all packages
 npm run lint:md                   # markdownlint across markdown files
 npm run lint:all                  # oxlint + markdownlint + prettier check
@@ -454,6 +455,8 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `routes/seedTestGalaxy.ts`                    | `POST /api/seed_test_galaxy` (only when `E2E=true`)                                                                  |
 | `ai/applier.ts`                               | Delegates AI actions to services — no direct DB access                                                               |
 | `ai/strategies.ts`                            | `AiStrategy` interface, `HeuristicStrategy`, `RlStrategy`                                                            |
+| `ai/config.ts`                                | Loads `AI_CONFIG` / `AI_CONFIG_FILE` / `AI_DIFFICULTY` and resolves per-player difficulty                            |
+| `trainer/`                                    | Headless all-AI trainer CLI, runner, metrics, and result types                                                       |
 | `services/colonize.ts`                        | Colonize a planet (ownership, blockade, environment checks)                                                          |
 | `services/moveShip.ts`                        | Move ship inter-star or intra-system (blockade, range checks)                                                        |
 | `services/buildShip.ts`                       | Enqueue ship production at a star                                                                                    |
@@ -513,6 +516,9 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | --------------------------------- | ------------------------------------------------------------------------------------------- |
 | `index.ts`                        | `runAITurn()` — orchestrates planet, research, ship, and diplomacy strategies               |
 | `types.ts`                        | `AiGameState` interface, `AiAction` discriminated union types                               |
+| `config.ts`                       | Typed `AiConfig`, defaults, and partial-config resolution                                   |
+| `difficulty.ts`                   | `easy` / `medium` / `hard` / `impossible` difficulty presets                                |
+| `treaties.ts`                     | Treaty-aware attack thresholds, war declarations, and break targets                         |
 | `scoring.ts`                      | Evaluation helpers: distance, ownership, reachability, threat detection, blockade awareness |
 | `planetStrategy.ts`               | Per-planet slider allocation via grid search optimization                                   |
 | `researchStrategy.ts`             | Tech scoring and research allocation by category                                            |
