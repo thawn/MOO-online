@@ -14,10 +14,9 @@
     PlayerPublic,
   } from '@mooo/shared';
   import { ENVIRONMENTS, SLIDER_KEYS, computeFleetTroops } from '@mooo/shared';
-  import { ArrowDown, ArrowUp } from '@lucide/svelte';
+  import { ArrowDown, ArrowUp, X } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import PlanetEntry from './PlanetEntry.svelte';
-  import Modal from './Modal.svelte';
   import { queuePlanetUpdate, gameStore } from '../stores/gameStore.js';
   import { filterAndSortPlanets } from './planetList.js';
   import {
@@ -250,12 +249,19 @@
   }
 </script>
 
-<Modal
-  title="Planets ({filteredPlanets.length})"
-  ariaLabel="Planets"
-  modalClass="planets-modal"
-  {onClose}
->
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+  }}
+/>
+
+<div class="modal planets-modal" role="dialog" aria-label="Planets" tabindex="-1">
+  <div class="modal-header">
+    <h2>Planets ({filteredPlanets.length})</h2>
+    <button class="close-btn" onclick={onClose} aria-label="Close">
+      <Icon icon={X} size="1em" />
+    </button>
+  </div>
   <div class="filters">
     <div class="filter-row">
       <input
@@ -337,27 +343,16 @@
       />
     {/each}
   </div>
-</Modal>
+</div>
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(1, 4, 9, 0.65);
-    z-index: 1000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
   .modal {
     background: #161b22;
     border: 1px solid #30363d;
     border-radius: 6px;
     padding: 1.5rem;
-    width: min(100%, calc(100vw - 2rem));
-    max-width: 95vw;
-    max-height: 90vh;
+    box-sizing: border-box;
+    height: 100%;
     overflow-y: auto;
     color: #c9d1d9;
     font-family: inherit;
@@ -396,7 +391,6 @@
 
   @media (max-width: 600px) {
     .modal {
-      width: 98vw !important;
       padding: 0.75rem;
     }
 

@@ -119,6 +119,7 @@
   // Modal visibility
   let settingsOpen = $state(false);
   let planetsOpen = $state(false);
+  let showPlanetList = $state(false);
   let shipsListOpen = $state(false);
   let financesOpen = $state(false);
   let playersModalOpen = $state(false);
@@ -479,6 +480,7 @@
     },
     set activeTab(v) {
       activeTab = v;
+      if (v === 'map') showPlanetList = false;
     },
     get shipPickerMenu() {
       return shipPickerMenu;
@@ -1028,7 +1030,11 @@
     onEndTurn={() => wasteActions.handleEndTurn(session)}
     onToggleSettings={toggleSettings}
     onOpenResearch={() => (researchOpen = true)}
-    onOpenPlanets={() => (planetsOpen = true)}
+    onOpenPlanets={() => {
+      planetsOpen = true;
+      showPlanetList = true;
+      activeTab = 'map';
+    }}
     onOpenShips={() => (shipsListOpen = true)}
     onOpenPlayers={() => (playersModalOpen = true)}
     onOpenFinances={() => (financesOpen = true)}
@@ -1054,45 +1060,84 @@
     />
   {:else}
     <div class="layout">
-      <section class="map-section" class:layout-hidden={activeTab === 'sidebar'}>
-        <GameMap
-          stars={$stars}
-          ownedPlanets={$ownedPlanets}
-          exploredPlanets={$exploredPlanets}
-          players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
-          ownShips={$ownShips}
-          detectedShips={$detectedShips}
-          shipComponents={$gameConfig.shipComponents}
-          spottedShips={$spottedShips}
-          {movingShipId}
-          {deploymentSourceStarId}
-          {reachableStarIds}
-          onselectstar={(id: number) => navActions.handleSelectStar(session, id)}
-          onstarselect={(id) => {
-            navActions.handleSelectStar(session, id);
-            activeTab = 'sidebar';
-          }}
-          onselectship={handleSelectShip}
-          onmovetostar={(destStarId: number) =>
-            movementActions.handleMoveToStar(session, destStarId)}
-          onmovecancel={() => movementActions.handleMoveCancel(session)}
-          onrightclickships={(ships: Ship[], clientX: number, clientY: number) =>
-            movementActions.handleRightClickShips(session, ships, clientX, clientY)}
-          onselectenemyship={handleSelectEnemyShip}
-          onhoverdeststar={(starId: number | null) =>
-            movementActions.handleHoverDestStar(session, starId)}
-          ondeploytostar={(destStarId: number | null) =>
-            movementActions.handleDeployToStar(session, destStarId)}
-          ondeploycancel={() => movementActions.handleDeploymentCancel(session)}
-          ondeploymentstart={(starId: number) =>
-            movementActions.handleDeploymentStart(session, starId)}
-          ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
-          maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
-          opponents={$opponents}
-          speciesFtlSpeeds={$gameConfig.speciesFtlSpeeds}
-          {selectedStar}
-          bind:mapCenterRequest
-        />
+      <section
+        class="map-section"
+        class:layout-hidden={activeTab === 'sidebar'}
+        class:showing-planets={planetsOpen && showPlanetList}
+      >
+        <div class="map-content" class:content-hidden={planetsOpen && showPlanetList}>
+          <GameMap
+            stars={$stars}
+            ownedPlanets={$ownedPlanets}
+            exploredPlanets={$exploredPlanets}
+            players={[...($currentPlayerData ? [$currentPlayerData] : []), ...$opponents]}
+            ownShips={$ownShips}
+            detectedShips={$detectedShips}
+            shipComponents={$gameConfig.shipComponents}
+            spottedShips={$spottedShips}
+            {movingShipId}
+            {deploymentSourceStarId}
+            {reachableStarIds}
+            onselectstar={(id: number) => navActions.handleSelectStar(session, id)}
+            onstarselect={(id) => {
+              navActions.handleSelectStar(session, id);
+              activeTab = 'sidebar';
+            }}
+            onselectship={handleSelectShip}
+            onmovetostar={(destStarId: number) =>
+              movementActions.handleMoveToStar(session, destStarId)}
+            onmovecancel={() => movementActions.handleMoveCancel(session)}
+            onrightclickships={(ships: Ship[], clientX: number, clientY: number) =>
+              movementActions.handleRightClickShips(session, ships, clientX, clientY)}
+            onselectenemyship={handleSelectEnemyShip}
+            onhoverdeststar={(starId: number | null) =>
+              movementActions.handleHoverDestStar(session, starId)}
+            ondeploytostar={(destStarId: number | null) =>
+              movementActions.handleDeployToStar(session, destStarId)}
+            ondeploycancel={() => movementActions.handleDeploymentCancel(session)}
+            ondeploymentstart={(starId: number) =>
+              movementActions.handleDeploymentStart(session, starId)}
+            ftlSpeed={$currentPlayerData?.ftl_speed ?? 0.01}
+            maxShipRange={$currentPlayerData?.max_ship_range ?? 0.1}
+            opponents={$opponents}
+            speciesFtlSpeeds={$gameConfig.speciesFtlSpeeds}
+            {selectedStar}
+            bind:mapCenterRequest
+          />
+        </div>
+        {#if planetsOpen && $currentPlayerData}
+          <div class="map-content" class:content-hidden={!showPlanetList}>
+            <PlanetsModal
+              planets={[...$ownedPlanets, ...$exploredPlanets]}
+              currentPlayerId={$currentPlayerId}
+              currentPlayerData={$currentPlayerData}
+              planetSpecials={$gameConfig.planetSpecials}
+              planetEnvironments={$gameConfig.planetEnvironments}
+              planetSizes={$gameConfig.planetSizes}
+              techBonuses={$gameConfig.techBonuses}
+              {playerColors}
+              shipDesigns={$gameConfig.shipDesigns}
+              shipComponents={$gameConfig.shipComponents}
+              ownShips={$ownShips}
+              detectedShips={$detectedShips}
+              opponents={$opponents}
+              stars={$stars}
+              diplomaticStates={$diplomaticStatesStore}
+              onClose={() => {
+                planetsOpen = false;
+                showPlanetList = false;
+              }}
+              onSelectPlanet={(p: PlanetWithStats) => {
+                navActions.handleSelectStar(session, p.star_id);
+                navActions.handleSelectPlanet(session, p);
+                activeTab = 'sidebar';
+              }}
+              onSliderChange={(planetId, sliders) => {
+                livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
+              }}
+            />
+          </div>
+        {/if}
       </section>
 
       <aside
@@ -1182,9 +1227,22 @@
       <nav class="bottom-tabs">
         <button
           class="tab-btn"
-          class:active={activeTab === 'map'}
-          onclick={() => (activeTab = 'map')}>Galaxy Map</button
+          class:active={activeTab === 'map' && !showPlanetList}
+          onclick={() => {
+            activeTab = 'map';
+            showPlanetList = false;
+          }}>Galaxy Map</button
         >
+        {#if planetsOpen}
+          <button
+            class="tab-btn"
+            class:active={activeTab === 'map' && showPlanetList}
+            onclick={() => {
+              activeTab = 'map';
+              showPlanetList = true;
+            }}>Planets</button
+          >
+        {/if}
         <button
           class="tab-btn"
           class:active={activeTab === 'sidebar'}
@@ -1328,34 +1386,6 @@
       currentPlayer={$currentPlayerId!}
       category={techTreeCategory}
       onClose={() => (techTreeCategory = null)}
-    />
-  {/if}
-
-  {#if planetsOpen && $currentPlayerData}
-    <PlanetsModal
-      planets={[...$ownedPlanets, ...$exploredPlanets]}
-      currentPlayerId={$currentPlayerId}
-      currentPlayerData={$currentPlayerData}
-      planetSpecials={$gameConfig.planetSpecials}
-      planetEnvironments={$gameConfig.planetEnvironments}
-      planetSizes={$gameConfig.planetSizes}
-      techBonuses={$gameConfig.techBonuses}
-      {playerColors}
-      shipDesigns={$gameConfig.shipDesigns}
-      shipComponents={$gameConfig.shipComponents}
-      ownShips={$ownShips}
-      detectedShips={$detectedShips}
-      opponents={$opponents}
-      stars={$stars}
-      diplomaticStates={$diplomaticStatesStore}
-      onClose={() => (planetsOpen = false)}
-      onSelectPlanet={(p: PlanetWithStats) => {
-        navActions.handleSelectStar(session, p.star_id);
-        navActions.handleSelectPlanet(session, p);
-      }}
-      onSliderChange={(planetId, sliders) => {
-        livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
-      }}
     />
   {/if}
 
@@ -1600,6 +1630,11 @@
       height: 100%;
     }
 
+    .map-section.showing-planets {
+      box-sizing: border-box;
+      height: calc(100% - 40px);
+    }
+
     .sidebar {
       border-left: none;
       border-top: 1px solid #30363d;
@@ -1612,6 +1647,14 @@
   .map-section {
     overflow: hidden;
     padding: 0.5rem;
+  }
+
+  .map-content {
+    height: 100%;
+  }
+
+  .content-hidden {
+    display: none;
   }
 
   .sidebar {

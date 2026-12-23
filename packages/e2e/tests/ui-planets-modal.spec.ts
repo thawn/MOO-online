@@ -459,6 +459,20 @@ test.describe('PlanetsModal sidebar sync', () => {
     await page.getByRole('button', { name: 'Star System' }).click();
     await expect(focus).toHaveValue('researchResources');
   });
+
+  test('system deployment reveals the map without losing the list', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.search-input').fill('Earth');
+    await dialog.locator('.planet-entry-header').click();
+
+    await page.getByRole('button', { name: 'Set Deployment Target' }).click();
+    await expect(page.getByRole('img', { name: 'Galaxy map' })).toBeVisible();
+    await expect(dialog).toBeHidden();
+
+    await page.locator('header').getByRole('button', { name: 'Planets' }).click();
+    await expect(dialog.locator('.search-input')).toHaveValue('Earth');
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(1);
+  });
 });
 
 // ====================================================================
