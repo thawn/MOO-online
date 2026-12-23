@@ -475,6 +475,7 @@ export async function buildGameStateResponse(
 
   return {
     message: 'success',
+    gameId: await GameConfigRepo.getGameId(),
     turn: currentPlayer.turn,
     gameOver: victory.gameOver,
     victoryType: victory.victoryType,

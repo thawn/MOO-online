@@ -495,6 +495,7 @@ export interface TreatyBreakEvent {
 
 export interface GameStateResponse {
   message: string;
+  gameId: number;
   turn: number;
   gameOver: boolean;
   victoryType: 'conquest' | 'diplomacy' | null;

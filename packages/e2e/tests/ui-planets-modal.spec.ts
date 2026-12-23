@@ -4,7 +4,15 @@
  * and detail panel expansion with ownership/colonization behavior.
  */
 
-import { test, expect, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
+import {
+  test,
+  expect,
+  apiBaseUrl,
+  viteBaseUrl,
+  seedTestGalaxy,
+  getGameState,
+  waitForReady,
+} from './fixtures/api.js';
 import type { Page } from '@playwright/test';
 
 /** Open the Planets modal and return the dialog locator. */
@@ -60,10 +68,9 @@ test.describe('PlanetsModal open/close', () => {
     await expect(dialog).toBeHidden({ timeout: 5_000 });
   });
 
-  test('closes on backdrop click', async ({ page }) => {
+  test('closes on Escape', async ({ page }) => {
     await openPlanetsModal(page);
-    // Click at the top-left corner of the viewport (outside the centered modal)
-    await page.locator('.modal-backdrop').click({ force: true, position: { x: 0, y: 0 } });
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Planets' })).toBeHidden({ timeout: 5_000 });
   });
 });
@@ -218,6 +225,63 @@ test.describe('PlanetsModal sort', () => {
     const last = await names.nth(3).textContent();
     expect(first).toContain('Venom');
     expect(last).toContain('Earth');
+  });
+});
+
+test.describe('PlanetsModal mobile sort', () => {
+  test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+
+  test('updates when changing sort and direction', async ({ request, page }) => {
+    await seedTestGalaxy(request);
+    const state = await getGameState(request, 1);
+    const colonyShip = state.ships.own.find(
+      (ship: { name: string }) => ship.name === 'Colony Ship'
+    );
+    const colonize = await request.post(`${apiBaseUrl()}/api/colonize`, {
+      data: { currentPlayer: 1, ship_id: colonyShip.id, planet_id: 2 },
+    });
+    expect(colonize.ok()).toBe(true);
+    const response = await request.post(`${apiBaseUrl()}/api/store_user_input`, {
+      data: {
+        currentPlayer: 1,
+        planets: {
+          1: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: 0,
+            ecoResources: 30,
+            researchResources: 70,
+            focus: 'researchResources',
+          },
+        },
+      },
+    });
+    expect(response.ok()).toBe(true);
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.getByRole('button', { name: 'Menu' }).tap();
+    await page.getByRole('navigation').getByRole('button', { name: 'Planets' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Planets' });
+    const names = dialog.locator('.planet-entry-name');
+    await expect(names).toHaveText(['Earth', 'New Eden']);
+    await dialog.locator('select').nth(4).selectOption('research');
+    await expect(names).toHaveText(['New Eden', 'Earth']);
+    await dialog.locator('.sort-dir').tap();
+    await expect(names).toHaveText(['Earth', 'New Eden']);
+    await dialog.locator('select').nth(4).selectOption('name');
+    await expect(names).toHaveText(['New Eden', 'Earth']);
+    await dialog.locator('.sort-dir').tap();
+    await expect(names).toHaveText(['Earth', 'New Eden']);
+    await dialog.locator('select').nth(0).selectOption('all');
+    await expect(names).toHaveText(['Earth', 'New Eden', 'Richland', 'Venom']);
+    await dialog.locator('select').nth(4).selectOption('research');
+    await expect(names).toHaveText(['New Eden', 'Richland', 'Venom', 'Earth']);
+    await dialog.locator('.sort-dir').tap();
+    await expect(names.first()).toHaveText('Earth');
+    await dialog.locator('select').nth(4).selectOption('name');
+    await expect(names).toHaveText(['Venom', 'Richland', 'New Eden', 'Earth']);
+    await dialog.locator('.sort-dir').tap();
+    await expect(names).toHaveText(['Earth', 'New Eden', 'Richland', 'Venom']);
   });
 });
 
@@ -421,6 +485,58 @@ test.describe('PlanetsModal sidebar sync', () => {
     // Sidebar should now show unowned detail for Richland
     const sidebar = page.locator('.sidebar');
     await expect(sidebar.locator('.unowned-detail')).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('edits the selected system and returns to the filtered list', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.search-input').fill('Earth');
+    await dialog.locator('.planet-entry-header').click();
+
+    const focus = page.locator('.sidebar .star-focus-select');
+    await focus.click();
+    await focus.selectOption('researchResources');
+    await expect(focus).toHaveValue('researchResources');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.search-input')).toHaveValue('Earth');
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(1);
+    await dialog.locator('.planet-entry-header').click();
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(0);
+  });
+
+  test('mobile tabs preserve the list while editing the selected system', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Planets', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Planets' });
+    await expect(dialog).toBeVisible();
+    await dialog.locator('.search-input').fill('Earth');
+    await dialog.locator('.planet-entry-header').click();
+
+    const focus = page.locator('.sidebar .star-focus-select');
+    await focus.click();
+    await focus.selectOption('researchResources');
+    await expect(focus).toHaveValue('researchResources');
+
+    await page.getByRole('button', { name: 'Planets', exact: true }).last().click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.search-input')).toHaveValue('Earth');
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Star System' }).click();
+    await expect(focus).toHaveValue('researchResources');
+  });
+
+  test('system deployment reveals the map without losing the list', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.search-input').fill('Earth');
+    await dialog.locator('.planet-entry-header').click();
+
+    await page.getByRole('button', { name: 'Set Deployment Target' }).click();
+    await expect(page.getByRole('img', { name: 'Galaxy map' })).toBeVisible();
+    await expect(dialog).toBeHidden();
+
+    await page.locator('header').getByRole('button', { name: 'Planets' }).click();
+    await expect(dialog.locator('.search-input')).toHaveValue('Earth');
+    await expect(dialog.locator('.planet-entry.active')).toHaveCount(1);
   });
 });
 

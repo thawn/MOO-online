@@ -11,10 +11,26 @@ import { pool } from '../connection.js';
 import { TechRepo } from './TechRepo.js';
 import { PlayerTechsRepo } from './PlayerTechsRepo.js';
 import type { StarTypesMap } from '../../galaxy/galaxyHelpers.js';
+import { randomInt } from 'node:crypto';
 
 type StarTypeRow = StarTypeConfig & RowDataPacket;
 
+export const GAME_ID_CONFIG_KEY = 'runtime_game_id';
+
 export const GameConfigRepo = {
+  async getGameId(): Promise<number> {
+    let id = await GameConfigRepo.getGameConfig(GAME_ID_CONFIG_KEY);
+    if (id === null) {
+      await pool.execute('INSERT IGNORE INTO game_config (config_key, value) VALUES (?, ?)', [
+        GAME_ID_CONFIG_KEY,
+        randomInt(0, 2 ** 48 - 1),
+      ]);
+      id = await GameConfigRepo.getGameConfig(GAME_ID_CONFIG_KEY);
+    }
+    if (id === null) throw new Error('Failed to initialize game identity');
+    return id;
+  },
+
   async getStarTypes(): Promise<StarTypesMap> {
     const [rows] = await pool.execute<StarTypeRow[]>(
       `SELECT type, prob, prob_old, prob_young, gdp_bonus, pop_growth_bonus,
