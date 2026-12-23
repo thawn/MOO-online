@@ -135,6 +135,7 @@ function makeGameState(
 ): GameStateResponse {
   return {
     message: 'ok',
+    gameId: 100,
     stars: [],
     planets: { owned: ownedMap, explored: exploredMap },
     players: { player: { '1': BASE_PLAYER }, opponents: {} },
@@ -260,6 +261,8 @@ describe('pending ship input normalization', () => {
   });
 
   it('preserves boolean ship updates from localStorage when ending turn', async () => {
+    vi.mocked(api.getPlayerGameData).mockResolvedValue(makeGameState({}));
+    await gameStore.load(1);
     localStorage.setItem(
       'mooo_pending_input',
       JSON.stringify({
@@ -274,6 +277,68 @@ describe('pending ship input normalization', () => {
       currentPlayer: 1,
       ships: { '42': { is_retreating: true } },
     });
+    vi.mocked(api.getPlayerGameData).mockReset();
+  });
+});
+
+describe('pending input game identity', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  async function load(gameId: number, turn = 0, playerId = 1) {
+    const state = { ...makeGameState({}), gameId, turn };
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(state);
+    await gameStore.load(playerId);
+  }
+
+  it('retains queued orders when reloading the same game, player and turn', async () => {
+    await load(100);
+    queuePlanetUpdate(97, 'name', 'Home');
+    await load(100);
+    expect(getPendingInput().planets?.['97']?.name).toBe('Home');
+  });
+
+  it.each([
+    ['game', 101, 0, 1],
+    ['turn', 100, 1, 1],
+    ['player', 100, 0, 2],
+  ])('discards queued orders when the %s changes', async (_, gameId, turn, playerId) => {
+    await load(100);
+    queuePlanetUpdate(97, 'name', 'Home');
+    await load(gameId, turn, playerId);
+    expect(getPendingInput()).toEqual({});
+  });
+
+  it('discards legacy orders with no identity on first load', async () => {
+    localStorage.setItem(
+      'mooo_pending_input',
+      JSON.stringify({ planets: { '97': { name: 'Old' } } })
+    );
+    await load(100);
+    expect(getPendingInput()).toEqual({});
+  });
+
+  it('does not submit orders if another device replaced the game', async () => {
+    await load(100);
+    queuePlanetUpdate(97, 'name', 'Home');
+    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce({ ...makeGameState({}), gameId: 101 });
+    vi.mocked(api.nextTurn).mockResolvedValueOnce({ ...makeGameState({}), gameId: 101, turn: 1 });
+    await gameStore.endTurn(1);
+    expect(api.storeUserInput).not.toHaveBeenCalled();
+    expect(getPendingInput()).toEqual({});
+  });
+
+  it('associates edits from an older tab with that tab’s game', async () => {
+    await load(100);
+    localStorage.setItem(
+      'mooo_pending_input_context',
+      JSON.stringify({ gameId: 101, playerId: 1, turn: 0 })
+    );
+    queuePlanetUpdate(97, 'name', 'Old game');
+    await load(101);
+    expect(getPendingInput()).toEqual({});
   });
 });
 

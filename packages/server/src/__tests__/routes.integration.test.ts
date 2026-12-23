@@ -117,6 +117,24 @@ describe('POST /api/get_player_game_data', () => {
     const ownedKeys = Object.keys(body.planets.owned);
     expect(ownedKeys.every((k) => Number.isInteger(Number(k)))).toBe(true);
   });
+
+  it('keeps a game identity across requests and changes it when runtime data is reset', async () => {
+    const fetchState = () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/get_player_game_data',
+        payload: { currentPlayer: 1 },
+      });
+
+    const first = (await fetchState()).json().gameId;
+    expect(typeof first).toBe('number');
+    expect((await fetchState()).json().gameId).toBe(first);
+
+    const { clearRuntimeTables } = await import('../db/resetRuntime.js');
+    await clearRuntimeTables();
+    await seedSinglePlayer();
+    expect((await fetchState()).json().gameId).not.toBe(first);
+  });
 });
 
 // ================================================================

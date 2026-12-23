@@ -19,6 +19,7 @@ import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
 // ---- Constants ----
 const STORAGE_KEY = 'mooo_pending_input';
+const INPUT_CONTEXT_KEY = 'mooo_pending_input_context';
 const SELECTED_PLANETS_KEY = 'mooo_selected_planets';
 
 type PendingPlanetUpdates = Record<string, Record<string, string | number>>;
@@ -165,6 +166,7 @@ function createGameStore() {
      */
     async load(currentPlayer: number) {
       const data = await api.getPlayerGameData(currentPlayer);
+      syncPendingInputContext(data, currentPlayer);
       update((prev) => {
         const merged = mergeBattleReadState(prev, data);
         return merged;
@@ -204,6 +206,7 @@ function createGameStore() {
       if (!isNaN(playerId)) {
         currentPlayerId.set(playerId);
         persistPlayerId(playerId);
+        syncPendingInputContext(data, playerId);
       }
       set(data);
     },
@@ -216,12 +219,18 @@ function createGameStore() {
      */
     async endTurn(currentPlayer: number) {
       // Submit any pending local changes first, then advance the turn
-      const pending = getPendingInput();
+      let pending = getPendingInput();
+      if (hasPendingInput(pending)) {
+        const current = await api.getPlayerGameData(currentPlayer);
+        syncPendingInputContext(current, currentPlayer);
+        pending = getPendingInput();
+      }
       if (hasPendingInput(pending)) {
         await api.storeUserInput({ currentPlayer, ...pending });
         clearPendingInput();
       }
       const data = await api.nextTurn(currentPlayer);
+      syncPendingInputContext(data, currentPlayer);
       update((prev) => {
         const merged = mergeBattleReadState(prev, data);
         return merged;
@@ -243,6 +252,7 @@ function createGameStore() {
       clearPendingInput();
       await api.importGame(snapshot);
       const data = await api.getPlayerGameData(currentPlayerId);
+      syncPendingInputContext(data, currentPlayerId);
       update((prev) => {
         const merged = mergeBattleReadState(prev, data);
         return merged;
@@ -593,6 +603,23 @@ export const currentPlayerId = writable<number>(loadPersistedPlayerId());
 
 // ---- Pending input (localStorage) ----
 
+let activeInputContext: string | null = null;
+
+function syncPendingInputContext(data: GameStateResponse, playerId: number) {
+  activeInputContext = JSON.stringify({ gameId: data.gameId, playerId, turn: data.turn });
+  ensureActivePendingInputContext();
+}
+
+function ensureActivePendingInputContext() {
+  if (
+    activeInputContext !== null &&
+    localStorage.getItem(INPUT_CONTEXT_KEY) !== activeInputContext
+  ) {
+    clearPendingInput();
+    localStorage.setItem(INPUT_CONTEXT_KEY, activeInputContext);
+  }
+}
+
 /**
  * Persist queued local edits to localStorage.
  *
@@ -626,6 +653,7 @@ export function queuePlanetUpdate(
   col: (typeof USER_WRITABLE_COLUMNS.planets)[number],
   value: string | number
 ) {
+  ensureActivePendingInputContext();
   const pending = getPendingInput();
   pending.planets ??= {};
   pending.planets[planetId] ??= {};
@@ -646,6 +674,7 @@ export function queueStarUpdate(
   col: (typeof USER_WRITABLE_COLUMNS.stars)[number],
   value: string
 ) {
+  ensureActivePendingInputContext();
   const pending = getPendingInput();
   pending.stars ??= {};
   pending.stars[starId] ??= {};
@@ -666,6 +695,7 @@ export function queueShipUpdate(
   col: (typeof USER_WRITABLE_COLUMNS.ships)[number],
   value: string | boolean
 ) {
+  ensureActivePendingInputContext();
   const pending = getPendingInput();
   pending.ships ??= {};
   pending.ships[shipId] ??= {};
