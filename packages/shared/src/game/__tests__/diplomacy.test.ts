@@ -20,6 +20,9 @@ import {
   getTreatyBreakingPenalty,
   getTreatyFormationBonus,
   getTreatyThreshold,
+  getTreatyGoodwillTarget,
+  treatyBlocksCombat,
+  goodwillStandingDelta,
   TREATY_TYPES,
   canOfferTreaty,
   canBreakTreaty,
@@ -706,5 +709,30 @@ describe('treatySharesAllVisibility', () => {
     expect(treatySharesAllVisibility('non_aggression')).toBe(false);
     expect(treatySharesAllVisibility('mutual_defense')).toBe(false);
     expect(treatySharesAllVisibility('alliance')).toBe(true);
+  });
+});
+
+describe('treaty goodwill ramp', () => {
+  it('uses threshold plus formation bonus as the target', () => {
+    expect(getTreatyGoodwillTarget('non_aggression')).toBe(17);
+    expect(getTreatyGoodwillTarget('mutual_defense')).toBe(40);
+    expect(getTreatyGoodwillTarget('alliance')).toBe(62);
+  });
+
+  it('detects combat-blocking treaties', () => {
+    expect(treatyBlocksCombat(undefined)).toBe(false);
+    expect(treatyBlocksCombat('peace')).toBe(false);
+    expect(treatyBlocksCombat('trade')).toBe(false);
+    expect(treatyBlocksCombat('non_aggression')).toBe(true);
+    expect(treatyBlocksCombat('mutual_defense')).toBe(true);
+    expect(treatyBlocksCombat('alliance')).toBe(true);
+  });
+
+  it('spreads the gap across the remaining turns and finishes exactly at target', () => {
+    expect(goodwillStandingDelta(0, 17, 5)).toBe(3.4);
+    expect(goodwillStandingDelta(17, 17, 5)).toBe(0);
+    expect(goodwillStandingDelta(20, 17, 5)).toBe(0);
+    expect(goodwillStandingDelta(0, 17, 0)).toBe(0);
+    expect(goodwillStandingDelta(16.5, 17, 1)).toBe(0.5);
   });
 });

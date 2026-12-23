@@ -30,6 +30,7 @@
     diplomaticStates as diplomaticStatesStore,
     tradeIncomeByPlanet,
     treatyBreakEvents as treatyBreakEventsStore,
+    pendingTreatyOffers as pendingTreatyOffersStore,
   } from './stores/gameStore.js';
   import { activeShipMove, clearShipMove } from './stores/shipMoveState.js';
   import GameMap from './lib/GameMap.svelte';
@@ -50,6 +51,7 @@
   import WasteModal from './lib/WasteModal.svelte';
   import DiplomacyModal from './lib/DiplomacyModal.svelte';
   import TreatyBreakToast from './lib/TreatyBreakToast.svelte';
+  import TreatyOfferModal from './lib/TreatyOfferModal.svelte';
   import ShipPickerMenu from './lib/ShipPickerMenu.svelte';
   import InterceptModal from './lib/InterceptModal.svelte';
   import ConfirmHost from './lib/ConfirmHost.svelte';
@@ -131,6 +133,7 @@
   // Modal state
   let diplomacyModalOpponent = $state<import('@mooo/shared').PlayerPublic | null>(null);
   let diplomacyModalTreatyBreak = $state<import('@mooo/shared').TreatyBreakEvent | null>(null);
+  let resolvingTreatyOffer = $state(false);
   let selectedBattle = $state<BattleReport | null>(null);
   let selectedEnemyShip = $state<Ship | null>(null);
   let selectedTransitShipId = $state<number | null>(null);
@@ -208,6 +211,21 @@
       ) ?? null
     );
   });
+
+  const pendingTreatyOffer = $derived($pendingTreatyOffersStore[0] ?? null);
+
+  async function handleResolveTreatyOffer(offerId: number, accept: boolean) {
+    if (resolvingTreatyOffer) return;
+    resolvingTreatyOffer = true;
+    error = '';
+    try {
+      await gameStore.resolveTreatyOffer($currentPlayerId, offerId, accept);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      resolvingTreatyOffer = false;
+    }
+  }
 
   // Set of star ids that have at least one explored or owned planet
   const exploredStarIds = $derived(computeExploredStarIds($ownedPlanets, $exploredPlanets));
@@ -1052,7 +1070,9 @@
     {empireFocusSaving}
     battles={$battles}
     {menuOpen}
-    onEndTurn={() => wasteActions.handleEndTurn(session)}
+    onEndTurn={() => {
+      if (!pendingTreatyOffer) wasteActions.handleEndTurn(session);
+    }}
     onToggleSettings={toggleSettings}
     onOpenResearch={() => (researchOpen = true)}
     onOpenPlanets={() => {
@@ -1533,6 +1553,15 @@
       onSelectTarget={(id) => (interceptTargetShipId = id)}
       onExecute={() => movementActions.executeIntercept(session)}
       onClose={() => (interceptingShipId = null)}
+    />
+  {/if}
+
+  {#if pendingTreatyOffer}
+    <TreatyOfferModal
+      offer={pendingTreatyOffer}
+      loading={resolvingTreatyOffer}
+      onAccept={() => handleResolveTreatyOffer(pendingTreatyOffer.id, true)}
+      onDecline={() => handleResolveTreatyOffer(pendingTreatyOffer.id, false)}
     />
   {/if}
 

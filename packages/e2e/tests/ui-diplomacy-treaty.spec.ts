@@ -178,3 +178,44 @@ test('trade and a non-aggression pact can be displayed and broken independently'
   await expect(modal.getByText('Active: Trade Agreement')).toHaveCount(0);
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
 });
+
+test('AI treaty offer opens a blocking dialog and resolves accept', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  const stateResponse = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
+  const baseState = await stateResponse.json();
+  const pausedState = {
+    ...baseState,
+    pendingTreatyOffers: [
+      {
+        id: 42,
+        proposerId: 2,
+        proposerName: 'Player 2',
+        treatyType: 'non_aggression',
+        cancelsAttacks: true,
+        attackOrdersToCancel: 1,
+      },
+    ],
+  };
+
+  await page.route('**/api/get_player_game_data', async (route) => {
+    await route.fulfill({ json: pausedState });
+  });
+  let resolvePayload: unknown;
+  await page.route('**/api/resolve_treaty_offer', async (route) => {
+    resolvePayload = route.request().postDataJSON();
+    await route.fulfill({ json: { ...baseState, pendingTreatyOffers: [] } });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+
+  const dialog = page.getByRole('alertdialog', { name: 'Diplomatic proposal' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Non-Aggression Pact');
+  await expect(dialog).toContainText('cancel all your attack orders against Player 2');
+  await dialog.getByRole('button', { name: 'Cancel Attacks & Accept' }).click();
+  await expect(dialog).toBeHidden();
+  expect(resolvePayload).toEqual({ currentPlayer: 1, offerId: 42, accept: true });
+});

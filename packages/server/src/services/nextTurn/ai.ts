@@ -9,6 +9,7 @@ import { PlayerTechsRepo } from '../../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResearchAllocationRepo.js';
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
+import { PendingTreatyOffersRepo } from '../../db/repositories/PendingTreatyOffersRepo.js';
 import { resolveStrategy } from '../../ai/strategies.js';
 import { applyAiAction } from '../../ai/applier.js';
 import {
@@ -22,6 +23,7 @@ import {
   getTreatyBreakingPenalty,
   clampStanding,
   round2,
+  isAiDifficulty,
   TECH_CATEGORIES,
 } from '@mooo/shared';
 import type {
@@ -256,6 +258,7 @@ async function buildDiplomaticStates(playerId: number): Promise<AiGameState['dip
       tradeActive: treaty?.tradeActive,
       lastProposalTurn: treaty?.lastProposalTurn,
       lastStandingImprovedTurn: treaty?.lastStandingImprovedTurn,
+      treatyLocked: (treaty?.goodwillTurnsRemaining ?? 0) > 0,
     });
   }
   return diplomaticStates;
@@ -279,13 +282,23 @@ export interface RunAiTurnsOptions {
   ) => void;
 }
 
-export async function runAiTurns(
+export interface PlannedAiTurn {
+  aiPlayer: Player;
+  actions: AiAction[];
+  prevBattlesByOwnerId: Map<number, BattleReport[]>;
+}
+
+/**
+ * Build AI states and choose actions without applying them.
+ * Allows a turn to pause on AI treaty proposals before any state changes.
+ */
+export async function planAiTurns(
   players: Player[],
   currentPlayer: number,
   sharedConfig: SharedConfig,
   playerTechData: Map<number, PlayerTechData>,
   options: RunAiTurnsOptions = {}
-): Promise<TreatyBreakEvent[]> {
+): Promise<PlannedAiTurn[]> {
   const aiPlayers = selectAiPlayers(players, currentPlayer, options.allAi ?? false);
 
   // Load previous battle results before clearing for AI war state computation
@@ -298,12 +311,8 @@ export async function runAiTurns(
     );
   }
 
-  // Clear old battle results so only battles from this turn appear
-  await BattleResultsRepo.clearAll();
-
   const allPlanets = await PlanetsRepo.getAll();
-
-  const treatyBreakEvents: TreatyBreakEvent[] = [];
+  const plans: PlannedAiTurn[] = [];
 
   for (const aiPlayer of aiPlayers) {
     try {
@@ -317,22 +326,101 @@ export async function runAiTurns(
       const strategy = resolveStrategy(aiPlayer, options.configForPlayer?.(aiPlayer));
       const aiActions = await strategy.chooseActions(aiGameState);
       if (aiActions.length > 0) {
-        const events = await applyAiActions(
-          aiPlayer.id,
-          aiPlayer,
-          aiActions,
-          currentPlayer,
-          prevBattlesByOwnerId,
-          options.onAiActionApplied
-        );
-        treatyBreakEvents.push(...events);
+        plans.push({ aiPlayer, actions: aiActions, prevBattlesByOwnerId });
       }
     } catch {
       // Silently skip AI errors — don't break the turn
     }
   }
 
+  return plans;
+}
+
+/**
+ * Intercept AI treaty offers to the human player and persist them as pending.
+ * Non-war offers targeting the human are removed from the plans so they cannot
+ * be applied unilaterally. Returns the number of newly created pending offers.
+ */
+export async function stagePendingTreatyOffers(
+  plans: PlannedAiTurn[],
+  players: Player[],
+  currentPlayerId: number,
+  allAi: boolean
+): Promise<number> {
+  const recipient = players.find((p) => p.id === currentPlayerId);
+  const canPrompt = !allAi && recipient && !isAiDifficulty(recipient.ai_difficulty ?? '');
+  if (!canPrompt) return 0;
+
+  const currentTurn = recipient.turn ?? 0;
+  const existing = (await PendingTreatyOffersRepo.getAll()).filter(
+    (row) => row.turnNumber === currentTurn
+  );
+  const seenPairs = new Set(existing.map((row) => `${row.proposerId}:${row.recipientId}`));
+  let created = 0;
+
+  for (const plan of plans) {
+    const remainingActions: AiAction[] = [];
+    for (const action of plan.actions) {
+      if (
+        action.type === 'offerTreaty' &&
+        action.treatyType !== 'war' &&
+        action.opponentId === currentPlayerId
+      ) {
+        const pairKey = `${plan.aiPlayer.id}:${currentPlayerId}`;
+        if (!seenPairs.has(pairKey)) {
+          await PendingTreatyOffersRepo.create(
+            plan.aiPlayer.id,
+            currentPlayerId,
+            action.treatyType,
+            currentTurn
+          );
+          seenPairs.add(pairKey);
+          created++;
+        }
+        continue;
+      }
+      remainingActions.push(action);
+    }
+    plan.actions = remainingActions;
+  }
+
+  return created;
+}
+
+/** Apply previously planned AI actions and capture treaty break events. */
+export async function applyPlannedAiTurns(
+  plans: PlannedAiTurn[],
+  currentPlayerId: number,
+  options: RunAiTurnsOptions = {}
+): Promise<TreatyBreakEvent[]> {
+  // Clear old battle results so only battles from this turn appear
+  await BattleResultsRepo.clearAll();
+
+  const treatyBreakEvents: TreatyBreakEvent[] = [];
+  for (const plan of plans) {
+    if (plan.actions.length === 0) continue;
+    const events = await applyAiActions(
+      plan.aiPlayer.id,
+      plan.aiPlayer,
+      plan.actions,
+      currentPlayerId,
+      plan.prevBattlesByOwnerId,
+      options.onAiActionApplied
+    );
+    treatyBreakEvents.push(...events);
+  }
   return treatyBreakEvents;
+}
+
+export async function runAiTurns(
+  players: Player[],
+  currentPlayer: number,
+  sharedConfig: SharedConfig,
+  playerTechData: Map<number, PlayerTechData>,
+  options: RunAiTurnsOptions = {}
+): Promise<TreatyBreakEvent[]> {
+  const plans = await planAiTurns(players, currentPlayer, sharedConfig, playerTechData, options);
+  return applyPlannedAiTurns(plans, currentPlayer, options);
 }
 
 /** Apply a batch of AI actions, capturing treaty break events against the current player. */

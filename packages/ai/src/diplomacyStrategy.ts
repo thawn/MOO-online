@@ -34,7 +34,12 @@ export function getDiplomacyActions(
       tradeActive,
       lastProposalTurn,
       lastStandingImprovedTurn,
+      treatyLocked,
     } = dipState;
+
+    // During an accepted AI-offered treaty's goodwill lock the AI cannot change
+    // treaties or propose upgrades unless the treaty was already broken by an attack.
+    if (treatyLocked) continue;
 
     // Offsets make proposing harder and breaking harder; aggressiveness shifts
     // both toward hostility.

@@ -777,6 +777,28 @@ the recipient's standing toward the other partner using the credit-gift formula.
 Breaking a trade agreement costs the breaking player 5 standing, including when
 declaring war ends the agreement.
 
+### AI treaty offers and goodwill
+
+Non-war treaty offers from an AI to the human player pause next-turn processing
+and open a confirmation dialog. The player can accept or decline the offer;
+AI war declarations and AI-to-AI offers still resolve immediately.
+
+- Declining leaves the diplomatic state and attack orders unchanged; the turn
+  then resumes with that offer skipped for the rest of the turn.
+- Accepting a combat-blocking treaty (`non_aggression`, `mutual_defense`,
+  `alliance`) removes the proposing AI from all of the player's ship
+  `attack_targets` and star `deployment_attack_targets` and forms the treaty.
+- Accepting `peace`, `ceasefire`, or `trade` keeps the normal immediate
+  formation bonus because those treaties do not block combat.
+
+For accepted combat-blocking AI offers, standing ramps in both directions each
+turn from its current value toward `acceptance_threshold + formation_bonus`
+(for example `30 + 10 = 40` for mutual defense) over `treaty_goodwill_turns`
+(5) turns, stopping at the target. While that ramp is active the AI is locked:
+it cannot break, upgrade, or propose treaties with that player, and will not
+attack them. The lock ends when the ramp finishes; it also ends early if the
+treaty is broken or violated by an attack.
+
 ## Victory conditions
 
 The game ends when one of two victory conditions is met:

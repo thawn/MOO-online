@@ -579,3 +579,33 @@ describe('getDiplomacyActions — valid treaty transitions', () => {
     });
   });
 });
+
+describe('getDiplomacyActions — treaty lock', () => {
+  it('skips proposals and breaks while a treaty goodwill lock is active', () => {
+    const lockedHigh = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 60,
+          treaty: 'non_aggression',
+          tradeActive: false,
+          treatyLocked: true,
+        },
+      ],
+    });
+    expect(getDiplomacyActions(lockedHigh)).toEqual([]);
+
+    const lockedLow = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -60,
+          previousStanding: -40,
+          treaty: 'alliance',
+          treatyLocked: true,
+        },
+      ],
+    });
+    expect(getDiplomacyActions(lockedLow)).toEqual([]);
+  });
+});

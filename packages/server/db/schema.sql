@@ -147,6 +147,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('terraform_pop_threshold', 0.8),
   ('terraform_base_pop', 8),
   ('treaty_cooldown_turns', 1),
+  ('treaty_goodwill_turns', 5),
   ('treaty_sigmoid_steepness', 1.386),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
@@ -420,8 +421,23 @@ CREATE TABLE IF NOT EXISTS player_treaties (
      last_proposal_turn INT NOT NULL DEFAULT 0,
      last_standing_improved_turn INT NOT NULL DEFAULT 0,
      created_turn INT NOT NULL,
+     goodwill_target DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+     goodwill_turns_remaining INT NOT NULL DEFAULT 0,
      PRIMARY KEY (player1_id, player2_id)
    );
+
+  -- ── Pending AI treaty offers (runtime) ──────────────────────────────────
+  -- Non-war treaty offers from AI players to the human player wait here while
+  -- next-turn processing is paused for a decision.
+  -- status: 'pending', 'accepted', or 'declined'.
+  CREATE TABLE IF NOT EXISTS pending_treaty_offers (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    proposer_id INT NOT NULL,
+    recipient_id INT NOT NULL,
+    treaty_type TEXT NOT NULL,
+    turn_number INT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+  );
 
   -- ── Add Human species ──────────────────────────────
   INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env) VALUES

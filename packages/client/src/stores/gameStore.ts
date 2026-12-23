@@ -241,6 +241,13 @@ function createGameStore() {
       });
     },
 
+    /** Resolve a pending AI treaty offer and continue or pause the turn. */
+    async resolveTreatyOffer(currentPlayer: number, offerId: number, accept: boolean) {
+      const data = await api.resolveTreatyOffer({ currentPlayer, offerId, accept });
+      syncPendingInputContext(data, currentPlayer);
+      update((prev) => mergeBattleReadState(prev, data));
+    },
+
     /**
      * Load a replay snapshot into the game state.
      * Imports the snapshot to the server DB, then loads the computed state.
@@ -525,6 +532,12 @@ export const toasts = derived(gameStore, ($g): Toast[] => {
 export const treatyBreakEvents = derived(
   gameStore,
   ($g): TreatyBreakEvent[] => $g?.treatyBreakEvents ?? []
+);
+
+/** AI treaty offers awaiting a player decision; non-empty while the turn is paused. */
+export const pendingTreatyOffers = derived(
+  gameStore,
+  ($g): import('@mooo/shared').PendingTreatyOffer[] => $g?.pendingTreatyOffers ?? []
 );
 
 // ── persisted() localStorage helper ────────────────────────────────────────

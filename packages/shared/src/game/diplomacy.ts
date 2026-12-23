@@ -260,7 +260,7 @@ export const TREATY_TYPES: readonly TreatyType[] = [
 /** Human-readable names for treaty types. */
 
 /** Cooldown turns between treaty proposals for the same player pair. */
-export { TREATY_COOLDOWN_TURNS } from '../config/generatedConstants.js';
+export { TREATY_COOLDOWN_TURNS, TREATY_GOODWILL_TURNS } from '../config/generatedConstants.js';
 
 /** Treaty acceptance threshold per treaty type. */
 export { TREATY_THRESHOLDS } from '../config/generatedConstants.js';
@@ -304,6 +304,32 @@ export function getTreatyFormationBonus(treatyType: TreatyType): number {
 /** Get the acceptance threshold for a treaty type. */
 export function getTreatyThreshold(treatyType: TreatyType): number {
   return TREATY_THRESHOLDS[treatyType];
+}
+
+/** Standing target reached at the end of an accepted AI treaty's goodwill ramp. */
+export function getTreatyGoodwillTarget(treatyType: TreatyType): number {
+  return TREATY_THRESHOLDS[treatyType] + TREATY_FORMATION_BONUS[treatyType];
+}
+
+/** Whether a treaty prevents combat and can therefore halt ongoing attacks. */
+export function treatyBlocksCombat(treatyType: TreatyType | undefined): boolean {
+  return treatyType !== undefined && !treatyAllowsCombat(treatyType);
+}
+
+/**
+ * Standing delta for one turn of a post-acceptance goodwill ramp.
+ * Spreads the remaining gap evenly across the remaining turns so the target is
+ * reached on the final turn.
+ */
+export function goodwillStandingDelta(
+  currentStanding: number,
+  targetStanding: number,
+  turnsRemaining: number
+): number {
+  if (turnsRemaining <= 0 || currentStanding >= targetStanding) return 0;
+  const gap = targetStanding - currentStanding;
+  if (turnsRemaining === 1) return round2(gap);
+  return round2(gap / turnsRemaining);
 }
 
 /**

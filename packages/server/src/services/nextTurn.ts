@@ -10,7 +10,8 @@ import type { Player, CompletedTechInfo, BattleResult, GroundBattleResult } from
 import type { AiConfig, AiAction } from '@mooo/ai';
 import type { ServiceResult } from './types.js';
 import type { SharedConfig as SharedConfigType, PlayerTechData } from './nextTurn/types.js';
-import { runAiTurns } from './nextTurn/ai.js';
+import { applyPlannedAiTurns, planAiTurns, stagePendingTreatyOffers } from './nextTurn/ai.js';
+import { PendingTreatyOffersRepo } from '../db/repositories/PendingTreatyOffersRepo.js';
 import { applyPlanetTurns, processResearch } from './nextTurn/planetTurn.js';
 import { processCredits } from './nextTurn/credits.js';
 import { processShipProduction } from './nextTurn/shipProduction.js';
@@ -91,31 +92,64 @@ export interface NextTurnOptions {
   ) => void;
 }
 
-export async function executeNextTurn(
-  currentPlayer: number,
-  options: NextTurnOptions = {}
-): Promise<{
+export interface NextTurnResult {
+  paused: boolean;
   playerCompletedTechs: CompletedTechInfo[];
   battlesWithRowId: (BattleResult | GroundBattleResult)[];
   treatyBreakEvents: import('@mooo/shared').TreatyBreakEvent[];
   shipsAfterMovement: import('@mooo/shared').Ship[];
   allPlanets: import('@mooo/shared').Planet[];
   players: Player[];
-}> {
+}
+
+function pausedTurnResult(players: Player[] = []): NextTurnResult {
+  return {
+    paused: true,
+    playerCompletedTechs: [],
+    battlesWithRowId: [],
+    treatyBreakEvents: [],
+    shipsAfterMovement: [],
+    allPlanets: [],
+    players,
+  };
+}
+
+export async function executeNextTurn(
+  currentPlayer: number,
+  options: NextTurnOptions = {}
+): Promise<NextTurnResult> {
+  // A pending offer from a previous request means turn processing is already paused.
+  const existingPending = await PendingTreatyOffersRepo.getPendingForRecipient(currentPlayer);
+  if (existingPending.length > 0) return pausedTurnResult();
+
   const players = await PlayersRepo.getAll();
   const sharedConfig = await loadSharedConfig();
   const playerTechData = await loadPlayerTechData(players, sharedConfig.allTechs);
   const popFactorMap: Record<string, number> = Object.fromEntries(
     sharedConfig.planetEnvironments.map((e) => [e.environment, e.population_factor])
   );
+  const currentTurn = players.find((p) => p.id === currentPlayer)?.turn ?? 0;
+  await PendingTreatyOffersRepo.deleteOlderThan(currentTurn);
 
-  // Clear dispatched_this_turn flags
-  await ShipsRepo.clearDispatchedFlags();
-
-  // Phase 0: AI turns
-  const treatyBreakEvents = await runAiTurns(players, currentPlayer, sharedConfig, playerTechData, {
+  // Phase 0a: plan AI turns without applying them, then pause on AI treaty offers.
+  const aiPlans = await planAiTurns(players, currentPlayer, sharedConfig, playerTechData, {
     allAi: options.allAi,
     configForPlayer: options.aiConfigForPlayer,
+    onAiActionApplied: options.onAiActionApplied,
+  });
+  const createdPending = await stagePendingTreatyOffers(
+    aiPlans,
+    players,
+    currentPlayer,
+    options.allAi ?? false
+  );
+  if (createdPending > 0) return pausedTurnResult(players);
+
+  // Clear dispatched_this_turn flags now that the turn is actually starting.
+  await ShipsRepo.clearDispatchedFlags();
+
+  // Phase 0b: apply planned AI turns
+  const treatyBreakEvents = await applyPlannedAiTurns(aiPlans, currentPlayer, {
     onAiActionApplied: options.onAiActionApplied,
   });
 
@@ -175,8 +209,10 @@ export async function executeNextTurn(
 
   // Increment turn counter for all players
   await PlayersRepo.incrementTurnForAll();
+  await PendingTreatyOffersRepo.deleteForTurn(currentTurn);
 
   return {
+    paused: false,
     playerCompletedTechs,
     battlesWithRowId,
     treatyBreakEvents,

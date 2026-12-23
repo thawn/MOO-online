@@ -31,6 +31,25 @@ function findDiplo(body: any, opponentId: number) {
   return (body.diplomaticStates || []).find((d: any) => d.opponentId === opponentId);
 }
 
+async function advanceTurn(app: FastifyInstance, currentPlayer = 1) {
+  let res = await app.inject({
+    method: 'POST',
+    url: '/api/next_turn',
+    payload: { currentPlayer },
+  });
+  let body = JSON.parse(res.body);
+  while (body.pendingTreatyOffers?.length > 0) {
+    const offer = body.pendingTreatyOffers[0];
+    res = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: { currentPlayer, offerId: offer.id, accept: false },
+    });
+    body = JSON.parse(res.body);
+  }
+  return body;
+}
+
 // ---------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------
@@ -196,12 +215,7 @@ describe('tribute processing in nextTurn', () => {
     const initialStanding = await DiplomaticStatesRepo.getStanding(2, 1);
 
     // Run next turn
-    let res = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(res.statusCode).toBe(200);
+    await advanceTurn(app);
 
     // Credits transferred: payer lost, recipient gained
     const beforePlayerCredits = 10000 - 40;
@@ -231,19 +245,11 @@ describe('tribute processing in nextTurn', () => {
     });
 
     // Run turn 2
-    await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
+    await advanceTurn(app);
     expect((await TributesRepo.get(1, 2))!.turnsRemaining).toBe(1);
 
     // Run turn 3 (last turn processing, then expiry)
-    await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
+    await advanceTurn(app);
     expect(await TributesRepo.get(1, 2)).toBeNull();
   });
 });

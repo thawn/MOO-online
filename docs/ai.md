@@ -251,6 +251,14 @@ peace`) are proposed as soon as standing improves enough.
   (passing the military-advantage threshold), it emits an `offerTreaty` with
   `treatyType: 'war'` before offensive ship actions. If a non-combat treaty is
   in the way, `breakTreaty` is emitted first, then the war declaration.
+- Non-war offers to the human player do not resolve immediately through the AI
+  applier: the server pauses the turn and waits for the player's accept/decline
+  decision. War offers and AI-to-AI offers keep the existing behavior.
+- After the player accepts a combat-blocking AI offer, the AI receives
+  `treatyLocked: true` in its diplomatic state while the 5-turn goodwill ramp
+  runs. Locked opponents are skipped by diplomacy proposals and treaty breaks
+  and cannot be targeted offensively (`canAttackOpponent` returns false). A
+  player attack that breaks the treaty clears the lock.
 - Trainer runs track `warsDeclared`, `treatiesFormed`, `treatiesBroken`, and
   `failedActions` per contestant; the CLI summary prints `Wars`, `Treaties`,
   and `Broken` totals. Full counts are also in the results JSON.

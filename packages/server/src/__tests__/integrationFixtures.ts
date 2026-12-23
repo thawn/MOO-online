@@ -85,6 +85,7 @@ import { offerTributeRoute } from '../routes/offerTribute.js';
 import { breakTributeRoute } from '../routes/breakTribute.js';
 import { offerTreatyRoute } from '../routes/offerTreaty.js';
 import { breakTreatyRoute } from '../routes/breakTreaty.js';
+import { resolveTreatyOfferRoute } from '../routes/resolveTreatyOffer.js';
 import { applyAiAction } from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -144,6 +145,7 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(breakTributeRoute);
   await app.register(offerTreatyRoute);
   await app.register(breakTreatyRoute);
+  await app.register(resolveTreatyOfferRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }

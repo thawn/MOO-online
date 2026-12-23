@@ -308,15 +308,16 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 
 ### Credits, trade and diplomacy endpoints
 
-| Method | Path                 | Description                                 |
-| ------ | -------------------- | ------------------------------------------- |
-| `POST` | `/api/send_credits`  | Send a credit gift to another player        |
-| `POST` | `/api/share_tech`    | Share a technology with another player      |
-| `POST` | `/api/trade_tech`    | Propose/execute a tech trade                |
-| `POST` | `/api/offer_treaty`  | Offer a treaty (trade, NAP, alliance, etc.) |
-| `POST` | `/api/break_treaty`  | Break an existing treaty                    |
-| `POST` | `/api/offer_tribute` | Offer a multi-turn tribute agreement        |
-| `POST` | `/api/break_tribute` | Break an active tribute agreement           |
+| Method | Path                        | Description                                                    |
+| ------ | --------------------------- | -------------------------------------------------------------- |
+| `POST` | `/api/send_credits`         | Send a credit gift to another player                           |
+| `POST` | `/api/share_tech`           | Share a technology with another player                         |
+| `POST` | `/api/trade_tech`           | Propose/execute a tech trade                                   |
+| `POST` | `/api/offer_treaty`         | Offer a treaty (trade, NAP, alliance, etc.)                    |
+| `POST` | `/api/break_treaty`         | Break an existing treaty                                       |
+| `POST` | `/api/resolve_treaty_offer` | Accept or decline a paused AI treaty offer and resume the turn |
+| `POST` | `/api/offer_tribute`        | Offer a multi-turn tribute agreement                           |
+| `POST` | `/api/break_tribute`        | Break an active tribute agreement                              |
 
 ### Battle/results endpoints
 
@@ -439,6 +440,7 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `routes/changeAllDeploymentTargets.ts`        | `POST /api/change_all_deployment_targets`                                                                            |
 | `routes/offerTreaty.ts`                       | `POST /api/offer_treaty`                                                                                             |
 | `routes/breakTreaty.ts`                       | `POST /api/break_treaty`                                                                                             |
+| `routes/resolveTreatyOffer.ts`                | `POST /api/resolve_treaty_offer` — resolves a paused AI offer and resumes next-turn processing                       |
 | `routes/offerTribute.ts`                      | `POST /api/offer_tribute`                                                                                            |
 | `routes/breakTribute.ts`                      | `POST /api/break_tribute`                                                                                            |
 | `routes/sendCredits.ts`                       | `POST /api/send_credits`                                                                                             |

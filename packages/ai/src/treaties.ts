@@ -36,6 +36,8 @@ export function canAttackOpponent(
   opponentId: number,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): boolean {
+  const dipState = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
+  if (dipState?.treatyLocked) return false;
   const treaty = getOpponentTreaty(state, opponentId);
   if (treaty && !treatyAllowsCombat(treaty)) {
     // Orbital defense alone cannot project force through a treaty — the AI
@@ -59,6 +61,8 @@ export function isTreatyBlockingAttack(
   opponentId: number,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): boolean {
+  const dipState = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
+  if (dipState?.treatyLocked) return true;
   const treaty = getOpponentTreaty(state, opponentId);
   if (!treaty || treatyAllowsCombat(treaty)) return false;
   return !canAttackOpponent(state, opponentId, config);

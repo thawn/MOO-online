@@ -8,6 +8,7 @@ import {
   canAttackOpponent,
   getOffensiveOpponentIds,
   getOffensiveWarDeclarationActions,
+  getTreatyBlockedOpponentIds,
   getTreatyBreakTargets,
   getTreatyThresholdMultiplier,
   isTreatyBlockingAttack,
@@ -348,6 +349,32 @@ describe('treaty attack thresholds', () => {
     });
     expect(getDiplomacyActions(state).length).toBeGreaterThan(0);
     expect(getDiplomacyActions(state, resolveAiConfig(), new Set([2]))).toEqual([]);
+  });
+
+  it('cannot attack or break a treaty while its goodwill lock is active', () => {
+    const state = buildState({
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+      exploredPlanets: { '10': enemyPlanet() },
+      diplomaticStates: [
+        { opponentId: 2, standing: 50, treaty: 'non_aggression', treatyLocked: true },
+      ],
+    });
+
+    expect(canAttackOpponent(state, 2)).toBe(false);
+    expect(isTreatyBlockingAttack(state, 2)).toBe(true);
+    expect(getTreatyBlockedOpponentIds(state).has(2)).toBe(true);
+    expect(getTreatyBreakTargets(state)).toEqual([]);
+    expect(getOffensiveOpponentIds(state).has(2)).toBe(false);
+
+    const actions = runAITurn(state);
+    expect(actions.some((a) => a.type === 'breakTreaty' && a.opponentId === 2)).toBe(false);
+    expect(
+      actions.some((a) => a.type === 'offerTreaty' && a.opponentId === 2 && a.treatyType === 'war')
+    ).toBe(false);
+    expect(getMovementActions(state).some((a) => a.type === 'moveShip' && a.shipId === 1)).toBe(
+      false
+    );
   });
 });
 

@@ -526,6 +526,8 @@ export interface GameStateResponse {
   battles: BattleReport[];
   /** Treaty break events from this turn (AI broke treaties with current player). Cleared on next turn. */
   treatyBreakEvents: TreatyBreakEvent[];
+  /** AI treaty offers awaiting a player decision. When non-empty, turn processing is paused. */
+  pendingTreatyOffers?: PendingTreatyOffer[];
   config: {
     species: string[];
     /** Species name → FTL speed, used for ETA estimates on detected ships. */
@@ -719,4 +721,22 @@ export interface BreakTreatyRequest {
 export interface BreakTreatyResponse {
   message: string;
   penalty: number;
+}
+
+/** AI treaty offer awaiting a decision from the human player. */
+export interface PendingTreatyOffer {
+  id: number;
+  proposerId: number;
+  proposerName: string;
+  treatyType: TreatyType;
+  /** True when accepting would block combat and cancel attack orders against the proposer. */
+  cancelsAttacks: boolean;
+  /** Number of player attack orders (ship and deployment) that would be cancelled. */
+  attackOrdersToCancel: number;
+}
+
+export interface ResolveTreatyOfferRequest {
+  currentPlayer: number;
+  offerId: number;
+  accept: boolean;
 }

@@ -25,6 +25,14 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "name",
       "owner_id"
     ],
+    "pending_treaty_offers": [
+      "id",
+      "proposer_id",
+      "recipient_id",
+      "status",
+      "treaty_type",
+      "turn_number"
+    ],
     "planets": [
       "defense",
       "defenseResources",
@@ -82,6 +90,8 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     ],
     "player_treaties": [
       "created_turn",
+      "goodwill_target",
+      "goodwill_turns_remaining",
       "last_proposal_turn",
       "last_standing_improved_turn",
       "player1_id",
@@ -279,6 +289,14 @@ export interface FleetsRow {
   'owner_id': number;
 }
 
+export interface PendingTreatyOffersRow {
+  'id': number;
+  'proposer_id': number;
+  'recipient_id': number;
+  'status': string;
+  'treaty_type': string;
+  'turn_number': number;
+}
 
 
 
@@ -339,6 +357,8 @@ export interface PlayerTechsRow {
 }
 export interface PlayerTreatiesRow {
   'created_turn': number;
+  'goodwill_target': number;
+  'goodwill_turns_remaining': number;
   'last_proposal_turn': number;
   'last_standing_improved_turn': number;
   'player1_id': number;

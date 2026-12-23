@@ -1,8 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { buildGameStateResponse } from '../services/gameState.js';
-import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import { checkVictory } from '../services/checkVictory.js';
-import { sendValidationError, validateBody, validatePositiveInt } from './helpers.js';
+import {
+  loadPlayerBattleRows,
+  sendValidationError,
+  validateBody,
+  validatePositiveInt,
+} from './helpers.js';
 
 export async function gameDataRoute(app: FastifyInstance) {
   app.post<{
@@ -13,11 +17,7 @@ export async function gameDataRoute(app: FastifyInstance) {
     const currentPlayer = validatePositiveInt(body.value.currentPlayer, 'currentPlayer');
     if (!currentPlayer.ok) return sendValidationError(reply, currentPlayer);
 
-    const battleRows = await BattleResultsRepo.getForPlayer(currentPlayer.value);
-    const battles = battleRows.map((row) => ({
-      ...JSON.parse(row.json_blob),
-      dbRowId: row.id,
-    }));
+    const battles = await loadPlayerBattleRows(currentPlayer.value);
     const victory = await checkVictory();
     const data = await buildGameStateResponse(currentPlayer.value, [], battles, [], {
       gameOver: victory.gameOver,

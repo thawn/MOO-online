@@ -2,7 +2,12 @@ import type { FastifyInstance } from 'fastify';
 import { executeNextTurn } from '../services/nextTurn.js';
 import { buildGameStateResponse } from '../services/gameState.js';
 import { checkVictory } from '../services/checkVictory.js';
-import { sendValidationError, validateBody, validatePositiveInt } from './helpers.js';
+import {
+  loadPlayerBattleRows,
+  sendValidationError,
+  validateBody,
+  validatePositiveInt,
+} from './helpers.js';
 
 export async function nextTurnRoute(app: FastifyInstance) {
   app.post<{ Body: { currentPlayer: number } }>('/api/next_turn', async (request, reply) => {
@@ -11,15 +16,16 @@ export async function nextTurnRoute(app: FastifyInstance) {
     const currentPlayer = validatePositiveInt(body.value.currentPlayer, 'currentPlayer');
     if (!currentPlayer.ok) return sendValidationError(reply, currentPlayer);
 
-    const { playerCompletedTechs, battlesWithRowId, treatyBreakEvents } = await executeNextTurn(
-      currentPlayer.value
-    );
+    const result = await executeNextTurn(currentPlayer.value);
     const victory = await checkVictory();
+    const battles = result.paused
+      ? await loadPlayerBattleRows(currentPlayer.value)
+      : result.battlesWithRowId;
     const data = await buildGameStateResponse(
       currentPlayer.value,
-      playerCompletedTechs,
-      battlesWithRowId,
-      treatyBreakEvents,
+      result.playerCompletedTechs,
+      battles,
+      result.treatyBreakEvents,
       {
         gameOver: victory.gameOver,
         victoryType: victory.victoryType,

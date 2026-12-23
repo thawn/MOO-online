@@ -13,6 +13,7 @@ import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchA
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
+import { listPendingTreatyOffersForPlayer } from './pendingTreatyOffers.js';
 import {
   calculatePlanetStats,
   calculateResearchOutput,
@@ -472,6 +473,7 @@ export async function buildGameStateResponse(
   const currentPlayer = base.playerData.player[currentPlayerId];
   const researchState = await buildResearchStateForPlayer(currentPlayerId, completedTechs, base);
   const diplomaticStates = await buildDiplomaticStates(base, battles);
+  const pendingTreatyOffers = await listPendingTreatyOffersForPlayer(currentPlayerId);
 
   return {
     message: 'success',
@@ -496,6 +498,7 @@ export async function buildGameStateResponse(
     diplomaticStates,
     battles,
     treatyBreakEvents,
+    pendingTreatyOffers,
     config: {
       species: base.config.species,
       speciesFtlSpeeds: base.config.speciesFtlSpeeds,

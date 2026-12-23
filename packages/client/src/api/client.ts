@@ -79,6 +79,7 @@ import type {
   OfferTreatyResponse,
   BreakTreatyRequest,
   BreakTreatyResponse,
+  ResolveTreatyOfferRequest,
 } from '@mooo/shared';
 
 const BASE = '/api';
@@ -316,5 +317,9 @@ export const api = {
 
   breakTreaty(data: BreakTreatyRequest): Promise<BreakTreatyResponse> {
     return post('/break_treaty', data);
+  },
+
+  resolveTreatyOffer(data: ResolveTreatyOfferRequest): Promise<GameStateResponse> {
+    return post('/resolve_treaty_offer', data);
   },
 };

@@ -51,6 +51,7 @@ import { offerTributeRoute } from './routes/offerTribute.js';
 import { breakTributeRoute } from './routes/breakTribute.js';
 import { offerTreatyRoute } from './routes/offerTreaty.js';
 import { breakTreatyRoute } from './routes/breakTreaty.js';
+import { resolveTreatyOfferRoute } from './routes/resolveTreatyOffer.js';
 
 import { pool } from './db/connection.js';
 import { ensureSchema } from './db/resetDatabase.js';
@@ -130,6 +131,7 @@ await app.register(offerTributeRoute);
 await app.register(breakTributeRoute);
 await app.register(offerTreatyRoute);
 await app.register(breakTreatyRoute);
+await app.register(resolveTreatyOfferRoute);
 
 // Health check
 app.get('/api/health', async () => ({ status: 'ok' }));
