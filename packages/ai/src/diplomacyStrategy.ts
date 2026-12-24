@@ -2,6 +2,7 @@ import type { AiGameState, AiAction } from './types.js';
 import {
   canOfferTreaty,
   treatyAcceptanceProbability,
+  treatyStandingDeficit,
   TREATY_COOLDOWN_TURNS,
   TREATY_HIERARCHY,
 } from '@mooo/shared';
@@ -11,7 +12,8 @@ import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 /**
  * AI diplomacy strategy.
  * Every TREATY_COOLDOWN_TURNS, evaluates whether to propose a new treaty
- * or break an existing one based on standing.
+ * or break an existing one based on standing. Sweetener capacity is used to
+ * bridge a standing gap to a desired treaty's acceptance threshold.
  */
 export function getDiplomacyActions(
   state: AiGameState,
@@ -35,12 +37,15 @@ export function getDiplomacyActions(
       lastProposalTurn,
       lastStandingImprovedTurn,
       treatyLocked,
+      sweetenerCapacity = 0,
+      underAttack = false,
     } = dipState;
 
     // During an accepted AI-offered treaty's goodwill lock the AI cannot change
     // treaties or propose upgrades unless the treaty was already broken by an attack.
     if (treatyLocked) continue;
 
+    const capacity = Math.max(0, sweetenerCapacity);
     // Offsets make proposing harder and breaking harder; aggressiveness shifts
     // both toward hostility.
     const proposalStanding =
@@ -68,21 +73,83 @@ export function getDiplomacyActions(
     )
       continue;
 
-    // If current treaty is worse than ideal (lower in hierarchy), propose upgrade
-    if (treaty && treaty !== 'trade' && proposeIdealTreaty) {
+    const canSweeten = (type: TreatyType): boolean => {
+      const deficit = treatyStandingDeficit(type, standing);
+      return deficit <= 0 || capacity + 0.005 >= deficit;
+    };
+    const feasibleProposal = (type: TreatyType, threshold: number): boolean => {
+      const deficit = treatyStandingDeficit(type, standing);
+      if (deficit > 0) return canSweeten(type);
+      return treatyAcceptanceProbability(standing, type) > threshold;
+    };
+
+    let chosenProposal: TreatyType | null = null;
+
+    // Existing upgrade logic plus a one-step sweetened upgrade path.
+    if (treaty && treaty !== 'trade' && proposeIdealTreaty && proposeIdealTreaty !== 'war') {
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
       const proposeIdx = TREATY_HIERARCHY.indexOf(proposeIdealTreaty);
 
       const currentIsWarTier = currentIdx < TREATY_HIERARCHY.indexOf('peace');
       const requiredGap = currentIsWarTier ? 1 : 2;
       if (proposeIdx >= currentIdx + requiredGap) {
-        // Standing significantly better than current treaty — propose upgrade.
-        // At war/ceasefire, one-step improvements (ceasefire/peace) are allowed.
-        const prob = treatyAcceptanceProbability(standing, proposeIdealTreaty);
-        if (prob > config.diplomacy.upgradeProbabilityThreshold) {
-          actions.push({ type: 'offerTreaty', opponentId, treatyType: proposeIdealTreaty });
+        if (feasibleProposal(proposeIdealTreaty, config.diplomacy.upgradeProbabilityThreshold)) {
+          chosenProposal = proposeIdealTreaty;
         }
       }
+
+      // Upgrade one hierarchy step when the gap can be bridged with sweeteners
+      // (or when standing already supports it).
+      if (!chosenProposal && currentIdx >= 0 && currentIdx < TREATY_HIERARCHY.length - 1) {
+        const nextTier = TREATY_HIERARCHY[currentIdx + 1];
+        if (
+          nextTier &&
+          nextTier !== 'war' &&
+          canOfferTreaty(treaty, nextTier) &&
+          feasibleProposal(nextTier, config.diplomacy.upgradeProbabilityThreshold)
+        ) {
+          chosenProposal = nextTier;
+        }
+      }
+    }
+
+    // New treaty (or replacing trade-only) proposal.
+    if ((!treaty || treaty === 'trade') && proposeIdealTreaty) {
+      if (proposeIdealTreaty === 'war') {
+        if (
+          treatyAcceptanceProbability(standing, proposeIdealTreaty) >
+          config.diplomacy.proposeProbabilityThreshold
+        ) {
+          chosenProposal = proposeIdealTreaty;
+        }
+      } else if (
+        feasibleProposal(proposeIdealTreaty, config.diplomacy.proposeProbabilityThreshold)
+      ) {
+        chosenProposal = proposeIdealTreaty;
+      }
+    }
+
+    // Attack-prevention fallback: if the AI is under attack and its ideal
+    // proposal is not valid from the current transition state, offer the
+    // lowest combat-blocking treaty it can bridge to.
+    if (!chosenProposal && underAttack) {
+      const fallback: TreatyType | null =
+        treaty === 'war'
+          ? 'ceasefire'
+          : !treaty || treaty === 'trade' || treaty === 'peace'
+            ? 'non_aggression'
+            : null;
+      if (
+        fallback &&
+        canOfferTreaty(treaty, fallback) &&
+        feasibleProposal(fallback, config.diplomacy.proposeProbabilityThreshold)
+      ) {
+        chosenProposal = fallback;
+      }
+    }
+
+    if (chosenProposal) {
+      actions.push({ type: 'offerTreaty', opponentId, treatyType: chosenProposal });
     }
 
     // Break decision: only consider breaking when standing was already below
@@ -106,19 +173,11 @@ export function getDiplomacyActions(
       }
     }
 
-    if ((!treaty || treaty === 'trade') && proposeIdealTreaty) {
-      // No treaty — propose one if standing is high enough
-      const prob = treatyAcceptanceProbability(standing, proposeIdealTreaty);
-      if (prob > config.diplomacy.proposeProbabilityThreshold) {
-        actions.push({ type: 'offerTreaty', opponentId, treatyType: proposeIdealTreaty });
-      }
-    }
-
     if (
       !tradeActive &&
       canOfferTreaty(treaty, 'trade') &&
       actions.length === actionCount &&
-      treatyAcceptanceProbability(standing, 'trade') > config.diplomacy.tradeProbabilityThreshold
+      feasibleProposal('trade', config.diplomacy.tradeProbabilityThreshold)
     ) {
       actions.push({ type: 'offerTreaty', opponentId, treatyType: 'trade' });
     }

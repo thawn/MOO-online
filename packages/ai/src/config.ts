@@ -145,6 +145,8 @@ export interface AiDiplomacyConfig {
   treatyAggressiveness: number;
   /** Military-advantage multipliers required before attacking treaty partners. */
   treatyThresholdMultiplier: {
+    ceasefire: number;
+    peace: number;
     non_aggression: number;
     mutual_defense: number;
     alliance: number;
@@ -253,6 +255,8 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     minTreatyDowngrade: 2,
     treatyAggressiveness: 0,
     treatyThresholdMultiplier: {
+      ceasefire: 1.25,
+      peace: 1.5,
       non_aggression: 1.5,
       mutual_defense: 2,
       alliance: 3,

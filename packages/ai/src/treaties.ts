@@ -16,6 +16,10 @@ export function getTreatyThresholdMultiplier(
 ): number {
   if (!treaty || treatyAllowsCombat(treaty)) return 1;
   switch (treaty) {
+    case 'ceasefire':
+      return config.diplomacy.treatyThresholdMultiplier.ceasefire;
+    case 'peace':
+      return config.diplomacy.treatyThresholdMultiplier.peace;
     case 'non_aggression':
       return config.diplomacy.treatyThresholdMultiplier.non_aggression;
     case 'mutual_defense':

@@ -9,6 +9,7 @@ import type {
   PlayerTreatiesRow,
   PlayerTributesRow,
   PendingTreatyOffersRow,
+  PlayerTreatyTrackingRow,
   StarsRow,
   ShipsRow,
   ShipDesignsRow,
@@ -19,7 +20,7 @@ import type {
 /**
  * Schema version for replay/export snapshots.
  */
-export const REPLAY_VERSION = 3;
+export const REPLAY_VERSION = 5;
 
 /**
  * Complete snapshot of all runtime game state at a given turn.
@@ -42,6 +43,7 @@ export interface GameSnapshot {
   player_diplomatic_states: PlayerDiplomaticStatesRow[];
   player_tributes: PlayerTributesRow[];
   pending_treaty_offers: PendingTreatyOffersRow[];
+  player_treaty_tracking: PlayerTreatyTrackingRow[];
   battle_results: BattleResultsRow[];
 }
 
@@ -60,6 +62,7 @@ export const REPLAY_TABLES = [
   'player_diplomatic_states',
   'player_tributes',
   'pending_treaty_offers',
+  'player_treaty_tracking',
   'battle_results',
 ] as const satisfies readonly (keyof Omit<GameSnapshot, 'version' | 'turn'>)[];
 

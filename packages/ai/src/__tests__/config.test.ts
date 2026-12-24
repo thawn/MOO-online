@@ -158,6 +158,8 @@ describe('AiConfig', () => {
     expect(DEFAULT_AI_CONFIG.expansion.warInvasionMultiplier).toBe(1.5);
     expect(DEFAULT_AI_CONFIG.diplomacy.breakStandingDelta).toBe(2);
     expect(DEFAULT_AI_CONFIG.diplomacy.treatyThresholdMultiplier).toEqual({
+      ceasefire: 1.25,
+      peace: 1.5,
       non_aggression: 1.5,
       mutual_defense: 2,
       alliance: 3,

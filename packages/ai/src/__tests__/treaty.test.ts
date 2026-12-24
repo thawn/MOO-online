@@ -212,6 +212,8 @@ describe('treaty attack thresholds', () => {
     expect(getTreatyThresholdMultiplier(undefined)).toBe(1);
     expect(getTreatyThresholdMultiplier('war')).toBe(1);
     expect(getTreatyThresholdMultiplier('trade')).toBe(1);
+    expect(getTreatyThresholdMultiplier('ceasefire')).toBe(1.25);
+    expect(getTreatyThresholdMultiplier('peace')).toBe(1.5);
     expect(getTreatyThresholdMultiplier('non_aggression')).toBe(1.5);
     expect(getTreatyThresholdMultiplier('mutual_defense')).toBe(2);
     expect(getTreatyThresholdMultiplier('alliance')).toBe(3);
@@ -254,7 +256,13 @@ describe('treaty attack thresholds', () => {
     // Alliance requires 2 > 1*3 → blocked
     const allianceConfig = resolveAiConfig({
       diplomacy: {
-        treatyThresholdMultiplier: { non_aggression: 1.5, mutual_defense: 2, alliance: 3 },
+        treatyThresholdMultiplier: {
+          ceasefire: 1.25,
+          peace: 1.5,
+          non_aggression: 1.5,
+          mutual_defense: 2,
+          alliance: 3,
+        },
       },
     });
     const allianceState = buildState({

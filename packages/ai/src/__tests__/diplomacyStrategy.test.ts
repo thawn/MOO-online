@@ -609,3 +609,43 @@ describe('getDiplomacyActions — treaty lock', () => {
     expect(getDiplomacyActions(lockedLow)).toEqual([]);
   });
 });
+
+describe('getDiplomacyActions — sweetener bridging', () => {
+  it('offers a combat-blocking treaty when under attack and capacity covers the gap', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 0, underAttack: true, sweetenerCapacity: 10 }],
+    });
+    expect(getDiplomacyActions(state)).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'non_aggression',
+    });
+  });
+
+  it('does not sweeten an offer when capacity cannot cover the gap', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 0, underAttack: true, sweetenerCapacity: 5 }],
+    });
+    expect(getDiplomacyActions(state)).toEqual([]);
+  });
+
+  it('upgrades one tier using sweeteners instead of jumping to the highest affordable tier', () => {
+    const state = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 25,
+          treaty: 'non_aggression',
+          sweetenerCapacity: 60,
+        },
+      ],
+    });
+    const offers = getDiplomacyActions(state).filter((a) => a.type === 'offerTreaty');
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'mutual_defense',
+    });
+    expect(offers.some((a) => a.type === 'offerTreaty' && a.treatyType === 'alliance')).toBe(false);
+  });
+});

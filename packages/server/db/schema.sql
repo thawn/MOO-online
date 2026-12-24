@@ -426,6 +426,17 @@ CREATE TABLE IF NOT EXISTS player_treaties (
      PRIMARY KEY (player1_id, player2_id)
    );
 
+  -- ── Treaty proposal cooldown tracking (runtime) ─────────────────────────
+  -- Stores cooldown/standing-improvement turns per pair even when no treaty
+  -- row exists, without creating a fake treaty.
+  CREATE TABLE IF NOT EXISTS player_treaty_tracking (
+    player1_id INT NOT NULL,
+    player2_id INT NOT NULL,
+    last_proposal_turn INT NOT NULL DEFAULT 0,
+    last_standing_improved_turn INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (player1_id, player2_id)
+  );
+
   -- ── Pending AI treaty offers (runtime) ──────────────────────────────────
   -- Non-war treaty offers from AI players to the human player wait here while
   -- next-turn processing is paused for a decision.
@@ -436,7 +447,9 @@ CREATE TABLE IF NOT EXISTS player_treaties (
     recipient_id INT NOT NULL,
     treaty_type TEXT NOT NULL,
     turn_number INT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending'
+    status TEXT NOT NULL DEFAULT 'pending',
+    sweeteners TEXT NOT NULL DEFAULT '{}',
+    counter_attempted INTEGER NOT NULL DEFAULT 0
   );
 
   -- ── Add Human species ──────────────────────────────

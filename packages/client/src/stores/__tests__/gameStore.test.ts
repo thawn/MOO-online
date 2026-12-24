@@ -681,8 +681,17 @@ describe('pending treaty offers', () => {
         proposerId: 2,
         proposerName: 'AI Player',
         treatyType: 'non_aggression',
+        informational: false,
         cancelsAttacks: true,
         attackOrdersToCancel: 1,
+        sweeteners: { credits: 0, techIds: [], planetIds: [] },
+        sweetenerValue: 0,
+        recipientStanding: 0,
+        standingGap: 10,
+        proposerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
+        counterAttempted: false,
+        canCounter: true,
+        counterTreatyOptions: ['non_aggression'],
       },
     ];
     vi.mocked(api.nextTurn).mockResolvedValueOnce(paused);
@@ -693,12 +702,12 @@ describe('pending treaty offers', () => {
     resolved.turn = 1;
     resolved.pendingTreatyOffers = [];
     vi.mocked(api.resolveTreatyOffer).mockResolvedValueOnce(resolved);
-    await gameStore.resolveTreatyOffer(1, 5, true);
+    await gameStore.resolveTreatyOffer(1, 5, 'accept');
 
     expect(api.resolveTreatyOffer).toHaveBeenCalledWith({
       currentPlayer: 1,
       offerId: 5,
-      accept: true,
+      action: 'accept',
     });
     expect(get(pendingTreatyOffers)).toEqual([]);
     expect(get(gameStore)?.turn).toBe(1);

@@ -10,6 +10,7 @@ import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResear
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../../db/repositories/PendingTreatyOffersRepo.js';
+import { buildSweetenerBundle, totalSweetenerCapacity } from '../treatyNegotiation.js';
 import { resolveStrategy } from '../../ai/strategies.js';
 import { applyAiAction } from '../../ai/applier.js';
 import {
@@ -23,12 +24,14 @@ import {
   getTreatyBreakingPenalty,
   clampStanding,
   round2,
+  parseAttackTargets,
   isAiDifficulty,
   TECH_CATEGORIES,
 } from '@mooo/shared';
 import type {
   Player,
   Planet,
+  Ship,
   BattleReport,
   Tech,
   TechCategory,
@@ -233,17 +236,38 @@ async function buildAiGameState(
     warState: aiWarStateResolved,
     battleResults: aiBattleResults,
     lastTurnPlanetsLost,
-    diplomaticStates: await buildDiplomaticStates(aiPlayer.id),
+    diplomaticStates: await buildDiplomaticStates(
+      aiPlayer.id,
+      allShips,
+      allPlanets,
+      sharedConfig.stars
+    ),
   };
 }
 
 /**
  * Build diplomatic states from DB for the AI.
  */
-async function buildDiplomaticStates(playerId: number): Promise<AiGameState['diplomaticStates']> {
+async function buildDiplomaticStates(
+  playerId: number,
+  allShips: Ship[],
+  allPlanets: Planet[],
+  stars: import('@mooo/shared').Star[]
+): Promise<AiGameState['diplomaticStates']> {
   const diploEntries = await DiplomaticStatesRepo.getAllEntries(playerId);
   const treaties = await TreatiesRepo.getPlayerTreaties(playerId);
   const diplomaticStates: AiGameState['diplomaticStates'] = [];
+  const isUnderAttack = (opponentId: number): boolean => {
+    for (const ship of allShips) {
+      if (ship.owner_id !== opponentId) continue;
+      if (parseAttackTargets(ship.attack_targets)?.includes(playerId)) return true;
+    }
+    for (const star of stars) {
+      if (!parseAttackTargets(star.deployment_attack_targets)?.includes(playerId)) continue;
+      if (allPlanets.some((p) => p.star_id === star.id && p.owner_id === opponentId)) return true;
+    }
+    return false;
+  };
   for (const [opponentId, _entry] of diploEntries) {
     const treaty = treaties.get(opponentId);
     const { standing, previousStanding } = await DiplomaticStatesRepo.getStandingPair(
@@ -256,9 +280,14 @@ async function buildDiplomaticStates(playerId: number): Promise<AiGameState['dip
       previousStanding,
       treaty: treaty?.treatyType,
       tradeActive: treaty?.tradeActive,
-      lastProposalTurn: treaty?.lastProposalTurn,
-      lastStandingImprovedTurn: treaty?.lastStandingImprovedTurn,
+      lastProposalTurn:
+        treaty?.lastProposalTurn ?? (await TreatiesRepo.getLastProposalTurn(playerId, opponentId)),
+      lastStandingImprovedTurn:
+        treaty?.lastStandingImprovedTurn ??
+        (await TreatiesRepo.getStandingImprovedTurn(playerId, opponentId)),
       treatyLocked: (treaty?.goodwillTurnsRemaining ?? 0) > 0,
+      sweetenerCapacity: await totalSweetenerCapacity(playerId, opponentId),
+      underAttack: isUnderAttack(opponentId),
     });
   }
   return diplomaticStates;
@@ -361,18 +390,25 @@ export async function stagePendingTreatyOffers(
   for (const plan of plans) {
     const remainingActions: AiAction[] = [];
     for (const action of plan.actions) {
-      if (
-        action.type === 'offerTreaty' &&
-        action.treatyType !== 'war' &&
-        action.opponentId === currentPlayerId
-      ) {
+      if (action.type === 'offerTreaty' && action.opponentId === currentPlayerId) {
         const pairKey = `${plan.aiPlayer.id}:${currentPlayerId}`;
         if (!seenPairs.has(pairKey)) {
+          const sweeteners =
+            action.treatyType === 'war'
+              ? { credits: 0, techIds: [], planetIds: [] }
+              : (await buildSweetenerBundle(plan.aiPlayer.id, currentPlayerId, action.treatyType))
+                  .sweeteners;
           await PendingTreatyOffersRepo.create(
             plan.aiPlayer.id,
             currentPlayerId,
             action.treatyType,
-            currentTurn
+            currentTurn,
+            sweeteners
+          );
+          await TreatiesRepo.setLastProposalTurn(
+            plan.aiPlayer.id,
+            currentPlayerId,
+            currentTurn + 1
           );
           seenPairs.add(pairKey);
           created++;

@@ -58,6 +58,10 @@ export interface AiDiplomaticState {
   lastStandingImprovedTurn?: number;
   /** True while an accepted AI-offered treaty's goodwill lock is active. */
   treatyLocked?: boolean;
+  /** Total standing value of assets the AI can offer this opponent. */
+  sweetenerCapacity?: number;
+  /** True when this opponent has attack orders targeting the AI. */
+  underAttack?: boolean;
 }
 
 // ---- Action types ----

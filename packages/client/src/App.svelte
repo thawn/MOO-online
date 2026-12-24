@@ -31,6 +31,7 @@
     tradeIncomeByPlanet,
     treatyBreakEvents as treatyBreakEventsStore,
     pendingTreatyOffers as pendingTreatyOffersStore,
+    treatyOfferResolution as treatyOfferResolutionStore,
   } from './stores/gameStore.js';
   import { activeShipMove, clearShipMove } from './stores/shipMoveState.js';
   import GameMap from './lib/GameMap.svelte';
@@ -214,12 +215,16 @@
 
   const pendingTreatyOffer = $derived($pendingTreatyOffersStore[0] ?? null);
 
-  async function handleResolveTreatyOffer(offerId: number, accept: boolean) {
+  async function handleResolveTreatyOffer(
+    offerId: number,
+    action: 'accept' | 'decline' | 'acknowledge' | 'counter',
+    counter?: import('@mooo/shared').CounterTreatyOffer
+  ) {
     if (resolvingTreatyOffer) return;
     resolvingTreatyOffer = true;
     error = '';
     try {
-      await gameStore.resolveTreatyOffer($currentPlayerId, offerId, accept);
+      await gameStore.resolveTreatyOffer($currentPlayerId, offerId, action, counter);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -1557,12 +1562,19 @@
   {/if}
 
   {#if pendingTreatyOffer}
-    <TreatyOfferModal
-      offer={pendingTreatyOffer}
-      loading={resolvingTreatyOffer}
-      onAccept={() => handleResolveTreatyOffer(pendingTreatyOffer.id, true)}
-      onDecline={() => handleResolveTreatyOffer(pendingTreatyOffer.id, false)}
-    />
+    {#key pendingTreatyOffer.id}
+      <TreatyOfferModal
+        offer={pendingTreatyOffer}
+        resolution={$treatyOfferResolutionStore?.offerId === pendingTreatyOffer.id
+          ? $treatyOfferResolutionStore
+          : null}
+        loading={resolvingTreatyOffer}
+        onAccept={() => handleResolveTreatyOffer(pendingTreatyOffer.id, 'accept')}
+        onDecline={() => handleResolveTreatyOffer(pendingTreatyOffer.id, 'decline')}
+        onAcknowledge={() => handleResolveTreatyOffer(pendingTreatyOffer.id, 'acknowledge')}
+        onCounter={(counter) => handleResolveTreatyOffer(pendingTreatyOffer.id, 'counter', counter)}
+      />
+    {/key}
   {/if}
 
   <ConfirmHost />

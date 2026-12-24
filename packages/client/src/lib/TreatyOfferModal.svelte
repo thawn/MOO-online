@@ -1,20 +1,114 @@
 <script lang="ts">
-  import type { PendingTreatyOffer } from '@mooo/shared';
+  import type {
+    CounterTreatyOffer,
+    PendingTreatyOffer,
+    TreatyOfferResolution,
+    TreatyType,
+  } from '@mooo/shared';
+  import { standingDeltaFromCredits, treatyStandingDeficit } from '@mooo/shared';
   import { TREATY_STATUS_LABELS } from './diplomacy.js';
 
   interface Props {
     offer: PendingTreatyOffer;
+    resolution?: TreatyOfferResolution | null;
     loading?: boolean;
     onAccept: () => void;
     onDecline: () => void;
+    onAcknowledge: () => void;
+    onCounter: (counter: CounterTreatyOffer) => void;
   }
 
-  let { offer, loading = false, onAccept, onDecline }: Props = $props();
+  let {
+    offer,
+    resolution = null,
+    loading = false,
+    onAccept,
+    onDecline,
+    onAcknowledge,
+    onCounter,
+  }: Props = $props();
+
+  let counterOpen = $state(false);
+  let counterTreaty = $state<TreatyType>(offer.treatyType);
+  let counterCredits = $state<number>(offer.sweeteners.credits);
+  let counterTechIds = $state<number[]>([...offer.sweeteners.techIds]);
+  let counterPlanetIds = $state<number[]>([...offer.sweeteners.planetIds]);
+
+  $effect(() => {
+    if (resolution?.offerId === offer.id && resolution.outcome === 'counter_rejected') {
+      counterOpen = false;
+    }
+  });
 
   const treatyLabel = $derived(TREATY_STATUS_LABELS[offer.treatyType]);
   const acceptLabel = $derived(
     offer.cancelsAttacks && offer.attackOrdersToCancel > 0 ? 'Cancel Attacks & Accept' : 'Accept'
   );
+
+  const sweetenerItems = $derived.by(() => {
+    const items: string[] = [];
+    if (offer.sweeteners.credits > 0) {
+      items.push(`${offer.sweeteners.credits} credits`);
+    }
+    for (const techId of offer.sweeteners.techIds) {
+      const tech = offer.proposerAssets.techs.find((t) => t.id === techId);
+      items.push(`Technology: ${tech?.name ?? `#${techId}`}`);
+    }
+    for (const planetId of offer.sweeteners.planetIds) {
+      const planet = offer.proposerAssets.planets.find((p) => p.id === planetId);
+      items.push(`Planet: ${planet?.name ?? `#${planetId}`}`);
+    }
+    return items;
+  });
+
+  const requestedValue = $derived.by(() => {
+    let value = standingDeltaFromCredits(counterCredits, offer.proposerAssets.recipientIncome);
+    for (const techId of counterTechIds) {
+      value += offer.proposerAssets.techs.find((t) => t.id === techId)?.standingValue ?? 0;
+    }
+    for (const planetId of counterPlanetIds) {
+      value += offer.proposerAssets.planets.find((p) => p.id === planetId)?.standingValue ?? 0;
+    }
+    return Math.round(value * 100) / 100;
+  });
+
+  const counterGap = $derived(treatyStandingDeficit(counterTreaty, offer.recipientStanding));
+  const counterCap = $derived(Math.max(counterGap, offer.sweetenerValue));
+
+  function openCounter() {
+    counterTreaty = offer.treatyType;
+    counterCredits = offer.sweeteners.credits;
+    counterTechIds = [...offer.sweeteners.techIds];
+    counterPlanetIds = [...offer.sweeteners.planetIds];
+    counterOpen = true;
+  }
+
+  function toggleTech(id: number) {
+    counterTechIds = counterTechIds.includes(id)
+      ? counterTechIds.filter((x) => x !== id)
+      : [...counterTechIds, id];
+  }
+
+  function togglePlanet(id: number) {
+    counterPlanetIds = counterPlanetIds.includes(id)
+      ? counterPlanetIds.filter((x) => x !== id)
+      : [...counterPlanetIds, id];
+  }
+
+  function submitCounter() {
+    const credits = Math.max(
+      0,
+      Math.min(offer.proposerAssets.credits, Math.floor(Number(counterCredits) || 0))
+    );
+    onCounter({
+      treatyType: counterTreaty,
+      sweeteners: {
+        credits,
+        techIds: [...counterTechIds],
+        planetIds: [...counterPlanetIds],
+      },
+    });
+  }
 </script>
 
 <div class="modal-backdrop" role="presentation">
@@ -23,32 +117,150 @@
     class="modal treaty-offer-modal"
     role="alertdialog"
     aria-modal="true"
-    aria-label="Diplomatic proposal"
+    aria-label={offer.informational ? 'War declaration' : 'Diplomatic proposal'}
     tabindex="-1"
   >
-    <h4 class="offer-title">Diplomatic Proposal from {offer.proposerName}</h4>
-    <p class="offer-treaty">{offer.proposerName} proposes a <strong>{treatyLabel}</strong>.</p>
-    {#if offer.cancelsAttacks}
+    {#if offer.informational}
+      <h4 class="offer-title">War Declaration from {offer.proposerName}</h4>
       <p class="offer-warning">
-        {#if offer.attackOrdersToCancel > 0}
-          Accepting will cancel all your attack orders against {offer.proposerName} and sign the
-          {treatyLabel}.
-        {:else}
-          Accepting will sign the {treatyLabel}; any attacks you issue against {offer.proposerName}
-          will be cancelled once the treaty is in force.
-        {/if}
+        {offer.proposerName} has declared war on you. Hostilities are not cancelled by this declaration
+        and there is no option to prevent it.
       </p>
       <p class="offer-note">
-        After acceptance, relations improve over several turns and {offer.proposerName} will not change
-        the treaty unless it is violated.
+        Your attacks against {offer.proposerName} remain active and combat will proceed as normal.
       </p>
+      <div class="modal-actions">
+        <button class="primary" onclick={onAcknowledge} disabled={loading}>Acknowledge</button>
+      </div>
     {:else}
-      <p class="offer-note">Declining keeps the current diplomatic state unchanged.</p>
+      <h4 class="offer-title">Diplomatic Proposal from {offer.proposerName}</h4>
+      <p class="offer-treaty">
+        {offer.proposerName} proposes a <strong>{treatyLabel}</strong>.
+      </p>
+      {#if offer.cancelsAttacks}
+        <p class="offer-warning">
+          {#if offer.attackOrdersToCancel > 0}
+            Accepting will cancel all {offer.attackOrdersToCancel} of your attack orders against
+            {offer.proposerName} and end hostilities.
+          {:else}
+            Accepting will end hostilities against {offer.proposerName}; any attacks you issue
+            against them will be cancelled once the treaty is in force.
+          {/if}
+        </p>
+        <p class="offer-note">
+          After acceptance, relations improve over several turns and {offer.proposerName} will not change
+          the treaty or attack you unless it is violated.
+        </p>
+      {:else}
+        <p class="offer-note">
+          This agreement does not stop hostilities; your attacks remain active.
+        </p>
+      {/if}
+
+      <div class="sweetener-section">
+        <span class="section-label">Compensation offered:</span>
+        {#if sweetenerItems.length > 0}
+          <ul class="sweetener-list">
+            {#each sweetenerItems as item}
+              <li>{item}</li>
+            {/each}
+          </ul>
+          <span class="sweetener-value">
+            Total standing value: {offer.sweetenerValue}
+            {#if offer.standingGap > 0}
+              (threshold gap: {offer.standingGap})
+            {/if}
+          </span>
+        {:else}
+          <p class="offer-note">No compensation offered.</p>
+        {/if}
+      </div>
+
+      {#if resolution?.offerId === offer.id && resolution.outcome === 'counter_rejected'}
+        <p class="counter-rejected">{resolution.message}</p>
+      {/if}
+
+      {#if !counterOpen}
+        <div class="modal-actions">
+          <button class="primary" onclick={onAccept} disabled={loading}>{acceptLabel}</button>
+          <button class="secondary" onclick={onDecline} disabled={loading}>Decline</button>
+          {#if offer.canCounter}
+            <button class="secondary" onclick={openCounter} disabled={loading}>Counter Offer</button
+            >
+          {/if}
+        </div>
+        {#if !offer.canCounter && offer.counterAttempted}
+          <p class="offer-note counter-used">Counter-offer already attempted.</p>
+        {/if}
+      {:else}
+        <div class="counter-form">
+          <h5>Counter-Offer</h5>
+          <label class="counter-row">
+            Treaty
+            <select bind:value={counterTreaty} disabled={loading}>
+              {#each offer.counterTreatyOptions as option}
+                <option value={option}>{TREATY_STATUS_LABELS[option]}</option>
+              {/each}
+            </select>
+          </label>
+          <label class="counter-row">
+            Credits
+            <input
+              type="number"
+              min="0"
+              max={offer.proposerAssets.credits}
+              bind:value={counterCredits}
+              disabled={loading}
+            />
+            <span class="counter-hint">/ {offer.proposerAssets.credits}</span>
+          </label>
+          {#if offer.proposerAssets.techs.length > 0}
+            <div class="counter-group">
+              <span class="section-label">Technologies</span>
+              {#each offer.proposerAssets.techs as tech (tech.id)}
+                <label class="counter-check">
+                  <input
+                    type="checkbox"
+                    checked={counterTechIds.includes(tech.id)}
+                    onchange={() => toggleTech(tech.id)}
+                    disabled={loading}
+                  />
+                  {tech.name} (+{tech.standingValue})
+                </label>
+              {/each}
+            </div>
+          {/if}
+          {#if offer.proposerAssets.planets.length > 0}
+            <div class="counter-group">
+              <span class="section-label">Planets</span>
+              {#each offer.proposerAssets.planets as planet (planet.id)}
+                <label class="counter-check">
+                  <input
+                    type="checkbox"
+                    checked={counterPlanetIds.includes(planet.id)}
+                    onchange={() => togglePlanet(planet.id)}
+                    disabled={loading}
+                  />
+                  {planet.name} (pop {planet.population}, +{planet.standingValue})
+                </label>
+              {/each}
+            </div>
+          {/if}
+          <p class="counter-value">
+            Requested compensation: <strong>{requestedValue}</strong> standing
+            <span class="counter-hint">(AI will accept up to {counterCap} for this treaty)</span>
+          </p>
+          <div class="modal-actions">
+            <button class="primary" onclick={submitCounter} disabled={loading}
+              >Send Counter-Offer</button
+            >
+            <button class="secondary" onclick={() => (counterOpen = false)} disabled={loading}>
+              Back
+            </button>
+          </div>
+        </div>
+      {/if}
     {/if}
-    <div class="modal-actions">
-      <button class="primary" onclick={onAccept} disabled={loading}>{acceptLabel}</button>
-      <button class="secondary" onclick={onDecline} disabled={loading}>Decline</button>
-    </div>
   </div>
 </div>
 
@@ -64,7 +276,9 @@
   }
 
   .modal {
-    width: min(480px, calc(100vw - 2rem));
+    width: min(520px, calc(100vw - 2rem));
+    max-height: 90vh;
+    overflow-y: auto;
     padding: 1.1rem;
     border: 1px solid #30363d;
     border-radius: 6px;
@@ -91,15 +305,50 @@
   }
 
   .offer-note {
-    margin: 0 0 0.9rem;
+    margin: 0 0 0.7rem;
     font-size: 0.72rem;
     color: #8b9bb0;
+    line-height: 1.4;
+  }
+
+  .sweetener-section {
+    margin: 0.4rem 0 0.8rem;
+    padding: 0.5rem;
+    border: 1px solid #21262d;
+    border-radius: 4px;
+  }
+
+  .section-label {
+    display: block;
+    font-size: 0.7rem;
+    color: #8b9bb0;
+    text-transform: uppercase;
+    margin-bottom: 0.25rem;
+  }
+
+  .sweetener-list {
+    margin: 0.2rem 0;
+    padding-left: 1.1rem;
+    font-size: 0.78rem;
+    color: #c5d0de;
+  }
+
+  .sweetener-value {
+    font-size: 0.7rem;
+    color: #8b9bb0;
+  }
+
+  .counter-rejected {
+    margin: 0 0 0.6rem;
+    font-size: 0.75rem;
+    color: #f85149;
     line-height: 1.4;
   }
 
   .modal-actions {
     display: flex;
     justify-content: center;
+    flex-wrap: wrap;
     gap: 0.5rem;
   }
 
@@ -135,6 +384,70 @@
   .modal-actions button.secondary:hover:not(:disabled) {
     border-color: #8b9bb0;
     color: #c5d0de;
+  }
+
+  .counter-form {
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid #21262d;
+  }
+
+  .counter-form h5 {
+    margin: 0 0 0.4rem;
+    font-size: 0.8rem;
+    color: #e6edf3;
+  }
+
+  .counter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    color: #c5d0de;
+    margin-bottom: 0.35rem;
+  }
+
+  .counter-row select,
+  .counter-row input[type='number'] {
+    background: #161b22;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 3px;
+    padding: 0.15rem 0.3rem;
+    font-size: 0.75rem;
+  }
+
+  .counter-row input[type='number'] {
+    width: 100px;
+  }
+
+  .counter-hint {
+    color: #6e7681;
+    font-size: 0.68rem;
+  }
+
+  .counter-group {
+    margin-bottom: 0.4rem;
+  }
+
+  .counter-check {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    color: #c5d0de;
+    margin-left: 0.4rem;
+  }
+
+  .counter-value {
+    font-size: 0.75rem;
+    color: #c5d0de;
+    margin: 0.4rem 0 0.6rem;
+  }
+
+  .counter-used {
+    text-align: center;
+    margin-top: 0.4rem;
   }
 
   @media (max-width: 600px) {

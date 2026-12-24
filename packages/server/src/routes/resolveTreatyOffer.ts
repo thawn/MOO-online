@@ -1,8 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import type { ResolveTreatyOfferRequest } from '@mooo/shared';
+import {
+  TREATY_TYPES,
+  type CounterTreatyOffer,
+  type ResolveTreatyOfferRequest,
+  type TreatyType,
+} from '@mooo/shared';
 import { PendingTreatyOffersRepo } from '../db/repositories/PendingTreatyOffersRepo.js';
 import {
   acceptPendingTreatyOffer,
+  acknowledgeWarOffer,
+  counterPendingTreatyOffer,
   declinePendingTreatyOffer,
 } from '../services/pendingTreatyOffers.js';
 import { executeNextTurn } from '../services/nextTurn.js';
@@ -12,7 +19,6 @@ import {
   loadPlayerBattleRows,
   sendValidationError,
   validateBody,
-  validateBoolean,
   validatePositiveInt,
 } from './helpers.js';
 
@@ -26,12 +32,48 @@ export async function resolveTreatyOfferRoute(app: FastifyInstance) {
       if (!currentPlayer.ok) return sendValidationError(reply, currentPlayer);
       const offerId = validatePositiveInt(body.value.offerId, 'offerId');
       if (!offerId.ok) return sendValidationError(reply, offerId);
-      const accept = validateBoolean(body.value.accept, 'accept');
-      if (!accept.ok) return sendValidationError(reply, accept);
 
-      const decision = accept.value
-        ? await acceptPendingTreatyOffer(currentPlayer.value, offerId.value)
-        : await declinePendingTreatyOffer(currentPlayer.value, offerId.value);
+      const actionValue = (body.value as { action?: unknown }).action;
+      if (
+        typeof actionValue !== 'string' ||
+        !['accept', 'decline', 'acknowledge', 'counter'].includes(actionValue)
+      ) {
+        return reply.status(400).send({ message: 'Invalid treaty offer action' });
+      }
+      const action = actionValue;
+
+      let decision;
+      if (action === 'counter') {
+        const rawCounter = (body.value as { counter?: unknown }).counter;
+        if (!rawCounter || typeof rawCounter !== 'object') {
+          return reply.status(400).send({ message: 'Counter-offer payload is required' });
+        }
+        const counter = rawCounter as {
+          treatyType?: unknown;
+          sweeteners?: unknown;
+        };
+        if (
+          typeof counter.treatyType !== 'string' ||
+          !TREATY_TYPES.includes(counter.treatyType as TreatyType)
+        ) {
+          return reply.status(400).send({ message: 'Invalid counter-offer treaty type' });
+        }
+        const sweeteners =
+          counter.sweeteners && typeof counter.sweeteners === 'object'
+            ? (counter.sweeteners as CounterTreatyOffer['sweeteners'])
+            : { credits: 0, techIds: [], planetIds: [] };
+        decision = await counterPendingTreatyOffer(currentPlayer.value, offerId.value, {
+          treatyType: counter.treatyType as TreatyType,
+          sweeteners,
+        });
+      } else if (action === 'accept') {
+        decision = await acceptPendingTreatyOffer(currentPlayer.value, offerId.value);
+      } else if (action === 'acknowledge') {
+        decision = await acknowledgeWarOffer(currentPlayer.value, offerId.value);
+      } else {
+        decision = await declinePendingTreatyOffer(currentPlayer.value, offerId.value);
+      }
+
       if (!decision.ok) {
         return reply.status(decision.status).send({ message: decision.message });
       }
@@ -65,7 +107,10 @@ export async function resolveTreatyOfferRoute(app: FastifyInstance) {
             victory.winnerId !== null ? { id: victory.winnerId, name: victory.winnerName! } : null,
         }
       );
-      return reply.send(data);
+      return reply.send({
+        ...data,
+        treatyOfferResolution: decision.data.resolution,
+      });
     }
   );
 }

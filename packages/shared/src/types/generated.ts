@@ -26,10 +26,12 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "owner_id"
     ],
     "pending_treaty_offers": [
+      "counter_attempted",
       "id",
       "proposer_id",
       "recipient_id",
       "status",
+      "sweeteners",
       "treaty_type",
       "turn_number"
     ],
@@ -98,6 +100,12 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "player2_id",
       "trade_active",
       "treaty_type"
+    ],
+    "player_treaty_tracking": [
+      "last_proposal_turn",
+      "last_standing_improved_turn",
+      "player1_id",
+      "player2_id"
     ],
     "player_tributes": [
       "amount_per_turn",
@@ -290,10 +298,12 @@ export interface FleetsRow {
 }
 
 export interface PendingTreatyOffersRow {
+  'counter_attempted': number;
   'id': number;
   'proposer_id': number;
   'recipient_id': number;
   'status': string;
+  'sweeteners': string;
   'treaty_type': string;
   'turn_number': number;
 }
@@ -365,6 +375,12 @@ export interface PlayerTreatiesRow {
   'player2_id': number;
   'trade_active': number;
   'treaty_type': string;
+}
+export interface PlayerTreatyTrackingRow {
+  'last_proposal_turn': number;
+  'last_standing_improved_turn': number;
+  'player1_id': number;
+  'player2_id': number;
 }
 export interface PlayerTributesRow {
   'amount_per_turn': number;

@@ -1,16 +1,30 @@
 import {
-  canOfferTreaty,
-  getTreatyFormationBonus,
-  getTreatyGoodwillTarget,
-  TREATY_GOODWILL_TURNS,
+  TREATY_TYPES,
   treatyBlocksCombat,
+  treatyStandingDeficit,
+  type CounterTreatyOffer,
   type PendingTreatyOffer,
+  type ProposerAssets,
+  type TreatyOfferResolution,
+  type TreatySweeteners,
+  type TreatyType,
 } from '@mooo/shared';
-import { PendingTreatyOffersRepo } from '../db/repositories/PendingTreatyOffersRepo.js';
+import {
+  PendingTreatyOffersRepo,
+  type PendingTreatyOfferRecord,
+} from '../db/repositories/PendingTreatyOffersRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { cancelAttacksAgainst, findAttackOrdersAgainst } from './treatyAttackCancellation.js';
+import {
+  applyTreatyAgreement,
+  computeSweetenerValue,
+  isValidCounterTreaty,
+  listProposerAssets,
+  normalizeSweeteners,
+  validateSweeteners,
+} from './treatyNegotiation.js';
 import { fail, ok } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -21,90 +35,218 @@ export async function listPendingTreatyOffersForPlayer(
   const offers: PendingTreatyOffer[] = [];
   for (const record of pending) {
     const proposer = await PlayersRepo.getById(record.proposerId);
-    const cancelsAttacks = treatyBlocksCombat(record.treatyType);
+    const existingTreaty = await TreatiesRepo.getPlayerTreaty(record.proposerId, playerId);
+    const informational = record.treatyType === 'war';
+    const cancelsAttacks = !informational && treatyBlocksCombat(record.treatyType);
     const attackOrders = cancelsAttacks
       ? await findAttackOrdersAgainst(playerId, record.proposerId)
       : { count: 0 };
+    const assets = await listProposerAssets(record.proposerId, playerId);
+    const standing = await DiplomaticStatesRepo.getStanding(playerId, record.proposerId);
+    const proposerAssets: ProposerAssets = {
+      credits: assets.credits,
+      techs: assets.techs,
+      planets: assets.planets,
+      recipientIncome: assets.recipientIncome,
+    };
+    const counterTreatyOptions = informational
+      ? []
+      : TREATY_TYPES.filter(
+          (treatyType) =>
+            isValidCounterTreaty(existingTreaty?.treatyType, treatyType) &&
+            !(treatyType === 'trade' && existingTreaty?.tradeActive)
+        );
     offers.push({
       id: record.id,
       proposerId: record.proposerId,
       proposerName: proposer?.name ?? `Player ${record.proposerId}`,
       treatyType: record.treatyType,
+      informational,
       cancelsAttacks,
       attackOrdersToCancel: attackOrders.count,
+      sweeteners: record.sweeteners,
+      sweetenerValue: computeSweetenerValue(assets, record.sweeteners),
+      recipientStanding: standing,
+      standingGap: treatyStandingDeficit(record.treatyType, standing),
+      proposerAssets,
+      counterAttempted: record.counterAttempted,
+      canCounter: !informational && !record.counterAttempted,
+      counterTreatyOptions,
     });
   }
   return offers;
 }
 
-export async function acceptPendingTreatyOffer(
+async function loadPendingOffer(
   currentPlayerId: number,
-  offerId: number
-): Promise<ServiceResult<{ proposerId: number; treatyType: string; cancelledAttacks: number }>> {
+  offerId: number,
+  options: { requirePending?: boolean } = {}
+): Promise<ServiceResult<PendingTreatyOfferRecord>> {
   const offer = await PendingTreatyOffersRepo.getById(offerId);
   if (!offer) return fail(404, 'Treaty offer not found');
   if (offer.recipientId !== currentPlayerId) {
     return fail(403, 'Treaty offer does not belong to this player');
   }
-  if (offer.status !== 'pending') {
+  if (options.requirePending !== false && offer.status !== 'pending') {
     return fail(409, 'Treaty offer has already been resolved');
   }
+  return ok(offer);
+}
 
-  const existingTreaty = await TreatiesRepo.getPlayerTreaty(offer.proposerId, currentPlayerId);
-  if (!canOfferTreaty(existingTreaty?.treatyType, offer.treatyType)) {
-    return fail(400, 'Cannot accept this treaty type given the current diplomatic state');
+export async function acceptPendingTreatyOffer(
+  currentPlayerId: number,
+  offerId: number
+): Promise<
+  ServiceResult<{ proposerId: number; treatyType: TreatyType; resolution: TreatyOfferResolution }>
+> {
+  const loaded = await loadPendingOffer(currentPlayerId, offerId);
+  if (!loaded.ok) return loaded;
+  const offer = loaded.data;
+  if (offer.treatyType === 'war') {
+    return fail(400, 'War declarations must be acknowledged');
   }
 
-  const player = await PlayersRepo.getById(currentPlayerId);
-  if (!player) return fail(404, `Player ${currentPlayerId} not found`);
-  const currentTurn = player.turn ?? 0;
-
-  await TreatiesRepo.createOrReplace(
+  const agreement = await applyTreatyAgreement(
     offer.proposerId,
     currentPlayerId,
     offer.treatyType,
-    currentTurn + 1,
-    currentTurn + 1
+    offer.sweeteners
   );
-
-  let cancelledAttacks = 0;
-  if (treatyBlocksCombat(offer.treatyType)) {
-    const target = getTreatyGoodwillTarget(offer.treatyType);
-    await TreatiesRepo.setGoodwill(
-      offer.proposerId,
-      currentPlayerId,
-      target,
-      TREATY_GOODWILL_TURNS
-    );
-    cancelledAttacks = await cancelAttacksAgainst(currentPlayerId, offer.proposerId);
-  } else {
-    const formationBonus = getTreatyFormationBonus(offer.treatyType);
-    if (formationBonus > 0) {
-      await DiplomaticStatesRepo.modifyStanding(offer.proposerId, currentPlayerId, formationBonus);
-      await DiplomaticStatesRepo.modifyStanding(currentPlayerId, offer.proposerId, formationBonus);
-    }
-  }
+  if (!agreement.ok) return agreement;
 
   await PendingTreatyOffersRepo.setStatus(offerId, 'accepted');
   return ok({
     proposerId: offer.proposerId,
     treatyType: offer.treatyType,
-    cancelledAttacks,
+    resolution: {
+      offerId,
+      outcome: 'accepted',
+      message: `Treaty accepted. Attacks cancelled: ${agreement.data.cancelledAttacks}.`,
+    },
+  });
+}
+
+export async function acknowledgeWarOffer(
+  currentPlayerId: number,
+  offerId: number
+): Promise<ServiceResult<{ proposerId: number; resolution: TreatyOfferResolution }>> {
+  const loaded = await loadPendingOffer(currentPlayerId, offerId);
+  if (!loaded.ok) return loaded;
+  const offer = loaded.data;
+  if (offer.treatyType !== 'war') {
+    return fail(400, 'Only war declarations can be acknowledged');
+  }
+
+  const agreement = await applyTreatyAgreement(offer.proposerId, currentPlayerId, 'war', {
+    credits: 0,
+    techIds: [],
+    planetIds: [],
+  });
+  if (!agreement.ok) return agreement;
+
+  await PendingTreatyOffersRepo.setStatus(offerId, 'accepted');
+  return ok({
+    proposerId: offer.proposerId,
+    resolution: {
+      offerId,
+      outcome: 'acknowledged',
+      message: 'War declaration acknowledged.',
+    },
   });
 }
 
 export async function declinePendingTreatyOffer(
   currentPlayerId: number,
   offerId: number
-): Promise<ServiceResult<{ proposerId: number }>> {
-  const offer = await PendingTreatyOffersRepo.getById(offerId);
-  if (!offer) return fail(404, 'Treaty offer not found');
-  if (offer.recipientId !== currentPlayerId) {
-    return fail(403, 'Treaty offer does not belong to this player');
-  }
-  if (offer.status !== 'pending') {
-    return fail(409, 'Treaty offer has already been resolved');
+): Promise<ServiceResult<{ proposerId: number; resolution: TreatyOfferResolution }>> {
+  const loaded = await loadPendingOffer(currentPlayerId, offerId);
+  if (!loaded.ok) return loaded;
+  const offer = loaded.data;
+  if (offer.treatyType === 'war') {
+    return fail(400, 'War declarations cannot be declined');
   }
   await PendingTreatyOffersRepo.setStatus(offerId, 'declined');
-  return ok({ proposerId: offer.proposerId });
+  return ok({
+    proposerId: offer.proposerId,
+    resolution: { offerId, outcome: 'declined', message: 'Treaty offer declined.' },
+  });
 }
+
+export async function counterPendingTreatyOffer(
+  currentPlayerId: number,
+  offerId: number,
+  counterInput: CounterTreatyOffer
+): Promise<
+  ServiceResult<{ proposerId: number; accepted: boolean; resolution: TreatyOfferResolution }>
+> {
+  const loaded = await loadPendingOffer(currentPlayerId, offerId);
+  if (!loaded.ok) return loaded;
+  const offer = loaded.data;
+  if (offer.treatyType === 'war') {
+    return fail(400, 'War declarations cannot be countered');
+  }
+  if (offer.counterAttempted) {
+    return fail(409, 'A counter-offer has already been attempted for this offer');
+  }
+  if (counterInput.treatyType === 'war') {
+    return fail(400, 'Cannot counter with a war declaration');
+  }
+
+  const existingTreaty = await TreatiesRepo.getPlayerTreaty(offer.proposerId, currentPlayerId);
+  if (!isValidCounterTreaty(existingTreaty?.treatyType, counterInput.treatyType)) {
+    return fail(
+      400,
+      'This counter-offer treaty type is not valid from the current diplomatic state'
+    );
+  }
+  if (counterInput.treatyType === 'trade' && existingTreaty?.tradeActive) {
+    return fail(400, 'Trade agreement already active');
+  }
+
+  const assets = await listProposerAssets(offer.proposerId, currentPlayerId);
+  const requested = normalizeSweeteners(counterInput.sweeteners);
+  const validationError = validateSweeteners(assets, requested);
+  if (validationError) return fail(400, validationError);
+
+  const requestedValue = computeSweetenerValue(assets, requested);
+  const originalValue = computeSweetenerValue(assets, offer.sweeteners);
+  const standing = await DiplomaticStatesRepo.getStanding(currentPlayerId, offer.proposerId);
+  const deficit = treatyStandingDeficit(counterInput.treatyType, standing);
+  const cap = Math.max(deficit, originalValue);
+
+  if (requestedValue > cap + 0.005) {
+    await PendingTreatyOffersRepo.setCounterAttempted(offerId, true);
+    return ok({
+      proposerId: offer.proposerId,
+      accepted: false,
+      resolution: {
+        offerId,
+        outcome: 'counter_rejected',
+        message: `Counter-offer rejected: requested compensation is worth ${requestedValue} standing, but the AI will offer at most ${cap}.`,
+      },
+    });
+  }
+
+  const agreement = await applyTreatyAgreement(
+    offer.proposerId,
+    currentPlayerId,
+    counterInput.treatyType,
+    requested
+  );
+  if (!agreement.ok) return agreement;
+
+  await PendingTreatyOffersRepo.setCounterAttempted(offerId, true);
+  await PendingTreatyOffersRepo.setStatus(offerId, 'accepted');
+  return ok({
+    proposerId: offer.proposerId,
+    accepted: true,
+    resolution: {
+      offerId,
+      outcome: 'counter_accepted',
+      message: 'Counter-offer accepted.',
+    },
+  });
+}
+
+export { cancelAttacksAgainst };
+export type { TreatySweeteners };

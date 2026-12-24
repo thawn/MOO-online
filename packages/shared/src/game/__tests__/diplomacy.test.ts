@@ -22,6 +22,9 @@ import {
   getTreatyThreshold,
   getTreatyGoodwillTarget,
   treatyBlocksCombat,
+  treatyStandingDeficit,
+  planetCompensationValue,
+  creditsForStandingDelta,
   goodwillStandingDelta,
   TREATY_TYPES,
   canOfferTreaty,
@@ -669,9 +672,9 @@ describe('treatyAllowsCombat', () => {
     expect(treatyAllowsCombat('war')).toBe(true);
   });
 
-  it('ceasefire and peace allow combat', () => {
-    expect(treatyAllowsCombat('ceasefire')).toBe(true);
-    expect(treatyAllowsCombat('peace')).toBe(true);
+  it('ceasefire, peace, and trade: peace treaties prevent combat but trade allows it', () => {
+    expect(treatyAllowsCombat('ceasefire')).toBe(false);
+    expect(treatyAllowsCombat('peace')).toBe(false);
     expect(treatyAllowsCombat('trade')).toBe(true);
   });
 
@@ -721,7 +724,9 @@ describe('treaty goodwill ramp', () => {
 
   it('detects combat-blocking treaties', () => {
     expect(treatyBlocksCombat(undefined)).toBe(false);
-    expect(treatyBlocksCombat('peace')).toBe(false);
+    expect(treatyBlocksCombat('war')).toBe(false);
+    expect(treatyBlocksCombat('ceasefire')).toBe(true);
+    expect(treatyBlocksCombat('peace')).toBe(true);
     expect(treatyBlocksCombat('trade')).toBe(false);
     expect(treatyBlocksCombat('non_aggression')).toBe(true);
     expect(treatyBlocksCombat('mutual_defense')).toBe(true);
@@ -734,5 +739,30 @@ describe('treaty goodwill ramp', () => {
     expect(goodwillStandingDelta(20, 17, 5)).toBe(0);
     expect(goodwillStandingDelta(0, 17, 0)).toBe(0);
     expect(goodwillStandingDelta(16.5, 17, 1)).toBe(0.5);
+  });
+});
+
+describe('treaty compensation valuation', () => {
+  it('computes standing deficit to a treaty threshold', () => {
+    expect(treatyStandingDeficit('non_aggression', 0)).toBe(10);
+    expect(treatyStandingDeficit('non_aggression', 12)).toBe(0);
+    expect(treatyStandingDeficit('mutual_defense', 20)).toBe(10);
+    expect(treatyStandingDeficit('ceasefire', -40)).toBe(10);
+  });
+
+  it('values a planet at 5x its population', () => {
+    expect(planetCompensationValue(2)).toBe(10);
+    expect(planetCompensationValue(5.5)).toBe(27.5);
+    expect(planetCompensationValue(0)).toBe(0);
+  });
+
+  it('converts a desired standing gain into the minimum credit amount', () => {
+    expect(creditsForStandingDelta(0, 100)).toBe(0);
+    expect(creditsForStandingDelta(2, 100)).toBe(100);
+    expect(creditsForStandingDelta(10, 100)).toBe(500);
+    expect(creditsForStandingDelta(11, 100)).toBeNull();
+    expect(creditsForStandingDelta(5, 0)).toBeNull();
+    const amount = creditsForStandingDelta(3.4, 50)!;
+    expect(standingDeltaFromCredits(amount, 50)).toBeGreaterThanOrEqual(3.4);
   });
 });

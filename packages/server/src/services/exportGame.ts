@@ -24,7 +24,7 @@ const TEXT_COLUMNS: Partial<Record<RuntimeTable, Set<string>>> = {
   player_research_allocation: new Set(['research_focus', 'locked_categories']),
   player_treaties: new Set(['treaty_type']),
   player_diplomatic_states: new Set(['techs_shared']),
-  pending_treaty_offers: new Set(['treaty_type', 'status']),
+  pending_treaty_offers: new Set(['treaty_type', 'status', 'sweeteners']),
   battle_results: new Set(['json_blob']),
 };
 

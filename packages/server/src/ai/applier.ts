@@ -7,7 +7,7 @@ import { landColonists } from '../services/landColonists.js';
 import { storeResearch } from '../services/storeResearch.js';
 import { setPlanetSliders } from '../services/setPlanetSliders.js';
 import { setEmpireFocus } from '../services/setEmpireFocus.js';
-import { offerTreaty } from '../services/offerTreaty.js';
+import { resolveAiTreatyOffer } from '../services/treatyNegotiation.js';
 import { breakTreaty } from '../services/breakTreaty.js';
 import type { ServiceResult } from '../services/types.js';
 
@@ -80,7 +80,7 @@ export async function applyAiAction(
         break;
 
       case 'offerTreaty':
-        result = await offerTreaty(playerId, action.opponentId, action.treatyType);
+        result = await resolveAiTreatyOffer(playerId, action.opponentId, action.treatyType);
         break;
 
       case 'breakTreaty':

@@ -528,6 +528,8 @@ export interface GameStateResponse {
   treatyBreakEvents: TreatyBreakEvent[];
   /** AI treaty offers awaiting a player decision. When non-empty, turn processing is paused. */
   pendingTreatyOffers?: PendingTreatyOffer[];
+  /** Outcome of the most recent resolve_treaty_offer call (ephemeral). */
+  treatyOfferResolution?: TreatyOfferResolution;
   config: {
     species: string[];
     /** Species name → FTL speed, used for ETA estimates on detected ships. */
@@ -723,20 +725,88 @@ export interface BreakTreatyResponse {
   penalty: number;
 }
 
+/** Assets the AI attaches to a treaty proposal as compensation. */
+export interface TreatySweeteners {
+  credits: number;
+  techIds: number[];
+  planetIds: number[];
+}
+
+/** Transferable technology offered by the proposer, with its standing value. */
+export interface SweetenerTechOption {
+  id: number;
+  name: string;
+  cost: number;
+  standingValue: number;
+}
+
+/** Transferable planet offered by the proposer, with its standing value. */
+export interface SweetenerPlanetOption {
+  id: number;
+  name: string;
+  population: number;
+  standingValue: number;
+}
+
+/** Assets the proposer can offer in a counter-offer negotiation. */
+export interface ProposerAssets {
+  credits: number;
+  techs: SweetenerTechOption[];
+  planets: SweetenerPlanetOption[];
+  /** Recipient's credit income per turn, used to value credit demands in the UI. */
+  recipientIncome: number;
+}
+
 /** AI treaty offer awaiting a decision from the human player. */
 export interface PendingTreatyOffer {
   id: number;
   proposerId: number;
   proposerName: string;
   treatyType: TreatyType;
+  /** War declarations are informational and cannot be declined or countered. */
+  informational: boolean;
   /** True when accepting would block combat and cancel attack orders against the proposer. */
   cancelsAttacks: boolean;
   /** Number of player attack orders (ship and deployment) that would be cancelled. */
   attackOrdersToCancel: number;
+  /** Compensation included in this offer. */
+  sweeteners: TreatySweeteners;
+  /** Total standing value of the included compensation. */
+  sweetenerValue: number;
+  /** Recipient's current standing toward the proposer. */
+  recipientStanding: number;
+  /** Standing gap between the recipient's standing and the desired treaty threshold. */
+  standingGap: number;
+  /** Assets the proposer can still offer in a counter-offer. */
+  proposerAssets: ProposerAssets;
+  /** True after the player has already used their one counter-offer. */
+  counterAttempted: boolean;
+  /** Whether the player may send a counter-offer for this offer. */
+  canCounter: boolean;
+  /** Treaty types the player may counter with, given the current treaty state. */
+  counterTreatyOptions: TreatyType[];
 }
 
-export interface ResolveTreatyOfferRequest {
-  currentPlayer: number;
+export interface CounterTreatyOffer {
+  treatyType: TreatyType;
+  sweeteners: TreatySweeteners;
+}
+
+export type ResolveTreatyOfferRequest =
+  | {
+      currentPlayer: number;
+      offerId: number;
+      action: 'accept' | 'decline' | 'acknowledge';
+    }
+  | {
+      currentPlayer: number;
+      offerId: number;
+      action: 'counter';
+      counter: CounterTreatyOffer;
+    };
+
+export interface TreatyOfferResolution {
   offerId: number;
-  accept: boolean;
+  outcome: 'accepted' | 'declined' | 'acknowledged' | 'counter_accepted' | 'counter_rejected';
+  message: string;
 }

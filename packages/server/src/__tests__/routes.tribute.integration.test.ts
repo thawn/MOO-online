@@ -43,7 +43,11 @@ async function advanceTurn(app: FastifyInstance, currentPlayer = 1) {
     res = await app.inject({
       method: 'POST',
       url: '/api/resolve_treaty_offer',
-      payload: { currentPlayer, offerId: offer.id, accept: false },
+      payload: {
+        currentPlayer,
+        offerId: offer.id,
+        action: offer.informational ? 'acknowledge' : 'decline',
+      },
     });
     body = JSON.parse(res.body);
   }

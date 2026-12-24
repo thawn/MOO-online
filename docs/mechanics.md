@@ -420,12 +420,13 @@ Ships with `is_retreating` flagged exit the current round of combat, preserving
 their remaining HP. Retreated ships survive the engagement but remain at the
 star system (damaged).
 
-### Non-Aggression Pact enforcement
+### Peace-treaty enforcement
 
-When a **non-aggression pact** (or higher: mutual defense pact, alliance) is active
-between two players, automatic combat is suppressed — ships and planetary defense
-installations (PD) from opposing players will not engage each other, and invasions
-are blocked. This happens both at the turn level and at the API level.
+When a **ceasefire**, **peace**, **non-aggression pact**, mutual defense pact, or
+alliance is active between two players, automatic combat is suppressed — ships
+and planetary defense installations (PD) from opposing players will not engage
+each other, and invasions are blocked. This happens both at the turn level and at
+the API level. Trade agreements are independent and do not suppress combat.
 
 **Hostile actions require explicit authorization.** When a player attempts:
 
@@ -777,19 +778,46 @@ the recipient's standing toward the other partner using the credit-gift formula.
 Breaking a trade agreement costs the breaking player 5 standing, including when
 declaring war ends the agreement.
 
-### AI treaty offers and goodwill
+### AI treaty offers, sweeteners, and goodwill
 
-Non-war treaty offers from an AI to the human player pause next-turn processing
-and open a confirmation dialog. The player can accept or decline the offer;
-AI war declarations and AI-to-AI offers still resolve immediately.
+All AI treaty proposals to the human player pause next-turn processing and open
+a dialog:
 
-- Declining leaves the diplomatic state and attack orders unchanged; the turn
-  then resumes with that offer skipped for the rest of the turn.
-- Accepting a combat-blocking treaty (`non_aggression`, `mutual_defense`,
-  `alliance`) removes the proposing AI from all of the player's ship
-  `attack_targets` and star `deployment_attack_targets` and forms the treaty.
-- Accepting `peace`, `ceasefire`, or `trade` keeps the normal immediate
-  formation bonus because those treaties do not block combat.
+- **War declarations** are informational only. The dialog has a single
+  **Acknowledge** button; there is no option to decline, counter, or prevent
+  hostilities. Acknowledging applies the war declaration and resumes the turn.
+- **Non-war offers** show the proposed treaty, any compensation, and the
+  consequences of acceptance. The player can accept, decline, or make one
+  counter-offer.
+
+Peace and ceasefire, like NAP and higher treaties, stop hostilities. Accepting
+any combat-blocking AI offer (`ceasefire`, `peace`, `non_aggression`,
+`mutual_defense`, `alliance`) removes the proposing AI from all of the player's
+ship `attack_targets` and star `deployment_attack_targets` and forms the treaty.
+Accepting `trade` keeps the normal immediate formation bonus and does not stop
+combat.
+
+**Sweeteners.** AI offers may include credits, technologies, and/or planets.
+The bundle is sized from the standing gap
+`max(0, treaty_threshold - recipient_standing_to_proposer)`:
+
+- credits are valued with the normal credit-gift formula (single-gift cap +10);
+- technologies are valued with the technology-share standing formula;
+- a planet is worth `5 × population` standing (the same planet-loss standing
+  penalty as a successful invasion).
+- The giver keeps its homeworld and at least one planet. Transferring a planet
+  changes ownership, resets defense/troops, and clears the old owner's build
+  queue on that planet.
+
+**Counter-offers.** A player counter changes the treaty type and/or requests a
+different compensation bundle from the same proposer assets. The AI accepts if
+the requested bundle's standing value is at most
+`max(deficit_for_counter_treaty, value_of_original_offer)` and all requested
+assets are transferable; otherwise the counter is rejected and the original
+offer remains available. Each offer allows one counter attempt. The same
+sweetener rules, valuation, acceptance check (using effective standing), and
+treaty effects apply to AI-vs-AI offers, which resolve automatically without a
+dialog.
 
 For accepted combat-blocking AI offers, standing ramps in both directions each
 turn from its current value toward `acceptance_threshold + formation_bonus`

@@ -30,6 +30,7 @@ import {
   ShipDesignsRepo,
   PlanetsRepo,
   PlayersRepo,
+  advanceTurnThroughOffers,
 } from './integrationFixtures.js';
 
 // ================================================================
@@ -601,12 +602,8 @@ describe('invasion troop ship survival', () => {
       troops: 0,
     });
 
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 2 },
-    });
-    expect(res.statusCode).toBe(200);
+    const body = await advanceTurnThroughOffers(app, 2);
+    expect(body.turn).toBeGreaterThan(0);
 
     const returned = await ShipsRepo.getById(emptyShip.id);
     expect(returned?.location_type).toBe('star');

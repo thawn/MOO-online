@@ -11,6 +11,11 @@ import {
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../db/repositories/PendingTreatyOffersRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { TechRepo } from '../db/repositories/TechRepo.js';
+import { computeOpponentIncome } from '../services/playerStats.js';
+import { buildSweetenerBundle } from '../services/treatyNegotiation.js';
+import { creditsForStandingDelta, type TreatySweeteners } from '@mooo/shared';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
@@ -112,7 +117,7 @@ describe('POST /api/resolve_treaty_offer', () => {
     const resolveRes = await app.inject({
       method: 'POST',
       url: '/api/resolve_treaty_offer',
-      payload: { currentPlayer: 1, offerId: offer.id, accept: false },
+      payload: { currentPlayer: 1, offerId: offer.id, action: 'decline' },
     });
     expect(resolveRes.statusCode).toBe(200);
     const resolved = resolveRes.json();
@@ -136,7 +141,7 @@ describe('POST /api/resolve_treaty_offer', () => {
     const acceptRes = await app.inject({
       method: 'POST',
       url: '/api/resolve_treaty_offer',
-      payload: { currentPlayer: 1, offerId, accept: true },
+      payload: { currentPlayer: 1, offerId, action: 'accept' },
     });
     expect(acceptRes.statusCode).toBe(200);
     const accepted = acceptRes.json();
@@ -228,23 +233,199 @@ describe('POST /api/resolve_treaty_offer', () => {
     const wrongPlayer = await app.inject({
       method: 'POST',
       url: '/api/resolve_treaty_offer',
-      payload: { currentPlayer: 2, offerId, accept: true },
+      payload: { currentPlayer: 2, offerId, action: 'accept' },
     });
     expect(wrongPlayer.statusCode).toBe(403);
 
     const first = await app.inject({
       method: 'POST',
       url: '/api/resolve_treaty_offer',
-      payload: { currentPlayer: 1, offerId, accept: true },
+      payload: { currentPlayer: 1, offerId, action: 'accept' },
     });
     expect(first.statusCode).toBe(200);
 
     const second = await app.inject({
       method: 'POST',
       url: '/api/resolve_treaty_offer',
-      payload: { currentPlayer: 1, offerId, accept: false },
+      payload: { currentPlayer: 1, offerId, action: 'decline' },
     });
     expect(second.statusCode).toBe(404);
     expect(await PlayersRepo.getById(1)).not.toBeNull();
+  });
+
+  it('shows war declarations as informational and applies them on acknowledge', async () => {
+    await seedMinimalGame();
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await DiplomaticStatesRepo.ensureExists(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -45);
+
+    const pausedRes = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    const paused = pausedRes.json();
+    expect(paused.turn).toBe(initialTurn);
+    expect(paused.pendingTreatyOffers).toHaveLength(1);
+    const offer = paused.pendingTreatyOffers[0];
+    expect(offer).toMatchObject({
+      proposerId: 2,
+      treatyType: 'war',
+      informational: true,
+      canCounter: false,
+      cancelsAttacks: false,
+      counterTreatyOptions: [],
+    });
+
+    for (const action of ['accept', 'decline', 'counter'] as const) {
+      const rejected = await app.inject({
+        method: 'POST',
+        url: '/api/resolve_treaty_offer',
+        payload:
+          action === 'counter'
+            ? {
+                currentPlayer: 1,
+                offerId: offer.id,
+                action,
+                counter: {
+                  treatyType: 'peace',
+                  sweeteners: { credits: 0, techIds: [], planetIds: [] },
+                },
+              }
+            : { currentPlayer: 1, offerId: offer.id, action },
+      });
+      expect(rejected.statusCode).toBe(400);
+    }
+
+    const ackRes = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: { currentPlayer: 1, offerId: offer.id, action: 'acknowledge' },
+    });
+    expect(ackRes.statusCode).toBe(200);
+    const ack = ackRes.json();
+    expect(ack.turn).toBe(initialTurn + 1);
+    expect(ack.treatyOfferResolution?.outcome).toBe('acknowledged');
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('war');
+  });
+
+  it('accepting a ceasefire cancels attacks and starts the goodwill lock', async () => {
+    const { star1, star2 } = await seedMinimalGame();
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await TreatiesRepo.createOrReplace(1, 2, 'war', 0, 0);
+    const ship = await seedTransitShip(1, star1.id, star2.id, '2,3');
+    const offerId = await PendingTreatyOffersRepo.create(2, 1, 'ceasefire', initialTurn);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: { currentPlayer: 1, offerId, action: 'accept' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((await ShipsRepo.getById(ship.id))?.attack_targets).toBe('3');
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'ceasefire',
+      goodwillTarget: -25,
+      goodwillTurnsRemaining: 4,
+    });
+  });
+
+  it('accepts a counter-offer with a higher treaty and more compensation', async () => {
+    await seedMinimalGame();
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
+    const p1 = (await PlayersRepo.getById(1))!;
+    const income = await computeOpponentIncome(1, p1);
+    const creditAmount = creditsForStandingDelta(10, income)!;
+    const allTechs = await TechRepo.getAll();
+    const tech = [...allTechs].sort((a, b) => b.cost - a.cost)[0];
+    await PlayerTechsRepo.addTech(2, tech.id);
+    await TreatiesRepo.createOrReplace(1, 2, 'war', 0, 0);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -40);
+    const offerId = await PendingTreatyOffersRepo.create(2, 1, 'ceasefire', initialTurn);
+
+    const sweeteners: TreatySweeteners = {
+      credits: creditAmount,
+      techIds: [tech.id],
+      planetIds: [],
+    };
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: {
+        currentPlayer: 1,
+        offerId,
+        action: 'counter',
+        counter: { treatyType: 'peace', sweeteners },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.treatyOfferResolution?.outcome).toBe('counter_accepted');
+    expect(body.pendingTreatyOffers).toEqual([]);
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('peace');
+    expect(await PlayerTechsRepo.getPlayerTechs(1)).toContain(tech.id);
+    expect((await PlayersRepo.getById(2))!.credits).toBeLessThan(100000);
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBeGreaterThan(-40);
+  });
+
+  it('rejects an excessive counter-offer and keeps the original offer', async () => {
+    await seedMinimalGame();
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
+    const p1 = (await PlayersRepo.getById(1))!;
+    const income = await computeOpponentIncome(1, p1);
+    const creditAmount = creditsForStandingDelta(10, income)!;
+    const allTechs = await TechRepo.getAll();
+    const tech = [...allTechs].sort((a, b) => b.cost - a.cost)[0];
+    await PlayerTechsRepo.addTech(2, tech.id);
+    await TreatiesRepo.createOrReplace(1, 2, 'war', 0, 0);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -40);
+    const offerId = await PendingTreatyOffersRepo.create(2, 1, 'ceasefire', initialTurn);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: {
+        currentPlayer: 1,
+        offerId,
+        action: 'counter',
+        counter: {
+          treatyType: 'ceasefire',
+          sweeteners: { credits: creditAmount, techIds: [tech.id], planetIds: [] },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.treatyOfferResolution?.outcome).toBe('counter_rejected');
+    expect(body.pendingTreatyOffers).toHaveLength(1);
+    expect(body.pendingTreatyOffers[0].counterAttempted).toBe(true);
+    expect(body.pendingTreatyOffers[0].canCounter).toBe(false);
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('war');
+    expect(await PlayerTechsRepo.getPlayerTechs(1)).not.toContain(tech.id);
+  });
+
+  it('attaches a standing-gap sweetener bundle to AI offers', async () => {
+    const { star1, star2 } = await seedMinimalGame();
+    await DiplomaticStatesRepo.ensureExists(2, 1);
+    await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
+    await seedTransitShip(1, star1.id, star2.id, '2');
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    const body = res.json();
+    expect(body.pendingTreatyOffers).toHaveLength(1);
+    const offer = body.pendingTreatyOffers[0];
+    expect(offer.treatyType).toBe('non_aggression');
+    expect(offer.sweeteners.credits).toBeGreaterThan(0);
+    expect(offer.sweetenerValue).toBeGreaterThanOrEqual(offer.standingGap);
+    expect(offer.proposerAssets.credits).toBeGreaterThan(0);
+
+    const assets = await buildSweetenerBundle(2, 1, 'non_aggression');
+    expect(assets.deficit).toBe(offer.standingGap);
   });
 });

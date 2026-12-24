@@ -316,6 +316,34 @@ export function treatyBlocksCombat(treatyType: TreatyType | undefined): boolean 
   return treatyType !== undefined && !treatyAllowsCombat(treatyType);
 }
 
+/** Standing gap to a treaty's acceptance threshold (0 when already acceptable). */
+export function treatyStandingDeficit(treatyType: TreatyType, standing: number): number {
+  return Math.max(0, round2(TREATY_THRESHOLDS[treatyType] - standing));
+}
+
+/** Standing value of a planet in a treaty compensation bundle. */
+export function planetCompensationValue(population: number): number {
+  return round2(5 * population);
+}
+
+/**
+ * Minimum integer credit amount needed to gain at least `desiredDelta` standing
+ * for the recipient. Returns null when the delta cannot be achieved by a single
+ * credit gift (above the +10 cap) or the recipient has no income.
+ */
+export function creditsForStandingDelta(
+  desiredDelta: number,
+  recipientIncomePerTurn: number
+): number | null {
+  if (desiredDelta <= 0) return 0;
+  if (desiredDelta > 10 || recipientIncomePerTurn <= 0) return null;
+  let amount = Math.max(1, Math.ceil((desiredDelta * recipientIncomePerTurn) / 2));
+  while (standingDeltaFromCredits(amount, recipientIncomePerTurn) < desiredDelta) {
+    amount++;
+  }
+  return amount;
+}
+
 /**
  * Standing delta for one turn of a post-acceptance goodwill ramp.
  * Spreads the remaining gap evenly across the remaining turns so the target is
@@ -369,10 +397,8 @@ export function canBreakTreaty(treatyType: TreatyType): boolean {
 export function treatyAllowsCombat(treatyType: TreatyType | undefined): boolean {
   if (treatyType === undefined) return true;
   if (treatyType === 'war') return true;
-  if (treatyType === 'ceasefire') return true;
-  if (treatyType === 'peace') return true;
   if (treatyType === 'trade') return true;
-  // non_aggression, mutual_defense, alliance — no auto-combat
+  // ceasefire, peace, non_aggression, mutual_defense, alliance — no auto-combat
   return false;
 }
 
