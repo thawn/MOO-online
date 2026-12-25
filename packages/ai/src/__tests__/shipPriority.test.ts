@@ -148,6 +148,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
+    exploredStarIds: [1, 2],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],
@@ -591,8 +592,14 @@ describe('getMovementActions — non-FTL priority', () => {
       troops: 0,
     });
 
+    const base = buildState();
     const state = buildState({
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+      exploredStarIds: [1, 2],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       stars: [
         {
           id: 1,

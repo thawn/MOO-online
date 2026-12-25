@@ -1,48 +1,9 @@
 import { isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState } from '../types.js';
 import { assessInvasionFeasibility } from '../combatEstimate.js';
-import { hasMilitaryAdvantageOver } from '../scoring.js';
-import { isTreatyBlockingAttack } from '../treaties.js';
+import { hasMilitaryAdvantageOver, scoreColonizePlanet } from '../scoring.js';
+import { isOffenseUnlocked, isTreatyBlockingAttack } from '../treaties.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
-
-/**
- * Score a planet for colonization. Higher = more desirable.
- * Returns -Infinity for non-colonizable environments.
- */
-export function scoreColonizePlanet(
-  planet: {
-    id: number;
-    star_id: number;
-    max_pop: number;
-    environment: string;
-    special: string;
-    owner_id: number | null;
-  },
-  player: AiGameState['player'],
-  config: AiConfig = DEFAULT_AI_CONFIG
-): number {
-  if (planet.owner_id !== null) return -Infinity;
-  if (!isEnvironmentColonizable(planet.environment, player)) return -Infinity;
-
-  let score = 0;
-  score += planet.max_pop * config.expansion.colonizePopWeight;
-
-  // Prefer optimal environment
-  if (planet.environment === player.optimal_env) {
-    score += config.expansion.optimalEnvBonus;
-  }
-
-  // Bonus for specials
-  const specials = planet.special
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (specials.length > 1) {
-    score += specials.length * config.expansion.specialBonus;
-  }
-
-  return score;
-}
 
 /** Gather all scored colonizable targets across explored planets */
 export function getColonizableTargets(
@@ -95,6 +56,7 @@ export function getInvasionTargets(
   state: AiGameState,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): Array<{ planetId: number; starId: number; score: number }> {
+  if (!isOffenseUnlocked(state, config)) return [];
   const targets: Array<{ planetId: number; starId: number; score: number }> = [];
   const seenPlanets = new Set<number>();
 
@@ -165,3 +127,5 @@ export function getColonizablePlanetsAtStar(
   }
   return result;
 }
+
+export { scoreColonizePlanet } from '../scoring.js';

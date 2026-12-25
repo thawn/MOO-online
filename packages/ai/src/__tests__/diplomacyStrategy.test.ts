@@ -54,6 +54,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     stars: [],
     planets: {},
     exploredPlanets: {},
+    exploredStarIds: [1, 2, 3],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],

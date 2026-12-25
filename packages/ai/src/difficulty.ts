@@ -45,8 +45,9 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
     },
     military: {
       maxQueueItems: 1,
-      minWarships: 1,
-      warshipBuffer: 0,
+      minWarships: 2,
+      warshipBuffer: 1,
+      militaryRatioToOpponent: 0.8,
       offensiveMilitaryRatio: 2,
       weakerOpponentBonus: 20,
       warWarshipMultiplier: 0.8,
@@ -106,7 +107,7 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
     military: {
       maxQueueItems: 4,
       requireMaxIndustry: false,
-      minWarships: 4,
+      minWarships: 5,
       warshipBuffer: 3,
       militaryRatioToOpponent: 1.3,
       offensiveMilitaryRatio: 0.8,
@@ -170,7 +171,7 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
     military: {
       maxQueueItems: 4,
       requireMaxIndustry: false,
-      minWarships: 4,
+      minWarships: 6,
       warshipBuffer: 3,
       militaryRatioToOpponent: 1.3,
       offensiveMilitaryRatio: 0.8,

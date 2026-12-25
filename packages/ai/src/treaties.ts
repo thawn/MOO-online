@@ -3,6 +3,39 @@ import type { TreatyType } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 import type { AiAction, AiGameState } from './types.js';
 import { getKnownOpponentIds, hasMilitaryAdvantageOver, isArmedShip } from './scoring.js';
+import { isInitialExpansionComplete } from './expansion.js';
+
+/** True when the AI is in direct hostile contact with a non-treaty-blocked opponent. */
+export function hasHostileContact(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): boolean {
+  const hostileDetected = state.detectedEnemyShips.some(
+    (ship) => !isTreatyBlockingAttack(state, ship.owner_id, config)
+  );
+  if (hostileDetected) return true;
+  return state.spottedEnemyShips.some(
+    (ship) => !isTreatyBlockingAttack(state, ship.owner_id, config)
+  );
+}
+
+/** True when the AI is at war or an opponent has attack orders targeting it. */
+export function isUnderAttack(state: AiGameState): boolean {
+  if (state.warState === 'war') return true;
+  return state.diplomaticStates?.some((d) => d.underAttack) ?? false;
+}
+
+/** Offensive planning is unlocked after expansion completes, on contact, or under attack. */
+export function isOffenseUnlocked(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): boolean {
+  return (
+    isInitialExpansionComplete(state, config) ||
+    hasHostileContact(state, config) ||
+    isUnderAttack(state)
+  );
+}
 
 /** Get the AI's current treaty with an opponent, if any. */
 export function getOpponentTreaty(state: AiGameState, opponentId: number): TreatyType | undefined {
@@ -78,6 +111,7 @@ export function getOffensiveOpponentIds(
   config: AiConfig = DEFAULT_AI_CONFIG
 ): Set<number> {
   const result = new Set<number>();
+  if (!isOffenseUnlocked(state, config)) return result;
   for (const opponentId of getKnownOpponentIds(state)) {
     if (canAttackOpponent(state, opponentId, config)) {
       result.add(opponentId);
@@ -125,6 +159,7 @@ export function getTreatyBreakTargets(
   config: AiConfig = DEFAULT_AI_CONFIG
 ): number[] {
   const targets: number[] = [];
+  if (!isOffenseUnlocked(state, config)) return targets;
   for (const dipState of state.diplomaticStates ?? []) {
     const { opponentId, treaty } = dipState;
     if (!treaty || treatyAllowsCombat(treaty)) continue;
@@ -155,6 +190,7 @@ export function getOffensiveWarDeclarationActions(
   state: AiGameState,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): AiAction[] {
+  if (!isOffenseUnlocked(state, config)) return [];
   const hasArmedShip = state.ships.some(
     (ship) => ship.owner_id === state.player.id && isArmedShip(ship)
   );

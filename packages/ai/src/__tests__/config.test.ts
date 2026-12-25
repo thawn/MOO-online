@@ -109,6 +109,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
+    exploredStarIds: [1],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],
@@ -152,10 +153,16 @@ describe('AiConfig', () => {
     expect(DEFAULT_AI_CONFIG.economy.minResearchPct).toBe(20);
     expect(DEFAULT_AI_CONFIG.economy.industryPriority).toBe(1);
     expect(DEFAULT_AI_CONFIG.research.rangeTechBonus).toBe(60);
-    expect(DEFAULT_AI_CONFIG.military.minWarships).toBe(3);
+    expect(DEFAULT_AI_CONFIG.military.minWarships).toBe(4);
+    expect(DEFAULT_AI_CONFIG.military.warshipBuffer).toBe(2);
+    expect(DEFAULT_AI_CONFIG.military.militaryRatioToOpponent).toBe(1);
     expect(DEFAULT_AI_CONFIG.military.offensiveMilitaryRatio).toBe(1);
     expect(DEFAULT_AI_CONFIG.military.weakerOpponentBonus).toBe(100);
     expect(DEFAULT_AI_CONFIG.expansion.warInvasionMultiplier).toBe(1.5);
+    expect(DEFAULT_AI_CONFIG.expansion.attractiveColonizeScore).toBe(20);
+    expect(DEFAULT_AI_CONFIG.expansion.requiredRangeTechLevel).toBe(4);
+    expect(DEFAULT_AI_CONFIG.economy.shipWeightMilitary).toBe(3);
+    expect(DEFAULT_AI_CONFIG.economy.minMilitaryShipPct).toBe(15);
     expect(DEFAULT_AI_CONFIG.diplomacy.breakStandingDelta).toBe(2);
     expect(DEFAULT_AI_CONFIG.diplomacy.treatyThresholdMultiplier).toEqual({
       ceasefire: 1.25,
@@ -167,11 +174,19 @@ describe('AiConfig', () => {
   });
 
   it('deep-merges partial overrides without clobbering siblings', () => {
-    const resolved = resolveAiConfig({ military: { minWarships: 9 } });
+    const resolved = resolveAiConfig({
+      military: { minWarships: 9 },
+      expansion: { requiredRangeTechLevel: 6 },
+      economy: { shipWeightMilitary: 5 },
+    });
     expect(resolved.military.minWarships).toBe(9);
     expect(resolved.military.maxQueueItems).toBe(3);
     expect(resolved.economy.minResearchPct).toBe(20);
-    expect(resolveAiConfig().military.minWarships).toBe(3);
+    expect(resolved.economy.shipWeightMilitary).toBe(5);
+    expect(resolved.economy.minMilitaryShipPct).toBe(15);
+    expect(resolved.expansion.requiredRangeTechLevel).toBe(6);
+    expect(resolved.expansion.attractiveColonizeScore).toBe(20);
+    expect(resolveAiConfig().military.minWarships).toBe(4);
   });
 });
 
@@ -390,10 +405,16 @@ describe('offensive behavior when opponent has less visible military', () => {
     expect(cautious.some((t) => t.planetId === 10)).toBe(false);
   });
 
-  it('builds offensive ships and transports after seeing a weaker opponent without enemy ships', () => {
+  it('builds offensive ships and transports after expansion completes and a weaker opponent is seen', () => {
+    const base = buildState();
     const state = buildState({
       turn: 15,
       player: { ...PLAYER, max_ship_range: 0.5 },
+      exploredStarIds: [1, 2, 3],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       stars: [
         ...twoStars(),
         {
@@ -445,10 +466,16 @@ describe('offensive behavior when opponent has less visible military', () => {
     expect(actions.some((a) => a.type === 'buildShip' && a.designId === 2)).toBe(true);
   });
 
-  it('sends warships toward a weaker opponent planet even without detected ships', () => {
+  it('sends warships toward a weaker opponent planet after expansion completes, even without detected ships', () => {
+    const base = buildState();
     const state = buildState({
       stars: twoStars(),
       player: { ...PLAYER, max_ship_range: 0.5 },
+      exploredStarIds: [1, 2],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       ships: [armedShip(1, 1, 1)],
       exploredPlanets: {
         '10': makePlanet({

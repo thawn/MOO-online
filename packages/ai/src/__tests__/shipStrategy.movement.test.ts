@@ -157,6 +157,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
+    exploredStarIds: [1],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],
@@ -542,8 +543,14 @@ describe('getMovementActions — invasion targets at same star', () => {
       defense: 0,
       troops: 0,
     });
+    const base = buildState();
     const state = buildState({
       exploredPlanets: { '10': enemyPlanet },
+      exploredStarIds: [1, 2, 3],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       ships: [
         {
           id: 600,
@@ -593,8 +600,14 @@ describe('getMovementActions — invasion targets at same star', () => {
       defense: 0,
       troops: 0,
     });
+    const base = buildState();
     const state = buildState({
       exploredPlanets: { '10': enemyPlanet },
+      exploredStarIds: [1, 2, 3],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       ships: [
         {
           id: 601,

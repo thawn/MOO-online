@@ -120,6 +120,7 @@ describe('AI config file loading', () => {
   it('resolveAiConfigForPlayer reads env config by default', () => {
     process.env.AI_CONFIG = '{"players":{"3":{"military":{"minWarships":11}}}}';
     expect(resolveAiConfigForPlayer({ id: 3 }).military.minWarships).toBe(11);
-    expect(resolveAiConfigForPlayer({ id: 4 }).military.minWarships).toBe(3);
+    expect(resolveAiConfigForPlayer({ id: 4 }).military.minWarships).toBe(4);
+    expect(resolveAiConfigForPlayer({ id: 4 }).military.militaryRatioToOpponent).toBe(1);
   });
 });

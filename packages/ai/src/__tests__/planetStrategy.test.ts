@@ -143,6 +143,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
+    exploredStarIds: [1, 2],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],

@@ -7,11 +7,14 @@ import {
   getStarsById,
   isExpansionPhase,
   hasDetectedTroopShips,
+  estimateOwnOffensiveFleetPower,
+  countQueuedWarships,
+  getDesiredWarshipCount,
 } from './scoring.js';
-import { hasReachableColonizablePlanets } from './helpers.js';
 import { forEachSliderAllocation, type SliderAllocation } from './gridSearch.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
-import { getTreatyBlockedOpponentIds } from './treaties.js';
+import { getTreatyBlockedOpponentIds, hasHostileContact, isUnderAttack } from './treaties.js';
+import { hasReachableAttractiveColony, isInitialExpansionComplete } from './expansion.js';
 
 /** Compute threat level for the current AI state using the shared helper. */
 function computeStateThreatLevel(state: AiGameState): number {
@@ -75,6 +78,7 @@ function scoreAllocation(
   noDefense: boolean,
   invasionThreat: boolean,
   colonizeUrgent: boolean,
+  militaryProductionNeeded: boolean,
   config: AiConfig
 ): number {
   let score = 0;
@@ -128,6 +132,10 @@ function scoreAllocation(
 
     // Minimize industry scoring for artifact planets
     score += industryPct * 0.1;
+
+    if (militaryProductionNeeded) {
+      score += shipPct * config.economy.shipWeightMilitary;
+    }
   } else {
     // Research: reduced but still active when colonize is urgent
     if (colonizeUrgent) {
@@ -139,6 +147,8 @@ function scoreAllocation(
     // Ship production: high when colonize is urgent, but balanced with research
     if (colonizeUrgent) {
       score += shipPct * config.economy.shipWeightColonize;
+    } else if (militaryProductionNeeded) {
+      score += shipPct * config.economy.shipWeightMilitary;
     } else if (turn < config.economy.earlyGameTurns) {
       score += shipPct * config.economy.shipWeightEarly;
     }
@@ -172,6 +182,30 @@ function toSliderValues(allocation: SliderAllocation, focus: SliderKey): SliderA
   };
 }
 
+function enforceMinShipAllocation(
+  sliders: SliderActionValues,
+  minShipPct: number,
+  minResearchPct: number,
+  industryFloor: number,
+  ecoFloor: number
+): void {
+  if (sliders.shipResources >= minShipPct) return;
+  let need = minShipPct - sliders.shipResources;
+  const borrowed = need;
+
+  const take = (available: number) => {
+    const amount = Math.min(need, Math.max(0, available));
+    need -= amount;
+    return amount;
+  };
+
+  sliders.defenseResources -= take(sliders.defenseResources);
+  sliders.researchResources -= take(sliders.researchResources - minResearchPct);
+  sliders.industryResources -= take(sliders.industryResources - industryFloor);
+  sliders.ecoResources -= take(sliders.ecoResources - ecoFloor);
+  sliders.shipResources += borrowed - need;
+}
+
 /**
  * Generate optimal slider allocation for a single planet.
  */
@@ -189,7 +223,16 @@ export function optimizePlanetSliders(
   const noDefense =
     isExpansionPhase(state) ||
     getOwnedStarIds(state).size < config.economy.expansionMinStarsForDefense;
-  const colonizeUrgent = hasReachableColonizablePlanets(state);
+  const colonizeUrgent = hasReachableAttractiveColony(state, config);
+
+  const expansionComplete = isInitialExpansionComplete(state, config);
+  const hostileContact = hasHostileContact(state, config);
+  const underAttack = isUnderAttack(state);
+  const militaryProductionNeeded = expansionComplete || hostileContact || underAttack;
+  const ownedWarships = estimateOwnOffensiveFleetPower(state);
+  const queuedWarships = countQueuedWarships(state);
+  const desiredWarships = getDesiredWarshipCount(state, config);
+  const fleetBelowTarget = ownedWarships + queuedWarships < desiredWarships;
 
   // Inspiring planets skip industry building and focus on research
   if (ctx.isInspiringPlanet) {
@@ -200,6 +243,8 @@ export function optimizePlanetSliders(
       threatLevel,
       noDefense,
       colonizeUrgent,
+      militaryProductionNeeded,
+      fleetBelowTarget,
       config
     );
   }
@@ -234,6 +279,7 @@ export function optimizePlanetSliders(
         noDefense,
         invasionThreat,
         colonizeUrgent,
+        militaryProductionNeeded,
         config
       );
       if (s > bestScore) {
@@ -260,6 +306,23 @@ export function optimizePlanetSliders(
     bestSliders.shipResources = Math.max(0, bestSliders.shipResources - boost / 2);
     bestSliders.defenseResources = Math.max(0, bestSliders.defenseResources - boost / 2);
     bestSliders.focus = 'industryResources' as SliderKey;
+  }
+
+  if (militaryProductionNeeded && fleetBelowTarget) {
+    enforceMinShipAllocation(
+      bestSliders,
+      config.economy.minMilitaryShipPct,
+      config.economy.minResearchPct,
+      10,
+      planetMinEco
+    );
+  }
+
+  if (militaryProductionNeeded) {
+    bestSliders.focus =
+      !noDefense && threatLevel > 0.3
+        ? ('defenseResources' as SliderKey)
+        : ('shipResources' as SliderKey);
   }
 
   // Critical pollution: force eco
@@ -290,7 +353,11 @@ export function optimizePlanetSliders(
   if (bestSliders.researchResources < minResearch) {
     const originalResearch = bestSliders.researchResources;
     let borrow = minResearch - originalResearch;
-    const shipSurplus = Math.max(0, Math.min(borrow, bestSliders.shipResources - 5));
+    const shipFloor =
+      militaryProductionNeeded && fleetBelowTarget
+        ? Math.max(5, config.economy.minMilitaryShipPct)
+        : 5;
+    const shipSurplus = Math.max(0, Math.min(borrow, bestSliders.shipResources - shipFloor));
     bestSliders.shipResources -= shipSurplus;
     borrow -= shipSurplus;
     if (borrow > 0) {
@@ -326,6 +393,8 @@ function optimizeInspiringPlanetSliders(
   threatLevel: number,
   noDefense: boolean,
   colonizeUrgent: boolean,
+  militaryProductionNeeded: boolean,
+  fleetBelowTargetOutside: boolean,
   config: AiConfig
 ): SliderActionValues {
   let bestScore = -Infinity;
@@ -358,6 +427,7 @@ function optimizeInspiringPlanetSliders(
         noDefense,
         false,
         colonizeUrgent,
+        militaryProductionNeeded,
         config
       );
       if (s > bestScore) {
@@ -374,8 +444,20 @@ function optimizeInspiringPlanetSliders(
     }
   );
 
-  // For inspiring planets, always prioritize research focus
-  bestSliders.focus = 'researchResources' as SliderKey;
+  if (militaryProductionNeeded && fleetBelowTargetOutside) {
+    enforceMinShipAllocation(
+      bestSliders,
+      config.economy.minMilitaryShipPct,
+      config.economy.inspiringMinResearchPct,
+      5,
+      20
+    );
+  }
+
+  bestSliders.focus =
+    militaryProductionNeeded && (noDefense || threatLevel <= 0.3)
+      ? ('shipResources' as SliderKey)
+      : ('researchResources' as SliderKey);
 
   // Ensure sum is exactly 100
   const sum =
@@ -394,7 +476,11 @@ function optimizeInspiringPlanetSliders(
   if (bestSliders.researchResources < inspiringMinResearch) {
     const originalResearch = bestSliders.researchResources;
     let borrow = inspiringMinResearch - originalResearch;
-    const shipSurplus = Math.max(0, Math.min(borrow, bestSliders.shipResources - 5));
+    const shipFloor =
+      militaryProductionNeeded && fleetBelowTargetOutside
+        ? Math.max(5, config.economy.minMilitaryShipPct)
+        : 5;
+    const shipSurplus = Math.max(0, Math.min(borrow, bestSliders.shipResources - shipFloor));
     bestSliders.shipResources -= shipSurplus;
     borrow -= shipSurplus;
     if (borrow > 0) {

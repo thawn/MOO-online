@@ -5,15 +5,32 @@ import { getReachableStarIds, getOwnedStarIds, findPlanetById } from './scoring.
 
 export { findPlanetById } from './scoring.js';
 
-/**
- * Get all star IDs that have been explored (have planets in either
- * the owned or explored planets map).
- */
+/** Get all star IDs that the server reports as explored. */
 export function getExploredStarIds(state: AiGameState): Set<number> {
-  const ids = new Set<number>();
-  for (const [, p] of Object.entries(state.planets)) ids.add(p.star_id);
-  for (const [, p] of Object.entries(state.exploredPlanets)) ids.add(p.star_id);
-  return ids;
+  return new Set(state.exploredStarIds);
+}
+
+/** True for an unarmed FTL design that is not a colony/troop/colonist ship. */
+export function isScoutDesign(design: { components: string[] } | undefined): boolean {
+  if (!design) return false;
+  const components = design.components;
+  return (
+    components.includes('ftl_drive') &&
+    !components.includes('colony_base') &&
+    !components.includes('colony_pod') &&
+    !components.includes('troop_pod') &&
+    !components.some((c) => c.includes('weapon'))
+  );
+}
+
+/** True for a design carrying a weapon component. */
+export function isWarshipDesign(design: { components: string[] } | undefined): boolean {
+  return design?.components.some((c) => c.includes('weapon')) ?? false;
+}
+
+/** True for a design carrying a troop pod component. */
+export function isTroopTransportDesign(design: { components: string[] } | undefined): boolean {
+  return design?.components.includes('troop_pod') ?? false;
 }
 
 /**

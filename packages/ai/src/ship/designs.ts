@@ -1,5 +1,7 @@
 import type { AiGameState, CreateShipDesignAction } from '../types.js';
-import { designExists, isExpansionPhase, getKnownOpponentIds } from '../scoring.js';
+import { designExists } from '../scoring.js';
+import { isOffenseUnlocked } from '../treaties.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
 interface AiShipDesign {
   name: string;
@@ -35,14 +37,17 @@ function canBuildDesign(state: AiGameState, design: AiShipDesign): boolean {
 /**
  * Create ship designs that the AI needs but doesn't have yet.
  */
-export function getCreateDesignActions(state: AiGameState): CreateShipDesignAction[] {
+export function getCreateDesignActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): CreateShipDesignAction[] {
   const actions: CreateShipDesignAction[] = [];
-  const expansion = isExpansionPhase(state) && getKnownOpponentIds(state).size === 0;
+  const offenseUnlocked = isOffenseUnlocked(state, config);
 
   for (const design of AI_DESIGNS) {
     if (designExists(state, design.name)) continue;
     if (!canBuildDesign(state, design)) continue;
-    if (expansion && design.components.some((c) => c.includes('weapon'))) continue;
+    if (!offenseUnlocked && design.components.some((c) => c.includes('weapon'))) continue;
     actions.push({
       type: 'createShipDesign',
       name: design.name,

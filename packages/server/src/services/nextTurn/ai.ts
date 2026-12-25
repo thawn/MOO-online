@@ -48,7 +48,7 @@ import { selectAiPlayers } from './aiSelection.js';
 /**
  * Build the AI game state snapshot for a single AI player.
  */
-async function buildAiGameState(
+export async function buildAiGameState(
   aiPlayer: Player,
   sharedConfig: SharedConfig,
   playerTechData: Map<number, PlayerTechData>,
@@ -204,6 +204,7 @@ async function buildAiGameState(
     stars: sharedConfig.stars,
     planets: aiPlanetsMap,
     exploredPlanets: aiExploredMap,
+    exploredStarIds,
     ships: aiShips.map((s) => ({
       ...s,
       design: aiDesignsById.get(s.design_id),

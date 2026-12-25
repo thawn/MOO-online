@@ -46,6 +46,29 @@ describe('AI difficulty presets', () => {
     );
   });
 
+  it('sets military matching defaults per difficulty', () => {
+    const easy = resolveDifficultyConfig('easy');
+    const medium = resolveDifficultyConfig('medium');
+    const hard = resolveDifficultyConfig('hard');
+    const impossible = resolveDifficultyConfig('impossible');
+
+    expect(medium.military.militaryRatioToOpponent).toBe(1);
+    expect(medium.military.minWarships).toBe(4);
+    expect(medium.military.warshipBuffer).toBe(2);
+
+    expect(easy.military.militaryRatioToOpponent).toBe(0.8);
+    expect(easy.military.minWarships).toBe(2);
+    expect(easy.military.warshipBuffer).toBe(1);
+
+    expect(hard.military.militaryRatioToOpponent).toBe(1.3);
+    expect(hard.military.minWarships).toBe(5);
+    expect(hard.military.warshipBuffer).toBe(3);
+
+    expect(impossible.military.militaryRatioToOpponent).toBe(1.3);
+    expect(impossible.military.minWarships).toBe(6);
+    expect(impossible.military.warshipBuffer).toBe(3);
+  });
+
   it('merges explicit overrides on top of a preset', () => {
     const config = resolveDifficultyConfig('hard', {
       military: { minWarships: 9 },

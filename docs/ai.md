@@ -135,6 +135,8 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `defenseWeight`                 | `1`                                                  | Multiplier on defense slider scoring                                        |
 |             | `shipWeightEarly`               | `2`                                                  | Ship slider weight before `earlyGameTurns`                                  |
 |             | `shipWeightColonize`            | `4`                                                  | Ship slider weight when colonizable targets exist                           |
+|             | `shipWeightMilitary`            | `3`                                                  | Ship slider weight after expansion, on contact, or while rearming           |
+|             | `minMilitaryShipPct`            | `15`                                                 | Minimum ship slider percentage while rearming                               |
 |             | `earlyGameTurns`                | `15`                                                 | Turn cutoff for early ship weighting                                        |
 |             | `expansionMinStarsForDefense`   | `3`                                                  | Skip defense sliders below this owned-star count                            |
 |             | `pollutionEcoForcePct`          | `60`                                                 | Forced eco percentage under critical pollution                              |
@@ -156,9 +158,9 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `levelRecencyWeight`            | `2`                                                  | Weight of lower tech levels in scoring                                      |
 | `military`  | `maxQueueItems`                 | `3`                                                  | Max build queue items per star                                              |
 |             | `requireMaxIndustry`            | `true`                                               | Wait for max industry before most ship builds                               |
-|             | `minWarships`                   | `3`                                                  | Minimum desired warships                                                    |
-|             | `warshipBuffer`                 | `2`                                                  | Extra warships over the enemy-based target                                  |
-|             | `militaryRatioToOpponent`       | `0`                                                  | Desired military ratio vs visible enemy strength (0 = count-based)          |
+|             | `minWarships`                   | `4`                                                  | Minimum desired warships                                                    |
+|             | `warshipBuffer`                 | `2`                                                  | Extra warships over the strongest visible opponent target                   |
+|             | `militaryRatioToOpponent`       | `1`                                                  | Desired ratio vs strongest visible opponent fleet (0 = count-based)         |
 |             | `offensiveMilitaryRatio`        | `1`                                                  | Required own/visible-enemy ratio before going on offense                    |
 |             | `weakerOpponentBonus`           | `100`                                                | Invasion score bonus against visibly weaker opponents                       |
 |             | `warWarshipMultiplier`          | `1`                                                  | Warship target multiplier at war                                            |
@@ -167,8 +169,8 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `warColonyShipCap`              | `2`                                                  | Colony ship cap at war                                                      |
 |             | `colonyShipBuffer`              | `2`                                                  | Extra colony ships over known targets                                       |
 |             | `minColonyShips`                | `3`                                                  | Minimum colony ships while expanding                                        |
-|             | `maxScouts`                     | `2`                                                  | Maximum early-game scouts                                                   |
-|             | `scoutTurnLimit`                | `10`                                                 | Last turn to build scouts                                                   |
+|             | `maxScouts`                     | `2`                                                  | Maximum active/queued scouts                                                |
+|             | `scoutTurnLimit`                | `10`                                                 | Legacy scout turn cutoff; replacement scouts continue while needed          |
 |             | `aggression`                    | `1`                                                  | Multiplier on invasion desirability                                         |
 |             | `invasionRiskAversion`          | `1`                                                  | Penalty multiplier for non-viable invasions                                 |
 |             | `maxInvasionTargets`            | `0`                                                  | Max invasion targets assigned per turn (0 = unlimited)                      |
@@ -179,6 +181,8 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `invadePopulationWeight`        | `2`                                                  | Invasion score per current population                                       |
 |             | `invadeDefensePenalty`          | `25`                                                 | Penalty per planetary defense point                                         |
 |             | `warInvasionMultiplier`         | `1.5`                                                | Invasion score multiplier at war                                            |
+|             | `attractiveColonizeScore`       | `20`                                                 | Minimum reachable colony score that keeps initial expansion active          |
+|             | `requiredRangeTechLevel`        | `4`                                                  | Minimum propulsion level (Quantum Fuel Cells) before expansion can complete |
 | `diplomacy` | `proposalStandingOffset`        | `5`                                                  | Offset making proposals harder                                              |
 |             | `breakStandingOffset`           | `5`                                                  | Offset making breaks harder                                                 |
 |             | `proposeProbabilityThreshold`   | `0.5`                                                | Minimum acceptance probability to propose                                   |
@@ -194,12 +198,15 @@ falling back to the `"difficulty"` field in the config file, then
 Named presets live in `packages/ai/src/difficulty.ts`:
 
 - `easy` — inefficient economy/research, cautious expansion and diplomacy, low
-  military production and aggression.
-- `medium` — default AI behavior (identical to `DEFAULT_AI_CONFIG`).
+  military production and aggression (`militaryRatioToOpponent: 0.8`,
+  `minWarships: 2`, `warshipBuffer: 1`).
+- `medium` — default AI behavior (identical to `DEFAULT_AI_CONFIG`:
+  `militaryRatioToOpponent: 1`, `minWarships: 4`, `warshipBuffer: 2`).
 - `hard` — stronger economy and research, expands and produces military before
-  all industry is maxed, more aggressive offensive and treaty thresholds.
+  all industry is maxed, more aggressive offensive and treaty thresholds
+  (`militaryRatioToOpponent: 1.3`, `minWarships: 5`, `warshipBuffer: 3`).
 - `impossible` — same military/diplomacy policy as `hard` with stronger
-  economy, research, expansion, and invasion scoring.
+  economy, research, expansion, and invasion scoring (`minWarships: 6`).
 
 In the web UI, open **Settings → Galaxy Settings** and choose **Player N
 Control** for each player slot: `Human` or `AI Easy` / `AI Medium` / `AI Hard` /
@@ -218,20 +225,78 @@ given an AI difficulty) are played automatically during `next_turn`. Legacy
 games with `ai_difficulty` unset keep skipping the current player and treat all
 other players as AI.
 
-### Offensive behavior
+### Expansion completion and exploration
 
-When the AI can see an opponent with less military strength than its own
-(armed ships and orbital defense from both sides' visible information), it:
+The server passes the AI's persisted `exploredStarIds` into `AiGameState`, so
+empty or planetless star systems are still tracked as explored. Initial
+expansion completes only when all three conditions hold:
 
-- Produces warships and troop transports even before enemy ships are directly
-  detected, as long as it knows about an enemy planet.
-- Treats planets of visibly weaker opponents as valid invasion targets even if
-  a local defender is present, and gives them `weakerOpponentBonus`.
-- Sends warships toward those planets to clear the way, in addition to moving
-  toward detected enemy ships.
+1. The AI has researched the configured minimum range technology
+   (`expansion.requiredRangeTechLevel`, default level 4 — **Quantum Fuel
+   Cells**; higher propulsion levels also satisfy it).
+2. No reachable unowned planet remains whose colonization score is at least
+   `expansion.attractiveColonizeScore` (including colonies inside owned
+   systems).
+3. No reachable star is unexplored. Stars outside current ship range do not
+   block completion, and if the AI has no scout design or way to build one,
+   unexplored stars are treated as unavailable rather than deadlocking
+   expansion forever.
+
+Before the range technology is available, expansion cannot complete even when
+no stars are currently reachable; propulsion/range research is prioritized.
+Scout maintenance stays active while reachable unexplored stars exist: the AI
+builds replacement scouts up to `maxScouts` (not blocked by `needsExpansion` or
+`scoutTurnLimit`) and counts only actual unarmed FTL scouts, including queued
+and in-transit ships. Colony ships, colony pods, and troop transports never
+count as scouts.
+
+### Offensive fleet matching
+
+After expansion completes, on hostile contact, or while under attack, the AI
+opens offensive production. Its warship target matches the strongest visible
+opponent's offensive fleet (the player and all visible AIs):
+
+```text
+strongest = max visible opponent armed fleet (detected armed ships = 1,
+            spotted ships = 0.5, static defenses excluded)
+enemyTarget = ceil(strongest * militaryRatioToOpponent)
+desiredWarships = max(minWarships,
+  ceil((enemyTarget + warshipBuffer) * (atWar ? warWarshipMultiplier : 1)))
+```
+
+Owned capacity counts every owned armed ship (including transit) and every
+queued item whose design carries a weapon. Static planetary defenses are
+excluded from offensive fleet matching but still counted in attack and treaty
+threshold estimates (`offensiveMilitaryRatio`).
 
 Set `offensiveMilitaryRatio` higher to require a larger military edge before
 attacking. Opponents with no visible military are always considered weaker.
+
+During initial expansion the AI avoids proactive warships and wars unless
+hostile contact or an under-attack state unlocks offense; a known weaker
+opponent alone does not. Once offense is unlocked, the AI:
+
+- Treats planets of visibly weaker opponents as valid invasion targets even if
+  a local defender is present, and gives them `weakerOpponentBonus`.
+- Sends warships toward detected and spotted enemy ships, and toward planets of
+  opponents it can attack.
+- Sends surplus warships to search the nearest reachable unexplored star when
+  no target is known after expansion, and never lets armed ships fall into
+  scout movement.
+
+Troop transports are dispatched using invasion target score adjusted by
+distance, respect `maxInvasionTargets`, avoid duplicate targets, and obey all
+treaty checks. After expansion completes the AI builds at least
+`minTroopShips` even before a target is known.
+
+The default industry gate waits for all owned planets to max industry before
+military builds, but it is bypassed once initial expansion is complete or
+hostile contact occurs. After expansion, military ships, troops, search
+scouts, then marginal colony builds are queued in that priority order.
+`colonizeUrgent` slider reactions use reachable attractive targets only;
+military production receives `shipWeightMilitary`, a `shipResources` focus
+unless defense threat is higher, and `minMilitaryShipPct` while the fleet is
+below its target.
 
 Active treaties above war (ceasefire, peace, NAP, mutual defense, alliance) do
 not forbid attacking outright — they raise the required military advantage

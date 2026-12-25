@@ -4,6 +4,7 @@ import type { AiGameState, SetResearchAction } from './types.js';
 import { getReachableStarIds, getOwnedStarIds, isExpansionPhase } from './scoring.js';
 import { normalizeAllocation } from './allocation.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
+import { hasRequiredRangeTech } from './expansion.js';
 
 const CATEGORY_ORDER: readonly TechCategory[] = TECH_CATEGORIES;
 
@@ -24,6 +25,7 @@ function computeResearchContext(state: AiGameState, config: AiConfig): ResearchC
   let hasHarshPlanets = false;
   let hasReachableColonizable = false;
   let needsExtendedRange =
+    !hasRequiredRangeTech(state, config) ||
     reachableStarIds.size < state.stars.length * config.research.rangeStarFraction;
 
   for (const [, planet] of Object.entries(state.exploredPlanets)) {

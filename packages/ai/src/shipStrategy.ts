@@ -36,7 +36,7 @@ export function getShipActions(
   const actions: (
     CreateShipDesignAction | BuildShipAction | MoveShipAction | ColonizeAction | LandColonistsAction
   )[] = [];
-  actions.push(...getCreateDesignActions(state));
+  actions.push(...getCreateDesignActions(state, config));
   actions.push(...getBuildActions(state, config));
   actions.push(...getColonizeActions(state, config));
   actions.push(...getLandColonistsActions(state));

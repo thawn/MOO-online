@@ -27,6 +27,10 @@ export interface AiEconomyConfig {
   shipWeightEarly: number;
   /** Ship slider weight while colonizable planets are reachable. */
   shipWeightColonize: number;
+  /** Ship slider weight after expansion completes, under hostile contact, or while rearming. */
+  shipWeightMilitary: number;
+  /** Minimum ship slider percentage while military production is needed. */
+  minMilitaryShipPct: number;
   /** Turn cutoff for early-game ship slider weighting. */
   earlyGameTurns: number;
   /** Owned star count below which defense sliders are skipped. */
@@ -124,6 +128,10 @@ export interface AiExpansionConfig {
   invadeDefensePenalty: number;
   /** Invasion score multiplier while at war. */
   warInvasionMultiplier: number;
+  /** Minimum colonization score for a reachable unowned planet to keep initial expansion active. */
+  attractiveColonizeScore: number;
+  /** Minimum propulsion level required before initial expansion can complete. */
+  requiredRangeTechLevel: number;
 }
 
 export interface AiDiplomacyConfig {
@@ -176,6 +184,8 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     defenseWeight: 1,
     shipWeightEarly: 2,
     shipWeightColonize: 4,
+    shipWeightMilitary: 3,
+    minMilitaryShipPct: 15,
     earlyGameTurns: 15,
     expansionMinStarsForDefense: 3,
     pollutionEcoForcePct: 60,
@@ -219,9 +229,9 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
   military: {
     maxQueueItems: 3,
     requireMaxIndustry: true,
-    minWarships: 3,
+    minWarships: 4,
     warshipBuffer: 2,
-    militaryRatioToOpponent: 0,
+    militaryRatioToOpponent: 1,
     offensiveMilitaryRatio: 1,
     weakerOpponentBonus: 100,
     warWarshipMultiplier: 1,
@@ -244,6 +254,8 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     invadePopulationWeight: 2,
     invadeDefensePenalty: 25,
     warInvasionMultiplier: 1.5,
+    attractiveColonizeScore: 20,
+    requiredRangeTechLevel: 4,
   },
   diplomacy: {
     proposalStandingOffset: 5,

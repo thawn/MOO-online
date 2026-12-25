@@ -30,6 +30,7 @@ export interface AiGameState {
   stars: Star[];
   planets: Record<string, PlanetWithStats>;
   exploredPlanets: Record<string, PlanetWithStats>;
+  exploredStarIds: number[];
   ships: Ship[];
   detectedEnemyShips: Ship[];
   spottedEnemyShips: ShipSpotted[];
