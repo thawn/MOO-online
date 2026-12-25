@@ -7,7 +7,7 @@ import type {
   CreateShipDesignAction,
 } from './types.js';
 import { getCreateDesignActions } from './ship/designs.js';
-import { getMovementActions } from './ship/movement.js';
+import { getMovementActions, type MovementReservations } from './ship/movement.js';
 import { getBuildActions } from './ship/build.js';
 import { getColonizeActions, getLandColonistsActions } from './ship/colonization.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
@@ -38,8 +38,13 @@ export function getShipActions(
   )[] = [];
   actions.push(...getCreateDesignActions(state, config));
   actions.push(...getBuildActions(state, config));
-  actions.push(...getColonizeActions(state, config));
+  const colonizeActions = getColonizeActions(state, config);
+  actions.push(...colonizeActions);
   actions.push(...getLandColonistsActions(state));
-  actions.push(...getMovementActions(state, config));
+  const reservations: MovementReservations = {
+    shipIds: new Set(colonizeActions.map((a) => a.shipId)),
+    planetIds: new Set(colonizeActions.map((a) => a.planetId)),
+  };
+  actions.push(...getMovementActions(state, config, reservations));
   return actions;
 }

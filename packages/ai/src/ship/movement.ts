@@ -21,12 +21,18 @@ import { isInitialExpansionComplete } from '../expansion.js';
 import { getColonizableTargets, getInvasionTargets } from './targets.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
+export interface MovementReservations {
+  shipIds?: Set<number>;
+  planetIds?: Set<number>;
+}
+
 /**
  * Determine ship movement actions for the AI.
  */
 export function getMovementActions(
   state: AiGameState,
-  config: AiConfig = DEFAULT_AI_CONFIG
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  reservations: MovementReservations = {}
 ): MoveShipAction[] {
   const actions: MoveShipAction[] = [];
   const starsById = getStarsById(state);
@@ -37,12 +43,23 @@ export function getMovementActions(
   const expansionComplete = isInitialExpansionComplete(state, config);
 
   // Track which ships have been assigned a task
-  const usedShipIds = new Set<number>();
+  const usedShipIds = new Set<number>(reservations.shipIds ?? []);
 
   // Get colonizable targets for colony ships
   const targets = getColonizableTargets(state, config);
   // Track which planets have been assigned to a ship this turn to avoid double-assigning
-  const assignedPlanetIds = new Set<number>();
+  const assignedPlanetIds = new Set<number>(reservations.planetIds ?? []);
+
+  // Stars the player already owns, has ships at, or has ships heading to
+  const claimedStarIds = new Set<number>(ownedStarIds);
+  for (const ship of state.ships) {
+    if (ship.location_type === 'transit') {
+      if (ship.dest_star_id != null) claimedStarIds.add(ship.dest_star_id);
+      continue;
+    }
+    const starId = getShipStarId(state, ship);
+    if (starId != null) claimedStarIds.add(starId);
+  }
 
   // 1. Colony ships: send to star with best colonizable planet in reachable area
   // Prefer non-FTL colony bases so they're used up first at the current star
@@ -85,11 +102,15 @@ export function getMovementActions(
       destPlanetId = bestTarget!.planetId;
     }
 
-    // If no colonizable target, send to nearest unexplored star instead (skip armed enemy stars)
+    // If no colonizable target, send to nearest unclaimed unexplored star instead
+    // (skip armed enemy stars and stars already targeted by another ship)
     if (!destStarId) {
       const unexploredReachable = state.stars.filter(
         (s) =>
-          !exploredStarIds.has(s.id) && reachableStarIds.has(s.id) && !armedEnemyStarIds.has(s.id)
+          !exploredStarIds.has(s.id) &&
+          !claimedStarIds.has(s.id) &&
+          reachableStarIds.has(s.id) &&
+          !armedEnemyStarIds.has(s.id)
       );
       if (unexploredReachable.length > 0) {
         // Sort by distance, pick nearest
@@ -113,6 +134,7 @@ export function getMovementActions(
         });
       }
       if (bestTarget) assignedPlanetIds.add(bestTarget.planetId);
+      claimedStarIds.add(destStarId);
       usedShipIds.add(ship.id);
     }
   }
@@ -332,15 +354,6 @@ export function getMovementActions(
     return isScoutDesign(s.design as { components: string[] } | undefined);
   });
 
-  // Stars the player already has ships at or owns
-  const playerStars = new Set<number>(ownedStarIds);
-  for (const ship of state.ships) {
-    if (ship.location_type === 'star') playerStars.add(ship.location_id);
-    if (ship.location_type === 'transit') {
-      if (ship.dest_star_id != null) playerStars.add(ship.dest_star_id);
-    }
-  }
-
   for (const ship of scouts) {
     const currentStarId =
       ship.location_type === 'star'
@@ -352,12 +365,15 @@ export function getMovementActions(
     const currentStar = starsById.get(currentStarId);
     if (!currentStar) continue;
 
-    // First priority: nearest unexplored star (skip armed enemy stars)
+    // First priority: nearest unclaimed unexplored star (skip armed enemy stars)
     let bestDest: (typeof state.stars)[0] | null = null;
     let bestDist = Infinity;
     const unexploredReachable = state.stars.filter(
       (s) =>
-        !exploredStarIds.has(s.id) && reachableStarIds.has(s.id) && !armedEnemyStarIds.has(s.id)
+        !exploredStarIds.has(s.id) &&
+        !claimedStarIds.has(s.id) &&
+        reachableStarIds.has(s.id) &&
+        !armedEnemyStarIds.has(s.id)
     );
     for (const star of unexploredReachable) {
       const dist = starDistance(currentStar, star);
@@ -372,7 +388,7 @@ export function getMovementActions(
       const unownedReachable = state.stars.filter(
         (s) =>
           !ownedStarIds.has(s.id) &&
-          !playerStars.has(s.id) &&
+          !claimedStarIds.has(s.id) &&
           reachableStarIds.has(s.id) &&
           !armedEnemyStarIds.has(s.id)
       );
@@ -400,7 +416,7 @@ export function getMovementActions(
         destStarId: bestDest.id,
       });
       usedShipIds.add(ship.id);
-      playerStars.add(bestDest.id);
+      claimedStarIds.add(bestDest.id);
     }
   }
 

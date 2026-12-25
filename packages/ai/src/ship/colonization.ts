@@ -12,6 +12,7 @@ export function getColonizeActions(
   config: AiConfig = DEFAULT_AI_CONFIG
 ): ColonizeAction[] {
   const actions: ColonizeAction[] = [];
+  const assignedPlanetIds = new Set<number>();
 
   // Find colony ships at stars or planets — prefer non-FTL colony bases first
   const colonyShips = state.ships
@@ -33,7 +34,11 @@ export function getColonizeActions(
     let bestScore = -Infinity;
 
     for (const [, planet] of Object.entries(state.exploredPlanets)) {
-      if (planet.star_id === shipStarId && planet.owner_id === null) {
+      if (
+        planet.star_id === shipStarId &&
+        planet.owner_id === null &&
+        !assignedPlanetIds.has(planet.id)
+      ) {
         const score = scoreColonizePlanet(planet, state.player, config);
         if (score > bestScore) {
           bestScore = score;
@@ -48,6 +53,7 @@ export function getColonizeActions(
         shipId: ship.id,
         planetId: bestPlanetId,
       });
+      assignedPlanetIds.add(bestPlanetId);
     }
   }
 
