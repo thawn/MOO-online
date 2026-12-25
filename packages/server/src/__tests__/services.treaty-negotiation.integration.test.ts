@@ -8,10 +8,12 @@ import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { sendCredits } from '../services/sendCredits.js';
 import {
   applySweeteners,
+  applyTreatyAgreement,
   buildSweetenerBundle,
   listProposerAssets,
   resolveAiTreatyOffer,
 } from '../services/treatyNegotiation.js';
+import { applyTreatyGoodwill } from '../services/nextTurn/diplomacy/goodwill.js';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
@@ -101,6 +103,26 @@ describe('treaty negotiation services', () => {
     // The giver cannot offer its last remaining planet.
     const after = await listProposerAssets(2, 1);
     expect(after.planets).toEqual([]);
+  });
+
+  it('offers peace compensation after an AI war declaration and recovers to neutral', async () => {
+    await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
+    const empty = { credits: 0, techIds: [], planetIds: [] };
+    await applyTreatyAgreement(2, 1, 'war', empty);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-25);
+
+    const bundle = await buildSweetenerBundle(2, 1, 'peace');
+    expect(bundle.deficit).toBe(25);
+    expect(bundle.sweeteners.credits).toBeGreaterThan(0);
+    expect(bundle.value).toBeGreaterThan(0);
+
+    const agreement = await applyTreatyAgreement(2, 1, 'peace', bundle.sweeteners);
+    expect(agreement.ok).toBe(true);
+    const treaty = await TreatiesRepo.getPlayerTreaty(1, 2);
+    expect(treaty).toMatchObject({ goodwillTarget: 0, goodwillTurnsRemaining: 5 });
+
+    for (let i = 0; i < 5; i++) await applyTreatyGoodwill();
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
   });
 
   it('applies the same sweetener rules to AI-vs-AI offers', async () => {

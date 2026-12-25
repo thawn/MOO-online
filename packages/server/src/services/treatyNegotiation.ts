@@ -12,6 +12,7 @@ import {
   standingDeltaFromTech,
   TREATY_GOODWILL_TURNS,
   treatyBlocksCombat,
+  treatyCompensationDeficit,
   treatyOfferAccepted,
   treatyStandingDeficit,
   type ProposerAssets,
@@ -183,8 +184,9 @@ export async function buildSweetenerBundle(
   treatyType: TreatyType
 ): Promise<{ sweeteners: TreatySweeteners; value: number; deficit: number }> {
   const assets = await listProposerAssets(giverId, recipientId);
-  const standing = await DiplomaticStatesRepo.getStanding(recipientId, giverId);
-  const deficit = treatyStandingDeficit(treatyType, standing);
+  const recipientStanding = await DiplomaticStatesRepo.getStanding(recipientId, giverId);
+  const proposerStanding = await DiplomaticStatesRepo.getStanding(giverId, recipientId);
+  const deficit = treatyCompensationDeficit(treatyType, recipientStanding, proposerStanding);
   const sweeteners: TreatySweeteners = { credits: 0, techIds: [], planetIds: [] };
   if (deficit <= 0) return { sweeteners, value: 0, deficit };
 

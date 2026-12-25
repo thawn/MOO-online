@@ -569,9 +569,21 @@ describe('getDiplomacyActions — valid treaty transitions', () => {
     });
   });
 
-  it('proposes peace from war at improving negative standing', () => {
+  it('proposes ceasefire from war when standing is below the peace threshold', () => {
     const state = buildState({
       diplomaticStates: [{ opponentId: 2, standing: -15, treaty: 'war' }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'ceasefire',
+    });
+  });
+
+  it('proposes peace from war at neutral standing', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 0, treaty: 'war' }],
     });
     const offers = getDiplomacyActions(state);
     expect(offers).toContainEqual({

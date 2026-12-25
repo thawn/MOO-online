@@ -343,7 +343,8 @@ peace`) are proposed as soon as standing improves enough.
   counter-offer. Offers to AI-controlled slots resolve automatically in-turn
   using the AI acceptance rules.
 - AI offers attach a sweetener bundle based on the standing gap to the desired
-  treaty threshold: credits first, then a minimal-overpay technology set, then
+  treaty threshold (for peace, the gap to neutral recovery from either side's
+  standing): credits first, then a minimal-overpay technology set, then
   lowest-value eligible planets. The AI state includes `sweetenerCapacity` (total
   transferable standing value) and `underAttack`; upgrades can bridge one tier
   with sweeteners, and under-attack AIs can offer the lowest combat-blocking

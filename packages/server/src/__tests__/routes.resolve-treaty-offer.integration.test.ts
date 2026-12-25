@@ -14,7 +14,7 @@ import { PendingTreatyOffersRepo } from '../db/repositories/PendingTreatyOffersR
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
-import { buildSweetenerBundle } from '../services/treatyNegotiation.js';
+import { applyTreatyAgreement, buildSweetenerBundle } from '../services/treatyNegotiation.js';
 import { creditsForStandingDelta, type TreatySweeteners } from '@mooo/shared';
 
 let currentPool: ReturnType<typeof createTestDb>;
@@ -390,6 +390,56 @@ describe('POST /api/resolve_treaty_offer', () => {
       goodwillTarget: -25,
       goodwillTurnsRemaining: 4,
     });
+  });
+
+  it('includes compensation on an AI peace offer after war and recovers standing to neutral', async () => {
+    await seedMinimalGame();
+    await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    const empty = { credits: 0, techIds: [], planetIds: [] };
+    await applyTreatyAgreement(2, 1, 'war', empty);
+    const bundle = await buildSweetenerBundle(2, 1, 'peace');
+    const offerId = await PendingTreatyOffersRepo.create(
+      2,
+      1,
+      'peace',
+      initialTurn,
+      bundle.sweeteners
+    );
+
+    const stateRes = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    const offer = stateRes.json().pendingTreatyOffers[0];
+    expect(offer.sweeteners.credits).toBeGreaterThan(0);
+    expect(offer.sweetenerValue).toBeGreaterThan(0);
+    expect(offer.recipientStanding).toBe(0);
+    expect(offer.proposerStanding).toBe(-25);
+    expect(offer.standingGap).toBe(25);
+
+    const acceptRes = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: { currentPlayer: 1, offerId, action: 'accept' },
+    });
+    expect(acceptRes.statusCode).toBe(200);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'peace',
+      goodwillTarget: 0,
+      goodwillTurnsRemaining: 4,
+    });
+
+    for (let i = 0; i < 4; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/next_turn',
+        payload: { currentPlayer: 1 },
+      });
+      expect(res.statusCode).toBe(200);
+    }
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
   });
 
   it('accepts a counter-offer with a higher treaty and more compensation', async () => {

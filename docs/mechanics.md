@@ -803,8 +803,11 @@ Accepting `trade` keeps the normal immediate formation bonus and does not stop
 combat.
 
 **Sweeteners.** AI offers may include credits, technologies, and/or planets.
-The bundle is sized from the standing gap
-`max(0, treaty_threshold - recipient_standing_to_proposer)`:
+For most treaties the bundle is sized from the standing gap
+`max(0, treaty_threshold - recipient_standing_to_proposer)`. Peace offers also
+cover the gap from whichever side's standing is lower up to the peace recovery
+target (`0`), so an AI that damaged relations by declaring war offers
+compensation toward neutral standing:
 
 - credits are valued with the normal credit-gift formula (single-gift cap +10);
 - technologies are valued with the technology-share standing formula;
@@ -826,8 +829,9 @@ dialog.
 
 For accepted combat-blocking AI offers, standing ramps in both directions each
 turn from its current value toward `acceptance_threshold + formation_bonus`
-(for example `30 + 10 = 40` for mutual defense) over `treaty_goodwill_turns`
-(5) turns, stopping at the target. While that ramp is active the AI is locked:
+(for example `30 + 10 = 40` for mutual defense, and `-7 + 7 = 0` for peace)
+over `treaty_goodwill_turns` (5) turns, stopping at the target. While that ramp
+is active the AI is locked:
 it cannot break, upgrade, or propose treaties with that player, and will not
 attack them. The lock ends when the ramp finishes; it also ends early if the
 treaty is broken or violated by an attack.

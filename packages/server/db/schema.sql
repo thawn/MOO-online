@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS treaty_config (
 INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_penalty, formation_bonus) VALUES
   ('war', -50, 0, 0),
   ('ceasefire', -30, -10, 5),
-  ('peace', -20, -15, 7),
+  ('peace', -7, -15, 7),
   ('non_aggression', 10, -15, 7),
   ('mutual_defense', 30, -20, 10),
   ('alliance', 50, -25, 12),

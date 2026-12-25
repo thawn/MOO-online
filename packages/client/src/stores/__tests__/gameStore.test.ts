@@ -690,6 +690,7 @@ describe('pending treaty offers', () => {
         sweeteners: { credits: 0, techIds: [], planetIds: [] },
         sweetenerValue: 0,
         recipientStanding: 0,
+        proposerStanding: 0,
         standingGap: 10,
         proposerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
         counterAttempted: false,

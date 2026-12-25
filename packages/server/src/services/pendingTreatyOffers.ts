@@ -1,7 +1,7 @@
 import {
   TREATY_TYPES,
   treatyBlocksCombat,
-  treatyStandingDeficit,
+  treatyCompensationDeficit,
   type CounterTreatyOffer,
   type PendingTreatyOffer,
   type ProposerAssets,
@@ -43,6 +43,7 @@ export async function listPendingTreatyOffersForPlayer(
       : { count: 0 };
     const assets = await listProposerAssets(record.proposerId, playerId);
     const standing = await DiplomaticStatesRepo.getStanding(playerId, record.proposerId);
+    const proposerStanding = await DiplomaticStatesRepo.getStanding(record.proposerId, playerId);
     const proposerAssets: ProposerAssets = {
       credits: assets.credits,
       techs: assets.techs,
@@ -67,7 +68,8 @@ export async function listPendingTreatyOffersForPlayer(
       sweeteners: record.sweeteners,
       sweetenerValue: computeSweetenerValue(assets, record.sweeteners),
       recipientStanding: standing,
-      standingGap: treatyStandingDeficit(record.treatyType, standing),
+      proposerStanding,
+      standingGap: treatyCompensationDeficit(record.treatyType, standing, proposerStanding),
       proposerAssets,
       counterAttempted: record.counterAttempted,
       canCounter: !informational && !record.counterAttempted,
@@ -211,7 +213,11 @@ export async function counterPendingTreatyOffer(
   const requestedValue = computeSweetenerValue(assets, requested);
   const originalValue = computeSweetenerValue(assets, offer.sweeteners);
   const standing = await DiplomaticStatesRepo.getStanding(currentPlayerId, offer.proposerId);
-  const deficit = treatyStandingDeficit(counterInput.treatyType, standing);
+  const proposerStanding = await DiplomaticStatesRepo.getStanding(
+    offer.proposerId,
+    currentPlayerId
+  );
+  const deficit = treatyCompensationDeficit(counterInput.treatyType, standing, proposerStanding);
   const cap = Math.max(deficit, originalValue);
 
   if (requestedValue > cap + 0.005) {

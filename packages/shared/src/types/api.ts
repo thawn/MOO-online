@@ -775,7 +775,9 @@ export interface PendingTreatyOffer {
   sweetenerValue: number;
   /** Recipient's current standing toward the proposer. */
   recipientStanding: number;
-  /** Standing gap between the recipient's standing and the desired treaty threshold. */
+  /** Proposer's current standing toward the recipient. */
+  proposerStanding: number;
+  /** Standing gap to bridge with compensation (including peace recovery). */
   standingGap: number;
   /** Assets the proposer can still offer in a counter-offer. */
   proposerAssets: ProposerAssets;

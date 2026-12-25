@@ -199,6 +199,7 @@ test('AI treaty offer opens a blocking dialog and resolves accept', async ({ req
         sweeteners: { credits: 50, techIds: [], planetIds: [] },
         sweetenerValue: 4,
         recipientStanding: 6,
+        proposerStanding: 6,
         standingGap: 4,
         proposerAssets: { credits: 500, techs: [], planets: [], recipientIncome: 100 },
         counterAttempted: false,
@@ -249,6 +250,7 @@ test('AI war declaration dialog is informational and acknowledges', async ({ req
         sweeteners: { credits: 0, techIds: [], planetIds: [] },
         sweetenerValue: 0,
         recipientStanding: 0,
+        proposerStanding: 0,
         standingGap: 0,
         proposerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
         counterAttempted: false,
@@ -303,6 +305,7 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
         sweeteners: { credits: 50, techIds: [], planetIds: [] },
         sweetenerValue: 1,
         recipientStanding: 8,
+        proposerStanding: 8,
         standingGap: 2,
         proposerAssets: {
           credits: 500,

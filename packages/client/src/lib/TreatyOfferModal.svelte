@@ -5,7 +5,7 @@
     TreatyOfferResolution,
     TreatyType,
   } from '@mooo/shared';
-  import { standingDeltaFromCredits, treatyStandingDeficit } from '@mooo/shared';
+  import { standingDeltaFromCredits, treatyCompensationDeficit } from '@mooo/shared';
   import { TREATY_STATUS_LABELS } from './diplomacy.js';
 
   interface Props {
@@ -72,7 +72,9 @@
     return Math.round(value * 100) / 100;
   });
 
-  const counterGap = $derived(treatyStandingDeficit(counterTreaty, offer.recipientStanding));
+  const counterGap = $derived(
+    treatyCompensationDeficit(counterTreaty, offer.recipientStanding, offer.proposerStanding)
+  );
   const counterCap = $derived(Math.max(counterGap, offer.sweetenerValue));
 
   function openCounter() {

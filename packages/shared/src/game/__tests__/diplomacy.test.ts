@@ -23,6 +23,7 @@ import {
   getTreatyGoodwillTarget,
   treatyBlocksCombat,
   treatyStandingDeficit,
+  treatyCompensationDeficit,
   planetCompensationValue,
   creditsForStandingDelta,
   goodwillStandingDelta,
@@ -612,7 +613,7 @@ describe('getTreatyThreshold', () => {
   it('returns correct threshold for each treaty type', () => {
     expect(getTreatyThreshold('war')).toBe(-50);
     expect(getTreatyThreshold('ceasefire')).toBe(-30);
-    expect(getTreatyThreshold('peace')).toBe(-20);
+    expect(getTreatyThreshold('peace')).toBe(-7);
     expect(getTreatyThreshold('non_aggression')).toBe(10);
     expect(getTreatyThreshold('mutual_defense')).toBe(30);
     expect(getTreatyThreshold('alliance')).toBe(50);
@@ -717,6 +718,8 @@ describe('treatySharesAllVisibility', () => {
 
 describe('treaty goodwill ramp', () => {
   it('uses threshold plus formation bonus as the target', () => {
+    expect(getTreatyGoodwillTarget('ceasefire')).toBe(-25);
+    expect(getTreatyGoodwillTarget('peace')).toBe(0);
     expect(getTreatyGoodwillTarget('non_aggression')).toBe(17);
     expect(getTreatyGoodwillTarget('mutual_defense')).toBe(40);
     expect(getTreatyGoodwillTarget('alliance')).toBe(62);
@@ -748,6 +751,16 @@ describe('treaty compensation valuation', () => {
     expect(treatyStandingDeficit('non_aggression', 12)).toBe(0);
     expect(treatyStandingDeficit('mutual_defense', 20)).toBe(10);
     expect(treatyStandingDeficit('ceasefire', -40)).toBe(10);
+  });
+
+  it('sizes peace compensation from both sides toward the neutral recovery target', () => {
+    expect(treatyCompensationDeficit('peace', -25, -25)).toBe(25);
+    expect(treatyCompensationDeficit('peace', 0, -25)).toBe(25);
+    expect(treatyCompensationDeficit('peace', -25, 5)).toBe(25);
+    expect(treatyCompensationDeficit('peace', -10, 5)).toBe(10);
+    expect(treatyCompensationDeficit('peace', 5, 5)).toBe(0);
+    expect(treatyCompensationDeficit('non_aggression', 0, 0)).toBe(10);
+    expect(treatyCompensationDeficit('non_aggression', 0, -50)).toBe(10);
   });
 
   it('values a planet at 5x its population', () => {

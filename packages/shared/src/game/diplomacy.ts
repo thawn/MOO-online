@@ -321,6 +321,27 @@ export function treatyStandingDeficit(treatyType: TreatyType, standing: number):
   return Math.max(0, round2(TREATY_THRESHOLDS[treatyType] - standing));
 }
 
+/**
+ * Standing gap to bridge with a treaty sweetener bundle. For peace, also covers
+ * the gap from either side's standing up to the peace recovery target so an AI
+ * that damaged relations offers reparations and relations can recover to neutral.
+ */
+export function treatyCompensationDeficit(
+  treatyType: TreatyType,
+  recipientStanding: number,
+  proposerStanding: number = recipientStanding
+): number {
+  const acceptanceDeficit = treatyStandingDeficit(treatyType, recipientStanding);
+  if (treatyType !== 'peace') return acceptanceDeficit;
+  const target = getTreatyGoodwillTarget('peace');
+  return Math.max(
+    acceptanceDeficit,
+    round2(target - recipientStanding),
+    round2(target - proposerStanding),
+    0
+  );
+}
+
 /** Standing value of a planet in a treaty compensation bundle. */
 export function planetCompensationValue(population: number): number {
   return round2(5 * population);
