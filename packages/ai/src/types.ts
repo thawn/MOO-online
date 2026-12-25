@@ -73,6 +73,7 @@ export type AiAction =
   | SetResearchAction
   | CreateShipDesignAction
   | BuildShipAction
+  | AllocateCreditsAction
   | MoveShipAction
   | ColonizeAction
   | LandColonistsAction
@@ -115,6 +116,13 @@ export interface BuildShipAction {
   type: 'buildShip';
   starId: number;
   designId: number;
+  /** When true, immediately pay credits to complete the queued ship this turn. */
+  buyWithCredits?: boolean;
+}
+
+export interface AllocateCreditsAction {
+  type: 'allocateCredits';
+  queueItemId: number;
 }
 
 export interface MoveShipAction {

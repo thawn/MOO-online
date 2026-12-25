@@ -12,8 +12,16 @@ import {
   computeStarShipOutputs,
   computeTradeGoodsPP,
   computePpBreakdown,
+  computeCreditsNeededForQueueItem,
+  computeCreditsCostForDesign,
 } from '../credits.js';
-import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../../types/ship.js';
+import type {
+  Ship,
+  ShipDesign,
+  ShipComponent,
+  ShipHullSize,
+  ShipBuildQueueItem,
+} from '../../types/ship.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 
 // ── Test hull/component configs ─────────────────────────────────────────
@@ -748,5 +756,87 @@ describe('computePpBreakdown', () => {
     expect(result.emergencyFundingPp).toBe(10);
     expect(result.shipPp).toBe(0);
     expect(result.tradeGoodsCredits).toBe(0);
+  });
+});
+
+// ── Credit purchase cost helpers ─────────────────────────────────────────────
+
+describe('credit purchase cost helpers', () => {
+  const design = makeDesign('tiny', ['weapon_laser']);
+
+  function queueItem(overrides: Partial<ShipBuildQueueItem> = {}): ShipBuildQueueItem {
+    return {
+      id: 1,
+      planet_id: 1,
+      design_id: 1,
+      production_points_invested: 0,
+      position: 0,
+      is_trade_goods: 0,
+      is_repeat: 0,
+      credits_allocated: 0,
+      ...overrides,
+    };
+  }
+
+  it('computes credits for a design at 1 credit = 0.5 PP', () => {
+    // tiny base 50 + weapon 40 = 90 PP → 180 credits
+    expect(computeCreditsCostForDesign(design, TEST_HULL_CONFIGS, TEST_COMPONENT_CONFIGS)).toBe(
+      180
+    );
+  });
+
+  it('subtracts production already invested', () => {
+    expect(
+      computeCreditsNeededForQueueItem(
+        queueItem({ production_points_invested: 20 }),
+        design,
+        TEST_HULL_CONFIGS,
+        TEST_COMPONENT_CONFIGS
+      )
+    ).toBe(140);
+  });
+
+  it('subtracts credits already allocated as PP', () => {
+    expect(
+      computeCreditsNeededForQueueItem(
+        queueItem({ production_points_invested: 20, credits_allocated: 20 }),
+        design,
+        TEST_HULL_CONFIGS,
+        TEST_COMPONENT_CONFIGS
+      )
+    ).toBe(120);
+  });
+
+  it('prefers total_cost override over design cost', () => {
+    expect(
+      computeCreditsNeededForQueueItem(
+        queueItem({ total_cost: 100, production_points_invested: 20 }),
+        design,
+        TEST_HULL_CONFIGS,
+        TEST_COMPONENT_CONFIGS
+      )
+    ).toBe(160);
+  });
+
+  it('returns 0 when the item is already complete', () => {
+    expect(
+      computeCreditsNeededForQueueItem(
+        queueItem({ total_cost: 90, production_points_invested: 90 }),
+        design,
+        TEST_HULL_CONFIGS,
+        TEST_COMPONENT_CONFIGS
+      )
+    ).toBe(0);
+  });
+
+  it('returns 0 when neither total_cost nor design is available', () => {
+    expect(
+      computeCreditsNeededForQueueItem(
+        queueItem(),
+        undefined,
+        TEST_HULL_CONFIGS,
+        TEST_COMPONENT_CONFIGS
+      )
+    ).toBe(0);
   });
 });

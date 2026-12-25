@@ -1,5 +1,6 @@
 import type {
   AiGameState,
+  AllocateCreditsAction,
   BuildShipAction,
   MoveShipAction,
   ColonizeAction,
@@ -9,12 +10,14 @@ import type {
 import { getCreateDesignActions } from './ship/designs.js';
 import { getMovementActions, type MovementReservations } from './ship/movement.js';
 import { getBuildActions } from './ship/build.js';
+import { applyCreditPurchases } from './ship/creditBuy.js';
 import { getColonizeActions, getLandColonistsActions } from './ship/colonization.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 
 export { getCreateDesignActions } from './ship/designs.js';
 export { getMovementActions } from './ship/movement.js';
 export { getBuildActions } from './ship/build.js';
+export { applyCreditPurchases } from './ship/creditBuy.js';
 export { getColonizeActions, getLandColonistsActions } from './ship/colonization.js';
 export {
   scoreColonizePlanet,
@@ -31,13 +34,23 @@ export function getShipActions(
   state: AiGameState,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): (
-  BuildShipAction | MoveShipAction | ColonizeAction | LandColonistsAction | CreateShipDesignAction
+  | BuildShipAction
+  | AllocateCreditsAction
+  | MoveShipAction
+  | ColonizeAction
+  | LandColonistsAction
+  | CreateShipDesignAction
 )[] {
   const actions: (
-    CreateShipDesignAction | BuildShipAction | MoveShipAction | ColonizeAction | LandColonistsAction
+    | CreateShipDesignAction
+    | BuildShipAction
+    | AllocateCreditsAction
+    | MoveShipAction
+    | ColonizeAction
+    | LandColonistsAction
   )[] = [];
   actions.push(...getCreateDesignActions(state, config));
-  actions.push(...getBuildActions(state, config));
+  actions.push(...applyCreditPurchases(state, getBuildActions(state, config), config));
   const colonizeActions = getColonizeActions(state, config);
   actions.push(...colonizeActions);
   actions.push(...getLandColonistsActions(state));

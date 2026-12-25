@@ -19,6 +19,7 @@ import {
   computeShipUpkeep,
   computeShipUpkeepFactor,
   computeShipCost,
+  computeCreditsNeededForQueueItem,
   SHIP_UPKEEP_CONFIG,
   computeEmergencyFunding,
   computeStarShipOutputs,
@@ -335,19 +336,7 @@ export function computeShipUpkeepDetails(
   };
 }
 
-export function computeCreditsNeededForQueueItem(
-  item: ShipBuildQueueItem,
-  design: ShipDesign | undefined,
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[]
-): number {
-  const totalPp =
-    item.total_cost ??
-    (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-  const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-  const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
-  return Math.ceil(remaining / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
-}
+export { computeCreditsNeededForQueueItem };
 
 export function computeQueueItemProgress(
   item: ShipBuildQueueItem,

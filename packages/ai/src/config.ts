@@ -111,6 +111,12 @@ export interface AiMilitaryConfig {
   invasionRiskAversion: number;
   /** Maximum invasion targets assigned per turn. 0 = unlimited. */
   maxInvasionTargets: number;
+  /** Allow the AI to spend credits to instant-buy ships. */
+  creditBuyEnabled: boolean;
+  /** Credits kept unspent as a reserve for upkeep and diplomacy. */
+  creditBuyMinReserve: number;
+  /** Fraction of credits above the reserve spendable on ships per turn (0-1). */
+  creditBuyMaxFraction: number;
 }
 
 export interface AiExpansionConfig {
@@ -245,6 +251,9 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     aggression: 1,
     invasionRiskAversion: 1,
     maxInvasionTargets: 0,
+    creditBuyEnabled: true,
+    creditBuyMinReserve: 200,
+    creditBuyMaxFraction: 0.5,
   },
   expansion: {
     colonizePopWeight: 2,

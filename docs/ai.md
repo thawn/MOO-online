@@ -174,6 +174,9 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `aggression`                    | `1`                                                  | Multiplier on invasion desirability                                         |
 |             | `invasionRiskAversion`          | `1`                                                  | Penalty multiplier for non-viable invasions                                 |
 |             | `maxInvasionTargets`            | `0`                                                  | Max invasion targets assigned per turn (0 = unlimited)                      |
+|             | `creditBuyEnabled`              | `true`                                               | Allow spending credits to instant-buy ships                                 |
+|             | `creditBuyMinReserve`           | `200`                                                | Credits kept unspent for upkeep and diplomacy                               |
+|             | `creditBuyMaxFraction`          | `0.5`                                                | Fraction of credits above the reserve spendable on ships per turn (0–1)     |
 | `expansion` | `colonizePopWeight`             | `2`                                                  | Colonization score per max population                                       |
 |             | `optimalEnvBonus`               | `50`                                                 | Bonus for optimal environment                                               |
 |             | `specialBonus`                  | `10`                                                 | Bonus per planet special                                                    |
@@ -199,14 +202,19 @@ Named presets live in `packages/ai/src/difficulty.ts`:
 
 - `easy` — inefficient economy/research, cautious expansion and diplomacy, low
   military production and aggression (`militaryRatioToOpponent: 0.8`,
-  `minWarships: 2`, `warshipBuffer: 1`).
+  `minWarships: 2`, `warshipBuffer: 1`); credit buying keeps a large reserve
+  (`creditBuyMinReserve: 500`, `creditBuyMaxFraction: 0.25`).
 - `medium` — default AI behavior (identical to `DEFAULT_AI_CONFIG`:
   `militaryRatioToOpponent: 1`, `minWarships: 4`, `warshipBuffer: 2`).
 - `hard` — stronger economy and research, expands and produces military before
   all industry is maxed, more aggressive offensive and treaty thresholds
-  (`militaryRatioToOpponent: 1.3`, `minWarships: 5`, `warshipBuffer: 3`).
+  (`militaryRatioToOpponent: 1.3`, `minWarships: 5`, `warshipBuffer: 3`); spends
+  more surplus credits on ships (`creditBuyMinReserve: 100`,
+  `creditBuyMaxFraction: 0.75`).
 - `impossible` — same military/diplomacy policy as `hard` with stronger
-  economy, research, expansion, and invasion scoring (`minWarships: 6`).
+  economy, research, expansion, and invasion scoring (`minWarships: 6`); buys
+  ships with nearly all surplus credits (`creditBuyMinReserve: 0`,
+  `creditBuyMaxFraction: 1`).
 
 In the web UI, open **Settings → Galaxy Settings** and choose **Player N
 Control** for each player slot: `Human` or `AI Easy` / `AI Medium` / `AI Hard` /
@@ -298,6 +306,18 @@ scouts, then marginal colony builds are queued in that priority order.
 military production receives `shipWeightMilitary`, a `shipResources` focus
 unless defense threat is higher, and `minMilitaryShipPct` while the fleet is
 below its target.
+
+### Credit buying
+
+When `creditBuyEnabled` is true, the AI spends surplus credits above
+`creditBuyMinReserve`, capped at `creditBuyMaxFraction` of the surplus per turn,
+to complete ships immediately using the same credit-acceleration mechanic as
+human players (`allocateCredits`). It prioritizes ships already in its build
+queues, then newly planned builds, and ranks warships and troop transports
+ahead of colony ships and scouts. A ship bought while queuing is enqueued and
+fully paid for in the same turn, so it completes during that turn's ship
+production phase. Bought ships still require the normal colony population or
+troop availability before completion.
 
 Active treaties above war (ceasefire, peace, NAP, mutual defense, alliance) do
 not forbid attacking outright — they raise the required military advantage

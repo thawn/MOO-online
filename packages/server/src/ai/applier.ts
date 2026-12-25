@@ -2,6 +2,7 @@ import type { AiAction } from '@mooo/ai';
 import { colonize } from '../services/colonize.js';
 import { moveShip } from '../services/moveShip.js';
 import { buildShip } from '../services/buildShip.js';
+import { allocateCredits } from '../services/allocateCredits.js';
 import { createShipDesign } from '../services/createShipDesign.js';
 import { landColonists } from '../services/landColonists.js';
 import { storeResearch } from '../services/storeResearch.js';
@@ -58,8 +59,19 @@ export async function applyAiAction(
         result = await createShipDesign(playerId, action.name, action.hullSize, action.components);
         break;
 
-      case 'buildShip':
-        result = await buildShip(playerId, action.starId, action.designId);
+      case 'buildShip': {
+        const buildResult = await buildShip(playerId, action.starId, action.designId);
+        if (buildResult.ok && action.buyWithCredits) {
+          const buyResult = await allocateCredits(playerId, buildResult.data.queue_item_id);
+          result = buyResult.ok ? buildResult : buyResult;
+        } else {
+          result = buildResult;
+        }
+        break;
+      }
+
+      case 'allocateCredits':
+        result = await allocateCredits(playerId, action.queueItemId);
         break;
 
       case 'moveShip':

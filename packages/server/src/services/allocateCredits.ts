@@ -1,4 +1,4 @@
-import { computeShipCost, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+import { computeCreditsNeededForQueueItem } from '@mooo/shared';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
@@ -24,19 +24,13 @@ export async function allocateCredits(
   const design = await ShipDesignsRepo.getById(item.design_id);
   if (!design) return fail(404, 'Ship design not found');
   const config = await loadConfigSnapshot();
-  const totalCost = computeShipCost(
-    design.hull_size,
-    design.components,
+  const creditsNeeded = computeCreditsNeededForQueueItem(
+    item,
+    design,
     config.hullConfigs,
     config.componentConfigs
   );
-
-  const creditsAlreadyAllocated = item.credits_allocated ?? 0;
-  const ppFromCredits = creditsAlreadyAllocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-  const remainingPP = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-  if (remainingPP <= 0) return fail(400, 'Ship build is already complete or bought');
-
-  const creditsNeeded = Math.ceil(remainingPP / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
+  if (creditsNeeded <= 0) return fail(400, 'Ship build is already complete or bought');
   let creditsRemaining = 0;
   const spend = await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     const result = await PlayersRepo.trySpendCredits(currentPlayer, creditsNeeded);

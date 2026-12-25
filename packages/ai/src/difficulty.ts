@@ -60,6 +60,8 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
       scoutTurnLimit: 5,
       aggression: 0.4,
       invasionRiskAversion: 3,
+      creditBuyMinReserve: 500,
+      creditBuyMaxFraction: 0.25,
     },
     expansion: {
       colonizePopWeight: 1,
@@ -122,6 +124,8 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
       scoutTurnLimit: 14,
       aggression: 1.3,
       invasionRiskAversion: 0.7,
+      creditBuyMinReserve: 100,
+      creditBuyMaxFraction: 0.75,
     },
     expansion: {
       colonizePopWeight: 2.5,
@@ -186,6 +190,8 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
       scoutTurnLimit: 14,
       aggression: 1.3,
       invasionRiskAversion: 0.7,
+      creditBuyMinReserve: 0,
+      creditBuyMaxFraction: 1,
     },
     expansion: {
       colonizePopWeight: 3,

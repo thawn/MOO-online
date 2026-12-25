@@ -251,7 +251,10 @@ can be completed in one turn if PP is sufficient (inline completions).
 
 Credits can be spent to instantly add production points to a queue item at a
 2:1 credit-to-PP ratio (`POST /api/allocate_credits`). This works beyond
-production — you can pre-buy ships entirely with credits.
+production — you can pre-buy ships entirely with credits. AI opponents use the
+same mechanic: they spend surplus credits above a configurable reserve to
+accelerate queued ships or buy newly planned ships immediately (see
+[AI opponents](ai.md)).
 
 ### Ship repair
 
