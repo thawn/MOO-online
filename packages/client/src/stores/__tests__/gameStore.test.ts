@@ -47,6 +47,7 @@ import {
   ownedPlanets,
   exploredPlanets,
   getPendingInput,
+  pendingPlanetUpdates,
   queuePlanetUpdate,
   queueStarUpdate,
   queueShipUpdate,
@@ -300,6 +301,7 @@ describe('pending input game identity', () => {
     queuePlanetUpdate(97, 'name', 'Home');
     await load(100);
     expect(getPendingInput().planets?.['97']?.name).toBe('Home');
+    expect(get(pendingPlanetUpdates)['97']?.name).toBe('Home');
   });
 
   it.each([
@@ -311,6 +313,7 @@ describe('pending input game identity', () => {
     queuePlanetUpdate(97, 'name', 'Home');
     await load(gameId, turn, playerId);
     expect(getPendingInput()).toEqual({});
+    expect(get(pendingPlanetUpdates)).toEqual({});
   });
 
   it('discards legacy orders with no identity on first load', async () => {

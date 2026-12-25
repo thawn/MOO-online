@@ -48,12 +48,12 @@ test.describe('App shell', () => {
     await page.goto(viteBaseUrl());
   });
 
-  test('page title contains "Master of Orion"', async ({ page }) => {
-    await expect(page).toHaveTitle(/Master of Orion/i);
+  test('page title contains "Multiplayer Orion Online"', async ({ page }) => {
+    await expect(page).toHaveTitle(/Multiplayer Orion Online/i);
   });
 
   test('header h1 shows the game name', async ({ page }) => {
-    await expect(page.locator('h1')).toContainText('Master of Orion');
+    await expect(page.locator('h1')).toContainText('Multiplayer Orion Online');
   });
 
   test('"Settings" and "End Turn" buttons are visible', async ({ page }) => {

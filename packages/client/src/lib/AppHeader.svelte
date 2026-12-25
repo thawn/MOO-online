@@ -86,7 +86,7 @@
 {/snippet}
 
 <header>
-  <h1>Master of Orion Online</h1>
+  <h1>Multiplayer Orion Online</h1>
   <div class="header-controls">
     {@render creditsButton('mobile-credits-btn')}
     {@render endTurnButton('mobile-end-turn')}

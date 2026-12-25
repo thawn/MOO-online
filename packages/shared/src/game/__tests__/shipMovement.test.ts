@@ -95,11 +95,13 @@ describe('advanceFTLShip', () => {
       location_id: 1,
       dest_star_id: 2,
       transit_progress: 0,
+      dispatched_this_turn: 1,
     });
     const updated = advanceFTLShip(ship, origin, dest, 0.01);
     // progress += ftlSpeed / distance = 0.01 / 1.0 = 0.01
     expect(updated.transit_progress).toBeCloseTo(0.01);
     expect(updated.location_type).toBe('transit');
+    expect(updated.dispatched_this_turn).toBe(1);
   });
 
   it('arrives when progress reaches 1.0', () => {
@@ -109,13 +111,15 @@ describe('advanceFTLShip', () => {
       location_type: 'transit',
       location_id: 1,
       dest_star_id: 2,
-      transit_progress: 0.99,
+      transit_progress: 0,
+      dispatched_this_turn: 1,
     });
     const updated = advanceFTLShip(ship, origin, dest, 0.01);
     expect(updated.location_type).toBe('star');
     expect(updated.location_id).toBe(2);
     expect(updated.dest_star_id).toBeNull();
     expect(updated.transit_progress).toBe(0);
+    expect(updated.dispatched_this_turn).toBe(0);
   });
 
   it('calculates correct turns to traverse distance of 0.5', () => {

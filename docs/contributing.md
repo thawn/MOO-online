@@ -130,7 +130,10 @@ function handleSliderChange(key: SliderKey, newValue: number) {
 - `$effect` tracks identity changes (planet id, turn, prop reference) to clear stale edits
 - **Never** initialize `$state` from a prop and then sync in `$effect` — this causes Svelte warnings and race conditions
 
-**Files using this pattern:** `PlanetPanel.svelte`, `ResearchModal.svelte`
+**Files using this pattern:** `ResearchModal.svelte`
+
+`PlanetPanel.svelte` instead derives its editable values from the reactive pending-planet
+updates in `gameStore.ts`, so multiple panels for the same planet stay synchronized.
 
 ## Adding a new game mechanic
 

@@ -44,8 +44,9 @@ docs/_api/
 packages/server/db/init-mysql.sql
 
 # Playwright test artifacts
-playwright-report/
+playwright-report*/
 test-results/
+packages/e2e/stdout/
 
 # coverage reports
 coverage-reports

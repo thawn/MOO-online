@@ -551,6 +551,67 @@ test.describe('PlanetsModal slider interaction', () => {
     await waitForReady(page);
   });
 
+  test('keeps slider values, focus and locks synchronized with the sidebar', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('.planet-entry-header').click();
+
+    const list = dialog.locator('.planet-panel');
+    const sidebar = page.locator('.sidebar .planet-panel');
+    await expect(list).toBeVisible();
+    await expect(sidebar).toBeVisible();
+
+    const setSlider = async (panel: typeof list, row: number, value: number) => {
+      await panel
+        .locator('.slider-row')
+        .nth(row)
+        .locator('input')
+        .evaluate((el, value) => {
+          el.value = String(value);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }, value);
+    };
+    const expectMatchingSliders = async () => {
+      const values = await list.locator('.slider-value').allTextContents();
+      await expect(sidebar.locator('.slider-value')).toHaveText(values);
+    };
+
+    await setSlider(list, 0, 30);
+    await expect(list.locator('.slider-value').nth(0)).toHaveText('30.0%');
+    await expectMatchingSliders();
+
+    await setSlider(sidebar, 0, 20);
+    await expect(sidebar.locator('.slider-value').nth(0)).toHaveText('20.0%');
+    await expectMatchingSliders();
+
+    await list.locator('.slider-row').nth(1).locator('.focus-label').click();
+    await expect(sidebar.locator('.slider-row').nth(1).locator('.focus-label')).toHaveClass(
+      /is-focus/
+    );
+    await expectMatchingSliders();
+
+    await sidebar.locator('.slider-row').nth(0).locator('.lock-btn').click();
+    await expect(list.locator('.slider-row').nth(0).locator('.lock-btn')).toHaveClass(/is-locked/);
+    await list.locator('.slider-row').nth(0).locator('.focus-label').click();
+    await expect(sidebar.locator('.slider-row').nth(0).locator('.focus-label')).toHaveClass(
+      /is-focus/
+    );
+    await expect(sidebar.locator('.slider-row').nth(0).locator('.lock-btn')).not.toHaveClass(
+      /is-locked/
+    );
+    await expectMatchingSliders();
+
+    const values = await list.locator('.slider-value').allTextContents();
+    await page.reload();
+    await waitForReady(page);
+    await openPlanetsModal(page);
+    await dialog.locator('.planet-entry-header').click();
+    await expect(list.locator('.slider-value')).toHaveText(values);
+    await expectMatchingSliders();
+    await expect(list.locator('.slider-row').nth(0).locator('.focus-label')).toHaveClass(
+      /is-focus/
+    );
+  });
+
   test('slider range input responds to drag in expanded detail (regression: pointer-events)', async ({
     page,
   }) => {

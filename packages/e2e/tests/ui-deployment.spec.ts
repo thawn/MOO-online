@@ -333,6 +333,22 @@ test.describe('Deployment: automatic ship dispatch', () => {
     await waitForReady(page);
   });
 
+  test('does not offer cancellation for an arrived ship with a stale dispatch flag', async ({
+    page,
+    request,
+  }) => {
+    await page.route('**/api/get_player_game_data', async (route) => {
+      const response = await route.fetch();
+      const state = await response.json();
+      state.ships.own[0].dispatched_this_turn = 1;
+      await route.fulfill({ response, json: state });
+    });
+    await reloadGameState(page);
+    await openShipPanel(page, request);
+    await expect(page.locator('.ship-row').first()).toBeVisible();
+    await expect(page.locator('.ship-row .cancel-dispatch-btn')).toHaveCount(0);
+  });
+
   test('Ships built with deployment target are dispatched to target star', async ({
     page,
     request,

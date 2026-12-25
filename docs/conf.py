@@ -1,7 +1,7 @@
 # Configuration file for Sphinx documentation builder.
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
-project = "Master of Orion Online"
+project = "Multiplayer Orion Online"
 author = "Till Korten"
 release = "0.1.0"
 copyright = "2024, Till Korten"
@@ -36,8 +36,8 @@ suppress_warnings = ["myst.xref_missing"]
 
 html_theme = "furo"
 html_static_path = []
-html_title = "Master of Orion Online"
-html_short_title = "MOO-online"
+html_title = "Multiplayer Orion Online"
+html_short_title = "MOO"
 
 html_theme_options = {
     "sidebar_hide_name": False,

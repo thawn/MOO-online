@@ -160,7 +160,7 @@ export const ShipsRepo = {
   /**
    * Cancel a dispatched ship: return it to the origin star.
    * The ship's location_id while in transit is the origin star_id (set by startFTLTransit).
-   * Only allowed when dispatched_this_turn = 1 and ship belongs to owner.
+   * Only allowed in transit when dispatched_this_turn = 1 and ship belongs to owner.
    * Returns true if updated, false if ship not found / not cancellable.
    */
   async cancelDispatched(shipId: number, ownerId: number): Promise<boolean> {
@@ -168,7 +168,7 @@ export const ShipsRepo = {
       `UPDATE ships
          SET location_type = 'star', dest_star_id = NULL,
              transit_progress = 0, dispatched_this_turn = 0
-        WHERE id = ? AND owner_id = ? AND dispatched_this_turn = 1`,
+        WHERE id = ? AND owner_id = ? AND location_type = 'transit' AND dispatched_this_turn = 1`,
       [shipId, ownerId]
     );
     return result.affectedRows > 0;
