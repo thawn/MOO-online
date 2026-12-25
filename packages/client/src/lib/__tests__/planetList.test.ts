@@ -139,6 +139,119 @@ function sort(
   );
 }
 
+describe('filterAndSortPlanets - planet attributes', () => {
+  it('orders environments by quality in both directions', () => {
+    const planets = ['gaia', 'radiated', 'toxic', 'arid', 'desert'].map((environment, i) =>
+      planet({ environment }, i)
+    );
+    expect(sort(planets, 'environment').map((p) => p.environment)).toEqual([
+      'radiated',
+      'toxic',
+      'desert',
+      'arid',
+      'gaia',
+    ]);
+    expect(sort(planets, 'environment', false).map((p) => p.environment)).toEqual([
+      'gaia',
+      'arid',
+      'desert',
+      'toxic',
+      'radiated',
+    ]);
+  });
+
+  it('uses maximum population for unowned planets and current population for owned ones', () => {
+    const planets = [
+      planet({ name: 'Unowned large', owner_id: null, population: 0, max_pop: 20 }, 0),
+      planet({ name: 'Owned', population: 10, max_pop: 30 }, 1),
+      planet({ name: 'Unowned small', owner_id: null, population: 0, max_pop: 5 }, 2),
+    ];
+    expect(sort(planets, 'population').map((p) => p.name)).toEqual([
+      'Unowned small',
+      'Owned',
+      'Unowned large',
+    ]);
+    expect(sort(planets, 'population', false).map((p) => p.name)).toEqual([
+      'Unowned large',
+      'Owned',
+      'Unowned small',
+    ]);
+  });
+
+  it('orders special effects by configured bonuses, including combined and unknown traits', () => {
+    const planets = [
+      planet({ special: 'ultra-rich' }, 0),
+      planet({ special: 'none' }, 1),
+      planet({ special: 'poor' }, 2),
+      planet({ special: 'rich, fertile' }, 3),
+      planet({ special: 'ultra-poor' }, 4),
+      planet({ special: 'hostile' }, 5),
+      planet({ special: 'mystery' }, 6),
+      planet({ special: 'fertile' }, 7),
+    ];
+    const ascending = [
+      'ultra-poor',
+      'poor',
+      'hostile',
+      'none',
+      'mystery',
+      'fertile',
+      'rich, fertile',
+      'ultra-rich',
+    ];
+    expect(sort(planets, 'special').map((p) => p.special)).toEqual(ascending);
+    expect(sort(planets, 'special', false).map((p) => p.special)).toEqual([
+      'ultra-rich',
+      'rich, fertile',
+      'fertile',
+      'none',
+      'mystery',
+      'hostile',
+      'poor',
+      'ultra-poor',
+    ]);
+  });
+});
+
+describe('filterAndSortPlanets - system ship production', () => {
+  it('totals all same-owner planets in a system before filtering', () => {
+    const planets = [
+      planet({ name: 'Match A', star_id: 1, shipResources: 20 }, 0),
+      planet({ name: 'Hidden', star_id: 1, shipResources: 80 }, 1),
+      planet({ name: 'Match B', star_id: 2, shipResources: 50 }, 2),
+      planet({ name: 'Enemy', star_id: 2, owner_id: 2, shipResources: 100 }, 3),
+      planet({ name: 'Unowned', star_id: 1, owner_id: null, shipResources: 100 }, 4),
+    ];
+    const filter = (asc: boolean) =>
+      filterAndSortPlanets(
+        planets,
+        defaultOptions,
+        '',
+        'mine',
+        'all',
+        'all',
+        'all',
+        'systemShip',
+        asc
+      ).map((p) => p.name);
+    expect(filter(true)).toEqual(['Match B', 'Match A', 'Hidden']);
+    expect(filter(false)).toEqual(['Match A', 'Hidden', 'Match B']);
+    expect(
+      filterAndSortPlanets(
+        planets,
+        defaultOptions,
+        'match',
+        'mine',
+        'all',
+        'all',
+        'all',
+        'systemShip',
+        true
+      ).map((p) => p.name)
+    ).toEqual(['Match B', 'Match A']);
+  });
+});
+
 // ── Sorting by output ────────────────────────────────────────────────────────
 
 describe('filterAndSortPlanets - research sort', () => {

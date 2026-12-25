@@ -18,7 +18,7 @@
   import Icon from './Icon.svelte';
   import PlanetEntry from './PlanetEntry.svelte';
   import { queuePlanetUpdate, gameStore } from '../stores/gameStore.js';
-  import { filterAndSortPlanets } from './planetList.js';
+  import { filterAndSortPlanets, type PlanetSortKey } from './planetList.js';
   import {
     computeColonyPodShipsAtStar,
     computeTroopPodShipsAtStar,
@@ -76,19 +76,7 @@
   let envFilter = $state<string>('all');
   let sizeFilter = $state<string>('all');
   let focusFilter = $state<string>('all');
-  let sortKey = $state<
-    | 'name'
-    | 'environment'
-    | 'population'
-    | 'gdp'
-    | 'industry'
-    | 'defense'
-    | 'pollution'
-    | 'research'
-    | 'ship'
-    | 'eco'
-    | 'defenseOutput'
-  >('name');
+  let sortKey = $state<PlanetSortKey>('name');
   let sortAsc = $state(true);
   let selectedPlanetId = $state<number | null>(null);
   let landPodCounts = $state<Record<number, number>>({});
@@ -97,6 +85,7 @@
   const SORT_LABELS: Record<string, string> = {
     name: 'Name',
     environment: 'Environment',
+    special: 'Special',
     population: 'Population',
     gdp: 'GDP',
     industry: 'Industry',
@@ -104,6 +93,7 @@
     pollution: 'Pollution',
     research: 'Research',
     ship: 'Ship PP',
+    systemShip: 'System Ship PP',
     eco: 'ECO',
     defenseOutput: 'Defence Prod',
   };
@@ -359,6 +349,10 @@
   }
 
   .modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #161b22;
     display: flex;
     align-items: center;
     justify-content: space-between;

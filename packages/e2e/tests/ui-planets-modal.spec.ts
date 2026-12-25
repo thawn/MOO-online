@@ -68,6 +68,23 @@ test.describe('PlanetsModal open/close', () => {
     await expect(dialog).toBeHidden({ timeout: 5_000 });
   });
 
+  test('keeps the close button visible while scrolling the planet list', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 350 });
+    const dialog = await openPlanetsModal(page);
+    await dialog.locator('select').nth(0).selectOption('all');
+    await dialog.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    expect(await dialog.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const close = dialog.getByRole('button', { name: 'Close' });
+    const dialogBox = await dialog.boundingBox();
+    const closeBox = await close.boundingBox();
+    expect(closeBox!.y).toBeGreaterThanOrEqual(dialogBox!.y);
+    expect(closeBox!.y + closeBox!.height).toBeLessThanOrEqual(dialogBox!.y + dialogBox!.height);
+    await close.click();
+    await expect(dialog).toBeHidden();
+  });
+
   test('closes on Escape', async ({ page }) => {
     await openPlanetsModal(page);
     await page.keyboard.press('Escape');
@@ -225,6 +242,15 @@ test.describe('PlanetsModal sort', () => {
     const last = await names.nth(3).textContent();
     expect(first).toContain('Venom');
     expect(last).toContain('Earth');
+  });
+
+  test('offers special and system ship production sorting', async ({ page }) => {
+    const dialog = await openPlanetsModal(page);
+    const sort = dialog.locator('select').nth(4);
+    await sort.selectOption({ label: 'Special' });
+    await expect(sort).toHaveValue('special');
+    await sort.selectOption({ label: 'System Ship PP' });
+    await expect(sort).toHaveValue('systemShip');
   });
 });
 
