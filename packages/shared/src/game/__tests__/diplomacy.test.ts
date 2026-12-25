@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   clampStanding,
   round2,
@@ -24,6 +24,10 @@ import {
   treatyBlocksCombat,
   treatyStandingDeficit,
   treatyCompensationDeficit,
+  counterCompensationBudget,
+  counterOfferAcceptanceProbability,
+  counterOfferAccepted,
+  getPlanetSpecialMultiplier,
   planetCompensationValue,
   creditsForStandingDelta,
   goodwillStandingDelta,
@@ -34,6 +38,7 @@ import {
   treatySharesShips,
   treatySharesAllVisibility,
 } from '../diplomacy';
+import { colonyShipCreditValue, ppToCredits } from '../credits';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { BattleResult, GroundBattleResult } from '../../types/ship.js';
 import type { TreatyType } from '../../types/api.js';
@@ -266,25 +271,24 @@ describe('computeTradeStandingDelta', () => {
 });
 
 describe('combatStandingPenalty', () => {
-  it('returns 0 when no losses', () => {
-    expect(combatStandingPenalty(0)).toBe(0);
+  it('returns 0 when no losses or no income', () => {
+    expect(combatStandingPenalty(0, 50)).toBe(0);
+    expect(combatStandingPenalty(100, 0)).toBe(0);
   });
 
-  it('minimum is 5 for any non-zero loss', () => {
-    expect(combatStandingPenalty(1)).toBe(5);
-    expect(combatStandingPenalty(10)).toBe(5);
+  it('converts PP losses to a negative credit donation scaled by income', () => {
+    // 100 PP -> 200 credits; income 50 -> min(10, 200/50*2) = 8
+    expect(combatStandingPenalty(100, 50)).toBe(8);
+    // 50 PP -> 100 credits; income 50 -> 4
+    expect(combatStandingPenalty(50, 50)).toBe(4);
+    // tiny losses scale below the old minimum
+    expect(combatStandingPenalty(10, 50)).toBe(0.8);
   });
 
-  it('scales with PP', () => {
-    expect(combatStandingPenalty(40)).toBe(5);
-    expect(combatStandingPenalty(100)).toBe(5);
-    expect(combatStandingPenalty(200)).toBe(10);
-    expect(combatStandingPenalty(400)).toBe(20);
-  });
-
-  it('caps at 25', () => {
-    expect(combatStandingPenalty(500)).toBe(25);
-    expect(combatStandingPenalty(5000)).toBe(25);
+  it('caps at the credit donation cap of 10', () => {
+    // 100 PP -> 200 credits; income 20 -> capped at 10
+    expect(combatStandingPenalty(100, 20)).toBe(10);
+    expect(combatStandingPenalty(5000, 50)).toBe(10);
   });
 });
 
@@ -763,10 +767,48 @@ describe('treaty compensation valuation', () => {
     expect(treatyCompensationDeficit('non_aggression', 0, -50)).toBe(10);
   });
 
-  it('values a planet at 5x its population', () => {
-    expect(planetCompensationValue(2)).toBe(10);
-    expect(planetCompensationValue(5.5)).toBe(27.5);
-    expect(planetCompensationValue(0)).toBe(0);
+  it('values a planet with colony ship donation plus 10x population', () => {
+    expect(colonyShipCreditValue()).toBe(3600);
+    expect(ppToCredits(1800)).toBe(3600);
+    // income 100: 3600-credit donation caps at +10 standing; pop 2 -> +20
+    expect(planetCompensationValue(2, 100)).toBe(30);
+    expect(planetCompensationValue(5.5, 100)).toBe(65);
+    expect(planetCompensationValue(0, 100)).toBe(10);
+    // income 1000: 3600/1000*2 = 7.2; pop 2 -> +20
+    expect(planetCompensationValue(2, 1000)).toBe(27.2);
+    // zero income: donation standing 0; pop 2 -> 20
+    expect(planetCompensationValue(2, 0)).toBe(20);
+  });
+
+  it('multiplies planet value by all planet specials', () => {
+    expect(getPlanetSpecialMultiplier('none')).toBe(1);
+    expect(getPlanetSpecialMultiplier('rich')).toBe(2);
+    expect(getPlanetSpecialMultiplier('poor')).toBe(0.66);
+    expect(getPlanetSpecialMultiplier('rich, inspiring')).toBe(4);
+    expect(getPlanetSpecialMultiplier('unknown')).toBe(1);
+    expect(getPlanetSpecialMultiplier(undefined)).toBe(1);
+    expect(planetCompensationValue(2, 100, 'rich')).toBe(60);
+    expect(planetCompensationValue(2, 100, 'rich,inspiring')).toBe(120);
+    expect(planetCompensationValue(2, 100, 'poor')).toBe(19.8);
+    expect(planetCompensationValue(2, 100, 'unknown')).toBe(30);
+  });
+
+  it('computes counter-offer budgets and acceptance probability', () => {
+    expect(counterCompensationBudget('peace', 'non_aggression', 7)).toBe(-10);
+    expect(counterCompensationBudget('peace', 'ceasefire', 7)).toBe(-18);
+    expect(counterCompensationBudget('peace', 'peace', 7)).toBe(7);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 0, 10)).toBe(0.5);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 0, 20)).toBe(0.99);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 0, 0)).toBe(0.01);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 5, 15)).toBe(0.5);
+  });
+
+  it('rolls counter-offer acceptance using Math.random', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.49);
+    expect(counterOfferAccepted('peace', 'non_aggression', 7, 0, 10)).toBe(true);
+    spy.mockReturnValue(0.51);
+    expect(counterOfferAccepted('peace', 'non_aggression', 7, 0, 10)).toBe(false);
+    spy.mockRestore();
   });
 
   it('converts a desired standing gain into the minimum credit amount', () => {

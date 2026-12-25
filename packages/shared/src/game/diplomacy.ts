@@ -14,12 +14,14 @@ import type { TreatyType, WarState } from '../types/api.js';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
 import { getCategoryLevelCost, getMaxLevelForCategory } from './research.js';
 import {
+  PLANET_SPECIAL_MULTIPLIERS,
   TREATY_THRESHOLDS,
   TREATY_BREAKING_PENALTY,
   TREATY_FORMATION_BONUS,
   TREATY_SIGMOID_STEEPNESS,
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
+import { colonyShipCreditValue, ppToCredits } from './credits.js';
 
 /** Round to 2 decimal places. */
 export function round2(n: number): number {
@@ -118,10 +120,14 @@ export function computeTradeStandingDelta(
   return standingDeltaFromTech(effectiveCost, meanOpponentResearchCost);
 }
 
-/** Standing penalty based on a player's own losses in PP (production points). */
-export function combatStandingPenalty(myPp: number): number {
+/**
+ * Standing penalty based on a player's own losses in PP (production points),
+ * treated as the negative equivalent of a credit donation scaled by income.
+ */
+export function combatStandingPenalty(myPp: number, income: number): number {
   if (myPp === 0) return 0;
-  return Math.max(5, Math.min(25, round2(myPp / 20)));
+  const creditsLost = ppToCredits(myPp);
+  return standingDeltaFromCredits(creditsLost, income);
 }
 
 /** Bonus for attacking a common enemy: +3 per battle. */
@@ -342,9 +348,74 @@ export function treatyCompensationDeficit(
   );
 }
 
-/** Standing value of a planet in a treaty compensation bundle. */
-export function planetCompensationValue(population: number): number {
-  return round2(5 * population);
+/** Product of bonus factors for all specials on a planet. */
+export function getPlanetSpecialMultiplier(special?: string | null): number {
+  if (!special) return 1;
+  let multiplier = 1;
+  for (const raw of special.split(',')) {
+    const name = raw.trim();
+    const factor = PLANET_SPECIAL_MULTIPLIERS[name];
+    if (factor !== undefined) multiplier *= factor;
+  }
+  return multiplier;
+}
+
+/** Net compensation budget for a counter-offer at a different treaty level. */
+export function counterCompensationBudget(
+  offeredTreaty: TreatyType,
+  counterTreaty: TreatyType,
+  originalOfferValue: number
+): number {
+  const levelDelta = Math.abs(
+    getTreatyGoodwillTarget(counterTreaty) - getTreatyGoodwillTarget(offeredTreaty)
+  );
+  return round2(originalOfferValue - levelDelta);
+}
+
+/** Acceptance probability for a counter-offer, analogous to treaty acceptance. */
+export function counterOfferAcceptanceProbability(
+  offeredTreaty: TreatyType,
+  counterTreaty: TreatyType,
+  originalOfferValue: number,
+  requestedValue: number,
+  offeredValue: number
+): number {
+  const budget = counterCompensationBudget(offeredTreaty, counterTreaty, originalOfferValue);
+  const margin = round2(budget - (requestedValue - offeredValue));
+  const z = TREATY_SIGMOID_STEEPNESS * margin;
+  const prob = 1 / (1 + Math.exp(-z));
+  return Math.max(0.01, Math.min(0.99, prob));
+}
+
+/** Roll whether the AI accepts a counter-offer. */
+export function counterOfferAccepted(
+  offeredTreaty: TreatyType,
+  counterTreaty: TreatyType,
+  originalOfferValue: number,
+  requestedValue: number,
+  offeredValue: number
+): boolean {
+  const prob = counterOfferAcceptanceProbability(
+    offeredTreaty,
+    counterTreaty,
+    originalOfferValue,
+    requestedValue,
+    offeredValue
+  );
+  return Math.random() < prob;
+}
+
+/**
+ * Standing value of a planet asset: the standing equivalent of a colony-ship
+ * credit donation plus 10 per population, multiplied by planet specials.
+ */
+export function planetCompensationValue(
+  population: number,
+  recipientIncome: number,
+  special: string | null = 'none'
+): number {
+  const base = standingDeltaFromCredits(colonyShipCreditValue(), recipientIncome) + 10 * population;
+  return round2(base * getPlanetSpecialMultiplier(special));
 }
 
 /**

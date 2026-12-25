@@ -51,6 +51,7 @@ export async function resolveTreatyOfferRoute(app: FastifyInstance) {
         const counter = rawCounter as {
           treatyType?: unknown;
           sweeteners?: unknown;
+          playerSweeteners?: unknown;
         };
         if (
           typeof counter.treatyType !== 'string' ||
@@ -58,13 +59,19 @@ export async function resolveTreatyOfferRoute(app: FastifyInstance) {
         ) {
           return reply.status(400).send({ message: 'Invalid counter-offer treaty type' });
         }
+        const emptySweeteners = { credits: 0, techIds: [], planetIds: [] };
         const sweeteners =
           counter.sweeteners && typeof counter.sweeteners === 'object'
             ? (counter.sweeteners as CounterTreatyOffer['sweeteners'])
-            : { credits: 0, techIds: [], planetIds: [] };
+            : emptySweeteners;
+        const playerSweeteners =
+          counter.playerSweeteners && typeof counter.playerSweeteners === 'object'
+            ? (counter.playerSweeteners as CounterTreatyOffer['playerSweeteners'])
+            : emptySweeteners;
         decision = await counterPendingTreatyOffer(currentPlayer.value, offerId.value, {
           treatyType: counter.treatyType as TreatyType,
           sweeteners,
+          playerSweeteners,
         });
       } else if (action === 'accept') {
         decision = await acceptPendingTreatyOffer(currentPlayer.value, offerId.value);

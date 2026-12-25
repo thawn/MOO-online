@@ -5,7 +5,11 @@
     TreatyOfferResolution,
     TreatyType,
   } from '@mooo/shared';
-  import { standingDeltaFromCredits, treatyCompensationDeficit } from '@mooo/shared';
+  import {
+    counterCompensationBudget,
+    counterOfferAcceptanceProbability,
+    standingDeltaFromCredits,
+  } from '@mooo/shared';
   import { TREATY_STATUS_LABELS } from './diplomacy.js';
 
   interface Props {
@@ -33,6 +37,9 @@
   let counterCredits = $state<number>(offer.sweeteners.credits);
   let counterTechIds = $state<number[]>([...offer.sweeteners.techIds]);
   let counterPlanetIds = $state<number[]>([...offer.sweeteners.planetIds]);
+  let playerCredits = $state<number>(0);
+  let playerTechIds = $state<number[]>([]);
+  let playerPlanetIds = $state<number[]>([]);
 
   $effect(() => {
     if (resolution?.offerId === offer.id && resolution.outcome === 'counter_rejected') {
@@ -72,16 +79,42 @@
     return Math.round(value * 100) / 100;
   });
 
-  const counterGap = $derived(
-    treatyCompensationDeficit(counterTreaty, offer.recipientStanding, offer.proposerStanding)
+  const playerOfferedValue = $derived.by(() => {
+    let value = standingDeltaFromCredits(playerCredits, offer.playerAssets.recipientIncome);
+    for (const techId of playerTechIds) {
+      value += offer.playerAssets.techs.find((t) => t.id === techId)?.standingValue ?? 0;
+    }
+    for (const planetId of playerPlanetIds) {
+      value += offer.playerAssets.planets.find((p) => p.id === planetId)?.standingValue ?? 0;
+    }
+    return Math.round(value * 100) / 100;
+  });
+
+  const adjustedAiBudget = $derived(
+    counterCompensationBudget(offer.treatyType, counterTreaty, offer.sweetenerValue)
   );
-  const counterCap = $derived(Math.max(counterGap, offer.sweetenerValue));
+  const acceptanceChance = $derived(
+    counterOfferAcceptanceProbability(
+      offer.treatyType,
+      counterTreaty,
+      offer.sweetenerValue,
+      requestedValue,
+      playerOfferedValue
+    )
+  );
+  const acceptancePercent = $derived(Math.round(acceptanceChance * 100));
+  const requiredPlayerCompensation = $derived(
+    Math.max(0, Math.round((requestedValue - adjustedAiBudget) * 100) / 100)
+  );
 
   function openCounter() {
     counterTreaty = offer.treatyType;
     counterCredits = offer.sweeteners.credits;
     counterTechIds = [...offer.sweeteners.techIds];
     counterPlanetIds = [...offer.sweeteners.planetIds];
+    playerCredits = 0;
+    playerTechIds = [];
+    playerPlanetIds = [];
     counterOpen = true;
   }
 
@@ -97,10 +130,26 @@
       : [...counterPlanetIds, id];
   }
 
+  function togglePlayerTech(id: number) {
+    playerTechIds = playerTechIds.includes(id)
+      ? playerTechIds.filter((x) => x !== id)
+      : [...playerTechIds, id];
+  }
+
+  function togglePlayerPlanet(id: number) {
+    playerPlanetIds = playerPlanetIds.includes(id)
+      ? playerPlanetIds.filter((x) => x !== id)
+      : [...playerPlanetIds, id];
+  }
+
   function submitCounter() {
     const credits = Math.max(
       0,
       Math.min(offer.proposerAssets.credits, Math.floor(Number(counterCredits) || 0))
+    );
+    const offeredCredits = Math.max(
+      0,
+      Math.min(offer.playerAssets.credits, Math.floor(Number(playerCredits) || 0))
     );
     onCounter({
       treatyType: counterTreaty,
@@ -108,6 +157,11 @@
         credits,
         techIds: [...counterTechIds],
         planetIds: [...counterPlanetIds],
+      },
+      playerSweeteners: {
+        credits: offeredCredits,
+        techIds: [...playerTechIds],
+        planetIds: [...playerPlanetIds],
       },
     });
   }
@@ -205,52 +259,114 @@
               {/each}
             </select>
           </label>
-          <label class="counter-row">
-            Credits
-            <input
-              type="number"
-              min="0"
-              max={offer.proposerAssets.credits}
-              bind:value={counterCredits}
-              disabled={loading}
-            />
-            <span class="counter-hint">/ {offer.proposerAssets.credits}</span>
-          </label>
-          {#if offer.proposerAssets.techs.length > 0}
-            <div class="counter-group">
-              <span class="section-label">Technologies</span>
-              {#each offer.proposerAssets.techs as tech (tech.id)}
-                <label class="counter-check">
-                  <input
-                    type="checkbox"
-                    checked={counterTechIds.includes(tech.id)}
-                    onchange={() => toggleTech(tech.id)}
-                    disabled={loading}
-                  />
-                  {tech.name} (+{tech.standingValue})
-                </label>
-              {/each}
-            </div>
-          {/if}
-          {#if offer.proposerAssets.planets.length > 0}
-            <div class="counter-group">
-              <span class="section-label">Planets</span>
-              {#each offer.proposerAssets.planets as planet (planet.id)}
-                <label class="counter-check">
-                  <input
-                    type="checkbox"
-                    checked={counterPlanetIds.includes(planet.id)}
-                    onchange={() => togglePlanet(planet.id)}
-                    disabled={loading}
-                  />
-                  {planet.name} (pop {planet.population}, +{planet.standingValue})
-                </label>
-              {/each}
-            </div>
-          {/if}
+          <div class="counter-compensation-section requested-section">
+            <span class="section-label">Compensation requested from {offer.proposerName}</span>
+            <label class="counter-row">
+              Requested credits
+              <input
+                type="number"
+                min="0"
+                max={offer.proposerAssets.credits}
+                bind:value={counterCredits}
+                disabled={loading}
+              />
+              <span class="counter-hint">/ {offer.proposerAssets.credits}</span>
+            </label>
+            {#if offer.proposerAssets.techs.length > 0}
+              <div class="counter-group">
+                <span class="section-label">Technologies</span>
+                {#each offer.proposerAssets.techs as tech (tech.id)}
+                  <label class="counter-check">
+                    <input
+                      type="checkbox"
+                      checked={counterTechIds.includes(tech.id)}
+                      onchange={() => toggleTech(tech.id)}
+                      disabled={loading}
+                    />
+                    {tech.name} (+{tech.standingValue})
+                  </label>
+                {/each}
+              </div>
+            {/if}
+            {#if offer.proposerAssets.planets.length > 0}
+              <div class="counter-group">
+                <span class="section-label">Planets</span>
+                {#each offer.proposerAssets.planets as planet (planet.id)}
+                  <label class="counter-check">
+                    <input
+                      type="checkbox"
+                      checked={counterPlanetIds.includes(planet.id)}
+                      onchange={() => togglePlanet(planet.id)}
+                      disabled={loading}
+                    />
+                    {planet.name} (pop {planet.population}, +{planet.standingValue})
+                  </label>
+                {/each}
+              </div>
+            {/if}
+            <p class="counter-value">
+              Requested compensation: <strong>{requestedValue}</strong> standing
+            </p>
+          </div>
+          <div class="counter-compensation-section player-section">
+            <span class="section-label">Your compensation</span>
+            <label class="counter-row">
+              Offered credits
+              <input
+                type="number"
+                min="0"
+                max={offer.playerAssets.credits}
+                bind:value={playerCredits}
+                disabled={loading}
+              />
+              <span class="counter-hint">/ {offer.playerAssets.credits}</span>
+            </label>
+            {#if offer.playerAssets.techs.length > 0}
+              <div class="counter-group">
+                <span class="section-label">Technologies</span>
+                {#each offer.playerAssets.techs as tech (tech.id)}
+                  <label class="counter-check">
+                    <input
+                      type="checkbox"
+                      checked={playerTechIds.includes(tech.id)}
+                      onchange={() => togglePlayerTech(tech.id)}
+                      disabled={loading}
+                    />
+                    {tech.name} (+{tech.standingValue})
+                  </label>
+                {/each}
+              </div>
+            {/if}
+            {#if offer.playerAssets.planets.length > 0}
+              <div class="counter-group">
+                <span class="section-label">Planets</span>
+                {#each offer.playerAssets.planets as planet (planet.id)}
+                  <label class="counter-check">
+                    <input
+                      type="checkbox"
+                      checked={playerPlanetIds.includes(planet.id)}
+                      onchange={() => togglePlayerPlanet(planet.id)}
+                      disabled={loading}
+                    />
+                    {planet.name} (pop {planet.population}, +{planet.standingValue})
+                  </label>
+                {/each}
+              </div>
+            {/if}
+            <p class="counter-value">
+              Offered compensation: <strong>{playerOfferedValue}</strong> standing
+            </p>
+          </div>
           <p class="counter-value">
-            Requested compensation: <strong>{requestedValue}</strong> standing
-            <span class="counter-hint">(AI will accept up to {counterCap} for this treaty)</span>
+            Adjusted AI budget: <strong>{adjustedAiBudget}</strong> standing
+            {#if adjustedAiBudget < 0}
+              <span class="counter-hint">
+                (you must offer at least {requiredPlayerCompensation} net compensation)
+              </span>
+            {/if}
+          </p>
+          <p class="counter-value">
+            AI acceptance chance: <strong>{acceptancePercent}%</strong>
           </p>
           <div class="modal-actions">
             <button class="primary" onclick={submitCounter} disabled={loading}

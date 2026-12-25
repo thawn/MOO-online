@@ -14,6 +14,8 @@ import {
   computePpBreakdown,
   computeCreditsNeededForQueueItem,
   computeCreditsCostForDesign,
+  ppToCredits,
+  colonyShipCreditValue,
 } from '../credits.js';
 import type {
   Ship,
@@ -763,6 +765,12 @@ describe('computePpBreakdown', () => {
 
 describe('credit purchase cost helpers', () => {
   const design = makeDesign('tiny', ['weapon_laser']);
+
+  it('converts PP to credits and derives the colony ship credit value', () => {
+    expect(ppToCredits(100)).toBe(200);
+    expect(ppToCredits(1800)).toBe(3600);
+    expect(colonyShipCreditValue()).toBe(3600);
+  });
 
   function queueItem(overrides: Partial<ShipBuildQueueItem> = {}): ShipBuildQueueItem {
     return {

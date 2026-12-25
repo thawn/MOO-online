@@ -35,4 +35,53 @@ describe('generateConstants', () => {
       '',
     ]);
   });
+
+  it('derives colony ship PP cost and planet special multipliers', () => {
+    const sql = `
+      CREATE TABLE ship_hull_sizes (name TEXT, slots INT, base_cost INT, base_hp INT);
+      INSERT INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
+        ('tiny', 2, 50, 10),
+        ('small', 4, 100, 20),
+        ('medium', 8, 200, 40),
+        ('large', 16, 400, 80);
+      CREATE TABLE ship_components (name TEXT, slot_cost INT, production_cost INT, min_hull_size TEXT, effects TEXT);
+      INSERT INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
+        ('ftl_drive', 2, 100, 'small', '{"ftl":true}'),
+        ('colony_base', 8, 500, 'medium', '{"colonize":true}');
+      CREATE TABLE default_ship_designs (name TEXT, hull_size TEXT, components TEXT);
+      INSERT INTO default_ship_designs (name, hull_size, components) VALUES
+        ('Colony Ship', 'large', '["ftl_drive","colony_base"]');
+      CREATE TABLE planet_specials (special TEXT, bonus_factor DOUBLE, applied_to TEXT, prob_cutoff INT, description TEXT);
+      INSERT INTO planet_specials (special, bonus_factor, applied_to, prob_cutoff, description) VALUES
+        ('none', 1, 'gdp', 100, 'No special'),
+        ('rich', 2, 'gdp', 93, 'Rich'),
+        ('poor', 0.66, 'gdp', 6, 'Poor');
+    `;
+    const parsed = parseSchemaForConstants(sql);
+    // large rank 3 -> FTL 100 * 3^2 = 900; hull 400 + 900 + 500 = 1800
+    expect(parsed.colonyShipPpCost).toBe(1800);
+    expect(parsed.planetSpecials).toEqual([
+      { special: 'none', bonus_factor: 1 },
+      { special: 'rich', bonus_factor: 2 },
+      { special: 'poor', bonus_factor: 0.66 },
+    ]);
+    const output = generateConstants(parsed);
+    expect(output).toContain('COLONY_SHIP_PP_COST = 1800');
+    expect(output).toContain('"rich": 2');
+  });
+
+  it('derives colony ship cost and specials from the real schema', () => {
+    const parsed = parseSchemaForConstants(readSchemaSql());
+    expect(parsed.colonyShipPpCost).toBe(1800);
+    const multipliers = Object.fromEntries(
+      parsed.planetSpecials.map((row) => [row.special, row.bonus_factor])
+    );
+    expect(multipliers).toMatchObject({
+      none: 1,
+      poor: 0.66,
+      rich: 2,
+      hostile: 0.5,
+      fertile: 1.5,
+    });
+  });
 });

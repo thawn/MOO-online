@@ -202,6 +202,7 @@ test('AI treaty offer opens a blocking dialog and resolves accept', async ({ req
         proposerStanding: 6,
         standingGap: 4,
         proposerAssets: { credits: 500, techs: [], planets: [], recipientIncome: 100 },
+        playerAssets: { credits: 200, techs: [], planets: [], recipientIncome: 50 },
         counterAttempted: false,
         canCounter: true,
         counterTreatyOptions: ['non_aggression', 'mutual_defense', 'alliance'],
@@ -253,6 +254,7 @@ test('AI war declaration dialog is informational and acknowledges', async ({ req
         proposerStanding: 0,
         standingGap: 0,
         proposerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
+        playerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
         counterAttempted: false,
         canCounter: false,
         counterTreatyOptions: [],
@@ -313,6 +315,12 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
           planets: [{ id: 9, name: 'Mars', population: 2, standingValue: 10 }],
           recipientIncome: 100,
         },
+        playerAssets: {
+          credits: 300,
+          techs: [{ id: 8, name: 'Laser', cost: 80, standingValue: 4 }],
+          planets: [{ id: 10, name: 'Venus', population: 1, standingValue: 5 }],
+          recipientIncome: 50,
+        },
         counterAttempted: false,
         canCounter: true,
         counterTreatyOptions: ['non_aggression', 'mutual_defense', 'alliance'],
@@ -334,10 +342,18 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
   const dialog = page.getByRole('alertdialog', { name: 'Diplomatic proposal' });
   await dialog.getByRole('button', { name: 'Counter Offer' }).click();
   await dialog.locator('select').selectOption('mutual_defense');
-  await dialog.locator('input[type="number"]').fill('100');
-  await dialog.getByRole('checkbox', { name: /Fusion/ }).check();
-  await dialog.getByRole('checkbox', { name: /Mars/ }).check();
+  await dialog.getByLabel(/Requested credits/).fill('100');
+  await dialog.getByLabel(/Offered credits/).fill('50');
+  await dialog
+    .locator('.requested-section')
+    .getByRole('checkbox', { name: /Fusion/ })
+    .check();
+  await dialog.locator('.requested-section').getByRole('checkbox', { name: /Mars/ }).check();
+  await dialog.locator('.player-section').getByRole('checkbox', { name: /Laser/ }).check();
+  await dialog.locator('.player-section').getByRole('checkbox', { name: /Venus/ }).check();
   await expect(dialog).toContainText('Requested compensation:');
+  await expect(dialog).toContainText('Offered compensation:');
+  await expect(dialog).toContainText('AI acceptance chance:');
   await dialog.getByRole('button', { name: 'Send Counter-Offer' }).click();
   await expect(dialog).toBeHidden();
   expect(resolvePayload).toEqual({
@@ -347,6 +363,7 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
     counter: {
       treatyType: 'mutual_defense',
       sweeteners: { credits: 100, techIds: [7], planetIds: [9] },
+      playerSweeteners: { credits: 50, techIds: [8], planetIds: [10] },
     },
   });
 });

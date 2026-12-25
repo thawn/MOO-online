@@ -349,6 +349,11 @@ peace`) are proposed as soon as standing improves enough.
   transferable standing value) and `underAttack`; upgrades can bridge one tier
   with sweeteners, and under-attack AIs can offer the lowest combat-blocking
   treaty they can bridge to.
+- Player counter-offers use the AI's chosen offer as the baseline: adjusted AI
+  compensation budget is `original_offer_value - |target(counter) - target(offered)|`,
+  and acceptance uses the treaty-acceptance sigmoid on the net compensation
+  margin (`adjusted_budget - (requested - offered)`), with the player able to
+  offer credits, technologies, and planets in return.
 - AI-to-AI offers use the same sweetener valuation and acceptance rules, apply
   the same treaty/attack-cancellation/goodwill effects, and resolve automatically
   using effective standing (`standing + sweetener value`).

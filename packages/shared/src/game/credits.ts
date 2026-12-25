@@ -10,6 +10,17 @@ import type {
 import { calculatePlanetStats, type PlanetSpecialBonus } from './planetStats.js';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from './shipUpkeep.js';
 import { computeShipCost } from '../config/shipComponents.js';
+import { COLONY_SHIP_PP_COST } from '../config/generatedConstants.js';
+
+/** Convert production points to the equivalent credit value (1 credit = 0.5 PP). */
+export function ppToCredits(pp: number): number {
+  return pp / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+}
+
+/** Credit value of the default Colony Ship design, derived from schema. */
+export function colonyShipCreditValue(): number {
+  return Math.ceil(ppToCredits(COLONY_SHIP_PP_COST));
+}
 
 /**
  * Compute credits earned per turn from a single planet's GDP.
@@ -225,7 +236,7 @@ export function computeCreditsNeededForQueueItem(
       : 0);
   const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
   const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
-  return Math.ceil(remaining / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
+  return Math.ceil(ppToCredits(remaining));
 }
 
 /**
@@ -242,7 +253,7 @@ export function computeCreditsCostForDesign(
     hullConfigs,
     componentConfigs
   );
-  return Math.ceil(totalPp / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO);
+  return Math.ceil(ppToCredits(totalPp));
 }
 
 /**

@@ -96,6 +96,23 @@ export const PLANET_SIZE_ORDER =   [
     "huge"
   ] as const;
 
+/** Planet special -> bonus_factor, derived from planet_specials */
+export const PLANET_SPECIAL_MULTIPLIERS: Record<string, number> =   {
+    "none": 1,
+    "ultra-poor": 0.33,
+    "poor": 0.66,
+    "rich": 2,
+    "ultra-rich": 3,
+    "inspiring": 2,
+    "orion": 4,
+    "hostile": 0.5,
+    "fertile": 1.5,
+    "gaia": 2
+  };
+
+/** Production cost of the default Colony Ship design, derived from schema */
+export const COLONY_SHIP_PP_COST = 1800;
+
 /** Galaxy generation and game config derived from game_config table */
 export const GALAXY_SCALE = 100;
 export const MAX_STARS = 200;

@@ -1,5 +1,8 @@
 import {
   TREATY_TYPES,
+  counterCompensationBudget,
+  counterOfferAcceptanceProbability,
+  counterOfferAccepted,
   treatyBlocksCombat,
   treatyCompensationDeficit,
   type CounterTreatyOffer,
@@ -42,6 +45,7 @@ export async function listPendingTreatyOffersForPlayer(
       ? await findAttackOrdersAgainst(playerId, record.proposerId)
       : { count: 0 };
     const assets = await listProposerAssets(record.proposerId, playerId);
+    const playerAssetDetails = await listProposerAssets(playerId, record.proposerId);
     const standing = await DiplomaticStatesRepo.getStanding(playerId, record.proposerId);
     const proposerStanding = await DiplomaticStatesRepo.getStanding(record.proposerId, playerId);
     const proposerAssets: ProposerAssets = {
@@ -49,6 +53,12 @@ export async function listPendingTreatyOffersForPlayer(
       techs: assets.techs,
       planets: assets.planets,
       recipientIncome: assets.recipientIncome,
+    };
+    const playerAssets: ProposerAssets = {
+      credits: playerAssetDetails.credits,
+      techs: playerAssetDetails.techs,
+      planets: playerAssetDetails.planets,
+      recipientIncome: playerAssetDetails.recipientIncome,
     };
     const counterTreatyOptions = informational
       ? []
@@ -71,6 +81,7 @@ export async function listPendingTreatyOffersForPlayer(
       proposerStanding,
       standingGap: treatyCompensationDeficit(record.treatyType, standing, proposerStanding),
       proposerAssets,
+      playerAssets,
       counterAttempted: record.counterAttempted,
       canCounter: !informational && !record.counterAttempted,
       counterTreatyOptions,
@@ -206,21 +217,38 @@ export async function counterPendingTreatyOffer(
   }
 
   const assets = await listProposerAssets(offer.proposerId, currentPlayerId);
+  const playerAssets = await listProposerAssets(currentPlayerId, offer.proposerId);
   const requested = normalizeSweeteners(counterInput.sweeteners);
-  const validationError = validateSweeteners(assets, requested);
-  if (validationError) return fail(400, validationError);
+  const playerOffered = normalizeSweeteners(counterInput.playerSweeteners);
+  const requestedError = validateSweeteners(assets, requested);
+  if (requestedError) return fail(400, requestedError);
+  const offeredError = validateSweeteners(playerAssets, playerOffered);
+  if (offeredError) return fail(400, offeredError);
 
   const requestedValue = computeSweetenerValue(assets, requested);
+  const offeredValue = computeSweetenerValue(playerAssets, playerOffered);
   const originalValue = computeSweetenerValue(assets, offer.sweeteners);
-  const standing = await DiplomaticStatesRepo.getStanding(currentPlayerId, offer.proposerId);
-  const proposerStanding = await DiplomaticStatesRepo.getStanding(
-    offer.proposerId,
-    currentPlayerId
+  const budget = counterCompensationBudget(
+    offer.treatyType,
+    counterInput.treatyType,
+    originalValue
   );
-  const deficit = treatyCompensationDeficit(counterInput.treatyType, standing, proposerStanding);
-  const cap = Math.max(deficit, originalValue);
+  const probability = counterOfferAcceptanceProbability(
+    offer.treatyType,
+    counterInput.treatyType,
+    originalValue,
+    requestedValue,
+    offeredValue
+  );
+  const accepted = counterOfferAccepted(
+    offer.treatyType,
+    counterInput.treatyType,
+    originalValue,
+    requestedValue,
+    offeredValue
+  );
 
-  if (requestedValue > cap + 0.005) {
+  if (!accepted) {
     await PendingTreatyOffersRepo.setCounterAttempted(offerId, true);
     return ok({
       proposerId: offer.proposerId,
@@ -228,7 +256,7 @@ export async function counterPendingTreatyOffer(
       resolution: {
         offerId,
         outcome: 'counter_rejected',
-        message: `Counter-offer rejected: requested compensation is worth ${requestedValue} standing, but the AI will offer at most ${cap}.`,
+        message: `Counter-offer rejected by AI (acceptance chance: ${Math.round(probability * 100)}%). Adjusted AI budget: ${budget} standing; requested ${requestedValue}, offered ${offeredValue}.`,
       },
     });
   }
@@ -237,7 +265,8 @@ export async function counterPendingTreatyOffer(
     offer.proposerId,
     currentPlayerId,
     counterInput.treatyType,
-    requested
+    requested,
+    playerOffered
   );
   if (!agreement.ok) return agreement;
 

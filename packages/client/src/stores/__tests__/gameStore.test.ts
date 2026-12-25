@@ -693,6 +693,7 @@ describe('pending treaty offers', () => {
         proposerStanding: 0,
         standingGap: 10,
         proposerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
+        playerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
         counterAttempted: false,
         canCounter: true,
         counterTreatyOptions: ['non_aggression'],

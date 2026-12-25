@@ -781,6 +781,8 @@ export interface PendingTreatyOffer {
   standingGap: number;
   /** Assets the proposer can still offer in a counter-offer. */
   proposerAssets: ProposerAssets;
+  /** Assets the recipient/player can offer in a counter-offer. */
+  playerAssets: ProposerAssets;
   /** True after the player has already used their one counter-offer. */
   counterAttempted: boolean;
   /** Whether the player may send a counter-offer for this offer. */
@@ -791,7 +793,10 @@ export interface PendingTreatyOffer {
 
 export interface CounterTreatyOffer {
   treatyType: TreatyType;
+  /** Compensation requested from the AI by the player. */
   sweeteners: TreatySweeteners;
+  /** Compensation offered by the player to the AI. */
+  playerSweeteners: TreatySweeteners;
 }
 
 export type ResolveTreatyOfferRequest =

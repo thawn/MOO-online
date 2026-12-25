@@ -715,17 +715,17 @@ follows these thresholds:
 
 ### Actions that affect standing
 
-| Action                     | Effect                                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Send credits               | Positive: `min(10, round2(amount / opponent_income * 2))`                                            |
-| Share technology           | Positive: based on tech cost and opponent research level                                             |
-| Trade technology           | Positive or zero: based on offer vs required cost                                                    |
-| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                         |
-| Combat (own losses)        | Negative: `max(5, min(25, round2(pp_lost / 20)))` (destroyed ships only; surrendered ships excluded) |
-| Unarmed ship surrenders    | Positive gift to capturer's standing toward owner: credit-gift formula using ship PP cost            |
-| Planet loss                | Additional negative for defender: `5 * population`                                                   |
-| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)                  |
-| Passive decay              | Standing drifts toward 0 by 1% per turn                                                              |
+| Action                     | Effect                                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| Send credits               | Positive: `min(10, round2(amount / opponent_income * 2))`                                    |
+| Share technology           | Positive: based on tech cost and opponent research level                                     |
+| Trade technology           | Positive or zero: based on offer vs required cost                                            |
+| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                 |
+| Combat (own losses)        | Negative: `-standingDeltaFromCredits(pp_lost / 0.5, own_income)` (destroyed ships only)      |
+| Unarmed ship surrenders    | Positive gift to capturer: credit-gift formula using ship credit equivalent (`ppCost / 0.5`) |
+| Planet loss                | Additional negative for defender: `planetValue(population, defender_income, planet_special)` |
+| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)          |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                                                      |
 
 Combat outcomes never grant a positive attacker-loss bonus: losing an attack
 does not increase the defender's standing. Unarmed ships never count as
@@ -811,21 +811,30 @@ compensation toward neutral standing:
 
 - credits are valued with the normal credit-gift formula (single-gift cap +10);
 - technologies are valued with the technology-share standing formula;
-- a planet is worth `5 × population` standing (the same planet-loss standing
-  penalty as a successful invasion).
+- a planet is worth
+  `(standingDeltaFromCredits(colonyShipCreditValue(), recipient_income) + 10 × population) × planet_special_multiplier`
+  standing (the same planet-loss standing penalty as a successful invasion).
+  `colonyShipCreditValue()` is `3600` credits (the credit equivalent of the
+  default Colony Ship design). `planet_special_multiplier` is the product of
+  `planet_specials.bonus_factor` for every special on the planet (`none` = 1;
+  penalties such as poor `0.66` and hostile `0.5` apply).
 - The giver keeps its homeworld and at least one planet. Transferring a planet
   changes ownership, resets defense/troops, and clears the old owner's build
   queue on that planet.
 
-**Counter-offers.** A player counter changes the treaty type and/or requests a
-different compensation bundle from the same proposer assets. The AI accepts if
-the requested bundle's standing value is at most
-`max(deficit_for_counter_treaty, value_of_original_offer)` and all requested
-assets are transferable; otherwise the counter is rejected and the original
-offer remains available. Each offer allows one counter attempt. The same
-sweetener rules, valuation, acceptance check (using effective standing), and
-treaty effects apply to AI-vs-AI offers, which resolve automatically without a
-dialog.
+**Counter-offers.** A player counter changes the treaty type and can request
+compensation from the AI as well as offer compensation to the AI (credits,
+technologies, and planets, using the same valuation and transfer rules). The AI
+uses its original offer as its baseline: the adjusted AI compensation budget is
+`original_offer_value - |target(counter_treaty) - target(offered_treaty)|`, so
+any treaty-level change lowers AI's budget by the absolute difference. Net AI
+cost is `requested_value - offered_value`. Counter acceptance is probabilistic
+using the same sigmoid shape as treaty acceptance:
+`probability = clamp(1 / (1 + exp(-k × (adjusted_budget - net_ai_cost))), 0.01, 0.99)`
+(at zero margin the chance is 50%). Each offer allows one counter attempt; on
+rejection the original offer remains available. The same sweetener rules,
+valuation, acceptance check, and treaty effects apply to AI-vs-AI offers, which
+resolve automatically without a dialog.
 
 For accepted combat-blocking AI offers, standing ramps in both directions each
 turn from its current value toward `acceptance_threshold + formation_bonus`

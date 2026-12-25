@@ -124,7 +124,11 @@ export async function listProposerAssets(
       id: planet.id,
       name: planet.name ?? `Planet ${planet.id}`,
       population: planet.population ?? 0,
-      standingValue: planetCompensationValue(planet.population ?? 0),
+      standingValue: planetCompensationValue(
+        planet.population ?? 0,
+        recipientIncome,
+        planet.special
+      ),
     }));
   planetCandidates.sort((a, b) => a.standingValue - b.standingValue || a.id - b.id);
   const planets: SweetenerPlanetOption[] = planetCandidates.slice(0, maxPlanetsToGive);
@@ -292,7 +296,11 @@ export async function applySweeteners(
       if (giver && planet.name === giver.homeworld_name) {
         throw new Error('Proposer cannot give away its homeworld');
       }
-      const value = planetCompensationValue(planet.population ?? 0);
+      const value = planetCompensationValue(
+        planet.population ?? 0,
+        assets.recipientIncome,
+        planet.special
+      );
       await PlanetsRepo.update({
         ...planet,
         owner_id: recipientId,
@@ -354,8 +362,15 @@ export async function applyTreatyAgreement(
   proposerId: number,
   recipientId: number,
   treatyType: TreatyType,
-  sweeteners: TreatySweeteners
-): Promise<ServiceResult<{ cancelledAttacks: number; sweetenerValue: number }>> {
+  sweeteners: TreatySweeteners,
+  recipientSweeteners?: Partial<TreatySweeteners> | null
+): Promise<
+  ServiceResult<{
+    cancelledAttacks: number;
+    sweetenerValue: number;
+    recipientSweetenerValue: number;
+  }>
+> {
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(proposerId, recipientId);
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
@@ -370,7 +385,7 @@ export async function applyTreatyAgreement(
 
   if (treatyType === 'war') {
     await applyWarDeclaration(proposerId, recipientId, currentTurn);
-    return ok({ cancelledAttacks: 0, sweetenerValue: 0 });
+    return ok({ cancelledAttacks: 0, sweetenerValue: 0, recipientSweetenerValue: 0 });
   }
 
   const normalized = normalizeSweeteners(sweeteners);
@@ -379,9 +394,16 @@ export async function applyTreatyAgreement(
     const validationError = validateSweeteners(assets, normalized);
     if (validationError) return fail(400, validationError);
   }
+  const normalizedRecipient = normalizeSweeteners(recipientSweeteners);
+  if (!isEmptySweeteners(normalizedRecipient)) {
+    const recipientAssets = await listProposerAssets(recipientId, proposerId);
+    const validationError = validateSweeteners(recipientAssets, normalizedRecipient);
+    if (validationError) return fail(400, validationError);
+  }
 
   let cancelledAttacks = 0;
   let sweetenerValue = 0;
+  let recipientSweetenerValue = 0;
   await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     await TreatiesRepo.createOrReplace(
       proposerId,
@@ -391,6 +413,12 @@ export async function applyTreatyAgreement(
       currentTurn + 1
     );
     sweetenerValue = await applySweeteners(proposerId, recipientId, normalized, currentTurn + 1);
+    recipientSweetenerValue = await applySweeteners(
+      recipientId,
+      proposerId,
+      normalizedRecipient,
+      currentTurn + 1
+    );
     if (treatyBlocksCombat(treatyType)) {
       const target = getTreatyGoodwillTarget(treatyType);
       await TreatiesRepo.setGoodwill(proposerId, recipientId, target, TREATY_GOODWILL_TURNS);
@@ -404,7 +432,7 @@ export async function applyTreatyAgreement(
     }
   });
 
-  return ok({ cancelledAttacks, sweetenerValue });
+  return ok({ cancelledAttacks, sweetenerValue, recipientSweetenerValue });
 }
 
 /**
