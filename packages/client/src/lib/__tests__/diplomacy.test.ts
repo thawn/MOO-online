@@ -44,6 +44,8 @@ describe('diplomacy helpers', () => {
 
   it('identifies protective treaties using shared combat rules', () => {
     expect(findProtectedTreaty([ds({ treaty: 'non_aggression' })], 2)).not.toBeNull();
+    expect(findProtectedTreaty([ds({ treaty: 'ceasefire' })], 2)).not.toBeNull();
+    expect(findProtectedTreaty([ds({ treaty: 'peace' })], 2)).not.toBeNull();
     expect(findProtectedTreaty([ds({ treaty: 'trade' })], 2)).toBeNull();
     expect(findProtectedTreaty([ds({ treaty: undefined })], 2)).toBeNull();
   });

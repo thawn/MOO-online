@@ -50,6 +50,7 @@ const BASE_PLAYER: Player = {
   trade_revenue_base: 0.5,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,
+  ai_difficulty: 'medium',
 };
 
 const DEFAULT_SPECIALS = [
@@ -148,6 +149,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
+    exploredStarIds: [1, 2],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],
@@ -229,6 +231,32 @@ const interstellarTroopDesign = {
   components: ['ftl_drive', 'troop_pod'],
   owner_id: 1,
 };
+
+function makeColonyShip(
+  id: number,
+  design: typeof colonyBaseDesign | typeof colonyShipDesign
+): AiGameState['ships'][number] {
+  return {
+    id,
+    owner_id: 1,
+    name: design.name,
+    design_id: design.id,
+    location_type: 'star',
+    location_id: 1,
+    dest_star_id: null,
+    transit_progress: 0,
+    origin_x: null,
+    origin_y: null,
+    hp: 80,
+    max_hp: 80,
+    is_retreating: false,
+    is_stand_down: false,
+    is_blockading: false,
+    dispatched_this_turn: 0,
+    fleet_id: null,
+    design,
+  };
+}
 
 describe('getColonizeActions — non-FTL priority', () => {
   it('prefers non-FTL colony base over FTL colony ship when both are at the same star', () => {
@@ -335,6 +363,59 @@ describe('getColonizeActions — non-FTL priority', () => {
     const actions = getColonizeActions(state);
     expect(actions.length).toBeGreaterThanOrEqual(1);
     expect(actions[0]?.shipId).toBe(100);
+  });
+});
+
+describe('getColonizeActions — no duplicate planet targets', () => {
+  it('only one colony ship colonizes a single planet at the same star', () => {
+    const state = buildState({
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 1,
+          name: 'Target',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
+        }),
+      },
+      ships: [makeColonyShip(200, colonyBaseDesign), makeColonyShip(100, colonyShipDesign)],
+    });
+
+    const actions = getColonizeActions(state);
+    expect(actions).toHaveLength(1);
+    expect(actions[0]?.planetId).toBe(10);
+  });
+
+  it('colony ships at the same star target different planets', () => {
+    const state = buildState({
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 1,
+          name: 'Target A',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
+        }),
+        '11': makePlanet({
+          id: 11,
+          star_id: 1,
+          name: 'Target B',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
+        }),
+      },
+      ships: [makeColonyShip(200, colonyBaseDesign), makeColonyShip(100, colonyShipDesign)],
+    });
+
+    const actions = getColonizeActions(state);
+    expect(actions).toHaveLength(2);
+    expect(new Set(actions.map((a) => a.planetId)).size).toBe(2);
   });
 });
 
@@ -591,8 +672,14 @@ describe('getMovementActions — non-FTL priority', () => {
       troops: 0,
     });
 
+    const base = buildState();
     const state = buildState({
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+      exploredStarIds: [1, 2],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       stars: [
         {
           id: 1,

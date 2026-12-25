@@ -2,12 +2,17 @@ import { effectiveMaxPop } from '@mooo/shared';
 import type { AiGameState, ColonizeAction, LandColonistsAction } from '../types.js';
 import { getShipStarId, sortNonFtlFirst } from '../helpers.js';
 import { scoreColonizePlanet } from './targets.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
 /**
  * Determine colonization actions.
  */
-export function getColonizeActions(state: AiGameState): ColonizeAction[] {
+export function getColonizeActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): ColonizeAction[] {
   const actions: ColonizeAction[] = [];
+  const assignedPlanetIds = new Set<number>();
 
   // Find colony ships at stars or planets — prefer non-FTL colony bases first
   const colonyShips = state.ships
@@ -29,8 +34,12 @@ export function getColonizeActions(state: AiGameState): ColonizeAction[] {
     let bestScore = -Infinity;
 
     for (const [, planet] of Object.entries(state.exploredPlanets)) {
-      if (planet.star_id === shipStarId && planet.owner_id === null) {
-        const score = scoreColonizePlanet(planet, state.player);
+      if (
+        planet.star_id === shipStarId &&
+        planet.owner_id === null &&
+        !assignedPlanetIds.has(planet.id)
+      ) {
+        const score = scoreColonizePlanet(planet, state.player, config);
         if (score > bestScore) {
           bestScore = score;
           bestPlanetId = planet.id;
@@ -44,6 +53,7 @@ export function getColonizeActions(state: AiGameState): ColonizeAction[] {
         shipId: ship.id,
         planetId: bestPlanetId,
       });
+      assignedPlanetIds.add(bestPlanetId);
     }
   }
 

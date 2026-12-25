@@ -47,6 +47,8 @@ export const EMIT_TABLES = new Set([
   'player_treaties',
   'player_diplomatic_states',
   'player_tributes',
+  'pending_treaty_offers',
+  'player_treaty_tracking',
   'battle_results',
 ]);
 

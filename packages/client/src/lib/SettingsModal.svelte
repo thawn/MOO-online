@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { PLAYER_CONTROL_OPTIONS } from '@mooo/shared';
+  import { playerControlLabel } from './settings.js';
+
   interface Props {
     loading: boolean;
     settingsNumStars: number;
@@ -8,6 +11,7 @@
     settingsAutoFixEcology: boolean;
     species: string[];
     selectedSpecies: string[];
+    selectedDifficulties: string[];
     minPlayers: number;
     maxPlayers: number;
     maxStars: number;
@@ -22,6 +26,7 @@
     onAvgPlanetsChange: (value: number) => void;
     onAutoFixEcologyChange: (value: boolean) => void;
     onSpeciesSelection: (index: number, species: string) => void;
+    onDifficultySelection: (index: number, difficulty: string) => void;
   }
 
   let {
@@ -33,6 +38,7 @@
     settingsAutoFixEcology,
     species,
     selectedSpecies,
+    selectedDifficulties,
     minPlayers,
     maxPlayers,
     maxStars,
@@ -47,7 +53,10 @@
     onAvgPlanetsChange,
     onAutoFixEcologyChange,
     onSpeciesSelection,
+    onDifficultySelection,
   }: Props = $props();
+
+  const humanIndex = $derived(selectedDifficulties.findIndex((value) => value === 'human'));
 </script>
 
 <div class="modal-backdrop" role="presentation" onclick={onClose}>
@@ -118,8 +127,8 @@
           >Mean of a Poisson distribution; higher values produce denser systems.</span
         >
       </label>
-      {#if species.length > 0}
-        {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
+      {#each Array.from({ length: settingsNumPlayers }, (_, i) => i) as playerIndex}
+        {#if species.length > 0}
           <label>
             Player {playerIndex + 1} Species
             <select
@@ -132,8 +141,23 @@
               {/each}
             </select>
           </label>
-        {/each}
-      {/if}
+        {/if}
+        <label>
+          Player {playerIndex + 1} Control
+          <select
+            value={selectedDifficulties[playerIndex] ?? (playerIndex === 0 ? 'human' : 'medium')}
+            onchange={(event) =>
+              onDifficultySelection(playerIndex, (event.currentTarget as HTMLSelectElement).value)}
+          >
+            {#each PLAYER_CONTROL_OPTIONS as option}
+              {#if option !== 'human' || playerIndex === humanIndex || humanIndex === -1}
+                <option value={option}>{playerControlLabel(option)}</option>
+              {/if}
+            {/each}
+          </select>
+          <span class="setting-hint">Human or AI opponent.</span>
+        </label>
+      {/each}
     </div>
     <div class="settings-checklist">
       <label

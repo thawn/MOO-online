@@ -186,6 +186,7 @@ interface ParsedSchema {
   techCategories: string[];
   shipHullSizes: Array<{ name: string; order: number }>;
   planetSizes: string[];
+  planetSpecials: Array<{ special: string; bonus_factor: number }>;
   terraformLevels: Array<{ level: number; worstEnv: string }>;
   treatyConfig: Array<{
     treaty_type: string;
@@ -193,6 +194,7 @@ interface ParsedSchema {
     breaking_penalty: number;
     formation_bonus: number;
   }>;
+  colonyShipPpCost: number;
 }
 
 export function parseSchemaForConstants(sql: string): ParsedSchema {
@@ -202,8 +204,10 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     techCategories: [],
     shipHullSizes: [],
     planetSizes: [],
+    planetSpecials: [],
     terraformLevels: [],
     treatyConfig: [],
+    colonyShipPpCost: 0,
   };
 
   let pos = 0;
@@ -255,13 +259,55 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
 
   // ── ship_hull_sizes (ordered by id, which is insertion order) ──
   const hullRows = tableRows.get('ship_hull_sizes') ?? [];
+  const hullCosts = new Map<string, number>();
+  const hullOrder = new Map<string, number>();
   hullRows.forEach((row, i) => {
-    result.shipHullSizes.push({ name: unquote(row.name), order: i });
+    const name = unquote(row.name);
+    result.shipHullSizes.push({ name, order: i });
+    hullOrder.set(name, i);
+    hullCosts.set(name, parseFloat(unquote(row.base_cost ?? '0')));
   });
+
+  // ── colony ship production cost from default_ship_designs ──
+  const componentCosts = new Map<string, number>();
+  for (const row of tableRows.get('ship_components') ?? []) {
+    componentCosts.set(unquote(row.name), parseFloat(unquote(row.production_cost ?? '0')));
+  }
+  const colonyDesign = (tableRows.get('default_ship_designs') ?? []).find(
+    (row) => unquote(row.name) === 'Colony Ship'
+  );
+  if (colonyDesign && hullCosts.has(unquote(colonyDesign.hull_size))) {
+    const hullSize = unquote(colonyDesign.hull_size);
+    let ppCost = hullCosts.get(hullSize)!;
+    let components: string[] = [];
+    try {
+      components = JSON.parse(unquote(colonyDesign.components)) as string[];
+    } catch {
+      components = [];
+    }
+    const ftlBaseCost = componentCosts.get('ftl_drive') ?? 0;
+    for (const component of components) {
+      if (component === 'ftl_drive') {
+        const rank = hullOrder.get(hullSize) ?? 0;
+        ppCost += rank <= 0 ? ftlBaseCost : ftlBaseCost * rank * rank;
+      } else {
+        ppCost += componentCosts.get(component) ?? 0;
+      }
+    }
+    result.colonyShipPpCost = ppCost;
+  }
 
   // ── planet_sizes (ordered by schema insertion order) ──
   for (const row of tableRows.get('planet_sizes') ?? []) {
     result.planetSizes.push(unquote(row.size));
+  }
+
+  // ── planet_specials ──
+  for (const row of tableRows.get('planet_specials') ?? []) {
+    result.planetSpecials.push({
+      special: unquote(row.special),
+      bonus_factor: parseFloat(unquote(row.bonus_factor)),
+    });
   }
 
   // ── terraform level -> worst environment mapping ──
@@ -422,6 +468,28 @@ export function generateConstants(schema: ParsedSchema): string {
     ''
   );
 
+  // ── PLANET_SPECIAL_MULTIPLIERS ──
+  const specialMultipliers = Object.fromEntries(
+    schema.planetSpecials.map((s) => [s.special, s.bonus_factor])
+  );
+  lines.push(
+    '/** Planet special -> bonus_factor, derived from planet_specials */',
+    'export const PLANET_SPECIAL_MULTIPLIERS: Record<string, number> = ' +
+      JSON.stringify(specialMultipliers, null, 2)
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ';',
+    ''
+  );
+
+  // ── COLONY_SHIP_PP_COST ──
+  lines.push(
+    '/** Production cost of the default Colony Ship design, derived from schema */',
+    `export const COLONY_SHIP_PP_COST = ${schema.colonyShipPpCost};`,
+    ''
+  );
+
   // ── GAME CONFIG constants ──
   lines.push('/** Galaxy generation and game config derived from game_config table */');
   for (const gc of schema.gameConfig) {
@@ -505,4 +573,6 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   console.log(`  planet_sizes: ${parsed.planetSizes.length}`);
   console.log(`  terraform_levels: ${parsed.terraformLevels.length}`);
   console.log(`  treaty_config: ${parsed.treatyConfig.length}`);
+  console.log(`  planet_specials: ${parsed.planetSpecials.length}`);
+  console.log(`  colony_ship_pp_cost: ${parsed.colonyShipPpCost}`);
 }

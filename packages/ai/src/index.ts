@@ -3,30 +3,55 @@ import { getPlanetSliderActions } from './planetStrategy.js';
 import { getResearchActions } from './researchStrategy.js';
 import { getShipActions } from './shipStrategy.js';
 import { getDiplomacyActions } from './diplomacyStrategy.js';
+import { getOffensiveTreatyBreakActions, getOffensiveWarDeclarationActions } from './treaties.js';
+import { resolveAiConfig, type AiConfig, type DeepPartial } from './config.js';
 
 /**
  * Run a complete AI turn for a player.
  * Analyzes game state and returns a list of actions to take.
  */
-export function runAITurn(state: AiGameState): AiAction[] {
+export function runAITurn(
+  state: AiGameState,
+  config: AiConfig | Partial<AiConfig> = resolveAiConfig()
+): AiAction[] {
+  const resolved = resolveAiConfig(config as DeepPartial<AiConfig>);
   const actions: AiAction[] = [];
 
+  // Threshold-driven treaty breaks must run before any offensive actions so
+  // the server cancels the non-aggression protection in the same turn.
+  const treatyBreakActions = getOffensiveTreatyBreakActions(state, resolved);
+  const warDeclarationActions = getOffensiveWarDeclarationActions(state, resolved);
+  const handledOpponentIds = new Set<number>();
+  for (const action of [...treatyBreakActions, ...warDeclarationActions]) {
+    if (
+      (action.type === 'breakTreaty' || action.type === 'offerTreaty') &&
+      'opponentId' in action
+    ) {
+      handledOpponentIds.add(action.opponentId);
+    }
+  }
+  actions.push(...treatyBreakActions, ...warDeclarationActions);
+
   // Planet slider adjustments
-  actions.push(...getPlanetSliderActions(state));
+  actions.push(...getPlanetSliderActions(state, resolved));
 
   // Research decisions
-  actions.push(...getResearchActions(state));
+  actions.push(...getResearchActions(state, resolved));
 
   // Ship management (designs, build, move, colonize, land colonists)
-  actions.push(...getShipActions(state));
+  actions.push(...getShipActions(state, resolved));
 
-  // Diplomacy decisions
-  actions.push(...getDiplomacyActions(state));
+  // Diplomacy decisions (skip opponents already marked for a break this turn)
+  actions.push(...getDiplomacyActions(state, resolved, handledOpponentIds));
 
   return actions;
 }
 
 export * from './types.js';
+export * from './config.js';
+export * from './difficulty.js';
+export * from './treaties.js';
+export * from './expansion.js';
 export { getPlanetSliderActions } from './planetStrategy.js';
 export { getResearchActions } from './researchStrategy.js';
 export { getShipActions } from './shipStrategy.js';

@@ -1,7 +1,12 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import crypto from 'node:crypto';
 import { pool, resetAutoIncrement } from '../connection.js';
-import { parseColonizableEnv, PLAYER_COLORS } from '@mooo/shared';
+import {
+  parseColonizableEnv,
+  PLAYER_COLORS,
+  isPlayerControlOption,
+  type PlayerControlOption,
+} from '@mooo/shared';
 import type { Player, PlayerPublic } from '@mooo/shared';
 
 /**
@@ -17,7 +22,7 @@ function userColor(username: string): string {
 const SELECT_COLS = `id, name, color, species, homeworld_name, optimal_env,
   gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
   additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
-  detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base, aggression_factor, war_threshold_pp`;
+  detection_range, ship_detection_range, empire_focus, can_redirect_ships, can_intercept, ftl_speed, max_ship_range, colonizable_env, terraform_level, research_points, colony_multiplier, turn, status, surrender_chance, xeno_friendliness, credits, credits_per_gdp, trade_revenue_base, aggression_factor, war_threshold_pp, ai_difficulty`;
 
 function mapPlayerRow(row: RowDataPacket): Player {
   const playerRow = row as Omit<Player, 'colonizable_env' | 'terraform_level'> & {
@@ -58,8 +63,16 @@ export const PlayersRepo = {
     await resetAutoIncrement('players');
   },
 
-  async createPlayers(numPlayers: number, speciesNames?: string[]): Promise<Player[]> {
+  async createPlayers(
+    numPlayers: number,
+    speciesNames?: string[],
+    controls?: readonly PlayerControlOption[]
+  ): Promise<Player[]> {
     await PlayersRepo.deleteAll();
+
+    if (controls && controls.length !== numPlayers) {
+      throw new Error(`createPlayers: controls must contain exactly ${numPlayers} entries`);
+    }
 
     const [speciesRows] = await pool.execute<RowDataPacket[]>(
       'SELECT name FROM species ORDER BY id'
@@ -75,21 +88,25 @@ export const PlayersRepo = {
       const name = `Player ${i + 1}`;
       const color = userColor(name);
       const selectedSpecies = speciesNames?.[i] ?? availableSpecies[0];
+      const control = controls?.[i] ?? (i === 0 ? 'human' : 'medium');
+      if (!isPlayerControlOption(control)) {
+        throw new Error(`createPlayers: invalid player control option '${control}'`);
+      }
       const [result] = await pool.execute<ResultSetHeader>(
         `INSERT INTO players (
               name, color, species, homeworld_name, optimal_env,
               gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
               additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
               detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
-              surrender_chance, xeno_friendliness, credits_per_gdp, trade_revenue_base, credits
+              surrender_chance, xeno_friendliness, credits_per_gdp, trade_revenue_base, credits, ai_difficulty
              )
           SELECT ?, ?, name, homeworld_name, optimal_env,
               gdp, research, research_per_capita, research_chance, industry_per_capita, pop_growth, waste,
               additional_pop_cost, industry_cost, waste_cost, defense_cost, troop_factor, troop_attack, troop_regeneration,
               detection_range, ship_detection_range, ftl_speed, max_ship_range, colonizable_env,
-              surrender_chance, xeno_friendliness, credits_per_gdp, trade_revenue_base, credits
+              surrender_chance, xeno_friendliness, credits_per_gdp, trade_revenue_base, credits, ?
               FROM species WHERE name = ? LIMIT 1`,
-        [name, color, selectedSpecies]
+        [name, color, control, selectedSpecies]
       );
       if (result.affectedRows === 0) {
         throw new Error(`createPlayers: species '${selectedSpecies}' not found`);
@@ -97,6 +114,13 @@ export const PlayersRepo = {
     }
 
     return PlayersRepo.getAll();
+  },
+
+  async setAiDifficulty(playerId: number, difficulty: PlayerControlOption): Promise<void> {
+    if (!isPlayerControlOption(difficulty)) {
+      throw new Error(`Invalid player control option '${difficulty}'`);
+    }
+    await pool.execute('UPDATE players SET ai_difficulty = ? WHERE id = ?', [difficulty, playerId]);
   },
 
   async updateColumnForOwner(

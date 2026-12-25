@@ -85,6 +85,7 @@ import { offerTributeRoute } from '../routes/offerTribute.js';
 import { breakTributeRoute } from '../routes/breakTribute.js';
 import { offerTreatyRoute } from '../routes/offerTreaty.js';
 import { breakTreatyRoute } from '../routes/breakTreaty.js';
+import { resolveTreatyOfferRoute } from '../routes/resolveTreatyOffer.js';
 import { applyAiAction } from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -144,6 +145,7 @@ async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
   await app.register(breakTributeRoute);
   await app.register(offerTreatyRoute);
   await app.register(breakTreatyRoute);
+  await app.register(resolveTreatyOfferRoute);
   app.get('/api/health', async () => ({ status: 'ok' }));
   await app.ready();
 }
@@ -618,4 +620,33 @@ export async function seedAiVsAiBattle() {
   });
 
   return { star1, star2, star3 };
+}
+/** Advance a turn, auto-resolving any paused AI treaty offers (decline non-war, acknowledge war). */
+export async function advanceTurnThroughOffers(
+  app: {
+    inject: (opts: { method: string; url: string; payload?: unknown }) => Promise<{ json(): any }>;
+  },
+  currentPlayer: number,
+  action: 'decline' | 'accept' = 'decline'
+) {
+  let res = await app.inject({
+    method: 'POST',
+    url: '/api/next_turn',
+    payload: { currentPlayer },
+  });
+  let body = res.json();
+  while (body.pendingTreatyOffers?.length > 0) {
+    const offer = body.pendingTreatyOffers[0];
+    res = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: {
+        currentPlayer,
+        offerId: offer.id,
+        action: offer.informational ? 'acknowledge' : action,
+      },
+    });
+    body = res.json();
+  }
+  return body;
 }

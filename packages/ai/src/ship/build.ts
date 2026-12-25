@@ -4,9 +4,23 @@ import {
   getBuildQueueForStar,
   getHomeworldStarId,
   getReachableStarIds,
-  isExpansionPhase,
+  estimateOwnOffensiveFleetPower,
+  countQueuedWarships,
+  getDesiredWarshipCount,
 } from '../scoring.js';
-import { getExploredStarIds, findPlanetById } from '../helpers.js';
+import { hasHostileContact, isUnderAttack } from '../treaties.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
+import {
+  findPlanetById,
+  isScoutDesign,
+  isWarshipDesign,
+  isTroopTransportDesign,
+} from '../helpers.js';
+import {
+  getReachableAttractiveColonyTargets,
+  getReachableUnexploredStars,
+  isInitialExpansionComplete,
+} from '../expansion.js';
 import {
   getColonizableTargets,
   getInvasionTargets,
@@ -30,18 +44,29 @@ function allIndustryMaxed(state: AiGameState): boolean {
 /**
  * Determine ship build actions based on expansion phase.
  */
-export function getBuildActions(state: AiGameState): BuildShipAction[] {
+export function getBuildActions(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): BuildShipAction[] {
   const actions: BuildShipAction[] = [];
   const ownedStarIds = getOwnedStarIds(state);
-  const turn = state.turn;
   const homeworldStarId = getHomeworldStarId(state);
   const reachableStarIds = getReachableStarIds(state);
 
-  // Industry must be maxed on all owned planets before building most ships.
-  // Colony bases are exempt because they unlock new GDP-producing planets.
-  const industryMaxed = allIndustryMaxed(state);
+  const isAtWar = state.warState === 'war';
+  const hostileContact = hasHostileContact(state, config);
+  const underAttack = isUnderAttack(state);
+  const expansionComplete = isInitialExpansionComplete(state, config);
+  const offenseUnlocked = expansionComplete || hostileContact || underAttack;
 
-  // Find available designs
+  const industryMaxed = config.military.requireMaxIndustry ? allIndustryMaxed(state) : true;
+  const industryGateBlocksMilitary =
+    config.military.requireMaxIndustry &&
+    !industryMaxed &&
+    !expansionComplete &&
+    !hostileContact &&
+    !underAttack;
+
   const availableDesigns = state.shipDesigns.filter((d) => {
     if (d.owner_id !== state.player.id) return false;
     return true;
@@ -50,76 +75,52 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
   const colonyDesigns = availableDesigns.filter((d) =>
     d.components.some((c) => c === 'colony_base')
   );
-  const scoutDesigns = availableDesigns.filter(
-    (d) =>
-      !d.components.some((c) => c === 'colony_base') &&
-      !d.components.some((c) => c === 'colony_pod') &&
-      d.components.some((c) => c === 'ftl_drive')
+  const colonyShipDesigns = colonyDesigns.filter((d) =>
+    d.components.some((c) => c === 'ftl_drive')
   );
-  const warDesigns = availableDesigns.filter((d) => d.components.some((c) => c.includes('weapon')));
+  const scoutDesigns = availableDesigns.filter((d) => isScoutDesign(d));
+  const warDesigns = availableDesigns.filter((d) => isWarshipDesign(d));
   const transportDesigns = availableDesigns.filter((d) =>
     d.components.some((c) => c === 'colony_pod')
+  );
+  const troopTransportDesign = availableDesigns.find((d) => isTroopTransportDesign(d));
+  const troopDesignIds = new Set(
+    availableDesigns.filter((d) => isTroopTransportDesign(d)).map((d) => d.id)
   );
   const colonyBaseDesign = availableDesigns.find(
     (d) =>
       d.components.some((c) => c === 'colony_base') && !d.components.some((c) => c === 'ftl_drive')
   );
 
-  // Limit: max 3 items in queue per star to allow faster build throughput
-  const maxQueueItems = 3;
+  const maxQueueItems = config.military.maxQueueItems;
   const buildAtStar = new Map<number, number>();
   for (const starId of ownedStarIds) {
     buildAtStar.set(starId, getBuildQueueForStar(state, starId).length);
   }
 
-  // Count active colony ships (FTL-capable, at star or planet, not in transit)
-  const activeColonyShips = state.ships.filter((s) => {
-    const design = s.design as { components: string[] } | undefined;
-    return (
-      design?.components.some((c) => c === 'colony_base') &&
-      design?.components.some((c) => c === 'ftl_drive') &&
-      s.location_type !== 'transit'
-    );
-  }).length;
-
-  // Count FTL colony ships in build queue
-  let queuedColonyShips = 0;
-  const colonyShipDesigns = colonyDesigns.filter((d) =>
-    d.components.some((c) => c === 'ftl_drive')
-  );
-  for (const [, queue] of Object.entries(state.shipBuildQueues)) {
-    for (const item of queue) {
-      if (colonyShipDesigns.some((d) => d.id === item.design_id)) {
-        queuedColonyShips++;
-      }
-    }
-  }
-
-  const colonizableTargets = getColonizableTargets(state);
-
-  // ── Build phase priority (highest to lowest) ──
-  // 1. Colony bases (stationary, cheapest) for planets at owned stars
-  // 2. Colony ships (FTL) for external expansion targets
-  // 3. Transports for pop boosting
-  // Colony bases are #1 — cheaper, enable immediate GDP growth.
-  // Stops per-star when all colonizable planets in that system are colonized.
-  // Colony ships are primarily for completely uncolonized star systems.
-
-  // Count total colonizable at owned stars and at reachable external stars
+  const colonizableTargets = getColonizableTargets(state, config);
+  const attractiveTargets = getReachableAttractiveColonyTargets(state, config);
   const colonizableAtOwnedStars = [...ownedStarIds].reduce((sum: number, sid: number) => {
     return sum + getColonizablePlanetsAtStar(state, sid).length;
   }, 0);
+  const externalUncolonized = colonizableTargets.filter(
+    (t) => reachableStarIds.has(t.starId) && !ownedStarIds.has(t.starId)
+  ).length;
+  const needsExpansion = externalUncolonized > 0 || colonizableAtOwnedStars > 0;
 
-  // ── Colony bases (stationary, per owned star) — highest priority ──
-  // Hard limit: exactly as many colony bases as uncolonized planets with
-  // colonizable environments at each owned star.
-  if (colonyBaseDesign) {
+  const queueColonyBases = (attractiveOnly: boolean) => {
+    if (!colonyBaseDesign) return;
+    const attractiveByStar = new Map<number, number>();
+    for (const target of attractiveTargets) {
+      attractiveByStar.set(target.starId, (attractiveByStar.get(target.starId) ?? 0) + 1);
+    }
+
     for (const ownedStarId of ownedStarIds) {
-      const colonizableAtStar = getColonizablePlanetsAtStar(state, ownedStarId);
-      const targetBasesAtStar = colonizableAtStar.length;
+      const targetBasesAtStar = attractiveOnly
+        ? (attractiveByStar.get(ownedStarId) ?? 0)
+        : getColonizablePlanetsAtStar(state, ownedStarId).length;
       if (targetBasesAtStar === 0) continue;
 
-      // Count active colony bases at this star
       let activeAtStar = 0;
       for (const ship of state.ships) {
         const design = ship.design as { components: string[] } | undefined;
@@ -137,7 +138,6 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
         }
       }
 
-      // Count queued colony bases at this star
       const queuedAtStar = getBuildQueueForStar(state, ownedStarId).filter(
         (item) => colonyBaseDesign.id === item.design_id
       ).length;
@@ -155,34 +155,54 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
         buildAtStar.set(ownedStarId, (buildAtStar.get(ownedStarId) ?? 0) + 1);
       }
     }
-  }
+  };
 
-  // ── Colony ships (FTL) for external expansion — fill remaining queue capacity ──
-  // Skip non-colony-base builds until all owned planets have maxed industry.
-  // Colony ships are exempt since they enable new GDP-producing planets.
-  const isAtWar = state.warState === 'war';
-  let totalColonyCapacity = activeColonyShips + queuedColonyShips;
-  // Build colony ships when there are external colonizable targets,
-  // planets at owned stars needing colony ships, or unexplored stars to scout.
-  // During war, continue building colony ships at a reduced rate to maintain
-  // expansion pressure without starving military production.
-  const externalUncolonized = colonizableTargets.filter(
-    (t: { starId: number }) => reachableStarIds.has(t.starId) && !ownedStarIds.has(t.starId)
-  ).length;
-  const needsExpansion = externalUncolonized > 0 || colonizableAtOwnedStars > 0;
-  // Build enough colony ships for all external targets + buffer for transit overlap
-  const neededColonyShips = Math.max(
-    externalUncolonized + colonizableAtOwnedStars + 2,
-    needsExpansion ? 3 : 0
-  );
-  const warColonyCap = isAtWar ? 2 : 0;
-  const effectiveNeeded = isAtWar ? Math.min(neededColonyShips, warColonyCap) : neededColonyShips;
-  if (needsExpansion && effectiveNeeded > 0 && totalColonyCapacity < effectiveNeeded) {
+  const queueColonyShips = (attractiveOnly: boolean) => {
     const colonyDesign = colonyShipDesigns[0];
-    if (colonyDesign && totalColonyCapacity < effectiveNeeded) {
-      for (const starId of ownedStarIds) {
-        if (totalColonyCapacity >= effectiveNeeded) break;
-        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
+    if (!colonyDesign) return;
+
+    const activeColonyShips = state.ships.filter((s) => {
+      const design = s.design as { components: string[] } | undefined;
+      return (
+        design?.components.some((c) => c === 'colony_base') &&
+        design?.components.some((c) => c === 'ftl_drive') &&
+        s.location_type !== 'transit'
+      );
+    }).length;
+
+    let queuedColonyShips = 0;
+    const colonyShipDesignIds = new Set(colonyShipDesigns.map((d) => d.id));
+    for (const [, queue] of Object.entries(state.shipBuildQueues)) {
+      for (const item of queue) {
+        if (colonyShipDesignIds.has(item.design_id)) queuedColonyShips++;
+      }
+    }
+
+    let extTargets: number;
+    let ownedStarTargets: number;
+    if (attractiveOnly) {
+      extTargets = attractiveTargets.filter(
+        (t) => reachableStarIds.has(t.starId) && !ownedStarIds.has(t.starId)
+      ).length;
+      ownedStarTargets = attractiveTargets.filter((t) => ownedStarIds.has(t.starId)).length;
+    } else {
+      extTargets = externalUncolonized;
+      ownedStarTargets = colonizableAtOwnedStars;
+    }
+
+    const localNeedsExpansion = extTargets > 0 || ownedStarTargets > 0;
+    if (!localNeedsExpansion) return;
+    const neededColonyShips = Math.max(
+      extTargets + ownedStarTargets + config.military.colonyShipBuffer,
+      localNeedsExpansion ? config.military.minColonyShips : 0
+    );
+    const warColonyCap = isAtWar ? config.military.warColonyShipCap : 0;
+    const effectiveNeeded = isAtWar ? Math.min(neededColonyShips, warColonyCap) : neededColonyShips;
+    let totalColonyCapacity = activeColonyShips + queuedColonyShips;
+
+    for (const starId of ownedStarIds) {
+      while (totalColonyCapacity < effectiveNeeded) {
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) break;
         actions.push({
           type: 'buildShip',
           starId,
@@ -191,108 +211,162 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
         buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
         totalColonyCapacity++;
       }
-    }
-  }
-
-  // If industry isn't maxed on all planets, stop here — only colony
-  // bases and colony ships were built above. Warships, troop transports,
-  // colonist transports, and scouts all wait until industry is maxed.
-  if (!industryMaxed) {
-    return actions;
-  }
-
-  // ── Offensive builds: warships and troop transports ──
-  // Build as soon as opponents are detected (!isExpansionPhase), even if
-  // colonization is still ongoing. Warships protect the growing empire
-  // and clear systems for invasion. Troop transports occupy planets.
-  const postExpansion = !isExpansionPhase(state);
-  const troopTransportDesign = availableDesigns.find((d) =>
-    d.components.some((c) => c === 'troop_pod')
-  );
-  const invasionTargets = getInvasionTargets(state);
-
-  const queueTransports = (needed: number) => {
-    if (!troopTransportDesign) return;
-    let activeTroopShips = state.ships.filter(
-      (s) =>
-        (s.design as { components: string[] } | undefined)?.components.includes('troop_pod') &&
-        s.location_type !== 'transit' &&
-        (s.troops == null || s.troops > 0)
-    ).length;
-
-    for (const starId of ownedStarIds) {
-      if (activeTroopShips >= needed) break;
-      if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
-      actions.push({
-        type: 'buildShip',
-        starId,
-        designId: troopTransportDesign.id,
-      });
-      buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-      activeTroopShips++;
+      if (totalColonyCapacity >= effectiveNeeded) break;
     }
   };
 
-  if (postExpansion && troopTransportDesign) {
-    const reachableInvasionTargets = invasionTargets.filter((t) =>
-      reachableStarIds.has(t.starId)
+  const queueScouts = () => {
+    const unexploredReachable = getReachableUnexploredStars(state);
+    if (unexploredReachable.length === 0) return;
+    const scoutDesign = scoutDesigns[0];
+    if (!scoutDesign) return;
+
+    const activeScouts = state.ships.filter((s) => {
+      if (s.owner_id !== state.player.id) return false;
+      return isScoutDesign(s.design as { components: string[] } | undefined);
+    }).length;
+
+    const scoutDesignIds = new Set(scoutDesigns.map((d) => d.id));
+    let queuedScouts = 0;
+    for (const [, queue] of Object.entries(state.shipBuildQueues)) {
+      for (const item of queue) {
+        if (scoutDesignIds.has(item.design_id)) queuedScouts++;
+      }
+    }
+
+    let totalScouts = activeScouts + queuedScouts;
+    for (const starId of ownedStarIds) {
+      while (totalScouts < config.military.maxScouts) {
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) break;
+        actions.push({
+          type: 'buildShip',
+          starId,
+          designId: scoutDesign.id,
+        });
+        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
+        totalScouts++;
+      }
+      if (totalScouts >= config.military.maxScouts) break;
+    }
+  };
+
+  const countTroopCapacity = () => {
+    const activeTroopShips = state.ships.filter(
+      (s) =>
+        s.owner_id === state.player.id &&
+        isTroopTransportDesign(s.design as { components: string[] } | undefined) &&
+        (s.troops == null || s.troops > 0)
     ).length;
 
-    if (isAtWar || state.warState === 'alert') {
-      const neededTroopShips = Math.max(
-        2,
-        reachableInvasionTargets,
-        state.warState === 'war' ? 5 : 2
-      );
-      queueTransports(neededTroopShips);
-    } else if (invasionTargets.length > 0) {
-      queueTransports(Math.max(2, reachableInvasionTargets));
+    let queuedTroopShips = 0;
+    for (const [, queue] of Object.entries(state.shipBuildQueues)) {
+      for (const item of queue) {
+        if (troopDesignIds.has(item.design_id)) queuedTroopShips++;
+      }
     }
-  }
 
-  if (postExpansion) {
+    return activeTroopShips + queuedTroopShips;
+  };
+
+  const queueWarships = () => {
     const warDesign = warDesigns[0];
-    if (warDesign) {
-      let activeWarships = state.ships.filter(
-        (s) =>
-          (s.design as { components: string[] } | undefined)?.components.some((c: string) =>
-            c.includes('weapon')
-          ) && s.location_type !== 'transit'
-      ).length;
+    if (!warDesign) return;
 
-      let queuedWarships = 0;
-      for (const [, queue] of Object.entries(state.shipBuildQueues)) {
-        for (const item of queue) {
-          if (item.design_id === warDesign.id) queuedWarships++;
-        }
-      }
+    const activeWarships = estimateOwnOffensiveFleetPower(state);
+    const queuedWarships = countQueuedWarships(state);
+    const desiredWarships = getDesiredWarshipCount(state, config);
+    let totalWarCapacity = activeWarships + queuedWarships;
+    if (totalWarCapacity >= desiredWarships) return;
 
-      const enemyCount = state.detectedEnemyShips.length + state.spottedEnemyShips.length;
-      const neededWarships = Math.max(3, Math.max(2, enemyCount) + 2);
-      let totalWarCapacity = activeWarships + queuedWarships;
-
-      if (totalWarCapacity < neededWarships) {
-        for (const starId of ownedStarIds) {
-          if (totalWarCapacity >= neededWarships) break;
-          if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
-          actions.push({
-            type: 'buildShip',
-            starId,
-            designId: warDesign.id,
-          });
-          buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-          totalWarCapacity++;
-        }
-      }
+    let reservedTroopSlots = 0;
+    if (expansionComplete && troopTransportDesign) {
+      reservedTroopSlots = Math.max(0, config.military.minTroopShips - countTroopCapacity());
     }
+    const totalOpenQueueSlots = [...ownedStarIds].reduce(
+      (sum, starId) => sum + Math.max(0, maxQueueItems - (buildAtStar.get(starId) ?? 0)),
+      0
+    );
+    const maxNewWarships = Math.max(0, totalOpenQueueSlots - reservedTroopSlots);
+    let newWarships = 0;
+
+    for (const starId of ownedStarIds) {
+      while (totalWarCapacity < desiredWarships && newWarships < maxNewWarships) {
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) break;
+        actions.push({
+          type: 'buildShip',
+          starId,
+          designId: warDesign.id,
+        });
+        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
+        totalWarCapacity++;
+        newWarships++;
+      }
+      if (totalWarCapacity >= desiredWarships) break;
+    }
+  };
+
+  const queueTransports = (needed: number) => {
+    if (!troopTransportDesign) return;
+    let totalTroopCapacity = countTroopCapacity();
+    for (const starId of ownedStarIds) {
+      while (totalTroopCapacity < needed) {
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) break;
+        actions.push({
+          type: 'buildShip',
+          starId,
+          designId: troopTransportDesign.id,
+        });
+        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
+        totalTroopCapacity++;
+      }
+      if (totalTroopCapacity >= needed) break;
+    }
+  };
+
+  if (!expansionComplete) {
+    queueColonyBases(true);
+    queueScouts();
+    queueColonyShips(true);
   }
 
-  // If colonization or expansion needs exist, skip remaining civilian builds
-  if (needsExpansion) {
+  if (industryGateBlocksMilitary) {
     return actions;
   }
 
-  // ── Colonist transports for low-pop home planets ──
+  if (offenseUnlocked) {
+    queueWarships();
+
+    if (troopTransportDesign) {
+      const invasionTargets = getInvasionTargets(state, config);
+      const reachableInvasionTargets = invasionTargets.filter((t) =>
+        reachableStarIds.has(t.starId)
+      ).length;
+
+      if (isAtWar || state.warState === 'alert') {
+        const neededTroopShips = Math.max(
+          config.military.minTroopShips,
+          reachableInvasionTargets,
+          state.warState === 'war' ? config.military.warTroopShips : config.military.minTroopShips
+        );
+        queueTransports(neededTroopShips);
+      } else if (invasionTargets.length > 0) {
+        queueTransports(Math.max(config.military.minTroopShips, reachableInvasionTargets));
+      } else if (expansionComplete) {
+        queueTransports(config.military.minTroopShips);
+      }
+    }
+  }
+
+  if (offenseUnlocked) {
+    queueScouts();
+    queueColonyBases(false);
+    queueColonyShips(false);
+  }
+
+  if (!expansionComplete && needsExpansion) {
+    return actions;
+  }
+
   const lowPopHomePlanets = Object.values(state.planets).filter(
     (p) => p.star_id === homeworldStarId && p.owner_id === state.player.id && p.population < 1
   );
@@ -327,38 +401,6 @@ export function getBuildActions(state: AiGameState): BuildShipAction[] {
           });
           buildAtStar.set(homeworldStarId, (buildAtStar.get(homeworldStarId) ?? 0) + 1);
         }
-      }
-    }
-  }
-
-  // ── Scouts: build early game if few scouts exist and unexplored stars reachable ──
-  const exploredStarIds = getExploredStarIds(state);
-
-  const unexploredReachable = state.stars.filter(
-    (s) => !exploredStarIds.has(s.id) && reachableStarIds.has(s.id)
-  );
-
-  if (unexploredReachable.length > 0 && turn < 10) {
-    const scoutDesign = scoutDesigns.find((d) => !d.components.some((c) => c.includes('weapon')));
-    const activeScouts = state.ships.filter(
-      (s) =>
-        (s.design as { components: string[] } | undefined)?.components.includes('ftl_drive') &&
-        !(s.design as { components: string[] } | undefined)?.components.some((c) =>
-          c.includes('weapon')
-        ) &&
-        s.location_type !== 'transit'
-    ).length;
-
-    if (scoutDesign && activeScouts < 2) {
-      for (const starId of ownedStarIds) {
-        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) continue;
-        actions.push({
-          type: 'buildShip',
-          starId,
-          designId: scoutDesign.id,
-        });
-        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
-        break;
       }
     }
   }

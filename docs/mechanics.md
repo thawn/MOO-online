@@ -251,7 +251,10 @@ can be completed in one turn if PP is sufficient (inline completions).
 
 Credits can be spent to instantly add production points to a queue item at a
 2:1 credit-to-PP ratio (`POST /api/allocate_credits`). This works beyond
-production — you can pre-buy ships entirely with credits.
+production — you can pre-buy ships entirely with credits. AI opponents use the
+same mechanic: they spend surplus credits above a configurable reserve to
+accelerate queued ships or buy newly planned ships immediately (see
+[AI opponents](ai.md)).
 
 ### Ship repair
 
@@ -420,12 +423,13 @@ Ships with `is_retreating` flagged exit the current round of combat, preserving
 their remaining HP. Retreated ships survive the engagement but remain at the
 star system (damaged).
 
-### Non-Aggression Pact enforcement
+### Peace-treaty enforcement
 
-When a **non-aggression pact** (or higher: mutual defense pact, alliance) is active
-between two players, automatic combat is suppressed — ships and planetary defense
-installations (PD) from opposing players will not engage each other, and invasions
-are blocked. This happens both at the turn level and at the API level.
+When a **ceasefire**, **peace**, **non-aggression pact**, mutual defense pact, or
+alliance is active between two players, automatic combat is suppressed — ships
+and planetary defense installations (PD) from opposing players will not engage
+each other, and invasions are blocked. This happens both at the turn level and at
+the API level. Trade agreements are independent and do not suppress combat.
 
 **Hostile actions require explicit authorization.** When a player attempts:
 
@@ -711,17 +715,17 @@ follows these thresholds:
 
 ### Actions that affect standing
 
-| Action                     | Effect                                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Send credits               | Positive: `min(10, round2(amount / opponent_income * 2))`                                            |
-| Share technology           | Positive: based on tech cost and opponent research level                                             |
-| Trade technology           | Positive or zero: based on offer vs required cost                                                    |
-| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                         |
-| Combat (own losses)        | Negative: `max(5, min(25, round2(pp_lost / 20)))` (destroyed ships only; surrendered ships excluded) |
-| Unarmed ship surrenders    | Positive gift to capturer's standing toward owner: credit-gift formula using ship PP cost            |
-| Planet loss                | Additional negative for defender: `5 * population`                                                   |
-| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)                  |
-| Passive decay              | Standing drifts toward 0 by 1% per turn                                                              |
+| Action                     | Effect                                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| Send credits               | Positive: `min(10, round2(amount / opponent_income * 2))`                                    |
+| Share technology           | Positive: based on tech cost and opponent research level                                     |
+| Trade technology           | Positive or zero: based on offer vs required cost                                            |
+| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                 |
+| Combat (own losses)        | Negative: `-standingDeltaFromCredits(pp_lost / 0.5, own_income)` (destroyed ships only)      |
+| Unarmed ship surrenders    | Positive gift to capturer: credit-gift formula using ship credit equivalent (`ppCost / 0.5`) |
+| Planet loss                | Additional negative for defender: `planetValue(population, defender_income, planet_special)` |
+| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)          |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                                                      |
 
 Combat outcomes never grant a positive attacker-loss bonus: losing an attack
 does not increase the defender's standing. Unarmed ships never count as
@@ -776,6 +780,70 @@ normal income. Trade revenue is paid to both partners each turn and improves
 the recipient's standing toward the other partner using the credit-gift formula.
 Breaking a trade agreement costs the breaking player 5 standing, including when
 declaring war ends the agreement.
+
+### AI treaty offers, sweeteners, and goodwill
+
+All AI treaty proposals to a human-controlled player (`ai_difficulty ===
+'human'`) pause next-turn processing and open a dialog. Offers to AI-controlled
+slots are resolved automatically in-turn using the same AI acceptance,
+sweetener, and treaty-effect rules, without a dialog:
+
+- **War declarations** are informational only. The dialog has a single
+  **Acknowledge** button; there is no option to decline, counter, or prevent
+  hostilities. Acknowledging applies the war declaration and resumes the turn.
+- **Non-war offers** show the proposed treaty, any compensation, and the
+  consequences of acceptance. The player can accept, decline, or make one
+  counter-offer.
+
+Peace and ceasefire, like NAP and higher treaties, stop hostilities. Accepting
+any combat-blocking AI offer (`ceasefire`, `peace`, `non_aggression`,
+`mutual_defense`, `alliance`) removes the proposing AI from all of the player's
+ship `attack_targets` and star `deployment_attack_targets` and forms the treaty.
+Accepting `trade` keeps the normal immediate formation bonus and does not stop
+combat.
+
+**Sweeteners.** AI offers may include credits, technologies, and/or planets.
+For most treaties the bundle is sized from the standing gap
+`max(0, treaty_threshold - recipient_standing_to_proposer)`. Peace offers also
+cover the gap from whichever side's standing is lower up to the peace recovery
+target (`0`), so an AI that damaged relations by declaring war offers
+compensation toward neutral standing:
+
+- credits are valued with the normal credit-gift formula (single-gift cap +10);
+- technologies are valued with the technology-share standing formula;
+- a planet is worth
+  `(standingDeltaFromCredits(colonyShipCreditValue(), recipient_income) + 10 × population) × planet_special_multiplier`
+  standing (the same planet-loss standing penalty as a successful invasion).
+  `colonyShipCreditValue()` is `3600` credits (the credit equivalent of the
+  default Colony Ship design). `planet_special_multiplier` is the product of
+  `planet_specials.bonus_factor` for every special on the planet (`none` = 1;
+  penalties such as poor `0.66` and hostile `0.5` apply).
+- The giver keeps its homeworld and at least one planet. Transferring a planet
+  changes ownership, resets defense/troops, and clears the old owner's build
+  queue on that planet.
+
+**Counter-offers.** A player counter changes the treaty type and can request
+compensation from the AI as well as offer compensation to the AI (credits,
+technologies, and planets, using the same valuation and transfer rules). The AI
+uses its original offer as its baseline: the adjusted AI compensation budget is
+`original_offer_value - |target(counter_treaty) - target(offered_treaty)|`, so
+any treaty-level change lowers AI's budget by the absolute difference. Net AI
+cost is `requested_value - offered_value`. Counter acceptance is probabilistic
+using the same sigmoid shape as treaty acceptance:
+`probability = clamp(1 / (1 + exp(-k × (adjusted_budget - net_ai_cost))), 0.01, 0.99)`
+(at zero margin the chance is 50%). Each offer allows one counter attempt; on
+rejection the original offer remains available. The same sweetener rules,
+valuation, acceptance check, and treaty effects apply to AI-vs-AI offers, which
+resolve automatically without a dialog.
+
+For accepted combat-blocking AI offers, standing ramps in both directions each
+turn from its current value toward `acceptance_threshold + formation_bonus`
+(for example `30 + 10 = 40` for mutual defense, and `-7 + 7 = 0` for peace)
+over `treaty_goodwill_turns` (5) turns, stopping at the target. While that ramp
+is active the AI is locked:
+it cannot break, upgrade, or propose treaties with that player, and will not
+attack them. The lock ends when the ramp finishes; it also ends early if the
+treaty is broken or violated by an attack.
 
 ## Victory conditions
 

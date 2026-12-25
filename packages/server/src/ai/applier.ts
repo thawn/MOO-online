@@ -2,12 +2,13 @@ import type { AiAction } from '@mooo/ai';
 import { colonize } from '../services/colonize.js';
 import { moveShip } from '../services/moveShip.js';
 import { buildShip } from '../services/buildShip.js';
+import { allocateCredits } from '../services/allocateCredits.js';
 import { createShipDesign } from '../services/createShipDesign.js';
 import { landColonists } from '../services/landColonists.js';
 import { storeResearch } from '../services/storeResearch.js';
 import { setPlanetSliders } from '../services/setPlanetSliders.js';
 import { setEmpireFocus } from '../services/setEmpireFocus.js';
-import { offerTreaty } from '../services/offerTreaty.js';
+import { resolveAiTreatyOffer } from '../services/treatyNegotiation.js';
 import { breakTreaty } from '../services/breakTreaty.js';
 import type { ServiceResult } from '../services/types.js';
 
@@ -24,7 +25,10 @@ function reportFailure(playerId: number, action: AiAction, result: ServiceResult
  * used by the HTTP API routes. Failed results are logged so a misbehaving
  * AI is visible without blocking the turn.
  */
-export async function applyAiAction(playerId: number, action: AiAction): Promise<void> {
+export async function applyAiAction(
+  playerId: number,
+  action: AiAction
+): Promise<ServiceResult<unknown> | null> {
   try {
     let result: ServiceResult<unknown>;
     switch (action.type) {
@@ -55,8 +59,19 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
         result = await createShipDesign(playerId, action.name, action.hullSize, action.components);
         break;
 
-      case 'buildShip':
-        result = await buildShip(playerId, action.starId, action.designId);
+      case 'buildShip': {
+        const buildResult = await buildShip(playerId, action.starId, action.designId);
+        if (buildResult.ok && action.buyWithCredits) {
+          const buyResult = await allocateCredits(playerId, buildResult.data.queue_item_id);
+          result = buyResult.ok ? buildResult : buyResult;
+        } else {
+          result = buildResult;
+        }
+        break;
+      }
+
+      case 'allocateCredits':
+        result = await allocateCredits(playerId, action.queueItemId);
         break;
 
       case 'moveShip':
@@ -77,7 +92,7 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
         break;
 
       case 'offerTreaty':
-        result = await offerTreaty(playerId, action.opponentId, action.treatyType);
+        result = await resolveAiTreatyOffer(playerId, action.opponentId, action.treatyType);
         break;
 
       case 'breakTreaty':
@@ -85,9 +100,11 @@ export async function applyAiAction(playerId: number, action: AiAction): Promise
         break;
     }
     reportFailure(playerId, action, result);
+    return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[ai] player ${playerId} action ${action.type} threw: ${message}`);
+    return null;
   }
 }
 

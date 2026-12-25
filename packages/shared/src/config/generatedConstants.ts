@@ -96,6 +96,23 @@ export const PLANET_SIZE_ORDER =   [
     "huge"
   ] as const;
 
+/** Planet special -> bonus_factor, derived from planet_specials */
+export const PLANET_SPECIAL_MULTIPLIERS: Record<string, number> =   {
+    "none": 1,
+    "ultra-poor": 0.33,
+    "poor": 0.66,
+    "rich": 2,
+    "ultra-rich": 3,
+    "inspiring": 2,
+    "orion": 4,
+    "hostile": 0.5,
+    "fertile": 1.5,
+    "gaia": 2
+  };
+
+/** Production cost of the default Colony Ship design, derived from schema */
+export const COLONY_SHIP_PP_COST = 1800;
+
 /** Galaxy generation and game config derived from game_config table */
 export const GALAXY_SCALE = 100;
 export const MAX_STARS = 200;
@@ -109,6 +126,7 @@ export const TERRAFORM_STEP_COST = 200;
 export const TERRAFORM_POP_THRESHOLD = 0.8;
 export const TERRAFORM_BASE_POP = 8;
 export const TREATY_COOLDOWN_TURNS = 1;
+export const TREATY_GOODWILL_TURNS = 5;
 export const TREATY_SIGMOID_STEEPNESS = 1.386;
 export const TRADE_REVENUE_DECAY = 0.5;
 export const TRADE_REVENUE_MINIMUM = 0.025;
@@ -118,7 +136,7 @@ export const COLONY_PRODUCTION_MIN_POP = 0.1;
 export const TREATY_THRESHOLDS: Record<string, number> =   {
     "war": -50,
     "ceasefire": -30,
-    "peace": -20,
+    "peace": -7,
     "non_aggression": 10,
     "mutual_defense": 30,
     "alliance": 50,

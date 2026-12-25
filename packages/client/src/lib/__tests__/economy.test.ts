@@ -103,6 +103,7 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
     credits: 0,
     aggression_factor: 1.0,
     war_threshold_pp: 1000,
+    ai_difficulty: 'medium',
     colonizable_env: ['terran'],
     ...overrides,
   };

@@ -1,5 +1,15 @@
 import type { FastifyReply } from 'fastify';
 import type { ServiceResult } from '../services/types.js';
+import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
+
+/** Load persisted battle result rows for a player with their db row IDs. */
+export async function loadPlayerBattleRows(currentPlayer: number) {
+  const battleRows = await BattleResultsRepo.getForPlayer(currentPlayer);
+  return battleRows.map((row) => ({
+    ...JSON.parse(row.json_blob),
+    dbRowId: row.id,
+  }));
+}
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; message: string };
 

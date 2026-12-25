@@ -1,5 +1,7 @@
-import type { AiGameState, AiAction } from '@mooo/ai';
+import type { AiGameState, AiAction, AiConfig } from '@mooo/ai';
 import { runAITurn } from '@mooo/ai';
+import type { Player } from '@mooo/shared';
+import { resolveAiConfigForPlayer } from './config.js';
 
 /** Strategy backend that decides actions for an AI player. */
 export interface AiStrategy {
@@ -8,8 +10,10 @@ export interface AiStrategy {
 
 /** Scoring-based deterministic AI. */
 export class HeuristicStrategy implements AiStrategy {
+  constructor(private readonly config?: AiConfig) {}
+
   chooseActions(state: AiGameState): Promise<AiAction[]> {
-    return Promise.resolve(runAITurn(state));
+    return Promise.resolve(runAITurn(state, this.config));
   }
 }
 
@@ -39,15 +43,28 @@ export class RlStrategy implements AiStrategy {
  * AI_STRATEGY env var: 'heuristic' | 'rl' | 'mixed'
  * 'mixed': even player IDs use heuristic, odd use rl
  * Default: 'heuristic'
+ *
+ * Heuristic configs are resolved from AI_CONFIG / AI_CONFIG_FILE unless an
+ * explicit override is supplied (used by the trainer).
  */
-export function resolveStrategy(playerId: number): AiStrategy {
+export function resolveStrategy(player: Player | number, configOverride?: AiConfig): AiStrategy {
   const mode = process.env.AI_STRATEGY ?? 'heuristic';
+  const playerId = typeof player === 'number' ? player : player.id;
   switch (mode) {
     case 'rl':
       return new RlStrategy();
-    case 'mixed':
-      return playerId % 2 === 0 ? new HeuristicStrategy() : new RlStrategy();
-    default:
-      return new HeuristicStrategy();
+    case 'mixed': {
+      if (playerId % 2 !== 0) return new RlStrategy();
+      const config =
+        configOverride ??
+        resolveAiConfigForPlayer(typeof player === 'number' ? { id: player } : player);
+      return new HeuristicStrategy(config);
+    }
+    default: {
+      const config =
+        configOverride ??
+        resolveAiConfigForPlayer(typeof player === 'number' ? { id: player } : player);
+      return new HeuristicStrategy(config);
+    }
   }
 }

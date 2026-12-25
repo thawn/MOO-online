@@ -10,6 +10,22 @@ export interface TreatyRecord {
   lastProposalTurn: number;
   lastStandingImprovedTurn: number;
   createdTurn: number;
+  goodwillTarget: number;
+  goodwillTurnsRemaining: number;
+}
+
+function parseTreatyRow(row: RowDataPacket): TreatyRecord {
+  return {
+    player1Id: row.player1_id as number,
+    player2Id: row.player2_id as number,
+    treatyType: row.treaty_type as TreatyType,
+    tradeActive: !!row.trade_active,
+    lastProposalTurn: row.last_proposal_turn as number,
+    lastStandingImprovedTurn: row.last_standing_improved_turn as number,
+    createdTurn: row.created_turn as number,
+    goodwillTarget: Number(row.goodwill_target ?? 0),
+    goodwillTurnsRemaining: Number(row.goodwill_turns_remaining ?? 0),
+  };
 }
 
 /** Order two player IDs so player1 < player2. */
@@ -17,60 +33,79 @@ function orderByPlayerIds(id1: number, id2: number): [number, number] {
   return id1 < id2 ? [id1, id2] : [id2, id1];
 }
 
+async function upsertTrackingField(
+  p1: number,
+  p2: number,
+  field: 'last_proposal_turn' | 'last_standing_improved_turn',
+  turn: number
+): Promise<void> {
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT player1_id FROM player_treaty_tracking WHERE player1_id = ? AND player2_id = ?',
+    [p1, p2]
+  );
+  if (rows.length > 0) {
+    await pool.execute(
+      field === 'last_proposal_turn'
+        ? 'UPDATE player_treaty_tracking SET last_proposal_turn = ? WHERE player1_id = ? AND player2_id = ?'
+        : 'UPDATE player_treaty_tracking SET last_standing_improved_turn = ? WHERE player1_id = ? AND player2_id = ?',
+      [turn, p1, p2]
+    );
+  } else {
+    const proposal = field === 'last_proposal_turn' ? turn : 0;
+    const improved = field === 'last_standing_improved_turn' ? turn : 0;
+    await pool.execute(
+      'INSERT INTO player_treaty_tracking (player1_id, player2_id, last_proposal_turn, last_standing_improved_turn) VALUES (?, ?, ?, ?)',
+      [p1, p2, proposal, improved]
+    );
+  }
+}
+
+async function getTrackingField(
+  p1: number,
+  p2: number,
+  field: 'last_proposal_turn' | 'last_standing_improved_turn'
+): Promise<number> {
+  const trackingSql =
+    field === 'last_proposal_turn'
+      ? 'SELECT last_proposal_turn AS value FROM player_treaty_tracking WHERE player1_id = ? AND player2_id = ?'
+      : 'SELECT last_standing_improved_turn AS value FROM player_treaty_tracking WHERE player1_id = ? AND player2_id = ?';
+  const [rows] = await pool.execute<RowDataPacket[]>(trackingSql, [p1, p2]);
+  if (rows.length > 0) return Number(rows[0].value ?? 0);
+  const treatySql =
+    field === 'last_proposal_turn'
+      ? 'SELECT last_proposal_turn AS value FROM player_treaties WHERE player1_id = ? AND player2_id = ?'
+      : 'SELECT last_standing_improved_turn AS value FROM player_treaties WHERE player1_id = ? AND player2_id = ?';
+  const [treatyRows] = await pool.execute<RowDataPacket[]>(treatySql, [p1, p2]);
+  return treatyRows.length > 0 ? Number(treatyRows[0].value ?? 0) : 0;
+}
+
 export const TreatiesRepo = {
   async getAll(): Promise<TreatyRecord[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, trade_active, last_proposal_turn, last_standing_improved_turn, created_turn FROM player_treaties'
+      'SELECT player1_id, player2_id, treaty_type, trade_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining FROM player_treaties'
     );
-    return rows.map((row) => ({
-      player1Id: row.player1_id as number,
-      player2Id: row.player2_id as number,
-      treatyType: row.treaty_type as TreatyType,
-      tradeActive: !!row.trade_active,
-      lastProposalTurn: row.last_proposal_turn as number,
-      lastStandingImprovedTurn: row.last_standing_improved_turn as number,
-      createdTurn: row.created_turn as number,
-    }));
+    return rows.map(parseTreatyRow);
   },
 
   async getPlayerTreaty(playerId: number, opponentId: number): Promise<TreatyRecord | null> {
     const [p1, p2] = orderByPlayerIds(playerId, opponentId);
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, trade_active, last_proposal_turn, last_standing_improved_turn, created_turn FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
+      'SELECT player1_id, player2_id, treaty_type, trade_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
       [p1, p2]
     );
-    if (rows.length === 0) return null;
-    return {
-      player1Id: rows[0].player1_id as number,
-      player2Id: rows[0].player2_id as number,
-      treatyType: rows[0].treaty_type as TreatyType,
-      tradeActive: !!rows[0].trade_active,
-      lastProposalTurn: rows[0].last_proposal_turn as number,
-      lastStandingImprovedTurn: rows[0].last_standing_improved_turn as number,
-      createdTurn: rows[0].created_turn as number,
-    };
+    return rows[0] ? parseTreatyRow(rows[0]) : null;
   },
 
   async getPlayerTreaties(playerId: number): Promise<Map<number, TreatyRecord>> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, trade_active, last_proposal_turn, last_standing_improved_turn, created_turn FROM player_treaties WHERE (player1_id = ? OR player2_id = ?) AND player1_id != player2_id',
+      'SELECT player1_id, player2_id, treaty_type, trade_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining FROM player_treaties WHERE (player1_id = ? OR player2_id = ?) AND player1_id != player2_id',
       [playerId, playerId]
     );
     return new Map(
       rows.map((r) => {
         const opponentId = r.player1_id === playerId ? r.player2_id : r.player1_id;
-        return [
-          opponentId as number,
-          {
-            player1Id: r.player1_id as number,
-            player2Id: r.player2_id as number,
-            treatyType: r.treaty_type as TreatyType,
-            tradeActive: !!r.trade_active,
-            lastProposalTurn: r.last_proposal_turn as number,
-            lastStandingImprovedTurn: r.last_standing_improved_turn as number,
-            createdTurn: r.created_turn as number,
-          },
-        ];
+        const record = parseTreatyRow(r);
+        return [opponentId as number, record];
       })
     );
   },
@@ -92,7 +127,7 @@ export const TreatiesRepo = {
         );
       } else {
         await pool.execute(
-          'UPDATE player_treaties SET treaty_type = ?, trade_active = ?, last_proposal_turn = ?, created_turn = ? WHERE player1_id = ? AND player2_id = ?',
+          'UPDATE player_treaties SET treaty_type = ?, trade_active = ?, last_proposal_turn = ?, created_turn = ?, goodwill_target = 0, goodwill_turns_remaining = 0 WHERE player1_id = ? AND player2_id = ?',
           [
             treatyType,
             treatyType === 'war' ? 0 : Number(existing.tradeActive),
@@ -109,58 +144,74 @@ export const TreatiesRepo = {
         [p1, p2, treatyType, Number(treatyType === 'trade'), lastProposalTurn, createdTurn]
       );
     }
+    await upsertTrackingField(p1, p2, 'last_proposal_turn', lastProposalTurn);
+  },
+
+  async setGoodwill(
+    player1Id: number,
+    player2Id: number,
+    target: number,
+    turnsRemaining: number
+  ): Promise<void> {
+    const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    await pool.execute(
+      'UPDATE player_treaties SET goodwill_target = ?, goodwill_turns_remaining = ? WHERE player1_id = ? AND player2_id = ?',
+      [target, turnsRemaining, p1, p2]
+    );
+  },
+
+  async updateGoodwillTurnsRemaining(
+    player1Id: number,
+    player2Id: number,
+    turnsRemaining: number
+  ): Promise<void> {
+    const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    await pool.execute(
+      'UPDATE player_treaties SET goodwill_turns_remaining = ? WHERE player1_id = ? AND player2_id = ?',
+      [turnsRemaining, p1, p2]
+    );
+  },
+
+  async clearGoodwill(player1Id: number, player2Id: number): Promise<void> {
+    const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    await pool.execute(
+      'UPDATE player_treaties SET goodwill_target = 0, goodwill_turns_remaining = 0 WHERE player1_id = ? AND player2_id = ?',
+      [p1, p2]
+    );
   },
 
   async setLastProposalTurn(player1Id: number, player2Id: number, turn: number): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    await upsertTrackingField(p1, p2, 'last_proposal_turn', turn);
     const existing = await this.getPlayerTreaty(player1Id, player2Id);
     if (existing) {
       await pool.execute(
         'UPDATE player_treaties SET last_proposal_turn = ? WHERE player1_id = ? AND player2_id = ?',
         [turn, p1, p2]
       );
-    } else {
-      await pool.execute(
-        "INSERT INTO player_treaties (player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn) VALUES (?, ?, 'peace', ?, 0, ?)",
-        [p1, p2, turn, turn]
-      );
     }
   },
 
   async getLastProposalTurn(player1Id: number, player2Id: number): Promise<number> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT last_proposal_turn FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
-      [p1, p2]
-    );
-    if (rows.length === 0) return 0;
-    return rows[0].last_proposal_turn as number;
+    return getTrackingField(p1, p2, 'last_proposal_turn');
   },
 
   async setStandingImprovedTurn(player1Id: number, player2Id: number, turn: number): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    await upsertTrackingField(p1, p2, 'last_standing_improved_turn', turn);
     const existing = await this.getPlayerTreaty(player1Id, player2Id);
     if (existing) {
       await pool.execute(
         'UPDATE player_treaties SET last_standing_improved_turn = ? WHERE player1_id = ? AND player2_id = ?',
         [turn, p1, p2]
       );
-    } else {
-      await pool.execute(
-        "INSERT INTO player_treaties (player1_id, player2_id, treaty_type, last_proposal_turn, last_standing_improved_turn, created_turn) VALUES (?, ?, 'peace', 0, ?, ?)",
-        [p1, p2, turn, turn]
-      );
     }
   },
 
   async getStandingImprovedTurn(player1Id: number, player2Id: number): Promise<number> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT last_standing_improved_turn FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
-      [p1, p2]
-    );
-    if (rows.length === 0) return 0;
-    return rows[0].last_standing_improved_turn as number;
+    return getTrackingField(p1, p2, 'last_standing_improved_turn');
   },
 
   async deleteTreaty(player1Id: number, player2Id: number): Promise<void> {
@@ -168,7 +219,7 @@ export const TreatiesRepo = {
     const existing = await this.getPlayerTreaty(player1Id, player2Id);
     if (existing?.tradeActive && existing.treatyType !== 'trade') {
       await pool.execute(
-        "UPDATE player_treaties SET treaty_type = 'trade' WHERE player1_id = ? AND player2_id = ?",
+        "UPDATE player_treaties SET treaty_type = 'trade', goodwill_target = 0, goodwill_turns_remaining = 0 WHERE player1_id = ? AND player2_id = ?",
         [p1, p2]
       );
       return;
@@ -194,5 +245,6 @@ export const TreatiesRepo = {
 
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM player_treaties');
+    await pool.execute('DELETE FROM player_treaty_tracking');
   },
 };

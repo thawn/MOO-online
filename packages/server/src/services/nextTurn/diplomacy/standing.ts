@@ -5,6 +5,8 @@ import {
   computePlayerPpLost,
   jointAttackBonus,
   passiveDecay,
+  planetCompensationValue,
+  ppToCredits,
   standingDeltaFromCredits,
 } from '@mooo/shared';
 import type {
@@ -48,12 +50,17 @@ export async function applyPassiveDecay(
 
 function battlePlanetLossExtra(
   battle: BattleResult | GroundBattleResult,
-  playerId: number
+  playerId: number,
+  defenderIncome: number
 ): number {
   if (!('battleType' in battle && battle.battleType === 'ground')) return 0;
   if (battle.attackerOwnerId === playerId) return 0;
   if (!battle.attackerWon) return 0;
-  return 5 * (battle.planetPopulation ?? 0);
+  return planetCompensationValue(
+    battle.planetPopulation ?? 0,
+    defenderIncome,
+    battle.planetSpecial ?? 'none'
+  );
 }
 
 export async function applyCombatPenalties(
@@ -89,10 +96,13 @@ export async function applyCombatPenalties(
     const defId = battle.defenderOwnerId;
     if (atkId === 0 || defId === 0) continue;
 
+    const atkIncome = creditIncomeByPlayer.get(atkId) ?? 0;
+    const defIncome = creditIncomeByPlayer.get(defId) ?? 0;
     const atkPpLost = computePlayerPpLost(battle, atkId);
     const defPpLost = computePlayerPpLost(battle, defId);
-    const atkPenalty = combatStandingPenalty(atkPpLost);
-    const defPenalty = combatStandingPenalty(defPpLost) + battlePlanetLossExtra(battle, defId);
+    const atkPenalty = combatStandingPenalty(atkPpLost, atkIncome);
+    const defPenalty =
+      combatStandingPenalty(defPpLost, defIncome) + battlePlanetLossExtra(battle, defId, defIncome);
     const warPenaltyMultiplier = treatyMap.get(treatyKey(atkId, defId)) === 'war' ? 0.5 : 1;
 
     if (atkPenalty > 0) {
@@ -121,7 +131,7 @@ export async function applyCombatPenalties(
 
   for (const { giverId, recipientId, totalPp } of surrenderedPpByPair.values()) {
     const recipientIncome = creditIncomeByPlayer.get(recipientId) ?? 0;
-    const delta = standingDeltaFromCredits(totalPp, recipientIncome);
+    const delta = standingDeltaFromCredits(ppToCredits(totalPp), recipientIncome);
     if (delta <= 0) continue;
     await DiplomaticStatesRepo.modifyStanding(recipientId, giverId, delta);
     await TreatiesRepo.setStandingImprovedTurn(giverId, recipientId, turnNumber);

@@ -10,6 +10,7 @@ import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   PlanetsRepo,
+  PlayersRepo,
   ShipsRepo,
   ShipDesignsRepo,
   ShipBuildQueueRepo,
@@ -171,6 +172,8 @@ describe('next_turn automatic ship repair', () => {
   });
 
   it('does not repair ships at enemy stars', async () => {
+    // Keep player 2 passive so AI attacks do not destroy the test ship.
+    await PlayersRepo.setAiDifficulty(2, 'human');
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const scout = designs.find((d) => d.name === 'Scout') ?? designs[0];
 

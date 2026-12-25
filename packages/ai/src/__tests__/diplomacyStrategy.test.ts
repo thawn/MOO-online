@@ -44,6 +44,7 @@ const BASE_PLAYER: Player = {
   trade_revenue_base: 0.5,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,
+  ai_difficulty: 'medium',
 };
 
 function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
@@ -54,6 +55,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     stars: [],
     planets: {},
     exploredPlanets: {},
+    exploredStarIds: [1, 2, 3],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],
@@ -532,5 +534,132 @@ describe('getDiplomacyActions — must not break valid NAG at marginal standing'
     const actions = getDiplomacyActions(state);
     const breakActions = actions.filter((a) => a.type === 'breakTreaty');
     expect(breakActions.length).toBe(0);
+  });
+});
+
+describe('getDiplomacyActions — valid treaty transitions', () => {
+  it('does not propose invalid peace or unintended war when no treaty exists', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: -5 }],
+    });
+    expect(getDiplomacyActions(state)).toEqual([]);
+  });
+
+  it('proposes non-aggression at positive standing with no treaty', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 20 }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'non_aggression',
+    });
+  });
+
+  it('proposes ceasefire from war at moderately negative standing', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: -24, treaty: 'war' }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'ceasefire',
+    });
+  });
+
+  it('proposes ceasefire from war when standing is below the peace threshold', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: -15, treaty: 'war' }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'ceasefire',
+    });
+  });
+
+  it('proposes peace from war at neutral standing', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 0, treaty: 'war' }],
+    });
+    const offers = getDiplomacyActions(state);
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'peace',
+    });
+  });
+});
+
+describe('getDiplomacyActions — treaty lock', () => {
+  it('skips proposals and breaks while a treaty goodwill lock is active', () => {
+    const lockedHigh = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 60,
+          treaty: 'non_aggression',
+          tradeActive: false,
+          treatyLocked: true,
+        },
+      ],
+    });
+    expect(getDiplomacyActions(lockedHigh)).toEqual([]);
+
+    const lockedLow = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -60,
+          previousStanding: -40,
+          treaty: 'alliance',
+          treatyLocked: true,
+        },
+      ],
+    });
+    expect(getDiplomacyActions(lockedLow)).toEqual([]);
+  });
+});
+
+describe('getDiplomacyActions — sweetener bridging', () => {
+  it('offers a combat-blocking treaty when under attack and capacity covers the gap', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 0, underAttack: true, sweetenerCapacity: 10 }],
+    });
+    expect(getDiplomacyActions(state)).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'non_aggression',
+    });
+  });
+
+  it('does not sweeten an offer when capacity cannot cover the gap', () => {
+    const state = buildState({
+      diplomaticStates: [{ opponentId: 2, standing: 0, underAttack: true, sweetenerCapacity: 5 }],
+    });
+    expect(getDiplomacyActions(state)).toEqual([]);
+  });
+
+  it('upgrades one tier using sweeteners instead of jumping to the highest affordable tier', () => {
+    const state = buildState({
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 25,
+          treaty: 'non_aggression',
+          sweetenerCapacity: 60,
+        },
+      ],
+    });
+    const offers = getDiplomacyActions(state).filter((a) => a.type === 'offerTreaty');
+    expect(offers).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'mutual_defense',
+    });
+    expect(offers.some((a) => a.type === 'offerTreaty' && a.treatyType === 'alliance')).toBe(false);
   });
 });

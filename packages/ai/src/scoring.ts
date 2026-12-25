@@ -3,8 +3,10 @@ import {
   starDistance as sharedStarDistance,
   computeReachableStars,
   getBlockadingPlayerIds,
+  isEnvironmentColonizable,
 } from '@mooo/shared';
 import type { AiGameState } from './types.js';
+import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 
 /** Euclidean distance between two stars — re-exported from shared */
 export { sharedStarDistance as starDistance };
@@ -34,6 +36,40 @@ export function getOwnedStarIds(state: AiGameState): Set<number> {
 /** Get build queue for a star */
 export function getBuildQueueForStar(state: AiGameState, starId: number) {
   return state.shipBuildQueues[String(starId)] ?? [];
+}
+
+/** Score a planet for colonization. Higher = more desirable. */
+export function scoreColonizePlanet(
+  planet: {
+    id: number;
+    star_id: number;
+    max_pop: number;
+    environment: string;
+    special: string;
+    owner_id: number | null;
+  },
+  player: AiGameState['player'],
+  config: AiConfig = DEFAULT_AI_CONFIG
+): number {
+  if (planet.owner_id !== null) return -Infinity;
+  if (!isEnvironmentColonizable(planet.environment, player)) return -Infinity;
+
+  let score = 0;
+  score += planet.max_pop * config.expansion.colonizePopWeight;
+
+  if (planet.environment === player.optimal_env) {
+    score += config.expansion.optimalEnvBonus;
+  }
+
+  const specials = planet.special
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (specials.length > 1) {
+    score += specials.length * config.expansion.specialBonus;
+  }
+
+  return score;
 }
 
 /** Check if a design already exists by name */
@@ -89,8 +125,12 @@ export function isExpansionPhase(state: AiGameState): boolean {
 /**
  * Returns true when any detected enemy ship carries troop pods.
  */
-export function hasDetectedTroopShips(state: AiGameState): boolean {
+export function hasDetectedTroopShips(
+  state: AiGameState,
+  blockedOpponentIds?: Set<number>
+): boolean {
   for (const ship of state.detectedEnemyShips) {
+    if (blockedOpponentIds?.has(ship.owner_id)) continue;
     if (ship.troops != null && ship.troops <= 0) continue;
     const design = ship.design as { components: string[] } | undefined;
     if (design?.components.includes('troop_pod')) return true;
@@ -99,12 +139,191 @@ export function hasDetectedTroopShips(state: AiGameState): boolean {
   return false;
 }
 
+/** Check if a design contains any weapon component. */
+export function isArmedDesign(design: { components: Array<string> } | undefined): boolean {
+  return design?.components.some((c: string) => c.includes('weapon')) ?? false;
+}
+
 /**
  * Check if a ship is armed (has any weapon component).
  */
-function isArmedShip(ship: Ship): boolean {
-  const design = ship.design as { components: Array<string> } | undefined;
-  return design?.components.some((c: string) => c.includes('weapon')) ?? false;
+export function isArmedShip(ship: Ship): boolean {
+  return isArmedDesign(ship.design as { components: Array<string> } | undefined);
+}
+
+/** Estimate the AI's own offensive fleet power (owned armed ships, including transit). */
+export function estimateOwnOffensiveFleetPower(state: AiGameState): number {
+  let strength = 0;
+  for (const ship of state.ships) {
+    if (ship.owner_id === state.player.id && isArmedShip(ship)) strength += 1;
+  }
+  return strength;
+}
+
+/** Estimate visible enemy offensive fleet power per opponent (no static defenses). */
+export function estimateVisibleOffensiveFleetByOpponent(state: AiGameState): Map<number, number> {
+  const byOpponent = new Map<number, number>();
+  const add = (opponentId: number, amount: number) => {
+    if (opponentId === state.player.id) return;
+    byOpponent.set(opponentId, (byOpponent.get(opponentId) ?? 0) + amount);
+  };
+
+  for (const ship of state.detectedEnemyShips) {
+    if (isArmedShip(ship)) add(ship.owner_id, 1);
+  }
+  for (const ship of state.spottedEnemyShips) {
+    add(ship.owner_id, 0.5);
+  }
+  return byOpponent;
+}
+
+/** Strongest visible opponent offensive fleet power (player + AIs). */
+export function getStrongestVisibleOpponentOffensivePower(state: AiGameState): number {
+  const byOpponent = estimateVisibleOffensiveFleetByOpponent(state);
+  let strongest = 0;
+  for (const opponent of Object.values(state.opponents)) {
+    strongest = Math.max(strongest, byOpponent.get(opponent.id) ?? 0);
+  }
+  for (const value of byOpponent.values()) {
+    strongest = Math.max(strongest, value);
+  }
+  return strongest;
+}
+
+/** Count queued items whose design carries a weapon component. */
+export function countQueuedWarships(state: AiGameState): number {
+  const warDesignIds = new Set(
+    state.shipDesigns
+      .filter((d) => d.owner_id === state.player.id && isArmedDesign(d))
+      .map((d) => d.id)
+  );
+  let count = 0;
+  for (const queue of Object.values(state.shipBuildQueues)) {
+    for (const item of queue) {
+      if (warDesignIds.has(item.design_id)) count++;
+    }
+  }
+  return count;
+}
+
+/** Desired warship count based on strongest visible opponent and config. */
+export function getDesiredWarshipCount(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): number {
+  const strongest = getStrongestVisibleOpponentOffensivePower(state);
+  const ratio = config.military.militaryRatioToOpponent;
+  const enemyTarget =
+    ratio > 0
+      ? Math.ceil(strongest * ratio)
+      : Math.max(2, state.detectedEnemyShips.length + state.spottedEnemyShips.length);
+  const warMultiplier = state.warState === 'war' ? config.military.warWarshipMultiplier : 1;
+  return Math.max(
+    config.military.minWarships,
+    Math.ceil((enemyTarget + config.military.warshipBuffer) * warMultiplier)
+  );
+}
+
+/**
+ * Estimate the AI's own military strength (armed ships + orbital defense).
+ */
+export function estimateOwnMilitaryStrength(state: AiGameState): number {
+  let strength = estimateOwnOffensiveFleetPower(state);
+  for (const planet of Object.values(state.planets)) {
+    if (
+      planet.owner_id === state.player.id &&
+      planet.owner_id !== null &&
+      (planet.defense ?? 0) > 0
+    ) {
+      strength += 0.5;
+    }
+  }
+  return strength;
+}
+
+/**
+ * Estimate visible enemy military strength per opponent from fog-of-war
+ * information. Armed detected ships count 1 each, spotted ships count 0.5
+ * (loadout unknown), and known enemy planets with planetary defense count 0.5.
+ */
+export function estimateVisibleEnemyMilitaryByOpponent(state: AiGameState): Map<number, number> {
+  const byOpponent = new Map<number, number>();
+  const add = (opponentId: number, amount: number) => {
+    if (opponentId === state.player.id) return;
+    byOpponent.set(opponentId, (byOpponent.get(opponentId) ?? 0) + amount);
+  };
+
+  for (const ship of state.detectedEnemyShips) {
+    if (isArmedShip(ship)) add(ship.owner_id, 1);
+  }
+  for (const ship of state.spottedEnemyShips) {
+    add(ship.owner_id, 0.5);
+  }
+  for (const planet of Object.values(state.exploredPlanets)) {
+    if (planet.owner_id !== null && (planet.defense ?? 0) > 0) {
+      add(planet.owner_id, 0.5);
+    }
+  }
+  return byOpponent;
+}
+
+/**
+ * Estimate total visible enemy military strength from fog-of-war information.
+ */
+export function estimateVisibleEnemyMilitary(state: AiGameState): number {
+  let strength = 0;
+  for (const value of estimateVisibleEnemyMilitaryByOpponent(state).values()) {
+    strength += value;
+  }
+  return strength;
+}
+
+/** Get opponent IDs the AI has seen (via ships or explored enemy planets). */
+export function getKnownOpponentIds(state: AiGameState): Set<number> {
+  const ids = new Set<number>();
+  for (const planet of Object.values(state.exploredPlanets)) {
+    if (planet.owner_id !== null && planet.owner_id !== state.player.id) {
+      ids.add(planet.owner_id);
+    }
+  }
+  for (const planet of Object.values(state.planets)) {
+    if (planet.owner_id !== null && planet.owner_id !== state.player.id) {
+      ids.add(planet.owner_id);
+    }
+  }
+  for (const ship of state.detectedEnemyShips) {
+    if (ship.owner_id !== state.player.id) ids.add(ship.owner_id);
+  }
+  for (const ship of state.spottedEnemyShips) {
+    if (ship.owner_id !== state.player.id) ids.add(ship.owner_id);
+  }
+  return ids;
+}
+
+/**
+ * True when the AI's visible military is stronger than the opponent's visible
+ * military. An opponent with no visible military is always considered weaker.
+ */
+export function hasMilitaryAdvantageOver(
+  state: AiGameState,
+  opponentId: number,
+  ratio = 1
+): boolean {
+  const enemyStrength = estimateVisibleEnemyMilitaryByOpponent(state).get(opponentId) ?? 0;
+  if (enemyStrength <= 0) return true;
+  const ownStrength = estimateOwnMilitaryStrength(state);
+  return ownStrength > enemyStrength * Math.max(0, ratio);
+}
+
+/** Opponent IDs the AI currently has a visible military advantage over. */
+export function getWeakerOpponentIds(state: AiGameState, ratio = 1): Set<number> {
+  const result = new Set<number>();
+  for (const opponentId of getKnownOpponentIds(state)) {
+    if (hasMilitaryAdvantageOver(state, opponentId, ratio)) {
+      result.add(opponentId);
+    }
+  }
+  return result;
 }
 
 /**

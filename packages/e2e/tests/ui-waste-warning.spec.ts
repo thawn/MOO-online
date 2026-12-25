@@ -15,6 +15,8 @@ import {
   apiBaseUrl,
   waitForReady,
   seedTestGalaxy,
+  nextTurn,
+  clearBattles,
 } from './fixtures/api.js';
 import type { APIRequestContext } from '@playwright/test';
 
@@ -470,6 +472,7 @@ test.describe('Waste warning — excess ecology drain', () => {
     page,
   }) => {
     await seedTestGalaxy(request);
+    await page.addInitScript(() => localStorage.setItem('mooo_auto_fix_ecology', '0'));
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
@@ -501,7 +504,7 @@ test.describe('Waste warning — excess ecology drain', () => {
 
     // Advance turns to grow population to near max
     for (let i = 0; i < 100; i++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await nextTurn(request, 1);
       const check = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
@@ -512,6 +515,8 @@ test.describe('Waste warning — excess ecology drain', () => {
         break;
       }
     }
+
+    await clearBattles(request);
 
     // Get fresh game state after turns
     const verifyGs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
@@ -584,7 +589,7 @@ test.describe('Waste warning — excess ecology drain', () => {
 
     // Advance turns to grow population to near max
     for (let i = 0; i < 100; i++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await nextTurn(request, 1);
       const check = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
@@ -653,6 +658,7 @@ test.describe('Waste warning — excess ecology drain', () => {
     page,
   }) => {
     await seedTestGalaxy(request);
+    await page.addInitScript(() => localStorage.setItem('mooo_auto_fix_ecology', '0'));
 
     const gs = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
@@ -684,7 +690,7 @@ test.describe('Waste warning — excess ecology drain', () => {
 
     // Advance turns to grow population to near max
     for (let i = 0; i < 100; i++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await nextTurn(request, 1);
       const check = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
       });
@@ -710,6 +716,8 @@ test.describe('Waste warning — excess ecology drain', () => {
         },
       },
     });
+
+    await clearBattles(request);
 
     // Get fresh state for stats computation
     const freshState = (await (
@@ -808,11 +816,11 @@ test.describe('Waste warning — multiple warnings', () => {
         currentPlayer: 1,
         planets: {
           [planetId]: {
-            shipResources: 40,
+            shipResources: 30,
             defenseResources: 10,
             industryResources: 40,
             ecoResources: 10,
-            researchResources: 0,
+            researchResources: 10,
             focus: 'shipResources',
           },
         },

@@ -25,6 +25,16 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "name",
       "owner_id"
     ],
+    "pending_treaty_offers": [
+      "counter_attempted",
+      "id",
+      "proposer_id",
+      "recipient_id",
+      "status",
+      "sweeteners",
+      "treaty_type",
+      "turn_number"
+    ],
     "planets": [
       "defense",
       "defenseResources",
@@ -82,12 +92,20 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     ],
     "player_treaties": [
       "created_turn",
+      "goodwill_target",
+      "goodwill_turns_remaining",
       "last_proposal_turn",
       "last_standing_improved_turn",
       "player1_id",
       "player2_id",
       "trade_active",
       "treaty_type"
+    ],
+    "player_treaty_tracking": [
+      "last_proposal_turn",
+      "last_standing_improved_turn",
+      "player1_id",
+      "player2_id"
     ],
     "player_tributes": [
       "amount_per_turn",
@@ -103,6 +121,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     "players": [
       "additional_pop_cost",
       "aggression_factor",
+      "ai_difficulty",
       "can_intercept",
       "can_redirect_ships",
       "colonizable_env",
@@ -278,6 +297,16 @@ export interface FleetsRow {
   'owner_id': number;
 }
 
+export interface PendingTreatyOffersRow {
+  'counter_attempted': number;
+  'id': number;
+  'proposer_id': number;
+  'recipient_id': number;
+  'status': string;
+  'sweeteners': string;
+  'treaty_type': string;
+  'turn_number': number;
+}
 
 
 
@@ -338,12 +367,20 @@ export interface PlayerTechsRow {
 }
 export interface PlayerTreatiesRow {
   'created_turn': number;
+  'goodwill_target': number;
+  'goodwill_turns_remaining': number;
   'last_proposal_turn': number;
   'last_standing_improved_turn': number;
   'player1_id': number;
   'player2_id': number;
   'trade_active': number;
   'treaty_type': string;
+}
+export interface PlayerTreatyTrackingRow {
+  'last_proposal_turn': number;
+  'last_standing_improved_turn': number;
+  'player1_id': number;
+  'player2_id': number;
 }
 export interface PlayerTributesRow {
   'amount_per_turn': number;
@@ -359,6 +396,7 @@ export interface PlayerTributesRow {
 export interface PlayersRow {
   'additional_pop_cost': number;
   'aggression_factor': number;
+  'ai_difficulty': string;
   'can_intercept': number;
   'can_redirect_ships': number;
   'colonizable_env': string;

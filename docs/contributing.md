@@ -27,6 +27,7 @@ npm run codegen -w packages/shared  # regenerate types + constants from schema.s
 npm run test                      # full test suite
 npm run test -w packages/shared   # shared unit tests only
 npm run test -w packages/server   # server unit + integration tests
+npm run trainer -w packages/server -- --configs trainer-config.json  # AI vs AI training games
 npm run lint                      # oxlint across all packages
 npm run lint:md                   # markdownlint across markdown files
 npm run lint:all                  # oxlint + markdownlint + prettier check
@@ -310,15 +311,16 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 
 ### Credits, trade and diplomacy endpoints
 
-| Method | Path                 | Description                                 |
-| ------ | -------------------- | ------------------------------------------- |
-| `POST` | `/api/send_credits`  | Send a credit gift to another player        |
-| `POST` | `/api/share_tech`    | Share a technology with another player      |
-| `POST` | `/api/trade_tech`    | Propose/execute a tech trade                |
-| `POST` | `/api/offer_treaty`  | Offer a treaty (trade, NAP, alliance, etc.) |
-| `POST` | `/api/break_treaty`  | Break an existing treaty                    |
-| `POST` | `/api/offer_tribute` | Offer a multi-turn tribute agreement        |
-| `POST` | `/api/break_tribute` | Break an active tribute agreement           |
+| Method | Path                        | Description                                                       |
+| ------ | --------------------------- | ----------------------------------------------------------------- |
+| `POST` | `/api/send_credits`         | Send a credit gift to another player                              |
+| `POST` | `/api/share_tech`           | Share a technology with another player                            |
+| `POST` | `/api/trade_tech`           | Propose/execute a tech trade                                      |
+| `POST` | `/api/offer_treaty`         | Offer a treaty (trade, NAP, alliance, etc.)                       |
+| `POST` | `/api/break_treaty`         | Break an existing treaty                                          |
+| `POST` | `/api/resolve_treaty_offer` | Accept, decline, acknowledge, or counter a paused AI treaty offer |
+| `POST` | `/api/offer_tribute`        | Offer a multi-turn tribute agreement                              |
+| `POST` | `/api/break_tribute`        | Break an active tribute agreement                                 |
 
 ### Battle/results endpoints
 
@@ -441,6 +443,7 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `routes/changeAllDeploymentTargets.ts`        | `POST /api/change_all_deployment_targets`                                                                            |
 | `routes/offerTreaty.ts`                       | `POST /api/offer_treaty`                                                                                             |
 | `routes/breakTreaty.ts`                       | `POST /api/break_treaty`                                                                                             |
+| `routes/resolveTreatyOffer.ts`                | `POST /api/resolve_treaty_offer` — resolves a paused AI offer and resumes next-turn processing                       |
 | `routes/offerTribute.ts`                      | `POST /api/offer_tribute`                                                                                            |
 | `routes/breakTribute.ts`                      | `POST /api/break_tribute`                                                                                            |
 | `routes/sendCredits.ts`                       | `POST /api/send_credits`                                                                                             |
@@ -457,6 +460,8 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `routes/seedTestGalaxy.ts`                    | `POST /api/seed_test_galaxy` (only when `E2E=true`)                                                                  |
 | `ai/applier.ts`                               | Delegates AI actions to services — no direct DB access                                                               |
 | `ai/strategies.ts`                            | `AiStrategy` interface, `HeuristicStrategy`, `RlStrategy`                                                            |
+| `ai/config.ts`                                | Loads `AI_CONFIG` / `AI_CONFIG_FILE` / `AI_DIFFICULTY` and resolves per-player difficulty                            |
+| `trainer/`                                    | Headless all-AI trainer CLI, runner, metrics, and result types                                                       |
 | `services/colonize.ts`                        | Colonize a planet (ownership, blockade, environment checks)                                                          |
 | `services/moveShip.ts`                        | Move ship inter-star or intra-system (blockade, range checks)                                                        |
 | `services/buildShip.ts`                       | Enqueue ship production at a star                                                                                    |
@@ -516,6 +521,9 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | --------------------------------- | ------------------------------------------------------------------------------------------- |
 | `index.ts`                        | `runAITurn()` — orchestrates planet, research, ship, and diplomacy strategies               |
 | `types.ts`                        | `AiGameState` interface, `AiAction` discriminated union types                               |
+| `config.ts`                       | Typed `AiConfig`, defaults, and partial-config resolution                                   |
+| `difficulty.ts`                   | `easy` / `medium` / `hard` / `impossible` difficulty presets                                |
+| `treaties.ts`                     | Treaty-aware attack thresholds, war declarations, and break targets                         |
 | `scoring.ts`                      | Evaluation helpers: distance, ownership, reachability, threat detection, blockade awareness |
 | `planetStrategy.ts`               | Per-planet slider allocation via grid search optimization                                   |
 | `researchStrategy.ts`             | Tech scoring and research allocation by category                                            |

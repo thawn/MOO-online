@@ -64,7 +64,8 @@ Fastify HTTP server. Depends on `@mooo/shared` for game logic/types and `@mooo/a
 | Services           | `src/services/`        | Game-mutating logic (colonize, move, build, sliders, etc.)                                            |
 | Repositories       | `src/db/repositories/` | CRUD via SQLite (default) or MySQL (16 repos)                                                         |
 | Galaxy generator   | `src/galaxy/`          | Procedural star/planet generation, combat arena                                                       |
-| AI integration     | `src/ai/`              | `AiStrategy` interface (`HeuristicStrategy`, `RlStrategy`)                                            |
+| AI integration     | `src/ai/`              | `AiStrategy` interface (`HeuristicStrategy`, `RlStrategy`) and per-player AI config resolution        |
+| AI trainer         | `src/trainer/`         | Headless all-AI game runner (`npm run trainer`), metrics, replay snapshots, seeded runs               |
 | DB connection      | `src/db/connection.ts` | Shared pool — SQLite or MySQL, chosen by `DB_DRIVER`                                                  |
 | Schema translation | `@mooo/shared/schema`  | `SCHEMA_PATH`, schema loading, DDL stripping/splitting, MySQL→SQLite translation, shared with codegen |
 | SQLite pool shim   | `src/db/sqlitePool.ts` | `better-sqlite3` wrapper with `mysql2`-compatible interface; applies `translateSchema()` at startup   |
@@ -134,12 +135,15 @@ strategies run in sequence:
 | Module                 | Purpose                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | `types.ts`             | `AiGameState` (fog-of-war-limited state snapshot), `AiAction` union (10 action types) |
-| `scoring.ts`           | Distance, adjacency, and aggregate helper functions                                   |
+| `config.ts`            | Typed `AiConfig`, defaults, and partial-config resolution                             |
+| `difficulty.ts`        | `easy` / `medium` / `hard` / `impossible` difficulty presets                          |
+| `scoring.ts`           | Distance, adjacency, military comparison, and aggregate helper functions              |
+| `treaties.ts`          | Treaty-aware attack thresholds, war declarations, and break targets                   |
 | `planetStrategy.ts`    | `getPlanetSliderActions()` — grid-search slider allocation optimizer per planet       |
 | `researchStrategy.ts`  | `getResearchActions()` — tech scoring, allocation, focus selection                    |
 | `shipStrategy.ts`      | `getShipActions()` — design creation, build queue, movement, colonization             |
-| `diplomacyStrategy.ts` | `getDiplomacyActions()` — treaties, trade, tribute, and tech sharing                  |
-| `index.ts`             | `runAITurn(state) → AiAction[]` — orchestrates all strategies                         |
+| `diplomacyStrategy.ts` | `getDiplomacyActions()` — treaty proposals/breaks, trade, and war declarations        |
+| `index.ts`             | `runAITurn(state, config?) → AiAction[]` — orchestrates all strategies                |
 
 ### `@mooo/ai-rl`
 

@@ -113,6 +113,7 @@ function buildState(overrides: Partial<AiGameState> & Record<string, any> = {}):
       },
     },
     exploredPlanets: {},
+    exploredStarIds: [1, 2, 3],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],

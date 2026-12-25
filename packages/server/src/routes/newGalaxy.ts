@@ -14,6 +14,7 @@ import {
   MAX_AVG_PLANETS,
   MIN_STARS_PER_PLAYER,
 } from '@mooo/shared';
+import { isPlayerControlOption, type PlayerControlOption } from '@mooo/shared';
 import { sendValidationError, validateBody, validatePositiveInt } from './helpers.js';
 
 export async function newGalaxyRoute(app: FastifyInstance) {
@@ -23,6 +24,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       num_players?: number;
       currentPlayer: number;
       species_names?: string[];
+      difficulties?: string[];
       galaxy_age?: string;
       avg_planets_per_star?: number;
       mode?: string;
@@ -37,6 +39,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       num_stars = 60,
       num_players = 8,
       species_names,
+      difficulties,
       galaxy_age = 'average',
       avg_planets_per_star = 5,
       mode,
@@ -87,11 +90,36 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       });
     }
 
+    if (
+      difficulties !== undefined &&
+      (!Array.isArray(difficulties) ||
+        difficulties.some((d) => typeof d !== 'string' || !isPlayerControlOption(d)))
+    ) {
+      return reply.status(400).send({
+        message: 'difficulties entries must be one of: human, easy, medium, hard, impossible',
+      });
+    }
+
+    if (difficulties && difficulties.length !== players) {
+      return reply.status(400).send({
+        message: `difficulties must contain exactly ${players} entries`,
+      });
+    }
+
     const firstPlayerId = isCombatArena
       ? await generateCombatArena(players, species_names)
       : await generateGalaxy(stars, players, species_names, undefined, galaxyAge, avgPlanets);
 
     const allPlayers = await PlayersRepo.getAll();
+    if (difficulties) {
+      const orderedPlayers = [...allPlayers].sort((a, b) => a.id - b.id);
+      for (let i = 0; i < orderedPlayers.length; i++) {
+        await PlayersRepo.setAiDifficulty(
+          orderedPlayers[i].id,
+          difficulties[i] as PlayerControlOption
+        );
+      }
+    }
     await initializeGalaxyPlayers(allPlayers, {
       combatArena: isCombatArena,
       grantDefense: !isCombatArena,

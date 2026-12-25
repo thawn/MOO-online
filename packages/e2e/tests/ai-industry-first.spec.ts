@@ -35,7 +35,9 @@ test.describe('AI builds industry before ships', () => {
     }
   });
 
-  test('AI does not queue ship builds before industry is maxed', async ({ request }) => {
+  test('AI does not queue military ships before industry is maxed during expansion', async ({
+    request,
+  }) => {
     await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
       data: { num_stars: 10, num_players: 2, currentPlayer: 1 },
     });
@@ -51,18 +53,17 @@ test.describe('AI builds industry before ships', () => {
       const hasUnmaxedIndustry = (p2Owned as any[]).some(
         (p) => p.stats.max_industry > 0 && p.industry < p.stats.max_industry
       );
+      const offenseUnlocked = (p2Designs as any[]).some((d) =>
+        d.components.some((c: string) => c.includes('weapon'))
+      );
 
-      if (hasUnmaxedIndustry) {
+      if (hasUnmaxedIndustry && !offenseUnlocked) {
         for (const queue of p2BuildQueues as any[]) {
           for (const item of queue) {
             const design = p2Designs.find((d: any) => d.id === item.design_id);
             if (design) {
               const hasWeapon = design.components.some((c: string) => c.includes('weapon'));
-              const isScout =
-                design.components.includes('ftl_drive') &&
-                !design.components.some((c: string) => c.includes('troop')) &&
-                !design.components.some((c: string) => c.includes('colony'));
-              expect(hasWeapon || isScout).toBe(false);
+              expect(hasWeapon).toBe(false);
             }
           }
         }

@@ -14,12 +14,14 @@ import type { TreatyType, WarState } from '../types/api.js';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
 import { getCategoryLevelCost, getMaxLevelForCategory } from './research.js';
 import {
+  PLANET_SPECIAL_MULTIPLIERS,
   TREATY_THRESHOLDS,
   TREATY_BREAKING_PENALTY,
   TREATY_FORMATION_BONUS,
   TREATY_SIGMOID_STEEPNESS,
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
+import { colonyShipCreditValue, ppToCredits } from './credits.js';
 
 /** Round to 2 decimal places. */
 export function round2(n: number): number {
@@ -118,10 +120,14 @@ export function computeTradeStandingDelta(
   return standingDeltaFromTech(effectiveCost, meanOpponentResearchCost);
 }
 
-/** Standing penalty based on a player's own losses in PP (production points). */
-export function combatStandingPenalty(myPp: number): number {
+/**
+ * Standing penalty based on a player's own losses in PP (production points),
+ * treated as the negative equivalent of a credit donation scaled by income.
+ */
+export function combatStandingPenalty(myPp: number, income: number): number {
   if (myPp === 0) return 0;
-  return Math.max(5, Math.min(25, round2(myPp / 20)));
+  const creditsLost = ppToCredits(myPp);
+  return standingDeltaFromCredits(creditsLost, income);
 }
 
 /** Bonus for attacking a common enemy: +3 per battle. */
@@ -260,7 +266,7 @@ export const TREATY_TYPES: readonly TreatyType[] = [
 /** Human-readable names for treaty types. */
 
 /** Cooldown turns between treaty proposals for the same player pair. */
-export { TREATY_COOLDOWN_TURNS } from '../config/generatedConstants.js';
+export { TREATY_COOLDOWN_TURNS, TREATY_GOODWILL_TURNS } from '../config/generatedConstants.js';
 
 /** Treaty acceptance threshold per treaty type. */
 export { TREATY_THRESHOLDS } from '../config/generatedConstants.js';
@@ -306,6 +312,146 @@ export function getTreatyThreshold(treatyType: TreatyType): number {
   return TREATY_THRESHOLDS[treatyType];
 }
 
+/** Standing target reached at the end of an accepted AI treaty's goodwill ramp. */
+export function getTreatyGoodwillTarget(treatyType: TreatyType): number {
+  return TREATY_THRESHOLDS[treatyType] + TREATY_FORMATION_BONUS[treatyType];
+}
+
+/** Whether a treaty prevents combat and can therefore halt ongoing attacks. */
+export function treatyBlocksCombat(treatyType: TreatyType | undefined): boolean {
+  return treatyType !== undefined && !treatyAllowsCombat(treatyType);
+}
+
+/** Standing gap to a treaty's acceptance threshold (0 when already acceptable). */
+export function treatyStandingDeficit(treatyType: TreatyType, standing: number): number {
+  return Math.max(0, round2(TREATY_THRESHOLDS[treatyType] - standing));
+}
+
+/**
+ * Standing gap to bridge with a treaty sweetener bundle. For peace, also covers
+ * the gap from either side's standing up to the peace recovery target so an AI
+ * that damaged relations offers reparations and relations can recover to neutral.
+ */
+export function treatyCompensationDeficit(
+  treatyType: TreatyType,
+  recipientStanding: number,
+  proposerStanding: number = recipientStanding
+): number {
+  const acceptanceDeficit = treatyStandingDeficit(treatyType, recipientStanding);
+  if (treatyType !== 'peace') return acceptanceDeficit;
+  const target = getTreatyGoodwillTarget('peace');
+  return Math.max(
+    acceptanceDeficit,
+    round2(target - recipientStanding),
+    round2(target - proposerStanding),
+    0
+  );
+}
+
+/** Product of bonus factors for all specials on a planet. */
+export function getPlanetSpecialMultiplier(special?: string | null): number {
+  if (!special) return 1;
+  let multiplier = 1;
+  for (const raw of special.split(',')) {
+    const name = raw.trim();
+    const factor = PLANET_SPECIAL_MULTIPLIERS[name];
+    if (factor !== undefined) multiplier *= factor;
+  }
+  return multiplier;
+}
+
+/** Net compensation budget for a counter-offer at a different treaty level. */
+export function counterCompensationBudget(
+  offeredTreaty: TreatyType,
+  counterTreaty: TreatyType,
+  originalOfferValue: number
+): number {
+  const levelDelta = Math.abs(
+    getTreatyGoodwillTarget(counterTreaty) - getTreatyGoodwillTarget(offeredTreaty)
+  );
+  return round2(originalOfferValue - levelDelta);
+}
+
+/** Acceptance probability for a counter-offer, analogous to treaty acceptance. */
+export function counterOfferAcceptanceProbability(
+  offeredTreaty: TreatyType,
+  counterTreaty: TreatyType,
+  originalOfferValue: number,
+  requestedValue: number,
+  offeredValue: number
+): number {
+  const budget = counterCompensationBudget(offeredTreaty, counterTreaty, originalOfferValue);
+  const margin = round2(budget - (requestedValue - offeredValue));
+  const z = TREATY_SIGMOID_STEEPNESS * margin;
+  const prob = 1 / (1 + Math.exp(-z));
+  return Math.max(0.01, Math.min(0.99, prob));
+}
+
+/** Roll whether the AI accepts a counter-offer. */
+export function counterOfferAccepted(
+  offeredTreaty: TreatyType,
+  counterTreaty: TreatyType,
+  originalOfferValue: number,
+  requestedValue: number,
+  offeredValue: number
+): boolean {
+  const prob = counterOfferAcceptanceProbability(
+    offeredTreaty,
+    counterTreaty,
+    originalOfferValue,
+    requestedValue,
+    offeredValue
+  );
+  return Math.random() < prob;
+}
+
+/**
+ * Standing value of a planet asset: the standing equivalent of a colony-ship
+ * credit donation plus 10 per population, multiplied by planet specials.
+ */
+export function planetCompensationValue(
+  population: number,
+  recipientIncome: number,
+  special: string | null = 'none'
+): number {
+  const base = standingDeltaFromCredits(colonyShipCreditValue(), recipientIncome) + 10 * population;
+  return round2(base * getPlanetSpecialMultiplier(special));
+}
+
+/**
+ * Minimum integer credit amount needed to gain at least `desiredDelta` standing
+ * for the recipient. Returns null when the delta cannot be achieved by a single
+ * credit gift (above the +10 cap) or the recipient has no income.
+ */
+export function creditsForStandingDelta(
+  desiredDelta: number,
+  recipientIncomePerTurn: number
+): number | null {
+  if (desiredDelta <= 0) return 0;
+  if (desiredDelta > 10 || recipientIncomePerTurn <= 0) return null;
+  let amount = Math.max(1, Math.ceil((desiredDelta * recipientIncomePerTurn) / 2));
+  while (standingDeltaFromCredits(amount, recipientIncomePerTurn) < desiredDelta) {
+    amount++;
+  }
+  return amount;
+}
+
+/**
+ * Standing delta for one turn of a post-acceptance goodwill ramp.
+ * Spreads the remaining gap evenly across the remaining turns so the target is
+ * reached on the final turn.
+ */
+export function goodwillStandingDelta(
+  currentStanding: number,
+  targetStanding: number,
+  turnsRemaining: number
+): number {
+  if (turnsRemaining <= 0 || currentStanding >= targetStanding) return 0;
+  const gap = targetStanding - currentStanding;
+  if (turnsRemaining === 1) return round2(gap);
+  return round2(gap / turnsRemaining);
+}
+
 /**
  * Check if a treaty can be offered given the current treaty state.
  * - War: always offerable (manual declaration)
@@ -343,10 +489,8 @@ export function canBreakTreaty(treatyType: TreatyType): boolean {
 export function treatyAllowsCombat(treatyType: TreatyType | undefined): boolean {
   if (treatyType === undefined) return true;
   if (treatyType === 'war') return true;
-  if (treatyType === 'ceasefire') return true;
-  if (treatyType === 'peace') return true;
   if (treatyType === 'trade') return true;
-  // non_aggression, mutual_defense, alliance — no auto-combat
+  // ceasefire, peace, non_aggression, mutual_defense, alliance — no auto-combat
   return false;
 }
 

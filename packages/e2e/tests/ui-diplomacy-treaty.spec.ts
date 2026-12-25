@@ -178,3 +178,192 @@ test('trade and a non-aggression pact can be displayed and broken independently'
   await expect(modal.getByText('Active: Trade Agreement')).toHaveCount(0);
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
 });
+
+test('AI treaty offer opens a blocking dialog and resolves accept', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  const stateResponse = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
+  const baseState = await stateResponse.json();
+  const pausedState = {
+    ...baseState,
+    pendingTreatyOffers: [
+      {
+        id: 42,
+        proposerId: 2,
+        proposerName: 'Player 2',
+        treatyType: 'non_aggression',
+        informational: false,
+        cancelsAttacks: true,
+        attackOrdersToCancel: 1,
+        sweeteners: { credits: 50, techIds: [], planetIds: [] },
+        sweetenerValue: 4,
+        recipientStanding: 6,
+        proposerStanding: 6,
+        standingGap: 4,
+        proposerAssets: { credits: 500, techs: [], planets: [], recipientIncome: 100 },
+        playerAssets: { credits: 200, techs: [], planets: [], recipientIncome: 50 },
+        counterAttempted: false,
+        canCounter: true,
+        counterTreatyOptions: ['non_aggression', 'mutual_defense', 'alliance'],
+      },
+    ],
+  };
+
+  await page.route('**/api/get_player_game_data', async (route) => {
+    await route.fulfill({ json: pausedState });
+  });
+  let resolvePayload: unknown;
+  await page.route('**/api/resolve_treaty_offer', async (route) => {
+    resolvePayload = route.request().postDataJSON();
+    await route.fulfill({ json: { ...baseState, pendingTreatyOffers: [] } });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+
+  const dialog = page.getByRole('alertdialog', { name: 'Diplomatic proposal' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Non-Aggression Pact');
+  await expect(dialog).toContainText('cancel all 1 of your attack orders against');
+  await dialog.getByRole('button', { name: 'Cancel Attacks & Accept' }).click();
+  await expect(dialog).toBeHidden();
+  expect(resolvePayload).toEqual({ currentPlayer: 1, offerId: 42, action: 'accept' });
+});
+
+test('AI war declaration dialog is informational and acknowledges', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  const stateResponse = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
+  const baseState = await stateResponse.json();
+  const pausedState = {
+    ...baseState,
+    pendingTreatyOffers: [
+      {
+        id: 43,
+        proposerId: 2,
+        proposerName: 'Player 2',
+        treatyType: 'war',
+        informational: true,
+        cancelsAttacks: false,
+        attackOrdersToCancel: 0,
+        sweeteners: { credits: 0, techIds: [], planetIds: [] },
+        sweetenerValue: 0,
+        recipientStanding: 0,
+        proposerStanding: 0,
+        standingGap: 0,
+        proposerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
+        playerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
+        counterAttempted: false,
+        canCounter: false,
+        counterTreatyOptions: [],
+      },
+    ],
+  };
+
+  await page.route('**/api/get_player_game_data', async (route) => {
+    await route.fulfill({ json: pausedState });
+  });
+  let resolvePayload: unknown;
+  await page.route('**/api/resolve_treaty_offer', async (route) => {
+    resolvePayload = route.request().postDataJSON();
+    await route.fulfill({ json: { ...baseState, pendingTreatyOffers: [] } });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+
+  const dialog = page.getByRole('alertdialog', { name: 'War declaration' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('has declared war on you');
+  await expect(dialog.getByRole('button', { name: 'Decline' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Counter Offer' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Acknowledge' }).click();
+  await expect(dialog).toBeHidden();
+  expect(resolvePayload).toEqual({ currentPlayer: 1, offerId: 43, action: 'acknowledge' });
+});
+
+test('player can counter an AI offer with a different treaty and sweeteners', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  const stateResponse = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+    data: { currentPlayer: 1 },
+  });
+  const baseState = await stateResponse.json();
+  const pausedState = {
+    ...baseState,
+    pendingTreatyOffers: [
+      {
+        id: 44,
+        proposerId: 2,
+        proposerName: 'Player 2',
+        treatyType: 'non_aggression',
+        informational: false,
+        cancelsAttacks: true,
+        attackOrdersToCancel: 1,
+        sweeteners: { credits: 50, techIds: [], planetIds: [] },
+        sweetenerValue: 1,
+        recipientStanding: 8,
+        proposerStanding: 8,
+        standingGap: 2,
+        proposerAssets: {
+          credits: 500,
+          techs: [{ id: 7, name: 'Fusion', cost: 100, standingValue: 5 }],
+          planets: [{ id: 9, name: 'Mars', population: 2, standingValue: 10 }],
+          recipientIncome: 100,
+        },
+        playerAssets: {
+          credits: 300,
+          techs: [{ id: 8, name: 'Laser', cost: 80, standingValue: 4 }],
+          planets: [{ id: 10, name: 'Venus', population: 1, standingValue: 5 }],
+          recipientIncome: 50,
+        },
+        counterAttempted: false,
+        canCounter: true,
+        counterTreatyOptions: ['non_aggression', 'mutual_defense', 'alliance'],
+      },
+    ],
+  };
+
+  await page.route('**/api/get_player_game_data', async (route) => {
+    await route.fulfill({ json: pausedState });
+  });
+  let resolvePayload: any;
+  await page.route('**/api/resolve_treaty_offer', async (route) => {
+    resolvePayload = route.request().postDataJSON();
+    await route.fulfill({ json: { ...baseState, pendingTreatyOffers: [] } });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  const dialog = page.getByRole('alertdialog', { name: 'Diplomatic proposal' });
+  await dialog.getByRole('button', { name: 'Counter Offer' }).click();
+  await dialog.locator('select').selectOption('mutual_defense');
+  await dialog.getByLabel(/Requested credits/).fill('100');
+  await dialog.getByLabel(/Offered credits/).fill('50');
+  await dialog
+    .locator('.requested-section')
+    .getByRole('checkbox', { name: /Fusion/ })
+    .check();
+  await dialog.locator('.requested-section').getByRole('checkbox', { name: /Mars/ }).check();
+  await dialog.locator('.player-section').getByRole('checkbox', { name: /Laser/ }).check();
+  await dialog.locator('.player-section').getByRole('checkbox', { name: /Venus/ }).check();
+  await expect(dialog).toContainText('Requested compensation:');
+  await expect(dialog).toContainText('Offered compensation:');
+  await expect(dialog).toContainText('AI acceptance chance:');
+  await dialog.getByRole('button', { name: 'Send Counter-Offer' }).click();
+  await expect(dialog).toBeHidden();
+  expect(resolvePayload).toEqual({
+    currentPlayer: 1,
+    offerId: 44,
+    action: 'counter',
+    counter: {
+      treatyType: 'mutual_defense',
+      sweeteners: { credits: 100, techIds: [7], planetIds: [9] },
+      playerSweeteners: { credits: 50, techIds: [8], planetIds: [10] },
+    },
+  });
+});

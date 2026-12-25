@@ -1,8 +1,26 @@
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
-import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../types/ship.js';
+import type {
+  Ship,
+  ShipDesign,
+  ShipComponent,
+  ShipHullSize,
+  ShipBuildQueueItem,
+} from '../types/ship.js';
 import { calculatePlanetStats, type PlanetSpecialBonus } from './planetStats.js';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from './shipUpkeep.js';
+import { computeShipCost } from '../config/shipComponents.js';
+import { COLONY_SHIP_PP_COST } from '../config/generatedConstants.js';
+
+/** Convert production points to the equivalent credit value (1 credit = 0.5 PP). */
+export function ppToCredits(pp: number): number {
+  return pp / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+}
+
+/** Credit value of the default Colony Ship design, derived from schema. */
+export function colonyShipCreditValue(): number {
+  return Math.ceil(ppToCredits(COLONY_SHIP_PP_COST));
+}
 
 /**
  * Compute credits earned per turn from a single planet's GDP.
@@ -199,6 +217,43 @@ export function computePpBreakdown(
     tradeGoodsCredits: tgResult.creditsGenerated,
     shipPp: shipRemaining,
   };
+}
+
+/**
+ * Compute the credits needed to finish buying a queue item.
+ * Accounts for PP already invested and credits already allocated.
+ */
+export function computeCreditsNeededForQueueItem(
+  item: Pick<ShipBuildQueueItem, 'total_cost' | 'production_points_invested' | 'credits_allocated'>,
+  design: ShipDesign | undefined,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[]
+): number {
+  const totalPp =
+    item.total_cost ??
+    (design
+      ? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs)
+      : 0);
+  const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+  const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
+  return Math.ceil(ppToCredits(remaining));
+}
+
+/**
+ * Compute the credits needed to buy a ship design outright with credits.
+ */
+export function computeCreditsCostForDesign(
+  design: Pick<ShipDesign, 'hull_size' | 'components'>,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[]
+): number {
+  const totalPp = computeShipCost(
+    design.hull_size,
+    design.components,
+    hullConfigs,
+    componentConfigs
+  );
+  return Math.ceil(ppToCredits(totalPp));
 }
 
 /**

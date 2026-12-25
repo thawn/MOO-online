@@ -93,7 +93,25 @@ export async function nextTurn(
   const res = await request.post(`${apiBaseUrl()}/api/next_turn`, {
     data: { currentPlayer },
   });
-  return res.json();
+  let body = await res.json();
+
+  for (let attempts = 0; attempts < 10; attempts++) {
+    const offers = (
+      body as {
+        pendingTreatyOffers?: Array<{ id: number; treatyType: string }>;
+      }
+    ).pendingTreatyOffers;
+    if (!offers || offers.length === 0) break;
+
+    const offer = offers[0];
+    const action = offer.treatyType === 'war' ? 'acknowledge' : 'decline';
+    const resolveRes = await request.post(`${apiBaseUrl()}/api/resolve_treaty_offer`, {
+      data: { currentPlayer, offerId: offer.id, action },
+    });
+    body = await resolveRes.json();
+  }
+
+  return body;
 }
 
 export async function getGameState(

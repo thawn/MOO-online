@@ -166,7 +166,7 @@ describe('GET /api/export_game', () => {
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.version).toBe(2);
+    expect(body.version).toBe(5);
     expect(body.turn).toBe(0);
     expect(Array.isArray(body.stars)).toBe(true);
     expect(Array.isArray(body.planets)).toBe(true);

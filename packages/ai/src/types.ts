@@ -30,6 +30,7 @@ export interface AiGameState {
   stars: Star[];
   planets: Record<string, PlanetWithStats>;
   exploredPlanets: Record<string, PlanetWithStats>;
+  exploredStarIds: number[];
   ships: Ship[];
   detectedEnemyShips: Ship[];
   spottedEnemyShips: ShipSpotted[];
@@ -56,6 +57,12 @@ export interface AiDiplomaticState {
   tradeActive?: boolean;
   lastProposalTurn?: number;
   lastStandingImprovedTurn?: number;
+  /** True while an accepted AI-offered treaty's goodwill lock is active. */
+  treatyLocked?: boolean;
+  /** Total standing value of assets the AI can offer this opponent. */
+  sweetenerCapacity?: number;
+  /** True when this opponent has attack orders targeting the AI. */
+  underAttack?: boolean;
 }
 
 // ---- Action types ----
@@ -66,6 +73,7 @@ export type AiAction =
   | SetResearchAction
   | CreateShipDesignAction
   | BuildShipAction
+  | AllocateCreditsAction
   | MoveShipAction
   | ColonizeAction
   | LandColonistsAction
@@ -108,6 +116,13 @@ export interface BuildShipAction {
   type: 'buildShip';
   starId: number;
   designId: number;
+  /** When true, immediately pay credits to complete the queued ship this turn. */
+  buyWithCredits?: boolean;
+}
+
+export interface AllocateCreditsAction {
+  type: 'allocateCredits';
+  queueItemId: number;
 }
 
 export interface MoveShipAction {

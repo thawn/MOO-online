@@ -20,6 +20,7 @@ import {
   applyShipPlanetContact,
   getCombatPairs,
 } from './diplomacy/contact.js';
+import { applyTreatyGoodwill } from './diplomacy/goodwill.js';
 
 /**
  * Update diplomatic states after the turn's combat.
@@ -56,6 +57,7 @@ export async function processDiplomacy(
     })
   );
   await applyPassiveDecay(players, entriesByPlayer);
+  await applyTreatyGoodwill();
   await applyCombatPenalties(allBattles, players, treatyMap, creditIncomeByPlayer, turnNumber);
   await applyDetectionContact(
     players,

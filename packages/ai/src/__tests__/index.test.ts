@@ -49,6 +49,7 @@ const BASE_PLAYER: Player = {
   trade_revenue_base: 0.5,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,
+  ai_difficulty: 'medium',
 };
 
 const DEFAULT_SPECIALS = [
@@ -117,6 +118,7 @@ function buildMinimalState(overrides: Partial<AiGameState> = {}): AiGameState {
     ],
     planets: { '1': p },
     exploredPlanets: {},
+    exploredStarIds: [1],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],
@@ -1567,12 +1569,12 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
     });
   }
 
-  it('does not build warships when industry is below max', () => {
+  it('builds warships below max industry after hostile contact', () => {
     // industry = 50, max_industry = 96 (9.6 * 10), so not maxed
     const state = buildStateWithIndustry(50, 96);
     const buildActions = getBuildActions(state);
     const warshipBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 1);
-    expect(warshipBuilds.length).toBe(0);
+    expect(warshipBuilds.length).toBeGreaterThan(0);
   });
 
   it('builds warships only after all owned planets have maxed industry', () => {
@@ -1582,16 +1584,38 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
     expect(warshipBuilds.length).toBeGreaterThan(0);
   });
 
-  it('does not build troop transports when industry is below max', () => {
-    const state = buildStateWithIndustry(50, 96);
+  it('builds troop transports below max industry after hostile contact', () => {
+    const base = buildStateWithIndustry(50, 96);
+    const state = buildStateWithIndustry(50, 96, {
+      planets: {
+        ...base.planets,
+        '3': withStats(makePlanet({ id: 3, star_id: 3, owner_id: 1, industry: 50 })),
+      },
+      exploredPlanets: {
+        '10': withStats(
+          makePlanet({
+            id: 10,
+            star_id: 2,
+            owner_id: 2,
+            environment: 'terran',
+            population: 5,
+            defense: 0,
+            industry: 0,
+          })
+        ),
+      },
+      stars: base.stars,
+      player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+    });
     const buildActions = getBuildActions(state);
     const troopBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 2);
-    expect(troopBuilds.length).toBe(0);
+    expect(troopBuilds.length).toBeGreaterThan(0);
   });
 
-  it('does not build scouts when industry is below max', () => {
+  it('builds scouts below max industry while reachable unexplored stars remain', () => {
     const state = buildStateWithIndustry(50, 96, {
       turn: 5,
+      player: { ...BASE_PLAYER, max_ship_range: 0.5 },
       detectedEnemyShips: [],
       spottedEnemyShips: [],
       shipDesigns: [
@@ -1600,7 +1624,7 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
     });
     const buildActions = getBuildActions(state);
     const scoutBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 10);
-    expect(scoutBuilds.length).toBe(0);
+    expect(scoutBuilds.length).toBeGreaterThan(0);
   });
 
   it('slider optimizer prioritizes industry when industry is below max', () => {

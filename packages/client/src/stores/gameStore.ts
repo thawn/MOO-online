@@ -7,6 +7,8 @@ import type {
   GameStateResponse,
   StoreUserInputRequest,
   TreatyBreakEvent,
+  CounterTreatyOffer,
+  ResolveTreatyOfferRequest,
 } from '@mooo/shared';
 import {
   clampStanding,
@@ -191,6 +193,7 @@ function createGameStore() {
       speciesNames?: string[],
       galaxyAge?: string,
       avgPlanetsPerStar?: number,
+      difficulties?: string[],
       mode?: string
     ) {
       clearPendingInput();
@@ -202,6 +205,7 @@ function createGameStore() {
         speciesNames,
         galaxyAge,
         avgPlanetsPerStar,
+        difficulties,
         mode
       );
       const playerId = Number(Object.keys(data.players.player)[0]);
@@ -239,6 +243,30 @@ function createGameStore() {
         const merged = mergeBattleReadState(prev, data);
         return merged;
       });
+    },
+
+    /** Resolve a pending AI treaty offer and continue or pause the turn. */
+    async resolveTreatyOffer(
+      currentPlayer: number,
+      offerId: number,
+      action: 'accept' | 'decline' | 'acknowledge' | 'counter',
+      counter?: CounterTreatyOffer
+    ) {
+      const request: ResolveTreatyOfferRequest =
+        action === 'counter'
+          ? {
+              currentPlayer,
+              offerId,
+              action: 'counter',
+              counter: counter ?? {
+                treatyType: 'non_aggression',
+                sweeteners: { credits: 0, techIds: [], planetIds: [] },
+              },
+            }
+          : { currentPlayer, offerId, action };
+      const data = await api.resolveTreatyOffer(request);
+      syncPendingInputContext(data, currentPlayer);
+      update((prev) => mergeBattleReadState(prev, data));
     },
 
     /**
@@ -525,6 +553,18 @@ export const toasts = derived(gameStore, ($g): Toast[] => {
 export const treatyBreakEvents = derived(
   gameStore,
   ($g): TreatyBreakEvent[] => $g?.treatyBreakEvents ?? []
+);
+
+/** AI treaty offers awaiting a player decision; non-empty while the turn is paused. */
+export const pendingTreatyOffers = derived(
+  gameStore,
+  ($g): import('@mooo/shared').PendingTreatyOffer[] => $g?.pendingTreatyOffers ?? []
+);
+
+/** Outcome of the most recent treaty offer resolution, if any. */
+export const treatyOfferResolution = derived(
+  gameStore,
+  ($g): import('@mooo/shared').TreatyOfferResolution | null => $g?.treatyOfferResolution ?? null
 );
 
 // ── persisted() localStorage helper ────────────────────────────────────────

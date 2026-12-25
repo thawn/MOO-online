@@ -35,6 +35,7 @@ import {
   PlanetsRepo,
   ShipsRepo,
   ShipDesignsRepo,
+  advanceTurnThroughOffers,
 } from './integrationFixtures.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
@@ -169,12 +170,7 @@ describe('NAG prevents PD attack even when third party bridges transitivity', ()
   });
 
   it('P2 PD does NOT attack P1 colony ship when bridged by P3', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
-    expect(res.statusCode).toBe(200);
+    await advanceTurnThroughOffers(app, 1);
 
     // P1 colony ship should still exist
     const p1Ships = await ShipsRepo.getByOwner(1);
@@ -186,11 +182,7 @@ describe('NAG prevents PD attack even when third party bridges transitivity', ()
     const defenseBefore = (await PlanetsRepo.getById(p2PlanetId))!.defense ?? 0;
     expect(defenseBefore).toBeGreaterThanOrEqual(50);
 
-    await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
+    await advanceTurnThroughOffers(app, 1);
 
     // P2's defense should have taken damage from fighting P3
     const defenseAfter = (await PlanetsRepo.getById(p2PlanetId))!.defense ?? 0;
@@ -227,11 +219,7 @@ describe('NAG prevents PD attack even when third party bridges transitivity', ()
       origin_y: null,
     });
 
-    await app.inject({
-      method: 'POST',
-      url: '/api/next_turn',
-      payload: { currentPlayer: 1 },
-    });
+    await advanceTurnThroughOffers(app, 1);
 
     // P1 ships should not have engaged P2 PD due to NAG
     const p1Ships = await ShipsRepo.getByOwner(1);

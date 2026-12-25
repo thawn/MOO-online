@@ -38,6 +38,7 @@ vi.mock('../../api/client.js', () => ({
     newGalaxy: vi.fn(),
     storeUserInput: vi.fn(),
     nextTurn: vi.fn(),
+    resolveTreatyOffer: vi.fn(),
   },
 }));
 
@@ -53,6 +54,7 @@ import {
   selectPlanet,
   getSelectedPlanetForStar,
   researchState,
+  pendingTreatyOffers,
 } from '../gameStore.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
@@ -670,6 +672,50 @@ describe('battle read state preservation', () => {
     expect(after?.[1].observed).toBe(true);
     expect(after?.[1].partialObservation).toBe(false);
     expect(after?.[1].read).toBe(false);
+  });
+});
+
+describe('pending treaty offers', () => {
+  it('exposes paused offers after endTurn and clears them after resolving', async () => {
+    const paused = makeGameState({});
+    paused.pendingTreatyOffers = [
+      {
+        id: 5,
+        proposerId: 2,
+        proposerName: 'AI Player',
+        treatyType: 'non_aggression',
+        informational: false,
+        cancelsAttacks: true,
+        attackOrdersToCancel: 1,
+        sweeteners: { credits: 0, techIds: [], planetIds: [] },
+        sweetenerValue: 0,
+        recipientStanding: 0,
+        proposerStanding: 0,
+        standingGap: 10,
+        proposerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
+        playerAssets: { credits: 0, techs: [], planets: [], recipientIncome: 0 },
+        counterAttempted: false,
+        canCounter: true,
+        counterTreatyOptions: ['non_aggression'],
+      },
+    ];
+    vi.mocked(api.nextTurn).mockResolvedValueOnce(paused);
+    await gameStore.endTurn(1);
+    expect(get(pendingTreatyOffers)).toHaveLength(1);
+
+    const resolved = makeGameState({});
+    resolved.turn = 1;
+    resolved.pendingTreatyOffers = [];
+    vi.mocked(api.resolveTreatyOffer).mockResolvedValueOnce(resolved);
+    await gameStore.resolveTreatyOffer(1, 5, 'accept');
+
+    expect(api.resolveTreatyOffer).toHaveBeenCalledWith({
+      currentPlayer: 1,
+      offerId: 5,
+      action: 'accept',
+    });
+    expect(get(pendingTreatyOffers)).toEqual([]);
+    expect(get(gameStore)?.turn).toBe(1);
   });
 });
 

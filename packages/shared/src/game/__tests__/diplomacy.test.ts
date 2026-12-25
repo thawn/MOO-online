@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   clampStanding,
   round2,
@@ -20,6 +20,17 @@ import {
   getTreatyBreakingPenalty,
   getTreatyFormationBonus,
   getTreatyThreshold,
+  getTreatyGoodwillTarget,
+  treatyBlocksCombat,
+  treatyStandingDeficit,
+  treatyCompensationDeficit,
+  counterCompensationBudget,
+  counterOfferAcceptanceProbability,
+  counterOfferAccepted,
+  getPlanetSpecialMultiplier,
+  planetCompensationValue,
+  creditsForStandingDelta,
+  goodwillStandingDelta,
   TREATY_TYPES,
   canOfferTreaty,
   canBreakTreaty,
@@ -27,6 +38,7 @@ import {
   treatySharesShips,
   treatySharesAllVisibility,
 } from '../diplomacy';
+import { colonyShipCreditValue, ppToCredits } from '../credits';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { BattleResult, GroundBattleResult } from '../../types/ship.js';
 import type { TreatyType } from '../../types/api.js';
@@ -259,25 +271,24 @@ describe('computeTradeStandingDelta', () => {
 });
 
 describe('combatStandingPenalty', () => {
-  it('returns 0 when no losses', () => {
-    expect(combatStandingPenalty(0)).toBe(0);
+  it('returns 0 when no losses or no income', () => {
+    expect(combatStandingPenalty(0, 50)).toBe(0);
+    expect(combatStandingPenalty(100, 0)).toBe(0);
   });
 
-  it('minimum is 5 for any non-zero loss', () => {
-    expect(combatStandingPenalty(1)).toBe(5);
-    expect(combatStandingPenalty(10)).toBe(5);
+  it('converts PP losses to a negative credit donation scaled by income', () => {
+    // 100 PP -> 200 credits; income 50 -> min(10, 200/50*2) = 8
+    expect(combatStandingPenalty(100, 50)).toBe(8);
+    // 50 PP -> 100 credits; income 50 -> 4
+    expect(combatStandingPenalty(50, 50)).toBe(4);
+    // tiny losses scale below the old minimum
+    expect(combatStandingPenalty(10, 50)).toBe(0.8);
   });
 
-  it('scales with PP', () => {
-    expect(combatStandingPenalty(40)).toBe(5);
-    expect(combatStandingPenalty(100)).toBe(5);
-    expect(combatStandingPenalty(200)).toBe(10);
-    expect(combatStandingPenalty(400)).toBe(20);
-  });
-
-  it('caps at 25', () => {
-    expect(combatStandingPenalty(500)).toBe(25);
-    expect(combatStandingPenalty(5000)).toBe(25);
+  it('caps at the credit donation cap of 10', () => {
+    // 100 PP -> 200 credits; income 20 -> capped at 10
+    expect(combatStandingPenalty(100, 20)).toBe(10);
+    expect(combatStandingPenalty(5000, 50)).toBe(10);
   });
 });
 
@@ -606,7 +617,7 @@ describe('getTreatyThreshold', () => {
   it('returns correct threshold for each treaty type', () => {
     expect(getTreatyThreshold('war')).toBe(-50);
     expect(getTreatyThreshold('ceasefire')).toBe(-30);
-    expect(getTreatyThreshold('peace')).toBe(-20);
+    expect(getTreatyThreshold('peace')).toBe(-7);
     expect(getTreatyThreshold('non_aggression')).toBe(10);
     expect(getTreatyThreshold('mutual_defense')).toBe(30);
     expect(getTreatyThreshold('alliance')).toBe(50);
@@ -666,9 +677,9 @@ describe('treatyAllowsCombat', () => {
     expect(treatyAllowsCombat('war')).toBe(true);
   });
 
-  it('ceasefire and peace allow combat', () => {
-    expect(treatyAllowsCombat('ceasefire')).toBe(true);
-    expect(treatyAllowsCombat('peace')).toBe(true);
+  it('ceasefire, peace, and trade: peace treaties prevent combat but trade allows it', () => {
+    expect(treatyAllowsCombat('ceasefire')).toBe(false);
+    expect(treatyAllowsCombat('peace')).toBe(false);
     expect(treatyAllowsCombat('trade')).toBe(true);
   });
 
@@ -706,5 +717,107 @@ describe('treatySharesAllVisibility', () => {
     expect(treatySharesAllVisibility('non_aggression')).toBe(false);
     expect(treatySharesAllVisibility('mutual_defense')).toBe(false);
     expect(treatySharesAllVisibility('alliance')).toBe(true);
+  });
+});
+
+describe('treaty goodwill ramp', () => {
+  it('uses threshold plus formation bonus as the target', () => {
+    expect(getTreatyGoodwillTarget('ceasefire')).toBe(-25);
+    expect(getTreatyGoodwillTarget('peace')).toBe(0);
+    expect(getTreatyGoodwillTarget('non_aggression')).toBe(17);
+    expect(getTreatyGoodwillTarget('mutual_defense')).toBe(40);
+    expect(getTreatyGoodwillTarget('alliance')).toBe(62);
+  });
+
+  it('detects combat-blocking treaties', () => {
+    expect(treatyBlocksCombat(undefined)).toBe(false);
+    expect(treatyBlocksCombat('war')).toBe(false);
+    expect(treatyBlocksCombat('ceasefire')).toBe(true);
+    expect(treatyBlocksCombat('peace')).toBe(true);
+    expect(treatyBlocksCombat('trade')).toBe(false);
+    expect(treatyBlocksCombat('non_aggression')).toBe(true);
+    expect(treatyBlocksCombat('mutual_defense')).toBe(true);
+    expect(treatyBlocksCombat('alliance')).toBe(true);
+  });
+
+  it('spreads the gap across the remaining turns and finishes exactly at target', () => {
+    expect(goodwillStandingDelta(0, 17, 5)).toBe(3.4);
+    expect(goodwillStandingDelta(17, 17, 5)).toBe(0);
+    expect(goodwillStandingDelta(20, 17, 5)).toBe(0);
+    expect(goodwillStandingDelta(0, 17, 0)).toBe(0);
+    expect(goodwillStandingDelta(16.5, 17, 1)).toBe(0.5);
+  });
+});
+
+describe('treaty compensation valuation', () => {
+  it('computes standing deficit to a treaty threshold', () => {
+    expect(treatyStandingDeficit('non_aggression', 0)).toBe(10);
+    expect(treatyStandingDeficit('non_aggression', 12)).toBe(0);
+    expect(treatyStandingDeficit('mutual_defense', 20)).toBe(10);
+    expect(treatyStandingDeficit('ceasefire', -40)).toBe(10);
+  });
+
+  it('sizes peace compensation from both sides toward the neutral recovery target', () => {
+    expect(treatyCompensationDeficit('peace', -25, -25)).toBe(25);
+    expect(treatyCompensationDeficit('peace', 0, -25)).toBe(25);
+    expect(treatyCompensationDeficit('peace', -25, 5)).toBe(25);
+    expect(treatyCompensationDeficit('peace', -10, 5)).toBe(10);
+    expect(treatyCompensationDeficit('peace', 5, 5)).toBe(0);
+    expect(treatyCompensationDeficit('non_aggression', 0, 0)).toBe(10);
+    expect(treatyCompensationDeficit('non_aggression', 0, -50)).toBe(10);
+  });
+
+  it('values a planet with colony ship donation plus 10x population', () => {
+    expect(colonyShipCreditValue()).toBe(3600);
+    expect(ppToCredits(1800)).toBe(3600);
+    // income 100: 3600-credit donation caps at +10 standing; pop 2 -> +20
+    expect(planetCompensationValue(2, 100)).toBe(30);
+    expect(planetCompensationValue(5.5, 100)).toBe(65);
+    expect(planetCompensationValue(0, 100)).toBe(10);
+    // income 1000: 3600/1000*2 = 7.2; pop 2 -> +20
+    expect(planetCompensationValue(2, 1000)).toBe(27.2);
+    // zero income: donation standing 0; pop 2 -> 20
+    expect(planetCompensationValue(2, 0)).toBe(20);
+  });
+
+  it('multiplies planet value by all planet specials', () => {
+    expect(getPlanetSpecialMultiplier('none')).toBe(1);
+    expect(getPlanetSpecialMultiplier('rich')).toBe(2);
+    expect(getPlanetSpecialMultiplier('poor')).toBe(0.66);
+    expect(getPlanetSpecialMultiplier('rich, inspiring')).toBe(4);
+    expect(getPlanetSpecialMultiplier('unknown')).toBe(1);
+    expect(getPlanetSpecialMultiplier(undefined)).toBe(1);
+    expect(planetCompensationValue(2, 100, 'rich')).toBe(60);
+    expect(planetCompensationValue(2, 100, 'rich,inspiring')).toBe(120);
+    expect(planetCompensationValue(2, 100, 'poor')).toBe(19.8);
+    expect(planetCompensationValue(2, 100, 'unknown')).toBe(30);
+  });
+
+  it('computes counter-offer budgets and acceptance probability', () => {
+    expect(counterCompensationBudget('peace', 'non_aggression', 7)).toBe(-10);
+    expect(counterCompensationBudget('peace', 'ceasefire', 7)).toBe(-18);
+    expect(counterCompensationBudget('peace', 'peace', 7)).toBe(7);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 0, 10)).toBe(0.5);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 0, 20)).toBe(0.99);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 0, 0)).toBe(0.01);
+    expect(counterOfferAcceptanceProbability('peace', 'non_aggression', 7, 5, 15)).toBe(0.5);
+  });
+
+  it('rolls counter-offer acceptance using Math.random', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.49);
+    expect(counterOfferAccepted('peace', 'non_aggression', 7, 0, 10)).toBe(true);
+    spy.mockReturnValue(0.51);
+    expect(counterOfferAccepted('peace', 'non_aggression', 7, 0, 10)).toBe(false);
+    spy.mockRestore();
+  });
+
+  it('converts a desired standing gain into the minimum credit amount', () => {
+    expect(creditsForStandingDelta(0, 100)).toBe(0);
+    expect(creditsForStandingDelta(2, 100)).toBe(100);
+    expect(creditsForStandingDelta(10, 100)).toBe(500);
+    expect(creditsForStandingDelta(11, 100)).toBeNull();
+    expect(creditsForStandingDelta(5, 0)).toBeNull();
+    const amount = creditsForStandingDelta(3.4, 50)!;
+    expect(standingDeltaFromCredits(amount, 50)).toBeGreaterThanOrEqual(3.4);
   });
 });

@@ -59,6 +59,7 @@ function makeGroundBattle(overrides: Partial<GroundBattleResult> = {}): GroundBa
     attackerWon: false,
     rounds: [{ round: 1, attackerDamageDealt: 0, defenderDamageDealt: 100 }],
     planetPopulation: 0,
+    planetSpecial: 'none',
     ...overrides,
   };
 }
@@ -102,8 +103,8 @@ describe('applyCombatPenalties', () => {
       5
     );
 
-    // Capturer (1) gains standing toward giver (2): round(100 / 50 * 2) = 4
-    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(4);
+    // Capturer (1) gains standing toward giver (2): 100 PP = 200 credits -> 8
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(8);
     // Giver does not receive a loss penalty for surrendered ships
     expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
     expect(await TreatiesRepo.getStandingImprovedTurn(2, 1)).toBe(5);
@@ -130,7 +131,8 @@ describe('applyCombatPenalties', () => {
       1
     );
 
-    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-5);
+    // 100 PP = 200 credits; income 50 -> standing delta 8
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-8);
     expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(0);
   });
 
@@ -163,7 +165,7 @@ describe('applyCombatPenalties', () => {
       1
     );
 
-    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(-5);
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(-8);
     expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
   });
 
@@ -182,8 +184,34 @@ describe('applyCombatPenalties', () => {
       1
     );
 
-    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(-5);
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(-8);
     expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
+  });
+
+  it('applies the planet value formula with defender income and special on planet loss', async () => {
+    const players = await PlayersRepo.getAll();
+    const battle = makeGroundBattle({
+      attackerOwnerId: 1,
+      defenderOwnerId: 2,
+      attackerWon: true,
+      planetPopulation: 2,
+      planetSpecial: 'rich',
+      rounds: [{ round: 1, attackerDamageDealt: 0, defenderDamageDealt: 0 }],
+    });
+
+    await applyCombatPenalties(
+      [battle],
+      players,
+      new Map(),
+      new Map([
+        [1, 50],
+        [2, 100],
+      ]),
+      1
+    );
+
+    // Defender income 100: colony ship donation = 10, pop 2 = 20, rich x2 = 60
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-60);
   });
 
   it('applies joint-attack bonus for real combat against a common enemy', async () => {
@@ -278,8 +306,8 @@ describe('applyCombatPenalties', () => {
       1
     );
 
-    // Destroyed ship penalty 5 * 0.5 = 2.5; gift unchanged: +4
-    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-2.5);
-    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(4);
+    // Destroyed ship penalty 8 * 0.5 = 4; gift unchanged: +8
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-4);
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(8);
   });
 });

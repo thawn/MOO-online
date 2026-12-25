@@ -30,6 +30,8 @@
     diplomaticStates as diplomaticStatesStore,
     tradeIncomeByPlanet,
     treatyBreakEvents as treatyBreakEventsStore,
+    pendingTreatyOffers as pendingTreatyOffersStore,
+    treatyOfferResolution as treatyOfferResolutionStore,
   } from './stores/gameStore.js';
   import { activeShipMove, clearShipMove } from './stores/shipMoveState.js';
   import GameMap from './lib/GameMap.svelte';
@@ -50,6 +52,7 @@
   import WasteModal from './lib/WasteModal.svelte';
   import DiplomacyModal from './lib/DiplomacyModal.svelte';
   import TreatyBreakToast from './lib/TreatyBreakToast.svelte';
+  import TreatyOfferModal from './lib/TreatyOfferModal.svelte';
   import ShipPickerMenu from './lib/ShipPickerMenu.svelte';
   import InterceptModal from './lib/InterceptModal.svelte';
   import ConfirmHost from './lib/ConfirmHost.svelte';
@@ -81,7 +84,7 @@
   import * as wasteActions from './lib/app/wasteActions.js';
   import * as navActions from './lib/app/navActions.js';
   import * as colonizationActions from './lib/app/colonizationActions.js';
-  import { ensureSpeciesSelectionsLogic } from './lib/settings.js';
+  import { ensureDifficultySelectionsLogic, ensureSpeciesSelectionsLogic } from './lib/settings.js';
   import {
     computeFleetTroops,
     designHasFTL,
@@ -131,6 +134,7 @@
   // Modal state
   let diplomacyModalOpponent = $state<import('@mooo/shared').PlayerPublic | null>(null);
   let diplomacyModalTreatyBreak = $state<import('@mooo/shared').TreatyBreakEvent | null>(null);
+  let resolvingTreatyOffer = $state(false);
   let selectedBattle = $state<BattleReport | null>(null);
   let selectedEnemyShip = $state<Ship | null>(null);
   let selectedTransitShipId = $state<number | null>(null);
@@ -159,10 +163,11 @@
       } catch {
         /* ignore */
       }
-      return false;
+      return true;
     })()
   );
   let selectedSpecies = $state<string[]>([]);
+  let selectedDifficulties = $state<string[]>([]);
 
   // Ship movement & deployment
   const movingShipId = $derived($activeShipMove?.shipId ?? null);
@@ -207,6 +212,25 @@
       ) ?? null
     );
   });
+
+  const pendingTreatyOffer = $derived($pendingTreatyOffersStore[0] ?? null);
+
+  async function handleResolveTreatyOffer(
+    offerId: number,
+    action: 'accept' | 'decline' | 'acknowledge' | 'counter',
+    counter?: import('@mooo/shared').CounterTreatyOffer
+  ) {
+    if (resolvingTreatyOffer) return;
+    resolvingTreatyOffer = true;
+    error = '';
+    try {
+      await gameStore.resolveTreatyOffer($currentPlayerId, offerId, action, counter);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      resolvingTreatyOffer = false;
+    }
+  }
 
   // Set of star ids that have at least one explored or owned planet
   const exploredStarIds = $derived(computeExploredStarIds($ownedPlanets, $exploredPlanets));
@@ -655,6 +679,10 @@
   });
 
   $effect(() => {
+    ensureDifficultySelections(settingsNumPlayers);
+  });
+
+  $effect(() => {
     maybeAutoOpenResearch();
   });
 
@@ -816,6 +844,21 @@
     selectedSpecies = next;
   }
 
+  // AI difficulty selections
+  function ensureDifficultySelections(playerCount: number) {
+    const current = untrack(() => selectedDifficulties);
+    const next = ensureDifficultySelectionsLogic(playerCount, current);
+    if (next.length !== current.length || next.some((d, i) => d !== current[i])) {
+      selectedDifficulties = next;
+    }
+  }
+
+  function setDifficultySelection(index: number, difficulty: string) {
+    const next = [...selectedDifficulties];
+    next[index] = difficulty;
+    selectedDifficulties = next;
+  }
+
   // Settings
   function toggleSettings(open: boolean) {
     settingsOpen = open;
@@ -826,6 +869,7 @@
     stars: number;
     players: number;
     speciesNames?: string[];
+    difficulties?: string[];
     galaxyAge?: string;
     avgPlanets?: number;
     mode?: 'combat_arena';
@@ -836,7 +880,9 @@
     try {
       settingsNumPlayers = params.players;
       ensureSpeciesSelections($gameConfig.species, params.players);
+      ensureDifficultySelections(params.players);
       const speciesNames = params.speciesNames ?? selectedSpecies.slice(0, params.players);
+      const difficulties = params.difficulties ?? selectedDifficulties.slice(0, params.players);
       await gameStore.newGalaxy(
         params.stars,
         params.players,
@@ -844,6 +890,7 @@
         speciesNames.length > 0 ? speciesNames : undefined,
         params.galaxyAge,
         params.avgPlanets,
+        difficulties,
         params.mode
       );
       selectedStar = null;
@@ -979,6 +1026,7 @@
     try {
       await gameStore.load($currentPlayerId);
       ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
+      ensureDifficultySelections(settingsNumPlayers);
       navActions.selectHomeworld(session);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -1027,7 +1075,9 @@
     {empireFocusSaving}
     battles={$battles}
     {menuOpen}
-    onEndTurn={() => wasteActions.handleEndTurn(session)}
+    onEndTurn={() => {
+      if (!pendingTreatyOffer) wasteActions.handleEndTurn(session);
+    }}
     onToggleSettings={toggleSettings}
     onOpenResearch={() => (researchOpen = true)}
     onOpenPlanets={() => {
@@ -1262,6 +1312,7 @@
       {settingsAutoFixEcology}
       species={$gameConfig.species}
       {selectedSpecies}
+      {selectedDifficulties}
       minPlayers={MIN_PLAYERS}
       maxPlayers={Math.max(MIN_PLAYERS, Math.floor(settingsNumStars / 5))}
       maxStars={MAX_STARS}
@@ -1276,6 +1327,7 @@
       onAvgPlanetsChange={(v) => (settingsAvgPlanets = v)}
       onAutoFixEcologyChange={(v) => (settingsAutoFixEcology = v)}
       onSpeciesSelection={setSpeciesSelection}
+      onDifficultySelection={setDifficultySelection}
     />
   {/if}
 
@@ -1507,6 +1559,22 @@
       onExecute={() => movementActions.executeIntercept(session)}
       onClose={() => (interceptingShipId = null)}
     />
+  {/if}
+
+  {#if pendingTreatyOffer}
+    {#key pendingTreatyOffer.id}
+      <TreatyOfferModal
+        offer={pendingTreatyOffer}
+        resolution={$treatyOfferResolutionStore?.offerId === pendingTreatyOffer.id
+          ? $treatyOfferResolutionStore
+          : null}
+        loading={resolvingTreatyOffer}
+        onAccept={() => handleResolveTreatyOffer(pendingTreatyOffer.id, 'accept')}
+        onDecline={() => handleResolveTreatyOffer(pendingTreatyOffer.id, 'decline')}
+        onAcknowledge={() => handleResolveTreatyOffer(pendingTreatyOffer.id, 'acknowledge')}
+        onCounter={(counter) => handleResolveTreatyOffer(pendingTreatyOffer.id, 'counter', counter)}
+      />
+    {/key}
   {/if}
 
   <ConfirmHost />

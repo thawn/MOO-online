@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS players (
    trade_revenue_base DOUBLE NOT NULL DEFAULT 0.5,
    credits DOUBLE NOT NULL DEFAULT 1000,
    war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
-   aggression_factor REAL NOT NULL DEFAULT 1.0
+   aggression_factor REAL NOT NULL DEFAULT 1.0,
+   ai_difficulty TEXT NOT NULL DEFAULT 'medium'
 );
 
 CREATE TABLE IF NOT EXISTS tech (
@@ -146,6 +147,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('terraform_pop_threshold', 0.8),
   ('terraform_base_pop', 8),
   ('treaty_cooldown_turns', 1),
+  ('treaty_goodwill_turns', 5),
   ('treaty_sigmoid_steepness', 1.386),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
@@ -162,7 +164,7 @@ CREATE TABLE IF NOT EXISTS treaty_config (
 INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_penalty, formation_bonus) VALUES
   ('war', -50, 0, 0),
   ('ceasefire', -30, -10, 5),
-  ('peace', -20, -15, 7),
+  ('peace', -7, -15, 7),
   ('non_aggression', 10, -15, 7),
   ('mutual_defense', 30, -20, 10),
   ('alliance', 50, -25, 12),
@@ -419,8 +421,36 @@ CREATE TABLE IF NOT EXISTS player_treaties (
      last_proposal_turn INT NOT NULL DEFAULT 0,
      last_standing_improved_turn INT NOT NULL DEFAULT 0,
      created_turn INT NOT NULL,
+     goodwill_target DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+     goodwill_turns_remaining INT NOT NULL DEFAULT 0,
      PRIMARY KEY (player1_id, player2_id)
    );
+
+  -- ── Treaty proposal cooldown tracking (runtime) ─────────────────────────
+  -- Stores cooldown/standing-improvement turns per pair even when no treaty
+  -- row exists, without creating a fake treaty.
+  CREATE TABLE IF NOT EXISTS player_treaty_tracking (
+    player1_id INT NOT NULL,
+    player2_id INT NOT NULL,
+    last_proposal_turn INT NOT NULL DEFAULT 0,
+    last_standing_improved_turn INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (player1_id, player2_id)
+  );
+
+  -- ── Pending AI treaty offers (runtime) ──────────────────────────────────
+  -- Non-war treaty offers from AI players to the human player wait here while
+  -- next-turn processing is paused for a decision.
+  -- status: 'pending', 'accepted', or 'declined'.
+  CREATE TABLE IF NOT EXISTS pending_treaty_offers (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    proposer_id INT NOT NULL,
+    recipient_id INT NOT NULL,
+    treaty_type TEXT NOT NULL,
+    turn_number INT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    sweeteners TEXT NOT NULL DEFAULT '{}',
+    counter_attempted INTEGER NOT NULL DEFAULT 0
+  );
 
   -- ── Add Human species ──────────────────────────────
   INSERT IGNORE INTO species (name, description, homeworld_name, optimal_env) VALUES
@@ -738,14 +768,14 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Improved Fuel Tanks',    'Better fuel storage for extended range.',           'propulsion', 1,  25, 'set', 'players', 'max_ship_range', '0.15',  '+50% range ({{range}})'),
   ('High Flux Fuel Tanks',   'Higher capacity fuel reserves.',                    'propulsion', 2,  60, 'set', 'players', 'max_ship_range', '0.20',  '2x range ({{range}})'),
-  ('Phased Fuel Tanks',      'Armored fuel bladders for deep space.',             'propulsion', 3,  80, 'set', 'players', 'max_ship_range', '0.30',  '3x range ({{range}})'),
-  ('Quantum Fuel Cells',     'Quantum-stabilized energy storage.',                'propulsion', 4, 100, 'set', 'players', 'max_ship_range', '0.40',  '4x range ({{range}})'),
-  ('Warp Drive Fuel',        'Fuel optimized for warp transit.',                  'propulsion', 5, 130, 'set', 'players', 'max_ship_range', '0.5',   '5x range ({{range}})'),
-  ('Hyper Fuel Reactor',     'Self-sustaining fusion fuel reactor.',              'propulsion', 6, 160, 'set', 'players', 'max_ship_range', '0.6',   '6x range ({{range}})'),
-  ('Dark Energy Tanks',      'Harness dark energy for propulsion.',               'propulsion', 7, 200, 'set', 'players', 'max_ship_range', '0.7',   '7x range ({{range}})'),
-  ('Void Drive Capacitors',  'Store vacuum energy for unlimited hops.',           'propulsion', 8, 250, 'set', 'players', 'max_ship_range', '0.80',  '8x range ({{range}})'),
-  ('Singularity Harness',    'Micro-singularity powered range extension.',        'propulsion', 9, 300, 'set', 'players', 'max_ship_range', '1.00',  '10x range ({{range}})'),
-  ('Infinite Range Engine',  'Transcends spatial limitations within the galaxy.', 'propulsion', 10, 500, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
+  ('Phased Fuel Tanks',      'Armored fuel bladders for deep space.',             'propulsion', 3, 100, 'set', 'players', 'max_ship_range', '0.30',  '3x range ({{range}})'),
+  ('Quantum Fuel Cells',     'Quantum-stabilized energy storage.',                'propulsion', 4, 150, 'set', 'players', 'max_ship_range', '0.40',  '4x range ({{range}})'),
+  ('Warp Drive Fuel',        'Fuel optimized for warp transit.',                  'propulsion', 5, 200, 'set', 'players', 'max_ship_range', '0.5',   '5x range ({{range}})'),
+  ('Hyper Fuel Reactor',     'Self-sustaining fusion fuel reactor.',              'propulsion', 6, 250, 'set', 'players', 'max_ship_range', '0.6',   '6x range ({{range}})'),
+  ('Dark Energy Tanks',      'Harness dark energy for propulsion.',               'propulsion', 7, 300, 'set', 'players', 'max_ship_range', '0.7',   '7x range ({{range}})'),
+  ('Void Drive Capacitors',  'Store vacuum energy for unlimited hops.',           'propulsion', 8, 450, 'set', 'players', 'max_ship_range', '0.80',  '8x range ({{range}})'),
+  ('Singularity Harness',    'Micro-singularity powered range extension.',        'propulsion', 9, 600, 'set', 'players', 'max_ship_range', '1.00',  '10x range ({{range}})'),
+  ('Infinite Range Engine',  'Transcends spatial limitations within the galaxy.', 'propulsion', 10, 1200, 'set', 'players', 'max_ship_range', '2.0',  'Galaxy wide range ({{range}})'); -- Note: Level 10 is effectively infinite range, because the diagonal across the galaxy is approximately 1.42, so we set it to 2.0 to ensure it covers the entire map. Larger values caused problems when drawing the range limnit circles.
 
 -- FTL speed chain — Level 2 through 10 (L1 is tech 8)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES

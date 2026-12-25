@@ -49,6 +49,7 @@ const BASE_PLAYER: Player = {
   trade_revenue_base: 0.5,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,
+  ai_difficulty: 'medium',
 };
 
 const DEFAULT_SPECIALS = [
@@ -157,6 +158,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
     ],
     planets: { '1': makePlanet() },
     exploredPlanets: {},
+    exploredStarIds: [1],
     ships: [],
     detectedEnemyShips: [],
     spottedEnemyShips: [],
@@ -210,6 +212,54 @@ const warshipDesign = {
   components: ['ftl_drive', 'weapon_laser'],
   owner_id: 1,
 };
+const colonyBaseDesign = {
+  id: 1,
+  name: 'Colony Base',
+  hull_size: 'medium',
+  components: ['colony_base'],
+  owner_id: 1,
+};
+
+function makeShip(
+  id: number,
+  design: { id: number; name: string; hull_size: string; components: string[]; owner_id: number },
+  overrides: Partial<AiGameState['ships'][number]> = {}
+): AiGameState['ships'][number] {
+  return {
+    id,
+    owner_id: 1,
+    name: design.name,
+    design_id: design.id,
+    location_type: 'star',
+    location_id: 1,
+    dest_star_id: null,
+    transit_progress: 0,
+    origin_x: null,
+    origin_y: null,
+    hp: 20,
+    max_hp: 20,
+    is_retreating: false,
+    is_stand_down: false,
+    is_blockading: false,
+    dispatched_this_turn: 0,
+    fleet_id: null,
+    design,
+    ...overrides,
+  };
+}
+
+function star(id: number, x: number, y: number) {
+  return {
+    id,
+    type: 'yellow',
+    name: `Star ${id}`,
+    x,
+    y,
+    system_focus: null,
+    deployment_target_star_id: null,
+    defend_only_owners: '',
+  };
+}
 
 describe('getMovementActions — warship escort & engage', () => {
   it('warships engage detected enemy ships at other stars', () => {
@@ -470,6 +520,114 @@ describe('getMovementActions — scouts', () => {
   });
 });
 
+describe('getMovementActions — no duplicate scout targets', () => {
+  it('sends two scouts to different unexplored stars', () => {
+    const state = buildState({
+      stars: [star(1, 0.5, 0.5), star(2, 0.55, 0.55), star(3, 0.52, 0.52)],
+      ships: [makeShip(100, scoutDesign), makeShip(101, scoutDesign)],
+    });
+
+    const actions = getMovementActions(state);
+    const scoutMoves = actions.filter((a) => a.type === 'moveShip');
+    expect(scoutMoves).toHaveLength(2);
+    expect(new Set(scoutMoves.map((a) => a.type === 'moveShip' && a.destStarId)).size).toBe(2);
+  });
+
+  it('only sends one scout when only one unexplored star is reachable', () => {
+    const state = buildState({
+      stars: [star(1, 0.5, 0.5), star(2, 0.55, 0.55)],
+      ships: [makeShip(100, scoutDesign), makeShip(101, scoutDesign)],
+    });
+
+    const actions = getMovementActions(state);
+    const scoutMoves = actions.filter((a) => a.type === 'moveShip');
+    expect(scoutMoves).toHaveLength(1);
+    expect(scoutMoves[0]?.type === 'moveShip' && scoutMoves[0].destStarId).toBe(2);
+  });
+});
+
+describe('getMovementActions — no duplicate colony ship targets', () => {
+  it('sends two colony ships to different unexplored stars as fallback', () => {
+    const state = buildState({
+      stars: [star(1, 0.5, 0.5), star(2, 0.55, 0.55), star(3, 0.52, 0.52)],
+      ships: [makeShip(200, colonyBaseDesign), makeShip(201, colonyBaseDesign)],
+    });
+
+    const actions = getMovementActions(state);
+    const colonyMoves = actions.filter((a) => a.type === 'moveShip');
+    expect(colonyMoves).toHaveLength(2);
+    expect(new Set(colonyMoves.map((a) => a.type === 'moveShip' && a.destStarId)).size).toBe(2);
+  });
+
+  it('does not send a scout to a star a colony ship is already heading to', () => {
+    const state = buildState({
+      stars: [star(1, 0.5, 0.5), star(2, 0.55, 0.55)],
+      ships: [makeShip(200, colonyBaseDesign), makeShip(100, scoutDesign)],
+    });
+
+    const actions = getMovementActions(state);
+    const colonyMoves = actions.filter((a) => a.type === 'moveShip' && a.shipId === 200);
+    const scoutMoves = actions.filter((a) => a.type === 'moveShip' && a.shipId === 100);
+    expect(colonyMoves).toHaveLength(1);
+    expect(colonyMoves[0]?.type === 'moveShip' && colonyMoves[0].destStarId).toBe(2);
+    expect(scoutMoves).toHaveLength(0);
+  });
+
+  it('sends only one colony ship to a single colonizable planet', () => {
+    const targetPlanet = makePlanet({
+      id: 10,
+      star_id: 1,
+      name: 'Target',
+      environment: 'terran',
+      owner_id: null,
+      population: 0,
+      industry: 0,
+    });
+    const state = buildState({
+      exploredStarIds: [1, 2, 3],
+      exploredPlanets: { '10': targetPlanet },
+      ships: [makeShip(200, colonyBaseDesign), makeShip(201, colonyBaseDesign)],
+    });
+
+    const actions = getMovementActions(state);
+    const colonyMoves = actions.filter((a) => a.type === 'moveShip');
+    expect(colonyMoves).toHaveLength(1);
+    expect(colonyMoves[0]?.type === 'moveShip' && colonyMoves[0].destPlanetId).toBe(10);
+  });
+
+  it('allows two colony ships to target different planets in the same system', () => {
+    const state = buildState({
+      exploredStarIds: [1, 2, 3],
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 1,
+          name: 'Target A',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
+        }),
+        '11': makePlanet({
+          id: 11,
+          star_id: 1,
+          name: 'Target B',
+          environment: 'terran',
+          owner_id: null,
+          population: 0,
+          industry: 0,
+        }),
+      },
+      ships: [makeShip(200, colonyBaseDesign), makeShip(201, colonyBaseDesign)],
+    });
+
+    const actions = getMovementActions(state);
+    const colonyMoves = actions.filter((a) => a.type === 'moveShip');
+    expect(colonyMoves).toHaveLength(2);
+    expect(new Set(colonyMoves.map((a) => a.type === 'moveShip' && a.destPlanetId)).size).toBe(2);
+  });
+});
+
 describe('getMovementActions — colony ship at same star as target', () => {
   it('moves colony ship directly to planet when target is at same star', () => {
     const colonyBaseDesign = {
@@ -542,8 +700,14 @@ describe('getMovementActions — invasion targets at same star', () => {
       defense: 0,
       troops: 0,
     });
+    const base = buildState();
     const state = buildState({
       exploredPlanets: { '10': enemyPlanet },
+      exploredStarIds: [1, 2, 3],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       ships: [
         {
           id: 600,
@@ -593,8 +757,14 @@ describe('getMovementActions — invasion targets at same star', () => {
       defense: 0,
       troops: 0,
     });
+    const base = buildState();
     const state = buildState({
       exploredPlanets: { '10': enemyPlanet },
+      exploredStarIds: [1, 2, 3],
+      research: {
+        ...base.research,
+        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+      },
       ships: [
         {
           id: 601,
