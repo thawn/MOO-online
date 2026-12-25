@@ -148,6 +148,7 @@ export function advanceFTLShip(
       dest_star_id: null,
       transit_progress: 0,
       is_retreating: false,
+      dispatched_this_turn: 0,
     };
   }
 

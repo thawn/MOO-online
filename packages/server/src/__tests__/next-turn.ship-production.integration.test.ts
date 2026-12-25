@@ -95,6 +95,44 @@ describe('next_turn ship production', () => {
     expect(ships.length).toBeGreaterThan(0);
   });
 
+  it('clears the dispatch flag when a newly built ship arrives in one turn', async () => {
+    const [origin] = await PlanetsRepo.getByOwner(1);
+    const [target] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Nearby',
+        x: 0.100001,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+    const scout = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Scout')!;
+    const item = await ShipBuildQueueRepo.enqueue(planetId, scout.id);
+    await ShipBuildQueueRepo.updateInvested(item.id, 100000);
+    await StarsRepo.updateColumn(origin.star_id, 'deployment_target_star_id', target.id);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const ship = (await ShipsRepo.getByOwner(1)).find((s) => s.design_id === scout.id);
+    expect(ship).toMatchObject({
+      location_type: 'star',
+      location_id: target.id,
+      dest_star_id: null,
+      dispatched_this_turn: 0,
+    });
+    const cancel = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_dispatched_ship',
+      payload: { currentPlayer: 1, ship_id: ship!.id },
+    });
+    expect(cancel.statusCode).toBe(400);
+  });
+
   it('dispatches armed ships non-attacking by default through a protected star', async () => {
     const [origin] = await PlanetsRepo.getByOwner(1);
     const [target] = await PlanetsRepo.getByOwner(2);
@@ -120,6 +158,7 @@ describe('next_turn ship production', () => {
       location_id: origin.star_id,
       dest_star_id: target.star_id,
       attack_targets: '',
+      dispatched_this_turn: 1,
     });
     expect(ships.find((s) => s.design_id === scout.id)).toMatchObject({
       location_type: 'transit',

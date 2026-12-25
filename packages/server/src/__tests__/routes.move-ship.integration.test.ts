@@ -506,6 +506,36 @@ describe('POST /api/cancel_dispatched_ship', () => {
     expect(updated?.dispatched_this_turn).toBe(0);
   });
 
+  it('rejects an arrived ship with a stale dispatch flag', async () => {
+    const ship = await ShipsRepo.insert({
+      owner_id: 1,
+      design_id: design.id,
+      name: 'Arrived Scout',
+      hp: 4,
+      max_hp: 4,
+      location_type: 'star',
+      location_id: destStarId,
+      dest_star_id: null,
+      transit_progress: 0,
+      is_retreating: false,
+      dispatched_this_turn: 1,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/cancel_dispatched_ship',
+      payload: { currentPlayer: 1, ship_id: ship.id },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(await ShipsRepo.getById(ship.id)).toMatchObject({
+      location_type: 'star',
+      location_id: destStarId,
+      dispatched_this_turn: 1,
+    });
+  });
+
   it('rejects if dispatched_this_turn = 0 (already past dispatch turn)', async () => {
     const ship = await ShipsRepo.insert({
       owner_id: 1,

@@ -136,7 +136,7 @@
         >
       {/if}
 
-      {#if ship.dispatched_this_turn === 1}
+      {#if ship.location_type === 'transit' && ship.dispatched_this_turn === 1}
         <button
           class="cancel-dispatch-btn"
           onclick={() => handleCancelDispatched(ship)}
