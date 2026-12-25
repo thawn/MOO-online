@@ -147,3 +147,7 @@ commit message:
 ```
 
 Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
+
+## Alpha status
+
+*_Alpha status:_ The game is in alpha, no backwards compatibility is needed.

@@ -20,7 +20,7 @@ export interface AiConfigPlayerIdentity {
   id: number;
   name?: string;
   species?: string;
-  ai_difficulty?: string | null;
+  ai_difficulty?: string;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -81,7 +81,7 @@ export function loadAiConfigFileFromEnv(): AiConfigFile | null {
 
 function resolveDifficulty(
   fileConfig: AiConfigFile | null,
-  playerDifficulty?: string | null
+  playerDifficulty?: string
 ): AiDifficulty | undefined {
   const raw =
     playerDifficulty && playerDifficulty.trim() !== '' && playerDifficulty !== 'human'

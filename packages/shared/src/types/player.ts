@@ -1,4 +1,5 @@
 import type { PlayersRow } from './generated.js';
+import type { PlayerControlOption } from './config.js';
 
 /**
  * Player as used in game logic. `species`, `homeworld_name` are narrowed
@@ -14,8 +15,8 @@ export interface Player extends Omit<
   colonizable_env: string[];
   /** Terraforming level: 0=none, 1=can terraform from minimal+, ..., 7=from radiated+. */
   terraform_level: number;
-  /** Optional per-player AI difficulty preset selected at galaxy creation. */
-  ai_difficulty?: string | null;
+  /** Per-player control value: `'human'` or an AI difficulty preset. */
+  ai_difficulty: PlayerControlOption;
 }
 
 /** Public info exposed to opponents */

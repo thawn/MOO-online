@@ -220,10 +220,11 @@ an `AI_CONFIG` / `AI_CONFIG_FILE` payload, or the trainer contestant
 `"difficulty"` field. Per-player config-file overrides are still applied on top
 of the preset.
 
-AI slots (any slot not marked `Human`, or the current player if explicitly
-given an AI difficulty) are played automatically during `next_turn`. Legacy
-games with `ai_difficulty` unset keep skipping the current player and treat all
-other players as AI.
+Every player slot has an explicit control value: `human` or an AI difficulty.
+AI slots are played automatically during `next_turn`, including the current
+player when it is AI-controlled. When an API client omits `difficulties` during
+galaxy creation, player 1 defaults to `human` and the remaining players default
+to `medium`.
 
 ### Expansion completion and exploration
 
@@ -316,9 +317,11 @@ peace`) are proposed as soon as standing improves enough.
   (passing the military-advantage threshold), it emits an `offerTreaty` with
   `treatyType: 'war'` before offensive ship actions. If a non-combat treaty is
   in the way, `breakTreaty` is emitted first, then the war declaration.
-- All offers to the human player pause the turn: war declarations appear as an
-  informational dialog (acknowledge only), while non-war offers show compensation
-  and allow accept, decline, or one counter-offer.
+- All offers to a human-controlled slot (`ai_difficulty === 'human'`) pause the
+  turn: war declarations appear as an informational dialog (acknowledge only),
+  while non-war offers show compensation and allow accept, decline, or one
+  counter-offer. Offers to AI-controlled slots resolve automatically in-turn
+  using the AI acceptance rules.
 - AI offers attach a sweetener bundle based on the standing gap to the desired
   treaty threshold: credits first, then a minimal-overpay technology set, then
   lowest-value eligible planets. The AI state includes `sweetenerCapacity` (total

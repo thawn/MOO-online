@@ -637,6 +637,17 @@ describe('POST /api/new_galaxy', () => {
     expect(players.map((p) => p.ai_difficulty)).toEqual(['human', 'impossible']);
   });
 
+  it('assigns explicit default controls when difficulties are omitted', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/new_galaxy',
+      payload: { currentPlayer: 1, num_stars: 10, num_players: 2 },
+    });
+    expect(res.statusCode).toBe(200);
+    const players = (await PlayersRepo.getAll()).sort((a, b) => a.id - b.id);
+    expect(players.map((p) => p.ai_difficulty)).toEqual(['human', 'medium']);
+  });
+
   it('rejects invalid or mismatched control options', async () => {
     const invalid = await app.inject({
       method: 'POST',

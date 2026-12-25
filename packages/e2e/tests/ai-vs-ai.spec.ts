@@ -19,6 +19,7 @@ test.describe('AI vs AI 200-turn simulation', () => {
         num_stars: NUM_STARS,
         num_players: NUM_PLAYERS,
         currentPlayer: 1,
+        difficulties: ['medium', 'medium'],
       },
     });
     expect(galaxyResp.status()).toBe(200);

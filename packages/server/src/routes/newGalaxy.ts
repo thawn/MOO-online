@@ -14,7 +14,7 @@ import {
   MAX_AVG_PLANETS,
   MIN_STARS_PER_PLAYER,
 } from '@mooo/shared';
-import { isPlayerControlOption } from '@mooo/shared';
+import { isPlayerControlOption, type PlayerControlOption } from '@mooo/shared';
 import { sendValidationError, validateBody, validatePositiveInt } from './helpers.js';
 
 export async function newGalaxyRoute(app: FastifyInstance) {
@@ -114,7 +114,10 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     if (difficulties) {
       const orderedPlayers = [...allPlayers].sort((a, b) => a.id - b.id);
       for (let i = 0; i < orderedPlayers.length; i++) {
-        await PlayersRepo.setAiDifficulty(orderedPlayers[i].id, difficulties[i] ?? null);
+        await PlayersRepo.setAiDifficulty(
+          orderedPlayers[i].id,
+          difficulties[i] as PlayerControlOption
+        );
       }
     }
     await initializeGalaxyPlayers(allPlayers, {

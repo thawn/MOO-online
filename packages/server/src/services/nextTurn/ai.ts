@@ -25,7 +25,6 @@ import {
   clampStanding,
   round2,
   parseAttackTargets,
-  isAiDifficulty,
   TECH_CATEGORIES,
 } from '@mooo/shared';
 import type {
@@ -329,7 +328,7 @@ export async function planAiTurns(
   playerTechData: Map<number, PlayerTechData>,
   options: RunAiTurnsOptions = {}
 ): Promise<PlannedAiTurn[]> {
-  const aiPlayers = selectAiPlayers(players, currentPlayer, options.allAi ?? false);
+  const aiPlayers = selectAiPlayers(players, options.allAi ?? false);
 
   // Load previous battle results before clearing for AI war state computation
   const prevBattlesByOwnerId = new Map<number, BattleReport[]>();
@@ -378,7 +377,7 @@ export async function stagePendingTreatyOffers(
   allAi: boolean
 ): Promise<number> {
   const recipient = players.find((p) => p.id === currentPlayerId);
-  const canPrompt = !allAi && recipient && !isAiDifficulty(recipient.ai_difficulty ?? '');
+  const canPrompt = !allAi && recipient?.ai_difficulty === 'human';
   if (!canPrompt) return 0;
 
   const currentTurn = recipient.turn ?? 0;

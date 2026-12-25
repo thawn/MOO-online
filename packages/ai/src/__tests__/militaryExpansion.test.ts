@@ -69,6 +69,7 @@ const PLAYER: Player = {
   trade_revenue_base: 0.5,
   aggression_factor: 1.0,
   war_threshold_pp: 1000,
+  ai_difficulty: 'medium',
 };
 
 const SPECIALS = [

@@ -67,6 +67,7 @@ describe('POST /api/resolve_treaty_offer', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await app.close();
     await currentPool.close();
   });
@@ -128,6 +129,67 @@ describe('POST /api/resolve_treaty_offer', () => {
     expect((await ShipsRepo.getById(ship.id))?.attack_targets).toBe('2');
     // The declined offer is not re-proposed in the same turn.
     expect(resolved.pendingTreatyOffers).toHaveLength(0);
+  });
+
+  it('applies AI-to-AI war declarations in-turn without pausing', async () => {
+    await seedMinimalGame();
+    await PlayersRepo.setAiDifficulty(1, 'medium');
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await DiplomaticStatesRepo.ensureExists(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -45);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.turn).toBe(initialTurn + 1);
+    expect(body.pendingTreatyOffers).toEqual([]);
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('war');
+  });
+
+  it('accepts an AI-to-AI non-war offer in-turn when AI logic accepts', async () => {
+    const { star1, star2 } = await seedMinimalGame();
+    await PlayersRepo.setAiDifficulty(1, 'medium');
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await DiplomaticStatesRepo.ensureExists(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
+    await seedTransitShip(1, star1.id, star2.id, '2');
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.turn).toBe(initialTurn + 1);
+    expect(body.pendingTreatyOffers).toEqual([]);
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
+  });
+
+  it('declines an AI-to-AI non-war offer in-turn when AI logic declines', async () => {
+    const { star1, star2 } = await seedMinimalGame();
+    await PlayersRepo.setAiDifficulty(1, 'medium');
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await DiplomaticStatesRepo.ensureExists(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
+    await seedTransitShip(1, star1.id, star2.id, '2');
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.turn).toBe(initialTurn + 1);
+    expect(body.pendingTreatyOffers).toEqual([]);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
   });
 
   it('accepts an offer, cancels attacks, ramps standing over 5 turns, and locks the AI', async () => {

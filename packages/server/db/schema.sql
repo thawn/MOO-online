@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS players (
    credits DOUBLE NOT NULL DEFAULT 1000,
    war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
    aggression_factor REAL NOT NULL DEFAULT 1.0,
-   ai_difficulty TEXT DEFAULT NULL
+   ai_difficulty TEXT NOT NULL DEFAULT 'medium'
 );
 
 CREATE TABLE IF NOT EXISTS tech (

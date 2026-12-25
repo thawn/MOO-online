@@ -780,8 +780,10 @@ declaring war ends the agreement.
 
 ### AI treaty offers, sweeteners, and goodwill
 
-All AI treaty proposals to the human player pause next-turn processing and open
-a dialog:
+All AI treaty proposals to a human-controlled player (`ai_difficulty ===
+'human'`) pause next-turn processing and open a dialog. Offers to AI-controlled
+slots are resolved automatically in-turn using the same AI acceptance,
+sweetener, and treaty-effect rules, without a dialog:
 
 - **War declarations** are informational only. The dialog has a single
   **Acknowledge** button; there is no option to decline, counter, or prevent

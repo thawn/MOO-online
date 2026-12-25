@@ -146,6 +146,7 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
       credits_per_gdp: 0.5,
       aggression_factor: 1.0,
       war_threshold_pp: 1000,
+      ai_difficulty: 'medium',
     },
     opponents: {},
     stars: [

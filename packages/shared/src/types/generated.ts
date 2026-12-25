@@ -396,7 +396,7 @@ export interface PlayerTributesRow {
 export interface PlayersRow {
   'additional_pop_cost': number;
   'aggression_factor': number;
-  'ai_difficulty': string | null;
+  'ai_difficulty': string;
   'can_intercept': number;
   'can_redirect_ships': number;
   'colonizable_env': string;
