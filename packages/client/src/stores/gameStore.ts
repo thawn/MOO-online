@@ -42,6 +42,8 @@ export function getPendingInput(): PendingUserInput {
   }
 }
 
+export const pendingPlanetUpdates = writable<PendingPlanetUpdates>(getPendingInput().planets ?? {});
+
 function toPendingUserInput(data: Record<string, unknown>): PendingUserInput {
   const result: PendingUserInput = {};
   if (isPendingTableMap(data.planets, USER_WRITABLE_COLUMNS.planets)) {
@@ -644,6 +646,7 @@ function savePendingInput(data: PendingUserInput) {
  */
 function clearPendingInput() {
   localStorage.removeItem(STORAGE_KEY);
+  pendingPlanetUpdates.set({});
 }
 
 /**
@@ -666,6 +669,7 @@ export function queuePlanetUpdate(
   pending.planets[planetId] ??= {};
   pending.planets[planetId][col] = value;
   savePendingInput(pending);
+  pendingPlanetUpdates.set(pending.planets);
 }
 
 /**
