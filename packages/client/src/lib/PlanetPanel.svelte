@@ -32,7 +32,7 @@
     TERRAFORM_POP_THRESHOLD,
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
-  import { queuePlanetUpdate, getPendingInput, turn } from '../stores/gameStore.js';
+  import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/gameStore.js';
   import { applyEcoSliderFix } from './wasteWarnings.js';
 
   let {
@@ -68,7 +68,7 @@
    * @returns Slider value object keyed by resource slider name.
    */
   function sliderStateFromPlanet(p: PlanetWithStats): Record<SliderKey, number> {
-    const queued = getPendingInput().planets?.[p.id.toString()];
+    const queued = $pendingPlanetUpdates[p.id];
     return {
       shipResources: Number(queued?.shipResources ?? p.shipResources),
       defenseResources: Number(queued?.defenseResources ?? p.defenseResources),
@@ -85,7 +85,7 @@
    * @returns A valid focus slider key, falling back to `industryResources`.
    */
   function focusFromPlanet(p: PlanetWithStats): SliderKey {
-    const queued = getPendingInput().planets?.[p.id.toString()];
+    const queued = $pendingPlanetUpdates[p.id];
     const queuedFocus = queued?.focus as SliderKey;
     return SLIDER_KEYS.includes(queuedFocus)
       ? queuedFocus
@@ -94,54 +94,14 @@
         : 'industryResources';
   }
 
-  /*
-   * State management pattern: nullable local + $derived fallback.
-   *
-   * `$derived` evaluates eagerly during render (before any $effect runs), so
-   * zero-initialized $state would trigger ensureSliderSum crashes. By keeping
-   * local state null until the user edits, effectiveX always reads a valid
-   * value from the planet prop. After the user edits, localX holds the edit
-   * and effectiveX prefers it. When the planet or turn changes (external
-   * update), the $effect below resets localX back to null so the derived
-   * picks up the fresh server values.
-   *
-   * See docs/contributing.md for the canonical pattern.
-   */
-  let localSliders: Record<SliderKey, number> | null = $state(null);
-  let localFocus: SliderKey | null = $state(null);
-  let localLocked: Set<SliderKey> | null = $state(null);
-
-  const effectiveSliders = $derived(localSliders ?? sliderStateFromPlanet(planet));
-  const effectiveFocus = $derived(localFocus ?? focusFromPlanet(planet));
+  const effectiveSliders = $derived(sliderStateFromPlanet(planet));
+  const effectiveFocus = $derived(focusFromPlanet(planet));
   const effectiveLocked = $derived(
-    localLocked ??
-      (() => {
-        const queuedLocked = getPendingInput().planets?.[planet.id.toString()]?.lockedSliders;
-        return queuedLocked
-          ? parseLockedSliders(queuedLocked as string)
-          : parseLockedSliders(planet.lockedSliders);
-      })()
+    parseLockedSliders(
+      ($pendingPlanetUpdates[planet.id]?.lockedSliders as string | undefined) ??
+        planet.lockedSliders
+    )
   );
-
-  /*
-   * Only reset locals when the planet or turn actually changed (skip first
-   * run via prevPlanetId sentinel). This prevents the effect from undoing
-   * an in-progress edit — the effect only depends on planet.id and $turn,
-   * not on localSliders, so a slider change won't re-trigger it.
-   */
-  let prevPlanetId = $state(0);
-  let prevTurn = $state(0);
-  $effect(() => {
-    const currentPlanetId = planet.id;
-    const currentTurn = $turn;
-    if (prevPlanetId !== 0 && (currentPlanetId !== prevPlanetId || currentTurn !== prevTurn)) {
-      localSliders = null;
-      localFocus = null;
-      localLocked = null;
-    }
-    prevPlanetId = currentPlanetId;
-    prevTurn = currentTurn;
-  });
 
   /** Maximum draggable value for each slider so the thumb can't overshoot the focus/locked budget. */
   const sliderMax = $derived(computeSliderMax(effectiveSliders, effectiveFocus, effectiveLocked));
@@ -232,21 +192,21 @@
       if (e?.target) (e.target as HTMLInputElement).value = String(maxVal);
       rawValue = maxVal;
     }
-    if (localSliders === null) localSliders = { ...effectiveSliders };
-    localSliders = fixEco
-      ? applyEcoSliderFix(localSliders, rawValue, effectiveFocus, effectiveLocked)
-      : applySliderChange(localSliders, key, rawValue, effectiveFocus, effectiveLocked);
+    const focus = effectiveFocus;
+    const sliders = fixEco
+      ? applyEcoSliderFix(effectiveSliders, rawValue, focus, effectiveLocked)
+      : applySliderChange(effectiveSliders, key, rawValue, focus, effectiveLocked);
     try {
-      ensureSliderSum(localSliders);
+      ensureSliderSum(sliders);
     } catch {
       return;
     }
 
     for (const k of SLIDER_KEYS) {
-      queuePlanetUpdate(planet.id, k, localSliders[k]);
+      queuePlanetUpdate(planet.id, k, sliders[k]);
     }
-    queuePlanetUpdate(planet.id, 'focus', effectiveFocus);
-    onsliderchange?.(planet.id, { ...localSliders });
+    queuePlanetUpdate(planet.id, 'focus', focus);
+    onsliderchange?.(planet.id, { ...sliders });
   }
 
   /**
@@ -256,12 +216,12 @@
    * @returns {void}.
    */
   function handleFocusClick(key: SliderKey) {
+    const sliders = effectiveSliders;
+    const focus = effectiveFocus;
     if (effectiveLocked.has(key)) {
-      // First lock edit — lift into local state.
-      if (localLocked === null) localLocked = new Set(effectiveLocked);
-      localLocked = new Set(localLocked);
-      localLocked.delete(key);
-      queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(localLocked));
+      const locked = new Set(effectiveLocked);
+      locked.delete(key);
+      queuePlanetUpdate(planet.id, 'lockedSliders', serializeLockedSliders(locked));
     }
     const minEco = getMinEcoPct(
       planet.max_pop,
@@ -271,15 +231,12 @@
       techBonuses,
       planet.pollution > 0.001 ? 0.1 : 0
     );
-    // First edit — lift into local state.
-    if (localSliders === null) localSliders = { ...effectiveSliders };
-    localSliders = transferFocusWithMinEco(localSliders, effectiveFocus, key, minEco);
-    localFocus = key;
+    const updatedSliders = transferFocusWithMinEco(sliders, focus, key, minEco);
     for (const k of SLIDER_KEYS) {
-      queuePlanetUpdate(planet.id, k, localSliders[k]);
+      queuePlanetUpdate(planet.id, k, updatedSliders[k]);
     }
     queuePlanetUpdate(planet.id, 'focus', key);
-    onsliderchange?.(planet.id, { ...localSliders });
+    onsliderchange?.(planet.id, { ...updatedSliders });
   }
 
   /**
@@ -290,15 +247,13 @@
    */
   function handleLockClick(key: SliderKey) {
     if (key === effectiveFocus) return;
-    // First lock edit — lift into local state.
-    if (localLocked === null) localLocked = new Set(effectiveLocked);
-    localLocked = new Set(localLocked);
-    if (localLocked.has(key)) {
-      localLocked.delete(key);
+    const locked = new Set(effectiveLocked);
+    if (locked.has(key)) {
+      locked.delete(key);
     } else {
-      localLocked.add(key);
+      locked.add(key);
     }
-    const serialized = serializeLockedSliders(localLocked);
+    const serialized = serializeLockedSliders(locked);
     if (validateLockedSliders(serialized) === null) {
       queuePlanetUpdate(planet.id, 'lockedSliders', serialized);
     }

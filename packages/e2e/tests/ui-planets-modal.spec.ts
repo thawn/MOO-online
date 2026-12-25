@@ -599,6 +599,17 @@ test.describe('PlanetsModal slider interaction', () => {
       /is-locked/
     );
     await expectMatchingSliders();
+
+    const values = await list.locator('.slider-value').allTextContents();
+    await page.reload();
+    await waitForReady(page);
+    await openPlanetsModal(page);
+    await dialog.locator('.planet-entry-header').click();
+    await expect(list.locator('.slider-value')).toHaveText(values);
+    await expectMatchingSliders();
+    await expect(list.locator('.slider-row').nth(0).locator('.focus-label')).toHaveClass(
+      /is-focus/
+    );
   });
 
   test('slider range input responds to drag in expanded detail (regression: pointer-events)', async ({
