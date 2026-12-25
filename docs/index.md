@@ -1,7 +1,11 @@
-# Master of Orion Online
+# Multiplayer Orion Online
 
-Browser-based 4X space strategy game — Node.js/Fastify backend, Svelte
-frontend, and a shared TypeScript game-logic library.
+Browser-based 4X space strategy game inspired by the
+[Master of Orion](https://en.wikipedia.org/wiki/Master_of_Orion) games — not a
+clone or remake.
+
+Node.js/Fastify backend, Svelte frontend, and a shared TypeScript game-logic
+library.
 
 ```{toctree}
 :maxdepth: 2

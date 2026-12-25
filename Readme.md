@@ -1,6 +1,8 @@
-# Master of Orion Online
+# Multiplayer Orion Online
 
-This is Master of Orion as an online browser game. Enjoy the 4X space strategy game revived.
+A browser-based 4X space strategy game inspired by the
+[Master of Orion](https://en.wikipedia.org/wiki/Master_of_Orion) games — not a
+clone or remake.
 
 ## Quick start
 

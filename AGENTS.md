@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Master of Orion Online — a browser-based 4X space strategy game. The stack is an **npm workspaces monorepo** with packages:
+Multiplayer Orion Online — a browser-based 4X space strategy game inspired by the [Master of Orion](https://en.wikipedia.org/wiki/Master_of_Orion) games, not a clone or remake. The stack is an **npm workspaces monorepo** with packages:
 
 | Package           | Responsibility                                                                                               | Imports from               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------- |

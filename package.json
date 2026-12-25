@@ -1,7 +1,7 @@
 {
   "name": "MOO-online",
   "version": "0.1.0",
-  "description": "Master of Orion Online",
+  "description": "Browser-based 4X space strategy game inspired by the Master of Orion games (https://en.wikipedia.org/wiki/Master_of_Orion) — not a clone or remake.",
   "private": true,
   "workspaces": [
     "packages/*"
