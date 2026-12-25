@@ -1,11 +1,4 @@
-import type {
-  Star,
-  PlanetWithStats,
-  Player,
-  PlayerPublic,
-  TreatyType,
-  WarState,
-} from '@mooo/shared';
+import type { Star, PlanetWithStats, Player, TreatyType, WarState } from '@mooo/shared';
 import type {
   Ship,
   ShipSpotted,
@@ -23,10 +16,14 @@ import type {
   StarTypeConfig,
 } from '@mooo/shared';
 
+export interface AiOpponent extends Player {
+  techBonuses?: Record<string, number>;
+}
+
 export interface AiGameState {
   turn: number;
   player: Player;
-  opponents: Record<string, PlayerPublic>;
+  opponents: Record<string, AiOpponent>;
   stars: Star[];
   planets: Record<string, PlanetWithStats>;
   exploredPlanets: Record<string, PlanetWithStats>;

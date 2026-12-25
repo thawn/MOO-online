@@ -6,12 +6,13 @@
  */
 
 import type { AiGameState } from './types.js';
+import type { Player } from '@mooo/shared';
 import {
   computeFleetCapacity,
   computeFleetTroops,
   computeThreatLevel as computeSharedThreatLevel,
   estimateInvasionFeasibility,
-  DEFAULT_TROOP_FACTOR,
+  projectPlanetDefenseAfterTurn,
   DEFAULT_TROOP_ATTACK,
 } from '@mooo/shared';
 import { findPlanetById, getEnemyArmedShipsAtStar } from './scoring.js';
@@ -99,22 +100,37 @@ export function assessInvasionFeasibility(
     };
   }
 
-  let defenderTroopFactor = DEFAULT_TROOP_FACTOR;
+  let defenderPlayer: Player | undefined;
+  let defenderTechBonuses: Record<string, number> | undefined;
   let defenderTroopAttack = DEFAULT_TROOP_ATTACK;
 
   if (defenderOwnerId === state.player.id) {
-    defenderTroopFactor = state.player.troop_factor;
+    defenderPlayer = state.player;
     defenderTroopAttack = state.player.troop_attack;
   } else {
     const defender = state.opponents[String(defenderOwnerId)];
     if (defender) {
-      defenderTroopFactor = defender.troop_factor ?? DEFAULT_TROOP_FACTOR;
-      defenderTroopAttack = defender.troop_attack ?? DEFAULT_TROOP_ATTACK;
+      defenderPlayer = defender;
+      defenderTechBonuses = defender.techBonuses;
+      defenderTroopAttack = defender.troop_attack * (defender.techBonuses?.['troop_attack'] ?? 1);
     }
   }
 
-  const effectiveTroops = Math.ceil(planet.population * defenderTroopFactor);
-  const planetDefense = planet.defense ?? 0;
+  let effectiveTroops = planet.troops ?? 0;
+  let planetDefense = planet.defense ?? 0;
+
+  if (defenderPlayer) {
+    const star = state.stars.find((s) => s.id === planet.star_id) ?? null;
+    const projected = projectPlanetDefenseAfterTurn(
+      planet,
+      defenderPlayer,
+      state.planetSpecials ?? [],
+      defenderTechBonuses,
+      star
+    );
+    effectiveTroops = projected.troops;
+    planetDefense = projected.defense;
+  }
 
   const estimate = estimateInvasionFeasibility(
     aiTroopsAtStar,

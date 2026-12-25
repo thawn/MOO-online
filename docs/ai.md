@@ -41,8 +41,13 @@ strategies run in sequence:
 | Diplomacy | `diplomacyStrategy.ts` | Treaty offers/breaks, tribute, trade, and tech/credit sharing                                                  |
 
 `combatEstimate.ts` provides invasion feasibility and threat-level estimates
-used by the strategies. The scoring function is deterministic — no randomness in
-the AI layer.
+used by the strategies. Invasion feasibility starts from a planet's actual
+stored troops and defense, then projects one full turn where the defender puts
+all remaining resources into defense while keeping enough ecology spending to
+prevent pollution. That projection includes defense installation growth, troop
+regeneration and the boosted troop cap from the shared turn simulation, plus
+defender troop-attack tech bonuses. The scoring function is deterministic — no
+randomness in the AI layer.
 
 ### RL agent (`@mooo/ai-rl`)
 
@@ -295,8 +300,10 @@ opponent alone does not. Once offense is unlocked, the AI:
 
 Troop transports are dispatched using invasion target score adjusted by
 distance, respect `maxInvasionTargets`, avoid duplicate targets, and obey all
-treaty checks. After expansion completes the AI builds at least
-`minTroopShips` even before a target is known.
+treaty checks. Feasibility estimates use the planet's real defenders projected
+through one all-defense turn (with anti-pollution eco) rather than the old
+population × troop-factor approximation. After expansion completes the AI
+builds at least `minTroopShips` even before a target is known.
 
 The default industry gate waits for all owned planets to max industry before
 military builds, but it is bypassed once initial expansion is complete or
