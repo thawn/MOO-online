@@ -1,9 +1,10 @@
 import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-import { calculateResearchOutput } from '@mooo/shared';
+import { calculateResearchOutput, ENVIRONMENTS } from '@mooo/shared';
 
 export type PlanetSortKey =
   | 'name'
   | 'environment'
+  | 'special'
   | 'population'
   | 'gdp'
   | 'industry'
@@ -11,6 +12,7 @@ export type PlanetSortKey =
   | 'pollution'
   | 'research'
   | 'ship'
+  | 'systemShip'
   | 'eco'
   | 'defenseOutput';
 
@@ -40,6 +42,28 @@ export function filterAndSortPlanets(
   sortAsc: boolean
 ): PlanetWithStats[] {
   let result = planets;
+  const systemShipOutput = new Map<string, number>();
+  if (sortKey === 'systemShip') {
+    for (const planet of planets) {
+      if (planet.owner_id === null) continue;
+      const key = `${planet.star_id}:${planet.owner_id}`;
+      const output = ((planet.shipResources ?? 0) / 100) * (planet.stats?.current_gdp ?? 0);
+      systemShipOutput.set(key, (systemShipOutput.get(key) ?? 0) + output);
+    }
+  }
+
+  const specialBonuses = new Map(options.planetSpecials.map((s) => [s.special, s]));
+  function specialRank(planet: PlanetWithStats): [number, number] {
+    let gdp = 1;
+    let other = 1;
+    for (const name of planet.special.split(',')) {
+      const bonus = specialBonuses.get(name.trim());
+      if (!bonus) continue;
+      if (bonus.applied_to === 'gdp') gdp *= bonus.bonus_factor;
+      else other *= bonus.bonus_factor;
+    }
+    return [gdp, other];
+  }
 
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
@@ -75,10 +99,20 @@ export function filterAndSortPlanets(
         cmp = (a.name ?? '').localeCompare(b.name ?? '');
         break;
       case 'environment':
-        cmp = a.environment.localeCompare(b.environment);
+        cmp =
+          ENVIRONMENTS.indexOf(a.environment as (typeof ENVIRONMENTS)[number]) -
+          ENVIRONMENTS.indexOf(b.environment as (typeof ENVIRONMENTS)[number]);
         break;
+      case 'special': {
+        const [aGdp, aOther] = specialRank(a);
+        const [bGdp, bOther] = specialRank(b);
+        cmp = aGdp - bGdp || aOther - bOther;
+        break;
+      }
       case 'population':
-        cmp = a.population - b.population;
+        cmp =
+          (a.owner_id === null ? a.max_pop : a.population) -
+          (b.owner_id === null ? b.max_pop : b.population);
         break;
       case 'gdp':
         cmp = (a.stats?.current_gdp ?? 0) - (b.stats?.current_gdp ?? 0);
@@ -114,6 +148,11 @@ export function filterAndSortPlanets(
         cmp = (a.shipResources / 100) * gdpA - (b.shipResources / 100) * gdpB;
         break;
       }
+      case 'systemShip':
+        cmp =
+          (a.owner_id === null ? 0 : (systemShipOutput.get(`${a.star_id}:${a.owner_id}`) ?? 0)) -
+          (b.owner_id === null ? 0 : (systemShipOutput.get(`${b.star_id}:${b.owner_id}`) ?? 0));
+        break;
       case 'eco': {
         const gdpA = a.stats?.current_gdp ?? 0;
         const gdpB = b.stats?.current_gdp ?? 0;
