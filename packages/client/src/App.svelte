@@ -163,7 +163,7 @@
       } catch {
         /* ignore */
       }
-      return false;
+      return true;
     })()
   );
   let selectedSpecies = $state<string[]>([]);
