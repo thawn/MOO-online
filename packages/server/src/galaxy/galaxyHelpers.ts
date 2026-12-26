@@ -3,6 +3,7 @@
  * Extracted from generator.ts so they can be unit-tested.
  */
 
+import { calculateMaxPop } from '@mooo/shared';
 import type {
   PlanetEnvironmentConfig,
   PlanetSizeConfig,
@@ -132,7 +133,7 @@ export function getRandomPlanetProps(
   return {
     environment: env.environment,
     size: size.size,
-    max_pop: Math.max(0.1, Math.round(size.population * env.population_factor * 10) / 10),
+    max_pop: calculateMaxPop(size.population, env.population_factor),
   };
 }
 
@@ -202,4 +203,77 @@ export function buildDomains(
     });
   }
   return domains;
+}
+
+export interface MapDomain {
+  x1: number;
+  x2: number;
+  y1: number;
+  y2: number;
+}
+
+export interface StartingClusterPlacement {
+  center: { x: number; y: number };
+  radius: number;
+  stars: Array<{ x: number; y: number }>;
+}
+
+function pickClusterCoordinate(min: number, max: number): number {
+  if (max <= min) return Math.round((min + max) / 2);
+  return randInt(Math.ceil(min), Math.floor(max));
+}
+
+export function buildStartingCluster(
+  domain: MapDomain,
+  systemCount: number
+): StartingClusterPlacement {
+  if (!Number.isInteger(systemCount) || systemCount < 1) {
+    throw new Error('systemCount must be a positive integer');
+  }
+  if (domain.x2 < domain.x1 || domain.y2 < domain.y1) {
+    throw new Error('Invalid map domain');
+  }
+
+  const width = domain.x2 - domain.x1;
+  const height = domain.y2 - domain.y1;
+  const minDimension = Math.min(width, height);
+  const radius = systemCount === 1 ? 0 : Math.min(6, Math.max(1, Math.floor(minDimension * 0.25)));
+
+  const cx = pickClusterCoordinate(domain.x1 + radius, domain.x2 - radius);
+  const cy = pickClusterCoordinate(domain.y1 + radius, domain.y2 - radius);
+
+  let offsets: Array<{ x: number; y: number }>;
+  if (systemCount === 1) {
+    offsets = [{ x: 0, y: 0 }];
+  } else if (systemCount === 2) {
+    offsets = [
+      { x: -radius, y: 0 },
+      { x: radius, y: 0 },
+    ];
+  } else if (systemCount === 3) {
+    offsets = [
+      { x: 0, y: -radius },
+      { x: -radius, y: radius },
+      { x: radius, y: radius },
+    ];
+  } else {
+    offsets = Array.from({ length: systemCount }, (_, index) => {
+      const angle = (2 * Math.PI * index) / systemCount;
+      return {
+        x: Math.round(radius * Math.cos(angle)),
+        y: Math.round(radius * Math.sin(angle)),
+      };
+    });
+  }
+
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+  return {
+    center: { x: cx, y: cy },
+    radius,
+    stars: offsets.map((offset) => ({
+      x: clamp(cx + offset.x, domain.x1, domain.x2),
+      y: clamp(cy + offset.y, domain.y1, domain.y2),
+    })),
+  };
 }

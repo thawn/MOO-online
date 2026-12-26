@@ -65,6 +65,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
       Math.min(MAX_AVG_PLANETS, Number(avg_planets_per_star) || 5)
     );
     const isCombatArena = mode === 'combat_arena';
+    const isAdvancedEmpire = mode === 'advanced_empire';
 
     let players: number;
     let stars: number;
@@ -108,7 +109,11 @@ export async function newGalaxyRoute(app: FastifyInstance) {
 
     const firstPlayerId = isCombatArena
       ? await generateCombatArena(players, species_names)
-      : await generateGalaxy(stars, players, species_names, undefined, galaxyAge, avgPlanets);
+      : isAdvancedEmpire
+        ? await generateGalaxy(stars, players, species_names, undefined, galaxyAge, avgPlanets, {
+            mode: 'advanced_empire',
+          })
+        : await generateGalaxy(stars, players, species_names, undefined, galaxyAge, avgPlanets);
 
     const allPlayers = await PlayersRepo.getAll();
     if (difficulties) {
@@ -122,6 +127,7 @@ export async function newGalaxyRoute(app: FastifyInstance) {
     }
     await initializeGalaxyPlayers(allPlayers, {
       combatArena: isCombatArena,
+      advancedEmpire: isAdvancedEmpire,
       grantDefense: !isCombatArena,
     });
 

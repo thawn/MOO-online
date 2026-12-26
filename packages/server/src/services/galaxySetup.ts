@@ -1,22 +1,28 @@
 import {
+  ADVANCED_EMPIRE,
   COMBAT_ARENA_STARTING_FLEET,
   STANDARD_STARTING_FLEET,
   computeShipHP,
+  computeTechBonuses,
   designTroopShipTroopDeduction,
   TECH_CATEGORIES,
   type Player,
   type Ship,
   type ShipDesign,
+  type StartingShipSpec,
   type TechCategory,
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
+import { grantTechsThroughLevel } from './techEffects.js';
 
 export interface SpawnShipOptions {
   playerId: number;
@@ -67,10 +73,36 @@ export async function setStartingResearchLevels(
   }
 }
 
+async function spawnStartingFleet(
+  playerId: number,
+  designs: ShipDesign[],
+  specs: readonly StartingShipSpec[],
+  starId: number,
+  hullConfigs: Awaited<ReturnType<typeof loadConfigSnapshot>>['hullConfigs'],
+  componentConfigs: Awaited<ReturnType<typeof loadConfigSnapshot>>['componentConfigs']
+): Promise<void> {
+  for (const spec of specs) {
+    const design = designs.find((d) => d.name === spec.designName);
+    if (!design) continue;
+    for (let i = 0; i < spec.count; i++) {
+      await spawnShip({
+        playerId,
+        design,
+        locationType: 'star',
+        locationId: starId,
+        name: spec.displayName ?? design.name,
+        hullConfigs,
+        componentConfigs,
+      });
+    }
+  }
+}
+
 export async function initializePlayerSetup(
   player: Player,
   options: {
     combatArena?: boolean;
+    advancedEmpire?: boolean;
     startingTechLevel?: number;
     skipResearchCategories?: Set<TechCategory>;
   } = {}
@@ -79,39 +111,77 @@ export async function initializePlayerSetup(
   const categories = (TECH_CATEGORIES as readonly TechCategory[]).filter(
     (category) => !options.skipResearchCategories?.has(category)
   );
-  if (options.startingTechLevel != null && categories.length > 0) {
+  if (options.advancedEmpire) {
+    await grantTechsThroughLevel(
+      player.id,
+      ADVANCED_EMPIRE.researchLevel,
+      (TECH_CATEGORIES as readonly TechCategory[]).filter(
+        (category) => !options.skipResearchCategories?.has(category)
+      )
+    );
+  } else if (options.startingTechLevel != null && categories.length > 0) {
     await setStartingResearchLevels(player.id, categories, options.startingTechLevel);
   }
 
   await ShipDesignsRepo.copyDefaultsForPlayer(player.id);
+  const config = await loadConfigSnapshot();
+
+  if (options.advancedEmpire) {
+    await ShipDesignsRepo.create(
+      ADVANCED_EMPIRE.cruiserDesign.name,
+      ADVANCED_EMPIRE.cruiserDesign.hullSize,
+      [...ADVANCED_EMPIRE.cruiserDesign.components],
+      player.id
+    );
+    const refreshedPlayer = (await PlayersRepo.getById(player.id)) ?? player;
+    const [techIds, ownedPlanets] = await Promise.all([
+      PlayerTechsRepo.getPlayerTechs(player.id),
+      PlanetsRepo.getByOwner(player.id),
+    ]);
+    const techBonuses = computeTechBonuses(
+      config.allTechs.filter((tech) => techIds.includes(tech.id))
+    );
+    const effectiveIndustryPerCapita =
+      refreshedPlayer.industry_per_capita * (techBonuses['industry_per_capita'] ?? 1);
+    for (const planet of ownedPlanets) {
+      await PlanetsRepo.updateColumn(planet.id, 'population', planet.max_pop);
+      await PlanetsRepo.updateColumn(
+        planet.id,
+        'industry',
+        planet.max_pop * effectiveIndustryPerCapita
+      );
+    }
+  }
+
   const playerDesigns = await ShipDesignsRepo.getForPlayer(player.id);
   const homePlanets = await PlanetsRepo.getByOwner(player.id);
   if (homePlanets.length === 0) return;
-  const starId = homePlanets[0].star_id;
-  await ExploredStarsRepo.markExplored(player.id, [starId]);
-  const specs = options.combatArena ? COMBAT_ARENA_STARTING_FLEET : STANDARD_STARTING_FLEET;
-  const config = await loadConfigSnapshot();
+  const ownedStarIds = [...new Set(homePlanets.map((planet) => planet.star_id))];
+  await ExploredStarsRepo.markExplored(player.id, ownedStarIds);
+  const homePlanet =
+    (options.advancedEmpire
+      ? homePlanets.find((planet) => planet.name === player.homeworld_name)
+      : undefined) ?? homePlanets[0];
+  const starId = homePlanet.star_id;
+  const specs = options.advancedEmpire
+    ? ADVANCED_EMPIRE.startingFleet
+    : options.combatArena
+      ? COMBAT_ARENA_STARTING_FLEET
+      : STANDARD_STARTING_FLEET;
 
-  for (const spec of specs) {
-    const design = playerDesigns.find((d) => d.name === spec.designName);
-    if (!design) continue;
-    for (let i = 0; i < spec.count; i++) {
-      await spawnShip({
-        playerId: player.id,
-        design,
-        locationType: 'star',
-        locationId: starId,
-        name: spec.displayName ?? design.name,
-        hullConfigs: config.hullConfigs,
-        componentConfigs: config.componentConfigs,
-      });
-    }
-  }
+  await spawnStartingFleet(
+    player.id,
+    playerDesigns,
+    specs,
+    starId,
+    config.hullConfigs,
+    config.componentConfigs
+  );
 }
 
 export async function initializeGalaxyPlayers(
   players: Player[],
-  options: { combatArena?: boolean; grantDefense?: boolean } = {}
+  options: { combatArena?: boolean; advancedEmpire?: boolean; grantDefense?: boolean } = {}
 ): Promise<void> {
   await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     if (options.grantDefense) {
@@ -120,7 +190,8 @@ export async function initializeGalaxyPlayers(
     for (const player of players) {
       await initializePlayerSetup(player, {
         combatArena: options.combatArena,
-        startingTechLevel: 1,
+        advancedEmpire: options.advancedEmpire,
+        startingTechLevel: options.advancedEmpire ? undefined : 1,
       });
     }
   });

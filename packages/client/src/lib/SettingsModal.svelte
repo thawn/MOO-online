@@ -8,6 +8,7 @@
     settingsNumPlayers: number;
     settingsGalaxyAge: string;
     settingsAvgPlanets: number;
+    settingsAdvancedEmpire: boolean;
     settingsAutoFixEcology: boolean;
     species: string[];
     selectedSpecies: string[];
@@ -24,6 +25,7 @@
     onNumPlayersChange: (value: number) => void;
     onGalaxyAgeChange: (value: string) => void;
     onAvgPlanetsChange: (value: number) => void;
+    onAdvancedEmpireChange: (value: boolean) => void;
     onAutoFixEcologyChange: (value: boolean) => void;
     onSpeciesSelection: (index: number, species: string) => void;
     onDifficultySelection: (index: number, difficulty: string) => void;
@@ -35,6 +37,7 @@
     settingsNumPlayers,
     settingsGalaxyAge,
     settingsAvgPlanets,
+    settingsAdvancedEmpire,
     settingsAutoFixEcology,
     species,
     selectedSpecies,
@@ -51,6 +54,7 @@
     onNumPlayersChange,
     onGalaxyAgeChange,
     onAvgPlanetsChange,
+    onAdvancedEmpireChange,
     onAutoFixEcologyChange,
     onSpeciesSelection,
     onDifficultySelection,
@@ -160,6 +164,21 @@
       {/each}
     </div>
     <div class="settings-checklist">
+      <label
+        class="settings-checkbox"
+        title="Every player starts with five fully developed medium terran planets across three clustered systems, level-3 research in every category, three scouts, a colony ship, and an advanced cruiser."
+      >
+        <input
+          type="checkbox"
+          checked={settingsAdvancedEmpire}
+          onchange={(e) => onAdvancedEmpireChange((e.target as HTMLInputElement).checked)}
+        />
+        <span>Advanced Empire</span>
+        <span style="font-size: 0.8rem; color: #6e7681;"
+          >— five developed planets in three clustered systems, level-3 research, and an advanced
+          fleet</span
+        >
+      </label>
       <label
         class="settings-checkbox"
         title="When enabled, the end-of-turn warning modal will show with all ecology problems automatically fixed. Only non-eco warnings (ship production, research, industry) will remain."

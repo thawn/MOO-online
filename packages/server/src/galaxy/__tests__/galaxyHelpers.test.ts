@@ -6,6 +6,7 @@ import {
   getRandomPlanetProps,
   assignRandomSpecials,
   buildDomains,
+  buildStartingCluster,
   poissonSample,
   samplePlanetCount,
   isValidGalaxyAge,
@@ -572,6 +573,45 @@ describe('buildDomains', () => {
     const d = domains[0];
     expect(d.x2 - d.x1).toBeGreaterThan(0);
     expect(d.y2 - d.y1).toBeGreaterThan(0);
+  });
+});
+
+// ---- buildStartingCluster ----
+
+describe('buildStartingCluster', () => {
+  it('places three distinct, tightly clustered stars inside the domain', () => {
+    for (const numPlayers of [2, 4, 8, 9]) {
+      for (const domain of buildDomains(numPlayers, 80, 62)) {
+        const cluster = buildStartingCluster(domain, 3);
+        expect(cluster.stars).toHaveLength(3);
+        for (const star of cluster.stars) {
+          expect(star.x).toBeGreaterThanOrEqual(domain.x1);
+          expect(star.x).toBeLessThanOrEqual(domain.x2);
+          expect(star.y).toBeGreaterThanOrEqual(domain.y1);
+          expect(star.y).toBeLessThanOrEqual(domain.y2);
+        }
+        const uniquePositions = new Set(cluster.stars.map((star) => `${star.x},${star.y}`));
+        expect(uniquePositions.size).toBe(3);
+        let maxDistance = 0;
+        for (let i = 0; i < cluster.stars.length; i++) {
+          for (let j = i + 1; j < cluster.stars.length; j++) {
+            const dx = cluster.stars[i].x - cluster.stars[j].x;
+            const dy = cluster.stars[i].y - cluster.stars[j].y;
+            maxDistance = Math.max(maxDistance, Math.hypot(dx, dy));
+          }
+        }
+        expect(maxDistance).toBeLessThanOrEqual(cluster.radius * Math.sqrt(5) + 0.001);
+        expect(cluster.radius).toBeLessThanOrEqual(6);
+      }
+    }
+  });
+
+  it('supports one or two systems and rejects invalid counts', () => {
+    const domain = { x1: 10, x2: 50, y1: 10, y2: 50 };
+    expect(buildStartingCluster(domain, 1).stars).toHaveLength(1);
+    expect(buildStartingCluster(domain, 2).stars).toHaveLength(2);
+    expect(() => buildStartingCluster(domain, 0)).toThrow();
+    expect(() => buildStartingCluster(domain, 1.5)).toThrow();
   });
 });
 

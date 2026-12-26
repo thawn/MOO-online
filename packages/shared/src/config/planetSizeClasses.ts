@@ -1,5 +1,9 @@
 import { PLANET_SIZE_ORDER } from './generatedConstants.js';
 
+export function calculateMaxPop(sizePopulation: number, environmentFactor: number): number {
+  return Math.max(0.1, Math.round(sizePopulation * environmentFactor * 10) / 10);
+}
+
 /**
  * CSS class names for planet size-based image sizing, derived from schema
  * planet_sizes insertion order.

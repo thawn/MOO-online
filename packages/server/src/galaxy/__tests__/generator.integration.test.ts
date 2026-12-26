@@ -139,4 +139,65 @@ describe('generateGalaxy', () => {
     expect(secondGenerationDesigns.find((d: any) => d.id === testDesign.id)).toBeUndefined();
     expect(secondGenerationShips.find((s: any) => s.id === testShip.id)).toBeUndefined();
   });
+
+  describe('advanced_empire mode', () => {
+    it('creates five owned medium terran planets in three clustered systems per player', async () => {
+      await generateGalaxy(10, 2, undefined, undefined, 'average', 5, {
+        mode: 'advanced_empire',
+      });
+
+      const stars = await StarsRepo.getAll();
+      const players = await PlayersRepo.getAll();
+      expect(stars).toHaveLength(10);
+      expect(players).toHaveLength(2);
+
+      for (const player of players) {
+        const planets = await PlanetsRepo.getByOwner(player.id);
+        expect(planets).toHaveLength(5);
+
+        const systemIds = [...new Set(planets.map((planet) => planet.star_id))];
+        expect(systemIds).toHaveLength(3);
+        const countsPerSystem = systemIds
+          .map((starId) => planets.filter((planet) => planet.star_id === starId).length)
+          .sort((a, b) => a - b);
+        expect(countsPerSystem).toEqual([1, 2, 2]);
+
+        expect(planets.every((planet) => planet.size === 'medium')).toBe(true);
+        expect(planets.every((planet) => planet.environment === 'terran')).toBe(true);
+        expect(planets.filter((planet) => planet.special === 'ultra-rich')).toHaveLength(1);
+        expect(planets.filter((planet) => planet.special === 'inspiring')).toHaveLength(1);
+        expect(planets.filter((planet) => planet.special === 'none')).toHaveLength(3);
+        expect(planets.some((planet) => planet.name === player.homeworld_name)).toBe(true);
+
+        for (const planet of planets) {
+          expect(planet.max_pop).toBe(9.6);
+          expect(planet.population).toBe(planet.max_pop);
+          expect(planet.industry).toBeCloseTo(planet.max_pop * player.industry_per_capita, 5);
+        }
+
+        const ownedStars = stars.filter((star) => systemIds.includes(star.id));
+        expect(ownedStars).toHaveLength(3);
+        expect(ownedStars.every((star) => star.type === 'yellow')).toBe(true);
+
+        let maxDistance = 0;
+        for (let i = 0; i < ownedStars.length; i++) {
+          for (let j = i + 1; j < ownedStars.length; j++) {
+            maxDistance = Math.max(
+              maxDistance,
+              Math.hypot(ownedStars[i].x - ownedStars[j].x, ownedStars[i].y - ownedStars[j].y)
+            );
+          }
+        }
+        expect(maxDistance).toBeLessThan(0.2);
+      }
+    });
+
+    it('rejects advanced galaxies without enough stars for all clusters', async () => {
+      await expect(
+        generateGalaxy(5, 2, undefined, undefined, 'average', 5, {
+          mode: 'advanced_empire',
+        })
+      ).rejects.toThrow(/at least 6 stars/);
+    });
+  });
 });

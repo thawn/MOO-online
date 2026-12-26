@@ -154,6 +154,7 @@
   let settingsNumPlayers = $state(8);
   let settingsGalaxyAge = $state('average');
   let settingsAvgPlanets = $state(5);
+  let settingsAdvancedEmpire = $state(false);
   let settingsAutoFixEcology = $state(
     (() => {
       try {
@@ -874,7 +875,7 @@
     difficulties?: string[];
     galaxyAge?: string;
     avgPlanets?: number;
-    mode?: 'combat_arena';
+    mode?: 'combat_arena' | 'advanced_empire';
   }) {
     victoryDismissed = false;
     loading = true;
@@ -929,6 +930,7 @@
       players,
       galaxyAge: settingsGalaxyAge,
       avgPlanets: settingsAvgPlanets,
+      mode: settingsAdvancedEmpire ? 'advanced_empire' : undefined,
     });
   }
 
@@ -1311,6 +1313,7 @@
       {settingsNumPlayers}
       {settingsGalaxyAge}
       {settingsAvgPlanets}
+      {settingsAdvancedEmpire}
       {settingsAutoFixEcology}
       species={$gameConfig.species}
       {selectedSpecies}
@@ -1327,6 +1330,7 @@
       onNumPlayersChange={(v) => (settingsNumPlayers = v)}
       onGalaxyAgeChange={(v) => (settingsGalaxyAge = v)}
       onAvgPlanetsChange={(v) => (settingsAvgPlanets = v)}
+      onAdvancedEmpireChange={(v) => (settingsAdvancedEmpire = v)}
       onAutoFixEcologyChange={(v) => (settingsAutoFixEcology = v)}
       onSpeciesSelection={setSpeciesSelection}
       onDifficultySelection={setDifficultySelection}
