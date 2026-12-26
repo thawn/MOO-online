@@ -9,7 +9,9 @@
   Settings. Every player starts with:
   - 5 medium terran planets across 3 closely clustered starting systems
     (2, 2, and 1 planets). Three planets have no special, one is ultra-rich, and
-    one is inspiring. All five start with full population and industry.
+    one is inspiring. All five start with full population and industry. The
+    starting systems also receive normal random planets as additional unowned
+    worlds.
   - All research categories completed through level 3, with every tech effect
     applied and level 4 selected as the next research target.
   - 3 Scouts, 1 Colony Ship, and 1 Advanced Cruiser at the homeworld. The

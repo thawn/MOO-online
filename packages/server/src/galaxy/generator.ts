@@ -253,14 +253,18 @@ export async function generateGalaxy(
     }
   }
 
-  for (let starIndex = startingStarCount; starIndex < insertedStars.length; starIndex++) {
+  for (let starIndex = 0; starIndex < insertedStars.length; starIndex++) {
     const star = insertedStars[starIndex];
     const numPlanets = samplePlanetCount(avgPlanetsPerStar);
+    const letterOffset =
+      isAdvanced && starIndex < startingStarCount
+        ? ADVANCED_EMPIRE.systems[starIndex % ADVANCED_EMPIRE.systemsPerPlayer].specials.length
+        : 0;
     for (let i = 0; i < numPlanets; i++) {
       const props = getRandomPlanetProps(star.type, i, starTypes, planetEnvironments, planetSizes);
       planetsToInsert.push({
         star_id: star.id,
-        name: `${star.name} ${letters[i]}`,
+        name: `${star.name} ${letters[letterOffset + i]}`,
         environment: props.environment,
         size: props.size,
         special: assignRandomSpecials(

@@ -95,6 +95,12 @@ describe('POST /api/new_galaxy with mode=advanced_empire', () => {
       }
       expect(planets.every((planet) => planet.defense === 1)).toBe(true);
       expect(player.industry_per_capita).toBe(20);
+      for (const starId of systemIds) {
+        const systemPlanets = await PlanetsRepo.getByStarId(starId);
+        expect(systemPlanets.length).toBeGreaterThan(
+          planets.filter((planet) => planet.star_id === starId).length
+        );
+      }
 
       const explored = await ExploredStarsRepo.getByPlayer(player.id);
       expect(new Set(explored)).toEqual(new Set(systemIds));

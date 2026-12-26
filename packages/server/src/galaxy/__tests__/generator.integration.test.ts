@@ -175,6 +175,15 @@ describe('generateGalaxy', () => {
           expect(planet.industry).toBeCloseTo(planet.max_pop * player.industry_per_capita, 5);
         }
 
+        for (const starId of systemIds) {
+          const systemPlanets = await PlanetsRepo.getByStarId(starId);
+          const definedPlanets = planets.filter((planet) => planet.star_id === starId);
+          expect(systemPlanets.length).toBeGreaterThan(definedPlanets.length);
+          expect(
+            systemPlanets.some((planet) => planet.owner_id === null && planet.star_id === starId)
+          ).toBe(true);
+        }
+
         const ownedStars = stars.filter((star) => systemIds.includes(star.id));
         expect(ownedStars).toHaveLength(3);
         expect(ownedStars.every((star) => star.type === 'yellow')).toBe(true);
