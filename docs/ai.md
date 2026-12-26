@@ -145,13 +145,14 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `earlyGameTurns`                | `15`                                                 | Turn cutoff for early ship weighting                                        |
 |             | `expansionMinStarsForDefense`   | `3`                                                  | Skip defense sliders below this owned-star count                            |
 |             | `pollutionEcoForcePct`          | `60`                                                 | Forced eco percentage under critical pollution                              |
-| `research`  | `baseAllocation`                | 20 each                                              | Base category allocation percentages                                        |
+| `research`  | `baseAllocation`                | 17/17/17/16/16/17                                    | Base category allocation percentages                                        |
 |             | `noColonizableAllocation`       | —                                                    | Allocation when no colonizable targets are reachable                        |
 |             | `expansionColonizingAllocation` | —                                                    | Allocation during expansion with colonizable targets                        |
 |             | `expansionDefenseAllocation`    | `5`                                                  | Defense allocation during expansion                                         |
 |             | `warDefenseMinAllocation`       | `30`                                                 | Minimum defense allocation after contact                                    |
 |             | `propulsionRangeMinAllocation`  | `35`                                                 | Minimum propulsion allocation when range is limited                         |
 |             | `planetologyHarshMinAllocation` | `30`                                                 | Minimum planetology allocation when harsh planets exist                     |
+|             | `sociologyContactAllocation`    | `100`                                                | Research allocation shifted to Sociology after first contact                |
 |             | `focusPriority`                 | defense, planetology, propulsion                     | Ordered conditions for research focus                                       |
 |             | `categoryPriority`              | order×5                                              | Additive per-category score bonus                                           |
 |             | `rangeTechBonus`                | `60`                                                 | Bonus for range tech when range is limited                                  |
@@ -263,6 +264,15 @@ builds replacement scouts up to `maxScouts` (not blocked by `needsExpansion` or
 `scoutTurnLimit`) and counts only actual unarmed FTL scouts, including queued
 and in-transit ships. Colony ships, colony pods, and troop transports never
 count as scouts.
+
+### First-contact Sociology research
+
+AI players keep Sociology at 0% allocation before encountering another player.
+First contact is detected through diplomatic contact state, explored
+opponent-owned planets, or detected/spotted enemy ships. On the first contact
+turn while Diplomatic Protocols (Sociology level 1) is not yet researched, the
+AI switches all research to Sociology level 1 (`sociologyContactAllocation`,
+default 100%) and returns to normal allocation once it completes.
 
 ### Offensive fleet matching
 

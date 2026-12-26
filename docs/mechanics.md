@@ -189,6 +189,10 @@ Sociology unlocks diplomacy and governors:
   1.8, and 2.0. The higher factor of either trade partner applies to both.
 - Level 6 enables AI governors.
 
+AI players keep Sociology at 0% allocation until they encounter another
+player, then immediately rush Sociology level 1 at the configured first-contact
+allocation (100% by default before resuming normal research).
+
 ### Tech tree
 
 Techs form a directed acyclic graph via the `tech_prerequisites` table. A tech

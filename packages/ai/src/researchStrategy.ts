@@ -1,7 +1,12 @@
 import type { TechCategory, Tech } from '@mooo/shared';
 import { TECH_CATEGORIES, isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState, SetResearchAction } from './types.js';
-import { getReachableStarIds, getOwnedStarIds, isExpansionPhase } from './scoring.js';
+import {
+  getReachableStarIds,
+  getOwnedStarIds,
+  getKnownOpponentIds,
+  isExpansionPhase,
+} from './scoring.js';
 import { normalizeAllocation } from './allocation.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 import { hasRequiredRangeTech } from './expansion.js';
@@ -15,6 +20,7 @@ interface ResearchContext {
   hasHarshPlanets: boolean;
   needsExtendedRange: boolean;
   hasReachableColonizable: boolean;
+  hasEncounteredOpponent: boolean;
 }
 
 function computeResearchContext(state: AiGameState, config: AiConfig): ResearchContext {
@@ -52,6 +58,8 @@ function computeResearchContext(state: AiGameState, config: AiConfig): ResearchC
     hasHarshPlanets,
     needsExtendedRange,
     hasReachableColonizable,
+    hasEncounteredOpponent:
+      (state.diplomaticStates?.length ?? 0) > 0 || getKnownOpponentIds(state).size > 0,
   };
 }
 
@@ -103,8 +111,12 @@ function scoreCategory(
   }
 
   if (category === 'sociology') {
-    if (targetLevel === 1 && (state.player.diplomacy_enabled ?? 0) <= 0) {
-      score += config.research.sociologyDiplomacyBonus;
+    if (
+      targetLevel === 1 &&
+      (state.player.diplomacy_enabled ?? 0) <= 0 &&
+      !ctx.hasEncounteredOpponent
+    ) {
+      return -Infinity;
     }
     if (targetLevel === 6 && (state.player.governors_enabled ?? 0) <= 0) {
       score += config.research.sociologyGovernorBonus;
@@ -114,48 +126,58 @@ function scoreCategory(
   return score;
 }
 
+function needsDiplomaticProtocols(state: AiGameState): boolean {
+  return (
+    (state.player.diplomacy_enabled ?? 0) <= 0 && (state.research.maxLevels.sociology ?? 0) < 1
+  );
+}
+
 function buildAllocation(
   state: AiGameState,
   ctx: ResearchContext,
   config: AiConfig
 ): Record<string, number> {
-  const allocation: Record<string, number> = { ...config.research.baseAllocation };
-
-  if (!ctx.hasReachableColonizable) {
-    Object.assign(allocation, config.research.noColonizableAllocation);
-  }
-
-  if (ctx.expansionPhase) {
-    allocation.defense = config.research.expansionDefenseAllocation;
-  } else {
-    allocation.defense = Math.max(allocation.defense, config.research.warDefenseMinAllocation);
-  }
-
-  // Boost propulsion when range is needed
-  if (ctx.needsExtendedRange) {
-    allocation.propulsion = Math.max(
-      allocation.propulsion,
-      config.research.propulsionRangeMinAllocation
-    );
-  }
-
-  // Boost planetology when harsh planets are detected
-  if (ctx.hasHarshPlanets) {
-    allocation.planetology = Math.max(
-      allocation.planetology,
-      config.research.planetologyHarshMinAllocation
-    );
-  }
-
-  if ((state.player.diplomacy_enabled ?? 0) <= 0) {
-    allocation.sociology = Math.max(
-      allocation.sociology ?? 0,
-      config.research.sociologyMinAllocation
-    );
-  }
+  let allocation: Record<string, number>;
 
   if (ctx.hasReachableColonizable && ctx.expansionPhase) {
-    return { ...config.research.expansionColonizingAllocation };
+    allocation = { ...config.research.expansionColonizingAllocation };
+  } else {
+    allocation = { ...config.research.baseAllocation };
+
+    if (!ctx.hasReachableColonizable) {
+      Object.assign(allocation, config.research.noColonizableAllocation);
+    }
+
+    if (ctx.expansionPhase) {
+      allocation.defense = config.research.expansionDefenseAllocation;
+    } else {
+      allocation.defense = Math.max(allocation.defense, config.research.warDefenseMinAllocation);
+    }
+
+    // Boost propulsion when range is needed
+    if (ctx.needsExtendedRange) {
+      allocation.propulsion = Math.max(
+        allocation.propulsion,
+        config.research.propulsionRangeMinAllocation
+      );
+    }
+
+    // Boost planetology when harsh planets are detected
+    if (ctx.hasHarshPlanets) {
+      allocation.planetology = Math.max(
+        allocation.planetology,
+        config.research.planetologyHarshMinAllocation
+      );
+    }
+  }
+
+  if (needsDiplomaticProtocols(state)) {
+    if (ctx.hasEncounteredOpponent) {
+      for (const key of Object.keys(allocation)) allocation[key] = 0;
+      allocation.sociology = Math.max(0, Math.min(100, config.research.sociologyContactAllocation));
+    } else {
+      allocation.sociology = 0;
+    }
   }
 
   return normalizeAllocation(allocation);
@@ -195,6 +217,18 @@ export function getResearchActions(
     allocation,
     researchFocus: focus,
   });
+
+  // First contact: rush Diplomatic Protocols before any other research.
+  if (needsDiplomaticProtocols(state) && ctx.hasEncounteredOpponent) {
+    if ((state.research.currentLevels.sociology ?? 0) !== 1) {
+      actions.push({
+        type: 'setResearch',
+        category: 'sociology',
+        techId: 1,
+      });
+    }
+    return actions;
+  }
 
   // Select best category to advance next
   let bestScore = -Infinity;

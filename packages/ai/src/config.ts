@@ -54,8 +54,8 @@ export interface AiResearchConfig {
   propulsionRangeMinAllocation: number;
   /** Minimum planetology allocation when harsh planets are detected. */
   planetologyHarshMinAllocation: number;
-  sociologyMinAllocation: number;
-  sociologyDiplomacyBonus: number;
+  /** Research allocation used to rush Sociology level 1 after first contact. */
+  sociologyContactAllocation: number;
   sociologyGovernorBonus: number;
   /** Ordered categories used to pick research focus. */
   focusPriority: TechCategory[];
@@ -228,8 +228,7 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     warDefenseMinAllocation: 30,
     propulsionRangeMinAllocation: 35,
     planetologyHarshMinAllocation: 30,
-    sociologyMinAllocation: 15,
-    sociologyDiplomacyBonus: 120,
+    sociologyContactAllocation: 100,
     sociologyGovernorBonus: 80,
     focusPriority: ['defense', 'planetology', 'propulsion'],
     categoryPriority,
