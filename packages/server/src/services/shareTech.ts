@@ -2,6 +2,7 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
+import { applyTechToPlayer } from './techEffects.js';
 import { standingDeltaFromTech, computeMeanNextLevelCost } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import type { PlayerMaxTechLevels } from '@mooo/shared';
@@ -15,6 +16,7 @@ export async function shareTech(
 ): Promise<ServiceResult<{ techName: string; standingDelta: number }>> {
   const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
     requireActiveOpponent: true,
+    requireDiplomacy: true,
     selfMessage: 'Cannot share tech with yourself',
     inactiveOpponentMessage: 'Cannot share tech with a defeated player',
   });
@@ -54,14 +56,16 @@ export async function shareTech(
     defense: 0,
     planetology: 0,
     propulsion: 0,
+    sociology: 0,
   };
   for (const t of opponentResolved) {
-    maxLevels[t.category] = Math.max(maxLevels[t.category], t.level);
+    maxLevels[t.category] = Math.max(maxLevels[t.category] ?? 0, t.level);
   }
   const meanCost = computeMeanNextLevelCost(allTechs, maxLevels);
 
   // Grant tech to recipient
   await PlayerTechsRepo.addTech(opponentId, techId);
+  if (tech) await applyTechToPlayer(opponentId, tech);
 
   // Mark as shared
   await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techId);

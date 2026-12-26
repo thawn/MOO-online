@@ -2,7 +2,11 @@ import type { Tech } from '@mooo/shared';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { pool } from '../db/connection.js';
-import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
+import {
+  getActiveTransactionConnection,
+  withTransaction,
+  type PoolWithTransactions,
+} from '../db/transaction.js';
 
 export async function grantTechsToPlayers(grantTechs: Record<string, string[]>): Promise<void> {
   const techs = await TechRepo.getAll();
@@ -23,14 +27,15 @@ export async function grantTechsToPlayers(grantTechs: Record<string, string[]>):
 }
 
 export async function applyTechToPlayer(pid: number, tech: Tech): Promise<void> {
+  const db = getActiveTransactionConnection() ?? pool;
   if (tech.operation === 'set' && tech.target_table === 'players' && tech.target_column) {
-    await pool.execute(`UPDATE players SET ${tech.target_column} = ? WHERE id = ?`, [
+    await db.execute(`UPDATE players SET ${tech.target_column} = ? WHERE id = ?`, [
       tech.target_value,
       pid,
     ]);
   }
   if (tech.operation === 'append' && tech.target_table === 'players' && tech.target_column) {
-    await pool.execute(
+    await db.execute(
       `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
       [tech.target_value, pid]
     );
@@ -42,12 +47,12 @@ export async function applyTechToPlayer(pid: number, tech: Tech): Promise<void> 
     tech.target_value
   ) {
     const factor = parseFloat(tech.target_value);
-    const [rows] = await pool.execute(
+    const [rows] = await db.execute(
       `SELECT ${tech.target_column} as val FROM players WHERE id = ?`,
       [pid]
     );
     const base = (rows as Array<{ val: number }>)[0]?.val ?? 1;
-    await pool.execute(`UPDATE players SET ${tech.target_column} = ? WHERE id = ?`, [
+    await db.execute(`UPDATE players SET ${tech.target_column} = ? WHERE id = ?`, [
       base * factor,
       pid,
     ]);

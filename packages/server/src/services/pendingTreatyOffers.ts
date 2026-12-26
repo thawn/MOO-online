@@ -5,6 +5,7 @@ import {
   counterOfferAccepted,
   treatyBlocksCombat,
   treatyCompensationDeficit,
+  getPlayerTreatyThresholdFactor,
   type CounterTreatyOffer,
   type PendingTreatyOffer,
   type ProposerAssets,
@@ -79,7 +80,13 @@ export async function listPendingTreatyOffersForPlayer(
       sweetenerValue: computeSweetenerValue(assets, record.sweeteners),
       recipientStanding: standing,
       proposerStanding,
-      standingGap: treatyCompensationDeficit(record.treatyType, standing, proposerStanding),
+      standingGap: treatyCompensationDeficit(
+        record.treatyType,
+        standing,
+        proposerStanding,
+        proposer ? getPlayerTreatyThresholdFactor(proposer) : 1
+      ),
+      proposerThresholdFactor: proposer ? getPlayerTreatyThresholdFactor(proposer) : 1,
       proposerAssets,
       playerAssets,
       counterAttempted: record.counterAttempted,
@@ -228,24 +235,29 @@ export async function counterPendingTreatyOffer(
   const requestedValue = computeSweetenerValue(assets, requested);
   const offeredValue = computeSweetenerValue(playerAssets, playerOffered);
   const originalValue = computeSweetenerValue(assets, offer.sweeteners);
+  const proposer = await PlayersRepo.getById(offer.proposerId);
+  const thresholdFactor = proposer ? getPlayerTreatyThresholdFactor(proposer) : 1;
   const budget = counterCompensationBudget(
     offer.treatyType,
     counterInput.treatyType,
-    originalValue
+    originalValue,
+    thresholdFactor
   );
   const probability = counterOfferAcceptanceProbability(
     offer.treatyType,
     counterInput.treatyType,
     originalValue,
     requestedValue,
-    offeredValue
+    offeredValue,
+    thresholdFactor
   );
   const accepted = counterOfferAccepted(
     offer.treatyType,
     counterInput.treatyType,
     originalValue,
     requestedValue,
-    offeredValue
+    offeredValue,
+    thresholdFactor
   );
 
   if (!accepted) {

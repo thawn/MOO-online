@@ -779,6 +779,8 @@ export interface PendingTreatyOffer {
   proposerStanding: number;
   /** Standing gap to bridge with compensation (including peace recovery). */
   standingGap: number;
+  /** Initiating proposer's Sociology treaty threshold factor. */
+  proposerThresholdFactor?: number;
   /** Assets the proposer can still offer in a counter-offer. */
   proposerAssets: ProposerAssets;
   /** Assets the recipient/player can offer in a counter-offer. */

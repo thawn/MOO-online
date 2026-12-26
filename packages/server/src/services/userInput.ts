@@ -1,6 +1,8 @@
 import {
   SLIDER_KEYS,
   isWritableColumn,
+  isGovernorAssignment,
+  isGovernorType,
   validateLockedSliders,
   validateSliderValue,
   ensureSliderSum,
@@ -26,6 +28,7 @@ export async function storeUserInput(
   let totalUpdated = 0;
   const details: Record<string, number> = {};
   const tables = Object.keys(body) as UserWritableTable[];
+  const actingPlayer = await PlayersRepo.getById(currentPlayer);
 
   const result = await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     for (const table of tables) {
@@ -76,8 +79,38 @@ export async function storeUserInput(
           }
         }
 
+        const hasGovernorUpdate =
+          (table === 'planets' && 'governor' in updateRecord) ||
+          (table === 'stars' && 'governor' in updateRecord) ||
+          (table === 'players' && 'empire_governor' in updateRecord);
+        if (hasGovernorUpdate) {
+          if (table === 'stars') {
+            const starPlanets = await PlanetsRepo.getByStarId(id);
+            if (!starPlanets.some((p) => p.owner_id === currentPlayer)) {
+              return fail(403, `Player ${currentPlayer} does not own a planet in star ${id}`);
+            }
+          }
+        }
+
         for (const [col, value] of Object.entries(updateRecord)) {
           if (!isWritableColumn(table, col)) continue;
+
+          if (col === 'governor') {
+            if (!isGovernorAssignment(value as string)) {
+              return fail(400, `Invalid governor assignment: ${String(value)}`);
+            }
+            if (isGovernorType(value as string) && (actingPlayer?.governors_enabled ?? 0) <= 0) {
+              return fail(403, 'Administrative Governors (Sociology level 6) required');
+            }
+          }
+          if (col === 'empire_governor') {
+            if (!isGovernorAssignment(value as string) || value === 'inherit') {
+              return fail(400, `Invalid empire governor assignment: ${String(value)}`);
+            }
+            if (isGovernorType(value as string) && (actingPlayer?.governors_enabled ?? 0) <= 0) {
+              return fail(403, 'Administrative Governors (Sociology level 6) required');
+            }
+          }
 
           if (NUMERIC_SLIDER_COLUMNS.has(col)) {
             const err = validateSliderValue(col, value);

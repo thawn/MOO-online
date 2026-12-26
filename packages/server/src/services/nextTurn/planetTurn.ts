@@ -91,13 +91,13 @@ export async function processResearch(
       if (levelTechs.length === 0) continue;
 
       const levelCost = Math.min(...levelTechs.map((t) => t.cost));
-      const catPct = allocation[cat];
+      const catPct = allocation[cat] ?? 0;
       const sigmaFraction = player.research_chance ?? 0.1;
       const result = processCategoryLevelCompletion(
         levelTechs,
         targetLevel,
         levelCost,
-        progress[cat],
+        progress[cat] ?? 0,
         effectiveResearch,
         catPct,
         sigmaFraction

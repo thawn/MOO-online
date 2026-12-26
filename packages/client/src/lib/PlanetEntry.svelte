@@ -14,6 +14,8 @@
     getEnvironmentTier,
     getPlanetSizeClass,
     isEnvironmentColonizable,
+    resolveEffectiveGovernor,
+    GOVERNOR_TYPES,
   } from '@mooo/shared';
   import { Coins, Factory, Radiation, Shield, Sprout, Sword, User } from '@lucide/svelte';
   import Icon from './Icon.svelte';
@@ -21,6 +23,7 @@
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
   import { opponentName } from './diplomacy.js';
+  import { setPlanetGovernor } from './governorActions.js';
 
   interface Props {
     planet: PlanetWithStats;
@@ -53,6 +56,7 @@
     onLandPodCountChange: (planetId: number, count: number) => void;
     onInvadeCountChange: (planetId: number, count: number) => void;
     onSliderChange: (planetId: number, sliders: Record<SliderKey, number>) => void;
+    starGovernor?: string;
   }
 
   let {
@@ -86,6 +90,7 @@
     onLandPodCountChange,
     onInvadeCountChange,
     onSliderChange,
+    starGovernor = 'inherit',
   }: Props = $props();
 
   const ownerColor = $derived(playerColors[p.owner_id ?? -1] ?? '#8b949e');
@@ -93,6 +98,26 @@
     currentPlayerData ? calculatePlanetStats(p, currentPlayerData, planetSpecials) : null
   );
   const isOwned = $derived(p.owner_id === currentPlayerId);
+  const governorsEnabled = $derived((currentPlayerData?.governors_enabled ?? 0) > 0);
+  const effectiveGovernor = $derived(
+    isOwned && currentPlayerData
+      ? resolveEffectiveGovernor(p, { governor: starGovernor }, currentPlayerData)
+      : null
+  );
+  const governorLabels: Record<string, string> = {
+    ship: 'Ship',
+    research: 'Research',
+    terraform: 'Terraform',
+  };
+  let governorMenuOpen = $state(false);
+  async function chooseGovernor(value: string) {
+    governorMenuOpen = false;
+    try {
+      await setPlanetGovernor(currentPlayerId, p.id, value);
+    } catch {
+      // Keep current assignment if the server rejects it.
+    }
+  }
   const isColonizable = $derived(
     currentPlayerData !== null && isEnvironmentColonizable(p.environment, currentPlayerData)
   );
@@ -116,12 +141,45 @@
       }
     }}
   >
-    <ImageWithFallback
-      className="planet-image {getPlanetSizeClass(p.size)}"
-      src="/images/planets/{p.environment}.jpg"
-      alt="{p.environment} {p.size} planet"
-      fallback="/images/planets/terran.jpg"
-    />
+    <div class="planet-symbol-wrap">
+      {#if isOwned && effectiveGovernor}
+        <span class="governor-badge">{governorLabels[effectiveGovernor]}</span>
+      {/if}
+      <button
+        type="button"
+        class="planet-symbol-btn"
+        title={governorsEnabled
+          ? 'Click to choose governor'
+          : 'AI governors require Sociology level 6'}
+        aria-label="Planet {p.name ?? ''} governor"
+        onclick={(e) => {
+          e.stopPropagation();
+          if (isOwned && governorsEnabled) {
+            governorMenuOpen = !governorMenuOpen;
+          } else {
+            onSelect();
+          }
+        }}
+      >
+        <ImageWithFallback
+          className="planet-image {getPlanetSizeClass(p.size)}"
+          src="/images/planets/{p.environment}.jpg"
+          alt="{p.environment} {p.size} planet"
+          fallback="/images/planets/terran.jpg"
+        />
+      </button>
+      {#if isOwned && governorsEnabled && governorMenuOpen}
+        <div class="governor-menu" role="menu">
+          <button type="button" onclick={() => chooseGovernor('inherit')}>Inherit</button>
+          <button type="button" onclick={() => chooseGovernor('none')}>No governor</button>
+          {#each GOVERNOR_TYPES as governor}
+            <button type="button" onclick={() => chooseGovernor(governor)}>
+              {governorLabels[governor]}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
     <div class="planet-entry-info">
       <span class="planet-entry-name">
         {#if isOwned}
@@ -222,6 +280,7 @@
           onsliderchange={(planetId, sliders) => onSliderChange(planetId, sliders)}
           {highlightSlider}
           {isStandDown}
+          {starGovernor}
         />
       </div>
     {:else}
@@ -471,5 +530,50 @@
     margin-top: 0.4rem;
     font-size: 0.72rem;
     color: #79c0ff;
+  }
+
+  .planet-symbol-wrap {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+  }
+  .governor-badge {
+    font-size: 0.6rem;
+    line-height: 1.1;
+    color: #58a6ff;
+    white-space: nowrap;
+  }
+  .planet-symbol-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+  }
+  .governor-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 7rem;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    padding: 0.2rem;
+  }
+  .governor-menu button {
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: #c9d1d9;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.7rem;
+    cursor: pointer;
+  }
+  .governor-menu button:hover {
+    background: #21262d;
   }
 </style>

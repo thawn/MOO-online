@@ -16,6 +16,7 @@ function rowToAllocation(row: PlayerResearchAllocationRow): ResearchAlloc {
     defense: row.defense_pct,
     planetology: row.planetology_pct,
     propulsion: row.propulsion_pct,
+    sociology: row.sociology_pct,
     focus: row.research_focus as TechCategory,
     lockedCategories: row.locked_categories ?? '',
   };
@@ -28,6 +29,7 @@ function rowToProgress(row: PlayerResearchAllocationRow): PlayerResearchProgress
     defense: row.defense_progress ?? 0,
     planetology: row.planetology_progress ?? 0,
     propulsion: row.propulsion_progress ?? 0,
+    sociology: row.sociology_progress ?? 0,
   };
 }
 
@@ -44,6 +46,7 @@ export const PlayerResearchAllocationRepo = {
         defense: 20,
         planetology: 20,
         propulsion: 20,
+        sociology: 0,
         focus: 'industry' as TechCategory,
         lockedCategories: '',
       };
@@ -57,7 +60,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId]
     );
     if (!rows[0]) {
-      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
+      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 };
     }
     return rowToProgress(rows[0] as unknown as PlayerResearchAllocationRow);
   },
@@ -98,7 +101,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId]
     );
     if (!rows[0]) {
-      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
+      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 };
     }
     const row = rows[0] as unknown as PlayerResearchAllocationRow;
     return {
@@ -107,6 +110,7 @@ export const PlayerResearchAllocationRepo = {
       defense: row.current_defense_tech_level,
       planetology: row.current_planetology_tech_level,
       propulsion: row.current_propulsion_tech_level,
+      sociology: row.current_sociology_tech_level,
     };
   },
 

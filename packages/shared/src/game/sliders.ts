@@ -6,11 +6,11 @@
  * Validate that a slider group sums to exactly 100 (within floating-point tolerance).
  */
 function ensureSum<T extends string>(
-  sliders: Record<T, number>,
+  sliders: Partial<Record<T, number>>,
   keys: readonly T[],
   label: string
 ): void {
-  const sum = keys.reduce((acc, k) => acc + sliders[k], 0);
+  const sum = keys.reduce((acc, k) => acc + (sliders[k] ?? 0), 0);
   if (Math.abs(sum - 100) > 0.01) {
     throw new Error(`The total sum of all ${label} allocation sliders must be 100 (got ${sum}).`);
   }
@@ -28,14 +28,14 @@ function ensureSum<T extends string>(
  * Slider values are floating-point; no rounding is applied.
  */
 function applyChangeGeneric<T extends string>(
-  sliders: Record<T, number>,
+  sliders: Partial<Record<T, number>>,
   keys: readonly T[],
   changedKey: T,
   newValue: number,
   focusKey: T,
   lockedKeys: ReadonlySet<T> = new Set()
 ): Record<T, number> {
-  const result = { ...sliders };
+  const result = Object.fromEntries(keys.map((k) => [k, sliders[k] ?? 0])) as Record<T, number>;
 
   if (changedKey !== focusKey) {
     // Focus slider absorbs the change; all others stay fixed.
@@ -81,15 +81,16 @@ function applyChangeGeneric<T extends string>(
  * old focus to 0. All other sliders are untouched. No-op when old === new.
  */
 function transferFocusGeneric<T extends string>(
-  sliders: Record<T, number>,
+  sliders: Partial<Record<T, number>>,
   keys: readonly T[],
   oldFocus: T,
   newFocus: T
 ): Record<T, number> {
-  if (oldFocus === newFocus) return sliders;
+  if (oldFocus === newFocus) return sliders as Record<T, number>;
+  const normalized = Object.fromEntries(keys.map((k) => [k, sliders[k] ?? 0])) as Record<T, number>;
   return {
-    ...sliders,
-    [newFocus]: sliders[newFocus] + sliders[oldFocus],
+    ...normalized,
+    [newFocus]: normalized[newFocus] + normalized[oldFocus],
     [oldFocus]: 0,
   };
 }
@@ -103,7 +104,7 @@ function transferFocusGeneric<T extends string>(
  */
 function computeSliderMaxGeneric<T extends string>(
   keys: readonly T[],
-  values: Record<T, number>,
+  values: Partial<Record<T, number>>,
   focusKey: T,
   lockedKeys: ReadonlySet<T>
 ): Record<T, number> {
@@ -112,12 +113,12 @@ function computeSliderMaxGeneric<T extends string>(
     if (key === focusKey) {
       const lockedSum = keys
         .filter((k) => k !== focusKey && lockedKeys.has(k))
-        .reduce((s, k) => s + values[k], 0);
+        .reduce((s, k) => s + (values[k] ?? 0), 0);
       out[key] = 100 - lockedSum;
     } else {
       const fixedSum = keys
         .filter((k) => k !== key && k !== focusKey)
-        .reduce((s, k) => s + values[k], 0);
+        .reduce((s, k) => s + (values[k] ?? 0), 0);
       out[key] = 100 - fixedSum;
     }
   }

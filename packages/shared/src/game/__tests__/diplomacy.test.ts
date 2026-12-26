@@ -142,7 +142,14 @@ describe('standingDeltaFromTech', () => {
 });
 
 function makeMockTechs(): Tech[] {
-  const cats: TechCategory[] = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
+  const cats: TechCategory[] = [
+    'industry',
+    'research',
+    'defense',
+    'planetology',
+    'propulsion',
+    'sociology',
+  ];
   const techs: Tech[] = [];
   let id = 1;
   for (const cat of cats) {

@@ -5,6 +5,7 @@ import type { Star } from '../types/star.js';
 import { computeCreditGeneration } from './credits.js';
 import { starDistance } from './shipMovement.js';
 import type { PlanetSpecialBonus } from './planetStats.js';
+import { getPlayerTradeRevenueFactor } from './sociology.js';
 
 export interface TradePair {
   player1Id: number;
@@ -67,6 +68,10 @@ export function computeTradeIncome(
     const player1Planets = planetsByOwner.get(player1.id) ?? [];
     const player2Planets = planetsByOwner.get(player2.id) ?? [];
     const fastestFtlSpeed = Math.max(player1.ftl_speed, player2.ftl_speed);
+    const tradeFactor = Math.max(
+      getPlayerTradeRevenueFactor(player1),
+      getPlayerTradeRevenueFactor(player2)
+    );
 
     for (const [owner, partner, ownerPlanets, partnerPlanets] of [
       [player1, player2, player1Planets, player2Planets],
@@ -98,7 +103,7 @@ export function computeTradeIncome(
               : Infinity;
         const revenueFactor = Math.max(
           TRADE_REVENUE_MINIMUM,
-          owner.trade_revenue_base * Math.pow(TRADE_REVENUE_DECAY, travelTurns)
+          owner.trade_revenue_base * Math.pow(TRADE_REVENUE_DECAY, travelTurns) * tradeFactor
         );
         const planetIncome = computeCreditGeneration(
           planet,

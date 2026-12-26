@@ -18,7 +18,7 @@ export function computeVisibleTechIds(
   const visible = new Set<number>();
 
   for (const tech of allTechs) {
-    const maxLevel = maxLevels[tech.category];
+    const maxLevel = maxLevels[tech.category] ?? 0;
     // Show techs up to 2 levels ahead of what's been researched
     if (tech.level <= maxLevel + 2) {
       visible.add(tech.id);

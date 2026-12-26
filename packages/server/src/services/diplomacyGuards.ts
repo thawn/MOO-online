@@ -1,4 +1,4 @@
-import type { Player } from '@mooo/shared';
+import { canInitiateDiplomacy, type Player } from '@mooo/shared';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import type { ServiceResult } from './types.js';
 import { fail, ok } from './types.js';
@@ -8,6 +8,7 @@ export interface DiplomacyPairOptions {
   selfMessage?: string;
   opponentNotFoundMessage?: string;
   inactiveOpponentMessage?: string;
+  requireDiplomacy?: boolean;
 }
 
 export async function loadDiplomaticPair(
@@ -31,6 +32,9 @@ export async function loadDiplomaticPair(
   }
   if (options.requireActiveOpponent && opponent.status !== 'active') {
     return fail(400, options.inactiveOpponentMessage ?? 'Cannot target a defeated player');
+  }
+  if (options.requireDiplomacy && !canInitiateDiplomacy(player)) {
+    return fail(403, 'Diplomatic Protocols (Sociology level 1) required');
   }
 
   return ok({ player, opponent });

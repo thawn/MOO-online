@@ -37,10 +37,11 @@ export async function computeOpponentMaxLevels(
     defense: 0,
     planetology: 0,
     propulsion: 0,
+    sociology: 0,
   };
   for (const tech of techs) {
     if (opponentTechIds.includes(tech.id)) {
-      maxLevels[tech.category] = Math.max(maxLevels[tech.category], tech.level);
+      maxLevels[tech.category] = Math.max(maxLevels[tech.category] ?? 0, tech.level);
     }
   }
   return maxLevels;

@@ -5,7 +5,7 @@ import type { Star } from '@mooo/shared';
 export const StarsRepo = {
   async getAll(): Promise<Star[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, type, name, x, y, system_focus, deployment_target_star_id, deployment_attack_targets, defend_only_owners FROM stars'
+      'SELECT id, type, name, x, y, system_focus, governor, deployment_target_star_id, deployment_attack_targets, defend_only_owners FROM stars'
     );
     return rows as Star[];
   },
@@ -20,12 +20,13 @@ export const StarsRepo = {
     const inserted: Star[] = [];
     for (const star of stars) {
       const [result] = await pool.execute<ResultSetHeader>(
-        'INSERT INTO stars (type, name, x, y, defend_only_owners, deployment_attack_targets) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO stars (type, name, x, y, governor, defend_only_owners, deployment_attack_targets) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [
           star.type,
           star.name,
           star.x,
           star.y,
+          star.governor ?? 'inherit',
           star.defend_only_owners ?? '',
           star.deployment_attack_targets ?? null,
         ]

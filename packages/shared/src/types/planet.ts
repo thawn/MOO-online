@@ -16,6 +16,7 @@ export interface Planet extends Omit<
   | 'troops'
   | 'pollution'
   | 'focus'
+  | 'governor'
   | 'lockedSliders'
   | 'shipResources'
   | 'defenseResources'
@@ -37,6 +38,8 @@ export interface Planet extends Omit<
   troops: number;
   pollution: number;
   focus: string;
+  /** Governor assignment: inherit, none, ship, research, or terraform. */
+  governor?: string;
   /** Comma-separated locked slider keys, e.g. "shipResources,ecoResources" or "" */
   lockedSliders: string;
   shipResources: number;

@@ -52,6 +52,7 @@
     defense: '#f85149',
     planetology: '#3fb950',
     propulsion: '#a371f7',
+    sociology: '#db61a2',
   };
 </script>
 

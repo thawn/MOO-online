@@ -16,6 +16,7 @@ import {
   type SliderKey,
 } from './sliders.js';
 import { applyTerraforming, canTerraform } from './terraforming.js';
+import { applyGovernorToPlanet, resolveEffectiveGovernor } from './governors.js';
 import { ENVIRONMENT_TIERS, TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
 
 export interface TurnProduction {
@@ -87,13 +88,18 @@ export function applyTurnToPlanet(
   star?: Star | null,
   options?: { skipTroopCap?: boolean }
 ): { planet: Planet; research: number; terraformingGdp: number } {
-  ensureSliderSum(planet);
+  const governed = resolveEffectiveGovernor(planet, star, player) !== null;
+  const managedPlanet = governed
+    ? applyGovernorToPlanet(planet, player, planetSpecials, techBonuses, star)
+    : planet;
+
+  ensureSliderSum(managedPlanet);
 
   const tf = terraforming ?? DEFAULT_TERRAFORMING;
-  const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   let terraformingGdp = 0;
   let advancedToGaia = false;
-  let p = { ...planet };
+  let p = { ...managedPlanet };
+  const stats = calculatePlanetStats(p, player, planetSpecials, techBonuses);
 
   // Effective auto-switch target: system_focus overrides empire_focus when set
   const effectiveFocus = star?.system_focus ?? player.empire_focus;
@@ -200,7 +206,7 @@ export function applyTurnToPlanet(
 
   // Auto-switch helper: transfer focus, keeping minEco on ecoResources
   function autoSwitch(to: SliderKey) {
-    if (SLIDER_KEYS.includes(to) && to !== p.focus) {
+    if (!governed && SLIDER_KEYS.includes(to) && to !== p.focus) {
       const minEco = getMinEcoPct(
         p.max_pop,
         player.industry_per_capita,
@@ -252,6 +258,7 @@ export function applyTurnToPlanet(
   // Drain excess eco when population is near max, no pollution, and no terraforming possible.
   // Moves surplus eco to the planet's production focus. If focus is eco, switches to empire_focus.
   if (
+    !governed &&
     p.population >= 0.95 * p.max_pop &&
     p.pollution <= 0.001 &&
     !canTerraform(p.environment, tf.terraformLevel)
