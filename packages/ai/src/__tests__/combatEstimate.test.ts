@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { assessInvasionFeasibility, computeThreatLevel } from '../combatEstimate.js';
-import type { AiGameState } from '../types.js';
+import type { AiGameState, AiOpponent } from '../types.js';
 import type { Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -215,6 +215,53 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
   } as AiGameState;
 }
 
+function makeOpponent(overrides: Partial<AiOpponent> = {}): AiOpponent {
+  return {
+    id: 99,
+    name: 'Enemy',
+    color: '#f00',
+    species: 'Alien',
+    homeworld_name: 'Alien Home',
+    optimal_env: 'terran',
+    gdp: 1,
+    research: 1,
+    research_per_capita: 1,
+    research_chance: 0.1,
+    industry_per_capita: 10,
+    pop_growth: 0.07,
+    waste: 1,
+    additional_pop_cost: 200,
+    industry_cost: 10,
+    waste_cost: 0.5,
+    defense_cost: 1000,
+    troop_factor: 0.5,
+    troop_attack: 1.0,
+    troop_regeneration: 0.1,
+    detection_range: 0.05,
+    ship_detection_range: 0.01,
+    ftl_speed: 0.01,
+    max_ship_range: 0.1,
+    empire_focus: 'shipResources',
+    can_redirect_ships: 0,
+    can_intercept: 0,
+    colonizable_env: ['terran'],
+    terraform_level: 0,
+    research_points: 0,
+    colony_multiplier: 1,
+    turn: 5,
+    status: 'active',
+    surrender_chance: 0,
+    xeno_friendliness: 0,
+    credits: 0,
+    credits_per_gdp: 0.5,
+    trade_revenue_base: 0.5,
+    aggression_factor: 1.0,
+    war_threshold_pp: 1000,
+    ai_difficulty: 'medium',
+    ...overrides,
+  };
+}
+
 // ─── assessInvasionFeasibility ──────────────────────────────────────────
 
 describe('assessInvasionFeasibility', () => {
@@ -279,10 +326,91 @@ describe('assessInvasionFeasibility', () => {
     expect(result.viable).toBe(false);
   });
 
-  it('uses actual opponent troop stats from state.opponents', () => {
-    const makeState = (troopFactor: number, troopAttack: number) =>
+  it('uses actual planet troops instead of population-derived defenders', () => {
+    const makeState = (
+      planetOverrides: Record<string, any> = {},
+      opponentOverrides: Partial<AiOpponent> = {}
+    ) =>
       buildState({
-        planets: { '1': planetWithProps({ owner_id: 99, population: 10 }) },
+        planets: {
+          '1': planetWithProps({
+            owner_id: 99,
+            population: 10,
+            max_pop: 10,
+            industry: 0,
+            ...planetOverrides,
+          }),
+        },
+        ships: [
+          armedAiShip('star', 1),
+          makeShip('star', 1, {
+            owner_id: 2,
+            design: { components: ['weapon_laser', 'troop_pod', 'troop_pod'] },
+          }),
+        ],
+        opponents: { '99': makeOpponent(opponentOverrides) },
+        shipComponents: [
+          { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
+          { id: 5, name: 'troop_pod', effects: { troops: 2 } },
+        ] as any,
+      });
+
+    const undefendedHighPop = assessInvasionFeasibility(
+      makeState({ troops: 0 }, { troop_regeneration: 0 }),
+      1
+    );
+    expect(undefendedHighPop.aiTroopsAtStar).toBe(4);
+    expect(undefendedHighPop.viable).toBe(true);
+
+    const fortifiedLowPop = assessInvasionFeasibility(
+      makeState({ population: 5, troops: 10 }, { troop_regeneration: 0 }),
+      1
+    );
+    expect(fortifiedLowPop.viable).toBe(false);
+  });
+
+  it('projects next-turn troop regeneration at raised defense spending', () => {
+    const makeState = (troopRegeneration: number) =>
+      buildState({
+        planets: {
+          '1': planetWithProps({
+            owner_id: 99,
+            population: 5,
+            max_pop: 10,
+            industry: 0,
+            troops: 0,
+          }),
+        },
+        ships: [
+          armedAiShip('star', 1),
+          makeShip('star', 1, {
+            owner_id: 2,
+            design: { components: ['weapon_laser', 'troop_pod', 'troop_pod'] },
+          }),
+        ],
+        opponents: { '99': makeOpponent({ troop_regeneration: troopRegeneration }) },
+        shipComponents: [
+          { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
+          { id: 5, name: 'troop_pod', effects: { troops: 2 } },
+        ] as any,
+      });
+
+    expect(assessInvasionFeasibility(makeState(0), 1).viable).toBe(true);
+    expect(assessInvasionFeasibility(makeState(1), 1).viable).toBe(false);
+  });
+
+  it('projects next-turn defense installation growth at raised defense spending', () => {
+    const makeState = (defenseCost: number) =>
+      buildState({
+        planets: {
+          '1': planetWithProps({
+            owner_id: 99,
+            population: 5,
+            max_pop: 10,
+            industry: 50,
+            troops: 2,
+          }),
+        },
         ships: [
           armedAiShip('star', 1),
           makeShip('star', 1, {
@@ -291,14 +419,7 @@ describe('assessInvasionFeasibility', () => {
           }),
         ],
         opponents: {
-          '99': {
-            id: 99,
-            name: 'Enemy',
-            color: '#f00',
-            species: 'Alien',
-            troop_factor: troopFactor,
-            troop_attack: troopAttack,
-          },
+          '99': makeOpponent({ defense_cost: defenseCost, troop_regeneration: 0 }),
         },
         shipComponents: [
           { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
@@ -306,12 +427,67 @@ describe('assessInvasionFeasibility', () => {
         ] as any,
       });
 
-    const weakDefenders = assessInvasionFeasibility(makeState(0.1, 1), 1);
-    expect(weakDefenders.aiTroopsAtStar).toBe(4);
-    expect(weakDefenders.viable).toBe(true);
+    expect(assessInvasionFeasibility(makeState(1_000_000), 1).viable).toBe(true);
+    expect(assessInvasionFeasibility(makeState(1), 1).viable).toBe(false);
+  });
 
-    const strongDefenders = assessInvasionFeasibility(makeState(2.0, 2), 1);
-    expect(strongDefenders.viable).toBe(false);
+  it('applies defender troop_attack tech bonuses', () => {
+    const makeState = (troopAttackTech: number) =>
+      buildState({
+        planets: {
+          '1': planetWithProps({
+            owner_id: 99,
+            population: 5,
+            max_pop: 10,
+            industry: 0,
+            troops: 3,
+          }),
+        },
+        ships: [
+          armedAiShip('star', 1),
+          makeShip('star', 1, {
+            owner_id: 2,
+            design: { components: ['weapon_laser', 'troop_pod', 'troop_pod'] },
+          }),
+        ],
+        opponents: {
+          '99': makeOpponent({
+            troop_regeneration: 0,
+            techBonuses: { troop_attack: troopAttackTech },
+          }),
+        },
+        shipComponents: [
+          { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
+          { id: 5, name: 'troop_pod', effects: { troops: 2 } },
+        ] as any,
+      });
+
+    expect(assessInvasionFeasibility(makeState(1), 1).viable).toBe(true);
+    expect(assessInvasionFeasibility(makeState(2), 1).viable).toBe(false);
+  });
+
+  it('falls back to stored planet troops and defense without opponent data', () => {
+    const makeState = (troops: number) =>
+      buildState({
+        planets: {
+          '1': planetWithProps({ owner_id: 99, population: 10, industry: 0, troops }),
+        },
+        ships: [
+          armedAiShip('star', 1),
+          makeShip('star', 1, {
+            owner_id: 2,
+            design: { components: ['weapon_laser', 'troop_pod', 'troop_pod'] },
+          }),
+        ],
+        opponents: {},
+        shipComponents: [
+          { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
+          { id: 5, name: 'troop_pod', effects: { troops: 2 } },
+        ] as any,
+      });
+
+    expect(assessInvasionFeasibility(makeState(0), 1).viable).toBe(true);
+    expect(assessInvasionFeasibility(makeState(10), 1).viable).toBe(false);
   });
 
   it('sets requiresArmedEscort when enemy armed ships defend the star', () => {

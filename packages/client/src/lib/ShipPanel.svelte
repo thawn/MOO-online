@@ -260,7 +260,6 @@
       shipsAtStar.some(
         (s) =>
           s.owner_id === currentPlayer &&
-          s.location_type === 'star' &&
           computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0
       )
   );

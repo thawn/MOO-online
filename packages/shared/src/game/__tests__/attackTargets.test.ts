@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   aggregateAttackTargets,
   getPresentOwnersAtStar,
+  hasExplicitAttackOrderAgainst,
   parseAttackTargets,
   serializeAttackTargets,
   shouldOwnersEngage,
@@ -31,6 +32,17 @@ describe('attack target helpers', () => {
     ] as Ship[];
     expect(aggregateAttackTargets(ships)).toEqual(new Set([2]));
     expect(aggregateAttackTargets([{ attack_targets: null }] as Ship[])).toBeNull();
+  });
+
+  it('detects explicit attack orders against a specific opponent', () => {
+    const ships = [
+      { attack_targets: null },
+      { attack_targets: '3' },
+      { attack_targets: '' },
+    ] as Ship[];
+    expect(hasExplicitAttackOrderAgainst(ships, 2)).toBe(false);
+    expect(hasExplicitAttackOrderAgainst(ships, 3)).toBe(true);
+    expect(hasExplicitAttackOrderAgainst([{ attack_targets: '2,3' }] as Ship[], 2)).toBe(true);
   });
 
   it('engages everyone when neither side has an explicit order', () => {

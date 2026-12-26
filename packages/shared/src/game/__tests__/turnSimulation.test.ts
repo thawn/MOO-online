@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { applyTurnToPlanet, applyTurnForPlayer, calculateTroopCap } from '../turnSimulation.js';
-import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet } from './fixtures.js';
+import {
+  applyTurnToPlanet,
+  applyTurnForPlayer,
+  calculateTroopCap,
+  projectPlanetDefenseAfterTurn,
+} from '../turnSimulation.js';
+import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet, player } from './fixtures.js';
 import { calculatePlanetStats } from '../planetStats.js';
 import { getMinEcoPct } from '../sliders.js';
 
@@ -131,6 +136,82 @@ describe('calculateTroopCap', () => {
     const p = planet({ population: 5, troops: 0, defenseResources: 50, industryResources: 50 });
     const cap = calculateTroopCap(p, BASE_PLAYER); // 5 * 0.5 * 2.5 = 6.25
     expect(cap).toBeCloseTo(6.25);
+  });
+});
+
+describe('projectPlanetDefenseAfterTurn', () => {
+  it('adds the actual troops to the all-defense turn regen and keeps eco clean', () => {
+    // BASE_PLANET: pop 5 -> 5.35 after growth; clean eco cost 25 on GDP 100 -> 25% eco.
+    // Remaining 75% defense: multiplier 3.25, defense gain (75% × 100) / 1000 = 0.075.
+    const p = planet({ troops: 2, defense: 3, defenseResources: 0, industryResources: 100 });
+    const projected = projectPlanetDefenseAfterTurn(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+
+    expect(projected.defense).toBeCloseTo(3 + 0.075);
+    expect(projected.troops).toBeCloseTo(2 + 5.35 * 0.1 * 3.25);
+  });
+
+  it('uses the defender player stats for defense cost and troop production', () => {
+    const defender = BASE_PLAYER;
+    const p = planet({ troops: 1, defense: 0, population: 5 });
+    const projected = projectPlanetDefenseAfterTurn(p, defender, DEFAULT_PLANET_SPECIALS);
+    const stats = calculatePlanetStats(p, defender, DEFAULT_PLANET_SPECIALS);
+    expect(projected.defense).toBeCloseTo(((75 / 100) * stats.current_gdp) / defender.defense_cost);
+
+    const customDefender = player({
+      defense_cost: 500,
+      troop_regeneration: 0.2,
+      troop_factor: 0.25,
+    });
+    const custom = projectPlanetDefenseAfterTurn(p, customDefender, DEFAULT_PLANET_SPECIALS);
+    expect(custom.defense).toBeCloseTo(((75 / 100) * stats.current_gdp) / 500);
+    expect(custom.troops).toBeCloseTo(5.35 * 0.25 * 3.25);
+  });
+
+  it('applies defender GDP tech bonuses when calculating available defense spending', () => {
+    const p = planet({ troops: 0, defense: 0 });
+    const projected = projectPlanetDefenseAfterTurn(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, {
+      gdp: 2,
+    });
+
+    // GDP doubles to 200, clean eco cost stays 25 -> 12.5% eco, 87.5% defense.
+    expect(projected.defense).toBeCloseTo(175 / 1000);
+    expect(projected.troops).toBeCloseTo(5.35 * 0.1 * (1 + 3 * 0.875));
+  });
+
+  it('caps projected troops at the boosted troop cap', () => {
+    const p = planet({ troops: 100, defense: 0, population: 5 });
+    const projected = projectPlanetDefenseAfterTurn(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const cap = 5.35 * BASE_PLAYER.troop_factor * 3.25;
+    expect(projected.troops).toBeCloseTo(cap);
+  });
+
+  it('matches applyTurnToPlanet with the same all-defense sliders', () => {
+    const p = planet({ troops: 1, defense: 2 });
+    const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const minEco = Math.min(100, Math.max(0, (stats.clean_eco_cost / stats.current_gdp) * 100));
+    const defenseResources = 100 - minEco;
+    const { planet: realTurn } = applyTurnToPlanet(
+      planet({
+        ...p,
+        shipResources: 0,
+        defenseResources,
+        industryResources: 0,
+        ecoResources: minEco,
+        researchResources: 0,
+      }),
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      undefined,
+      null,
+      { skipTroopCap: true }
+    );
+
+    const projected = projectPlanetDefenseAfterTurn(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(projected.troops).toBeCloseTo(
+      Math.min(calculateTroopCap(realTurn, BASE_PLAYER), realTurn.troops)
+    );
+    expect(projected.defense).toBeCloseTo(realTurn.defense);
   });
 });
 

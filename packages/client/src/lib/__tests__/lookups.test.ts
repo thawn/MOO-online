@@ -482,4 +482,49 @@ describe('computeEnemyCombatPlanetIds', () => {
     const result = computeEnemyCombatPlanetIds(planets, [], [enemyShip], [component]);
     expect(result).toEqual(new Set([1]));
   });
+
+  it('unblocks planets whose blocker owner is explicitly targeted by own ships', () => {
+    const planets = [makePlanet(1, 10, 2)];
+    const component = makeComponent('weapon_laser', { attack: 10 });
+    const design = { components: ['weapon_laser'] };
+    const enemyShip: Ship = makeShip(1, 'star', 10, { owner_id: 2, design: design as any });
+    const ownShip: Ship = makeShip(2, 'star', 10, {
+      owner_id: 1,
+      design: design as any,
+      attack_targets: '2',
+    });
+    expect(
+      computeEnemyCombatPlanetIds(planets, [], [enemyShip], [component], [ownShip], 1)
+    ).toEqual(new Set());
+  });
+
+  it('keeps blocking when own explicit order excludes the blocker owner', () => {
+    const planets = [makePlanet(1, 10, 2)];
+    const component = makeComponent('weapon_laser', { attack: 10 });
+    const design = { components: ['weapon_laser'] };
+    const enemyShip: Ship = makeShip(1, 'star', 10, { owner_id: 2, design: design as any });
+    const ownShip: Ship = makeShip(2, 'star', 10, {
+      owner_id: 1,
+      design: design as any,
+      attack_targets: '',
+    });
+    expect(
+      computeEnemyCombatPlanetIds(planets, [], [enemyShip], [component], [ownShip], 1)
+    ).toEqual(new Set([1]));
+  });
+
+  it('ignores attack orders from a different star system', () => {
+    const planets = [makePlanet(1, 10, 2)];
+    const component = makeComponent('weapon_laser', { attack: 10 });
+    const design = { components: ['weapon_laser'] };
+    const enemyShip: Ship = makeShip(1, 'star', 10, { owner_id: 2, design: design as any });
+    const ownShip: Ship = makeShip(2, 'star', 99, {
+      owner_id: 1,
+      design: design as any,
+      attack_targets: '2',
+    });
+    expect(
+      computeEnemyCombatPlanetIds(planets, [], [enemyShip], [component], [ownShip], 1)
+    ).toEqual(new Set([1]));
+  });
 });

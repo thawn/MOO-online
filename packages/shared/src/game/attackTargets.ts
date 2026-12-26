@@ -22,6 +22,17 @@ export function serializeAttackTargets(ids: number[] | null | undefined): string
 }
 
 /**
+ * Whether any of the given ships carries an explicit attack order targeting
+ * `opponentId`. Explicit empty orders ("engage nobody") return false.
+ */
+export function hasExplicitAttackOrderAgainst(ships: readonly Ship[], opponentId: number): boolean {
+  return ships.some((ship) => {
+    const parsed = parseAttackTargets(ship.attack_targets);
+    return parsed !== null && parsed.includes(opponentId);
+  });
+}
+
+/**
  * Aggregate explicit attack orders for an owner's ships at one location.
  * Returns null when none of the owner's ships have an explicit order.
  */

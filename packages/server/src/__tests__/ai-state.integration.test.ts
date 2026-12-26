@@ -30,7 +30,7 @@ describe('buildAiGameState', () => {
   });
 
   it('passes exploredStarIds into the AI game state', async () => {
-    await PlayersRepo.createPlayers(2);
+    const players = await PlayersRepo.createPlayers(2);
     const [exploredStar, unexploredStar] = await StarsRepo.insertMany([
       {
         type: 'yellow',
@@ -74,9 +74,21 @@ describe('buildAiGameState', () => {
       allDesignsById: new Map(allDesigns.map((d) => [d.id, d])),
     };
 
-    const state = await buildAiGameState(aiPlayer!, sharedConfig, new Map(), new Map(), allPlanets);
+    const state = await buildAiGameState(
+      aiPlayer!,
+      sharedConfig,
+      new Map(),
+      new Map(),
+      allPlanets,
+      players
+    );
 
     expect(state.exploredStarIds).toEqual([exploredStar.id]);
     expect(state.exploredStarIds).not.toContain(unexploredStar.id);
+    expect(state.opponents[String(players[0].id)]).toBeDefined();
+    expect(state.opponents[String(players[0].id)].troop_regeneration).toBe(
+      players[0].troop_regeneration
+    );
+    expect(state.opponents[String(players[0].id)].techBonuses).toEqual({});
   });
 });

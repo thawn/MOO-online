@@ -5,6 +5,28 @@ import { breakTreatyWithOpponent } from './treatyEnforcement.js';
 import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
+/**
+ * Return the defender's armed ships that block landing on `planet`: ships at
+ * the planet's star or orbiting the target planet itself.
+ */
+export function getArmedDefenderShipsAtStar(
+  allShips: Ship[],
+  designsById: Map<number, ShipDesign>,
+  componentConfigs: ShipComponent[],
+  planet: Planet,
+  defenderId: number
+): Ship[] {
+  return allShips.filter((s) => {
+    if (s.owner_id !== defenderId) return false;
+    if (s.location_type === 'transit') return false;
+    if (s.location_type === 'planet' && s.location_id !== planet.id) return false;
+    if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
+    if (s.location_type !== 'planet' && s.location_type !== 'star') return false;
+    const design = designsById.get(s.design_id);
+    return design != null && computeShipAttack(design.components, componentConfigs) > 0;
+  });
+}
+
 export function hasArmedDefenderAtStar(
   allShips: Ship[],
   designsById: Map<number, ShipDesign>,
@@ -12,17 +34,10 @@ export function hasArmedDefenderAtStar(
   planet: Planet,
   defenderId: number
 ): boolean {
-  const shipsInStarSystem = allShips.filter((s) => {
-    if (s.owner_id !== defenderId) return false;
-    if (s.location_type === 'transit') return false;
-    if (s.location_type === 'planet' && s.location_id !== planet.id) return false;
-    if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
-    return s.location_type === 'planet' || s.location_type === 'star';
-  });
-  return shipsInStarSystem.some((s) => {
-    const design = designsById.get(s.design_id);
-    return design != null && computeShipAttack(design.components, componentConfigs) > 0;
-  });
+  return (
+    getArmedDefenderShipsAtStar(allShips, designsById, componentConfigs, planet, defenderId)
+      .length > 0
+  );
 }
 
 export async function enforceCombatTreaty(

@@ -1,4 +1,3 @@
-import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../../db/repositories/ShipDesignsRepo.js';
@@ -37,7 +36,7 @@ import type {
   TreatyBreakEvent,
   TreatyBreakReason,
 } from '@mooo/shared';
-import type { AiGameState, AiAction, AiConfig } from '@mooo/ai';
+import type { AiGameState, AiAction, AiConfig, AiOpponent } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 import type { ServiceResult } from '../types.js';
 import { enrichShips } from '../shipView.js';
@@ -52,7 +51,8 @@ export async function buildAiGameState(
   sharedConfig: SharedConfig,
   playerTechData: Map<number, PlayerTechData>,
   prevBattlesByOwnerId: Map<number, BattleReport[]>,
-  allPlanets: Planet[]
+  allPlanets: Planet[],
+  allPlayers: Player[]
 ): Promise<AiGameState> {
   const techBonusesMap = playerTechData.get(aiPlayer.id);
   const techBonuses = techBonusesMap
@@ -87,7 +87,14 @@ export async function buildAiGameState(
     }
   }
 
-  const opponents = await PlayersRepo.getOpponents(aiPlayer.id);
+  const opponents: Record<string, AiOpponent> = {};
+  for (const opponent of allPlayers) {
+    if (opponent.id === aiPlayer.id) continue;
+    opponents[String(opponent.id)] = {
+      ...opponent,
+      techBonuses: playerTechData.get(opponent.id)?.techBonuses ?? {},
+    };
+  }
 
   const [aiDesigns, aiPlayerTechsArr, aiCurrentLevels, aiProgress] = await Promise.all([
     ShipDesignsRepo.getForPlayer(aiPlayer.id),
@@ -199,7 +206,7 @@ export async function buildAiGameState(
   return {
     turn: aiPlayer.turn,
     player: aiPlayer,
-    opponents: Object.fromEntries(opponents.map((o) => [o.id, o])),
+    opponents,
     stars: sharedConfig.stars,
     planets: aiPlanetsMap,
     exploredPlanets: aiExploredMap,
@@ -350,7 +357,8 @@ export async function planAiTurns(
         sharedConfig,
         playerTechData,
         prevBattlesByOwnerId,
-        allPlanets
+        allPlanets,
+        players
       );
       const strategy = resolveStrategy(aiPlayer, options.configForPlayer?.(aiPlayer));
       const aiActions = await strategy.chooseActions(aiGameState);

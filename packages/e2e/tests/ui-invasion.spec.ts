@@ -145,4 +145,69 @@ test.describe('UI: Invasion via Troop Pods', () => {
     const p1State = await getGameState(request, 1);
     expect((p1State as any).planets.owned[enemyPlanetId]).toBeDefined();
   });
+
+  test('attack button unlocks invade while defender combat ships are present', async ({
+    page,
+    request,
+  }) => {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 2,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as any;
+
+    const exploredPlanets = galaxyData.planets.explored;
+    const p2PlanetKeys = Object.keys(exploredPlanets).filter(
+      (id) => exploredPlanets[id].owner_id === 2
+    );
+    expect(p2PlanetKeys.length).toBeGreaterThanOrEqual(1);
+    const enemyPlanetId = Number(p2PlanetKeys[0]);
+    const enemyPlanetName = exploredPlanets[enemyPlanetId].name;
+    const starId = galaxyData.stars[0].id;
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+    await expect(page.locator('.planet-entry')).toHaveCount(4, { timeout: 5_000 });
+
+    const clicked = await page.evaluate((name) => {
+      const entries = document.querySelectorAll('.planet-entry [class*="planet-entry-name"] span');
+      for (const el of entries) {
+        if (
+          el.textContent &&
+          el.textContent.startsWith(name) &&
+          !el.className.includes('inline-rename') &&
+          !el.className.includes('rename-display')
+        ) {
+          const header = el.closest('.planet-entry')?.querySelector('.planet-entry-header');
+          if (header) {
+            (header as HTMLElement).click();
+            return true;
+          }
+        }
+      }
+      return false;
+    }, enemyPlanetName);
+    expect(clicked).toBe(true);
+    await page.waitForTimeout(300);
+
+    // P2's starting combat ships at the star block invasion until an attack order is issued.
+    await expect(page.locator('.invade-btn')).toBeHidden();
+    const attackBtn = page.locator('.attack-nag-btn');
+    await expect(attackBtn).toBeVisible({ timeout: 5_000 });
+    await attackBtn.click();
+    await expect(page.locator('.target-selection-modal')).toBeVisible({ timeout: 5_000 });
+    await page.locator('.target-selection-modal button.danger').click();
+    await page.waitForTimeout(500);
+
+    await expect(page.locator('.invade-btn')).toBeVisible({ timeout: 5_000 });
+  });
 });

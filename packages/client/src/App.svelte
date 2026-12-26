@@ -354,7 +354,9 @@
       $ownedPlanets,
       $exploredPlanets,
       $detectedShips,
-      $gameConfig.shipComponents
+      $gameConfig.shipComponents,
+      $ownShips,
+      $currentPlayerId
     )
   );
 

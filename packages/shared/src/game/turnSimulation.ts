@@ -4,6 +4,7 @@ import type { Star } from '../types/star.js';
 import {
   calculatePlanetStats,
   calculateResearchOutput,
+  computeMinEcoPct,
   type PlanetSpecialBonus,
 } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
@@ -298,6 +299,55 @@ export function applyTurnToPlanet(
   const research = calculateResearchOutput(p, player, planetSpecials, techBonuses);
 
   return { planet: p, research, terraformingGdp };
+}
+
+export interface DefenseTurnProjection {
+  troops: number;
+  defense: number;
+}
+
+/**
+ * Project a planet's troops and defense after one turn where the owner puts
+ * all remaining resources into defense while keeping enough ecology spending
+ * to prevent pollution. Mirrors the real turn pipeline, including population
+ * growth, defense accumulation, troop regeneration, and the final troop cap.
+ */
+export function projectPlanetDefenseAfterTurn(
+  planet: Planet,
+  defender: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
+  star?: Star | null
+): DefenseTurnProjection {
+  const stats = calculatePlanetStats(planet, defender, planetSpecials, techBonuses);
+  const minEco = Math.min(100, Math.max(0, computeMinEcoPct(stats)));
+  const defenseResources = Math.max(0, 100 - minEco);
+
+  const defenseFocusedPlanet: Planet = {
+    ...planet,
+    troops: planet.troops ?? 0,
+    defense: planet.defense ?? 0,
+    shipResources: 0,
+    defenseResources,
+    industryResources: 0,
+    ecoResources: minEco,
+    researchResources: 0,
+  };
+
+  const { planet: projected } = applyTurnToPlanet(
+    defenseFocusedPlanet,
+    defender,
+    planetSpecials,
+    techBonuses,
+    undefined,
+    star,
+    { skipTroopCap: true }
+  );
+
+  return {
+    troops: Math.min(calculateTroopCap(projected, defender), projected.troops ?? 0),
+    defense: projected.defense,
+  };
 }
 
 /**

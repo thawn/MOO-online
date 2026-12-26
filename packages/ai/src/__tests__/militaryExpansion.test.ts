@@ -457,8 +457,8 @@ describe('military matching', () => {
   it('targets the strongest visible opponent across player and AIs', () => {
     const state = buildState({
       opponents: {
-        '2': { id: 2, name: 'Human', color: '#fff', species: 'Human', status: 'active' },
-        '3': { id: 3, name: 'AI 3', color: '#fff', species: 'Human', status: 'active' },
+        '2': { ...PLAYER, id: 2, name: 'Human' },
+        '3': { ...PLAYER, id: 3, name: 'AI 3' },
       },
       detectedEnemyShips: [makeEnemyShip(1, 2, 2), makeEnemyShip(2, 3, 2)],
       spottedEnemyShips: [{ id: 3, owner_id: 2 } as never, { id: 4, owner_id: 2 } as never],
