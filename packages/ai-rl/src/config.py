@@ -33,7 +33,7 @@ TRAINING_WORKERS: int = 10
 TRAINING_BASE_PORT: int = 4000
 
 # -- Environment --
-GAME_SERVER_URL: str = os.environ.get("GAME_SERVER_URL", "http://localhost:3000")
+GAME_SERVER_URL: str = os.environ.get("GAME_SERVER_URL", "http://localhost:3100")
 TRUNCATION_TURNS: int = 200
 DEFAULT_NUM_STARS: int = 50
 

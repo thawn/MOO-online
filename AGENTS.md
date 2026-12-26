@@ -46,9 +46,9 @@ SQLite is default (creates `mooo.db`). For MySQL, set `DB_DRIVER=mysql`. All SQL
 
 ```bash
 npm install                       # install all workspace dependencies
-npm run dev                       # start server (:3000) + client (:5173)
+npm run dev                       # start server (:3100) + client (:5173)
 npm run dev -w packages/server    # Fastify only
-npm run dev -w packages/client    # Vite only (proxies /api → :3000)
+npm run dev -w packages/client    # Vite only (proxies /api → :3100)
 
 npm run build                     # compile shared → ai → server → client **always build whole workspace to avoid stale codegen outputs**
 npm run codegen -w packages/shared  # regenerate types + constants from schema.sql

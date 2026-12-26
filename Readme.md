@@ -22,6 +22,6 @@ npm run dev          # root — runs server + client concurrently
 ### or individually
 
 ```bash
-npm run dev -w packages/server   # Fastify on :3000
-npm run dev -w packages/client   # Vite on :5173 (proxies /api → :3000)
+npm run dev -w packages/server   # Fastify on :3100
+npm run dev -w packages/client   # Vite on :5173 (proxies /api → :3100)
 ```

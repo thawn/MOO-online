@@ -37,7 +37,7 @@ class GameEnv(gym.Env):
 
     def __init__(self, server_url: str = None, num_players: int = 2):
         super().__init__()
-        self.server_url = server_url or os.environ.get('GAME_SERVER_URL', 'http://localhost:3000')
+        self.server_url = server_url or os.environ.get('GAME_SERVER_URL', 'http://localhost:3100')
         self.player_id = None
         self.prev_state = None
         self.num_players = num_players
