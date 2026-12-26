@@ -42,9 +42,16 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     const eliminatePlayers = body.eliminate_players as number[] | undefined;
 
     const grantTechs = body.grant_techs as Record<string, string[]> | undefined;
+    const baselineTechs: Record<string, string[]> = {
+      '1': ['Diplomatic Protocols'],
+      '2': ['Diplomatic Protocols'],
+    };
     if (grantTechs && typeof grantTechs === 'object') {
-      await grantTechsToPlayers(grantTechs);
+      for (const [playerId, techNames] of Object.entries(grantTechs)) {
+        baselineTechs[playerId] = [...new Set([...(baselineTechs[playerId] ?? []), ...techNames])];
+      }
     }
+    await grantTechsToPlayers(baselineTechs);
 
     // ── Stars ───────────────────────────────────────────────────────
     // Cluster near (0.1-x, 0.1-y) for range testing, far stars for general testing
@@ -496,10 +503,10 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     // Skip categories that had techs granted (to avoid lower levels overwriting
     // higher-level tech effects like terraform_level).
     const grantedCategories = new Set<TechCategory>();
-    if (grantTechs) {
+    {
       const allTechs = await TechRepo.getAll();
       const techMapByName = new Map(allTechs.map((t) => [t.name, t]));
-      for (const techNames of Object.values(grantTechs)) {
+      for (const techNames of Object.values(baselineTechs)) {
         if (Array.isArray(techNames)) {
           for (const techName of techNames) {
             const t = techMapByName.get(techName);

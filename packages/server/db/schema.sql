@@ -114,12 +114,12 @@ CREATE TABLE IF NOT EXISTS player_techs (
 -- ── Player research resource allocation ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS player_research_allocation (
   player_id INT NOT NULL PRIMARY KEY,
-   industry_pct INT NOT NULL DEFAULT 17,
-   research_pct INT NOT NULL DEFAULT 17,
-   defense_pct INT NOT NULL DEFAULT 17,
-   planetology_pct INT NOT NULL DEFAULT 17,
-   propulsion_pct INT NOT NULL DEFAULT 16,
-   sociology_pct INT NOT NULL DEFAULT 16,
+   industry_pct INT NOT NULL DEFAULT 20,
+   research_pct INT NOT NULL DEFAULT 20,
+   defense_pct INT NOT NULL DEFAULT 20,
+   planetology_pct INT NOT NULL DEFAULT 20,
+   propulsion_pct INT NOT NULL DEFAULT 20,
+   sociology_pct INT NOT NULL DEFAULT 0,
    current_industry_tech_level INT NOT NULL DEFAULT 0,
    current_research_tech_level INT NOT NULL DEFAULT 0,
    current_defense_tech_level INT NOT NULL DEFAULT 0,

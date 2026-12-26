@@ -41,12 +41,12 @@ export const PlayerResearchAllocationRepo = {
     );
     if (!rows[0]) {
       return {
-        industry: 17,
-        research: 17,
-        defense: 17,
-        planetology: 17,
-        propulsion: 16,
-        sociology: 16,
+        industry: 20,
+        research: 20,
+        defense: 20,
+        planetology: 20,
+        propulsion: 20,
+        sociology: 0,
         focus: 'industry' as TechCategory,
         lockedCategories: '',
       };

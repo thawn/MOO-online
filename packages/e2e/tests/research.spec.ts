@@ -436,7 +436,7 @@ test.describe('Research UI', () => {
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     await expect(dialog.getByText('Research Output')).toBeVisible();
     const sliders = dialog.locator('input[type="range"]');
-    expect(await sliders.count()).toBe(5);
+    expect(await sliders.count()).toBe(6);
     // Focus label should have * suffix
     const focusLabel = dialog.locator('.focus-label.is-focus');
     expect(await focusLabel.count()).toBeGreaterThan(0);
@@ -444,7 +444,7 @@ test.describe('Research UI', () => {
     expect(focusText).toMatch(/\*$/);
     // Lock buttons exist (hidden for focus key, but still rendered)
     const lockBtns = dialog.locator('.lock-btn');
-    expect(await lockBtns.count()).toBe(5);
+    expect(await lockBtns.count()).toBe(6);
   });
 
   test('Slider change normalizes allocation (focus absorbs remainder)', async ({ page }) => {
@@ -549,9 +549,12 @@ test.describe('Research UI', () => {
     await expect(allocFieldset.locator('.pct').nth(0)).toHaveText('10.0%');
     // Planetology should still be 20.0% (locked)
     await expect(allocFieldset.locator('.pct').nth(3)).toHaveText('20.0%');
-    // Remaining 70 should be split among 3 unlocked: research=23.3, defense=23.3, propulsion=23.3
+    // Remaining 70 is split among 4 unlocked categories: research=22.5, defense=22.5,
+    // propulsion=22.5, sociology=2.5.
     const researchPct = allocFieldset.locator('.pct').nth(1);
-    await expect(researchPct).toHaveText('23.3%');
+    await expect(researchPct).toHaveText('22.5%');
+    const sociologyPct = allocFieldset.locator('.pct').nth(5);
+    await expect(sociologyPct).toHaveText('2.5%');
   });
 
   test('Lock button hidden for focus category', async ({ page }) => {
