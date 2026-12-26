@@ -218,14 +218,103 @@ export interface StartingClusterPlacement {
   stars: Array<{ x: number; y: number }>;
 }
 
-function pickClusterCoordinate(min: number, max: number): number {
-  if (max <= min) return Math.round((min + max) / 2);
-  return randInt(Math.ceil(min), Math.floor(max));
+function randomUnit(rng: () => number): number {
+  return Math.min(0.999999999, Math.max(0, rng()));
+}
+
+function pickClusterCoordinate(min: number, max: number, rng: () => number): number {
+  const low = Math.ceil(min);
+  const high = Math.floor(max);
+  if (high <= low) return Math.round((min + max) / 2);
+  return low + Math.floor(randomUnit(rng) * (high - low + 1));
+}
+
+export function pickStartingStarType(
+  allowedTypes: readonly string[],
+  rng: () => number = Math.random
+): string {
+  if (allowedTypes.length === 0) {
+    throw new Error('At least one starting star type must be allowed');
+  }
+  const index = Math.floor(randomUnit(rng) * allowedTypes.length);
+  return allowedTypes[index];
+}
+
+function fallbackClusterStars(
+  centerX: number,
+  centerY: number,
+  radius: number,
+  systemCount: number
+): Array<{ x: number; y: number }> {
+  if (systemCount === 1) return [{ x: centerX, y: centerY }];
+  if (systemCount === 2) {
+    return [
+      { x: centerX, y: centerY },
+      { x: centerX + radius, y: centerY },
+    ];
+  }
+  if (systemCount === 3) {
+    if (radius >= 3) {
+      return [
+        { x: centerX, y: centerY },
+        { x: centerX + radius, y: centerY },
+        { x: centerX + radius - 1, y: centerY + radius },
+      ];
+    }
+    if (radius === 2) {
+      return [
+        { x: centerX, y: centerY },
+        { x: centerX + 2, y: centerY },
+        { x: centerX, y: centerY + 1 },
+      ];
+    }
+    return [
+      { x: centerX, y: centerY },
+      { x: centerX + 1, y: centerY },
+      { x: centerX, y: centerY + 1 },
+    ];
+  }
+  return Array.from({ length: systemCount }, (_, index) => {
+    const angle = (2 * Math.PI * index) / systemCount;
+    return {
+      x: centerX + Math.round(radius * Math.cos(angle)),
+      y: centerY + Math.round(radius * Math.sin(angle)),
+    };
+  });
+}
+
+function pairwiseDistances(stars: Array<{ x: number; y: number }>): number[] {
+  const distances: number[] = [];
+  for (let i = 0; i < stars.length; i++) {
+    for (let j = i + 1; j < stars.length; j++) {
+      distances.push(Math.hypot(stars[i].x - stars[j].x, stars[i].y - stars[j].y));
+    }
+  }
+  return distances;
+}
+
+function isValidClusterLayout(stars: Array<{ x: number; y: number }>, radius: number): boolean {
+  const distances = pairwiseDistances(stars);
+  if (stars.length === 3) {
+    const sorted = [...distances].sort((a, b) => a - b);
+    const minGap = Math.max(0.5, radius * 0.15);
+    if (sorted[1] - sorted[0] < minGap || sorted[2] - sorted[1] < minGap) {
+      return false;
+    }
+    const [a, b, c] = stars;
+    const area = Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+    if (area < 1) return false;
+  } else if (stars.length > 3) {
+    const rounded = new Set(distances.map((distance) => distance.toFixed(6)));
+    if (rounded.size === 1) return false;
+  }
+  return true;
 }
 
 export function buildStartingCluster(
   domain: MapDomain,
-  systemCount: number
+  systemCount: number,
+  rng: () => number = Math.random
 ): StartingClusterPlacement {
   if (!Number.isInteger(systemCount) || systemCount < 1) {
     throw new Error('systemCount must be a positive integer');
@@ -237,43 +326,64 @@ export function buildStartingCluster(
   const width = domain.x2 - domain.x1;
   const height = domain.y2 - domain.y1;
   const minDimension = Math.min(width, height);
-  const radius = systemCount === 1 ? 0 : Math.min(6, Math.max(1, Math.floor(minDimension * 0.25)));
-
-  const cx = pickClusterCoordinate(domain.x1 + radius, domain.x2 - radius);
-  const cy = pickClusterCoordinate(domain.y1 + radius, domain.y2 - radius);
-
-  let offsets: Array<{ x: number; y: number }>;
   if (systemCount === 1) {
-    offsets = [{ x: 0, y: 0 }];
-  } else if (systemCount === 2) {
-    offsets = [
-      { x: -radius, y: 0 },
-      { x: radius, y: 0 },
-    ];
-  } else if (systemCount === 3) {
-    offsets = [
-      { x: 0, y: -radius },
-      { x: -radius, y: radius },
-      { x: radius, y: radius },
-    ];
-  } else {
-    offsets = Array.from({ length: systemCount }, (_, index) => {
-      const angle = (2 * Math.PI * index) / systemCount;
-      return {
-        x: Math.round(radius * Math.cos(angle)),
-        y: Math.round(radius * Math.sin(angle)),
-      };
-    });
+    const x = pickClusterCoordinate(domain.x1, domain.x2, rng);
+    const y = pickClusterCoordinate(domain.y1, domain.y2, rng);
+    return { center: { x, y }, radius: 0, stars: [{ x, y }] };
+  }
+
+  const radius = Math.min(6, Math.max(1, Math.floor(minDimension * 0.25)));
+  if (radius < 1) {
+    throw new Error('Map domain is too small for a starting cluster');
+  }
+  const minSeparation = Math.max(1, Math.min(radius, Math.ceil(radius * 0.65)));
+  const cx = pickClusterCoordinate(domain.x1 + radius, domain.x2 - radius, rng);
+  const cy = pickClusterCoordinate(domain.y1 + radius, domain.y2 - radius, rng);
+
+  const maxAttempts = 400;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const stars: Array<{ x: number; y: number }> = [];
+    let failed = false;
+    for (let index = 0; index < systemCount; index++) {
+      let placed = false;
+      for (let tries = 0; tries < 60; tries++) {
+        const angle = randomUnit(rng) * 2 * Math.PI;
+        const distance = minSeparation + randomUnit(rng) * Math.max(0, radius - minSeparation);
+        const offsetX = Math.round(Math.cos(angle) * distance);
+        const offsetY = Math.round(Math.sin(angle) * distance);
+        if (offsetX * offsetX + offsetY * offsetY > radius * radius) continue;
+        const x = cx + offsetX;
+        const y = cy + offsetY;
+        if (
+          x < domain.x1 ||
+          x > domain.x2 ||
+          y < domain.y1 ||
+          y > domain.y2 ||
+          stars.some((star) => Math.hypot(star.x - x, star.y - y) < minSeparation)
+        ) {
+          continue;
+        }
+        stars.push({ x, y });
+        placed = true;
+        break;
+      }
+      if (!placed) {
+        failed = true;
+        break;
+      }
+    }
+    if (!failed && isValidClusterLayout(stars, radius)) {
+      return { center: { x: cx, y: cy }, radius, stars };
+    }
   }
 
   const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
   return {
     center: { x: cx, y: cy },
     radius,
-    stars: offsets.map((offset) => ({
-      x: clamp(cx + offset.x, domain.x1, domain.x2),
-      y: clamp(cy + offset.y, domain.y1, domain.y2),
+    stars: fallbackClusterStars(cx, cy, radius, systemCount).map((star) => ({
+      x: clamp(star.x, domain.x1, domain.x2),
+      y: clamp(star.y, domain.y1, domain.y2),
     })),
   };
 }

@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ADVANCED_EMPIRE } from '@mooo/shared';
 import { createTestDb } from '../../__tests__/testDb.js';
 
 // ----------------------------------------------------------------
@@ -186,18 +187,23 @@ describe('generateGalaxy', () => {
 
         const ownedStars = stars.filter((star) => systemIds.includes(star.id));
         expect(ownedStars).toHaveLength(3);
-        expect(ownedStars.every((star) => star.type === 'yellow')).toBe(true);
+        expect(
+          ownedStars.every((star) => ADVANCED_EMPIRE.startingStarTypes.includes(star.type))
+        ).toBe(true);
 
-        let maxDistance = 0;
+        const distances: number[] = [];
         for (let i = 0; i < ownedStars.length; i++) {
           for (let j = i + 1; j < ownedStars.length; j++) {
-            maxDistance = Math.max(
-              maxDistance,
+            distances.push(
               Math.hypot(ownedStars[i].x - ownedStars[j].x, ownedStars[i].y - ownedStars[j].y)
             );
           }
         }
-        expect(maxDistance).toBeLessThan(0.2);
+        distances.sort((a, b) => a - b);
+        expect(distances[0]).toBeGreaterThan(0);
+        expect(distances[1]).toBeGreaterThan(distances[0]);
+        expect(distances[2]).toBeGreaterThan(distances[1]);
+        expect(distances[2]).toBeLessThan(0.2);
       }
     });
 

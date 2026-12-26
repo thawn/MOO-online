@@ -18,6 +18,7 @@ export interface AdvancedEmpireConfig {
   planetSize: string;
   planetEnvironment: string;
   systems: readonly { specials: readonly string[] }[];
+  startingStarTypes: readonly string[];
   researchLevel: number;
   startingFleet: readonly StartingShipSpec[];
   cruiserDesign: AdvancedCruiserDesign;
@@ -53,6 +54,7 @@ export const ADVANCED_EMPIRE: AdvancedEmpireConfig = {
     { specials: ['inspiring', 'none'] },
     { specials: ['none'] },
   ],
+  startingStarTypes: ['yellow', 'orange', 'white'],
   researchLevel: 3,
   startingFleet: ADVANCED_STARTING_FLEET,
   cruiserDesign: ADVANCED_CRUISER_DESIGN,

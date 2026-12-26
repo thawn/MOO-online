@@ -24,6 +24,7 @@ describe('Advanced Empire configuration', () => {
     expect(specials.filter((special) => special === 'none')).toHaveLength(3);
     expect(ADVANCED_EMPIRE.planetSize).toBe('medium');
     expect(ADVANCED_EMPIRE.planetEnvironment).toBe('terran');
+    expect(ADVANCED_EMPIRE.startingStarTypes).toEqual(['yellow', 'orange', 'white']);
   });
 
   it('starts players with three scouts, a colony ship, and an advanced cruiser', () => {

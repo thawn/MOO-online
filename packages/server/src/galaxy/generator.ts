@@ -16,6 +16,7 @@ import {
   assignRandomSpecials,
   buildDomains,
   buildStartingCluster,
+  pickStartingStarType,
   samplePlanetCount,
 } from './galaxyHelpers.js';
 
@@ -135,6 +136,14 @@ export async function generateGalaxy(
     );
 
   if (isAdvanced) {
+    const unknownStarTypes = ADVANCED_EMPIRE.startingStarTypes.filter(
+      (type) => !(type in starTypes)
+    );
+    if (unknownStarTypes.length > 0) {
+      throw new Error(
+        `Unknown Advanced Empire starting star types: ${unknownStarTypes.join(', ')}`
+      );
+    }
     for (let playerIndex = 0; playerIndex < numPlayers; playerIndex++) {
       const domainIdx = randInt(0, availableDomains.length - 1);
       const domain = availableDomains.splice(domainIdx, 1)[0];
@@ -149,7 +158,7 @@ export async function generateGalaxy(
           x: position.x / (xmax + starMargin),
           y: position.y / (ymax + starMargin),
           name: nextStarName(),
-          type: 'yellow',
+          type: pickStartingStarType(ADVANCED_EMPIRE.startingStarTypes),
           deployment_target_star_id: null,
           defend_only_owners: '',
         });
