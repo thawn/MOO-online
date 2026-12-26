@@ -159,7 +159,14 @@
   );
 
   const enemyCombatPlanetIds = $derived(
-    computeEnemyCombatPlanetIds(planets, [], detectedShips, shipComponents)
+    computeEnemyCombatPlanetIds(
+      planets,
+      [],
+      detectedShips,
+      shipComponents,
+      ownShips,
+      currentPlayerId
+    )
   );
 
   const colonyShipAtSelectedStar = $derived(

@@ -510,7 +510,10 @@ star system, the Ship Panel shows an "Attack" button (when the player has armed
 ships or planetary defense there). Clicking it opens the target dialog;
 confirming sets attack orders via `POST /api/set_attack_targets`, breaks
 selected NAP+ treaties, and deactivates defend-only mode, allowing combat to
-resolve on the next turn.
+resolve on the next turn. Issuing an attack order against a planet's owner also
+authorizes preparing an invasion of that planet while the defender's combat
+ships are still present: space combat resolves first, and ground combat only
+proceeds if the defenders are eliminated.
 
 ## Blockades
 
@@ -556,6 +559,13 @@ Conquering enemy planets requires a multi-step process:
    enemy planet orbit via `POST /api/land_troops`.
 3. **Ground combat**: Automatically resolved each turn when attacking ships
    with troop pods share a planet orbit with an enemy-owned planet.
+
+While the defender still has armed ships at the star or target planet,
+`land_troops` is rejected unless the attacker has an explicit attack order
+targeting the planet's owner from ships in that star system (for example via
+the Ship Panel **Attack** button). The UI hides the **Invade** button for the
+same condition. When landing is allowed, space combat resolves first during the
+turn advance; if defender ships survive, ground combat is skipped.
 
 ### Troop pods
 

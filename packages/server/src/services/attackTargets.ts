@@ -21,14 +21,13 @@ export async function setAttackTargets(
   const [allShips, allPlanets] = await Promise.all([ShipsRepo.getAll(), PlanetsRepo.getAll()]);
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
 
-  const shipsInSystem = allShips.filter((s) => {
-    if (s.location_type === 'transit') return false;
+  const ownShips = allShips.filter((s) => {
+    if (s.owner_id !== playerId) return false;
     if (s.location_type === 'star') return s.location_id === starId;
     if (s.location_type === 'planet') return planetsById.get(s.location_id)?.star_id === starId;
+    if (s.location_type === 'transit') return s.dest_star_id === starId;
     return false;
   });
-
-  const ownShips = shipsInSystem.filter((s) => s.owner_id === playerId);
   const ownsPlanetAtStar = allPlanets.some((p) => p.star_id === starId && p.owner_id === playerId);
   if (ownShips.length === 0 && !ownsPlanetAtStar) {
     return fail(403, `Player ${playerId} has no ships or planets at star ${starId}`);

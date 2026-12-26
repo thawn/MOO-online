@@ -1,15 +1,33 @@
-import { designHasTroopPods, shipLoadedTroops } from '@mooo/shared';
-import type { Ship, ShipComponent } from '@mooo/shared';
+import {
+  computeShipAttack,
+  designHasTroopPods,
+  hasExplicitAttackOrderAgainst,
+  shipLoadedTroops,
+} from '@mooo/shared';
+import type { Planet, Ship, ShipComponent } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
-import { hasArmedDefenderAtStar } from './combatGuards.js';
+import { enforceCombatTreaty, getArmedDefenderShipsAtStar } from './combatGuards.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
 import { loadShipViewContext } from './shipView.js';
-import { enforceCombatTreaty } from './combatGuards.js';
 import { fail, ok } from './types.js';
 import type { ServiceResult } from './types.js';
+
+function getOwnShipsInStarSystem(
+  allShips: Ship[],
+  planetsById: Map<number, Planet>,
+  starId: number,
+  playerId: number
+): Ship[] {
+  return allShips.filter((s) => {
+    if (s.owner_id !== playerId) return false;
+    if (s.location_type === 'star') return s.location_id === starId;
+    if (s.location_type === 'planet') return planetsById.get(s.location_id)?.star_id === starId;
+    return false;
+  });
+}
 
 export async function landTroops(
   currentPlayer: number,
@@ -21,21 +39,57 @@ export async function landTroops(
   if (!planet) return fail(400, 'Planet not found');
   if (planet.owner_id === null) return fail(400, 'Planet is unowned');
   if (planet.owner_id === currentPlayer) return fail(400, 'Cannot invade own planet');
+  const defenderId = planet.owner_id;
 
-  const treatyCheck = await enforceCombatTreaty(
-    currentPlayer,
-    planet.owner_id,
-    ignoreTreaty,
-    'invade'
-  );
+  const treatyCheck = await enforceCombatTreaty(currentPlayer, defenderId, ignoreTreaty, 'invade');
   if (!treatyCheck.ok) return treatyCheck;
 
   const [config, view] = await Promise.all([loadConfigSnapshot(), loadShipViewContext()]);
   const componentConfigs: ShipComponent[] = config.componentConfigs;
-  if (
-    hasArmedDefenderAtStar(view.ships, view.designsById, componentConfigs, planet, planet.owner_id)
-  ) {
-    return fail(400, 'Cannot invade - enemy combat ships are present at this star system');
+  const defenderShips = getArmedDefenderShipsAtStar(
+    view.ships,
+    view.designsById,
+    componentConfigs,
+    planet,
+    defenderId
+  );
+  if (defenderShips.length > 0) {
+    const attackerShips = getOwnShipsInStarSystem(
+      view.ships,
+      view.planetsById,
+      planet.star_id,
+      currentPlayer
+    );
+    const hasArmedAt = (locationType: 'star' | 'planet', locationId: number): boolean =>
+      attackerShips.some((s) => {
+        if (s.location_type !== locationType || s.location_id !== locationId) return false;
+        const design = view.designsById.get(s.design_id);
+        return design != null && computeShipAttack(design.components, componentConfigs) > 0;
+      });
+    const hasOrderAt = (locationType: 'star' | 'planet', locationId: number): boolean =>
+      hasExplicitAttackOrderAgainst(
+        attackerShips.filter(
+          (s) => s.location_type === locationType && s.location_id === locationId
+        ),
+        defenderId
+      );
+    const hasOwnPDAtStar = [...view.planetsById.values()].some(
+      (p) => p.star_id === planet.star_id && p.owner_id === currentPlayer && (p.defense ?? 0) > 0
+    );
+    const defendersWillBeEngaged = defenderShips.every((defender) => {
+      if (defender.location_type === 'star') {
+        return (
+          hasOrderAt('star', defender.location_id) &&
+          (hasArmedAt('star', defender.location_id) || hasOwnPDAtStar)
+        );
+      }
+      return (
+        hasOrderAt('planet', defender.location_id) && hasArmedAt('planet', defender.location_id)
+      );
+    });
+    if (!defendersWillBeEngaged) {
+      return fail(400, 'Cannot invade - enemy combat ships are present at this star system');
+    }
   }
 
   const selectedShips: Ship[] = [];

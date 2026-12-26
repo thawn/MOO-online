@@ -16,6 +16,7 @@ import {
   shipLoadedTroops,
   shipTroopCapacity,
   computeShipAttack,
+  parseAttackTargets,
 } from '@mooo/shared';
 
 /**
@@ -180,25 +181,56 @@ export function computeLoadTroopsDonorIds(
     .map((s) => s.id);
 }
 
-/** Compute set of planet IDs whose star systems contain enemy combat ships. */
+/**
+ * Compute set of planet IDs whose star systems contain enemy combat ships that
+ * block invasion. Ships whose owner is explicitly targeted by the current
+ * player's attack order in that star system are excluded, since space combat
+ * will resolve before ground combat next turn.
+ */
 export function computeEnemyCombatPlanetIds(
   ownedPlanets: PlanetWithStats[],
   exploredPlanets: PlanetWithStats[],
   detectedShips: Ship[],
-  shipComponents: ShipComponent[]
+  shipComponents: ShipComponent[],
+  ownShips: readonly Ship[] = [],
+  currentPlayerId?: number
 ): Set<number> {
   const allPlanets = [...ownedPlanets, ...exploredPlanets];
+  const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
   const result = new Set<number>();
   for (const s of detectedShips) {
     if (s.location_type === 'transit' || !s.design) continue;
     if (computeShipAttack(s.design.components, shipComponents) <= 0) continue;
+
+    let starId: number | null = null;
+    const affectedPlanetIds: number[] = [];
     if (s.location_type === 'planet') {
-      result.add(s.location_id);
+      const planet = planetsById.get(s.location_id);
+      if (!planet) continue;
+      starId = planet.star_id;
+      affectedPlanetIds.push(planet.id);
     } else if (s.location_type === 'star') {
+      starId = s.location_id;
       for (const p of allPlanets) {
-        if (p.star_id === s.location_id) result.add(p.id);
+        if (p.star_id === s.location_id) affectedPlanetIds.push(p.id);
       }
     }
+    if (starId === null || affectedPlanetIds.length === 0) continue;
+
+    const targetedByOwnShips = ownShips.some((own) => {
+      if (currentPlayerId != null && own.owner_id !== currentPlayerId) return false;
+      let ownStarId: number | null = null;
+      if (own.location_type === 'star') ownStarId = own.location_id;
+      else if (own.location_type === 'planet') {
+        ownStarId = planetsById.get(own.location_id)?.star_id ?? null;
+      }
+      if (ownStarId !== starId) return false;
+      const parsed = parseAttackTargets(own.attack_targets);
+      return parsed !== null && parsed.includes(s.owner_id);
+    });
+    if (targetedByOwnShips) continue;
+
+    for (const planetId of affectedPlanetIds) result.add(planetId);
   }
   return result;
 }

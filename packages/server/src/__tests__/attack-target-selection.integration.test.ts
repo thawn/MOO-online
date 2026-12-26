@@ -263,6 +263,35 @@ describe('attack target selection', () => {
       expect((await TreatiesRepo.getPlayerTreaty(1, 3))?.treatyType).toBe('non_aggression');
     });
 
+    it('updates inbound transit ships heading to the star', async () => {
+      const { homeStar, sharedStar } = await setupSharedSystem();
+      const design = (await ShipDesignsRepo.getForPlayer(1)).find((d) => d.name === 'Destroyer')!;
+      const transitShip = await ShipsRepo.insert({
+        name: 'P1 Inbound',
+        owner_id: 1,
+        design_id: design.id,
+        location_type: 'transit',
+        location_id: homeStar.id,
+        dest_star_id: sharedStar.id,
+        transit_progress: 0.5,
+        hp: 60,
+        max_hp: 60,
+        is_retreating: false,
+        fleet_id: null,
+        origin_x: null,
+        origin_y: null,
+      });
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/set_attack_targets',
+        payload: { currentPlayer: 1, star_id: sharedStar.id, opponent_ids: [2] },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().ships_updated).toBe(1);
+      expect((await ShipsRepo.getById(transitShip.id))?.attack_targets).toBe('2');
+    });
+
     it('rejects targets not present at the star', async () => {
       const { sharedStar } = await setupSharedSystem();
       await insertDestroyer(1, sharedStar.id);
@@ -352,6 +381,59 @@ describe('attack target selection', () => {
       const p2Ship = await ShipsRepo.getById(p2ShipId);
       expect(p2Ship?.hp).toBe(60);
       expect(p3ShipId).toBeGreaterThan(0);
+    });
+
+    it('resolves space combat before ground combat after attack order and landing', async () => {
+      const { sharedStar } = await setupSharedSystem();
+      await insertDestroyer(1, sharedStar.id, 1000);
+      await insertDestroyer(2, sharedStar.id, 5);
+
+      const troopDesign = (await ShipDesignsRepo.getForPlayer(1)).find(
+        (d) => d.name === 'Troop Transport'
+      )!;
+      const troopShip = await ShipsRepo.insert({
+        name: 'P1 Troops',
+        owner_id: 1,
+        design_id: troopDesign.id,
+        location_type: 'star',
+        location_id: sharedStar.id,
+        dest_star_id: null,
+        transit_progress: 0,
+        hp: 10,
+        max_hp: 10,
+        is_retreating: false,
+        fleet_id: null,
+        origin_x: null,
+        origin_y: null,
+      });
+
+      const p2Planet = (await PlanetsRepo.getAll()).find(
+        (p) => p.star_id === sharedStar.id && p.owner_id === 2
+      )!;
+
+      const attackRes = await app.inject({
+        method: 'POST',
+        url: '/api/set_attack_targets',
+        payload: { currentPlayer: 1, star_id: sharedStar.id, opponent_ids: [2] },
+      });
+      expect(attackRes.statusCode).toBe(200);
+
+      const landRes = await app.inject({
+        method: 'POST',
+        url: '/api/land_troops',
+        payload: { currentPlayer: 1, dest_planet_id: p2Planet.id, ship_ids: [troopShip.id] },
+      });
+      expect(landRes.statusCode).toBe(200);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/next_turn',
+        payload: { currentPlayer: 1 },
+      });
+      expect(res.statusCode).toBe(200);
+
+      const updatedPlanet = await PlanetsRepo.getById(p2Planet.id);
+      expect(updatedPlanet?.owner_id).toBe(1);
     });
 
     it('clears resolved attack orders after the turn', async () => {

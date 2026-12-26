@@ -209,6 +209,134 @@ describe('POST /api/land_troops', () => {
     expect(res.json().message).toMatch(/combat ships/i);
   });
 
+  it('allows landing when attacker has an attack order targeting the defender', async () => {
+    const p2Designs = await ShipDesignsRepo.getForPlayer(2);
+    const p2Armed = p2Designs.find((d) => d.components.includes('weapon_laser'))!;
+    await ShipsRepo.insert({
+      name: 'P2 Defender',
+      owner_id: 2,
+      design_id: p2Armed.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const p1Designs = await ShipDesignsRepo.getForPlayer(1);
+    const p1Armed = p1Designs.find((d) => d.components.includes('weapon_laser'))!;
+    const troopDesign = p1Designs.find((d) => d.components.includes('troop_pod'))!;
+    const armedShip = await ShipsRepo.insert({
+      name: 'P1 Destroyer',
+      owner_id: 1,
+      design_id: p1Armed.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+    const troopShip = await ShipsRepo.insert({
+      name: 'P1 Troop Transport',
+      owner_id: 1,
+      design_id: troopDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+    await ShipsRepo.setAttackTargets([armedShip.id, troopShip.id], '2');
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_troops',
+      payload: { currentPlayer: 1, dest_planet_id: enemyPlanetId, ship_ids: [troopShip.id] },
+    });
+    expect(res.statusCode).toBe(200);
+    const moved = await ShipsRepo.getById(troopShip.id);
+    expect(moved?.location_type).toBe('planet');
+    expect(moved?.location_id).toBe(enemyPlanetId);
+  });
+
+  it('rejects landing when attacker attack order excludes the defender', async () => {
+    const p2Designs = await ShipDesignsRepo.getForPlayer(2);
+    const p2Armed = p2Designs.find((d) => d.components.includes('weapon_laser'))!;
+    await ShipsRepo.insert({
+      name: 'P2 Defender',
+      owner_id: 2,
+      design_id: p2Armed.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const p1Designs = await ShipDesignsRepo.getForPlayer(1);
+    const p1Armed = p1Designs.find((d) => d.components.includes('weapon_laser'))!;
+    const troopDesign = p1Designs.find((d) => d.components.includes('troop_pod'))!;
+    const armedShip = await ShipsRepo.insert({
+      name: 'P1 Destroyer',
+      owner_id: 1,
+      design_id: p1Armed.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+    const troopShip = await ShipsRepo.insert({
+      name: 'P1 Troop Transport',
+      owner_id: 1,
+      design_id: troopDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+    await ShipsRepo.setAttackTargets([armedShip.id, troopShip.id], '');
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_troops',
+      payload: { currentPlayer: 1, dest_planet_id: enemyPlanetId, ship_ids: [troopShip.id] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/combat ships/i);
+  });
+
   it('returns 400 when no valid troop ships can be moved', async () => {
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const scoutDesign = designs.find((d) => d.name === 'Scout')!;
