@@ -30,6 +30,9 @@
     canTerraform,
     estimateTerraformingTurns,
     TERRAFORM_POP_THRESHOLD,
+    computeGovernorAllocation,
+    resolveEffectiveGovernor,
+    GOVERNOR_TYPES,
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/gameStore.js';
@@ -45,6 +48,7 @@
     onsliderchange,
     highlightSlider,
     isStandDown = false,
+    starGovernor = 'inherit',
   }: {
     planet: PlanetWithStats;
     player: Player;
@@ -58,6 +62,7 @@
     highlightSlider?: SliderKey | null;
     /** True when the player has issued a defend-only order at this star system. */
     isStandDown?: boolean;
+    starGovernor?: string;
   } = $props();
 
   /**
@@ -94,8 +99,22 @@
         : 'industryResources';
   }
 
-  const effectiveSliders = $derived(sliderStateFromPlanet(planet));
-  const effectiveFocus = $derived(focusFromPlanet(planet));
+  const activeGovernor = $derived(
+    resolveEffectiveGovernor(planet, { governor: starGovernor }, player)
+  );
+  const governedAllocation = $derived(
+    activeGovernor
+      ? computeGovernorAllocation(planet, player, planetSpecials, techBonuses, {
+          governor: starGovernor,
+        })
+      : null
+  );
+  const effectiveSliders = $derived(
+    governedAllocation ? governedAllocation.sliders : sliderStateFromPlanet(planet)
+  );
+  const effectiveFocus = $derived(
+    governedAllocation ? governedAllocation.focus : focusFromPlanet(planet)
+  );
   const effectiveLocked = $derived(
     parseLockedSliders(
       ($pendingPlanetUpdates[planet.id]?.lockedSliders as string | undefined) ??
@@ -344,12 +363,14 @@
           class="focus-label"
           class:is-focus={effectiveFocus === key}
           onclick={() => handleFocusClick(key)}
+          disabled={activeGovernor !== null}
           title="Click to set as focus (absorbs remainder)"
           >{SLIDER_LABELS[key]}{effectiveFocus === key ? '*' : ''}</button
         >
         <input
           id="slider-{planet.id}-{key}"
           type="range"
+          disabled={activeGovernor !== null}
           min="0"
           max="100"
           step="1"

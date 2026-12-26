@@ -20,6 +20,7 @@ export async function sendCredits(
 
   const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
     requireActiveOpponent: true,
+    requireDiplomacy: true,
     selfMessage: 'Cannot send credits to yourself',
     inactiveOpponentMessage: 'Cannot send credits to a defeated player',
   });

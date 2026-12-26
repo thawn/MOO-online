@@ -8,7 +8,16 @@ import type { PlayerControlOption } from './config.js';
  */
 export interface Player extends Omit<
   PlayersRow,
-  'species' | 'homeworld_name' | 'colonizable_env' | 'terraform_level' | 'ai_difficulty'
+  | 'species'
+  | 'homeworld_name'
+  | 'colonizable_env'
+  | 'terraform_level'
+  | 'ai_difficulty'
+  | 'diplomacy_enabled'
+  | 'empire_governor'
+  | 'governors_enabled'
+  | 'trade_revenue_factor'
+  | 'treaty_threshold_factor'
 > {
   species: string;
   homeworld_name: string;
@@ -17,6 +26,11 @@ export interface Player extends Omit<
   terraform_level: number;
   /** Per-player control value: `'human'` or an AI difficulty preset. */
   ai_difficulty: PlayerControlOption;
+  diplomacy_enabled?: number;
+  empire_governor?: string;
+  governors_enabled?: number;
+  trade_revenue_factor?: number;
+  treaty_threshold_factor?: number;
 }
 
 /** Public info exposed to opponents */

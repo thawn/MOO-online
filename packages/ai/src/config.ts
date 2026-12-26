@@ -54,6 +54,9 @@ export interface AiResearchConfig {
   propulsionRangeMinAllocation: number;
   /** Minimum planetology allocation when harsh planets are detected. */
   planetologyHarshMinAllocation: number;
+  sociologyMinAllocation: number;
+  sociologyDiplomacyBonus: number;
+  sociologyGovernorBonus: number;
   /** Ordered categories used to pick research focus. */
   focusPriority: TechCategory[];
   /** Additive score bonus per category (default derived from category order). */
@@ -198,30 +201,36 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
   },
   research: {
     baseAllocation: {
-      industry: 20,
-      research: 20,
-      defense: 20,
-      planetology: 20,
-      propulsion: 20,
+      industry: 17,
+      research: 17,
+      defense: 17,
+      planetology: 16,
+      propulsion: 16,
+      sociology: 17,
     },
     noColonizableAllocation: {
       industry: 15,
       research: 15,
       defense: 10,
       planetology: 10,
-      propulsion: 35,
+      propulsion: 30,
+      sociology: 20,
     },
     expansionColonizingAllocation: {
       industry: 20,
       research: 20,
       defense: 0,
       planetology: 20,
-      propulsion: 40,
+      propulsion: 35,
+      sociology: 5,
     },
     expansionDefenseAllocation: 5,
     warDefenseMinAllocation: 30,
     propulsionRangeMinAllocation: 35,
     planetologyHarshMinAllocation: 30,
+    sociologyMinAllocation: 15,
+    sociologyDiplomacyBonus: 120,
+    sociologyGovernorBonus: 80,
     focusPriority: ['defense', 'planetology', 'propulsion'],
     categoryPriority,
     rangeTechBonus: 60,

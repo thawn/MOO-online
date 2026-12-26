@@ -46,6 +46,7 @@
     defense: 'Defense',
     planetology: 'Planetology',
     propulsion: 'Propulsion',
+    sociology: 'Sociology',
   };
 
   let localAllocation: PlayerResearchAllocation | null = $state(null);
@@ -82,6 +83,7 @@
             defense: effectiveAllocation.defense,
             planetology: effectiveAllocation.planetology,
             propulsion: effectiveAllocation.propulsion,
+            sociology: effectiveAllocation.sociology ?? 0,
           },
           research_focus: effectiveFocus,
           locked_categories: serializeLockedCategories(effectiveLocked),
@@ -144,7 +146,7 @@
 
   /** Find the level being researched for a category. */
   function getTargetLevel(cat: TechCategory): number | null {
-    const lvl = research.currentLevels[cat];
+    const lvl = research.currentLevels[cat] ?? 0;
     return lvl > 0 ? lvl : null;
   }
 
@@ -160,7 +162,7 @@
   function nextTurnChance(cat: TechCategory): number {
     const levelData = getLevelData(cat);
     if (!levelData) return 0;
-    const currentProgress = research.progress[cat];
+    const currentProgress = research.progress[cat] ?? 0;
     const cost = levelData.cost;
     const researchPerTurn = liveResearchPerTurn ?? research.researchPerTurn;
     const allocationPct = effectiveAllocation[cat] ?? 0;
@@ -212,14 +214,14 @@
           type="range"
           min="0"
           max="100"
-          value={effectiveAllocation[cat]}
+          value={effectiveAllocation[cat] ?? 0}
           oninput={(e: Event) => {
             handleAllocationChange(cat, Number((e.target as HTMLInputElement).value), e);
             error = '';
           }}
           class:locked-track={effectiveLocked.has(cat)}
         />
-        <span class="pct">{effectiveAllocation[cat].toFixed(1)}%</span>
+        <span class="pct">{(effectiveAllocation[cat] ?? 0).toFixed(1)}%</span>
         <button
           class="lock-btn"
           class:is-locked={effectiveLocked.has(cat)}
@@ -253,14 +255,14 @@
                 .join(', ')}</span
             >
             <span class="tech-meta">
-              Research progress: {research.progress[cat].toFixed(1)}/{levelData.cost} - Chance to complete
-              next turn: {formatChance(cat)}
+              Research progress: {(research.progress[cat] ?? 0).toFixed(1)}/{levelData.cost} - Chance
+              to complete next turn: {formatChance(cat)}
             </span>
             <div class="progress-wrap">
               <div
                 class="progress-bar"
                 style="width: {Math.min(
-                  (research.progress[cat] / levelData.cost) * 100,
+                  ((research.progress[cat] ?? 0) / levelData.cost) * 100,
                   100
                 ).toFixed(1)}%;"
               ></div>

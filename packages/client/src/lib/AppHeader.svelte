@@ -12,6 +12,7 @@
   } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
+  import { setEmpireGovernor } from './governorActions.js';
 
   interface Props {
     loading: boolean;
@@ -54,6 +55,20 @@
   }: Props = $props();
 
   const unreadBattleCount = $derived(battles.filter((b) => !b.read).length);
+  const GOVERNOR_OPTIONS = [
+    { value: 'none', label: 'No governor' },
+    { value: 'ship', label: 'Governor: Ship' },
+    { value: 'research', label: 'Governor: Research' },
+    { value: 'terraform', label: 'Governor: Terraform' },
+  ];
+  async function changeEmpireGovernor(governor: string) {
+    if (!currentPlayerData) return;
+    try {
+      await setEmpireGovernor(currentPlayerData.id, governor);
+    } catch {
+      // Keep the current assignment if rejected.
+    }
+  }
 </script>
 
 {#snippet creditsButton(extraClass: string)}
@@ -137,6 +152,19 @@
             <option value={option.value}>{option.label}</option>
           {/each}
         </select>
+        {#if (currentPlayerData?.governors_enabled ?? 0) > 0}
+          <select
+            class="empire-focus-select"
+            title="Empire governor"
+            value={currentPlayerData?.empire_governor ?? 'none'}
+            disabled={loading || empireFocusSaving}
+            onchange={(e) => changeEmpireGovernor((e.target as HTMLSelectElement).value)}
+          >
+            {#each GOVERNOR_OPTIONS as option}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+          </select>
+        {/if}
       </span>
       {@render creditsButton('')}
       {@render endTurnButton('')}

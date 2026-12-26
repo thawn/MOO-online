@@ -47,6 +47,7 @@ export async function offerTribute(
 
   const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
     requireActiveOpponent: true,
+    requireDiplomacy: true,
     selfMessage: 'Cannot offer tribute to yourself',
     inactiveOpponentMessage: 'Cannot offer tribute to a defeated player',
   });

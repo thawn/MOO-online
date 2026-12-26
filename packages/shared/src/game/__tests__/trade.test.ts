@@ -100,6 +100,23 @@ describe('computeTradeIncome', () => {
     expect(income.byPartner.get(1)?.get(2)).toBeCloseTo(sourceIncome * 0.25);
   });
 
+  it('uses the highest trade revenue factor of either partner for both sides', () => {
+    const boostedPlayers = [
+      player({ id: 1, ftl_speed: 0.05, trade_revenue_factor: 1.5 }),
+      player({ id: 2, ftl_speed: 0.1, trade_revenue_factor: 2 }),
+    ];
+    const income = computeTradeIncome(
+      [sourcePlanet, planet({ ...partnerPlanet, star_id: 1 })],
+      [boostedPlayers[0], boostedPlayers[1]],
+      stars,
+      tradePair,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses
+    );
+    expect(income.byPartner.get(1)?.get(2)).toBeCloseTo(sourceIncome * 1);
+    expect(income.byPartner.get(2)?.get(1)).toBeCloseTo(sourceIncome * 1);
+  });
+
   it('uses the nearest partner planet and enforces the minimum revenue', () => {
     const income = computeTradeIncome(
       [sourcePlanet, partnerPlanet, planet({ id: 3, owner_id: 2, star_id: 3 })],

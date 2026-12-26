@@ -41,6 +41,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "ecoResources",
       "environment",
       "focus",
+      "governor",
       "id",
       "industry",
       "industryResources",
@@ -72,6 +73,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "current_planetology_tech_level",
       "current_propulsion_tech_level",
       "current_research_tech_level",
+      "current_sociology_tech_level",
       "defense_pct",
       "defense_progress",
       "industry_pct",
@@ -84,7 +86,9 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "propulsion_progress",
       "research_focus",
       "research_pct",
-      "research_progress"
+      "research_progress",
+      "sociology_pct",
+      "sociology_progress"
     ],
     "player_techs": [
       "player_id",
@@ -131,9 +135,12 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "credits_per_gdp",
       "defense_cost",
       "detection_range",
+      "diplomacy_enabled",
       "empire_focus",
+      "empire_governor",
       "ftl_speed",
       "gdp",
+      "governors_enabled",
       "homeworld_name",
       "id",
       "industry_cost",
@@ -152,6 +159,8 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "surrender_chance",
       "terraform_level",
       "trade_revenue_base",
+      "trade_revenue_factor",
+      "treaty_threshold_factor",
       "troop_attack",
       "troop_factor",
       "troop_regeneration",
@@ -253,6 +262,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "defend_only_owners",
       "deployment_attack_targets",
       "deployment_target_star_id",
+      "governor",
       "id",
       "name",
       "system_focus",
@@ -316,6 +326,7 @@ export interface PlanetsRow {
   'ecoResources': number | null;
   'environment': string | null;
   'focus': string | null;
+  'governor': string;
   'id': number;
   'industry': number | null;
   'industryResources': number | null;
@@ -347,6 +358,7 @@ export interface PlayerResearchAllocationRow {
   'current_planetology_tech_level': number;
   'current_propulsion_tech_level': number;
   'current_research_tech_level': number;
+  'current_sociology_tech_level': number;
   'defense_pct': number;
   'defense_progress': number;
   'industry_pct': number;
@@ -360,6 +372,8 @@ export interface PlayerResearchAllocationRow {
   'research_focus': string;
   'research_pct': number;
   'research_progress': number;
+  'sociology_pct': number;
+  'sociology_progress': number;
 }
 export interface PlayerTechsRow {
   'player_id': number;
@@ -406,9 +420,12 @@ export interface PlayersRow {
   'credits_per_gdp': number;
   'defense_cost': number;
   'detection_range': number;
+  'diplomacy_enabled': number;
   'empire_focus': string;
+  'empire_governor': string;
   'ftl_speed': number;
   'gdp': number;
+  'governors_enabled': number;
   'homeworld_name': string | null;
   'id': number;
   'industry_cost': number;
@@ -427,6 +444,8 @@ export interface PlayersRow {
   'surrender_chance': number;
   'terraform_level': number;
   'trade_revenue_base': number;
+  'trade_revenue_factor': number;
+  'treaty_threshold_factor': number;
   'troop_attack': number;
   'troop_factor': number;
   'troop_regeneration': number;
@@ -531,6 +550,7 @@ export interface StarsRow {
   'defend_only_owners': string;
   'deployment_attack_targets': string | null;
   'deployment_target_star_id': number | null;
+  'governor': string;
   'id': number;
   'name': string | null;
   'system_focus': string | null;

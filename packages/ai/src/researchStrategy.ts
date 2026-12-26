@@ -65,7 +65,7 @@ function scoreCategory(
   ctx: ResearchContext,
   config: AiConfig
 ): number {
-  const maxLevel = state.research.maxLevels[category];
+  const maxLevel = state.research.maxLevels[category] ?? 0;
   const targetLevel = maxLevel + 1;
 
   const levelEntry = catTechs.find((e) => e.level === targetLevel);
@@ -102,6 +102,15 @@ function scoreCategory(
     score += config.research.propulsionBonus;
   }
 
+  if (category === 'sociology') {
+    if (targetLevel === 1 && (state.player.diplomacy_enabled ?? 0) <= 0) {
+      score += config.research.sociologyDiplomacyBonus;
+    }
+    if (targetLevel === 6 && (state.player.governors_enabled ?? 0) <= 0) {
+      score += config.research.sociologyGovernorBonus;
+    }
+  }
+
   return score;
 }
 
@@ -135,6 +144,13 @@ function buildAllocation(
     allocation.planetology = Math.max(
       allocation.planetology,
       config.research.planetologyHarshMinAllocation
+    );
+  }
+
+  if ((state.player.diplomacy_enabled ?? 0) <= 0) {
+    allocation.sociology = Math.max(
+      allocation.sociology ?? 0,
+      config.research.sociologyMinAllocation
     );
   }
 
@@ -194,7 +210,7 @@ export function getResearchActions(
   }
 
   if (bestCat) {
-    const maxLevel = state.research.maxLevels[bestCat];
+    const maxLevel = state.research.maxLevels[bestCat] ?? 0;
     const targetLevel = maxLevel + 1;
     const currentLevel = state.research.currentLevels[bestCat] ?? 0;
 

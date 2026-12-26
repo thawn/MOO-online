@@ -78,6 +78,11 @@ CREATE TABLE IF NOT EXISTS players (
    xeno_friendliness DOUBLE NOT NULL DEFAULT 1.0,
    credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
    trade_revenue_base DOUBLE NOT NULL DEFAULT 0.5,
+   trade_revenue_factor DOUBLE NOT NULL DEFAULT 1,
+   treaty_threshold_factor DOUBLE NOT NULL DEFAULT 1,
+   diplomacy_enabled INTEGER NOT NULL DEFAULT 0,
+   governors_enabled INTEGER NOT NULL DEFAULT 0,
+   empire_governor TEXT NOT NULL DEFAULT 'none',
    credits DOUBLE NOT NULL DEFAULT 1000,
    war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
    aggression_factor REAL NOT NULL DEFAULT 1.0,
@@ -109,21 +114,24 @@ CREATE TABLE IF NOT EXISTS player_techs (
 -- ── Player research resource allocation ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS player_research_allocation (
   player_id INT NOT NULL PRIMARY KEY,
-   industry_pct INT NOT NULL DEFAULT 20,
-   research_pct INT NOT NULL DEFAULT 20,
-   defense_pct INT NOT NULL DEFAULT 20,
-   planetology_pct INT NOT NULL DEFAULT 20,
-   propulsion_pct INT NOT NULL DEFAULT 20,
+   industry_pct INT NOT NULL DEFAULT 17,
+   research_pct INT NOT NULL DEFAULT 17,
+   defense_pct INT NOT NULL DEFAULT 17,
+   planetology_pct INT NOT NULL DEFAULT 17,
+   propulsion_pct INT NOT NULL DEFAULT 16,
+   sociology_pct INT NOT NULL DEFAULT 16,
    current_industry_tech_level INT NOT NULL DEFAULT 0,
    current_research_tech_level INT NOT NULL DEFAULT 0,
    current_defense_tech_level INT NOT NULL DEFAULT 0,
    current_planetology_tech_level INT NOT NULL DEFAULT 0,
    current_propulsion_tech_level INT NOT NULL DEFAULT 0,
+   current_sociology_tech_level INT NOT NULL DEFAULT 0,
    industry_progress DOUBLE NOT NULL DEFAULT 0,
    research_progress DOUBLE NOT NULL DEFAULT 0,
    defense_progress DOUBLE NOT NULL DEFAULT 0,
    planetology_progress DOUBLE NOT NULL DEFAULT 0,
    propulsion_progress DOUBLE NOT NULL DEFAULT 0,
+   sociology_progress DOUBLE NOT NULL DEFAULT 0,
   research_focus TEXT NOT NULL DEFAULT 'industry',
   locked_categories TEXT DEFAULT ''
 );
@@ -151,7 +159,8 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('treaty_sigmoid_steepness', 1.386),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
-  ('colony_production_min_pop', 0.1);
+  ('colony_production_min_pop', 0.1),
+  ('governor_research_pop_threshold', 0.6);
 
 -- ── Treaty configuration ───────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS treaty_config (
@@ -195,6 +204,7 @@ CREATE TABLE IF NOT EXISTS planets (
   troops DOUBLE DEFAULT 0,
   pollution DOUBLE DEFAULT 0,
   focus TEXT DEFAULT 'industryResources',
+  governor TEXT NOT NULL DEFAULT 'inherit',
   lockedSliders TEXT DEFAULT '',
   shipResources DOUBLE DEFAULT 0,
   defenseResources DOUBLE DEFAULT 0,
@@ -235,6 +245,7 @@ CREATE TABLE IF NOT EXISTS stars (
   x DOUBLE NOT NULL,
   y DOUBLE NOT NULL,
   system_focus TEXT DEFAULT NULL,
+  governor TEXT NOT NULL DEFAULT 'inherit',
   deployment_target_star_id INT DEFAULT NULL,
   deployment_attack_targets TEXT DEFAULT NULL,
   defend_only_owners TEXT NOT NULL DEFAULT ''
@@ -791,4 +802,17 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
   ('Infinite Improbability Drive', 'Near-instantaneous hyperspace travel.',   'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',  'Instant FTL travel ({{speed}}/turn)');
 
 
-
+-- ── Sociology: diplomacy, trade, treaties, and AI governors ───────────────────
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Diplomatic Protocols', 'Establish formal diplomatic relations with other empires.', 'sociology', 1, 30, 'set', 'players', 'diplomacy_enabled', '1', 'Enable peaceful diplomacy'),
+  ('Trade Diplomacy', 'Negotiate more profitable trade agreements.', 'sociology', 2, 70, 'set', 'players', 'trade_revenue_factor', '1.2', '1.2x trade revenue'),
+  ('Treaty Negotiation I', 'Improve the terms of diplomatic treaties.', 'sociology', 3, 120, 'set', 'players', 'treaty_threshold_factor', '0.9', '10% lower positive treaty thresholds'),
+  ('Trade Diplomacy II', 'Advanced trade agreements increase revenue.', 'sociology', 4, 180, 'set', 'players', 'trade_revenue_factor', '1.4', '1.4x trade revenue'),
+  ('Treaty Negotiation II', 'Stronger diplomatic leverage in treaty talks.', 'sociology', 5, 260, 'set', 'players', 'treaty_threshold_factor', '0.8', '20% lower positive treaty thresholds'),
+  ('Administrative Governors', 'Delegate planetary administration to AI governors.', 'sociology', 6, 350, 'set', 'players', 'governors_enabled', '1', 'Enable AI governors'),
+  ('Trade Diplomacy III', 'Extensive trade networks increase revenue.', 'sociology', 6, 350, 'set', 'players', 'trade_revenue_factor', '1.6', '1.6x trade revenue'),
+  ('Treaty Negotiation III', 'Expert diplomatic negotiation.', 'sociology', 7, 480, 'set', 'players', 'treaty_threshold_factor', '0.7', '30% lower positive treaty thresholds'),
+  ('Trade Diplomacy IV', 'Integrated galactic trade increases revenue.', 'sociology', 8, 650, 'set', 'players', 'trade_revenue_factor', '1.8', '1.8x trade revenue'),
+  ('Treaty Negotiation IV', 'Masterful diplomatic negotiation.', 'sociology', 9, 900, 'set', 'players', 'treaty_threshold_factor', '0.6', '40% lower positive treaty thresholds'),
+  ('Trade Diplomacy V', 'Maximum trade revenue through diplomatic integration.', 'sociology', 10, 1250, 'set', 'players', 'trade_revenue_factor', '2.0', '2.0x trade revenue'),
+  ('Treaty Negotiation V', 'Unmatched diplomatic skill.', 'sociology', 11, 1700, 'set', 'players', 'treaty_threshold_factor', '0.5', '50% lower positive treaty thresholds');

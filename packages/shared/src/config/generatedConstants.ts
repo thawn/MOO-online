@@ -74,7 +74,8 @@ export const TECH_CATEGORIES =   [
     "research",
     "defense",
     "planetology",
-    "propulsion"
+    "propulsion",
+    "sociology"
   ] as const;
 
 /** Hull size names ordered by schema insertion order */
@@ -131,6 +132,7 @@ export const TREATY_SIGMOID_STEEPNESS = 1.386;
 export const TRADE_REVENUE_DECAY = 0.5;
 export const TRADE_REVENUE_MINIMUM = 0.025;
 export const COLONY_PRODUCTION_MIN_POP = 0.1;
+export const GOVERNOR_RESEARCH_POP_THRESHOLD = 0.6;
 
 /** Treaty acceptance threshold per treaty type, derived from treaty_config */
 export const TREATY_THRESHOLDS: Record<string, number> =   {

@@ -22,6 +22,7 @@ import {
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 import { colonyShipCreditValue, ppToCredits } from './credits.js';
+import { applyTreatyThresholdFactor } from './sociology.js';
 
 /** Round to 2 decimal places. */
 export function round2(n: number): number {
@@ -78,7 +79,7 @@ export function computeMeanNextLevelCost(
 
   for (const cat of categories) {
     const maxForCat = getMaxLevelForCategory(allTechs, cat);
-    const nextLevel = opponentMaxLevels[cat] + 1;
+    const nextLevel = (opponentMaxLevels[cat] ?? 0) + 1;
     if (nextLevel <= maxForCat && nextLevel > 1) {
       const cost = getCategoryLevelCost(allTechs, cat, nextLevel);
       if (cost > 0) {
@@ -279,8 +280,12 @@ export { TREATY_BREAKING_PENALTY } from '../config/generatedConstants.js';
  * Uses a sigmoid curve: 1 / (1 + exp(-k * (standing - threshold))).
  * At the threshold the probability is 50%.
  */
-export function treatyAcceptanceProbability(standing: number, treatyType: TreatyType): number {
-  const threshold = TREATY_THRESHOLDS[treatyType];
+export function treatyAcceptanceProbability(
+  standing: number,
+  treatyType: TreatyType,
+  thresholdFactor = 1
+): number {
+  const threshold = getTreatyThreshold(treatyType, thresholdFactor);
   const z = TREATY_SIGMOID_STEEPNESS * (standing - threshold);
   const prob = 1 / (1 + Math.exp(-z));
   return Math.max(0.01, Math.min(0.99, prob));
@@ -289,8 +294,12 @@ export function treatyAcceptanceProbability(standing: number, treatyType: Treaty
 /**
  * Check if a treaty would be accepted based on standing and a random roll.
  */
-export function treatyOfferAccepted(standing: number, treatyType: TreatyType): boolean {
-  const prob = treatyAcceptanceProbability(standing, treatyType);
+export function treatyOfferAccepted(
+  standing: number,
+  treatyType: TreatyType,
+  thresholdFactor = 1
+): boolean {
+  const prob = treatyAcceptanceProbability(standing, treatyType, thresholdFactor);
   return Math.random() < prob;
 }
 
@@ -308,13 +317,13 @@ export function getTreatyFormationBonus(treatyType: TreatyType): number {
 }
 
 /** Get the acceptance threshold for a treaty type. */
-export function getTreatyThreshold(treatyType: TreatyType): number {
-  return TREATY_THRESHOLDS[treatyType];
+export function getTreatyThreshold(treatyType: TreatyType, thresholdFactor = 1): number {
+  return applyTreatyThresholdFactor(TREATY_THRESHOLDS[treatyType], thresholdFactor);
 }
 
 /** Standing target reached at the end of an accepted AI treaty's goodwill ramp. */
-export function getTreatyGoodwillTarget(treatyType: TreatyType): number {
-  return TREATY_THRESHOLDS[treatyType] + TREATY_FORMATION_BONUS[treatyType];
+export function getTreatyGoodwillTarget(treatyType: TreatyType, thresholdFactor = 1): number {
+  return getTreatyThreshold(treatyType, thresholdFactor) + TREATY_FORMATION_BONUS[treatyType];
 }
 
 /** Whether a treaty prevents combat and can therefore halt ongoing attacks. */
@@ -323,8 +332,12 @@ export function treatyBlocksCombat(treatyType: TreatyType | undefined): boolean 
 }
 
 /** Standing gap to a treaty's acceptance threshold (0 when already acceptable). */
-export function treatyStandingDeficit(treatyType: TreatyType, standing: number): number {
-  return Math.max(0, round2(TREATY_THRESHOLDS[treatyType] - standing));
+export function treatyStandingDeficit(
+  treatyType: TreatyType,
+  standing: number,
+  thresholdFactor = 1
+): number {
+  return Math.max(0, round2(getTreatyThreshold(treatyType, thresholdFactor) - standing));
 }
 
 /**
@@ -335,11 +348,12 @@ export function treatyStandingDeficit(treatyType: TreatyType, standing: number):
 export function treatyCompensationDeficit(
   treatyType: TreatyType,
   recipientStanding: number,
-  proposerStanding: number = recipientStanding
+  proposerStanding: number = recipientStanding,
+  thresholdFactor = 1
 ): number {
-  const acceptanceDeficit = treatyStandingDeficit(treatyType, recipientStanding);
+  const acceptanceDeficit = treatyStandingDeficit(treatyType, recipientStanding, thresholdFactor);
   if (treatyType !== 'peace') return acceptanceDeficit;
-  const target = getTreatyGoodwillTarget('peace');
+  const target = getTreatyGoodwillTarget('peace', thresholdFactor);
   return Math.max(
     acceptanceDeficit,
     round2(target - recipientStanding),
@@ -364,10 +378,12 @@ export function getPlanetSpecialMultiplier(special?: string | null): number {
 export function counterCompensationBudget(
   offeredTreaty: TreatyType,
   counterTreaty: TreatyType,
-  originalOfferValue: number
+  originalOfferValue: number,
+  thresholdFactor = 1
 ): number {
   const levelDelta = Math.abs(
-    getTreatyGoodwillTarget(counterTreaty) - getTreatyGoodwillTarget(offeredTreaty)
+    getTreatyGoodwillTarget(counterTreaty, thresholdFactor) -
+      getTreatyGoodwillTarget(offeredTreaty, thresholdFactor)
   );
   return round2(originalOfferValue - levelDelta);
 }
@@ -378,9 +394,15 @@ export function counterOfferAcceptanceProbability(
   counterTreaty: TreatyType,
   originalOfferValue: number,
   requestedValue: number,
-  offeredValue: number
+  offeredValue: number,
+  thresholdFactor = 1
 ): number {
-  const budget = counterCompensationBudget(offeredTreaty, counterTreaty, originalOfferValue);
+  const budget = counterCompensationBudget(
+    offeredTreaty,
+    counterTreaty,
+    originalOfferValue,
+    thresholdFactor
+  );
   const margin = round2(budget - (requestedValue - offeredValue));
   const z = TREATY_SIGMOID_STEEPNESS * margin;
   const prob = 1 / (1 + Math.exp(-z));
@@ -393,14 +415,16 @@ export function counterOfferAccepted(
   counterTreaty: TreatyType,
   originalOfferValue: number,
   requestedValue: number,
-  offeredValue: number
+  offeredValue: number,
+  thresholdFactor = 1
 ): boolean {
   const prob = counterOfferAcceptanceProbability(
     offeredTreaty,
     counterTreaty,
     originalOfferValue,
     requestedValue,
-    offeredValue
+    offeredValue,
+    thresholdFactor
   );
   return Math.random() < prob;
 }

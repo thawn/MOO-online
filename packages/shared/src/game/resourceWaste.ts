@@ -227,12 +227,19 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
   }
 
   // Research waste: allocation to a category with no target level (already maxed or nothing selected)
-  const catKeys = ['industry', 'research', 'defense', 'planetology', 'propulsion'] as const;
+  const catKeys = [
+    'industry',
+    'research',
+    'defense',
+    'planetology',
+    'propulsion',
+    'sociology',
+  ] as const;
   for (const cat of catKeys) {
-    const allocPct = research.allocation[cat];
+    const allocPct = research.allocation[cat] ?? 0;
     if (allocPct <= 0 || research.researchPerTurn <= 0) continue;
-    const currentLevel = research.currentLevels[cat];
-    const maxLevel = research.maxLevels[cat];
+    const currentLevel = research.currentLevels[cat] ?? 0;
+    const maxLevel = research.maxLevels[cat] ?? 0;
     const categoryTechs = research.categoryTechs[cat];
     const maxAvailableLevel = categoryTechs
       ? (categoryTechs[categoryTechs.length - 1]?.level ?? 0)

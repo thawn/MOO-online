@@ -3,6 +3,7 @@
   import { getDiplomaticStatus } from './diplomacy.js';
   import { formatStanding } from './format.js';
   import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
+  import { setEmpireGovernor } from './governorActions.js';
 
   let {
     player,
@@ -23,6 +24,21 @@
   } = $props();
 
   let focusOpen = $state(false);
+  const GOVERNOR_OPTIONS = [
+    { value: 'none', label: 'No governor (manual)' },
+    { value: 'ship', label: 'Governor: Ship' },
+    { value: 'research', label: 'Governor: Research' },
+    { value: 'terraform', label: 'Governor: Terraform' },
+  ];
+  const governorsEnabled = $derived((player?.governors_enabled ?? 0) > 0);
+  async function changeEmpireGovernor(governor: string) {
+    if (!player) return;
+    try {
+      await setEmpireGovernor(player.id, governor);
+    } catch {
+      // Keep the current assignment if rejected.
+    }
+  }
 
   const diplomacyMap = $derived(
     new Map(diplomaticStates.map((d: DiplomaticState) => [d.opponentId, d]))
@@ -65,6 +81,20 @@
           {/each}
         </select>
       </label>
+      {#if governorsEnabled}
+        <label class="focus-selector">
+          Empire governor
+          <select
+            value={player.empire_governor ?? 'none'}
+            disabled={focusDisabled}
+            onchange={(e) => changeEmpireGovernor((e.target as HTMLSelectElement).value)}
+          >
+            {#each GOVERNOR_OPTIONS as option}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
     {/if}
   {/if}
 

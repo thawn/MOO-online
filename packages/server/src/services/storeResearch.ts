@@ -1,4 +1,4 @@
-import type { TechCategory, Tech } from '@mooo/shared';
+import { TECH_CATEGORIES, type TechCategory, type Tech } from '@mooo/shared';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
@@ -22,7 +22,7 @@ export async function storeResearch(
   await PlayerResearchAllocationRepo.ensureExists(playerId);
 
   if (allocation && typeof allocation === 'object') {
-    const categories = ['industry', 'research', 'defense', 'planetology', 'propulsion'];
+    const categories = TECH_CATEGORIES;
     for (const cat of categories) {
       const val = allocation[cat];
       if (typeof val === 'number') {

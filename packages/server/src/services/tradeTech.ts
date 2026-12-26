@@ -2,6 +2,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
+import { applyTechToPlayer } from './techEffects.js';
 import {
   computeTradeStandingDelta,
   computeMeanNextLevelCost,
@@ -33,6 +34,7 @@ export async function tradeTech(
 > {
   const pair = await loadDiplomaticPair(currentPlayer, opponentId, {
     requireActiveOpponent: true,
+    requireDiplomacy: true,
     selfMessage: 'Cannot trade tech with yourself',
     inactiveOpponentMessage: 'Cannot trade tech with a defeated player',
   });
@@ -200,6 +202,11 @@ export async function tradeTech(
       `Insufficient credits: need ${creditsSpent}, have ${execution.credits.toFixed(1)}`
     );
   }
+
+  const wantedTech = allTechs.find((t) => t.id === techIdWanted);
+  const offeredTechDef = allTechs.find((t) => t.id === techIdOffered);
+  if (wantedTech) await applyTechToPlayer(currentPlayer, wantedTech);
+  if (offeredTechDef) await applyTechToPlayer(opponentId, offeredTechDef);
 
   return ok({
     accepted: true,

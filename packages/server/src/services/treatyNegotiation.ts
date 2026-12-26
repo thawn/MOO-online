@@ -13,6 +13,8 @@ import {
   TREATY_GOODWILL_TURNS,
   treatyBlocksCombat,
   treatyCompensationDeficit,
+  canInitiateDiplomacy,
+  getPlayerTreatyThresholdFactor,
   treatyOfferAccepted,
   treatyStandingDeficit,
   type ProposerAssets,
@@ -30,6 +32,7 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
+import { applyTechToPlayer } from './techEffects.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { computeOpponentIncome, computeOpponentMaxLevels } from './playerStats.js';
 import { cancelAttacksAgainst } from './treatyAttackCancellation.js';
@@ -190,7 +193,14 @@ export async function buildSweetenerBundle(
   const assets = await listProposerAssets(giverId, recipientId);
   const recipientStanding = await DiplomaticStatesRepo.getStanding(recipientId, giverId);
   const proposerStanding = await DiplomaticStatesRepo.getStanding(giverId, recipientId);
-  const deficit = treatyCompensationDeficit(treatyType, recipientStanding, proposerStanding);
+  const proposer = await PlayersRepo.getById(giverId);
+  const thresholdFactor = proposer ? getPlayerTreatyThresholdFactor(proposer) : 1;
+  const deficit = treatyCompensationDeficit(
+    treatyType,
+    recipientStanding,
+    proposerStanding,
+    thresholdFactor
+  );
   const sweeteners: TreatySweeteners = { credits: 0, techIds: [], planetIds: [] };
   if (deficit <= 0) return { sweeteners, value: 0, deficit };
 
@@ -274,6 +284,8 @@ export async function applySweeteners(
       const tech = techsById.get(techId);
       if (!tech) throw new Error(`Technology ${techId} is not transferable`);
       await PlayerTechsRepo.addTech(recipientId, techId);
+      const techDef = await TechRepo.getById(techId);
+      if (techDef) await applyTechToPlayer(recipientId, techDef);
       await DiplomaticStatesRepo.markTechShared(giverId, recipientId, techId);
       if (tech.standingValue > 0) {
         await DiplomaticStatesRepo.modifyStanding(recipientId, giverId, tech.standingValue);
@@ -420,7 +432,11 @@ export async function applyTreatyAgreement(
       currentTurn + 1
     );
     if (treatyBlocksCombat(treatyType)) {
-      const target = getTreatyGoodwillTarget(treatyType);
+      const proposer = await PlayersRepo.getById(proposerId);
+      const target = getTreatyGoodwillTarget(
+        treatyType,
+        proposer ? getPlayerTreatyThresholdFactor(proposer) : 1
+      );
       await TreatiesRepo.setGoodwill(proposerId, recipientId, target, TREATY_GOODWILL_TURNS);
       cancelledAttacks = await cancelAttacksAgainst(recipientId, proposerId);
     } else {
@@ -466,12 +482,19 @@ export async function resolveAiTreatyOffer(
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
   }
+  if (!canInitiateDiplomacy(proposer)) {
+    return fail(403, 'Diplomatic Protocols (Sociology level 1) required');
+  }
 
   const bundle = await buildSweetenerBundle(proposerId, recipientId, treatyType);
   await TreatiesRepo.setLastProposalTurn(proposerId, recipientId, currentTurn + 1);
   const standing = await DiplomaticStatesRepo.getStanding(recipientId, proposerId);
   const effectiveStanding = clampStanding(standing + bundle.value);
-  const accepted = treatyOfferAccepted(effectiveStanding, treatyType);
+  const accepted = treatyOfferAccepted(
+    effectiveStanding,
+    treatyType,
+    getPlayerTreatyThresholdFactor(proposer)
+  );
 
   if (!accepted) {
     return ok({ accepted: false, treatyType, standingDelta: 0 });

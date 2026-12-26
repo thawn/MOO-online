@@ -16,6 +16,7 @@
   import ShipPanel from './ShipPanel.svelte';
   import { isDefendOnlyOwner } from './diplomacy.js';
   import { EMPIRE_FOCUS_OPTIONS } from './uiConstants.js';
+  import { setSystemGovernor } from './governorActions.js';
 
   interface Props {
     sidebarStarData: Star | null;
@@ -147,6 +148,22 @@
     computedSelectedTroopCount,
   }: Props = $props();
 
+  const GOVERNOR_OPTIONS = [
+    { value: 'inherit', label: 'Inherit empire' },
+    { value: 'none', label: 'No governor (manual)' },
+    { value: 'ship', label: 'Governor: Ship' },
+    { value: 'research', label: 'Governor: Research' },
+    { value: 'terraform', label: 'Governor: Terraform' },
+  ];
+  const governorsEnabled = $derived((currentPlayerData?.governors_enabled ?? 0) > 0);
+  async function changeSystemGovernor(starId: number, governor: string) {
+    try {
+      await setSystemGovernor(currentPlayerId, starId, governor);
+    } catch {
+      // Ignore invalid assignment; server remains source of truth.
+    }
+  }
+
   const deploymentTargetStarId = $derived(sidebarStarData?.deployment_target_star_id ?? null);
 
   const starsDeployingHere = $derived(
@@ -236,6 +253,20 @@
             <option value={option.value}>{option.label}</option>
           {/each}
         </select>
+        {#if governorsEnabled}
+          <select
+            class="star-focus-select"
+            value={sidebarStarData.governor ?? 'inherit'}
+            aria-label="System governor"
+            onclick={(e) => e.stopPropagation()}
+            onchange={(e) =>
+              changeSystemGovernor(sidebarStarData.id, (e.target as HTMLSelectElement).value)}
+          >
+            {#each GOVERNOR_OPTIONS as option}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+          </select>
+        {/if}
       </div>
     {/if}
   </div>
@@ -275,6 +306,7 @@
         {onLandPodCountChange}
         {onInvadeCountChange}
         {onSliderChange}
+        starGovernor={sidebarStarData?.governor ?? 'inherit'}
       />
     {/each}
   </div>

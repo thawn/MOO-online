@@ -5,6 +5,7 @@ import type { Player } from '@mooo/shared';
 
 const BASE_PLAYER: Player = {
   id: 1,
+  diplomacy_enabled: 1,
   name: 'AI Player',
   color: '#abcdef',
   species: 'Human',

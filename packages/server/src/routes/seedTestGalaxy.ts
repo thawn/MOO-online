@@ -18,7 +18,7 @@ import { TechRepo } from '../db/repositories/TechRepo.js';
 import { buildGameStateResponse } from '../services/gameState.js';
 import { resetRuntimeBeforeSeed, setStartingResearchLevels } from '../services/galaxySetup.js';
 import { grantTechsToPlayers } from '../services/techEffects.js';
-import { computeShipHP, designTroopShipTroopDeduction } from '@mooo/shared';
+import { TECH_CATEGORIES, computeShipHP, designTroopShipTroopDeduction } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
@@ -512,7 +512,7 @@ export async function seedTestGalaxyRoute(app: FastifyInstance) {
     for (const player of allPlayers) {
       await setStartingResearchLevels(
         player.id,
-        (['industry', 'research', 'defense', 'planetology', 'propulsion'] as TechCategory[]).filter(
+        (TECH_CATEGORIES as readonly TechCategory[]).filter(
           (category) => !grantedCategories.has(category)
         ),
         1

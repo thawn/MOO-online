@@ -1,7 +1,9 @@
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import {
+  canInitiateDiplomacy,
   canOfferTreaty,
+  getPlayerTreatyThresholdFactor,
   treatyOfferAccepted,
   getTreatyFormationBonus,
   getTreatyBreakingPenalty,
@@ -26,6 +28,9 @@ export async function offerTreaty(
   });
   if (!pair.ok) return pair;
   const { player } = pair.data;
+  if (treatyType !== 'war' && !canInitiateDiplomacy(player)) {
+    return fail(403, 'Diplomatic Protocols (Sociology level 1) required');
+  }
 
   const lastProposalTurn = await TreatiesRepo.getLastProposalTurn(currentPlayerId, opponentId);
   const lastStandingImprovedTurn = await TreatiesRepo.getStandingImprovedTurn(
@@ -53,7 +58,11 @@ export async function offerTreaty(
   }
 
   const standing = await DiplomaticStatesRepo.getStanding(opponentId, currentPlayerId);
-  const accepted = treatyOfferAccepted(standing, treatyType);
+  const accepted = treatyOfferAccepted(
+    standing,
+    treatyType,
+    getPlayerTreatyThresholdFactor(player)
+  );
 
   await TreatiesRepo.setLastProposalTurn(currentPlayerId, opponentId, currentTurn + 1);
 
