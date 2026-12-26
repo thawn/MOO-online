@@ -13,7 +13,10 @@
     starting systems also receive normal random planets as additional unowned
     worlds. Each player's three systems form a randomized, irregular close
     cluster, and each system's star type is randomly selected from yellow,
-    orange, and white.
+    orange, and white. The inspiring planet starts with the maximum remaining
+    slider allocation in research, while every other advanced planet puts the
+    maximum remaining allocation into ship production; all five retain the
+    minimum ecology allocation needed to avoid pollution.
   - All research categories completed through level 3, with every tech effect
     applied and level 4 selected as the next research target.
   - 3 Scouts, 1 Colony Ship, and 1 Advanced Cruiser at the homeworld. The

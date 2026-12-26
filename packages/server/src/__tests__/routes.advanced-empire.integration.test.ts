@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from './testDb.js';
-import { ADVANCED_CRUISER_DESIGN, TECH_CATEGORIES, type GalaxyMode } from '@mooo/shared';
+import {
+  ADVANCED_CRUISER_DESIGN,
+  TECH_CATEGORIES,
+  calculatePlanetStats,
+  computeMinEcoPct,
+  computeTechBonuses,
+  type GalaxyMode,
+} from '@mooo/shared';
 
 let currentPool: ReturnType<typeof createTestDb>;
 
@@ -34,6 +41,7 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
+import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 
 describe('POST /api/new_galaxy with mode=advanced_empire', () => {
   let app: Awaited<ReturnType<typeof buildMinimalApp>>;
@@ -74,6 +82,8 @@ describe('POST /api/new_galaxy with mode=advanced_empire', () => {
     const expectedTechIds = new Set(
       allTechs.filter((tech) => tech.level <= 3).map((tech) => tech.id)
     );
+    const planetSpecials = await GameConfigRepo.getPlanetSpecialBonuses();
+    const techBonuses = computeTechBonuses(allTechs.filter((tech) => expectedTechIds.has(tech.id)));
 
     for (const player of players) {
       const planets = await PlanetsRepo.getByOwner(player.id);
@@ -92,6 +102,31 @@ describe('POST /api/new_galaxy with mode=advanced_empire', () => {
       expect(planets.every((planet) => planet.population === planet.max_pop)).toBe(true);
       for (const planet of planets) {
         expect(planet.industry).toBeCloseTo(planet.max_pop * player.industry_per_capita, 5);
+        const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
+        const expectedMinEco = Math.min(100, Math.max(0, computeMinEcoPct(stats)));
+        const inspired = planet.special
+          .split(',')
+          .map((special) => special.trim())
+          .includes('inspiring');
+        expect(planet.ecoResources).toBeCloseTo(expectedMinEco, 6);
+        expect(planet.defenseResources).toBe(0);
+        expect(planet.industryResources).toBe(0);
+        expect(
+          planet.shipResources +
+            planet.defenseResources +
+            planet.industryResources +
+            planet.ecoResources +
+            planet.researchResources
+        ).toBeCloseTo(100, 6);
+        if (inspired) {
+          expect(planet.focus).toBe('researchResources');
+          expect(planet.researchResources).toBeCloseTo(100 - expectedMinEco, 6);
+          expect(planet.shipResources).toBe(0);
+        } else {
+          expect(planet.focus).toBe('shipResources');
+          expect(planet.shipResources).toBeCloseTo(100 - expectedMinEco, 6);
+          expect(planet.researchResources).toBe(0);
+        }
       }
       expect(planets.every((planet) => planet.defense === 1)).toBe(true);
       expect(player.industry_per_capita).toBe(20);

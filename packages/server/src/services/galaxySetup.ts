@@ -2,6 +2,8 @@ import {
   ADVANCED_EMPIRE,
   COMBAT_ARENA_STARTING_FLEET,
   STANDARD_STARTING_FLEET,
+  calculatePlanetStats,
+  computeMinEcoPct,
   computeShipHP,
   computeTechBonuses,
   designTroopShipTroopDeduction,
@@ -9,6 +11,7 @@ import {
   type Player,
   type Ship,
   type ShipDesign,
+  type SliderKey,
   type StartingShipSpec,
   type TechCategory,
 } from '@mooo/shared';
@@ -144,12 +147,32 @@ export async function initializePlayerSetup(
     const effectiveIndustryPerCapita =
       refreshedPlayer.industry_per_capita * (techBonuses['industry_per_capita'] ?? 1);
     for (const planet of ownedPlanets) {
-      await PlanetsRepo.updateColumn(planet.id, 'population', planet.max_pop);
-      await PlanetsRepo.updateColumn(
-        planet.id,
-        'industry',
-        planet.max_pop * effectiveIndustryPerCapita
+      const updatedPlanet = {
+        ...planet,
+        population: planet.max_pop,
+        industry: planet.max_pop * effectiveIndustryPerCapita,
+      };
+      const stats = calculatePlanetStats(
+        updatedPlanet,
+        refreshedPlayer,
+        config.planetSpecials,
+        techBonuses
       );
+      const minEco = Math.min(100, Math.max(0, computeMinEcoPct(stats)));
+      const inspired = updatedPlanet.special
+        .split(',')
+        .map((special) => special.trim())
+        .includes('inspiring');
+      const productionSlider: SliderKey = inspired ? 'researchResources' : 'shipResources';
+      await PlanetsRepo.update({
+        ...updatedPlanet,
+        focus: productionSlider,
+        shipResources: productionSlider === 'shipResources' ? 100 - minEco : 0,
+        defenseResources: 0,
+        industryResources: 0,
+        ecoResources: minEco,
+        researchResources: productionSlider === 'researchResources' ? 100 - minEco : 0,
+      });
     }
   }
 
