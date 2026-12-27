@@ -1037,7 +1037,8 @@ describe('resolveLocationCombatWithDefense', () => {
       new Map([
         [2, []], // player 2: only lasers → PD attack = 16
         [3, ['Plasma Weapons']], // player 3: plasma → PD attack = 64
-      ])
+      ]),
+      new Set([2, 3]) // both PD owners opted into attacking this turn
     );
 
     // Two battles because each PD owner fights the unarmed attacker separately
@@ -1051,9 +1052,9 @@ describe('resolveLocationCombatWithDefense', () => {
     expect(allNames).toContain('[PD] Venus');
   });
 
-  it('PD does not initiate when owner has stand-down at star', () => {
-    // Attacker ship (player 1) is unarmed, PD (owner 2) has stand-down
-    // Since PD can't initiate and attacker has no weapons, no combat
+  it('PD is defend-only by default and does not initiate', () => {
+    // Attacker ship (player 1) is unarmed; PD (owner 2) has no attack order
+    // Since PD defaults to stand-down and attacker has no weapons, no combat
     const { battles, survivors } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 100, []) as Ship],
       EXTENDED_COMPONENT_CONFIGS,
@@ -1064,8 +1065,7 @@ describe('resolveLocationCombatWithDefense', () => {
       {},
       {},
       undefined,
-      new Map([[2, []]]),
-      new Set([2]) // player 2 has stand-down at this star
+      new Map([[2, []]])
     );
 
     // No combat should occur — PD can't initiate, attacker can't either
@@ -1073,8 +1073,31 @@ describe('resolveLocationCombatWithDefense', () => {
     expect(survivors).toHaveLength(1);
   });
 
-  it('PD fights back despite stand-down when attacked by aggressive ships', () => {
-    // Attacker (player 1) has armed ship, PD (owner 2) has stand-down
+  it('PD initiates when explicitly opted into attacking', () => {
+    const { battles } = resolveLocationCombatWithDefense(
+      [makeShip(1, 1, 100, []) as Ship],
+      EXTENDED_COMPONENT_CONFIGS,
+      TEST_HULL_CONFIGS,
+      'Sol',
+      1,
+      [{ planetId: 5, planetName: 'Terra', ownerId: 2, defense: 1 }],
+      {},
+      {},
+      undefined,
+      new Map([[2, []]]),
+      new Set([2]) // owner 2 authorized PD attack this turn
+    );
+
+    expect(battles).toHaveLength(1);
+    const names = battles.flatMap((b) => [
+      ...b.attackerSurvivors.map((s) => s.shipName),
+      ...b.defenderSurvivors.map((s) => s.shipName),
+    ]);
+    expect(names).toContain('[PD] Terra');
+  });
+
+  it('PD fights back defensively when attacked by aggressive ships', () => {
+    // Attacker (player 1) has armed ship, PD (owner 2) is defend-only by default
     // Attacker initiates, PD fights back defensively
     const { battles } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 100, ['weapon_laser'])],
@@ -1086,8 +1109,7 @@ describe('resolveLocationCombatWithDefense', () => {
       {},
       {},
       () => 0,
-      new Map([[2, []]]),
-      new Set([2]) // player 2 has stand-down at this star
+      new Map([[2, []]])
     );
 
     // Combat occurs because attacker is aggressive
@@ -1100,8 +1122,8 @@ describe('resolveLocationCombatWithDefense', () => {
     expect(battleNames).toContain('[PD] Terra #1');
   });
 
-  it('No combat when only PD on stand-down faces unarmed attacker', () => {
-    // Player 1 unarmed ship, Player 2 has PD on stand-down
+  it('No combat when defend-only PD faces unarmed attacker', () => {
+    // Player 1 unarmed ship, Player 2 has defend-only PD
     // Both sides lack aggressive ships → no combat
     const { battles } = resolveLocationCombatWithDefense(
       [makeShip(1, 1, 100, []) as Ship],
@@ -1113,8 +1135,7 @@ describe('resolveLocationCombatWithDefense', () => {
       { 1: 0.2 },
       {},
       () => 0.1,
-      new Map([[2, ['Plasma Weapons']]]),
-      new Set([2])
+      new Map([[2, ['Plasma Weapons']]])
     );
 
     expect(battles).toHaveLength(0);

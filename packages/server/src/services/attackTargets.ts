@@ -55,5 +55,9 @@ export async function setAttackTargets(
     serialized
   );
 
+  if (ownsPlanetAtStar) {
+    await StarsRepo.setPdAttackTargets(starId, playerId, targets.length > 0 ? targets : null);
+  }
+
   return ok({ ships_updated: shipsUpdated });
 }

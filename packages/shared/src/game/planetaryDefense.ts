@@ -260,7 +260,7 @@ export function resolveLocationCombatWithDefense(
   xenoFriendliness: Record<number, number> = {},
   rng: () => number = Math.random,
   playerTechNames: Map<number, string[]> = new Map(),
-  standDownOwners: Set<number> = new Set(),
+  pdAggressiveOwners: Set<number> = new Set(),
   canFight?: (ownerA: number, ownerB: number) => boolean
 ): { survivors: Ship[]; battles: BattleResult[]; defenseRemaining: DefenseRemaining } {
   const statsCache = new Map<number, { hp: number; attack: number; shield: number }>();
@@ -292,7 +292,7 @@ export function resolveLocationCombatWithDefense(
           scale,
           starId,
           stats,
-          standDownOwners.has(pd.ownerId),
+          !pdAggressiveOwners.has(pd.ownerId),
           name
         )
       );

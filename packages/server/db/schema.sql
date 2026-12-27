@@ -251,7 +251,8 @@ CREATE TABLE IF NOT EXISTS stars (
   governor_defense_target INT NOT NULL DEFAULT 1,
   deployment_target_star_id INT DEFAULT NULL,
   deployment_attack_targets TEXT DEFAULT NULL,
-  defend_only_owners TEXT NOT NULL DEFAULT ''
+  defend_only_owners TEXT NOT NULL DEFAULT '',
+  pd_attack_targets TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS star_names (

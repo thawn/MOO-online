@@ -268,6 +268,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "governor_defense_target",
       "id",
       "name",
+      "pd_attack_targets",
       "system_focus",
       "type",
       "x",
@@ -559,6 +560,7 @@ export interface StarsRow {
   'governor_defense_target': number;
   'id': number;
   'name': string | null;
+  'pd_attack_targets': string;
   'system_focus': string | null;
   'type': string | null;
   'x': number;

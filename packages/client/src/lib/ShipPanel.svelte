@@ -881,14 +881,14 @@
     await runAction(() => api.transferAllTroops({ currentPlayer, star_id: starId }));
   }
 
-  /** Select target opponents at this star, break selected pacts, and deactivate defend-only. */
+  /** Select targets for ships and PD, break selected pacts, and deactivate defend-only. */
   async function handleAttackOpponents() {
     if (opponentOwnersAtStar.length === 0) return;
     const targets = buildTargetOptions(diplomaticStates, opponents, opponentOwnersAtStar);
     const selected = await requestTargetSelection({
       title: 'Select attack targets',
       message:
-        'Choose which players at this star system your fleet should attack. Unselected players will be left alone.',
+        'Choose which players at this star system your ships and planetary defense should attack. Unselected players will be left alone.',
       targets,
       defaultSelectedIds: defaultTargetSelection(targets),
       emptySelectionLabel: 'Attack No One',
@@ -953,8 +953,8 @@
           onclick={handleToggleDefendOnly}
           disabled={loading}
           title={isDefendOnlyThisStar
-            ? 'Deactivate defend only — ships will engage in combat'
-            : 'Activate defend only — ships will defend but not initiate combat'}
+            ? 'Deactivate defend only — ships and planetary defense will engage in combat'
+            : 'Activate defend only — ships and planetary defense will defend but not initiate combat'}
         >
           {#if isDefendOnlyThisStar}
             <Icon icon={Shield} size="1em" /> End Defend Only
@@ -970,7 +970,7 @@
           class="attack-nag-btn"
           onclick={handleAttackOpponents}
           disabled={loading}
-          title="Select opponents to attack in this system"
+          title="Select opponents for ships and planetary defense to attack in this system"
         >
           <Icon icon={TriangleExclamationPoint} size="1em" /> Attack {opponentOwnersAtStar.length >
           1

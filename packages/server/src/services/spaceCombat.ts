@@ -9,6 +9,8 @@ import type {
 } from '@mooo/shared';
 import {
   aggregateAttackTargets,
+  combineAttackTargetOrders,
+  parsePdAttackOrders,
   resolveLocationCombatDetailed,
   resolveLocationCombatWithDefense,
   shouldOwnersEngage,
@@ -107,16 +109,32 @@ export async function resolveSpaceCombat(
       shipsByOwner.set(ship.owner_id, fleet);
     }
 
-    // Explicit attack target orders per owner at this location (null = unrestricted).
-    const targetOrders = new Map<number, Set<number> | null>();
-    for (const ownerId of ownerIds) {
-      targetOrders.set(ownerId, aggregateAttackTargets(shipsByOwner.get(ownerId) ?? []));
-    }
-    const anyExplicitOrder = [...targetOrders.values()].some((order) => order !== null);
-
     const defendOnlyOwners = new Set(
       (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
     );
+    const pdAttackOrders = parsePdAttackOrders(star?.pd_attack_targets);
+
+    // Explicit attack target orders per owner at this location (null = unrestricted).
+    const targetOrders = new Map<number, Set<number> | null>();
+    for (const ownerId of ownerIds) {
+      const pdTargets = defendOnlyOwners.has(ownerId)
+        ? null
+        : (pdAttackOrders.get(ownerId) ?? null);
+      targetOrders.set(
+        ownerId,
+        combineAttackTargetOrders(
+          aggregateAttackTargets(shipsByOwner.get(ownerId) ?? []),
+          pdTargets
+        )
+      );
+    }
+    const anyExplicitOrder = [...targetOrders.values()].some((order) => order !== null);
+
+    // PD is defend-only by default; explicit attack orders opt it in for this turn.
+    const pdAggressiveOwners = new Set<number>();
+    for (const ownerId of pdAttackOrders.keys()) {
+      if (!defendOnlyOwners.has(ownerId)) pdAggressiveOwners.add(ownerId);
+    }
 
     async function resolveGroup(
       groupOwnerIds: number[],
@@ -152,7 +170,7 @@ export async function resolveSpaceCombat(
           xenoFriendliness,
           undefined,
           playerTechNames,
-          defendOnlyOwners,
+          pdAggressiveOwners,
           canFight
         );
         survivorList = result.survivors as typeof enrichedForCombat;

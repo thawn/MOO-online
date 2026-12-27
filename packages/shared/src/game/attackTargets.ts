@@ -66,6 +66,71 @@ export function shouldOwnersEngage(
   return targetOrderA?.has(ownerB) === true || targetOrderB?.has(ownerA) === true;
 }
 
+/** Normalize target IDs for planetary defense orders (non-empty sorted unique). */
+function normalizePdTargets(ids: readonly unknown[]): number[] {
+  return [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))].sort(
+    (a, b) => a - b
+  );
+}
+
+/**
+ * Parse the persisted per-owner planetary defense attack order map.
+ * Only non-empty orders are stored; missing owners default to defend-only.
+ */
+export function parsePdAttackOrders(raw: string | null | undefined): Map<number, number[]> {
+  const orders = new Map<number, number[]>();
+  if (!raw) return orders;
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return orders;
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const ownerId = Number(key);
+      if (!Number.isInteger(ownerId) || ownerId <= 0 || !Array.isArray(value)) continue;
+      const targets = normalizePdTargets(value);
+      if (targets.length > 0) orders.set(ownerId, targets);
+    }
+  } catch {
+    return orders;
+  }
+
+  return orders;
+}
+
+/** Serialize the per-owner planetary defense attack order map for persistence. */
+export function serializePdAttackOrders(orders: ReadonlyMap<number, readonly number[]>): string {
+  const serialized: Record<string, number[]> = {};
+  for (const ownerId of [...orders.keys()].sort((a, b) => a - b)) {
+    if (!Number.isInteger(ownerId) || ownerId <= 0) continue;
+    const targets = normalizePdTargets(orders.get(ownerId) ?? []);
+    if (targets.length > 0) serialized[String(ownerId)] = targets;
+  }
+  return Object.keys(serialized).length > 0 ? JSON.stringify(serialized) : '';
+}
+
+/** Return the explicit PD attack targets for an owner, or null for defend-only. */
+export function getPdAttackTargets(
+  raw: string | null | undefined,
+  ownerId: number
+): number[] | null {
+  const targets = parsePdAttackOrders(raw).get(ownerId);
+  return targets && targets.length > 0 ? targets : null;
+}
+
+/**
+ * Combine ship attack orders with an explicit PD attack order for one owner at
+ * one location. A missing/empty PD order leaves ship orders unchanged.
+ */
+export function combineAttackTargetOrders(
+  shipOrder: Set<number> | null,
+  pdTargets: readonly number[] | null
+): Set<number> | null {
+  if (pdTargets === null || pdTargets.length === 0) return shipOrder;
+  const combined = new Set(shipOrder ?? []);
+  for (const targetId of pdTargets) combined.add(targetId);
+  return combined;
+}
+
 export interface PresencePlanet {
   id: number;
   star_id: number;

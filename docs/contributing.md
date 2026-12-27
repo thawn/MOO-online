@@ -273,7 +273,7 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 | `POST` | `/api/store_research`                | Set research allocation, target techs, focus                           |
 | `POST` | `/api/intercept`                     | Intercept an enemy ship during FTL transit                             |
 | `POST` | `/api/toggle_blockade`               | Activate/deactivate a blockade on a star system                        |
-| `POST` | `/api/set_attack_targets`            | Set attack target selection for ships                                  |
+| `POST` | `/api/set_attack_targets`            | Set attack target selection for ships and planetary defense            |
 | `POST` | `/api/toggle_defend_only`            | Toggle defend-only/stand-down mode for ships                           |
 | `POST` | `/api/set_deployment_target`         | Set a ship's deployment target star                                    |
 | `POST` | `/api/change_all_deployment_targets` | Change deployment targets for multiple ships                           |
