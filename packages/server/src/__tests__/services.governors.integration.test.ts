@@ -17,6 +17,7 @@ vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 import { pool } from '../db/connection.js';
 import { PlanetsRepo, seedMinimalGame } from './integrationFixtures.js';
 import { storeUserInput } from '../services/userInput.js';
+import { buildGameStateResponse } from '../services/gameState.js';
 import { computeGovernorAllocation, resolveEffectiveGovernor } from '@mooo/shared';
 import type { Player } from '@mooo/shared';
 
@@ -87,5 +88,77 @@ describe('governor assignment service', () => {
         []
       )?.sliders.ecoResources
     ).toBe(100);
+  });
+});
+
+describe('immediate governor application', () => {
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    await seedMinimalGame();
+    await pool.execute('UPDATE players SET governors_enabled = 1 WHERE id = 1');
+  });
+
+  afterEach(async () => {
+    await currentPool.close();
+  });
+
+  it('persists research governor sliders and updates research output immediately', async () => {
+    await pool.execute(
+      'UPDATE planets SET population = 8, max_pop = 9.6, researchResources = 0, industryResources = 100, ecoResources = 0 WHERE id = 1'
+    );
+    await pool.execute(
+      'UPDATE player_research_allocation SET research_pct = 100 WHERE player_id = 1'
+    );
+
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'research' } } })).ok).toBe(true);
+    const planet = await PlanetsRepo.getById(1);
+    expect(planet!.researchResources).toBeGreaterThan(0);
+    expect(planet!.researchResources + planet!.ecoResources).toBeCloseTo(100);
+
+    const state = await buildGameStateResponse(1);
+    expect(state.research.researchPerTurn).toBeGreaterThan(0);
+  });
+
+  it('persists ship governor sliders immediately at max industry', async () => {
+    await pool.execute(
+      'UPDATE planets SET max_pop = 9.6, industry = 100, industryResources = 100, ecoResources = 0, shipResources = 0 WHERE id = 1'
+    );
+
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'ship' } } })).ok).toBe(true);
+    const planet = await PlanetsRepo.getById(1);
+    expect(planet!.shipResources).toBeGreaterThan(0);
+    expect(planet!.industryResources).toBe(0);
+  });
+
+  it('applies inherited empire and system governors but preserves explicit overrides', async () => {
+    await pool.execute(
+      'UPDATE planets SET max_pop = 9.6, industry = 100, industryResources = 100, ecoResources = 0, shipResources = 0 WHERE id = 1'
+    );
+
+    expect((await storeUserInput(1, { players: { 1: { empire_governor: 'ship' } } })).ok).toBe(
+      true
+    );
+    expect((await PlanetsRepo.getById(1))!.shipResources).toBeGreaterThan(0);
+
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'none' } } })).ok).toBe(true);
+    const afterNone = await PlanetsRepo.getById(1);
+
+    expect((await storeUserInput(1, { stars: { 1: { governor: 'research' } } })).ok).toBe(true);
+    const afterStar = await PlanetsRepo.getById(1);
+    expect(afterStar!.researchResources).toBe(afterNone!.researchResources);
+    expect(afterStar!.shipResources).toBe(afterNone!.shipResources);
+  });
+
+  it('preserves the last persisted sliders when switching to manual', async () => {
+    await pool.execute(
+      'UPDATE planets SET max_pop = 9.6, population = 8, researchResources = 0, industryResources = 100, ecoResources = 0 WHERE id = 1'
+    );
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'research' } } })).ok).toBe(true);
+    const governed = await PlanetsRepo.getById(1);
+
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'none' } } })).ok).toBe(true);
+    const manual = await PlanetsRepo.getById(1);
+    expect(manual!.researchResources).toBe(governed!.researchResources);
+    expect(manual!.ecoResources).toBe(governed!.ecoResources);
   });
 });

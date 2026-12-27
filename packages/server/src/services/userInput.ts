@@ -17,6 +17,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 import { fail, ok } from './types.js';
+import { applyGovernorAssignments } from './applyGovernorAssignments.js';
 import type { ServiceResult } from './types.js';
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>(SLIDER_KEYS);
@@ -29,6 +30,7 @@ export async function storeUserInput(
   const details: Record<string, number> = {};
   const tables = Object.keys(body) as UserWritableTable[];
   const actingPlayer = await PlayersRepo.getById(currentPlayer);
+  let governorAssignmentChanged = false;
 
   const result = await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     for (const table of tables) {
@@ -84,6 +86,7 @@ export async function storeUserInput(
           (table === 'stars' && 'governor' in updateRecord) ||
           (table === 'players' && 'empire_governor' in updateRecord);
         if (hasGovernorUpdate) {
+          governorAssignmentChanged = true;
           if (table === 'stars') {
             const starPlanets = await PlanetsRepo.getByStarId(id);
             if (!starPlanets.some((p) => p.owner_id === currentPlayer)) {
@@ -165,6 +168,10 @@ export async function storeUserInput(
 
     return ok({ totalUpdated, details });
   });
+
+  if (result.ok && governorAssignmentChanged) {
+    await applyGovernorAssignments(currentPlayer);
+  }
 
   return result;
 }
