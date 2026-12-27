@@ -11,6 +11,7 @@ import {
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../db/repositories/PendingTreatyOffersRepo.js';
+import { AiDiplomaticIntentsRepo } from '../db/repositories/AiDiplomaticIntentsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
@@ -30,6 +31,40 @@ vi.mock('../db/connection.js', () => ({
 
 function setupApp() {
   return buildApp();
+}
+
+async function seedWarship(ownerId: number, starId: number) {
+  const designs = await ShipDesignsRepo.getForPlayer(ownerId);
+  const destroyer = designs.find((d) => d.name === 'Destroyer') ?? designs[0];
+  return ShipsRepo.insert({
+    name: `Warship ${ownerId}`,
+    owner_id: ownerId,
+    design_id: destroyer.id,
+    location_type: 'star',
+    location_id: starId,
+    dest_star_id: null,
+    transit_progress: 0,
+    hp: 10,
+    max_hp: 10,
+    is_retreating: false,
+    fleet_id: null,
+    origin_x: null,
+    origin_y: null,
+  });
+}
+
+async function seedPosture(
+  playerId: number,
+  opponentId: number,
+  posture: 'neutral' | 'friendly' | 'hostile' | 'war' | 'seeking_peace'
+) {
+  await AiDiplomaticIntentsRepo.upsert({
+    playerId,
+    opponentId,
+    posture,
+    pendingPostureTurns: 0,
+    postureChangedTurn: 0,
+  });
 }
 
 async function seedTransitShip(
@@ -77,6 +112,7 @@ describe('POST /api/resolve_treaty_offer', () => {
     const initialTurn = (await PlayersRepo.getById(1))!.turn;
     await DiplomaticStatesRepo.ensureExists(2, 1);
     await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
+    await seedPosture(2, 1, 'friendly');
     const ship = await seedTransitShip(1, star1.id, star2.id, '2');
     await StarsRepo.updateColumn(star1.id, 'deployment_attack_targets', '2');
 
@@ -132,11 +168,16 @@ describe('POST /api/resolve_treaty_offer', () => {
   });
 
   it('applies AI-to-AI war declarations in-turn without pausing', async () => {
-    await seedMinimalGame();
+    const { star1, star2 } = await seedMinimalGame();
     await PlayersRepo.setAiDifficulty(1, 'medium');
     const initialTurn = (await PlayersRepo.getById(1))!.turn;
     await DiplomaticStatesRepo.ensureExists(2, 1);
     await DiplomaticStatesRepo.modifyStanding(1, 2, -45);
+    await seedPosture(2, 1, 'hostile');
+    await seedTransitShip(1, star1.id, star2.id, '2');
+    await seedWarship(2, star2.id);
+    await seedWarship(2, star2.id);
+    await StarsRepo.updateColumn(star1.id, 'deployment_attack_targets', '2');
 
     const res = await app.inject({
       method: 'POST',
@@ -150,14 +191,63 @@ describe('POST /api/resolve_treaty_offer', () => {
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('war');
   });
 
+  it('persists posture hysteresis and only proposes after a friendly posture settles', async () => {
+    await seedMinimalGame();
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await DiplomaticStatesRepo.ensureExists(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().pendingTreatyOffers).toEqual([]);
+    expect(first.json().turn).toBe(initialTurn + 1);
+    let intent = (await AiDiplomaticIntentsRepo.getForPlayer(2)).get(1);
+    expect(intent).toMatchObject({
+      posture: 'neutral',
+      pendingPosture: 'friendly',
+      pendingPostureTurns: 1,
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
+    intent = (await AiDiplomaticIntentsRepo.getForPlayer(2)).get(1);
+    expect(intent).toMatchObject({
+      posture: 'neutral',
+      pendingPosture: 'friendly',
+      pendingPostureTurns: 2,
+    });
+
+    const third = await app.inject({
+      method: 'POST',
+      url: '/api/next_turn',
+      payload: { currentPlayer: 1 },
+    });
+    const thirdBody = third.json();
+    intent = (await AiDiplomaticIntentsRepo.getForPlayer(2)).get(1);
+    expect(intent?.posture).toBe('friendly');
+    expect(thirdBody.pendingTreatyOffers).toHaveLength(1);
+    expect(thirdBody.pendingTreatyOffers[0]).toMatchObject({
+      proposerId: 2,
+      treatyType: 'non_aggression',
+    });
+  });
+
   it('accepts an AI-to-AI non-war offer in-turn when AI logic accepts', async () => {
     const { star1, star2 } = await seedMinimalGame();
     await PlayersRepo.setAiDifficulty(1, 'medium');
     const initialTurn = (await PlayersRepo.getById(1))!.turn;
     await DiplomaticStatesRepo.ensureExists(2, 1);
     await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
+    await seedPosture(2, 1, 'friendly');
     await seedTransitShip(1, star1.id, star2.id, '2');
-    vi.spyOn(Math, 'random').mockReturnValue(0);
 
     const res = await app.inject({
       method: 'POST',
@@ -171,14 +261,14 @@ describe('POST /api/resolve_treaty_offer', () => {
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
   });
 
-  it('declines an AI-to-AI non-war offer in-turn when AI logic declines', async () => {
+  it('does not propose an AI-to-AI non-war offer when acceptance is unlikely', async () => {
     const { star1, star2 } = await seedMinimalGame();
     await PlayersRepo.setAiDifficulty(1, 'medium');
     const initialTurn = (await PlayersRepo.getById(1))!.turn;
     await DiplomaticStatesRepo.ensureExists(2, 1);
-    await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -20);
+    await seedPosture(2, 1, 'friendly');
     await seedTransitShip(1, star1.id, star2.id, '2');
-    vi.spyOn(Math, 'random').mockReturnValue(0.999);
 
     const res = await app.inject({
       method: 'POST',
@@ -316,10 +406,15 @@ describe('POST /api/resolve_treaty_offer', () => {
   });
 
   it('shows war declarations as informational and applies them on acknowledge', async () => {
-    await seedMinimalGame();
+    const { star1, star2 } = await seedMinimalGame();
     const initialTurn = (await PlayersRepo.getById(1))!.turn;
     await DiplomaticStatesRepo.ensureExists(2, 1);
     await DiplomaticStatesRepo.modifyStanding(1, 2, -45);
+    await seedPosture(2, 1, 'hostile');
+    await seedTransitShip(1, star1.id, star2.id, '2');
+    await seedWarship(2, star2.id);
+    await seedWarship(2, star2.id);
+    await StarsRepo.updateColumn(star1.id, 'deployment_attack_targets', '2');
 
     const pausedRes = await app.inject({
       method: 'POST',
@@ -415,7 +510,7 @@ describe('POST /api/resolve_treaty_offer', () => {
     const offer = stateRes.json().pendingTreatyOffers[0];
     expect(offer.sweeteners.credits).toBeGreaterThan(0);
     expect(offer.sweetenerValue).toBeGreaterThan(0);
-    expect(offer.recipientStanding).toBe(0);
+    expect(offer.recipientStanding).toBe(-25);
     expect(offer.proposerStanding).toBe(-25);
     expect(offer.standingGap).toBe(25);
 
@@ -589,6 +684,8 @@ describe('POST /api/resolve_treaty_offer', () => {
   it('attaches a standing-gap sweetener bundle to AI offers', async () => {
     const { star1, star2 } = await seedMinimalGame();
     await DiplomaticStatesRepo.ensureExists(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -10);
+    await seedPosture(2, 1, 'friendly');
     await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
     await seedTransitShip(1, star1.id, star2.id, '2');
 
@@ -600,12 +697,12 @@ describe('POST /api/resolve_treaty_offer', () => {
     const body = res.json();
     expect(body.pendingTreatyOffers).toHaveLength(1);
     const offer = body.pendingTreatyOffers[0];
-    expect(offer.treatyType).toBe('non_aggression');
+    expect(offer.treatyType).toBe('trade');
     expect(offer.sweeteners.credits).toBeGreaterThan(0);
     expect(offer.sweetenerValue).toBeGreaterThanOrEqual(offer.standingGap);
     expect(offer.proposerAssets.credits).toBeGreaterThan(0);
 
-    const assets = await buildSweetenerBundle(2, 1, 'non_aggression');
+    const assets = await buildSweetenerBundle(2, 1, 'trade');
     expect(assets.deficit).toBe(offer.standingGap);
   });
 });

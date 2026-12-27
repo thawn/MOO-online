@@ -2,7 +2,7 @@ import { isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState } from '../types.js';
 import { assessInvasionFeasibility } from '../combatEstimate.js';
 import { hasMilitaryAdvantageOver, scoreColonizePlanet } from '../scoring.js';
-import { isOffenseUnlocked, isTreatyBlockingAttack } from '../treaties.js';
+import { isHostileOpponent, isOffenseUnlocked, isTreatyBlockingAttack } from '../treaties.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
 /** Gather all scored colonizable targets across explored planets */
@@ -77,7 +77,8 @@ export function getInvasionTargets(
 
     const ownerId = planet.owner_id;
     if (ownerId === null) return;
-    if (isTreatyBlockingAttack(state, ownerId, config)) return;
+    if (!isHostileOpponent(state, ownerId) || isTreatyBlockingAttack(state, ownerId, config))
+      return;
     const weaker = hasMilitaryAdvantageOver(state, ownerId, config.military.offensiveMilitaryRatio);
 
     // Use actual combat feasibility — block suicidal invasions against peers,

@@ -65,10 +65,10 @@ export function getTreatyThresholdMultiplier(
 }
 
 /**
- * True when the AI's visible military advantage is large enough to attack an
- * opponent, accounting for any treaty that raises the required threshold.
+ * True when visible military strength clears the offensive threshold, ignoring
+ * diplomatic posture. Treaties raise the required ratio.
  */
-export function canAttackOpponent(
+export function hasOffensiveAdvantage(
   state: AiGameState,
   opponentId: number,
   config: AiConfig = DEFAULT_AI_CONFIG
@@ -90,8 +90,43 @@ export function canAttackOpponent(
 }
 
 /**
+ * True when the AI's diplomatic posture permits hostile action against an
+ * opponent (engaging detected ships, declaring war). Does not check strength.
+ * Legacy states without a persisted posture keep the old always-hostile behavior.
+ */
+export function isHostileOpponent(state: AiGameState, opponentId: number): boolean {
+  const dipState = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
+  if (dipState?.treatyLocked) return false;
+  const posture = dipState?.posture;
+  if (posture === undefined) return true;
+  const atWar = getOpponentTreaty(state, opponentId) === 'war';
+  return (
+    posture === 'hostile' ||
+    posture === 'war' ||
+    (atWar && posture !== 'seeking_peace') ||
+    dipState?.underAttack === true
+  );
+}
+
+/**
+ * True when the AI is diplomatically willing and militarily able to attack an
+ * opponent. The AI only attacks hostile/war opponents; neutral and friendly
+ * opponents are ignored until posture hysteresis promotes them to hostile.
+ * Legacy states without a persisted posture keep the old strength-only check.
+ */
+export function canAttackOpponent(
+  state: AiGameState,
+  opponentId: number,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): boolean {
+  if (!isHostileOpponent(state, opponentId)) return false;
+  return hasOffensiveAdvantage(state, opponentId, config);
+}
+
+/**
  * True when a treaty currently prevents attacking an opponent because the
- * required military advantage has not been reached.
+ * required military advantage has not been reached. Neutral opponents are not
+ * treaty-blocked; targeting code also checks canAttackOpponent for posture.
  */
 export function isTreatyBlockingAttack(
   state: AiGameState,
@@ -102,7 +137,7 @@ export function isTreatyBlockingAttack(
   if (dipState?.treatyLocked) return true;
   const treaty = getOpponentTreaty(state, opponentId);
   if (!treaty || treatyAllowsCombat(treaty)) return false;
-  return !canAttackOpponent(state, opponentId, config);
+  return !hasOffensiveAdvantage(state, opponentId, config);
 }
 
 /** Known opponents that pass the (treaty-adjusted) attack threshold. */

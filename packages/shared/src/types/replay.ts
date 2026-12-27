@@ -1,4 +1,5 @@
 import type {
+  AiDiplomaticIntentsRow,
   BattleResultsRow,
   FleetsRow,
   PlanetsRow,
@@ -20,7 +21,7 @@ import type {
 /**
  * Schema version for replay/export snapshots.
  */
-export const REPLAY_VERSION = 5;
+export const REPLAY_VERSION = 6;
 
 /**
  * Complete snapshot of all runtime game state at a given turn.
@@ -44,6 +45,7 @@ export interface GameSnapshot {
   player_tributes: PlayerTributesRow[];
   pending_treaty_offers: PendingTreatyOffersRow[];
   player_treaty_tracking: PlayerTreatyTrackingRow[];
+  ai_diplomatic_intents: AiDiplomaticIntentsRow[];
   battle_results: BattleResultsRow[];
 }
 
@@ -63,6 +65,7 @@ export const REPLAY_TABLES = [
   'player_tributes',
   'pending_treaty_offers',
   'player_treaty_tracking',
+  'ai_diplomatic_intents',
   'battle_results',
 ] as const satisfies readonly (keyof Omit<GameSnapshot, 'version' | 'turn'>)[];
 

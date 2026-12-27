@@ -8,7 +8,7 @@ import {
   getReachableStarIds,
   getEnemyArmedStarIds,
 } from '../scoring.js';
-import { getOffensiveOpponentIds, isTreatyBlockingAttack } from '../treaties.js';
+import { getOffensiveOpponentIds, isHostileOpponent, isTreatyBlockingAttack } from '../treaties.js';
 import {
   getExploredStarIds,
   findPlanetById,
@@ -251,7 +251,11 @@ export function getMovementActions(
   // Build set of star IDs where enemy ships are detected or spotted
   const enemyStarIds = new Set<number>();
   for (const eship of state.detectedEnemyShips) {
-    if (isTreatyBlockingAttack(state, eship.owner_id, config)) continue;
+    if (
+      !isHostileOpponent(state, eship.owner_id) ||
+      isTreatyBlockingAttack(state, eship.owner_id, config)
+    )
+      continue;
     if (eship.location_type === 'star') {
       enemyStarIds.add(eship.location_id);
     } else if (eship.location_type === 'planet') {
@@ -260,7 +264,11 @@ export function getMovementActions(
     }
   }
   for (const eship of state.spottedEnemyShips) {
-    if (isTreatyBlockingAttack(state, eship.owner_id, config)) continue;
+    if (
+      !isHostileOpponent(state, eship.owner_id) ||
+      isTreatyBlockingAttack(state, eship.owner_id, config)
+    )
+      continue;
     let starId: number | null = null;
     if (eship.location_type === 'star') {
       starId = eship.location_id;
@@ -280,7 +288,7 @@ export function getMovementActions(
     if (
       planet?.owner_id != null &&
       offensiveOpponentIds.has(planet.owner_id) &&
-      !isTreatyBlockingAttack(state, planet.owner_id, config)
+      isHostileOpponent(state, planet.owner_id)
     ) {
       enemyStarIds.add(target.starId);
     }

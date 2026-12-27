@@ -46,6 +46,8 @@ export interface AiGameState {
   diplomaticStates: AiDiplomaticState[];
 }
 
+export type AiDiplomaticPosture = 'neutral' | 'friendly' | 'hostile' | 'war' | 'seeking_peace';
+
 export interface AiDiplomaticState {
   opponentId: number;
   standing: number;
@@ -60,6 +62,13 @@ export interface AiDiplomaticState {
   sweetenerCapacity?: number;
   /** True when this opponent has attack orders targeting the AI. */
   underAttack?: boolean;
+  /** Persistent AI posture toward this opponent. Omitted in legacy test states. */
+  posture?: AiDiplomaticPosture;
+  pendingPosture?: AiDiplomaticPosture;
+  pendingPostureTurns?: number;
+  postureChangedTurn?: number;
+  /** Turn when the current treaty was created (for war commitment/grace). */
+  treatyCreatedTurn?: number;
 }
 
 // ---- Action types ----

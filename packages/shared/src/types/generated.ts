@@ -3,6 +3,14 @@
 // Source of truth: packages/server/db/schema.sql
 /** Auto-generated: table name → column names. Used by repo query validation. */
 export const TABLE_COLUMNS: Record<string, string[]> = {
+    "ai_diplomatic_intents": [
+      "opponent_id",
+      "pending_posture",
+      "pending_posture_turns",
+      "player_id",
+      "posture",
+      "posture_changed_turn"
+    ],
     "battle_results": [
       "id",
       "json_blob",
@@ -288,6 +296,14 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "target_value"
     ]
 };
+export interface AiDiplomaticIntentsRow {
+  'opponent_id': number;
+  'pending_posture': string | null;
+  'pending_posture_turns': number;
+  'player_id': number;
+  'posture': string;
+  'posture_changed_turn': number;
+}
 export interface BattleResultsRow {
   'id': number;
   'json_blob': string;

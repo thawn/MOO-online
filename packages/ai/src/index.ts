@@ -56,4 +56,6 @@ export { getPlanetSliderActions } from './planetStrategy.js';
 export { getResearchActions } from './researchStrategy.js';
 export { getShipActions } from './shipStrategy.js';
 export { getDiplomacyActions } from './diplomacyStrategy.js';
+export { advanceDiplomaticIntents } from './diplomacyIntent.js';
+export type { DiplomaticIntentUpdate } from './diplomacyIntent.js';
 export { assessInvasionFeasibility, computeThreatLevel } from './combatEstimate.js';

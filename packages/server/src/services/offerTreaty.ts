@@ -94,13 +94,12 @@ export async function offerTreaty(
     const warPenalty = -Math.max(0, Math.floor((oppStandingTowardPlayer + 50) / 2));
     if (warPenalty < 0) {
       await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, warPenalty);
+      await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, warPenalty);
     }
     if (existingTreaty?.tradeActive) {
-      await DiplomaticStatesRepo.modifyStanding(
-        currentPlayerId,
-        opponentId,
-        getTreatyBreakingPenalty('trade')
-      );
+      const tradePenalty = getTreatyBreakingPenalty('trade');
+      await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, tradePenalty);
+      await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, tradePenalty);
     }
   }
 

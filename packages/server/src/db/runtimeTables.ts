@@ -17,6 +17,7 @@ export const RUNTIME_TABLES = [
   'player_tributes',
   'pending_treaty_offers',
   'player_treaty_tracking',
+  'ai_diplomatic_intents',
   'battle_results',
 ] as const;
 

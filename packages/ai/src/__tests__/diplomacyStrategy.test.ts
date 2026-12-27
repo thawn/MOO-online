@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getDiplomacyActions } from '../diplomacyStrategy.js';
+import { advanceDiplomaticIntents } from '../diplomacyIntent.js';
+import { DEFAULT_AI_CONFIG as DEFAULT_TEST_CONFIG } from '../config.js';
 import type { AiGameState } from '../types.js';
 import type { Player } from '@mooo/shared';
 
@@ -662,5 +664,139 @@ describe('getDiplomacyActions — sweetener bridging', () => {
       treatyType: 'mutual_defense',
     });
     expect(offers.some((a) => a.type === 'offerTreaty' && a.treatyType === 'alliance')).toBe(false);
+  });
+});
+
+describe('persistent diplomatic posture', () => {
+  function advance(state: AiGameState) {
+    const updates = advanceDiplomaticIntents(state, DEFAULT_TEST_CONFIG);
+    for (const update of updates) {
+      const dip = state.diplomaticStates.find((d) => d.opponentId === update.opponentId)!;
+      dip.posture = update.posture;
+      dip.pendingPosture = update.pendingPosture;
+      dip.pendingPostureTurns = update.pendingPostureTurns;
+      dip.postureChangedTurn = update.postureChangedTurn;
+    }
+    return state.diplomaticStates[0];
+  }
+
+  it('requires consecutive friendly turns before becoming friendly', () => {
+    const state = buildState({
+      turn: 1,
+      diplomaticStates: [{ opponentId: 2, standing: 20 }],
+    });
+    expect(advance(state)).toMatchObject({
+      posture: 'neutral',
+      pendingPosture: 'friendly',
+      pendingPostureTurns: 1,
+    });
+    expect(advance({ ...state, turn: 2 })).toMatchObject({
+      posture: 'neutral',
+      pendingPostureTurns: 2,
+    });
+    expect(advance({ ...state, turn: 3 })).toMatchObject({
+      posture: 'friendly',
+      pendingPosture: undefined,
+      pendingPostureTurns: 0,
+    });
+  });
+
+  it('requires consecutive hostile turns before becoming hostile', () => {
+    const state = buildState({
+      turn: 1,
+      diplomaticStates: [{ opponentId: 2, standing: -45 }],
+    });
+    expect(advance(state).posture).toBe('neutral');
+    advance({ ...state, turn: 2 });
+    expect(advance({ ...state, turn: 3 }).posture).toBe('hostile');
+  });
+
+  it('does not seek peace before the war commitment or hysteresis expires', () => {
+    const state = buildState({
+      turn: 2,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 50,
+          treaty: 'war',
+          treatyCreatedTurn: 0,
+          posture: 'war',
+        },
+      ],
+    });
+    expect(advance(state)).toMatchObject({ posture: 'war', pendingPosture: undefined });
+
+    state.turn = 8;
+    state.turn = 8;
+    expect(advance(state)).toMatchObject({ posture: 'war', pendingPosture: 'seeking_peace' });
+    state.turn = 9;
+    advance(state);
+    state.turn = 10;
+    expect(advance(state)).toMatchObject({ posture: 'seeking_peace', pendingPosture: undefined });
+  });
+
+  it('keeps attacking during war but stops and offers peace once seeking peace', () => {
+    const warState = buildState({
+      turn: 20,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 50,
+          treaty: 'war',
+          treatyCreatedTurn: 0,
+          posture: 'war',
+        },
+      ],
+    });
+    expect(getDiplomacyActions(warState)).toEqual([]);
+
+    const peaceState = buildState({
+      turn: 20,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: -20,
+          treaty: 'war',
+          treatyCreatedTurn: 0,
+          posture: 'seeking_peace',
+        },
+      ],
+    });
+    const actions = getDiplomacyActions(peaceState);
+    expect(actions).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'ceasefire',
+    });
+  });
+
+  it('does not propose treaties while hostile or during a change cooldown', () => {
+    const hostile = buildState({
+      turn: 20,
+      diplomaticStates: [{ opponentId: 2, standing: -80, posture: 'hostile' }],
+    });
+    expect(getDiplomacyActions(hostile)).toEqual([]);
+
+    const cooldown = buildState({
+      turn: 10,
+      diplomaticStates: [{ opponentId: 2, standing: 50, posture: 'friendly', lastProposalTurn: 8 }],
+    });
+    expect(getDiplomacyActions(cooldown)).toEqual([]);
+  });
+
+  it('does not upgrade a treaty during the formation grace period', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 50,
+          treaty: 'peace',
+          posture: 'friendly',
+          treatyCreatedTurn: 9,
+        },
+      ],
+    });
+    expect(getDiplomacyActions(state)).toEqual([]);
   });
 });

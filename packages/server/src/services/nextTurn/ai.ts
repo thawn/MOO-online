@@ -9,8 +9,10 @@ import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResear
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../../db/repositories/PendingTreatyOffersRepo.js';
+import { AiDiplomaticIntentsRepo } from '../../db/repositories/AiDiplomaticIntentsRepo.js';
 import { buildSweetenerBundle, totalSweetenerCapacity } from '../treatyNegotiation.js';
 import { resolveStrategy } from '../../ai/strategies.js';
+import { resolveAiConfigForPlayer } from '../../ai/config.js';
 import { applyAiAction } from '../../ai/applier.js';
 import {
   calculatePlanetStats,
@@ -36,6 +38,7 @@ import type {
   TreatyBreakEvent,
   TreatyBreakReason,
 } from '@mooo/shared';
+import { advanceDiplomaticIntents } from '@mooo/ai';
 import type { AiGameState, AiAction, AiConfig, AiOpponent } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 import type { ServiceResult } from '../types.js';
@@ -271,6 +274,7 @@ async function buildDiplomaticStates(
 ): Promise<AiGameState['diplomaticStates']> {
   const diploEntries = await DiplomaticStatesRepo.getAllEntries(playerId);
   const treaties = await TreatiesRepo.getPlayerTreaties(playerId);
+  const intents = await AiDiplomaticIntentsRepo.getForPlayer(playerId);
   const diplomaticStates: AiGameState['diplomaticStates'] = [];
   const isUnderAttack = (opponentId: number): boolean => {
     for (const ship of allShips) {
@@ -285,6 +289,7 @@ async function buildDiplomaticStates(
   };
   for (const [opponentId, _entry] of diploEntries) {
     const treaty = treaties.get(opponentId);
+    const intent = intents.get(opponentId);
     const { standing, previousStanding } = await DiplomaticStatesRepo.getStandingPair(
       opponentId,
       playerId
@@ -303,6 +308,11 @@ async function buildDiplomaticStates(
       treatyLocked: (treaty?.goodwillTurnsRemaining ?? 0) > 0,
       sweetenerCapacity: await totalSweetenerCapacity(playerId, opponentId),
       underAttack: isUnderAttack(opponentId),
+      posture: intent?.posture ?? 'neutral',
+      pendingPosture: intent?.pendingPosture,
+      pendingPostureTurns: intent?.pendingPostureTurns ?? 0,
+      postureChangedTurn: intent?.postureChangedTurn ?? 0,
+      treatyCreatedTurn: treaty?.createdTurn,
     });
   }
   return diplomaticStates;
@@ -330,6 +340,28 @@ export interface PlannedAiTurn {
   aiPlayer: Player;
   actions: AiAction[];
   prevBattlesByOwnerId: Map<number, BattleReport[]>;
+}
+
+/** Advance and persist persistent AI diplomatic postures before planning actions. */
+async function updateDiplomaticIntents(state: AiGameState, config: AiConfig): Promise<void> {
+  const updates = advanceDiplomaticIntents(state, config);
+  for (const update of updates) {
+    await AiDiplomaticIntentsRepo.upsert({
+      playerId: state.player.id,
+      opponentId: update.opponentId,
+      posture: update.posture,
+      pendingPosture: update.pendingPosture,
+      pendingPostureTurns: update.pendingPostureTurns,
+      postureChangedTurn: update.postureChangedTurn,
+    });
+    const dip = state.diplomaticStates.find((d) => d.opponentId === update.opponentId);
+    if (dip) {
+      dip.posture = update.posture;
+      dip.pendingPosture = update.pendingPosture;
+      dip.pendingPostureTurns = update.pendingPostureTurns;
+      dip.postureChangedTurn = update.postureChangedTurn;
+    }
+  }
 }
 
 /**
@@ -368,7 +400,9 @@ export async function planAiTurns(
         allPlanets,
         players
       );
-      const strategy = resolveStrategy(aiPlayer, options.configForPlayer?.(aiPlayer));
+      const aiConfig = options.configForPlayer?.(aiPlayer) ?? resolveAiConfigForPlayer(aiPlayer);
+      await updateDiplomaticIntents(aiGameState, aiConfig);
+      const strategy = resolveStrategy(aiPlayer, aiConfig);
       const aiActions = await strategy.chooseActions(aiGameState);
       if (aiActions.length > 0) {
         plans.push({ aiPlayer, actions: aiActions, prevBattlesByOwnerId });

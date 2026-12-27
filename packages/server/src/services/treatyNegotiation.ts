@@ -15,7 +15,7 @@ import {
   treatyCompensationDeficit,
   canInitiateDiplomacy,
   getPlayerTreatyThresholdFactor,
-  treatyOfferAccepted,
+  treatyOfferAcceptedDeterministically,
   treatyStandingDeficit,
   type ProposerAssets,
   type SweetenerPlanetOption,
@@ -355,11 +355,13 @@ async function applyWarDeclaration(
   const warPenalty = -Math.max(0, Math.floor((oppStandingTowardPlayer + 50) / 2));
   if (warPenalty < 0) {
     await DiplomaticStatesRepo.modifyStanding(proposerId, recipientId, warPenalty);
+    await DiplomaticStatesRepo.modifyStanding(recipientId, proposerId, warPenalty);
     standingDelta += warPenalty;
   }
   if (existingTreaty?.tradeActive) {
     const tradePenalty = getTreatyBreakingPenalty('trade');
     await DiplomaticStatesRepo.modifyStanding(proposerId, recipientId, tradePenalty);
+    await DiplomaticStatesRepo.modifyStanding(recipientId, proposerId, tradePenalty);
     standingDelta += tradePenalty;
   }
   return { standingDelta };
@@ -490,7 +492,7 @@ export async function resolveAiTreatyOffer(
   await TreatiesRepo.setLastProposalTurn(proposerId, recipientId, currentTurn + 1);
   const standing = await DiplomaticStatesRepo.getStanding(recipientId, proposerId);
   const effectiveStanding = clampStanding(standing + bundle.value);
-  const accepted = treatyOfferAccepted(
+  const accepted = treatyOfferAcceptedDeterministically(
     effectiveStanding,
     treatyType,
     getPlayerTreatyThresholdFactor(proposer)

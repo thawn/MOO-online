@@ -304,6 +304,19 @@ export function treatyOfferAccepted(
 }
 
 /**
+ * Deterministic acceptance for AI-to-AI agreements: accept exactly when
+ * standing reaches the treaty threshold. Keeps AI diplomacy reproducible and
+ * prevents repeated random re-rolls of the same decision.
+ */
+export function treatyOfferAcceptedDeterministically(
+  standing: number,
+  treatyType: TreatyType,
+  thresholdFactor = 1
+): boolean {
+  return standing >= getTreatyThreshold(treatyType, thresholdFactor);
+}
+
+/**
  * Get the standing penalty for breaking a treaty.
  * War cannot be broken (returns 0, caller should handle this).
  */

@@ -904,6 +904,8 @@ sweetener, and treaty-effect rules, without a dialog:
 - **War declarations** are informational only. The dialog has a single
   **Acknowledge** button; there is no option to decline, counter, or prevent
   hostilities. Acknowledging applies the war declaration and resumes the turn.
+  Declaring war lowers both players' standing toward each other, and an AI will
+  not seek peace until its war commitment has elapsed.
 - **Non-war offers** show the proposed treaty, any compensation, and the
   consequences of acceptance. The player can accept, decline, or make one
   counter-offer.
@@ -946,8 +948,10 @@ using the same sigmoid shape as treaty acceptance:
 `probability = clamp(1 / (1 + exp(-k × (adjusted_budget - net_ai_cost))), 0.01, 0.99)`
 (at zero margin the chance is 50%). Each offer allows one counter attempt; on
 rejection the original offer remains available. The same sweetener rules,
-valuation, acceptance check, and treaty effects apply to AI-vs-AI offers, which
-resolve automatically without a dialog.
+valuation, and treaty effects apply to AI-vs-AI offers, which resolve
+automatically without a dialog. AI-vs-AI acceptance is deterministic (accepted
+when effective standing meets the treaty threshold); human-facing offers keep
+the probabilistic acceptance roll.
 
 For accepted combat-blocking AI offers, standing ramps in both directions each
 turn from its current value toward `acceptance_threshold + formation_bonus`

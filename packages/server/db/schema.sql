@@ -452,6 +452,21 @@ CREATE TABLE IF NOT EXISTS player_treaties (
     PRIMARY KEY (player1_id, player2_id)
   );
 
+  -- ── AI diplomatic intent (runtime) ─────────────────────────────────────
+  -- Directional AI posture toward an opponent. Posture transitions require
+  -- several consecutive turns (hysteresis) and war/peace commitments persist
+  -- across turns instead of being recomputed from momentary state.
+  -- posture/pending_posture: 'neutral', 'friendly', 'hostile', 'war', 'seeking_peace'.
+  CREATE TABLE IF NOT EXISTS ai_diplomatic_intents (
+    player_id INT NOT NULL,
+    opponent_id INT NOT NULL,
+    posture TEXT NOT NULL DEFAULT 'neutral',
+    pending_posture TEXT,
+    pending_posture_turns INT NOT NULL DEFAULT 0,
+    posture_changed_turn INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (player_id, opponent_id)
+  );
+
   -- ── Pending AI treaty offers (runtime) ──────────────────────────────────
   -- Non-war treaty offers from AI players to the human player wait here while
   -- next-turn processing is paused for a decision.

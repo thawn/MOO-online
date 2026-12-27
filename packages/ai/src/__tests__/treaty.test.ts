@@ -427,4 +427,26 @@ describe('offensive war declarations', () => {
     });
     expect(getOffensiveWarDeclarationActions(alreadyAtWar)).toEqual([]);
   });
+  it('does not start war against a neutral opponent despite military advantage', () => {
+    const state = buildState({
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+      diplomaticStates: [{ opponentId: 2, standing: 50, posture: 'neutral' }],
+    });
+    expect(canAttackOpponent(state, 2)).toBe(false);
+    expect(getOffensiveWarDeclarationActions(state)).toEqual([]);
+  });
+
+  it('starts war only after a hostile posture with military advantage', () => {
+    const state = buildState({
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+      diplomaticStates: [{ opponentId: 2, standing: -45, posture: 'hostile' }],
+    });
+    expect(getOffensiveWarDeclarationActions(state)).toContainEqual({
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'war',
+    });
+  });
 });

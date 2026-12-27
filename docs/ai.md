@@ -200,6 +200,14 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `breakStandingDelta`            | `2`                                                  | Required standing drop before breaking (`delta < -N`)                       |
 |             | `minTreatyDowngrade`            | `2`                                                  | Minimum treaty hierarchy drop before breaking                               |
 |             | `treatyAggressiveness`          | `0`                                                  | Higher = harder to form treaties, easier to break                           |
+|             | `postureFriendlyStanding`       | `0`                                                  | Standing at or above which the AI wants a friendly posture                  |
+|             | `postureHostileStanding`        | `-30`                                                | Standing at or below which the AI wants a hostile posture                   |
+|             | `postureHysteresisTurns`        | `3`                                                  | Consecutive turns a posture change must hold before taking effect           |
+|             | `minWarTurns`                   | `8`                                                  | Minimum turns after war starts before seeking peace                         |
+|             | `maxWarTurns`                   | `20`                                                 | War length after which the AI seeks peace regardless of standing            |
+|             | `warPeaceStandingMargin`        | `10`                                                 | Extra standing above the ceasefire threshold needed to seek peace early     |
+|             | `aiProposalCooldownTurns`       | `5`                                                  | Turns the AI waits after any proposal, including rejected ones              |
+|             | `treatyChangeGraceTurns`        | `3`                                                  | Turns after a treaty change before the AI may change it again               |
 |             | `treatyThresholdMultiplier`     | ceasefire 1.25, peace 1.5, NAG 1.5, MD 2, alliance 3 | Multipliers on required military advantage before attacking treaty partners |
 
 ### Difficulty presets
@@ -345,15 +353,33 @@ threshold it avoids targeting or moving against that treaty partner.
 
 ### Diplomacy and war declarations
 
-- Treaty proposals only choose transitions allowed from the current treaty state
-  (`canOfferTreaty`), so the AI no longer proposes invalid `peace`/`ceasefire`
-  offers outside a war.
-- When at war or in a ceasefire, one-step improvements (`war → ceasefire →
-peace`) are proposed as soon as standing improves enough.
-- When the AI has an armed ship and a visible opponent it is ready to attack
-  (passing the military-advantage threshold), it emits an `offerTreaty` with
+- Each AI keeps a persistent, directional posture toward every contacted
+  opponent: `neutral`, `friendly`, `hostile`, `war`, or `seeking_peace`
+  (`ai_diplomatic_intents`). Posture changes require several consecutive turns
+  (`postureHysteresisTurns`), so small standing swings do not flip treaties.
+- `friendly` requires sustained positive standing; `hostile` requires sustained
+  low standing **and** a military advantage. Neutral AIs do not negotiate, and
+  hostile AIs do not propose treaties — their break/war actions come from the
+  offensive planner.
+- The AI never proposes war through the standing-threshold diplomacy path.
+  When hostile with a visible military advantage it emits an `offerTreaty` with
   `treatyType: 'war'` before offensive ship actions. If a non-combat treaty is
-  in the way, `breakTreaty` is emitted first, then the war declaration.
+  in the way, `breakTreaty` is emitted first, then the war declaration. Only
+  hostile/war opponents are targeted; neutral and friendly contacts are ignored
+  even when militarily weaker.
+- Peace is deliberate: an AI cannot seek peace before `minWarTurns`, and
+  `seeking_peace` itself must settle under hysteresis. It then offers `peace`
+  when feasible, falling back to `ceasefire`. After any treaty change the AI
+  waits `treatyChangeGraceTurns` before changing it again.
+- Every AI proposal, including a rejected one, sets an
+  `aiProposalCooldownTurns` cooldown. The old `lastStandingImprovedTurn` bypass
+  applies only to the legacy human-facing path, not to AI diplomatic posture.
+- Treaty proposals only choose transitions allowed from the current treaty state
+  (`canOfferTreaty`); AI proposals skip `peace`/`ceasefire` unless already at
+  war or in a ceasefire.
+- War declarations now lower standing in both directions, so the aggressor and
+  target share a hostile baseline instead of the aggressor immediately seeking
+  peace with a still-friendly target.
 - All offers to a human-controlled slot (`ai_difficulty === 'human'`) pause the
   turn: war declarations appear as an informational dialog (acknowledge only),
   while non-war offers show compensation and allow accept, decline, or one
@@ -364,16 +390,18 @@ peace`) are proposed as soon as standing improves enough.
   standing): credits first, then a minimal-overpay technology set, then
   lowest-value eligible planets. The AI state includes `sweetenerCapacity` (total
   transferable standing value) and `underAttack`; upgrades can bridge one tier
-  with sweeteners, and under-attack AIs can offer the lowest combat-blocking
-  treaty they can bridge to.
+  with sweeteners.
 - Player counter-offers use the AI's chosen offer as the baseline: adjusted AI
   compensation budget is `original_offer_value - |target(counter) - target(offered)|`,
   and acceptance uses the treaty-acceptance sigmoid on the net compensation
   margin (`adjusted_budget - (requested - offered)`), with the player able to
   offer credits, technologies, and planets in return.
-- AI-to-AI offers use the same sweetener valuation and acceptance rules, apply
-  the same treaty/attack-cancellation/goodwill effects, and resolve automatically
-  using effective standing (`standing + sweetener value`).
+- AI-to-AI offers use the same sweetener valuation and apply the same
+  treaty/attack-cancellation/goodwill effects, but acceptance is deterministic:
+  the offer is accepted exactly when effective standing
+  (`standing + sweetener value`) meets the treaty threshold. This keeps AI
+  diplomacy reproducible and avoids rerolling the same decision each turn.
+  Offers to the human player keep the normal probabilistic acceptance rules.
 - After the player accepts a combat-blocking AI offer, the AI receives
   `treatyLocked: true` in its diplomatic state while the 5-turn goodwill ramp
   runs. Locked opponents are skipped by diplomacy proposals and treaty breaks

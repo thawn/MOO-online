@@ -160,6 +160,22 @@ export interface AiDiplomacyConfig {
   minTreatyDowngrade: number;
   /** Positive values make treaties harder to form and easier to break. */
   treatyAggressiveness: number;
+  /** Standing at or above which the AI wants a friendly posture. */
+  postureFriendlyStanding: number;
+  /** Standing at or below which the AI wants a hostile posture (requires military advantage). */
+  postureHostileStanding: number;
+  /** Consecutive turns a posture change must persist before taking effect. */
+  postureHysteresisTurns: number;
+  /** Minimum turns after a war starts before the AI will seek peace. */
+  minWarTurns: number;
+  /** Maximum war length before the AI seeks peace regardless of standing. */
+  maxWarTurns: number;
+  /** Extra standing above the ceasefire threshold required to seek peace early. */
+  warPeaceStandingMargin: number;
+  /** Turns the AI waits after any proposal (including a rejected one). */
+  aiProposalCooldownTurns: number;
+  /** Turns after a treaty change before the AI will change that treaty again. */
+  treatyChangeGraceTurns: number;
   /** Military-advantage multipliers required before attacking treaty partners. */
   treatyThresholdMultiplier: {
     ceasefire: number;
@@ -283,6 +299,14 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     breakStandingDelta: 2,
     minTreatyDowngrade: 2,
     treatyAggressiveness: 0,
+    postureFriendlyStanding: 0,
+    postureHostileStanding: -30,
+    postureHysteresisTurns: 3,
+    minWarTurns: 8,
+    maxWarTurns: 20,
+    warPeaceStandingMargin: 10,
+    aiProposalCooldownTurns: 5,
+    treatyChangeGraceTurns: 3,
     treatyThresholdMultiplier: {
       ceasefire: 1.25,
       peace: 1.5,

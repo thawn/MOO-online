@@ -297,6 +297,9 @@ export function getKnownOpponentIds(state: AiGameState): Set<number> {
   for (const ship of state.spottedEnemyShips) {
     if (ship.owner_id !== state.player.id) ids.add(ship.owner_id);
   }
+  for (const dip of state.diplomaticStates ?? []) {
+    ids.add(dip.opponentId);
+  }
   return ids;
 }
 

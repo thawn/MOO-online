@@ -17,6 +17,7 @@ import {
   computeTributeBreakPenalty,
   treatyAcceptanceProbability,
   treatyOfferAccepted,
+  treatyOfferAcceptedDeterministically,
   getTreatyBreakingPenalty,
   getTreatyFormationBonus,
   getTreatyThreshold,
@@ -587,6 +588,19 @@ describe('treatyOfferAccepted', () => {
       if (treatyOfferAccepted(100, 'non_aggression')) accepts++;
     }
     expect(accepts).toBeGreaterThan(90);
+  });
+});
+
+describe('treatyOfferAcceptedDeterministically', () => {
+  it('accepts exactly at or above the treaty threshold', () => {
+    expect(treatyOfferAcceptedDeterministically(9.99, 'non_aggression')).toBe(false);
+    expect(treatyOfferAcceptedDeterministically(10, 'non_aggression')).toBe(true);
+    expect(treatyOfferAcceptedDeterministically(11, 'non_aggression')).toBe(true);
+  });
+
+  it('scales the threshold with the treaty threshold factor', () => {
+    expect(treatyOfferAcceptedDeterministically(25, 'alliance', 0.5)).toBe(true);
+    expect(treatyOfferAcceptedDeterministically(24.99, 'alliance', 0.5)).toBe(false);
   });
 });
 
