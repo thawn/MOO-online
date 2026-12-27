@@ -120,6 +120,53 @@ test.describe('Galaxy generation', () => {
     expect(after).toBeGreaterThan(0);
   });
 
+  test('Advanced Empire setting creates advanced starts for all players', async ({
+    page,
+    request,
+  }) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeVisible();
+
+    const advancedToggle = page.getByRole('checkbox', { name: /Advanced Empire/ });
+    await expect(advancedToggle).not.toBeChecked();
+    await advancedToggle.check();
+    await page.getByRole('button', { name: 'Create Galaxy' }).click();
+    await waitForReady(page);
+
+    for (const currentPlayer of [1, 2]) {
+      const res = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer },
+      });
+      expect(res.status()).toBe(200);
+      const state = await res.json();
+      const ownedPlanets = Object.values(
+        state.planets.owned as Record<
+          string,
+          {
+            star_id: number;
+            size: string;
+            environment: string;
+            special: string;
+            population: number;
+            max_pop: number;
+          }
+        >
+      );
+      expect(ownedPlanets).toHaveLength(5);
+      expect(ownedPlanets.every((planet) => planet.size === 'medium')).toBe(true);
+      expect(ownedPlanets.every((planet) => planet.environment === 'terran')).toBe(true);
+      expect(ownedPlanets.every((planet) => planet.population === planet.max_pop)).toBe(true);
+      expect(ownedPlanets.filter((planet) => planet.special === 'ultra-rich')).toHaveLength(1);
+      expect(ownedPlanets.filter((planet) => planet.special === 'inspiring')).toHaveLength(1);
+      expect(new Set(ownedPlanets.map((planet) => planet.star_id)).size).toBe(3);
+
+      const ships = state.ships.own as Array<{ name: string }>;
+      expect(ships.filter((ship) => ship.name === 'Scout')).toHaveLength(3);
+      expect(ships.filter((ship) => ship.name === 'Colony Ship')).toHaveLength(1);
+      expect(ships.filter((ship) => ship.name === 'Advanced Cruiser')).toHaveLength(1);
+    }
+  });
+
   test('per-player control selection is saved and only one player can be human', async ({
     page,
     request,

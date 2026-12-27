@@ -6,6 +6,8 @@ import {
   getRandomPlanetProps,
   assignRandomSpecials,
   buildDomains,
+  buildStartingCluster,
+  pickStartingStarType,
   poissonSample,
   samplePlanetCount,
   isValidGalaxyAge,
@@ -572,6 +574,91 @@ describe('buildDomains', () => {
     const d = domains[0];
     expect(d.x2 - d.x1).toBeGreaterThan(0);
     expect(d.y2 - d.y1).toBeGreaterThan(0);
+  });
+});
+
+// ---- buildStartingCluster ----
+
+function seededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+describe('buildStartingCluster', () => {
+  it('places three distinct, close stars with irregular distances inside the domain', () => {
+    for (const numPlayers of [2, 4, 8, 9]) {
+      for (const domain of buildDomains(numPlayers, 80, 62)) {
+        const cluster = buildStartingCluster(domain, 3);
+        expect(cluster.stars).toHaveLength(3);
+        for (const star of cluster.stars) {
+          expect(star.x).toBeGreaterThanOrEqual(domain.x1);
+          expect(star.x).toBeLessThanOrEqual(domain.x2);
+          expect(star.y).toBeGreaterThanOrEqual(domain.y1);
+          expect(star.y).toBeLessThanOrEqual(domain.y2);
+        }
+        const uniquePositions = new Set(cluster.stars.map((star) => `${star.x},${star.y}`));
+        expect(uniquePositions.size).toBe(3);
+
+        const distances: number[] = [];
+        for (let i = 0; i < cluster.stars.length; i++) {
+          for (let j = i + 1; j < cluster.stars.length; j++) {
+            distances.push(
+              Math.hypot(
+                cluster.stars[i].x - cluster.stars[j].x,
+                cluster.stars[i].y - cluster.stars[j].y
+              )
+            );
+          }
+        }
+        distances.sort((a, b) => a - b);
+        expect(distances[0]).toBeGreaterThan(0);
+        expect(distances[1]).toBeGreaterThan(distances[0]);
+        expect(distances[2]).toBeGreaterThan(distances[1]);
+        expect(distances[2]).toBeLessThanOrEqual(cluster.radius * 2 + 0.001);
+        expect(cluster.radius).toBeLessThanOrEqual(6);
+      }
+    }
+  });
+
+  it('produces varied layouts for the same domain and seed range', () => {
+    const domain = buildDomains(8, 80, 62)[0];
+    const signatures = new Set<string>();
+    for (let seed = 1; seed <= 20; seed++) {
+      const cluster = buildStartingCluster(domain, 3, seededRng(seed));
+      signatures.add(
+        cluster.stars
+          .map((star) => `${star.x},${star.y}`)
+          .sort()
+          .join(';')
+      );
+    }
+    expect(signatures.size).toBeGreaterThan(1);
+  });
+
+  it('supports one or two systems and rejects invalid counts', () => {
+    const domain = { x1: 10, x2: 50, y1: 10, y2: 50 };
+    expect(buildStartingCluster(domain, 1).stars).toHaveLength(1);
+    expect(buildStartingCluster(domain, 2).stars).toHaveLength(2);
+    expect(() => buildStartingCluster(domain, 0)).toThrow();
+    expect(() => buildStartingCluster(domain, 1.5)).toThrow();
+  });
+});
+
+describe('pickStartingStarType', () => {
+  const allowedTypes = ['yellow', 'orange', 'white'];
+
+  it('maps random values across all allowed starting star types', () => {
+    expect(pickStartingStarType(allowedTypes, () => 0)).toBe('yellow');
+    expect(pickStartingStarType(allowedTypes, () => 0.34)).toBe('orange');
+    expect(pickStartingStarType(allowedTypes, () => 0.67)).toBe('white');
+    expect(pickStartingStarType(allowedTypes, () => 1)).toBe('white');
+  });
+
+  it('rejects an empty allowed-type list', () => {
+    expect(() => pickStartingStarType([], () => 0.5)).toThrow();
   });
 });
 

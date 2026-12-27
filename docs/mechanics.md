@@ -1,5 +1,28 @@
 # Game Mechanics
 
+## Galaxy modes
+
+- **Standard** — each player starts with one homeworld, 2 Scouts, 1 Colony Ship,
+  and research set to level 1 in every category.
+- **Combat Arena** — a single-star arena with pre-loaded combat and troop fleets.
+- **Advanced Empire** — enabled from the Advanced Empire checkbox in Galaxy
+  Settings. Every player starts with:
+  - 5 medium terran planets across 3 closely clustered starting systems
+    (2, 2, and 1 planets). Three planets have no special, one is ultra-rich, and
+    one is inspiring. All five start with full population and industry. The
+    starting systems also receive normal random planets as additional unowned
+    worlds. Each player's three systems form a randomized, irregular close
+    cluster, and each system's star type is randomly selected from yellow,
+    orange, and white. The inspiring planet starts with the maximum remaining
+    slider allocation in research, while every other advanced planet puts the
+    maximum remaining allocation into ship production; all five retain the
+    minimum ecology allocation needed to avoid pollution.
+  - All research categories completed through level 3, with every tech effect
+    applied and level 4 selected as the next research target.
+  - 3 Scouts, 1 Colony Ship, and 1 Advanced Cruiser at the homeworld. The
+    Advanced Cruiser is a large-hull design equipped with four plasma weapons,
+    two improved armor components, and a deflector shield.
+
 ## Planet resource allocation
 
 Each planet has five resource sliders that must sum to exactly 100%:
